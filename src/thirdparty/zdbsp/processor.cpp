@@ -28,6 +28,27 @@
 
 extern void ShowView (FLevel *level);
 
+// Takes ownership of a newly allocated vertex array and releases the previous
+// one. The old array is only deleted once the new pointer is safely stored, so
+// the field is never left dangling if the caller throws between the two steps.
+namespace
+{
+	struct FVertexArraySwap
+	{
+		FVertexArraySwap (WideVertex *&field, WideVertex *replacement)
+			: Field (field), Old (field)
+		{
+			Field = replacement;
+		}
+		~FVertexArraySwap ()
+		{
+			delete[] Old;
+		}
+		WideVertex *&Field;
+		WideVertex *Old;
+	};
+}
+
 enum
 {
 	// Thing numbers used in Hexen maps
@@ -600,13 +621,12 @@ void FProcessor::Write (FWadWriter &out)
 				throw std::runtime_error("   Not enough memory to build nodes!");
 			}
 
-			// Fetch into a temporary first, then release the old array, so
-			// Level.Vertices is never left pointing at freed memory. If
-			// GetVertices() throws (e.g. std::bad_alloc) the catch block
-			// rethrows and ~FLevel() would otherwise delete[] it twice.
-			WideVertex *newverts = builder->GetVertices (Level.NumVertices);
-			delete[] Level.Vertices;
-			Level.Vertices = newverts;
+			// Fetch the replacement first, then swap it in. The old array is
+			// released only after the new pointer is stored, so Level.Vertices
+			// is never left pointing at freed memory: if GetVertices() throws
+			// (e.g. std::bad_alloc) the catch block rethrows and ~FLevel()
+			// would otherwise delete[] it a second time.
+			FVertexArraySwap (Level.Vertices, builder->GetVertices (Level.NumVertices));
 
 			if (ConformNodes)
 			{
@@ -640,13 +660,12 @@ void FProcessor::Write (FWadWriter &out)
 						{
 							throw std::runtime_error("   Not enough memory to build regular nodes!");
 						}
-						// Fetch into a temporary first, then release the old array, so
-						// Level.Vertices is never left pointing at freed memory. If
+						// Fetch the replacement first, then swap it in. The old array
+						// is released only after the new pointer is stored, so
+						// Level.Vertices is never left pointing at freed memory: if
 						// GetVertices() throws (e.g. std::bad_alloc) the catch block
-						// rethrows and ~FLevel() would otherwise delete[] it twice.
-						WideVertex *newverts = builder->GetVertices (Level.NumVertices);
-						delete[] Level.Vertices;
-						Level.Vertices = newverts;
+						// rethrows and ~FLevel() would otherwise delete[] it again.
+						FVertexArraySwap (Level.Vertices, builder->GetVertices (Level.NumVertices));
 					}
 				}
 				if (!GLOnly)
