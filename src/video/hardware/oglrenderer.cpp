@@ -224,6 +224,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                 if (fl.zoff < 1e8f)
                     fl.z = da->pos.z.Float() + fl.zoff; // 1.x built-in light height
                 fl.isProjectile = false;
+                fl.objid = (unsigned)(((uintptr_t)da) >> 1) >> 1;
                 framelights.push_back(fl);
                 continue;
             }
@@ -530,34 +531,41 @@ void OGLRenderer::InitShadowTexture()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-/// Build a 64×64 Gaussian glow texture used for corona halos.
-/// Wider and softer than the blob shadow (true Gaussian vs. quadratic),
-/// with full alpha at the centre to give a bright point-light appearance.
+/// Load the real 1.x CORONA lump (8-byte header + 256x256 AI88) used for corona halos.
+/// Falls back to a Gaussian if the lump is missing.
 void OGLRenderer::InitCoronaTexture()
 {
-    const int SIZE = 64;
-    unsigned char data[SIZE * SIZE * 4];
-    const float cx = SIZE * 0.5f, cy = SIZE * 0.5f;
-    const float sigma = SIZE * 0.22f;  // controls glow width (~1.5× softer than shadow)
-    const float inv2s2 = 1.0f / (2.0f * sigma * sigma);
-
-    for (int y = 0; y < SIZE; y++)
-    {
-        for (int x = 0; x < SIZE; x++)
-        {
-            float dx = x - cx, dy = y - cy;
-            float a = expf(-(dx*dx + dy*dy) * inv2s2);  // Gaussian falloff
-            int i = (y * SIZE + x) * 4;
-            data[i+0] = 255;
-            data[i+1] = 255;
-            data[i+2] = 255;
-            data[i+3] = (unsigned char)(a * 255);
-        }
-    }
-
     glGenTextures(1, &coronaTex);
     glBindTexture(GL_TEXTURE_2D, coronaTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+
+    int lump = fc.FindNumForName("CORONA");
+    if (lump >= 0 && fc.LumpLength(lump) >= 8 + 256 * 256 * 2)
+    {
+        const byte *p = static_cast<const byte *>(fc.CacheLumpNum(lump, PU_STATIC));
+        static unsigned char data[256 * 256 * 4];
+        const byte *src = p + 8;
+        for (int i = 0; i < 256 * 256; i++)
+        {
+            data[i*4+0] = data[i*4+1] = data[i*4+2] = src[i*2];
+            data[i*4+3] = src[i*2+1];
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    }
+    else
+    {
+        const int SIZE = 64;
+        static unsigned char data[SIZE * SIZE * 4];
+        const float c0 = SIZE * 0.5f, inv2s2 = 1.0f / (2.0f * SIZE * 0.22f * SIZE * 0.22f);
+        for (int y = 0; y < SIZE; y++)
+            for (int x = 0; x < SIZE; x++)
+            {
+                float dx = x - c0, dy = y - c0;
+                int i = (y * SIZE + x) * 4;
+                data[i] = data[i+1] = data[i+2] = 255;
+                data[i+3] = (unsigned char)(expf(-(dx*dx + dy*dy) * inv2s2) * 255);
+            }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -766,70 +774,111 @@ void OGLRenderer::DrawAllCoronas() const
     const float Z1 = 250.0f;
     const float Z2 = 255.0f * 8 + 250.0f;
 
-    const int ctic = (int)(SDL_GetTicks() * 35 / 1000); // tic-rate clock for flicker styles
+    // Render-only RNG (1.x uses A_Random): never touch the gameplay RNG from the renderer.
+    static unsigned rr_state = 0x2545F491u;
+    auto RenderRandom = [&]() -> int { rr_state = rr_state * 1664525u + 1013904223u; return (int)((rr_state >> 24) & 0xFF); };
+    const unsigned ctic = (unsigned)(SDL_GetTicks() * 35 / 1000); // 1.x gametic equivalent
+
+    // Per-object patterns from legacy_one r_things.c (indexed by objid).
+    static signed char fire_pattern[64];
+    static unsigned fire_pattern_tic[64];
+    static unsigned char rand_cnt[32], rand_state[32];
+    static unsigned rand_tic[32];
+
     for (size_t i = 0; i < coronalights.size(); i++)
     {
         const FrameLight &fl = coronalights[i];
 
-        // View-space depth of the light (1.x 'cz').
-        // 1.x depth values are half the world-unit distance (its far torches stay
-        // visible past 4500 units), so halve ours before applying Z1/Z2 and relsize.
+        // View-space depth of the light (1.x 'cz'); 1.x depth is half our world distance.
         float cz = -0.5f * (cached_mv[2]*fl.x + cached_mv[6]*fl.y + cached_mv[10]*fl.z + cached_mv[14]);
         if (cz <= 0.0f || cz >= Z2)
-            continue; // behind the camera or beyond the fade range
+            continue;
 
-        // Per-type size factor and fade flags (1.x Sprite_Corona_Light_fade).
+        // Work in 1.x's 0-255 byte alpha scale.
+        int type = fl.ownCorona ? fl.ltype : 0;
+        int ca = fl.ownCorona ? (int)(fl.calpha * 255.0f + 0.5f) : (int)(0.6f * 255.0f);
+        if (ca < 3)
+            continue;
+
         float relsize = 1.0f;
         bool fadeFar = true, fadeNear = true;
-        if (fl.ownCorona)
-        {
-            switch (fl.ltype)
-            {
-            case SPLT_ROCKET: relsize = (cz + 60.0f) / 100.0f; break;
-            case SPLT_LAMP:
-            case SPLT_FIRE:   relsize = (cz + 120.0f) / 950.0f; break;
-            case SPLT_LIGHT:  relsize = (cz + 120.0f) / 950.0f; fadeNear = false; break;
-            case SPLT_FIREFLY: fadeNear = false; break;
-            case SPLT_RANDOM:
-            case SPLT_PULSE:  fadeFar = fadeNear = false; break;
-            default:          relsize = (cz + 60.0f) / 100.0f; break; // unk: corona only
-            }
-        }
-        else
+        const unsigned idx = fl.objid;
+        if (!fl.ownCorona)
             relsize = (cz + 120.0f) / 950.0f;
-        if (relsize > 1.0f) relsize = 1.0f;
+        else switch (type)
+        {
+        case SPLT_ROCKET:
+            relsize = (cz + 60.0f) / 100.0f;
+            ca = 7 + (RenderRandom() >> 1);
+            break;
+        case SPLT_LAMP:
+            relsize = (cz + 120.0f) / 950.0f;
+            break;
+        case SPLT_FIRE:
+        {
+            relsize = (cz + 120.0f) / 950.0f;
+            unsigned k = idx & 63;
+            if (fire_pattern_tic[k] != ctic)
+            {
+                fire_pattern_tic[k] = ctic;
+                if (RenderRandom() > 35)
+                {
+                    int r = ((RenderRandom() - 128) >> 3) + fire_pattern[k];
+                    if (r > 50) r = 40; else if (r < -50) r = -40;
+                    fire_pattern[k] = (signed char)r;
+                }
+            }
+            int v = ca + fire_pattern[k];
+            if (v > 255) v = 255;
+            if (v < 4) v = 4;
+            ca = v;
+            break;
+        }
+        case SPLT_LIGHT:
+            relsize = (cz + 120.0f) / 950.0f;
+            fadeNear = false;
+            break;
+        case SPLT_FIREFLY:
+            if (((ctic + idx) & 0x3F) < 0x20) continue; // blink off
+            fadeNear = false;
+            break;
+        case SPLT_RANDOM:
+        {
+            unsigned k = idx & 31;
+            if (rand_tic[k] != ctic)
+            {
+                rand_tic[k] = ctic;
+                if (rand_cnt[k] == 0) { rand_cnt[k] = (unsigned char)RenderRandom(); rand_state[k]++; }
+                rand_cnt[k]--;
+            }
+            if ((rand_state[k] & 1) == 0) continue; // off
+            fadeFar = fadeNear = false;
+            break;
+        }
+        case SPLT_PULSE:
+        {
+            int pi = (int)((ctic + idx) & 0xFF) - 128;
+            float f = 1.0f - (pi * pi) * 0.000055f;
+            relsize = f;
+            ca = (int)(ca * f);
+            fadeFar = fadeNear = false;
+            break;
+        }
+        default: // unk (0): corona only
+            relsize = (cz + 60.0f) / 100.0f;
+            break;
+        }
 
-        float alpha = fl.ownCorona ? fl.calpha : 0.6f;
         if (cz > Z1)
         {
-            if (fadeFar) alpha *= (Z2 - cz) / (Z2 - Z1);
+            if (fadeFar) ca = (int)(ca * (Z2 - cz) / (Z2 - Z1));
         }
         else if (fadeNear)
-            alpha *= cz / Z1;
-
-        // Projectile lights (rockets, plasma balls, etc.) flicker each frame
-        // by randomising alpha — matches 1.42's rocket corona behaviour.
-        if (fl.isProjectile)
-            alpha = (M_Random() >> 1) * (1.0f / 255.0f);  // random [0, 0.5]
-
-        // setcorona() flicker styles (legacy_one SPLT_*); phase is per-light so
-        // neighbouring lights are not in sync.
-        if (fl.ownCorona)
-        {
-            unsigned ph = (unsigned)((int)fl.x * 7 + (int)fl.y * 13);
-            switch (fl.ltype)
-            {
-            case SPLT_ROCKET: alpha = (M_Random() >> 1) * (1.0f / 255.0f); break;
-            case SPLT_FIRE:   alpha *= 0.75f + 0.25f * sinf((ctic + ph) * 0.45f) * (0.6f + 0.4f * sinf((ctic + ph) * 1.7f)); break;
-            case SPLT_FIREFLY: { unsigned h = (ph + ctic / 3) * 2654435761u; alpha *= 0.3f + 0.7f * ((h >> 24) / 255.0f); } break;
-            case SPLT_RANDOM:  { unsigned h = (ph + ctic / 8) * 2654435761u; if (!((h >> 24) & 1)) alpha = 0; } break;
-            case SPLT_PULSE:  alpha *= 0.5f + 0.5f * sinf((ctic + ph) * 0.12f); break;
-            default: break; // unk / lamp / light: steady
-            }
-        }
-
-        if (alpha <= 0.0f)
+            ca = (int)(ca * cz / Z1);
+        if (ca <= 0)
             continue;
+        float alpha = ca * (1.0f / 255.0f);
+        if (relsize > 1.0f) relsize = 1.0f;
 
         // Corona size: proportional to light radius, scaled by the CVar.
         // half-size = radius * relsize * corona size cvar (calibrated against 1.x screenshots).
@@ -837,9 +886,8 @@ void OGLRenderer::DrawAllCoronas() const
         // 1.x draws the corona quad 2*size wide (and 1.33x taller) in its own space where
         // depth is half our world distance; in world units that is 4*size across and
         // 0.83x of that tall (our projection already stretches y by 320/200).
-        bool big = fl.ownCorona && fl.ltype != SPLT_LIGHT && fl.ltype != SPLT_FIREFLY; // fireflies/particles stay small
-        float size_r = size * (big ? 4.0f : 1.0f);
-        float size_u = size_r * (big ? 0.83f : 1.0f);
+        float size_r = size * 4.0f;
+        float size_u = size_r * 0.83f;
 
         // Pull the quad 8 units toward the camera (as 1.x does) so it does not
         // z-fight with the emitter, and let the depth test hide coronas that are
