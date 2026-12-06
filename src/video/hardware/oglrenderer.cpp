@@ -2728,7 +2728,9 @@ void OGLRenderer::RenderGLSubsector(int num)
     }
 
     // 3D floors cast light/shadow onto the planes and walls they cover (1.x lightlist).
-    int ceil_light = s->lightlevel, floor_light = s->lightlevel;
+    // Boom/Legacy floor/ceiling light transfer (floorlightsec): light comes from another sector.
+    int ceil_light = s->ceilinglightsec == -1 ? s->lightlevel : mp->sectors[s->ceilinglightsec].lightlevel;
+    int floor_light = s->floorlightsec == -1 ? s->lightlevel : mp->sectors[s->floorlightsec].lightlevel;
     if (s->ffloors)
     {
         if (s->moved || !s->lightlist)
@@ -2741,8 +2743,8 @@ void OGLRenderer::RenderGLSubsector(int num)
         {
             short *fl = s->lightlist[R_GetPlaneLight(s, s->floorheight, false)].lightlevel;
             short *cl = s->lightlist[R_GetPlaneLight(s, s->ceilingheight, false)].lightlevel;
-            if (fl) floor_light = *fl;
-            if (cl) ceil_light = *cl;
+            if (fl && s->floorlightsec == -1) floor_light = *fl;
+            if (cl && s->ceilinglightsec == -1) ceil_light = *cl;
         }
     }
 
@@ -3119,7 +3121,7 @@ void OGLRenderer::RenderGLSeg(int num)
     sector_t *fs = (num >= 0 && num < mp->numsegs) ? mp->segs[num].frontsector : NULL;
     auto draw = [&](const quad &q)
     {
-        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 2 || q.top <= q.bottom)
+        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 1 || q.top <= q.bottom)
         {
             DrawSingleQuad(&q);
             return;
@@ -3155,8 +3157,8 @@ void OGLRenderer::RenderGLSeg(int num)
                 }
             if (fs->lightlist[idx].lightlevel)
             {
-                int l = *fs->lightlist[idx].lightlevel + (q.lightlevel - fs->lightlevel); // keep orientation offset
-                piece.lightlevel = l < 0 ? 0 : l > 255 ? 255 : l;
+                // 1.x HWR_SplitWall: no orientation offset for walls lit from a lightlist
+                piece.lightlevel = *fs->lightlist[idx].lightlevel;
             }
             DrawSingleQuad(&piece);
         }
