@@ -132,8 +132,22 @@ find_package(OpenGL REQUIRED)
 include_directories(${OPENGL_INCLUDE_DIR})
 
 # GLEW
+# GLEW >= 2.2 ships a config-mode package that only exports the imported
+# targets GLEW::glew / GLEW::glew_s and never sets the legacy GLEW_LIBRARY /
+# GLEW_INCLUDE_DIR variables, so referencing those leaves them NOTFOUND and
+# fails the generate step. Prefer the imported target; fall back to the legacy
+# variables for older module-mode GLEW packages.
 find_package(GLEW REQUIRED)
-include_directories(${GLEW_INCLUDE_DIRS})
+if(TARGET GLEW::glew)
+    set(GLEW_LINK_TARGET GLEW::glew)
+elseif(TARGET GLEW::glew_s)
+    set(GLEW_LINK_TARGET GLEW::glew_s)
+else()
+    set(GLEW_LINK_TARGET ${GLEW_LIBRARY})
+endif()
+if(GLEW_INCLUDE_DIRS)
+    include_directories(${GLEW_INCLUDE_DIRS})
+endif()
 
 # ZLIB
 find_package(ZLIB REQUIRED)
@@ -212,7 +226,7 @@ target_link_libraries(doomlegacy PRIVATE
     video
     grammars
     net
-    ${GLEW_LIBRARIES}
+    ${GLEW_LINK_TARGET}
     ${OPENGL_LIBRARIES}
     "-Wl,--end-group"
     ${SDL2_LIBRARIES}
@@ -246,7 +260,7 @@ target_link_libraries(test_menu_navigation PRIVATE
     video
     grammars
     net
-    ${GLEW_LIBRARIES}
+    ${GLEW_LINK_TARGET}
     ${OPENGL_LIBRARIES}
     "-Wl,--end-group"
     ${SDL2_LIBRARIES}
@@ -277,7 +291,7 @@ target_link_libraries(test_menu_widget PRIVATE
     video
     grammars
     net
-    ${GLEW_LIBRARIES}
+    ${GLEW_LINK_TARGET}
     ${OPENGL_LIBRARIES}
     "-Wl,--end-group"
     ${SDL2_LIBRARIES}
@@ -309,7 +323,7 @@ target_link_libraries(test_menu_draw PRIVATE
     video
     grammars
     net
-    ${GLEW_LIBRARIES}
+    ${GLEW_LINK_TARGET}
     ${OPENGL_LIBRARIES}
     "-Wl,--end-group"
     ${SDL2_LIBRARIES}
