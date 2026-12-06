@@ -273,6 +273,112 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                       framelights.end());
 }
 
+
+/// Radial light texture, same profile as Legacy 1.x HWR_SetLight (linear falloff, 128x128).
+static GLuint GetDynLightTex()
+{
+    static GLuint tex = 0;
+    if (!tex)
+    {
+        static unsigned char data[128 * 128 * 4];
+        for (int i = 0; i < 128; i++)
+            for (int j = 0; j < 128; j++)
+            {
+                int pos = (i - 64) * (i - 64) + (j - 64) * (j - 64);
+                unsigned char a = (pos <= 63 * 63) ? (unsigned char)(255 - (int)(4 * sqrtf((float)pos))) : 0;
+                unsigned char *d = &data[(i * 128 + j) * 4];
+                d[0] = d[1] = d[2] = 255;
+                d[3] = a;
+            }
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    return tex;
+}
+
+void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
+{
+    if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
+        return;
+    float mn[3] = {v[0], v[1], v[2]}, mx[3] = {v[0], v[1], v[2]};
+    for (int i = 1; i < n; i++)
+        for (int k = 0; k < 3; k++)
+        {
+            mn[k] = std::min(mn[k], v[i * 3 + k]);
+            mx[k] = std::max(mx[k], v[i * 3 + k]);
+        }
+    bool started = false;
+    for (size_t li = 0; li < framelights.size(); li++)
+    {
+        const FrameLight &fl = framelights[li];
+        float R = fl.radius;
+        if (R <= 1.0f)
+            continue;
+        // Light must be in front of the surface and within reach.
+        float d = (fl.x - v[0]) * nx + (fl.y - v[1]) * ny + (fl.z - v[2]) * nz;
+        if (d <= 0.0f || d >= R)
+            continue;
+        // Sphere / bounding box test.
+        float ds = 0;
+        const float lp[3] = {fl.x, fl.y, fl.z};
+        for (int k = 0; k < 3; k++)
+        {
+            float e = lp[k] < mn[k] ? mn[k] - lp[k] : (lp[k] > mx[k] ? lp[k] - mx[k] : 0.0f);
+            ds += e * e;
+        }
+        if (ds >= R * R)
+            continue;
+        if (!started)
+        {
+            started = true;
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDisable(GL_ALPHA_TEST);
+            glDepthMask(GL_FALSE);
+            glDepthFunc(GL_LEQUAL);
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        }
+        float k = 1.0f - (d * d) / (R * R); // 1.x DL_HIGH_QUALITY alpha falloff
+        glColor4f(std::min(fl.r * k, 1.0f), std::min(fl.g * k, 1.0f), std::min(fl.b * k, 1.0f), 1.0f);
+        float sc = 0.5f / R;
+        float hx = ny, hy = -nx; // horizontal direction along a wall
+        glBegin(GL_POLYGON);
+        for (int i = 0; i < n; i++)
+        {
+            float px = v[i * 3 + 0], py = v[i * 3 + 1], pz = v[i * 3 + 2];
+            float s, t;
+            if (wall)
+            {
+                s = 0.5f + ((px - fl.x) * hx + (py - fl.y) * hy) * sc;
+                t = 0.5f + (pz - fl.z) * sc * 1.2f;
+            }
+            else
+            {
+                s = 0.5f + (px - fl.x) * sc;
+                t = 0.5f + (py - fl.y) * sc;
+            }
+            glTexCoord2f(s, t);
+            glVertex3f(px, py, pz);
+        }
+        glEnd();
+    }
+    if (started)
+    {
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        current_material = NULL; // force the next surface to rebind its texture
+    }
+}
+
 /// Accumulate dynamic light RGB contribution at world point (px, py, pz).
 /// Results are added (not clamped) into r, g, b — caller clamps to [0,1].
 void OGLRenderer::AccumDynLight(float px, float py, float pz,
@@ -2496,8 +2602,6 @@ void OGLRenderer::RenderGlSsecPolygon(
             float vx = vertices[i * 3 + 0];
             float vy = vertices[i * 3 + 1];
             float fr = base * cmr, fg = base * cmg, fb = base * cmb;
-            if (dynActive && !flatShaderActive)
-                AccumDynLight(vx, vy, height, fr, fg, fb);
             if (fr > 1.0f) fr = 1.0f;
             if (fg > 1.0f) fg = 1.0f;
             if (fb > 1.0f) fb = 1.0f;
@@ -2507,6 +2611,11 @@ void OGLRenderer::RenderGlSsecPolygon(
         }
         glEnd();
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        if (dynActive && !flatShaderActive)
+        {
+            // Floors face up, ceilings face down.
+            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+        }
     }
 
 #if 0
@@ -3139,7 +3248,6 @@ void OGLRenderer::DrawSingleQuad(Material *m,
     // Written inline to avoid a lambda (C++11 lambdas can't call non-const member fns easily here).
 #define VERT_COLOR(vx, vy, vz) \
     { float fr = base * cmr, fg = base * cmg, fb = base * cmb; \
-      if (dynActive && !shaderActive) AccumDynLight(vx, vy, vz, fr, fg, fb); \
       if (fr > 1.0f) fr = 1.0f; if (fg > 1.0f) fg = 1.0f; if (fb > 1.0f) fb = 1.0f; \
       glColor4f(fr, fg, fb, 1.0f); }
 
@@ -3152,6 +3260,11 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 
 #undef VERT_COLOR
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    if (dynActive && !shaderActive && !(m->tex.size() && m->tex[0].t && m->tex[0].t->Masked()))
+    {
+        const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+        DrawDynLightOverlay(wv, 4, sa.tangent[1], -sa.tangent[0], 0.0f, true);
+    }
 }
 
 static void Command_GrDrawStats_f()

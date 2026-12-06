@@ -198,6 +198,8 @@ private:
   std::vector<FrameLight> framelights;   ///< lights that illuminate geometry (dynamic)
   std::vector<FrameLight> coronalights;  ///< lights that draw a corona billboard
   void CollectDynamicLights(class Actor *pov);
+  /// 1.x-style per-pixel dynamic light: additive radial lightmap over a lit surface.
+  void DrawDynLightOverlay(const float *verts, int n, float nx, float ny, float nz, bool wall) const;
   void AccumDynLight(float px, float py, float pz, float &r, float &g, float &b) const;
   /// Transform framelights to eye-space and upload as shader uniforms.
   void SetShaderDynamicLights(class ShaderProg *prog) const;
