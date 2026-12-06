@@ -418,10 +418,10 @@ bool polyobj_t::Move(fixed_t dx, fixed_t dy)
 
     subsector_t *sub = mp->GetSubsector(center.x, center.y);
     if (sub->poly && sub->poly != this)
-        CONS_Printf("Multiple polyobjs (%d, %d) in subsector %d!\n",
+        CONS_Printf("Multiple polyobjs (%u, %u) in subsector %li!\n",
                     id,
                     sub->poly->id,
-                    sub - mp->subsectors);
+                    (long)(sub - mp->subsectors));
     sub->poly = this;
     return true;
 }
@@ -699,9 +699,9 @@ bool Map::PO_FindLines(polyobj_t *p, line_t *line)
 
     if (end == start)
     {
-        CONS_Printf("Error: Polyobj %d: LINE_PO_START linedef %d has identical endpoints.\n",
+        CONS_Printf("Error: Polyobj %u: LINE_PO_START linedef %li has identical endpoints.\n",
                     p->id,
-                    line - lines);
+                    (long)(line - lines));
         return false;
     }
 
@@ -712,11 +712,11 @@ bool Map::PO_FindLines(polyobj_t *p, line_t *line)
         {
             if (*lines[k].v2 == end)
             {
-                CONS_Printf("Error: Polyobj %d: Linedef %d in a LINE_PO_START cycle starting from "
-                            "linedef %d has identical endpoints.\n",
+                CONS_Printf("Error: Polyobj %u: Linedef %d in a LINE_PO_START cycle starting from "
+                            "linedef %li has identical endpoints.\n",
                             p->id,
                             k,
-                            line - lines);
+                            (long)(line - lines));
                 return false;
             }
 
@@ -729,10 +729,10 @@ bool Map::PO_FindLines(polyobj_t *p, line_t *line)
             // if PO lines do not form a simple cycle, we may get stuck in infinite loop...
             if (p->lines.size() >= PO_MAXLINES)
             {
-                CONS_Printf("Error: Polyobj %d: Cycle starting from LINE_PO_START linedef %d has "
+                CONS_Printf("Error: Polyobj %u: Cycle starting from LINE_PO_START linedef %li has "
                             "more than %d lines (or a subcycle).\n",
                             p->id,
-                            line - lines,
+                            (long)(line - lines),
                             PO_MAXLINES);
                 return false;
             }
@@ -740,9 +740,9 @@ bool Map::PO_FindLines(polyobj_t *p, line_t *line)
             k = -1; // back to the beginning
         }
 
-    CONS_Printf("Error: Polyobj %d, starting from LINE_PO_START linedef %d, is not closed.\n",
+    CONS_Printf("Error: Polyobj %u, starting from LINE_PO_START linedef %li, is not closed.\n",
                 p->id,
-                line - lines);
+                (long)(line - lines));
     return false;
 }
 
@@ -872,11 +872,11 @@ void Map::PO_Init()
 
             if (p->lines[n])
             {
-                CONS_Printf("Error: Polyobj %d: The order number of LINE_PO_EXPLICIT linedef %d "
-                            "has already been taken by line %d!\n",
+                CONS_Printf("Error: Polyobj %u: The order number of LINE_PO_EXPLICIT linedef %d "
+                            "has already been taken by line %li!\n",
                             id,
                             i,
-                            p->lines[n] - lines);
+                            (long)(p->lines[n] - lines));
                 continue;
             }
 
@@ -910,9 +910,9 @@ void Map::PO_Init()
         polyobj_t *p = PO_FindPolyobj(id);
         if (!p)
         {
-            CONS_Printf("Error: Trying to spawn an undefined polyobj %d from mapthing %d!\n",
+            CONS_Printf("Error: Trying to spawn an undefined polyobj %u from mapthing %li!\n",
                         id,
-                        mt - mapthings);
+                        (long)(mt - mapthings));
             continue;
         }
 
@@ -920,7 +920,7 @@ void Map::PO_Init()
         if (!p->Move(mt->x - p->origin.x, mt->y - p->origin.y))
         {
             p->bad = true;
-            CONS_Printf("Error: Polyobj %d: Spawnspot blocked by Actor(s)!\n", id);
+            CONS_Printf("Error: Polyobj %u: Spawnspot blocked by Actor(s)!\n", id);
         }
     }
 

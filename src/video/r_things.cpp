@@ -747,7 +747,7 @@ void Rend::R_DrawPSprite(pspdef_t *psp)
 
 #ifdef PARANOIA
     if (!sprframe)
-        I_Error("sprframes NULL for state %d\n", psp->state - weaponstates);
+        I_Error("sprframes NULL for state %li\n", (long)(psp->state - weaponstates));
 #endif
 
     Material *mat = sprframe->tex[0];

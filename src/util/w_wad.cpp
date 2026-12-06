@@ -347,7 +347,7 @@ int FileCache::FindNumForNameFile(const char *name, unsigned filenum, int startl
     // resources with the same name
 
     if (filenum >= vfiles.size())
-        I_Error("FileCache::FindNumForNamePwad: %i >= numvfiles(%i)\n", filenum, vfiles.size());
+        I_Error("FileCache::FindNumForNamePwad: %i >= numvfiles(%zu)\n", filenum, vfiles.size());
 
     int res = vfiles[filenum]->FindNumForName(name, startlump);
 
@@ -363,7 +363,7 @@ int FileCache::FindNumForNameFile(const char *name, unsigned filenum, int startl
 int FileCache::FindPartialName(Uint32 iname, unsigned filenum, int startlump, const char **fullname)
 {
     if (filenum >= vfiles.size())
-        I_Error("FileCache::FindNumForNamePwad: %i >= numvfiles(%i)\n", filenum, vfiles.size());
+        I_Error("FileCache::FindNumForNamePwad: %i >= numvfiles(%zu)\n", filenum, vfiles.size());
 
     return vfiles[filenum]->FindPartialName(iname, startlump, fullname);
 }
@@ -378,7 +378,7 @@ const char *FileCache::FindNameForNum(int lump)
     int item = lump & 0xffff;
 
     if (file >= vfiles.size())
-        I_Error("FileCache::FindNameForNum: %i >= numvfiles(%i)\n", file, vfiles.size());
+        I_Error("FileCache::FindNameForNum: %i >= numvfiles(%zu)\n", file, vfiles.size());
     // cppcheck-suppress containerOutOfBounds -- I_Error does not return
     if (item >= vfiles[file]->numitems)
         // I_Error("FileCache::FindNameForNum: %i >= numitems", item);
@@ -394,7 +394,7 @@ int FileCache::LumpLength(int lump)
     unsigned int file = lump >> 16;
 
     if (file >= vfiles.size())
-        I_Error("FileCache::LumpLength: %i >= numvfiles(%i)\n", file, vfiles.size());
+        I_Error("FileCache::LumpLength: %i >= numvfiles(%zu)\n", file, vfiles.size());
     // cppcheck-suppress containerOutOfBounds -- I_Error does not return
     if (item >= vfiles[file]->numitems)
         I_Error("FileCache::LumpLength: %i >= numitems", item);
@@ -415,7 +415,7 @@ int FileCache::ReadLumpHeader(int lump, void *dest, unsigned size, unsigned offs
     unsigned int file = lump >> 16;
 
     if (file >= vfiles.size())
-        I_Error("FileCache::ReadLumpHeader: %i >= numvfiles(%i)\n", file, vfiles.size());
+        I_Error("FileCache::ReadLumpHeader: %i >= numvfiles(%zu)\n", file, vfiles.size());
     // cppcheck-suppress containerOutOfBounds -- I_Error does not return
     if (item >= vfiles[file]->numitems)
         I_Error("FileCache::ReadLumpHeader: %i >= numitems", item);
@@ -431,7 +431,7 @@ void *FileCache::CacheLumpNum(int lump, int tag, bool add_NUL)
     unsigned int file = lump >> 16;
 
     if (file >= vfiles.size())
-        I_Error("FileCache::CacheLumpNum: %i >= numvfiles(%i)\n", file, vfiles.size());
+        I_Error("FileCache::CacheLumpNum: %i >= numvfiles(%zu)\n", file, vfiles.size());
     // cppcheck-suppress containerOutOfBounds -- I_Error does not return
     if (item >= vfiles[file]->numitems)
         I_Error("FileCache::CacheLumpNum: %i >= numitems", item);

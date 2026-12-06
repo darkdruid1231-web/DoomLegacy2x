@@ -142,7 +142,7 @@ void next_token()
         if (tokens[0].v[0])
         {
             CONS_Printf(
-                "%s %i %i\n", tokens[0].v, rover - current_script->data, current_script->len);
+                "%s %li %i\n", tokens[0].v, (long)(rover - current_script->data), current_script->len);
             // line contains text, but no semicolon: an error
             script_error("missing ';'\n");
         }

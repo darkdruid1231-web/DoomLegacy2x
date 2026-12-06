@@ -620,7 +620,7 @@ void SF_PlayerKeys()
     int keynum = intvalue(t_argv[1]);
     if (keynum > 5)
     {
-        script_error("keynum out of range! %s\n", keynum);
+        script_error("keynum out of range! %d\n", keynum);
         return;
     }
     keynum += 11; // bypass the Hexen keys...
@@ -652,7 +652,7 @@ void SF_PlayerAmmo()
     int ammonum = intvalue(t_argv[1]);
     if (ammonum >= NUMAMMO || ammonum < 0)
     {
-        script_error("ammonum out of range! %s\n", ammonum);
+        script_error("ammonum out of range! %d\n", ammonum);
         return;
     }
 

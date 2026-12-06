@@ -478,7 +478,7 @@ static byte *wipe_scr = NULL;
 
 static void wipe_initColorXForm(int width, int height)
 {
-    memcpy(wipe_scr, wipe_scr_start, width * height * vid.BytesPerPixel);
+    memcpy(wipe_scr, wipe_scr_start, (size_t)width * height * vid.BytesPerPixel);
 }
 
 // BP:the original one, work only in hicolor
@@ -567,13 +567,14 @@ static void wipe_exitColorXForm()
 // transposes an array
 static void wipe_shittyColMajorXform(short *array, int width, int height)
 {
-    short *dest = static_cast<short *>(Z_Malloc(width * height * sizeof(short), PU_STATIC, 0));
+    short *dest =
+        static_cast<short *>(Z_Malloc((size_t)width * height * sizeof(short), PU_STATIC, 0));
 
     for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
             dest[x * height + y] = array[y * width + x];
 
-    memcpy(array, dest, width * height * sizeof(short));
+    memcpy(array, dest, (size_t)width * height * sizeof(short));
 
     Z_Free(dest);
 }
@@ -583,7 +584,7 @@ static int *column_y = NULL; // the y coordinate of the melt for each column
 static void wipe_initMelt(int width, int height)
 {
     // copy start screen to main screen
-    memcpy(wipe_scr, wipe_scr_start, width * height * vid.BytesPerPixel);
+    memcpy(wipe_scr, wipe_scr_start, (size_t)width * height * vid.BytesPerPixel);
 
     // makes this wipe faster (in theory)
     // to have stuff in column-major format
@@ -594,7 +595,7 @@ static void wipe_initMelt(int width, int height)
 
     // setup initial column positions
     // (y<0 => not ready to scroll yet)
-    column_y = static_cast<int *>(Z_Malloc(width * sizeof(int), PU_STATIC, 0));
+    column_y = static_cast<int *>(Z_Malloc((size_t)width * sizeof(int), PU_STATIC, 0));
     column_y[0] = -(M_Random() % 16);
     for (int i = 1; i < width; i++)
     {
@@ -669,9 +670,9 @@ static wipe_t wipes[] = {{wipe_initColorXForm, wipe_doColorXForm, wipe_exitColor
 
 static byte *ReadScreen()
 {
-    byte *temp = static_cast<byte *>(calloc(vid.height * vid.rowbytes, 1));
+    byte *temp = static_cast<byte *>(calloc((size_t)vid.height * vid.rowbytes, 1));
     if (temp)
-        memcpy(temp, vid.screens[0], vid.height * vid.rowbytes);
+        memcpy(temp, vid.screens[0], (size_t)vid.height * vid.rowbytes);
 
     return temp; // no memory
 }

@@ -520,7 +520,7 @@ void Intermission::SlamBackground()
     if (game.mode == gm_heretic && state == StatCount)
         materials.Get("FLOOR16")->DrawFill(0, 0, vid.width / vid.dupx, vid.height / vid.dupy);
     else if (rendermode == render_soft)
-        memcpy(vid.screens[0], vid.screens[1], vid.width * vid.height);
+        memcpy(vid.screens[0], vid.screens[1], (size_t)vid.width * vid.height);
     else
         intermission_bg->DrawFullscreen();
 }

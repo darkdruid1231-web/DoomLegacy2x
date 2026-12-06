@@ -476,7 +476,7 @@ void VID_BlitLinearScreen(
     byte *src, byte *dest, int width, int height, int srcrowbytes, int destrowbytes)
 {
     if (srcrowbytes == destrowbytes)
-        memcpy(dest, src, srcrowbytes * height);
+        memcpy(dest, src, (size_t)srcrowbytes * height);
     else
     {
         while (height--)

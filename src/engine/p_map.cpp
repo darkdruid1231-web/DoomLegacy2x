@@ -1540,8 +1540,8 @@ static PlayerPawn *usething;
 static bool PTR_UseTraverse(intercept_t *in)
 {
     line_t *line = in->line;
-    CONS_Printf("Line %d: s = %d, tag = %d, flags = %x\n",
-                line - usething->mp->lines,
+    CONS_Printf("Line %li: s = %d, tag = %d, flags = %x\n",
+                (long)(line - usething->mp->lines),
                 line->special,
                 line->tag,
                 line->flags);

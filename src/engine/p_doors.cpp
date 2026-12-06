@@ -293,9 +293,9 @@ int Map::EV_DoDoor(unsigned tag, line_t *line, Actor *mo, byte type, fixed_t spe
             else
             {
                 // We already have a ceiling thinker that is not a door, can't be helped.
-                CONS_Printf("Cannot spawn a vdoor_t thinker in sector %d, it already has a ceiling "
+                CONS_Printf("Cannot spawn a vdoor_t thinker in sector %li, it already has a ceiling "
                             "action.\n",
-                            sec - sectors);
+                            (long)(sec - sectors));
                 return 0;
             }
         }

@@ -176,7 +176,6 @@ void FBlockmapBuilder::BuildBlockmap ()
 	WORD adder;
 	int bmapwidth, bmapheight;
 	int minx, maxx, miny, maxy;
-	WORD line;
 
 	if (Level.NumVertices <= 0)
 		return;
@@ -210,7 +209,7 @@ void FBlockmapBuilder::BuildBlockmap ()
 
 	BlockLists = new TArray<WORD>[bmapwidth * bmapheight];
 
-	for (line = 0; line < Level.NumLines(); ++line)
+	for (int line = 0; line < Level.NumLines(); ++line)
 	{
 		int x1 = Level.Vertices[Level.Lines[line].v1].x >> FRACBITS;
 		int y1 = Level.Vertices[Level.Lines[line].v1].y >> FRACBITS;

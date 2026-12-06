@@ -305,7 +305,7 @@ int S_Read_SNDSEQ(int lump)
         }
     }
 
-    CONS_Printf(" %d sequences found.\n", SoundSeqs.size());
+    CONS_Printf(" %zu sequences found.\n", SoundSeqs.size());
     return SoundSeqs.size();
 }
 

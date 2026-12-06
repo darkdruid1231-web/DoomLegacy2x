@@ -188,7 +188,7 @@ void LNetInterface::CL_StartPinging(bool connectany)
 void LNetInterface::SendPing(const Address &a, const Nonce &cn)
 {
     if (devparm)
-        CONS_Printf("Sending out server ping to %s...\n", a.toString());
+        CONS_Printf("Sending out server ping to %s...\n", a.toString().c_str());
 
     uint8_t buffer[256];
     lnet::BitStream bs(buffer, sizeof(buffer));
@@ -209,7 +209,7 @@ void LNetInterface::SendPing(const Address &a, const Nonce &cn)
 void LNetInterface::SendQuery(serverinfo_t *s)
 {
     if (devparm)
-        CONS_Printf("Querying server %s...\n", s->addr.toString());
+        CONS_Printf("Querying server %s...\n", s->addr.toString().c_str());
 
     uint8_t buffer[256];
     lnet::BitStream bs(buffer, sizeof(buffer));
@@ -233,7 +233,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
             if (game.server && netstate != SV_Unconnected)
             {
                 if (devparm)
-                    CONS_Printf("received ping from %s\n", address.toString());
+                    CONS_Printf("received ping from %s\n", address.toString().c_str());
 
                 Nonce cn;
                 cn.read(stream);
@@ -270,7 +270,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
             if (netstate == CL_PingingServers)
             {
                 if (devparm)
-                    CONS_Printf("received ping response from %s\n", address.toString());
+                    CONS_Printf("received ping response from %s\n", address.toString().c_str());
 
                 Nonce cn;
                 cn.read(stream);
@@ -302,7 +302,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
             if (game.server && netstate != SV_Unconnected)
             {
                 if (devparm)
-                    CONS_Printf("Got server query from %s\n", address.toString());
+                    CONS_Printf("Got server query from %s\n", address.toString().c_str());
 
                 Nonce cn;
                 cn.read(stream);
@@ -328,7 +328,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
             if (netstate == CL_PingingServers)
             {
                 if (devparm)
-                    CONS_Printf("Got query response from %s\n", address.toString());
+                    CONS_Printf("Got query response from %s\n", address.toString().c_str());
 
                 serverinfo_t *s = SL_FindServer(address);
                 if (!s)
@@ -348,7 +348,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
 
         default:
             if (devparm)
-                CONS_Printf("unknown packet %d from %s", packetType, address.toString());
+                CONS_Printf("unknown packet %d from %s", packetType, address.toString().c_str());
             break;
     }
 }
