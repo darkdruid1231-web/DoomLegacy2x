@@ -265,7 +265,19 @@ static void SD_MaybeView(int tic, Map *m)
     if (!player)
         return;
     player->vel = vec_t<fixed_t>(fixed_t(0), fixed_t(0), fixed_t(0));
-    player->TeleportMove(vec_t<fixed_t>(fixed_t(vw[i * 4]), fixed_t(vw[i * 4 + 1]), fixed_t(vw[i * 4 + 2])));
+    bool tpok = player->TeleportMove(vec_t<fixed_t>(fixed_t(vw[i * 4]), fixed_t(vw[i * 4 + 1]), fixed_t(vw[i * 4 + 2])));
+    {
+        // Report what actually happened: TeleportMove refuses (and leaves the player
+        // where he was) when the destination does not fit, and clamps z to the opening.
+        char path[600];
+        snprintf(path, sizeof(path), "%s/views.txt", sd_shotdir);
+        if (FILE *lf = fopen(path, "a"))
+        {
+            fprintf(lf, "view %zu want %.0f,%.0f,%.0f ok=%d now %.1f,%.1f,%.1f\n", i, vw[i * 4], vw[i * 4 + 1],
+                    vw[i * 4 + 2], (int)tpok, player->pos.x.Float(), player->pos.y.Float(), player->pos.z.Float());
+            fclose(lf);
+        }
+    }
     player->yaw = (angle_t)((double)vw[i * 4 + 3] / 360.0 * 4294967296.0);
     player->pitch = 0;
     static char cmd[512];
