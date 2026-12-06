@@ -24,6 +24,7 @@
 /// Loads the map lumps from the WAD, sets up the runtime structures,
 /// spawns static Thinkers and the initial Actors.
 
+#include "m_statedump.h"
 #include <math.h>
 #include <string.h>
 
@@ -1955,6 +1956,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
                     minisegs,
                     botnodes2);
 
+    SD_SetMap(this);
     return true;
 }
 

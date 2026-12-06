@@ -53,6 +53,7 @@
   - Before succesfully returning from the function, remember to set t_return.value.
 */
 
+#include "m_statedump.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -749,6 +750,7 @@ void SF_Spawn()
         return;
     }
 
+    SD_Spawn("fs", int(objtype), SD_Raw(x), SD_Raw(y), SD_Raw(z));
     DActor *p = current_map->SpawnDActor(x, y, z, objtype);
     p->yaw = angle;
 

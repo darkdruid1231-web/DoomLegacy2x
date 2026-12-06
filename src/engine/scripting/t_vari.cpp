@@ -50,6 +50,7 @@
 #include "t_parse.h"
 #include "t_script.h"
 #include "t_vari.h"
+#include "m_statedump.h"
 
 svalue_t nullvar = {svt_int, {0}}; // null var for empty return
 
@@ -334,6 +335,26 @@ int t_argc;        // number of arguments
 svalue_t *t_argv;  // arguments
 svalue_t t_return; // returned value
 
+// Trace helper for -statedump: log a script function call with its arguments.
+static void SD_LogScriptCall(const char *name, int argc, svalue_t *argv)
+{
+    if (!SD_Enabled())
+        return;
+    char buf[256];
+    int n = 0;
+    buf[0] = 0;
+    for (int i = 0; i < argc && n < 220; i++)
+    {
+        if (argv[i].type == svt_int || argv[i].type == svt_fixed)
+            n += snprintf(buf + n, sizeof(buf) - n, " %d", argv[i].value.i);
+        else if (argv[i].type == svt_string)
+            n += snprintf(buf + n, sizeof(buf) - n, " \"%.40s\"", argv[i].value.s);
+        else
+            n += snprintf(buf + n, sizeof(buf) - n, " <t%d>", int(argv[i].type));
+    }
+    SD_Event("fs %s(%d)%s", name, argc, buf);
+}
+
 svalue_t evaluate_function(int start, int stop)
 {
     svariable_t *func = NULL;
@@ -390,6 +411,7 @@ svalue_t evaluate_function(int start, int stop)
         return nullvar;
 
     // now run the function
+    SD_LogScriptCall(tokens[start].v, argc, argv);
     func->value.handler();
 
     // return the returned value
@@ -465,6 +487,7 @@ svalue_t OPstructure(int start, int n, int stop)
         return nullvar;
 
     // now run the function
+    SD_LogScriptCall(tokens[n + 1].v, argc, argv);
     func->value.handler();
 
     // return the returned value

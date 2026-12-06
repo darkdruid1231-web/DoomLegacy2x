@@ -28,6 +28,7 @@
 #include "g_pawn.h"
 
 #include "m_random.h"
+#include "m_statedump.h"
 #include "p_maputl.h"
 #include "p_spec.h"
 
@@ -42,7 +43,11 @@ bool Actor::Teleport(const vec_t<fixed_t> &p, angle_t nangle, bool silent)
     vec_t<fixed_t> oldpos = pos;
 
     if (!TeleportMove(p))
+    {
+        SD_Event("teleport-blocked x=%d y=%d from x=%d y=%d", SD_Raw(p.x), SD_Raw(p.y), SD_Raw(oldpos.x), SD_Raw(oldpos.y));
         return false;
+    }
+    SD_Event("teleport silent=%d x=%d y=%d from x=%d y=%d", int(silent), SD_Raw(p.x), SD_Raw(p.y), SD_Raw(oldpos.x), SD_Raw(oldpos.y));
 
     if (!silent)
     {

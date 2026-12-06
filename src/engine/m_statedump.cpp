@@ -1,0 +1,258 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// Deterministic game-state dump / trace facility. See include/m_statedump.h.
+//
+// Log line formats (space separated, one record per line):
+//   T <maptic> <nactors> <actorhash> <sectorhash>       every tic
+//   A <maptic> <kind> <type> <x> <y> <z> <yaw> <hp> <flags> <sprite> <frame>
+//   S <maptic> <index> <floor> <ceiling> <light> <special>
+//   E <maptic> <event text...>                           spawns, teleports, script errors
+//   D state <i> <sprite> <frame> <tics> <next>           with -dumptables
+//   D mobj <type> <doomednum> <health> <radius> <height> <speed*1000> <flags> <flags2>
+//      <spawn> <see> <melee> <missile> <pain> <death> <xdeath> <raise>   (state indices)
+//
+// Actors in the full snapshot are sorted so the output does not depend on the
+// order of the engine's thinker list.
+//
+//-----------------------------------------------------------------------------
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+#include "doomdef.h"
+#include "g_actor.h"
+#include "g_decorate.h"
+#include "g_map.h"
+#include "i_system.h"
+#include "info.h"
+#include "m_argv.h"
+#include "m_statedump.h"
+#include "r_defs.h"
+
+static FILE *sd_file = NULL;
+static int sd_every = 35;
+static int sd_maxtic = -1;
+static bool sd_tables = false;
+static bool sd_tables_done = false;
+static Map *sd_map = NULL;
+
+static inline Uint32 Fnv(Uint32 h, Uint32 v)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        h ^= (v >> (i * 8)) & 0xFF;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+void SD_Init()
+{
+    int p = M_CheckParm("-statedump");
+    if (!p || !M_IsNextParm())
+        return;
+
+    const char *name = M_GetNextParm();
+    sd_file = fopen(name, "w");
+    if (!sd_file)
+    {
+        fprintf(stderr, "statedump: cannot open %s\n", name);
+        return;
+    }
+
+    if (M_CheckParm("-dumpevery") && M_IsNextParm())
+        sd_every = atoi(M_GetNextParm());
+    if (M_CheckParm("-dumpmaxtic") && M_IsNextParm())
+        sd_maxtic = atoi(M_GetNextParm());
+    sd_tables = M_CheckParm("-dumptables") != 0;
+
+    // The point of the dump is to look at game state, not pixels: skip all rendering
+    // (and the renderer crashes/slowness that come with it) unless -dumpdraw is given.
+    extern bool nodrawers;
+    nodrawers = (M_CheckParm("-dumpdraw") == 0);
+
+    fprintf(sd_file, "# statedump v1 every=%d maxtic=%d\n", sd_every, sd_maxtic);
+}
+
+bool SD_Enabled()
+{
+    return sd_file != NULL;
+}
+
+void SD_SetMap(Map *m)
+{
+    sd_map = m;
+    if (sd_file)
+        SD_DumpTables();
+}
+
+static int CurTic()
+{
+    return sd_map ? int(sd_map->maptic) : -1;
+}
+
+void SD_Event(const char *fmt, ...)
+{
+    if (!sd_file)
+        return;
+
+    fprintf(sd_file, "E %d ", CurTic());
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(sd_file, fmt, ap);
+    va_end(ap);
+    fputc('\n', sd_file);
+}
+
+void SD_Spawn(const char *source, int type, int x, int y, int z)
+{
+    SD_Event("spawn %s type=%d x=%d y=%d z=%d", source, type, x, y, z);
+}
+
+namespace
+{
+struct ActorRec
+{
+    int kind; // 0 = DActor, 1 = other (pawn etc.)
+    int type;
+    int x, y, z;
+    int yaw, hp;
+    unsigned flags;
+    int sprite, frame;
+
+    bool operator<(const ActorRec &o) const
+    {
+        if (kind != o.kind)
+            return kind < o.kind;
+        if (type != o.type)
+            return type < o.type;
+        if (x != o.x)
+            return x < o.x;
+        if (y != o.y)
+            return y < o.y;
+        if (z != o.z)
+            return z < o.z;
+        return hp < o.hp;
+    }
+};
+
+std::vector<ActorRec> sd_actors;
+
+bool CollectActor(Actor *a)
+{
+    ActorRec r;
+    DActor *d = a->Inherits<DActor>();
+    r.kind = d ? 0 : 1;
+    r.type = d ? int(d->type) : -1;
+    r.x = SD_Raw(a->pos.x);
+    r.y = SD_Raw(a->pos.y);
+    r.z = SD_Raw(a->pos.z);
+    r.yaw = int(a->yaw);
+    r.hp = a->health;
+    r.flags = a->flags;
+    r.sprite = (d && d->state) ? int(d->state->sprite) : -1;
+    r.frame = (d && d->state) ? int(d->state->frame) : -1;
+    sd_actors.push_back(r);
+    return true;
+}
+} // namespace
+
+void SD_Tick(Map *m)
+{
+    if (!sd_file || !m)
+        return;
+
+    sd_map = m;
+    int tic = int(m->maptic);
+
+    sd_actors.clear();
+    m->IterateActors(CollectActor);
+    std::sort(sd_actors.begin(), sd_actors.end());
+
+    Uint32 ah = 2166136261u;
+    for (size_t i = 0; i < sd_actors.size(); i++)
+    {
+        const ActorRec &r = sd_actors[i];
+        ah = Fnv(ah, r.kind);
+        ah = Fnv(ah, r.type);
+        ah = Fnv(ah, r.x);
+        ah = Fnv(ah, r.y);
+        ah = Fnv(ah, r.z);
+        ah = Fnv(ah, r.hp);
+    }
+
+    Uint32 sh = 2166136261u;
+    for (int i = 0; i < m->numsectors; i++)
+    {
+        const sector_t &s = m->sectors[i];
+        sh = Fnv(sh, SD_Raw(s.floorheight));
+        sh = Fnv(sh, SD_Raw(s.ceilingheight));
+        sh = Fnv(sh, s.lightlevel);
+        sh = Fnv(sh, s.special);
+    }
+
+    fprintf(sd_file, "T %d %d %08x %08x\n", tic, int(sd_actors.size()), ah, sh);
+
+    if (sd_every > 0 && (tic % sd_every) == 0)
+    {
+        for (size_t i = 0; i < sd_actors.size(); i++)
+        {
+            const ActorRec &r = sd_actors[i];
+            fprintf(sd_file, "A %d %d %d %d %d %d %d %d %x %d %d\n", tic, r.kind, r.type, r.x, r.y,
+                    r.z, r.yaw, r.hp, r.flags, r.sprite, r.frame);
+        }
+        for (int i = 0; i < m->numsectors; i++)
+        {
+            const sector_t &s = m->sectors[i];
+            fprintf(sd_file, "S %d %d %d %d %d %d\n", tic, i, int(SD_Raw(s.floorheight)),
+                    int(SD_Raw(s.ceilingheight)), int(s.lightlevel), int(s.special));
+        }
+    }
+
+    fflush(sd_file);
+
+    if (sd_maxtic >= 0 && tic >= sd_maxtic)
+    {
+        fprintf(sd_file, "# reached maxtic %d\n", sd_maxtic);
+        fclose(sd_file);
+        sd_file = NULL;
+        I_Quit();
+    }
+}
+
+static int StateIdx(const state_t *s)
+{
+    return s ? int(s - states) : -1;
+}
+
+void SD_DumpTables()
+{
+    if (!sd_file || !sd_tables || sd_tables_done)
+        return;
+    sd_tables_done = true;
+
+    for (int i = 0; i < NUMSTATES; i++)
+    {
+        const state_t &s = states[i];
+        fprintf(sd_file, "D state %d %d %d %d %d\n", i, int(s.sprite), int(s.frame), int(s.tics),
+                StateIdx(s.nextstate));
+    }
+
+    for (int t = 0; t < NUMMOBJTYPES; t++)
+    {
+        ActorInfo *ai = aid[mobjtype_t(t)];
+        if (!ai)
+            continue;
+        fprintf(sd_file, "D mobj %d %d %d %d %d %d %x %x %d %d %d %d %d %d %d %d\n", t,
+                ai->doomednum, ai->spawnhealth, int(SD_Raw(ai->radius)), int(SD_Raw(ai->height)),
+                int(ai->speed * 1000), ai->flags, ai->flags2, StateIdx(ai->spawnstate),
+                StateIdx(ai->seestate), StateIdx(ai->meleestate), StateIdx(ai->missilestate),
+                StateIdx(ai->painstate), StateIdx(ai->deathstate), StateIdx(ai->xdeathstate),
+                StateIdx(ai->raisestate));
+    }
+    fflush(sd_file);
+}

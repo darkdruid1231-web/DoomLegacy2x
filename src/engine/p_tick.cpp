@@ -25,6 +25,7 @@
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
+#include "m_statedump.h"
 #include "g_player.h"
 #include "z_zone.h"
 
@@ -149,6 +150,8 @@ void Map::Ticker()
 
     // for par times etc.
     maptic++;
+
+    SD_Tick(this);
 
     // CONS_Printf("tick done\n");
 }
