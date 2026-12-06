@@ -61,7 +61,7 @@ class Wad : public VDataFile
     virtual int FindPartialName(Uint32 iname, int startlump, const char **fullname);
 
     /// process any DeHackEd lumps in this wad
-    void LoadDehackedLumps();
+    void LoadDehackedLumps(int filenum);
 };
 
 //========================================================================
