@@ -183,6 +183,20 @@ static void SD_DescribeColormap(const fadetable_t *f, char *out, size_t n)
              (int)(((rgba >> 24) & 0xFF) * 255 / 25), (int)f->fadestart, (int)f->fadeend, f->fog);
 }
 
+bool SD_ForcedWalk(int *fw)
+{
+    static int walk_from = -2;
+    if (walk_from == -2)
+    {
+        int p = M_CheckParm("-dumpwalk");
+        walk_from = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : -1;
+    }
+    if (walk_from < 0 || !sd_file || !sd_map || int(sd_map->maptic) < walk_from)
+        return false;
+    *fw = 100; // full run speed in 2.x ticcmd units (1.x: 50)
+    return true;
+}
+
 void SD_Tick(Map *m)
 {
     if (!sd_file || !m)
@@ -232,6 +246,11 @@ void SD_Tick(Map *m)
             const sector_t &s = m->sectors[i];
             fprintf(sd_file, "S %d %d %d %d %d %d\n", tic, i, int(SD_Raw(s.floorheight)),
                     int(SD_Raw(s.ceilingheight)), int(s.lightlevel), int(s.special));
+            for (const ffloor_t *ff = s.ffloors; ff; ff = ff->next)
+                fprintf(sd_file, "F %d %d %d %d %d solid=%d swim=%d trans=%d fog=%d\n", tic, i,
+                        int(SD_Raw(*ff->topheight)), int(SD_Raw(*ff->bottomheight)), ff->secnum,
+                        !!(ff->flags & FF_SOLID), !!(ff->flags & FF_SWIMMABLE),
+                        !!(ff->flags & FF_TRANSLUCENT), !!(ff->flags & FF_FOG));
             if (s.extra_colormap || s.topmap || s.midmap || s.bottommap)
             {
                 char e[96], t[96], m[96], b[96];

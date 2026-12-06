@@ -30,6 +30,10 @@ class Map;
 class Actor;
 
 /// Raw 16.16 value of a fixed_t (the class keeps it private), so logs are exact.
+/// -dumpwalk <tic>: after that map tic the local player is forced to run straight forward
+/// (returns true and sets *fw when active).  Lets the dump exercise player movement headlessly.
+bool SD_ForcedWalk(int *fw);
+
 inline int SD_Raw(const fixed_t &f)
 {
     static_assert(sizeof(fixed_t) == sizeof(int), "fixed_t must be a single 32-bit value");
