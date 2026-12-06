@@ -223,6 +223,20 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                 fl.z = (da->pos.z + (da->height >> 1)).Float();
                 if (fl.zoff < 1e8f)
                     fl.z = da->pos.z.Float() + fl.zoff; // 1.x built-in light height
+                // 1.x puts the corona at the centre of the drawn sprite quad.
+                if (da->pres)
+                {
+                    spriteframe_t *sf = da->pres->GetFrame();
+                    Material *sm = NULL;
+                    for (int r = 0; sf && r < 8 && !sm; r++)
+                        sm = sf->tex[r];
+                    if (sm)
+                    {
+                        float top = sm->topoffs, bot = top - sm->worldheight;
+                        float hgt = bot < 0 ? sm->worldheight : top; // the sprite is lifted onto the floor
+                        fl.coronaz = da->pos.z.Float() + 0.5f * hgt;
+                    }
+                }
                 fl.isProjectile = false;
                 fl.objid = (unsigned)(((uintptr_t)da) >> 1) >> 1;
                 framelights.push_back(fl);
@@ -331,7 +345,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             mn[k] = std::min(mn[k], v[i * 3 + k]);
             mx[k] = std::max(mx[k], v[i * 3 + k]);
         }
-    bool started = false;
+    bool started = false, alpha_was_on = false;
     for (size_t li = 0; li < framelights.size(); li++)
     {
         const FrameLight &fl = framelights[li];
@@ -355,6 +369,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
         if (!started)
         {
             started = true;
+            alpha_was_on = glIsEnabled(GL_ALPHA_TEST) == GL_TRUE;
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE);
             glDisable(GL_ALPHA_TEST);
@@ -393,6 +408,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (alpha_was_on) glEnable(GL_ALPHA_TEST); // transparent wall texels must not write depth
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         current_material = NULL; // force the next surface to rebind its texture
     }
@@ -765,7 +781,10 @@ void OGLRenderer::DrawAllCoronas() const
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
     glDepthMask(GL_FALSE);               // don't write to depth buffer
-    glEnable(GL_DEPTH_TEST);             // hide coronas that are behind walls
+    // 1.x draws coronas with no depth test for every sprite it projects; the occlusion
+    // pass tells us which lights those are.  Without it, fall back to the depth test.
+    const bool corona_vis_known = occ_coronavis.size() == coronalights.size();
+    if (corona_vis_known) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glDisable(GL_ALPHA_TEST);
 
@@ -788,6 +807,8 @@ void OGLRenderer::DrawAllCoronas() const
     for (size_t i = 0; i < coronalights.size(); i++)
     {
         const FrameLight &fl = coronalights[i];
+        if (corona_vis_known && !occ_coronavis[i])
+            continue;
 
         // View-space depth of the light (1.x 'cz'); 1.x depth is half our world distance.
         float cz = -0.5f * (cached_mv[2]*fl.x + cached_mv[6]*fl.y + cached_mv[10]*fl.z + cached_mv[14]);
@@ -892,7 +913,7 @@ void OGLRenderer::DrawAllCoronas() const
         // Pull the quad 8 units toward the camera (as 1.x does) so it does not
         // z-fight with the emitter, and let the depth test hide coronas that are
         // behind walls.
-        float lx = fl.x, ly = fl.y, lz = fl.z;
+        float lx = fl.x, ly = fl.y, lz = fl.coronaz < 1e8f ? fl.coronaz : fl.z;
         {
             float tx = x - lx, ty = y - ly, tz = z - lz;
             float tl = sqrtf(tx*tx + ty*ty + tz*tz);
@@ -2214,6 +2235,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         // Column projection assumes a (nearly) level view; skip when looking far up/down.
         cur_sub_order = -1;
         occ_on = occ_env && mp->numnodes > 0 && fabs(theta) <= 8.0f;
+        occ_coronavis.clear();
         if (occ_on)
         {
             const int N = 1024;
@@ -2249,6 +2271,22 @@ void OGLRenderer::Render3DView(Actor *pov)
                     vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f;
                 }
                 occ_lightvis[li] = vis;
+            }
+            // Same rule for coronas: 1.x draws one (without depth test) for each sprite it projects.
+            occ_coronavis.assign(coronalights.size(), 1);
+            for (size_t ci = 0; ci < coronalights.size(); ci++)
+            {
+                const FrameLight &fl = coronalights[ci];
+                if (fl.sec < 0)
+                    continue;
+                bool vis = occ_secorder[fl.sec] >= 0;
+                if (vis)
+                {
+                    float dx = fl.x - x, dy = fl.y - y;
+                    float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f;
+                }
+                occ_coronavis[ci] = vis;
             }
         }
         RenderBSPNode(mp->numnodes - 1);
@@ -2650,14 +2688,6 @@ void OGLRenderer::OccSubsector(int num)
     }
     else
     {
-        if (getenv("DOOMLEGACY_OCCDEBUG") && ss->sector->ffloors)
-        {
-            static int cnt = 0;
-            if (cnt++ < 400)
-                fprintf(stderr, "OCCDBG rej sub=%d sec=%d any=%d lo=%.0f hi=%.0f f=%.0f c=%.0f cam=%.0f,%.0f\n", num,
-                        (int)(ss->sector - mp->sectors), (int)any, lo, hi, ss->sector->floorheight.Float(),
-                        ss->sector->ceilingheight.Float(), x, y);
-        }
         return;
     }
 
@@ -3499,6 +3529,10 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 {
     // Track wall quad count for profiling.
     frame_wall_quads++;
+    // Transparent texels (railings, grates, signs) must not write depth, or they hide sprites
+    // and coronas behind them.  Earlier passes leave the alpha test disabled, so set it here.
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
 
     // Enable blending for textures that have transparency (alpha channel).
     // This is needed for wall textures that contain transparent pixels.

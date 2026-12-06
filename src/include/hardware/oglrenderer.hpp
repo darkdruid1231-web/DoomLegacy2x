@@ -140,6 +140,7 @@ struct FrameLight {
   float cr = 1, cg = 1, cb = 1, cradius = 0;
   unsigned char ltype = 0; ///< SPLT_* type nibble (0xF0 mask): flicker style
   float calpha = 1.0f;     ///< corona colour alpha (intensity), 0-1
+  float coronaz = 1e9f;    ///< corona height (1.x: centre of the emitting sprite); 1e9 = use z
   unsigned objid = 0;      ///< actor-dependent id (flicker phase / pattern index)
   int   sec = -1;          ///< index of the sector holding the emitting actor (-1: none)
   float zoff = 1e9f;       ///< light height above the actor's feet (1e9 = unset: use half height)
@@ -263,6 +264,7 @@ private:
   int occ_uncovered;                    ///< Screen columns not yet covered.
   std::vector<unsigned char> occ_cols;  ///< 1 = column covered by a solid wall.
   std::vector<unsigned char> occ_nodevis, occ_subvis;
+  std::vector<unsigned char> occ_coronavis;     ///< per corona light: its sprite would be drawn (empty: unknown, use depth test)
   std::vector<unsigned char> occ_lightvis;      ///< per framelight: sprite would be drawn (1.x adds its light)
   std::vector<int> occ_suborder, occ_secorder; ///< front-to-back visit order of subsectors / first visit per sector
   int occ_seq = 0;

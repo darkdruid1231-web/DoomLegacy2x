@@ -225,6 +225,7 @@ void ParseLightDefs(int lump)
 struct SprLightOverride
 {
     bool dynSet, corSet;
+    bool dynColSet, dynRadSet, corColSet, corRadSet; ///< which individual fields a script set
     unsigned dynColor, corColor;
     float dynRadius, corRadius;
     int flags;       ///< SPLGT_/SPLT_ type field
@@ -282,13 +283,13 @@ void HWR_SetSpriteLight(int num, int which, unsigned color, bool setcolor, float
     SprLightOverride &o = g_sprOverride[num];
     if (which == SPRLIGHT_DYNAMIC)
     {
-        if (setcolor)  { o.dynColor = color;  o.dynSet = true; }
-        if (setradius) { o.dynRadius = radius; o.dynSet = true; }
+        if (setcolor)  { o.dynColor = color;  o.dynSet = true; o.dynColSet = true; }
+        if (setradius) { o.dynRadius = radius; o.dynSet = true; o.dynRadSet = true; }
     }
     else
     {
-        if (setcolor)  { o.corColor = color;  o.corSet = true; }
-        if (setradius) { o.corRadius = radius; o.corSet = true; }
+        if (setcolor)  { o.corColor = color;  o.corSet = true; o.corColSet = true; }
+        if (setradius) { o.corRadius = radius; o.corSet = true; o.corRadSet = true; }
         // Chex Quest newmaps fix (legacy_one): type was set to 0, then a corona
         // colour is set => the corona must be enabled (steady light).
         if (setcolor && o.flags == 0)
@@ -346,10 +347,18 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
 
         // A field the script did not set falls back to the other one, so a
         // script that sets only one colour/radius still gets both effects.
-        unsigned dc = o.dynSet ? o.dynColor : o.corColor;
-        float dr = o.dynSet ? o.dynRadius : o.corRadius;
-        unsigned cc = o.corSet ? o.corColor : o.dynColor;
-        float cr = o.corSet ? o.corRadius : o.dynRadius;
+        // Fields the script left alone keep the 1.x built-in value for this light (Phobiata sets
+        // only the colours of the column/candelabra lights, never a radius).
+        const DefSprLight *def = NULL;
+        for (size_t k = 0; k < sizeof(s_defSprLights) / sizeof(s_defSprLights[0]); k++)
+            if (s_defSprLights[k].num == s_sprLightMap[i].num)
+                def = &s_defSprLights[k];
+        unsigned dc = o.dynColSet ? o.dynColor : (def ? def->dcol : (o.corColSet ? o.corColor : o.dynColor));
+        float dr = o.dynRadSet ? o.dynRadius : (def ? def->dradius : (o.corRadSet ? o.corRadius : o.dynRadius));
+        unsigned cc = o.corColSet ? o.corColor : (def ? def->ccol : (o.dynColSet ? o.dynColor : o.corColor));
+        float cr = o.corRadSet ? o.corRadius : (def ? def->cradius : (o.dynRadSet ? o.dynRadius : o.corRadius));
+        if (def)
+            out.zoff = def->zoff;
         bool wantDyn = (o.flags & SPLGT_DYNAMIC) && (dc & 0xFFFFFF) && dr > 0.0f;
         bool wantCor = (o.flags & SPLGT_CORONA) && (cc & 0xFFFFFF) && cr > 0.0f;
         if (!wantDyn && !wantCor)
