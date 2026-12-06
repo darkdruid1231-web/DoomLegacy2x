@@ -309,7 +309,9 @@ public:
     BLEND_MASK  = 0x03,
     FLIP_X      = 0x10,    
   };
-  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha);
+  // lightlevel: sector light 0-255, or -1 for full brightness
+  GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)
+  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1);
 
   bool CheckVis(int fromss, int toss);
 

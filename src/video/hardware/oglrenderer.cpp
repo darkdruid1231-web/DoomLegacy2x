@@ -1534,7 +1534,7 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER, 0.0f);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);  // Ensure white color for proper text rendering
+    glColor4f(draw2d_tint, draw2d_tint, draw2d_tint, 1.0f);  // white (tint 1.0) for proper text rendering
 
     mat->GLUse();
     glBegin(GL_QUADS);
@@ -2206,15 +2206,17 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
         bool fullbright = p->fixedcolormap || (psp->state->frame & TFF_FULLBRIGHT);
         if (fullbright)
         {
-            glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+            draw2d_tint = 1.0f;
         }
         else
         {
-            float light = (p->subsector->sector->lightlevel + p->extralight * 16) / 255.0f;
+            // Same light curve as walls/flats/sprites (1.x LightLevelToLum + extralight).
+            float light = LightLevelToFloat(p->subsector->sector->lightlevel) + p->extralight * 16 / 255.0f;
             if (light > 1.0f) light = 1.0f;
-            glColor4f(light, light, light, 1.0f);
+            draw2d_tint = light;
         }
         Draw2DGraphic_Doom(tx, ty, mat, V_SCALE);
+        draw2d_tint = 1.0f;
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
     }
 }
@@ -3079,7 +3081,7 @@ static void Command_GrDrawStats_f()
 // the 3D view. Translations and rotations are done with OpenGL
 // matrices.
 
-void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha)
+void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel)
 {
     // You can't draw the invisible.
     if (!mat)
@@ -3098,6 +3100,12 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         last_sprite_flags = flags;
         last_sprite_mat = mat;
         frame_sprite_batches++;
+    }
+    // 1.x parity: sprites are shaded by their sector's light (through the same curve
+    // as walls and flats) unless the frame is fullbright.
+    {
+        float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
+        glColor4f(l, l, l, alpha);
     }
 
     GLfloat top, bottom, left, right;

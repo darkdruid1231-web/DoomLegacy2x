@@ -881,6 +881,9 @@ bool spritepres_t::Draw(const Actor *p)
         flags |= OGLRenderer::FLIP_X;
 
     // hardware renderer part
-    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha);
+    int lightlevel = -1; // fullbright
+    if (!(state->frame & TFF_FULLBRIGHT) && p->subsector && p->subsector->sector)
+        lightlevel = p->subsector->sector->lightlevel;
+    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel);
     return true;
 }
