@@ -51,22 +51,24 @@ You'll get [CMake](https://www.cmake.org) from your Linux distribution.
 
 ---
 
-## Compiling on Windows with MSYS2/MinGW
+## Compiling on Windows with MSYS2/UCRT64
 
-Doom Legacy can be built on Windows using MSYS2 with MinGW-w64. This is the recommended approach for Windows builds. The build uses the [Ninja](https://ninja-build.org/) generator — do **not** use `-G "MinGW Makefiles"`, as that generator has a broken incremental-build dependency tracker on Windows and will silently skip recompilation of changed files.
+Doom Legacy can be built on Windows using MSYS2 with the UCRT64 environment. This is the recommended approach for Windows builds. The build uses the [Ninja](https://ninja-build.org/) generator — do **not** use `-G "MinGW Makefiles"`, as that generator has a broken incremental-build dependency tracker on Windows and will silently skip recompilation of changed files.
+
+> **Note:** The MINGW64 environment was deprecated by MSYS2 on 2026-03-15. Use UCRT64 (or CLANG64) for new builds.
 
 ### Prerequisites
 
-- [MSYS2](https://www.msys2.org/) — install MSYS2 and open the **MSYS2 MinGW 64-bit** shell (not the plain MSYS shell).
+- [MSYS2](https://www.msys2.org/) — install MSYS2 and open the **MSYS2 UCRT64** shell (not the plain MSYS shell).
 - Install the required development packages:
   ```
-  pacman -S mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_mixer mingw-w64-x86_64-glew mingw-w64-x86_64-libpng mingw-w64-x86_64-zlib
+  pacman -S mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_mixer mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-zlib
   ```
 - Ensure your Doom WAD file (`doom.wad`) is available.
 
 ### Build steps
 
-1. Open the **MSYS2 MinGW 64-bit** terminal.
+1. Open the **MSYS2 UCRT64** terminal.
 2. Navigate to the source directory:
    ```
    cd /c/path/to/doomlegacy/legacy/trunk

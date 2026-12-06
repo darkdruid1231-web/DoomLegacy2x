@@ -35,41 +35,41 @@ jobs:
         key: ${{ runner.os }}-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
         restore-keys: ${{ runner.os }}-sccache-
 
-    - name: Set up MSYS2 MinGW64
+    - name: Set up MSYS2 UCRT64
       uses: msys2/setup-msys2@v2
       with:
-        msystem: MINGW64
+        msystem: UCRT64
         update: true
         install: >-
-          mingw-w64-x86_64-gcc
-          mingw-w64-x86_64-ninja
-          mingw-w64-x86_64-cmake
-          mingw-w64-x86_64-pkg-config
-          mingw-w64-x86_64-glew
-          mingw-w64-x86_64-SDL2
-          mingw-w64-x86_64-SDL2_mixer
-          mingw-w64-x86_64-libpng
-          mingw-w64-x86_64-libjpeg-turbo
-          mingw-w64-x86_64-openal
-          mingw-w64-x86_64-libvorbis
-          mingw-w64-x86_64-flac
-          mingw-w64-x86_64-mpg123
-          mingw-w64-x86_64-opus
-          mingw-w64-x86_64-wavpack
-          mingw-w64-x86_64-zlib
-          mingw-w64-x86_64-freetype
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-ninja
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-pkg-config
+          mingw-w64-ucrt-x86_64-glew
+          mingw-w64-ucrt-x86_64-SDL2
+          mingw-w64-ucrt-x86_64-SDL2_mixer
+          mingw-w64-ucrt-x86_64-libpng
+          mingw-w64-ucrt-x86_64-libjpeg-turbo
+          mingw-w64-ucrt-x86_64-openal
+          mingw-w64-ucrt-x86_64-libvorbis
+          mingw-w64-ucrt-x86_64-flac
+          mingw-w64-ucrt-x86_64-mpg123
+          mingw-w64-ucrt-x86_64-opus
+          mingw-w64-ucrt-x86_64-wavpack
+          mingw-w64-ucrt-x86_64-zlib
+          mingw-w64-ucrt-x86_64-freetype
           flex
           lemon
           bison
           zip
 
-    # setup-msys2 upgrades the MSYS db then installs in one shot; mingw64 indexes
+    # setup-msys2 upgrades the MSYS db then installs in one shot; the ucrt64 indexes
     # can be stale right after upgrade, so sccache/enet fail with "target not found".
-    - name: Sync MinGW64 pacman and install sccache/enet
+    - name: Sync UCRT64 pacman and install sccache/enet
       shell: msys2 {0}
       run: |
         pacman -Syy --noconfirm
-        pacman -S --needed --noconfirm mingw-w64-x86_64-sccache mingw-w64-x86_64-enet
+        pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-sccache mingw-w64-ucrt-x86_64-enet
 
     - name: Cache MSYS2 packages
       uses: actions/cache@v5
@@ -115,7 +115,7 @@ jobs:
       run: |
         mkdir -p src/release
         cp src/build-windows/doomlegacy.exe src/release/
-        ldd src/build-windows/doomlegacy.exe | grep '/mingw64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
+        ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
 
     - name: Package release
       shell: msys2 {0}

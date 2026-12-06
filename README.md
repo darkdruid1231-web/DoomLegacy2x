@@ -38,22 +38,22 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 
 Full compile instructions: [`docs/compiling.md`](src/docs/compiling.md)
 
-The CI pipeline builds Windows only using MSYS2 MinGW64 with Ninja — this is the supported and tested build path.
+The CI pipeline builds Windows only using MSYS2 UCRT64 with Ninja — this is the supported and tested build path.
 
-### Windows (MSYS2/MinGW64)
+### Windows (MSYS2/UCRT64)
 
-1. Install [MSYS2](https://www.msys2.org/) and open the **MSYS2 MinGW 64-bit** shell.
+1. Install [MSYS2](https://www.msys2.org/) and open the **MSYS2 UCRT64** shell.
 2. Install dependencies:
    ```bash
-   pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-ninja mingw-w64-x86_64-cmake \
-             mingw-w64-x86_64-pkg-config mingw-w64-x86_64-glew \
-             mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_mixer \
-             mingw-w64-x86_64-libpng mingw-w64-x86_64-libjpeg-turbo \
-             mingw-w64-x86_64-openal mingw-w64-x86_64-libvorbis \
-             mingw-w64-x86_64-flac mingw-w64-x86_64-mpg123 \
-             mingw-w64-x86_64-opus mingw-w64-x86_64-wavpack \
-             mingw-w64-x86_64-zlib mingw-w64-x86_64-freetype \
-             mingw-w64-x86_64-enet flex lemon bison
+   pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake \
+             mingw-w64-ucrt-x86_64-pkg-config mingw-w64-ucrt-x86_64-glew \
+             mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_mixer \
+             mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo \
+             mingw-w64-ucrt-x86_64-openal mingw-w64-ucrt-x86_64-libvorbis \
+             mingw-w64-ucrt-x86_64-flac mingw-w64-ucrt-x86_64-mpg123 \
+             mingw-w64-ucrt-x86_64-opus mingw-w64-ucrt-x86_64-wavpack \
+             mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-freetype \
+             mingw-w64-ucrt-x86_64-enet flex lemon bison
    ```
 3. Build:
    ```bash
