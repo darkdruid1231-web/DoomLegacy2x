@@ -2916,12 +2916,14 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
     // Store front sector lightlevel for wall lighting
     int ls_lightlevel = ls->lightlevel;
 
-    // Fake contrast: N/S-facing walls are brighter, E/W-facing walls are darker.
-    // Matches Doom's software renderer which uses line slope to vary brightness.
+    // Wall orientation light, as Legacy 1.x (HWR_ProcessSeg): exactly horizontal walls
+    // are 16 darker, exactly vertical walls 16 brighter, others unchanged.
     {
-        float dx = fabsf((s->v2->x - s->v1->x).Float());
-        float dy = fabsf((s->v2->y - s->v1->y).Float());
-        int lightdelta = (dy > dx) ? +18 : -18;
+        int lightdelta = 0;
+        if (s->v1->y == s->v2->y)
+            lightdelta = -16;
+        else if (s->v1->x == s->v2->x)
+            lightdelta = +16;
         int adjusted = ls_lightlevel + lightdelta;
         ls_lightlevel = adjusted < 0 ? 0 : adjusted > 255 ? 255 : adjusted;
     }
@@ -3117,8 +3119,7 @@ void OGLRenderer::RenderGLSeg(int num)
     sector_t *fs = (num >= 0 && num < mp->numsegs) ? mp->segs[num].frontsector : NULL;
     auto draw = [&](const quad &q)
     {
-        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 2 || q.lightlevel != fs->lightlevel ||
-            q.top <= q.bottom)
+        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 2 || q.top <= q.bottom)
         {
             DrawSingleQuad(&q);
             return;
@@ -3153,7 +3154,10 @@ void OGLRenderer::RenderGLSeg(int num)
                     break;
                 }
             if (fs->lightlist[idx].lightlevel)
-                piece.lightlevel = *fs->lightlist[idx].lightlevel;
+            {
+                int l = *fs->lightlist[idx].lightlevel + (q.lightlevel - fs->lightlevel); // keep orientation offset
+                piece.lightlevel = l < 0 ? 0 : l > 255 ? 255 : l;
+            }
             DrawSingleQuad(&piece);
         }
     };
