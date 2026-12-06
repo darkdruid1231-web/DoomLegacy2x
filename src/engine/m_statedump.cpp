@@ -22,10 +22,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include <thread>
+#include <chrono>
 
 #include "doomdef.h"
 #include "g_actor.h"
 #include "g_decorate.h"
+#include "g_game.h"
 #include "g_map.h"
 #include "i_system.h"
 #include "info.h"
@@ -183,16 +186,34 @@ static void SD_DescribeColormap(const fadetable_t *f, char *out, size_t n)
              (int)(((rgba >> 24) & 0xFF) * 255 / 25), (int)f->fadestart, (int)f->fadeend, f->fog);
 }
 
+// Forced walk window: -dumpwalk <tic> starts it; with -dumpperiod P -dumpactive A the
+// player walks for A tics out of every P and stands still otherwise.
+// -dumpshotdir <dir> grabs the screen (via ImageMagick "import") on the last tic of
+// every period, i.e. while the player is standing still, so both engines can be
+// compared frame for frame.
+static int sd_walk_from = -2, sd_period = 0, sd_active = 0;
+static const char *sd_shotdir = NULL;
+static void SD_InitWalk()
+{
+    if (sd_walk_from != -2)
+        return;
+    int p = M_CheckParm("-dumpwalk");
+    sd_walk_from = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : -1;
+    p = M_CheckParm("-dumpperiod");
+    sd_period = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : 0;
+    p = M_CheckParm("-dumpactive");
+    sd_active = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : 0;
+    p = M_CheckParm("-dumpshotdir");
+    sd_shotdir = (p && p + 1 < myargc) ? myargv[p + 1] : NULL;
+}
+
 bool SD_ForcedWalk(int *fw)
 {
-    static int walk_from = -2;
-    if (walk_from == -2)
-    {
-        int p = M_CheckParm("-dumpwalk");
-        walk_from = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : -1;
-    }
-    if (walk_from < 0 || !sd_file || !sd_map || int(sd_map->maptic) < walk_from)
+    SD_InitWalk();
+    if (sd_walk_from < 0 || !sd_file || !sd_map || int(sd_map->maptic) < sd_walk_from)
         return false;
+    if (sd_period > 0 && ((int(sd_map->maptic) - sd_walk_from) % sd_period) >= sd_active)
+        return false; // standing still
     static int fwd = -1;
     if (fwd < 0)
     {
@@ -201,6 +222,83 @@ bool SD_ForcedWalk(int *fw)
     }
     *fw = fwd * 2; // argument in 1.x units (50 = full run); 2.x ticcmd uses 100
     return true;
+}
+
+// -dumpviews "x,y,z,yawdeg;x,y,yawdeg;..." -dumpviewtic T -dumpshotdir D:
+// at tic T + 30*i, teleport the player to the i-th viewpoint, hold the game still and
+// grab the screen (identical camera in both engines => frame-by-frame comparable).
+static void SD_MaybeView(int tic, Map *m)
+{
+    static std::vector<float> vw;
+    static int t0 = -2;
+    SD_InitWalk();
+    if (t0 == -2)
+    {
+        int q = M_CheckParm("-dumpviewtic");
+        t0 = (q && q + 1 < myargc) ? atoi(myargv[q + 1]) : -1;
+        q = M_CheckParm("-dumpviews");
+        if (q && q + 1 < myargc)
+        {
+            const char *c = myargv[q + 1];
+            float v[4];
+            int n = 0;
+            while (*c)
+            {
+                char *e;
+                v[n++] = strtof(c, &e);
+                if (e == c) break;
+                c = e;
+                if (*c == ',' || *c == ';') c++;
+                if (n == 4) { vw.insert(vw.end(), v, v + 4); n = 0; }
+            }
+        }
+    }
+    if (t0 < 0 || !sd_shotdir || vw.empty() || tic < t0 || ((tic - t0) % 30) != 0)
+        return;
+    size_t i = (tic - t0) / 30;
+    if (i >= vw.size() / 4)
+        return;
+    struct F { Actor *p; } f = { NULL };
+    static Actor *player = NULL;
+    player = NULL;
+    m->IterateActors([](Actor *a) { if (!a->Inherits<DActor>()) player = a; return true; });
+    if (!player)
+        return;
+    player->vel = vec_t<fixed_t>(fixed_t(0), fixed_t(0), fixed_t(0));
+    player->TeleportMove(vec_t<fixed_t>(fixed_t(vw[i * 4]), fixed_t(vw[i * 4 + 1]), fixed_t(vw[i * 4 + 2])));
+    player->yaw = (angle_t)((double)vw[i * 4 + 3] / 360.0 * 4294967296.0);
+    player->pitch = 0;
+    static char cmd[512];
+    snprintf(cmd, sizeof(cmd), "import -window root %s/v%02d.png 2>/dev/null", sd_shotdir, (int)i);
+    game.paused = true;
+    std::thread([]() {
+        std::this_thread::sleep_for(std::chrono::seconds(4));
+        if (system(cmd)) {}
+        game.paused = false;
+    }).detach();
+}
+
+static void SD_MaybeShot(int tic)
+{
+    SD_InitWalk();
+    if (!sd_shotdir || sd_walk_from < 0 || sd_period <= 0 || tic < sd_walk_from + 1)
+        return;
+    // Shoot one tic after the last tic of the period: the frame on screen is then
+    // the one rendered after tic (period-1), with the player standing still.
+    if (((tic - 1 - sd_walk_from) % sd_period) == sd_period - 1)
+    {
+        // The engine runs game tics in bursts, so the screen only reflects this tic if
+        // we hold the game still: pause, let the renderer draw a few frames, grab the
+        // screen from a helper thread, then resume.
+        static char cmd[512];
+        snprintf(cmd, sizeof(cmd), "import -window root %s/t%04d.png 2>/dev/null", sd_shotdir, tic - 1);
+        game.paused = true;
+        std::thread([]() {
+            std::this_thread::sleep_for(std::chrono::seconds(4));
+            if (system(cmd)) {}
+            game.paused = false;
+        }).detach();
+    }
 }
 
 bool SD_ForcedSide(int *sd)
@@ -225,6 +323,8 @@ void SD_Tick(Map *m)
 
     sd_map = m;
     int tic = int(m->maptic);
+    SD_MaybeShot(tic);
+    SD_MaybeView(tic, m);
 
     sd_actors.clear();
     m->IterateActors(CollectActor);

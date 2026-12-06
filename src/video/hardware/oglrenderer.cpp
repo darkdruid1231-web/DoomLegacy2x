@@ -108,14 +108,20 @@ consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, N
 consvar_t cv_monball_light    = {"monball_light",     "On", CV_SAVE, CV_OnOff, NULL, 1};
 
 /// Convert Doom light level (0-255) to OpenGL color component (0.0-1.0).
-/// Uses a non-linear curve below 192 to match the software renderer's dark look.
+/// Same curve as 1.x (hw_main.c Init_LumLut): quintic with f(0)=0, f(1)=1,
+/// f(.5)=.5 and slope K=1.95 at .5, tuned to match the software renderer's
+/// brightness.  The previous piecewise-linear ramp was far darker (light 128
+/// gave 0.26 instead of 0.50, and every level <= 89 was pure black).
 static float LightLevelToFloat(int lightlevel)
 {
     if (lightlevel < 0)   lightlevel = 0;
     if (lightlevel > 255) lightlevel = 255;
-    float f = lightlevel / 255.0f;
-    if (lightlevel < 192)
-        f = (192.0f - (192.0f - lightlevel) * 1.95f) / 255.0f;
+    const float K = 1.95f;
+    const float A = -24 + 16 * K, B = 60 - 40 * K, C = 32 * K - 50, D = -8 * K + 15;
+    float x = lightlevel / 255.0f;
+    float xx = x * x, xxx = x * xx;
+    float f = (A * xx * xxx + B * xx * xx + C * xxx + D * xx);
+    f = floorf(f * 255.0f) / 255.0f; // 1.x stores this as a byte
     if (f < 0.0f) f = 0.0f;
     if (f > 1.0f) f = 1.0f;
     return f;
@@ -2012,7 +2018,9 @@ void OGLRenderer::Render3DView(Actor *pov)
         glDrawBuffers(1, &buf0);
     }
 
-    // --- Deferred pass diagnostics ---
+    // --- Deferred pass diagnostics (console spam; opt-in via DOOMLEGACY_GLDEBUG) ---
+    static const bool s_gldebug = getenv("DOOMLEGACY_GLDEBUG") != nullptr;
+    if (s_gldebug)
     {
         bool pfx_active    = postfx.IsActive();
         bool gbuf_ready    = g_deferredRenderer && g_deferredRenderer->IsGBufferReady();
@@ -2066,12 +2074,15 @@ void OGLRenderer::Render3DView(Actor *pov)
         }
         else
         {
-            // Always drain GL errors even in non-log frames so they don't
-            // accumulate silently; print them immediately.
             GLenum err;
             while ((err = glGetError()) != GL_NO_ERROR)
                 CONS_Printf("[frame %05d] GL error: 0x%04x\n", s_ogl_frame, err);
         }
+    }
+    else
+    {
+        // Keep the GL error queue drained silently.
+        while (glGetError() != GL_NO_ERROR) {}
     }
 }
 
@@ -3138,6 +3149,16 @@ void OGLRenderer::DrawSimpleSky()
     texright = (2.0 * phi - fovx) / 720.0;
 
     mp->skytexture->GLUse();
+    // The sky is unlit.  Without this it inherits whatever colour, fog and blend
+    // state the previous frame's last draw left behind (e.g. a dark sector's
+    // colour), which blackens the sky texture on maps like Phobia.
+    GLboolean wasFog = glIsEnabled(GL_FOG);
+    GLboolean wasBlend = glIsEnabled(GL_BLEND);
+    GLboolean wasAlpha = glIsEnabled(GL_ALPHA_TEST);
+    glDisable(GL_FOG);
+    glDisable(GL_BLEND);
+    glDisable(GL_ALPHA_TEST);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glBegin(GL_QUADS);
     glTexCoord2f(texleft, texbottom);
     glVertex2f(left, bottom);
@@ -3149,6 +3170,9 @@ void OGLRenderer::DrawSimpleSky()
     glVertex2f(left, top);
     glEnd();
 
+    if (wasFog)   glEnable(GL_FOG);
+    if (wasBlend) glEnable(GL_BLEND);
+    if (wasAlpha) glEnable(GL_ALPHA_TEST);
     if (isdepth)
         glEnable(GL_DEPTH_TEST);
     glPopMatrix();
