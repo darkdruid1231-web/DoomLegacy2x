@@ -1492,6 +1492,11 @@ void OGLRenderer::Setup3DMode()
                    viewportar / hudar,
                    cv_grnearclippingplane.Get().Float(),
                    cv_grfarclippingplane.Get().Float());
+    // 1.x parity: 1.x also scales the world vertically by ORIGINAL_ASPECT (320/200) in its
+    // default "stretch" mode (vid.fit_height == vid.height), which narrows the effective
+    // vertical field of view to ~64 degrees at fov 90.  Without this everything looks
+    // vertically squashed compared to 1.x.
+    glScalef(1.0f, 320.0f / 200.0f, 1.0f);
 
     glGetFloatv(GL_PROJECTION_MATRIX, cached_proj);
 

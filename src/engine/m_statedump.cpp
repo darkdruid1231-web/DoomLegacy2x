@@ -30,6 +30,8 @@
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "g_pawn.h"
+#include "g_player.h"
 #include "i_system.h"
 #include "info.h"
 #include "m_argv.h"
@@ -278,6 +280,9 @@ static void SD_MaybeView(int tic, Map *m)
             fclose(lf);
         }
     }
+    if (PlayerPawn *pp = dynamic_cast<PlayerPawn *>(player))
+        if (pp->player) // the player thinker recomputes viewz; we hold the game paused, so do it here
+            pp->player->viewz = pp->pos.z + pp->player->viewheight;
     player->yaw = (angle_t)((double)vw[i * 4 + 3] / 360.0 * 4294967296.0);
     player->pitch = 0;
     static char cmd[512];
