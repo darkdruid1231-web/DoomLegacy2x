@@ -2649,7 +2649,17 @@ void OGLRenderer::OccSubsector(int num)
         occ_seq++;
     }
     else
+    {
+        if (getenv("DOOMLEGACY_OCCDEBUG") && ss->sector->ffloors)
+        {
+            static int cnt = 0;
+            if (cnt++ < 400)
+                fprintf(stderr, "OCCDBG rej sub=%d sec=%d any=%d lo=%.0f hi=%.0f f=%.0f c=%.0f cam=%.0f,%.0f\n", num,
+                        (int)(ss->sector - mp->sectors), (int)any, lo, hi, ss->sector->floorheight.Float(),
+                        ss->sector->ceilingheight.Float(), x, y);
+        }
         return;
+    }
 
     // Solid walls of this subsector now hide what lies behind them.
     for (int i = 0; i < ss->num_segs; i++)
@@ -3346,36 +3356,36 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
         // trickery.
         if (middletex != 0 && ls_floor < rs_ceil && ls_ceil > rs_floor)
         {
-            GLfloat top, bottom;
+            // Same placement as Legacy 1.x HWR_ProcessSeg: the texture is pegged to the
+            // open area, shifted by the sidedef row offset, then clipped to it unless
+            // the two sectors share that plane height.
+            GLfloat th = middletex->worldheight;
+            GLfloat opentop = ls_ceil < rs_ceil ? ls_ceil : rs_ceil;
+            GLfloat openbottom = ls_floor > rs_floor ? ls_floor : rs_floor;
+            GLfloat polytop, polybottom;
             if (ld->flags & ML_DONTPEGBOTTOM)
             {
-                if (ls_floor < rs_floor)
-                    bottom = rs_floor;
-                else
-                    bottom = ls_floor;
-                top = bottom + middletex->worldheight;
-                // Clamp to the lower ceiling so the texture doesn't bleed above
-                // the adjacent sector's ceiling.
-                GLfloat min_ceil = (ls_ceil < rs_ceil) ? ls_ceil : rs_ceil;
-                if (top > min_ceil)
-                    top = min_ceil;
+                polybottom = openbottom + tex_yoff;
+                polytop = polybottom + th;
             }
             else
             {
-                if (ls_ceil < rs_ceil)
-                    top = ls_ceil;
-                else
-                    top = rs_ceil;
-                bottom = top - middletex->worldheight;
+                polytop = opentop + tex_yoff;
+                polybottom = polytop - th;
             }
-            m.m = middletex;
-            m.bottom = bottom;
-            m.top = top;
-            m.t.l = texleft / middletex->worldwidth;
-            m.t.r = texright / middletex->worldwidth;
-            m.t.t = 0.0;
-            m.t.b = 1.0;
-            m.lightlevel = ls_lightlevel;
+            GLfloat top = (ls_ceil == rs_ceil) ? polytop : (polytop < opentop ? polytop : opentop);
+            GLfloat bottom = (ls_floor == rs_floor) ? polybottom : (polybottom > openbottom ? polybottom : openbottom);
+            if (top > bottom)
+            {
+                m.m = middletex;
+                m.bottom = bottom;
+                m.top = top;
+                m.t.l = texleft / middletex->worldwidth;
+                m.t.r = texright / middletex->worldwidth;
+                m.t.t = (polytop - top) / th;
+                m.t.b = (polytop - bottom) / th;
+                m.lightlevel = ls_lightlevel;
+            }
         }
     }
     else if (middletex)
