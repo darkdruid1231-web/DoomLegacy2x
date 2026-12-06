@@ -376,6 +376,11 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             glDisable(GL_ALPHA_TEST);
             glDepthMask(GL_FALSE);
             glDepthFunc(GL_LEQUAL);
+            // The overlay is coplanar with the surface it lights.  Some drivers (Intel on
+            // Windows) do not give it bit-identical depth, so it would fail LEQUAL and the
+            // floor would stay unlit; pull it slightly toward the camera.
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.0f, -2.0f);
             glEnable(GL_TEXTURE_2D);
             glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
             glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
@@ -406,6 +411,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
     }
     if (started)
     {
+        glDisable(GL_POLYGON_OFFSET_FILL);
         glDepthMask(GL_TRUE);
         glDepthFunc(GL_LESS);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
