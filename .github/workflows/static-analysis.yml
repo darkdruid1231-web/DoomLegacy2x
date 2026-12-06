@@ -9,6 +9,10 @@ concurrency:
   group: static-analysis-${{ github.workflow }}
   cancel-in-progress: true
 
+# Least privilege: this job only checks out and runs Cppcheck.
+permissions:
+  contents: read
+
 jobs:
   cppcheck:
     name: Cppcheck

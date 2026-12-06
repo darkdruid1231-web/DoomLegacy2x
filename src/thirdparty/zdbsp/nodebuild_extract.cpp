@@ -376,10 +376,10 @@ void FNodeBuilder::PushConnectingGLSeg (int subsector, TArray<MapSegGLEx> &segs,
 	segs.Push (newseg);
 }
 
-void FNodeBuilder::GetVertices (WideVertex *&verts, int &count)
+WideVertex *FNodeBuilder::GetVertices (int &count)
 {
 	count = Vertices.Size ();
-	verts = new WideVertex[count];
+	WideVertex *verts = new WideVertex[count];
 
 	for (int i = 0; i < count; ++i)
 	{
@@ -387,6 +387,8 @@ void FNodeBuilder::GetVertices (WideVertex *&verts, int &count)
 		verts[i].y = Vertices[i].y;
 		verts[i].index = Vertices[i].index;
 	}
+
+	return verts;
 }
 
 void FNodeBuilder::GetNodes (MapNodeEx *&outNodes, int &nodeCount,

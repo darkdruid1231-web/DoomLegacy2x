@@ -565,16 +565,17 @@ static void wipe_exitColorXForm()
 }
 
 // transposes an array
-static void wipe_shittyColMajorXform(short *array, int width, int height)
+// width/height are element counts; keep them size_t so the index and size
+// arithmetic below cannot overflow int for large screens.
+static void wipe_shittyColMajorXform(short *array, size_t width, size_t height)
 {
-    short *dest =
-        static_cast<short *>(Z_Malloc((size_t)width * height * sizeof(short), PU_STATIC, 0));
+    short *dest = static_cast<short *>(Z_Malloc(width * height * sizeof(short), PU_STATIC, 0));
 
-    for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
+    for (size_t y = 0; y < height; y++)
+        for (size_t x = 0; x < width; x++)
             dest[x * height + y] = array[y * width + x];
 
-    memcpy(array, dest, (size_t)width * height * sizeof(short));
+    memcpy(array, dest, width * height * sizeof(short));
 
     Z_Free(dest);
 }
@@ -588,10 +589,11 @@ static void wipe_initMelt(int width, int height)
 
     // makes this wipe faster (in theory)
     // to have stuff in column-major format
-    wipe_shittyColMajorXform(
-        (short *)wipe_scr_start, width * vid.BytesPerPixel / sizeof(short), height);
-    wipe_shittyColMajorXform(
-        (short *)wipe_scr_end, width * vid.BytesPerPixel / sizeof(short), height);
+    // Widen before multiplying: width and BytesPerPixel are both int, so the
+    // product would otherwise be computed in int and could overflow.
+    const size_t shorts_per_row = (size_t)width * (size_t)vid.BytesPerPixel / sizeof(short);
+    wipe_shittyColMajorXform((short *)wipe_scr_start, shorts_per_row, (size_t)height);
+    wipe_shittyColMajorXform((short *)wipe_scr_end, shorts_per_row, (size_t)height);
 
     // setup initial column positions
     // (y<0 => not ready to scroll yet)

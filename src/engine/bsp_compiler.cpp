@@ -184,9 +184,8 @@ bool BspCompiler::buildGLNodes(const char* mapName,
     }
 
     // Get vertices (same deal - internal arrays)
-    WideVertex* verts = nullptr;
     int vertCount = 0;
-    builder.GetVertices(verts, vertCount);
+    WideVertex* verts = builder.GetVertices(vertCount);
 
     fprintf(stderr, "DEBUG BspCompiler: GetVertices returned: vertCount=%d\n", vertCount);
     if (verts && vertCount > 0) {
@@ -238,6 +237,12 @@ bool BspCompiler::buildGLNodes(const char* mapName,
             output.vertices[i].index = verts[i].index;
         }
     }
+
+    // GetGLNodes/GetVertices allocate with new[]; release after copying into output.
+    delete[] nodes;
+    delete[] segs;
+    delete[] subs;
+    delete[] verts;
 
     return true;
 }

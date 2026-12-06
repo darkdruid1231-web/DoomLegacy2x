@@ -376,7 +376,7 @@ TEST_P(FixedTArithmeticParamTest, additionTableDriven)
     fixed_t a(a_int), b(b_int);
     fixed_t c = a + b;
 
-    EXPECT_EQ(c.value(), expected_int << fixed_t::FBITS);
+    EXPECT_EQ(c.value(), (int32_t)((uint32_t)expected_int << fixed_t::FBITS));
 }
 
 INSTANTIATE_TEST_CASE_P(AdditionTable, FixedTArithmeticParamTest,

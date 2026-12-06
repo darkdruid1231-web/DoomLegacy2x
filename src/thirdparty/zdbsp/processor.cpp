@@ -28,6 +28,27 @@
 
 extern void ShowView (FLevel *level);
 
+// Takes ownership of a newly allocated vertex array and releases the previous
+// one. The old array is only deleted once the new pointer is safely stored, so
+// the field is never left dangling if the caller throws between the two steps.
+namespace
+{
+	struct FVertexArraySwap
+	{
+		FVertexArraySwap (WideVertex *&field, WideVertex *replacement)
+			: Field (field), Old (field)
+		{
+			Field = replacement;
+		}
+		~FVertexArraySwap ()
+		{
+			delete[] Old;
+		}
+		WideVertex *&Field;
+		WideVertex *Old;
+	};
+}
+
 enum
 {
 	// Thing numbers used in Hexen maps
@@ -600,9 +621,12 @@ void FProcessor::Write (FWadWriter &out)
 				throw std::runtime_error("   Not enough memory to build nodes!");
 			}
 
-			delete[] Level.Vertices;
-			Level.Vertices = NULL;
-			builder->GetVertices (Level.Vertices, Level.NumVertices);
+			// Fetch the replacement first, then swap it in. The old array is
+			// released only after the new pointer is stored, so Level.Vertices
+			// is never left pointing at freed memory: if GetVertices() throws
+			// (e.g. std::bad_alloc) the catch block rethrows and ~FLevel()
+			// would otherwise delete[] it a second time.
+			FVertexArraySwap (Level.Vertices, builder->GetVertices (Level.NumVertices));
 
 			if (ConformNodes)
 			{
@@ -613,7 +637,7 @@ void FProcessor::Write (FWadWriter &out)
 				builder->GetNodes (Level.Nodes, Level.NumNodes,
 					Level.Segs, Level.NumSegs,
 					Level.Subsectors, Level.NumSubsectors);
-				builder->GetVertices (Level.GLVertices, Level.NumGLVertices);
+				Level.GLVertices = builder->GetVertices (Level.NumGLVertices);
 				builder->GetGLNodes (Level.GLNodes, Level.NumGLNodes,
 					Level.GLSegs, Level.NumGLSegs,
 					Level.GLSubsectors, Level.NumGLSubsectors);
@@ -622,7 +646,7 @@ void FProcessor::Write (FWadWriter &out)
 			{
 				if (BuildGLNodes)
 				{
-					builder->GetVertices (Level.GLVertices, Level.NumGLVertices);
+					Level.GLVertices = builder->GetVertices (Level.NumGLVertices);
 					builder->GetGLNodes (Level.GLNodes, Level.NumGLNodes,
 						Level.GLSegs, Level.NumGLSegs,
 						Level.GLSubsectors, Level.NumGLSubsectors);
@@ -636,16 +660,12 @@ void FProcessor::Write (FWadWriter &out)
 						{
 							throw std::runtime_error("   Not enough memory to build regular nodes!");
 						}
-						// Fetch into a temporary first, then release the old array, so
-						// Level.Vertices is never left pointing at freed memory. If
+						// Fetch the replacement first, then swap it in. The old array
+						// is released only after the new pointer is stored, so
+						// Level.Vertices is never left pointing at freed memory: if
 						// GetVertices() throws (e.g. std::bad_alloc) the catch block
-						// rethrows and ~FLevel() would otherwise delete[] it twice.
-						WideVertex *newverts = NULL;
-						int newvertcount = 0;
-						builder->GetVertices (newverts, newvertcount);
-						delete[] Level.Vertices;
-						Level.Vertices = newverts;
-						Level.NumVertices = newvertcount;
+						// rethrows and ~FLevel() would otherwise delete[] it again.
+						FVertexArraySwap (Level.Vertices, builder->GetVertices (Level.NumVertices));
 					}
 				}
 				if (!GLOnly)

@@ -19,6 +19,10 @@ concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: these jobs only checkout, build, test and upload artifacts.
+permissions:
+  contents: read
+
 jobs:
   windows-build:
     runs-on: windows-latest
