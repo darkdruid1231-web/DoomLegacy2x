@@ -2669,7 +2669,8 @@ void OGLRenderer::RenderGLSubsector(int num)
                            texright / fmat->worldwidth,
                            texleft / fmat->worldwidth,
                            textop / fmat->worldheight,
-                           texbottom / fmat->worldheight);
+                           texbottom / fmat->worldheight,
+                           mside->sector->lightlevel); // 1.x: 3D floor faces use the control sector's light
         }
     }
 
