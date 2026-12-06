@@ -33,6 +33,7 @@ class Actor;
 /// -dumpwalk <tic>: after that map tic the local player is forced to run straight forward
 /// (returns true and sets *fw when active).  Lets the dump exercise player movement headlessly.
 bool SD_ForcedWalk(int *fw);
+bool SD_ForcedSide(int *sd);
 
 inline int SD_Raw(const fixed_t &f)
 {

@@ -362,6 +362,7 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
         sd = -MAXPLMOVE;
 
     SD_ForcedWalk(&fw);
+    SD_ForcedSide(&sd);
     forward = fw;
     side = sd;
 

@@ -197,6 +197,21 @@ bool SD_ForcedWalk(int *fw)
     return true;
 }
 
+bool SD_ForcedSide(int *sd)
+{
+    static int side = -9999;
+    if (side == -9999)
+    {
+        int p = M_CheckParm("-dumpside");
+        side = (p && p + 1 < myargc) ? atoi(myargv[p + 1]) : 0;
+    }
+    int dummy = 0;
+    if (!side || !SD_ForcedWalk(&dummy))
+        return false;
+    *sd = side * 2; // argument is in 1.x units (50 = full); 2.x uses 100
+    return true;
+}
+
 void SD_Tick(Map *m)
 {
     if (!sd_file || !m)
