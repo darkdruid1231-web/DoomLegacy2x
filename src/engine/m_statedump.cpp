@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <vector>
 #include <thread>
+#include <atomic>
 #include <chrono>
 
 #include "doomdef.h"
@@ -229,6 +230,46 @@ bool SD_ForcedWalk(int *fw)
 // -dumpviews "x,y,z,yawdeg;x,y,yawdeg;..." -dumpviewtic T -dumpshotdir D:
 // at tic T + 30*i, teleport the player to the i-th viewpoint, hold the game still and
 // grab the screen (identical camera in both engines => frame-by-frame comparable).
+
+// Screenshot hand-off to the render thread (used where ImageMagick's "import" is unavailable).
+static std::atomic<bool> sd_shot_ready(false);
+static char sd_shot_path[600];
+bool SD_ShotRequest(char *path, size_t n)
+{
+    if (!sd_shot_ready.load())
+        return false;
+    snprintf(path, n, "%s", sd_shot_path);
+    return true;
+}
+void SD_ShotDone() { sd_shot_ready = false; }
+static void SD_GrabScreen(const char *tag, int num, char tc)
+{
+#ifdef _WIN32
+    snprintf(sd_shot_path, sizeof(sd_shot_path), "%s/%c%s%02d.bmp", sd_shotdir, tc, tag, num);
+    game.paused = true;
+    std::thread([]() {
+        std::this_thread::sleep_for(std::chrono::seconds(4));
+        sd_shot_ready = true;
+        for (int i = 0; i < 100 && sd_shot_ready.load(); i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        sd_shot_ready = false;
+        game.paused = false;
+    }).detach();
+#else
+    static char cmd[512];
+    if (tc == 'v')
+        snprintf(cmd, sizeof(cmd), "import -window root %s/v%02d.png 2>/dev/null", sd_shotdir, num);
+    else
+        snprintf(cmd, sizeof(cmd), "import -window root %s/t%04d.png 2>/dev/null", sd_shotdir, num);
+    game.paused = true;
+    std::thread([]() {
+        std::this_thread::sleep_for(std::chrono::seconds(4));
+        if (system(cmd)) {}
+        game.paused = false;
+    }).detach();
+#endif
+}
+
 static void SD_MaybeView(int tic, Map *m)
 {
     static std::vector<float> vw;
@@ -285,14 +326,7 @@ static void SD_MaybeView(int tic, Map *m)
             pp->player->viewz = pp->pos.z + pp->player->viewheight;
     player->yaw = (angle_t)((double)vw[i * 4 + 3] / 360.0 * 4294967296.0);
     player->pitch = 0;
-    static char cmd[512];
-    snprintf(cmd, sizeof(cmd), "import -window root %s/v%02d.png 2>/dev/null", sd_shotdir, (int)i);
-    game.paused = true;
-    std::thread([]() {
-        std::this_thread::sleep_for(std::chrono::seconds(4));
-        if (system(cmd)) {}
-        game.paused = false;
-    }).detach();
+    SD_GrabScreen("", (int)i, 'v');
 }
 
 static void SD_MaybeShot(int tic)
@@ -307,14 +341,7 @@ static void SD_MaybeShot(int tic)
         // The engine runs game tics in bursts, so the screen only reflects this tic if
         // we hold the game still: pause, let the renderer draw a few frames, grab the
         // screen from a helper thread, then resume.
-        static char cmd[512];
-        snprintf(cmd, sizeof(cmd), "import -window root %s/t%04d.png 2>/dev/null", sd_shotdir, tic - 1);
-        game.paused = true;
-        std::thread([]() {
-            std::this_thread::sleep_for(std::chrono::seconds(4));
-            if (system(cmd)) {}
-            game.paused = false;
-        }).detach();
+        SD_GrabScreen("", tic - 1, 't');
     }
 }
 

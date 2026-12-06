@@ -67,6 +67,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 
 #include "hardware/oglhelpers.hpp"
 #include "hardware/oglrenderer.hpp"
+#include "m_statedump.h"
 #include "hardware/oglshaders.h"
 #include "hardware/hw_postfx.h"
 #include "hardware/hw_gbuffer.h"
@@ -1166,6 +1167,38 @@ void OGLRenderer::FinishFrame()
     // Apply post-processing (bloom, SSAO) before swap.
     if (postfx.IsActive())
         postfx.ApplyEffects();
+    {
+        // statedump harness: save the frame about to be presented (no external screenshot tool on Windows).
+        char shotpath[600];
+        if (SD_ShotRequest(shotpath, sizeof shotpath))
+        {
+            GLint vp[4];
+            glGetIntegerv(GL_VIEWPORT, vp);
+            int w = vp[2], h = vp[3];
+            std::vector<unsigned char> px((size_t)w * h * 3);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(vp[0], vp[1], w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+            if (FILE *f = fopen(shotpath, "wb"))
+            {
+                unsigned char hd[54] = {'B', 'M'};
+                unsigned sz = 54 + (unsigned)px.size();
+                memcpy(hd + 2, &sz, 4);
+                unsigned off = 54, dib = 40;
+                memcpy(hd + 10, &off, 4);
+                memcpy(hd + 14, &dib, 4);
+                memcpy(hd + 18, &w, 4);
+                memcpy(hd + 22, &h, 4);
+                hd[26] = 1;
+                hd[28] = 24;
+                fwrite(hd, 1, 54, f);
+                fwrite(px.data(), 1, px.size(), f);
+                fclose(f);
+            }
+            SD_ShotDone();
+        }
+    }
 #ifdef SDL2
     SDL_GL_SwapWindow(screen); // Double buffered OpenGL goodness.
 #else

@@ -55,6 +55,11 @@ void SD_Event(const char *fmt, ...);
 /// Log a spawn (script or otherwise) of a DActor.
 void SD_Spawn(const char *source, int type, int x, int y, int z);
 
+/// In-engine screenshot hand-off (Windows has no ImageMagick): true once when the renderer
+/// should save the frame it is about to present to `path`; call SD_ShotDone() afterwards.
+bool SD_ShotRequest(char *path, size_t n);
+void SD_ShotDone();
+
 /// Called at the end of every Map::Ticker().
 void SD_Tick(Map *m);
 
