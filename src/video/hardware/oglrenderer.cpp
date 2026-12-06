@@ -2246,6 +2246,8 @@ void OGLRenderer::Render3DView(Actor *pov)
             occ_scale = (N / 2) / (float)tan(half * (M_PI / 180.0));
             occ_margin = (int)(fabs(theta) * 2.5f) + 2;
             occ_cols.assign(N, 0);
+            occ_walls.clear();
+            occ_coldepth.assign(N, 0.0f);
             occ_uncovered = N;
             occ_nodevis.assign(mp->numnodes, 0);
             occ_subvis.assign(mp->numglsubsectors, 0);
@@ -2268,7 +2270,8 @@ void OGLRenderer::Render3DView(Actor *pov)
                 {
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
-                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f;
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
+                          !OccLineBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
                 occ_lightvis[li] = vis;
             }
@@ -2284,7 +2287,8 @@ void OGLRenderer::Render3DView(Actor *pov)
                 {
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
-                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f;
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
+                          !OccLineBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
                 occ_coronavis[ci] = vis;
             }
@@ -2576,7 +2580,7 @@ bool OGLRenderer::BBoxIntersectsFrustum(const bbox_t &bbox) const
 
 /// Walk through the BSP tree and render the level in back-to-front
 /// order. Assumes that the OpenGL state is properly set elsewhere.
-bool OGLRenderer::OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1) const
+bool OGLRenderer::OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1, float *seg) const
 {
     const float nearz = 1.0f;
     float ax = x1 - x, ay = y1 - y, bx = x2 - x, by = y2 - y;
@@ -2595,6 +2599,10 @@ bool OGLRenderer::OccProject(float x1, float y1, float x2, float y2, float &c0, 
         float t = (nearz - bz) / (az - bz);
         bt += (at - bt) * t;
         bz = nearz;
+    }
+    if (seg)
+    {
+        seg[0] = az; seg[1] = at; seg[2] = bz; seg[3] = bt;
     }
     c0 = 512.0f + at / az * occ_scale;
     c1 = 512.0f + bt / bz * occ_scale;
@@ -2615,7 +2623,7 @@ bool OGLRenderer::OccRangeOpen(float c0, float c1) const
     return false;
 }
 
-void OGLRenderer::OccFill(float c0, float c1)
+void OGLRenderer::OccFill(float c0, float c1, const float *seg)
 {
     int lo = c0 < 0 ? 0 : (int)ceilf(c0) + occ_margin;
     int hi = c1 > 1023.0f ? 1023 : (int)floorf(c1) - 1 - occ_margin;
@@ -2624,7 +2632,61 @@ void OGLRenderer::OccFill(float c0, float c1)
         {
             occ_cols[i] = 1;
             occ_uncovered--;
+            float depth = 0.0f;
+            if (seg)
+            {
+                // Depth of the wall along this column's ray: A + s(B-A) with t = u*z.
+                float u = ((float)i + 0.5f - 512.0f) / occ_scale;
+                float dz = seg[2] - seg[0], dt = seg[3] - seg[1];
+                float den = dt - u * dz;
+                float sp = fabsf(den) > 1e-6f ? (u * seg[0] - seg[1]) / den : 0.0f;
+                sp = sp < 0.0f ? 0.0f : (sp > 1.0f ? 1.0f : sp);
+                depth = seg[0] + sp * dz;
+            }
+            occ_coldepth[i] = depth;
         }
+}
+
+/// A point (depth tz, lateral tx) with a given half width is visible when at least one of its
+/// columns is open or the nearest solid wall there is not in front of it.
+/// True if the sight line from the camera to a world point passes through the upper or lower
+/// part of a nearer wall (or a solid one), like 1.x clipping a sprite against nearer walls.
+bool OGLRenderer::OccLineBlocked(float lx, float ly, float lz) const
+{
+    const float dx = lx - x, dy = ly - y;
+    for (size_t i = 0; i < occ_walls.size(); i++)
+    {
+        const OccWall &w = occ_walls[i];
+        float ex = w.x2 - w.x1, ey = w.y2 - w.y1;
+        float den = dx * ey - dy * ex;
+        if (fabsf(den) < 1e-6f)
+            continue;
+        float t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den;      // along camera -> point
+        float u = ((w.x1 - x) * dy - (w.y1 - y) * dx) / den;      // along the wall
+        if (t <= 0.0f || t >= 0.98f || u < 0.0f || u > 1.0f)
+            continue;
+        float hh = z + (lz - z) * t;
+        if (hh < w.lo || hh > w.hi)
+            return true;
+    }
+    return false;
+}
+
+bool OGLRenderer::OccPointVisible(float tz, float tx, float halfwidth) const
+{
+    if (tz < 1.0f)
+        return true;
+    float hw = halfwidth * occ_scale / tz;
+    float cc = 512.0f + tx / tz * occ_scale;
+    int lo = (int)floorf(cc - hw), hi = (int)floorf(cc + hw);
+    if (hi < 0 || lo > 1023)
+        return true; // off screen: the view test decides
+    if (lo < 0) lo = 0;
+    if (hi > 1023) hi = 1023;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i] || occ_coldepth[i] >= tz - 2.0f)
+            return true;
+    return false;
 }
 
 bool OGLRenderer::OccBBoxOpen(const bbox_t &bb) const
@@ -2699,6 +2761,7 @@ void OGLRenderer::OccSubsector(int num)
         if (!ld)
             continue;
         bool solid = false;
+        float openlo = -1e9f, openhi = 1e9f;
         if (!ld->backsector || !ld->frontsector)
             solid = true;
         else
@@ -2708,15 +2771,25 @@ void OGLRenderer::OccSubsector(int num)
             if (bs->floorheight >= fs->ceilingheight || bs->ceilingheight <= fs->floorheight ||
                 bs->ceilingheight <= bs->floorheight)
                 solid = true;
+            else
+            {
+                openlo = std::max(fs->floorheight.Float(), bs->floorheight.Float());
+                if (!(fs->SkyCeiling() && bs->SkyCeiling()))
+                    openhi = std::min(fs->ceilingheight.Float(), bs->ceilingheight.Float());
+            }
         }
-        if (!solid)
-            continue;
         float x1 = sg->v1->x.Float(), y1 = sg->v1->y.Float(), x2 = sg->v2->x.Float(), y2 = sg->v2->y.Float();
         if ((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) >= -0.01f)
             continue; // camera not on the front side
-        float c0, c1;
-        if (OccProject(x1, y1, x2, y2, c0, c1))
-            OccFill(c0, c1);
+        if (solid)
+            occ_walls.push_back({x1, y1, x2, y2, 1e9f, -1e9f});
+        else if (openlo > -1e8f || openhi < 1e8f)
+            occ_walls.push_back({x1, y1, x2, y2, openlo, openhi});
+        if (!solid)
+            continue;
+        float c0, c1, segd[4];
+        if (OccProject(x1, y1, x2, y2, c0, c1, segd))
+            OccFill(c0, c1, segd);
     }
 }
 

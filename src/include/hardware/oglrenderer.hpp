@@ -262,6 +262,9 @@ private:
   float occ_fx, occ_fy, occ_scale;      ///< View direction and column scale.
   int occ_margin;                       ///< Column shrink for solid fills (pitch error).
   int occ_uncovered;                    ///< Screen columns not yet covered.
+  struct OccWall { float x1, y1, x2, y2, lo, hi; };
+  std::vector<OccWall> occ_walls;       ///< front-facing walls of visited subsectors with their open height range
+  std::vector<float> occ_coldepth;      ///< depth of the nearest solid wall per covered column
   std::vector<unsigned char> occ_cols;  ///< 1 = column covered by a solid wall.
   std::vector<unsigned char> occ_nodevis, occ_subvis;
   std::vector<unsigned char> occ_coronavis;     ///< per corona light: its sprite would be drawn (empty: unknown, use depth test)
@@ -270,9 +273,11 @@ private:
   int occ_seq = 0;
   mutable int cur_sub_order = -1;              ///< order of the subsector being drawn
   bool LightAllowed(const FrameLight &fl, bool wall) const;
-  bool OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1) const;
+  bool OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1, float *seg = NULL) const;
   bool OccRangeOpen(float c0, float c1) const;
-  void OccFill(float c0, float c1);
+  void OccFill(float c0, float c1, const float *seg = NULL);
+  bool OccLineBlocked(float lx, float ly, float lz) const;
+  bool OccPointVisible(float tz, float tx, float halfwidth) const; ///< not hidden behind a nearer solid wall
   bool OccBBoxOpen(const bbox_t &bb) const;
   void OccTraverse(int nodenum);
   void OccSubsector(int num);
