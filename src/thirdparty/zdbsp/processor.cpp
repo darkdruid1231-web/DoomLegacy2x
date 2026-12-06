@@ -600,9 +600,13 @@ void FProcessor::Write (FWadWriter &out)
 				throw std::runtime_error("   Not enough memory to build nodes!");
 			}
 
+			// Fetch into a temporary first, then release the old array, so
+			// Level.Vertices is never left pointing at freed memory. If
+			// GetVertices() throws (e.g. std::bad_alloc) the catch block
+			// rethrows and ~FLevel() would otherwise delete[] it twice.
+			WideVertex *newverts = builder->GetVertices (Level.NumVertices);
 			delete[] Level.Vertices;
-			Level.Vertices = NULL;
-			builder->GetVertices (Level.Vertices, Level.NumVertices);
+			Level.Vertices = newverts;
 
 			if (ConformNodes)
 			{
@@ -613,7 +617,7 @@ void FProcessor::Write (FWadWriter &out)
 				builder->GetNodes (Level.Nodes, Level.NumNodes,
 					Level.Segs, Level.NumSegs,
 					Level.Subsectors, Level.NumSubsectors);
-				builder->GetVertices (Level.GLVertices, Level.NumGLVertices);
+				Level.GLVertices = builder->GetVertices (Level.NumGLVertices);
 				builder->GetGLNodes (Level.GLNodes, Level.NumGLNodes,
 					Level.GLSegs, Level.NumGLSegs,
 					Level.GLSubsectors, Level.NumGLSubsectors);
@@ -622,7 +626,7 @@ void FProcessor::Write (FWadWriter &out)
 			{
 				if (BuildGLNodes)
 				{
-					builder->GetVertices (Level.GLVertices, Level.NumGLVertices);
+					Level.GLVertices = builder->GetVertices (Level.NumGLVertices);
 					builder->GetGLNodes (Level.GLNodes, Level.NumGLNodes,
 						Level.GLSegs, Level.NumGLSegs,
 						Level.GLSubsectors, Level.NumGLSubsectors);
@@ -640,12 +644,9 @@ void FProcessor::Write (FWadWriter &out)
 						// Level.Vertices is never left pointing at freed memory. If
 						// GetVertices() throws (e.g. std::bad_alloc) the catch block
 						// rethrows and ~FLevel() would otherwise delete[] it twice.
-						WideVertex *newverts = NULL;
-						int newvertcount = 0;
-						builder->GetVertices (newverts, newvertcount);
+						WideVertex *newverts = builder->GetVertices (Level.NumVertices);
 						delete[] Level.Vertices;
 						Level.Vertices = newverts;
-						Level.NumVertices = newvertcount;
 					}
 				}
 				if (!GLOnly)

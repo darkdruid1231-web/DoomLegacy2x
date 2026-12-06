@@ -162,7 +162,10 @@ public:
 		const char *name, bool makeGLnodes);
 	~FNodeBuilder ();
 
-	void GetVertices (WideVertex *&verts, int &count);
+	// Returns a newly allocated array (caller owns it and must delete[] it).
+	// Returning by value rather than through a reference out-parameter keeps
+	// the ownership transfer explicit at every call site.
+	WideVertex *GetVertices (int &count);
 	void GetNodes (MapNodeEx *&nodes, int &nodeCount,
 		MapSegEx *&segs, int &segCount,
 		MapSubsectorEx *&ssecs, int &subCount);
