@@ -873,6 +873,8 @@ void Map::AddFakeFloor(sector_t *sec, sector_t *sec2, line_t *master, int flags)
 {
     // Add the floor
     ffloor_t *ffloor = (ffloor_t *)Z_Malloc(sizeof(ffloor_t), PU_LEVEL, NULL);
+    memset(ffloor, 0, sizeof(ffloor_t)); // Z_Malloc is not zeroed; uninitialised fields differ per platform
+    ffloor->alpha = 0xff;
     ffloor->secnum = sec2 - sectors;
     ffloor->target = sec;
     ffloor->bottomheight = &sec2->floorheight;
