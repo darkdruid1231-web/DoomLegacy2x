@@ -52,7 +52,7 @@ check() { # description, pattern, want (present|absent)
     fi
 }
 
-check "teleport happens"                 '^E [0-9]+ teleport silent='    present
+check "teleport happens"                 '^E [0-9]+ teleport x='    present
 check "teleport is not blocked"          '^E [0-9]+ teleport-blocked'    absent
 check "welcome tip is shown"             'timedtip.*Welcome to Phobia'   present
 check "no FraggleScript errors"          '^E [0-9]+ scripterr'           absent
