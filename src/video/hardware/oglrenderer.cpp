@@ -284,12 +284,43 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
         return;
     }
 
-    int count = (int)framelights.size();
-    if (count > MAX_SHADER_LIGHTS) count = MAX_SHADER_LIGHTS;
+    // Pick the MAX_SHADER_LIGHTS lights nearest the camera (maps like Phobia
+    // have hundreds of emitters; taking the first N in list order drops the
+    // lights next to the player).
+    int total = (int)framelights.size();
+    int count = total < MAX_SHADER_LIGHTS ? total : MAX_SHADER_LIGHTS;
     if (count == 0)
     {
         prog->SetDynamicLights(NULL, NULL, 0);
         return;
+    }
+    int order[MAX_SHADER_LIGHTS];
+    if (total <= MAX_SHADER_LIGHTS)
+    {
+        for (int i = 0; i < count; i++) order[i] = i;
+    }
+    else
+    {
+        float bestd[MAX_SHADER_LIGHTS];
+        int n = 0;
+        for (int i = 0; i < total; i++)
+        {
+            const FrameLight &fl = framelights[i];
+            if (fl.radius <= 1.0f) continue; // too small to light anything
+            float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
+            float d = dx*dx + dy*dy + dz*dz - fl.radius * fl.radius; // distance to light's edge
+            int pos = n < count ? n++ : count;
+            if (pos == count)
+            {
+                int worst = 0;
+                for (int k = 1; k < count; k++) if (bestd[k] > bestd[worst]) worst = k;
+                if (d >= bestd[worst]) continue;
+                pos = worst;
+            }
+            bestd[pos] = d; order[pos] = i;
+        }
+        count = n;
+        if (count == 0) { prog->SetDynamicLights(NULL, NULL, 0); return; }
     }
 
     // Use cached MV instead of glGetFloatv (eliminates per-surface GPU stall)
@@ -300,7 +331,7 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
 
     for (int i = 0; i < count; i++)
     {
-        const FrameLight &fl = framelights[i];
+        const FrameLight &fl = framelights[order[i]];
         float wx = fl.x, wy = fl.y, wz = fl.z;
         // Column-major MV multiply: eye = MV * [wx wy wz 1]
         eyePos[i*4+0] = mv[0]*wx + mv[4]*wy + mv[8] *wz + mv[12];
@@ -562,7 +593,7 @@ void OGLRenderer::DrawAllCoronas() const
     float ux = mv[1], uy = mv[5], uz = mv[9];
 
     // Corona scale: integer 1–10, where 1 = default size.
-    float coronaScale = (float)cv_grcoronasize.value;
+    float coronaScale = cv_grcoronasize.Get().Float(); // CV_FLOAT: .value is raw fixed-point
     if (coronaScale <= 0.0f) coronaScale = 1.0f;
 
     GLboolean c_was_blend, c_was_depth, c_was_tex2d, c_was_alpha, c_was_depth_mask;
@@ -580,32 +611,55 @@ void OGLRenderer::DrawAllCoronas() const
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
     glDepthMask(GL_FALSE);               // don't write to depth buffer
-    glDisable(GL_DEPTH_TEST);            // always visible — coronas are at the light source;
-                                         // depth-testing a billboard gives partial-clip artefacts
+    glEnable(GL_DEPTH_TEST);             // hide coronas that are behind walls
+    glDepthFunc(GL_LEQUAL);
     glDisable(GL_ALPHA_TEST);
 
-    // Distance fade constants matching legacy 1.42: full alpha within 512 units,
-    // linear fade to zero at 2048 units.
-    const float FADE_START = 512.0f;
-    const float FADE_END   = 2048.0f;
+    // Distance fade constants from legacy_one (hw_light.c / r_things.c):
+    // proportional fade from Z1 to Z2 along the view axis.
+    const float Z1 = 250.0f;
+    const float Z2 = 255.0f * 8 + 250.0f;
 
     const int ctic = (int)(SDL_GetTicks() * 35 / 1000); // tic-rate clock for flicker styles
     for (size_t i = 0; i < coronalights.size(); i++)
     {
         const FrameLight &fl = coronalights[i];
 
-        // World-space distance from camera to light.
-        float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
-        float dist = sqrtf(dx*dx + dy*dy + dz*dz);
+        // View-space depth of the light (1.x 'cz').
+        // 1.x depth values are half the world-unit distance (its far torches stay
+        // visible past 4500 units), so halve ours before applying Z1/Z2 and relsize.
+        float cz = -0.5f * (cached_mv[2]*fl.x + cached_mv[6]*fl.y + cached_mv[10]*fl.z + cached_mv[14]);
+        if (cz <= 0.0f || cz >= Z2)
+            continue; // behind the camera or beyond the fade range
 
-        // Skip coronas that are too far away.
-        if (dist >= FADE_END)
-            continue;
+        // Per-type size factor and fade flags (1.x Sprite_Corona_Light_fade).
+        float relsize = 1.0f;
+        bool fadeFar = true, fadeNear = true;
+        if (fl.ownCorona)
+        {
+            switch (fl.ltype)
+            {
+            case SPLT_ROCKET: relsize = (cz + 60.0f) / 100.0f; break;
+            case SPLT_LAMP:
+            case SPLT_FIRE:   relsize = (cz + 120.0f) / 950.0f; break;
+            case SPLT_LIGHT:  relsize = (cz + 120.0f) / 950.0f; fadeNear = false; break;
+            case SPLT_FIREFLY: fadeNear = false; break;
+            case SPLT_RANDOM:
+            case SPLT_PULSE:  fadeFar = fadeNear = false; break;
+            default:          relsize = (cz + 60.0f) / 100.0f; break; // unk: corona only
+            }
+        }
+        else
+            relsize = (cz + 120.0f) / 950.0f;
+        if (relsize > 1.0f) relsize = 1.0f;
 
-        // Distance-based alpha fade (full → 0 over [FADE_START, FADE_END]).
-        float alpha = 0.6f;
-        if (dist > FADE_START)
-            alpha *= 1.0f - (dist - FADE_START) / (FADE_END - FADE_START);
+        float alpha = fl.ownCorona ? 1.0f : 0.6f;
+        if (cz > Z1)
+        {
+            if (fadeFar) alpha *= (Z2 - cz) / (Z2 - Z1);
+        }
+        else if (fadeNear)
+            alpha *= cz / Z1;
 
         // Projectile lights (rockets, plasma balls, etc.) flicker each frame
         // by randomising alpha — matches 1.42's rocket corona behaviour.
@@ -632,9 +686,18 @@ void OGLRenderer::DrawAllCoronas() const
             continue;
 
         // Corona size: proportional to light radius, scaled by the CVar.
-        float size = (fl.ownCorona ? fl.cradius : fl.radius) * 0.15f * coronaScale;
+        // half-size = radius * relsize * corona size cvar (calibrated against 1.x screenshots).
+        float size = (fl.ownCorona ? fl.cradius : fl.radius * 0.15f) * relsize * coronaScale;
 
+        // Pull the quad 8 units toward the camera (as 1.x does) so it does not
+        // z-fight with the emitter, and let the depth test hide coronas that are
+        // behind walls.
         float lx = fl.x, ly = fl.y, lz = fl.z;
+        {
+            float tx = x - lx, ty = y - ly, tz = z - lz;
+            float tl = sqrtf(tx*tx + ty*ty + tz*tz);
+            if (tl > 8.0f) { lx += tx / tl * 8.0f; ly += ty / tl * 8.0f; lz += tz / tl * 8.0f; }
+        }
 
         // Build a camera-facing quad centered at the light position.
         if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
@@ -1421,8 +1484,12 @@ void OGLRenderer::Setup3DMode()
     fov = max(1.0f, min(GLfloat(cv_fov.value), 180.0f));
 
     // Load clipping planes from consvars.
-    gluPerspective(fov * hudar / viewportar,
-                   viewportar,
+    // 1.x parity: 1.x calls gluPerspective(fov, 1.0) and lets the 4:3 viewport
+    // stretch the image, so fov is both the horizontal and the vertical angle at
+    // 4:3.  Keep the vertical angle fixed and widen horizontally (Hor+) only when
+    // the viewport is wider than the HUD aspect.
+    gluPerspective(fov,
+                   viewportar / hudar,
                    cv_grnearclippingplane.Get().Float(),
                    cv_grfarclippingplane.Get().Float());
 
@@ -2158,12 +2225,12 @@ void OGLRenderer::CalculateFrustum()
     fr_cx = x;
     fr_cy = y;
 
-    // Compute the horizontal half-FOV to match gluPerspective(fov*hudar/viewportar, viewportar).
-    // gluPerspective takes a vertical FOV and an aspect ratio; the actual horizontal FOV is
-    //   H_FOV = 2 * atan(tan(fovY/2) * aspect)
-    // Using fovY = fov * hudar / viewportar and aspect = viewportar:
-    float fovy_deg = fov * hudar / viewportar;
-    float half_h_fov = (float)(atan(tan(fovy_deg * (M_PI / 360.0)) * viewportar) * (180.0 / M_PI));
+    // Horizontal half-FOV matching gluPerspective(fov, viewportar / hudar):
+    //   H_FOV = 2 * atan(tan(fov/2) * aspect)
+    // Culling is a coarse 2D test, so pad the wedge by a few degrees; an exact
+    // wedge wrongly rejects boxes hugging the view edge or surrounding the camera.
+    float half_h_fov = (float)(atan(tan(fov * (M_PI / 360.0)) * (viewportar / hudar)) * (180.0 / M_PI)) + 8.0f;
+    if (half_h_fov > 89.0f) half_h_fov = 89.0f;
     fr_lx = x + fsize * cos((phi + half_h_fov) * (M_PI / 180.0));
     fr_ly = y + fsize * sin((phi + half_h_fov) * (M_PI / 180.0));
 
@@ -2175,6 +2242,10 @@ void OGLRenderer::CalculateFrustum()
 // Returns true if some part of the bbox might be visible.
 bool OGLRenderer::BBoxIntersectsFrustum(const bbox_t &bbox) const
 {
+    // A box that contains the camera is always visible.
+    if (fr_cx >= bbox.box[BOXLEFT] && fr_cx <= bbox.box[BOXRIGHT] &&
+        fr_cy >= bbox.box[BOXBOTTOM] && fr_cy <= bbox.box[BOXTOP])
+        return true;
     // If we have intersections, bbox area is visible.
     if (bbox.LineCrossesEdge(fr_cx, fr_cy, fr_lx, fr_ly))
         return true;
@@ -2455,15 +2526,19 @@ void OGLRenderer::RenderGLSubsector(int num)
     if (!s || segcount <= 0)
         return;
 
-    // Distance fog: darker sectors have denser fog (shorter visible range).
-    // Phase F: when the sector has a fade_color set via extra_colormap,
-    // use it as the fog end color (Doom 64-style colored fade).
-    // Fog state caching: skip redundant glEnable/Disable and glFog* calls.
-    if (cv_grstaticlighting.value)
+    // Distance fog, 1.x parity: one global exponential fog (GL_EXP) whose
+    // density comes from gr_fogdensity (density * 1200 / 500e6, i.e. 0.00024 at the
+    // default 100) and whose colour is gr_fogcolor (black by default).  It does
+    // not depend on the sector light level.  A sector extra_colormap fade tint,
+    // when significant, still overrides the colour (Doom 64-style coloured fade).
+    // The shader path receives the exponential density as a negative fog start.
+    if (cv_grfog.value)
     {
-        float light = (float)s->lightlevel / 255.0f;
-        // Default fog color is black; use extra_colormap fade tint when present.
-        GLfloat fogColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        unsigned hexcolor = 0;
+        sscanf(cv_grfogcolor.str, "%x", &hexcolor);
+        GLfloat fogColor[4] = {((hexcolor >> 16) & 0xFF) / 255.0f,
+                               ((hexcolor >> 8) & 0xFF) / 255.0f,
+                               (hexcolor & 0xFF) / 255.0f, 1.0f};
         {
             fadetable_t *ec = s->extra_colormap;
             if (ec && ec->rgba != 0)
@@ -2477,31 +2552,29 @@ void OGLRenderer::RenderGLSubsector(int num)
                 }
             }
         }
-        float fogStart = light * 1600.0f;
-        float fogEnd   = fogStart + 800.0f;
+        const float density = cv_grfogdensity.value * 1200.0f / (500.0f * 1000000.0f);
 
-        // Fog state caching: only call GL if fog is disabled or lightlevel changed.
-        if (last_fog_enabled == GL_FALSE || last_fog_lightlevel != s->lightlevel)
+        // Cache: only touch GL state when something changed.
+        if (last_fog_enabled == GL_FALSE || last_fog_start != -density ||
+            fog_color[0] != fogColor[0] || fog_color[1] != fogColor[1] ||
+            fog_color[2] != fogColor[2])
         {
             glEnable(GL_FOG);
-            glFogi(GL_FOG_MODE, GL_LINEAR);
+            glFogi(GL_FOG_MODE, GL_EXP);
             glFogfv(GL_FOG_COLOR, fogColor);
-            glFogf(GL_FOG_START, fogStart);
-            glFogf(GL_FOG_END,   fogEnd);
+            glFogf(GL_FOG_DENSITY, density);
             last_fog_enabled = GL_TRUE;
-            last_fog_lightlevel = s->lightlevel;
-            last_fog_start = fogStart;
-            last_fog_end = fogEnd;
+            last_fog_start = -density;
+            last_fog_end = 0.0f;
         }
         fog_color[0] = fogColor[0];
         fog_color[1] = fogColor[1];
         fog_color[2] = fogColor[2];
-        fog_start = fogStart;
-        fog_end   = fogEnd;
+        fog_start = -density;
+        fog_end   = 0.0f;
     }
     else
     {
-        // Fog state caching: only call glDisable if fog was enabled.
         if (last_fog_enabled == GL_TRUE)
         {
             glDisable(GL_FOG);
@@ -3142,7 +3215,7 @@ void OGLRenderer::DrawSimpleSky()
     left = 0.0;
     right = 1.0;
 
-    GLfloat fovx = fov * viewportar;
+    GLfloat fovx = fov * viewportar / hudar;
     fovx *= 2.0; // I just love magic numbers. Don't you?
 
     texleft = (2.0 * phi + fovx) / 720.0;
