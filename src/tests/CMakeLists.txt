@@ -393,4 +393,8 @@ if(UNIX)
              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/phobia_regression.sh
                      $<TARGET_FILE:doomlegacy>)
     set_tests_properties(phobia_regression PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    add_test(NAME gl_vs_soft_parity
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.sh
+                     $<TARGET_FILE:doomlegacy>)
+    set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endif()
