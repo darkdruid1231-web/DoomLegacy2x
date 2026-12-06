@@ -2,6 +2,13 @@
 """Compare two -statedump logs and report where the games first diverge.
 
 Usage: statediff.py A.log B.log [--context N] [--max N]
+                    [--flags] [--sprites] [--ignore-type N ...] [--ignore-event REGEX ...]
+
+Engine-specific noise is ignored by default when comparing different engines:
+  - actor flag bits (mobj flag layouts differ between 1.x and 2.x)  -> use --flags to compare
+  - sprite/frame indices (can differ with DeHacked extensions)       -> use --sprites to compare
+Use --ignore-type for actor types spawned from random numbers (e.g. script dust/sparkle
+effects) and --ignore-event for script calls that legitimately differ, e.g. '^fs (rnd|prnd)\\('.
 
 Reports, in order of usefulness:
   1. D (table) differences: DeHacked / ActorInfo / state table mismatches.
@@ -13,6 +20,7 @@ Reports, in order of usefulness:
 Exit status: 0 if logs agree, 1 if they diverge, 2 on usage error.
 """
 import argparse
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -65,8 +73,11 @@ def diff_ticks(a, b):
     return None
 
 
-def diff_events(a, b, ctx, limit):
+def diff_events(a, b, ctx, limit, ignore=()):
     ea, eb = a["events"], b["events"]
+    if ignore:
+        ea = [e for e in ea if not any(r.search(e[1]) for r in ignore)]
+        eb = [e for e in eb if not any(r.search(e[1]) for r in ignore)]
     n = min(len(ea), len(eb))
     first = next((i for i in range(n) if ea[i] != eb[i]), None)
     if first is None and len(ea) == len(eb):
@@ -92,7 +103,32 @@ def diff_events(a, b, ctx, limit):
     return True
 
 
-def diff_snapshot(a, b, tic, limit):
+def first_snapshot_divergence(a, b, args):
+    """Compare every snapshot both logs have; return the first tic whose filtered
+    actors/sectors differ (None if all equal)."""
+    for t in sorted(set(a["actors"]) & set(b["actors"])):
+        if filt_actors(a, t, args) != filt_actors(b, t, args):
+            return t
+        if a["sectors"][t] != b["sectors"][t]:
+            return t
+    return None
+
+
+def filt_actors(log, t, args):
+    out = Counter()
+    for rec in log["actors"][t]:
+        if int(rec[1]) in args.ignore_type:
+            continue
+        r = list(rec)
+        if not args.flags:
+            r[7] = "-"
+        if not args.sprites:
+            r[8] = r[9] = "-"
+        out[tuple(r)] += 1
+    return out
+
+
+def diff_snapshot(a, b, tic, limit, args=None):
     cands = sorted(t for t in set(a["actors"]) & set(b["actors"]) if t >= tic)
     if not cands:
         cands = sorted(set(a["actors"]) & set(b["actors"]))
@@ -102,9 +138,9 @@ def diff_snapshot(a, b, tic, limit):
         return
     t = cands[0]
     print("snapshot at tic %d:" % t)
-    ca, cb = Counter(a["actors"][t]), Counter(b["actors"][t])
+    ca, cb = filt_actors(a, t, args), filt_actors(b, t, args)
     only_a, only_b = ca - cb, cb - ca
-    names = ("kind", "type", "x", "y", "z", "yaw", "hp", "flags", "sprite", "frame")
+    names = ("kind", "type", "x", "y", "z", "yaw", "hp", "flags", "sprite", "frame", "sector")
     for label, c in (("only in A", only_a), ("only in B", only_b)):
         if c:
             print("  actors %s (%d):" % (label, sum(c.values())))
@@ -126,7 +162,15 @@ def main():
     ap.add_argument("b")
     ap.add_argument("--context", type=int, default=3)
     ap.add_argument("--max", type=int, default=10)
+    ap.add_argument("--flags", action="store_true", help="compare actor flag bits")
+    ap.add_argument("--sprites", action="store_true", help="compare sprite/frame indices")
+    ap.add_argument("--ignore-type", type=int, action="append", default=[],
+                    help="ignore actors of this type in snapshots (repeatable)")
+    ap.add_argument("--ignore-event", action="append", default=[],
+                    help="regex of event text to ignore (repeatable)")
     args = ap.parse_args()
+    args.ignore_type = set(args.ignore_type)
+    ignore = [re.compile(r) for r in args.ignore_event]
 
     a, b = load(args.a), load(args.b)
     if not a["tics"] or not b["tics"]:
@@ -141,9 +185,15 @@ def main():
         diverged = True
         print("tics: first divergence at map tic %d\n  A: %s\n  B: %s" % (t, a["tics"][t], b["tics"][t]))
         print("  (fields: nactors actorhash sectorhash)")
-    diverged |= diff_events(a, b, args.context, args.max)
-    if t is not None:
-        diff_snapshot(a, b, t, args.max)
+    diverged |= diff_events(a, b, args.context, args.max, ignore)
+    st = first_snapshot_divergence(a, b, args)
+    if st is None:
+        print("snapshots: identical in all %d common snapshots (after filtering)"
+              % len(set(a["actors"]) & set(b["actors"])))
+    else:
+        diverged = True
+        print("snapshots: first divergence at tic %d" % st)
+        diff_snapshot(a, b, st, args.max, args)
     return 1 if diverged else 0
 
 

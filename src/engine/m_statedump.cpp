@@ -87,7 +87,11 @@ void SD_SetMap(Map *m)
 {
     sd_map = m;
     if (sd_file)
+    {
         SD_DumpTables();
+        if (m)
+            SD_Tick(m); // snapshot of the freshly set up map, tag "tic 0"
+    }
 }
 
 static int CurTic()
@@ -123,6 +127,7 @@ struct ActorRec
     int yaw, hp;
     unsigned flags;
     int sprite, frame;
+    int sec; // index of the sector the actor is in (-1 if none)
 
     bool operator<(const ActorRec &o) const
     {
@@ -156,6 +161,7 @@ bool CollectActor(Actor *a)
     r.flags = a->flags;
     r.sprite = (d && d->state) ? int(d->state->sprite) : -1;
     r.frame = (d && d->state) ? int(d->state->frame) : -1;
+    r.sec = (a->subsector && sd_map) ? int(a->subsector->sector - sd_map->sectors) : -1;
     sd_actors.push_back(r);
     return true;
 }
@@ -202,8 +208,8 @@ void SD_Tick(Map *m)
         for (size_t i = 0; i < sd_actors.size(); i++)
         {
             const ActorRec &r = sd_actors[i];
-            fprintf(sd_file, "A %d %d %d %d %d %d %d %d %x %d %d\n", tic, r.kind, r.type, r.x, r.y,
-                    r.z, r.yaw, r.hp, r.flags, r.sprite, r.frame);
+            fprintf(sd_file, "A %d %d %d %d %d %d %d %d %x %d %d %d\n", tic, r.kind, r.type, r.x, r.y,
+                    r.z, r.yaw, r.hp, r.flags, r.sprite, r.frame, r.sec);
         }
         for (int i = 0; i < m->numsectors; i++)
         {

@@ -27,6 +27,7 @@
 /// Sector specials
 /// Scrollers, friction, pushers
 
+#include "m_statedump.h"
 #include "doomdef.h"
 
 #include "g_actor.h"
@@ -484,6 +485,8 @@ bool Map::TagBusy(unsigned tag)
 /// The high byte is used for flags.
 int Map::SpawnSectorSpecial(int sp, sector_t *sec)
 {
+    if (sp)
+        SD_Event("sector-init %d special=%d light=%d", int(sec - sectors), sp, int(sec->lightlevel));
     enum
     {
         DOOM_Light_Flicker = 1,
