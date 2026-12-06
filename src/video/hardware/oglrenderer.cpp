@@ -77,7 +77,9 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "am_map.h"
 #include "m_random.h"
 #include "r_data.h"
+#include "r_bsp.h"
 #include "r_draw.h"
+#include "r_render.h"
 #include "r_main.h"
 #include "r_presentation.h"
 #include "r_sprite.h"
@@ -87,7 +89,9 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "w_wad.h" // Need file cache to get playpal.
 #include "z_zone.h"
 
-#include <algorithm>  // std::partial_sort
+#include <algorithm>
+#include <functional>
+#include <vector>  // std::partial_sort
 #include <cmath>
 #include <cstdio>  // snprintf
 
@@ -125,6 +129,22 @@ static float LightLevelToFloat(int lightlevel)
     if (f < 0.0f) f = 0.0f;
     if (f > 1.0f) f = 1.0f;
     return f;
+}
+
+/// Light level in effect at a height in a sector with 3D floors (mirrors
+/// R_GetPlaneLight on the sector's lightlist); dflt when no list is built.
+static int SectorLightAt(const sector_t *sec, float h, int dflt)
+{
+    if (!sec || !sec->lightlist || sec->numlights < 2)
+        return dflt;
+    int idx = sec->numlights - 1;
+    for (int i = 1; i < sec->numlights; i++)
+        if (sec->lightlist[i].height.Float() <= h)
+        {
+            idx = i - 1;
+            break;
+        }
+    return sec->lightlist[idx].lightlevel ? *sec->lightlist[idx].lightlevel : dflt;
 }
 
 // Dynamic light emitter table is now managed by hw_lightdefs.cpp (Phase B).
@@ -2598,6 +2618,25 @@ void OGLRenderer::RenderGLSubsector(int num)
         fog_start = fog_end = 0.0f;  // disable in-shader fog too
     }
 
+    // 3D floors cast light/shadow onto the planes and walls they cover (1.x lightlist).
+    int ceil_light = s->lightlevel, floor_light = s->lightlevel;
+    if (s->ffloors)
+    {
+        if (s->moved || !s->lightlist)
+        {
+            s->numlights = 0;
+            R.R_Prep3DFloors(s);
+            s->moved = false;
+        }
+        if (s->lightlist && s->numlights > 0)
+        {
+            short *fl = s->lightlist[R_GetPlaneLight(s, s->floorheight, false)].lightlevel;
+            short *cl = s->lightlist[R_GetPlaneLight(s, s->ceilingheight, false)].lightlevel;
+            if (fl) floor_light = *fl;
+            if (cl) ceil_light = *cl;
+        }
+    }
+
     // Draw ceiling texture, skip sky flats.
     fmat = s->ceilingpic;
     if (fmat && !s->SkyCeiling())
@@ -2607,13 +2646,13 @@ void OGLRenderer::RenderGLSubsector(int num)
                             false,
                             s->ceiling_xoffs.Float(),
                             s->ceiling_yoffs.Float(),
-                            s->lightlevel);
+                            ceil_light);
 
     // Then the floor.
     fmat = s->floorpic;
     if (fmat && !s->SkyFloor())
         RenderGlSsecPolygon(
-            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), s->lightlevel);
+            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light);
 
     // Draw the walls of this subsector.
     for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
@@ -2678,7 +2717,8 @@ void OGLRenderer::RenderGLSubsector(int num)
                            texleft / fmat->worldwidth,
                            textop / fmat->worldheight,
                            texbottom / fmat->worldheight,
-                           mside->sector->lightlevel); // 1.x: 3D floor faces use the control sector's light
+                           SectorLightAt(ss->sector, 0.5f * (mside->sector->floorheight.Float() + mside->sector->ceilingheight.Float()),
+                                         mside->sector->lightlevel)); // 1.x: face lit by the light list region it lies in
         }
     }
 
@@ -2963,14 +3003,57 @@ void OGLRenderer::RenderGLSeg(int num)
 
     GetSegQuads(num, u, m, l);
 
-    // For now, just render the quads. In the future, split each quad
-    // along 3D floors and change light levels accordingly.
+    // Split each quad along the sector's 3D floor light list (as 1.x does), so
+    // the parts of a wall above/below/inside a 3D floor get that floor's light.
+    sector_t *fs = (num >= 0 && num < mp->numsegs) ? mp->segs[num].frontsector : NULL;
+    auto draw = [&](const quad &q)
+    {
+        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 2 || q.lightlevel != fs->lightlevel ||
+            q.top <= q.bottom)
+        {
+            DrawSingleQuad(&q);
+            return;
+        }
+        std::vector<float> cuts;
+        cuts.push_back(q.top);
+        for (int i = 1; i < fs->numlights; i++)
+        {
+            float h = fs->lightlist[i].height.Float();
+            if (h < q.top && h > q.bottom)
+                cuts.push_back(h);
+        }
+        cuts.push_back(q.bottom);
+        std::sort(cuts.begin(), cuts.end(), std::greater<float>());
+        float span = q.top - q.bottom;
+        for (size_t k = 0; k + 1 < cuts.size(); k++)
+        {
+            quad piece = q;
+            piece.top = cuts[k];
+            piece.bottom = cuts[k + 1];
+            if (piece.top <= piece.bottom)
+                continue;
+            piece.t.t = q.t.t + (q.top - piece.top) / span * (q.t.b - q.t.t);
+            piece.t.b = q.t.t + (q.top - piece.bottom) / span * (q.t.b - q.t.t);
+            // Light in effect for this piece (mirrors R_GetPlaneLight on its middle).
+            float mid = 0.5f * (piece.top + piece.bottom);
+            int idx = fs->numlights - 1;
+            for (int i = 1; i < fs->numlights; i++)
+                if (fs->lightlist[i].height.Float() <= mid)
+                {
+                    idx = i - 1;
+                    break;
+                }
+            if (fs->lightlist[idx].lightlevel)
+                piece.lightlevel = *fs->lightlist[idx].lightlevel;
+            DrawSingleQuad(&piece);
+        }
+    };
     if (u.m)
-        DrawSingleQuad(&u);
+        draw(u);
     if (m.m)
-        DrawSingleQuad(&m);
+        draw(m);
     if (l.m)
-        DrawSingleQuad(&l);
+        draw(l);
 }
 
 void OGLRenderer::DrawSingleQuad(const quad *q) const
