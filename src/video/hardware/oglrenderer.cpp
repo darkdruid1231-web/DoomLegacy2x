@@ -1360,7 +1360,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     else
         surfaceflags |= SDL_WINDOW_RESIZABLE;
 
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     // Color buffer depth from scr_depth (legacy_one behavior)
@@ -1463,7 +1463,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     if (fullscreen)
         surfaceflags |= SDL_FULLSCREEN;
 
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     // Check that we get hicolor.
