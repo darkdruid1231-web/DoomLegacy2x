@@ -244,7 +244,12 @@ bool SD_ShotRequest(char *path, size_t n)
 void SD_ShotDone() { sd_shot_ready = false; }
 static void SD_GrabScreen(const char *tag, int num, char tc)
 {
+    bool ingame = getenv("SD_INGAME") != NULL;
 #ifdef _WIN32
+    ingame = true;
+#endif
+    if (ingame)
+    {
     snprintf(sd_shot_path, sizeof(sd_shot_path), "%s/%c%s%02d.bmp", sd_shotdir, tc, tag, num);
     game.paused = true;
     std::thread([]() {
@@ -255,7 +260,8 @@ static void SD_GrabScreen(const char *tag, int num, char tc)
         sd_shot_ready = false;
         game.paused = false;
     }).detach();
-#else
+    return;
+    }
     static char cmd[512];
     if (tc == 'v')
         snprintf(cmd, sizeof(cmd), "import -window root %s/v%02d.png 2>/dev/null", sd_shotdir, num);
@@ -267,7 +273,6 @@ static void SD_GrabScreen(const char *tag, int num, char tc)
         if (system(cmd)) {}
         game.paused = false;
     }).detach();
-#endif
 }
 
 static void SD_MaybeView(int tic, Map *m)

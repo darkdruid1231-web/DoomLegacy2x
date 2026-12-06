@@ -337,8 +337,10 @@ bool OGLRenderer::LightAllowed(const FrameLight &fl, bool wall) const
 
 void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
 {
+    dbg_ovl_calls++;
     if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
         return;
+    if (!wall) dbg_ovl_floor++;
     float mn[3] = {v[0], v[1], v[2]}, mx[3] = {v[0], v[1], v[2]};
     for (int i = 1; i < n; i++)
         for (int k = 0; k < 3; k++)
@@ -385,6 +387,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
             glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
         }
+        dbg_ovl_polys++;
         float k = 1.0f - (d * d) / (R * R); // 1.x DL_HIGH_QUALITY alpha falloff
         glColor4f(std::min(fl.r * k, 1.0f), std::min(fl.g * k, 1.0f), std::min(fl.b * k, 1.0f), 1.0f);
         float sc = 0.5f / R;
@@ -1164,6 +1167,7 @@ void OGLRenderer::StartFrame()
     if (cv_grdeferred.value && g_deferredRenderer && g_deferredRenderer->IsGBufferReady())
         g_deferredRenderer->BindGBuffer();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     ClearDrawColorAndLights();
 }
 
@@ -1201,6 +1205,23 @@ void OGLRenderer::FinishFrame()
                 fwrite(hd, 1, 54, f);
                 fwrite(px.data(), 1, px.size(), f);
                 fclose(f);
+            }
+            {
+                std::string sp = std::string(shotpath) + ".txt";
+                if (FILE *tf = fopen(sp.c_str(), "w"))
+                {
+                    size_t vis = 0;
+                    for (size_t i = 0; i < occ_lightvis.size(); i++) vis += occ_lightvis[i] ? 1 : 0;
+                    fprintf(tf, "framelights=%zu lightvis=%zu/%zu coronalights=%zu occ_on=%d dynlight=%d static=%d corona=%d deferred=%d\n",
+                            framelights.size(), vis, occ_lightvis.size(), coronalights.size(), (int)occ_on,
+                            (int)cv_grdynamiclighting.value, (int)cv_grstaticlighting.value, (int)cv_grcoronas.value, (int)cv_grdeferred.value);
+                    fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
+                            dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
+                    for (size_t i = 0; i < framelights.size() && i < 12; i++)
+                        fprintf(tf, "L%zu x=%.0f y=%.0f z=%.0f r=%.0f rgb=%.2f,%.2f,%.2f sec=%d\n", i, framelights[i].x, framelights[i].y, framelights[i].z,
+                                framelights[i].radius, framelights[i].r, framelights[i].g, framelights[i].b, framelights[i].sec);
+                    fclose(tf);
+                }
             }
             SD_ShotDone();
         }
@@ -2976,6 +2997,9 @@ void OGLRenderer::RenderGlSsecPolygon(
     // deferred pass runs (framelights empty).  Apply a minimum ambient floor so
     // geometry remains at least faintly visible while deferred lights add on top.
     bool dynActive = cv_grdynamiclighting.value && !framelights.empty();
+    dbg_flat_draws++;
+    if (dynActive) dbg_flat_dyn++;
+    if (flatShaderActive) dbg_flat_shader++;
     // Shaded flat: upload dynamic lights as uniforms, skip CPU per-vertex accum.
     if (flatShaderActive && dynActive)
         SetShaderDynamicLights(mat->shader);
