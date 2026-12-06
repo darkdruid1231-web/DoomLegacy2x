@@ -1771,18 +1771,11 @@ bool Map::Setup(tic_t start, bool spawnthings)
             // Copy GL data to main fields for renderer
             if (glvertexes)
             {
-                // Update linedef vertex pointers to point to new glvertexes
-                // before freeing the old vertexes
-                for (int i = 0; i < numlines; i++)
-                {
-                    if (lines[i].v1)
-                        lines[i].v1 = &glvertexes[lines[i].v1 - vertexes];
-                    if (lines[i].v2)
-                        lines[i].v2 = &glvertexes[lines[i].v2 - vertexes];
-                }
-
-                if (vertexes)
-                    Z_Free(vertexes);
+                // NOTE: linedefs must keep pointing at the ORIGINAL vertexes. The GL node
+                // builder renumbers/dedups vertices, so glvertexes[i] is not vertexes[i];
+                // remapping by index scrambled every line's geometry in OpenGL mode
+                // (wrong collision, 3D-floor bridges, etc.). The original array is
+                // PU_LEVEL and is released with the level, so it is not freed here.
                 vertexes = glvertexes;
                 numvertexes = numglvertexes;
             }

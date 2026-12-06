@@ -193,7 +193,13 @@ bool SD_ForcedWalk(int *fw)
     }
     if (walk_from < 0 || !sd_file || !sd_map || int(sd_map->maptic) < walk_from)
         return false;
-    *fw = 100; // full run speed in 2.x ticcmd units (1.x: 50)
+    static int fwd = -1;
+    if (fwd < 0)
+    {
+        int q = M_CheckParm("-dumpfwd");
+        fwd = (q && q + 1 < myargc) ? atoi(myargv[q + 1]) : 50;
+    }
+    *fw = fwd * 2; // argument in 1.x units (50 = full run); 2.x ticcmd uses 100
     return true;
 }
 
@@ -234,6 +240,29 @@ void SD_Tick(Map *m)
         ah = Fnv(ah, r.y);
         ah = Fnv(ah, r.z);
         ah = Fnv(ah, r.hp);
+    }
+
+    if (tic == 1)
+    {
+        // geometry parity: linedef endpoints and point->sector lookups on a grid
+        Uint32 lh = 2166136261u, ph = 2166136261u;
+        for (int i = 0; i < m->numlines; i++)
+        {
+            lh = Fnv(lh, Uint32(SD_Raw(m->lines[i].v1->x)));
+            lh = Fnv(lh, Uint32(SD_Raw(m->lines[i].v1->y)));
+            lh = Fnv(lh, Uint32(SD_Raw(m->lines[i].v2->x)));
+            lh = Fnv(lh, Uint32(SD_Raw(m->lines[i].v2->y)));
+        }
+        for (int gx = -1024; gx < 4096; gx += 8)
+            for (int gy = -1024; gy < 4096; gy += 8)
+            {
+                subsector_t *ss = m->GetSubsector(fixed_t(gx), fixed_t(gy));
+                int sn = (ss && ss->sector) ? int(ss->sector - m->sectors) : -1;
+                if (gy == 32 && gx >= 0 && gx < 2100)
+                    SD_Event("pt %d %d sec=%d", gx, gy, sn);
+                ph = Fnv(ph, sn);
+            }
+        SD_Event("geom linehash=%08x pointhash=%08x", lh, ph);
     }
 
     Uint32 sh = 2166136261u;
