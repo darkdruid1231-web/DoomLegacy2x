@@ -216,6 +216,26 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     a->floorz = ccc->op.bottom;
     a->ceilingz = ccc->op.top;
 
+    // As in vanilla Doom / legacy_one, a freshly spawned actor uses only its own sector's floor and
+    // ceiling: it is not lifted onto (or pushed down by) neighbouring sectors that its bounding box
+    // merely touches.  Real movement later recomputes floorz/ceilingz from the full position check.
+    if (!s->ffloors)
+    {
+        a->floorz = s->floorheight;
+        a->ceilingz = s->ceilingheight;
+    }
+    else
+    {
+        // With 3D floors keep the position check result, but never let neighbours raise the floor
+        // above (or lower the ceiling below) where the actor was explicitly placed.
+        fixed_t own_floor = s->floorheight > a->pos.z ? s->floorheight : a->pos.z;
+        if (a->floorz > own_floor)
+            a->floorz = own_floor;
+        fixed_t own_ceil = s->ceilingheight < a->Top() ? s->ceilingheight : a->Top();
+        if (a->ceilingz < own_ceil)
+            a->ceilingz = own_ceil;
+    }
+
     if (nz == FLOATRANDZ)
     {
         fixed_t space = a->ceilingz - a->height - a->floorz;

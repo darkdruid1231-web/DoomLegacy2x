@@ -890,7 +890,16 @@ void Actor::ZMovement()
     eflags &= ~MFE_ONMOBJ;
 
     // check if new z position makes us hit things
-    if ((flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
+    // As in legacy_one (MF2_PASSMOBJ), only players and Heretic/Hexen things land on top of other
+    // things.  Doom monsters, items and decorations overlap as in vanilla Doom, so maps that
+    // spawn them on top of each other (e.g. Phobiata's scripts) behave as intended.
+    bool zclip = false;
+    if (Inherits<PlayerPawn>())
+        zclip = true;
+    else if (DActor *da = Inherits<DActor>())
+        zclip = (da->type >= MT_HERETIC);
+
+    if (!zclip || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
     else
