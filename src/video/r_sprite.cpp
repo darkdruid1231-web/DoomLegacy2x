@@ -865,11 +865,13 @@ bool spritepres_t::Draw(const Actor *p)
     float alpha = 1.0;
     if (state->frame & TFF_TRANSMASK)
     {
-        const float convert[] = {1, 0.5, 0.2, 0.1, 0.5, 1}; // HACK, not perfect
+        // legacy_one hw_main.c translucent_lookup[]: med 0x78, more 0x40, hi 0x30,
+        // fire additive 0x80, fx1 opaque (torches), 75% 0xB8.
+        const float convert[] = {1.0f, 0x78 / 255.0f, 0x40 / 255.0f, 0x30 / 255.0f, 0x80 / 255.0f, 1.0f, 0xB8 / 255.0f, 1.0f};
         int tr_table = (state->frame & TFF_TRANSMASK) >> TFF_TRANSSHIFT;
-        alpha = convert[tr_table];
+        alpha = convert[tr_table & 7];
 
-        if (tr_table >= tr_transfir)
+        if (tr_table == tr_transfir)
             flags = OGLRenderer::BLEND_ADD;
     }
     else if (state->frame & TFF_SMOKESHADE)
