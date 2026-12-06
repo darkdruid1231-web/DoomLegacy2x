@@ -1763,9 +1763,11 @@ bool Map::Setup(tic_t start, bool spawnthings)
             // Now build GL nodes dynamically (requires segs/nodes/subsectors to be loaded first)
             if (!testmode)
             {
-                CONS_Printf(" Building GL nodes dynamically...\n");
+                if (devparm)
+                    CONS_Printf(" Building GL nodes dynamically...\n");
                 BuildGLData(this);
-                CONS_Printf(" Finished building GL nodes.\n");
+                if (devparm)
+                    CONS_Printf(" Finished building GL nodes.\n");
             }
 
             // Copy GL data to main fields for renderer
@@ -1800,7 +1802,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 nodes = glnodes;
                 numnodes = numglnodes;
             }
-            CONS_Printf(" Using dynamically built GL nodes.\n");
+            if (devparm)
+                CONS_Printf(" Using dynamically built GL nodes.\n");
         }
     }
     else if (gllump != -1)

@@ -2935,8 +2935,9 @@ void Map::PrecacheMap()
     // The actual loading happens in the background thread
     // and completed items are processed in the main loop
     
-    CONS_Printf("Async precache queued: %d textures, %d materials\n",
-                (int)queuedTextures.size(), (int)queuedMaterials.size());
+    if (devparm)
+        CONS_Printf("Async precache queued: %d textures, %d materials\n",
+                    (int)queuedTextures.size(), (int)queuedMaterials.size());
 }
 
 // ============================================================================
