@@ -217,6 +217,73 @@ void ParseLightDefs(int lump)
                 (int)g_lightEmitters.size());
 }
 
+// ---------------------------------------------------------------------------
+// FraggleScript setcorona() overrides, keyed by light number (see FS_things.h).
+// Mapping of light numbers to sprites mirrors legacy_one's sprite_light[].
+// ---------------------------------------------------------------------------
+#define NUM_SPR_LIGHTS 31
+struct SprLightOverride
+{
+    bool dynSet, corSet;
+    unsigned dynColor, corColor;
+    float dynRadius, corRadius;
+};
+static SprLightOverride g_sprOverride[NUM_SPR_LIGHTS];
+static bool g_anyOverride = false;
+
+struct SprLightMap { int sprite; int num; };
+static const SprLightMap s_sprLightMap[] = {
+    { SPR_PLSS, 1 },  { SPR_IFOG, 1 },  { SPR_PLSE, 2 },  { SPR_MISL, 3 },
+    { SPR_BEXP, 4 },  { SPR_BFS1, 5 },  { SPR_BFE1, 6 },  { SPR_TBLU, 7 },
+    { SPR_TGRN, 8 },  { SPR_TRED, 9 },  { SPR_SMBT, 10 }, { SPR_SMGT, 11 },
+    { SPR_SMRT, 12 }, { SPR_TLMP, 13 }, { SPR_TLP2, 14 }, { SPR_COLU, 15 },
+    { SPR_CAND, 16 }, { SPR_CBRA, 17 }, { SPR_BAL1, 18 }, { SPR_BAL2, 18 },
+    { SPR_FATB, 18 }, { SPR_SKUL, 18 }, { SPR_BAL7, 19 }, { SPR_APLS, 19 },
+    { SPR_APBX, 19 }, { SPR_TFOG, 19 }, { SPR_MANF, 20 },
+};
+
+void HWR_SetSpriteLight(int num, int which, unsigned color, bool setcolor, float radius, bool setradius)
+{
+    if (num < 1 || num >= NUM_SPR_LIGHTS)
+        return;
+    SprLightOverride &o = g_sprOverride[num];
+    if (which == SPRLIGHT_DYNAMIC)
+    {
+        if (setcolor)  { o.dynColor = color;  o.dynSet = true; }
+        if (setradius) { o.dynRadius = radius; o.dynSet = true; }
+    }
+    else
+    {
+        if (setcolor)  { o.corColor = color;  o.corSet = true; }
+        if (setradius) { o.corRadius = radius; o.corSet = true; }
+    }
+    g_anyOverride = true;
+}
+
+bool GetSpriteLightOverride(int sprite, FrameLight &out)
+{
+    if (!g_anyOverride)
+        return false;
+    for (size_t i = 0; i < sizeof(s_sprLightMap) / sizeof(s_sprLightMap[0]); i++)
+    {
+        if (s_sprLightMap[i].sprite != sprite)
+            continue;
+        const SprLightOverride &o = g_sprOverride[s_sprLightMap[i].num];
+        unsigned c = o.dynSet ? o.dynColor : o.corColor;
+        float rad = o.dynSet ? o.dynRadius : o.corRadius;
+        if (!(o.dynSet || o.corSet))
+            return false;
+        if ((c & 0xFFFFFF) == 0 || rad <= 0.0f)
+            return false; // script switched this light off or left it undefined
+        out.r = (c & 0xFF) / 255.0f;
+        out.g = ((c >> 8) & 0xFF) / 255.0f;
+        out.b = ((c >> 16) & 0xFF) / 255.0f;
+        out.radius = rad;
+        return true;
+    }
+    return false;
+}
+
 bool GetActorLight(const DActor *da, FrameLight &out)
 {
     std::map<mobjtype_t, LightEmitterDef>::const_iterator it =

@@ -94,6 +94,7 @@
 #include "t_script.h"
 #include "t_spec.h"
 #include "t_vari.h"
+#include "hardware/hw_lightdefs.h"
 
 inline fixed_t AngleToFixed(angle_t x)
 {
@@ -2370,68 +2371,45 @@ int String2Hex(const char *s)
 
 void SF_SetCorona()
 {
-#warning setcorona: Hurdler, must be uncommented once the new dynamic light code is OK
-#if 0
-
-    if (rendermode == render_soft)
-        return; // do nothing in software mode
-    if (t_argc != 3 && t_argc != 7)
+    // setcorona(num, what, value)  or  setcorona(num, type, xoff, yoff, ccolor, cradius, dcolor, dradius)
+    if (t_argc != 3 && t_argc != 7 && t_argc != 8)
     {
         script_error("Incorrect parameters.\n");
         return;
     }
-    //this function accept 2 kinds of parameters
+    int num = intvalue(t_argv[0]);
+
+    // Colours may be hex strings or ints.  A colour with no alpha byte gets the
+    // 0xff default (Phobiata relies on this).
+    auto color_of = [](const svalue_t &v) -> unsigned {
+        unsigned c = (v.type == svt_string) ? (unsigned)String2Hex(v.value.s) : (unsigned)intvalue(v);
+        if ((c >> 24) == 0)
+            c |= 0xFF000000u;
+        return c;
+    };
+
     if (t_argc == 3)
     {
-        int    num  = t_argv[0].value.i; // which corona we want to modify
-        int    what = t_argv[1].value.i; // what we want to modify (type, color, offset,...)
-        int    ival = t_argv[2].value.i; // the value of what we modify
-        double fval = ((double)t_argv[3].value.f / FRACUNIT);
-
+        int what = intvalue(t_argv[1]);
         switch (what)
         {
-        case 0: lspr[num].type = ival; break;
-        case 1: lspr[num].light_xoffset = fval; break;
-        case 2: lspr[num].light_yoffset = fval; break;
-        case 3:
-            if (t_argv[2].type == svt_string)
-                lspr[num].corona_color = String2Hex(t_argv[2].value.s);
-            else
-                memcpy(&lspr[num].corona_color, &ival, sizeof(int));
-            break;
-        case 4: lspr[num].corona_radius = fval; break;
-        case 5:
-            if (t_argv[2].type == svt_string)
-                lspr[num].dynamic_color = String2Hex(t_argv[2].value.s);
-            else
-                memcpy(&lspr[num].dynamic_color, &ival, sizeof(int));
-            break;
-        case 6:
-            lspr[num].dynamic_radius = fval;
-            lspr[num].dynamic_sqrradius = sqrt(lspr[num].dynamic_radius);
-            break;
-        default: CONS_Printf("Error in setcorona\n"); break;
+        case 0: case 1: case 2: break; // type / offsets: no equivalent in the GL renderer
+        case 3: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[2]), true, 0, false); break;
+        case 4: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
+        case 5: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[2]), true, 0, false); break;
+        case 6: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
+        default: script_error("setcorona: unknown field %d\n", what); break;
         }
+    }
+    else if (t_argc == 8)
+    {
+        HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[4]), true, fixedvalue(t_argv[5]).Float(), true);
+        HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[6]), true, fixedvalue(t_argv[7]).Float(), true);
     }
     else
     {
-        int num = t_argv[0].value.i; // which corona we want to modify
-        lspr[num].type          = t_argv[1].value.i;
-        lspr[num].light_xoffset = t_argv[2].value.f;
-        lspr[num].light_yoffset = t_argv[3].value.f;
-        if (t_argv[4].type == svt_string)
-            lspr[num].corona_color = String2Hex(t_argv[4].value.s);
-        else
-            memcpy(&lspr[num].corona_color, &t_argv[4].value.i, sizeof(int));
-        lspr[num].corona_radius = t_argv[5].value.f;
-        if (t_argv[6].type == svt_string)
-            lspr[num].dynamic_color = String2Hex(t_argv[6].value.s);
-        else
-            memcpy(&lspr[num].dynamic_color, &t_argv[6].value.i, sizeof(int));
-        lspr[num].dynamic_radius = t_argv[7].value.f;
-        lspr[num].dynamic_sqrradius = sqrt(lspr[num].dynamic_radius);
+        script_error("setcorona: expected 3 or 8 arguments\n");
     }
-#endif // if 0
 }
 
 //////////////////////////////////////////////////////////////////////////

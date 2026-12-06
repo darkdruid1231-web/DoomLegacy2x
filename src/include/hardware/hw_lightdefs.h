@@ -39,6 +39,15 @@ void ParseLightDefs(int lump);
 /// Returns true if a definition was found and out was filled.
 bool GetActorLight(const DActor *da, FrameLight &out);
 
+/// FraggleScript setcorona() support.  Light numbers are the *_L constants
+/// (PLASMA_L..KFR1_L).  Fields: 0 = corona colour/radius, 1 = dynamic light
+/// colour/radius.  Colour is r | g<<8 | b<<16 | a<<24.
+enum { SPRLIGHT_CORONA = 0, SPRLIGHT_DYNAMIC = 1 };
+void HWR_SetSpriteLight(int num, int which, unsigned color, bool setcolor, float radius, bool setradius);
+
+/// If a script override applies to the sprite, fill `out` (position excluded).
+bool GetSpriteLightOverride(int sprite, FrameLight &out);
+
 /// Called once at startup to populate the table from the hardcoded defaults.
 void InitLightDefs();
 

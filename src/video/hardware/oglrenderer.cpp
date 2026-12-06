@@ -184,8 +184,20 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
             if (!da)
                 continue;
 
-            // --- Static decorative emitters (data-driven via hw_lightdefs) ---
             FrameLight fl;
+
+            // --- FraggleScript setcorona() overrides (e.g. Phobiata) ---
+            if (da->state && GetSpriteLightOverride(da->state->sprite, fl))
+            {
+                fl.x = da->pos.x.Float();
+                fl.y = da->pos.y.Float();
+                fl.z = (da->pos.z + (da->height >> 1)).Float();
+                fl.isProjectile = false;
+                framelights.push_back(fl);
+                continue;
+            }
+
+            // --- Static decorative emitters (data-driven via hw_lightdefs) ---
             if (GetActorLight(da, fl))
             {
                 fl.isProjectile = false;
