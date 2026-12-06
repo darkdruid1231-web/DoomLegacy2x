@@ -31,6 +31,7 @@
 #include "info.h"
 #include "m_argv.h"
 #include "m_statedump.h"
+#include "r_data.h"
 #include "r_defs.h"
 
 static FILE *sd_file = NULL;
@@ -167,6 +168,21 @@ bool CollectActor(Actor *a)
 }
 } // namespace
 
+/// Engine-neutral description of a sector colormap/fog: colour, alpha (0..255),
+/// fade range and fog flag.  1.x produces the same format.
+static void SD_DescribeColormap(const fadetable_t *f, char *out, size_t n)
+{
+    if (!f)
+    {
+        snprintf(out, n, "-");
+        return;
+    }
+    unsigned rgba = (unsigned)f->rgba;
+    // 2.x stores the 0..25 alpha letter in the top byte; 1.x stores 0..255.
+    snprintf(out, n, "rgb=%06x,a=%d,fade=%d-%d,fog=%d", rgba & 0xFFFFFF,
+             (int)(((rgba >> 24) & 0xFF) * 255 / 25), (int)f->fadestart, (int)f->fadeend, f->fog);
+}
+
 void SD_Tick(Map *m)
 {
     if (!sd_file || !m)
@@ -216,6 +232,15 @@ void SD_Tick(Map *m)
             const sector_t &s = m->sectors[i];
             fprintf(sd_file, "S %d %d %d %d %d %d\n", tic, i, int(SD_Raw(s.floorheight)),
                     int(SD_Raw(s.ceilingheight)), int(s.lightlevel), int(s.special));
+            if (s.extra_colormap || s.topmap || s.midmap || s.bottommap)
+            {
+                char e[96], t[96], m[96], b[96];
+                SD_DescribeColormap(s.extra_colormap, e, sizeof e);
+                SD_DescribeColormap(s.topmap, t, sizeof t);
+                SD_DescribeColormap(s.midmap, m, sizeof m);
+                SD_DescribeColormap(s.bottommap, b, sizeof b);
+                fprintf(sd_file, "C %d %d extra=%s top=%s mid=%s bot=%s\n", tic, i, e, t, m, b);
+            }
         }
     }
 

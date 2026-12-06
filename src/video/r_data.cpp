@@ -2538,7 +2538,9 @@ fadetable_t *R_CreateColormap(char *p1, char *p2, char *p3)
      : x >= 'a' && x <= 'f' ? x - 'a' + 10                                                         \
      : x >= 'A' && x <= 'F' ? x - 'A' + 10                                                         \
                             : 0)
-#define ALPHA2INT(x) (x >= 'a' && x <= 'z' ? x - 'a' : x >= 'A' && x <= 'Z' ? x - 'A' : 0)
+// A colour string without an alpha letter means full strength (legacy_one 1.48 behaviour;
+// a colour with zero effect would be pointless, and Phobiata MAP02 relies on this).
+#define ALPHA2INT(x) (x >= 'a' && x <= 'z' ? x - 'a' : x >= 'A' && x <= 'Z' ? x - 'A' : 25)
     if (p1[0] == '#')
     {
         cmaskr = cr = ((HEX2INT(p1[1]) << 4) + HEX2INT(p1[2]));

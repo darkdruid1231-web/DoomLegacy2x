@@ -784,8 +784,7 @@ void Map::LoadSideDefs2(int lump)
                             sec->midmap = R_CreateColormap(ttex, mtex, btex);
                             sd->toptexture = sd->bottomtexture = 0;
 
-                            if (rendermode != render_soft) // FIXME is this necessary?
-                                sec->extra_colormap = sec->midmap;
+                            sec->extra_colormap = sec->midmap; // as legacy_one: all render modes
                         }
                         else
                         {
