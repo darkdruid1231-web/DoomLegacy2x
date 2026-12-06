@@ -239,5 +239,11 @@ bool BspCompiler::buildGLNodes(const char* mapName,
         }
     }
 
+    // GetGLNodes/GetVertices allocate with new[]; release after copying into output.
+    delete[] nodes;
+    delete[] segs;
+    delete[] subs;
+    delete[] verts;
+
     return true;
 }
