@@ -205,6 +205,8 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
     for (int i = 0; i < mp->numsectors; i++)
     {
         sector_t *sec = &mp->sectors[i];
+        const size_t nlights0 = framelights.size();
+        struct TagSec { std::vector<FrameLight> &v; size_t n0; int sec; ~TagSec() { for (size_t k = n0; k < v.size(); k++) v[k].sec = sec; } } tagsec = {framelights, nlights0, i};
         for (Actor *th = sec->thinglist; th; th = th->snext)
         {
             DActor *da = dynamic_cast<DActor *>(th);
@@ -301,6 +303,22 @@ static GLuint GetDynLightTex()
     return tex;
 }
 
+/// 1.x only lights a surface with the sprites it has already processed: its BSP walk is
+/// front-to-back and a sector's things join the light list when the first visible
+/// subsector of that sector is reached (planes drawn first, then sprites, then walls).
+bool OGLRenderer::LightAllowed(const FrameLight &fl, bool wall) const
+{
+    if (!occ_on || fl.sec < 0 || cur_sub_order < 0)
+        return true;
+    size_t idx = (size_t)(&fl - &framelights[0]);
+    if (idx < occ_lightvis.size() && !occ_lightvis[idx])
+        return false; // the sprite is culled (outside the view / unseen sector): no light in 1.x
+    int o = occ_secorder[fl.sec];
+    if (o < 0)
+        return false;
+    return wall ? o <= cur_sub_order : o < cur_sub_order;
+}
+
 void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
 {
     if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
@@ -317,7 +335,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
     {
         const FrameLight &fl = framelights[li];
         float R = fl.radius;
-        if (R <= 1.0f)
+        if (R <= 1.0f || !LightAllowed(fl, wall))
             continue;
         // Light must be in front of the surface and within reach.
         float d = (fl.x - v[0]) * nx + (fl.y - v[1]) * ny + (fl.z - v[2]) * nz;
@@ -1537,6 +1555,7 @@ void OGLRenderer::Setup2DMode()
 
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
+    last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -1587,6 +1606,7 @@ void OGLRenderer::Setup2DMode_Full()
 
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
+    last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -2144,6 +2164,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         static int occ_env = -1;
         if (occ_env < 0) occ_env = getenv("DOOMLEGACY_NOOCCLUDE") ? 0 : 1;
         // Column projection assumes a (nearly) level view; skip when looking far up/down.
+        cur_sub_order = -1;
         occ_on = occ_env && mp->numnodes > 0 && fabs(theta) <= 8.0f;
         if (occ_on)
         {
@@ -2158,10 +2179,32 @@ void OGLRenderer::Render3DView(Actor *pov)
             occ_uncovered = N;
             occ_nodevis.assign(mp->numnodes, 0);
             occ_subvis.assign(mp->numglsubsectors, 0);
+            occ_suborder.assign(mp->numglsubsectors, -1);
+            occ_secorder.assign(mp->numsectors, -1);
+            occ_seq = 0;
             occ_nodevis[mp->numnodes - 1] = 1;
             OccTraverse(mp->numnodes - 1);
+            // 1.x only adds a dynamic light for a sprite it actually projects: the sector
+            // must have been reached and the sprite must lie inside the view.
+            occ_lightvis.assign(framelights.size(), 1);
+            const float tanHalf = 512.0f / occ_scale;
+            for (size_t li = 0; li < framelights.size(); li++)
+            {
+                const FrameLight &fl = framelights[li];
+                if (fl.sec < 0)
+                    continue;
+                bool vis = occ_secorder[fl.sec] >= 0;
+                if (vis)
+                {
+                    float dx = fl.x - x, dy = fl.y - y;
+                    float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f;
+                }
+                occ_lightvis[li] = vis;
+            }
         }
         RenderBSPNode(mp->numnodes - 1);
+        cur_sub_order = -1;
     }
 
     // Draw all actors via thinker list. This is more reliable than
@@ -2549,7 +2592,14 @@ void OGLRenderer::OccSubsector(int num)
         }
     }
     if (inside || (any && OccRangeOpen(lo, hi)))
+    {
         occ_subvis[num] = 1;
+        occ_suborder[num] = occ_seq;
+        int sidx = (int)(ss->sector - mp->sectors);
+        if (sidx >= 0 && sidx < (int)occ_secorder.size() && occ_secorder[sidx] < 0)
+            occ_secorder[sidx] = occ_seq;
+        occ_seq++;
+    }
     else
         return;
 
@@ -2805,7 +2855,8 @@ void OGLRenderer::RenderGlSsecPolygon(
         }
         glEnd();
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-        if (dynActive && !flatShaderActive)
+        // 1.x only draws (and lights) a floor/ceiling seen from its visible side.
+        if (dynActive && !flatShaderActive && (isFloor ? z > height : z < height))
         {
             // Floors face up, ceilings face down.
             DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
@@ -2853,6 +2904,8 @@ void OGLRenderer::RenderGLSubsector(int num)
     Material *fmat;
     if (num < 0 || num >= mp->numglsubsectors)
         return;
+
+    cur_sub_order = (occ_on && num < (int)occ_suborder.size()) ? occ_suborder[num] : -1;
 
     // Use GL subsectors for floor/ceiling
     subsector_t *ss = &mp->glsubsectors[num];
