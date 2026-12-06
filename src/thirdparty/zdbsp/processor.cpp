@@ -636,8 +636,16 @@ void FProcessor::Write (FWadWriter &out)
 						{
 							throw std::runtime_error("   Not enough memory to build regular nodes!");
 						}
+						// Fetch into a temporary first, then release the old array, so
+						// Level.Vertices is never left pointing at freed memory. If
+						// GetVertices() throws (e.g. std::bad_alloc) the catch block
+						// rethrows and ~FLevel() would otherwise delete[] it twice.
+						WideVertex *newverts = NULL;
+						int newvertcount = 0;
+						builder->GetVertices (newverts, newvertcount);
 						delete[] Level.Vertices;
-						builder->GetVertices (Level.Vertices, Level.NumVertices);
+						Level.Vertices = newverts;
+						Level.NumVertices = newvertcount;
 					}
 				}
 				if (!GLOnly)
