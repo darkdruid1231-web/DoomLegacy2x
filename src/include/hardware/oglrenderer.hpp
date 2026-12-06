@@ -139,6 +139,8 @@ struct FrameLight {
   bool  ownCorona = false; ///< Corona has its own colour/size (cr,cg,cb,cradius)
   float cr = 1, cg = 1, cb = 1, cradius = 0;
   unsigned char ltype = 0; ///< SPLT_* type nibble (0xF0 mask): flicker style
+  float calpha = 1.0f;     ///< corona colour alpha (intensity), 0-1
+  float zoff = 1e9f;       ///< light height above the actor's feet (1e9 = unset: use half height)
 };
 
 /// \brief OpenGL renderer.

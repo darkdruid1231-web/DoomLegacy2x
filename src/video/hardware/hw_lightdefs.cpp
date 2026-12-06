@@ -244,6 +244,26 @@ struct SprOverrideInit
 } s_sprOverrideInit;
 static bool g_anyOverride = false;
 
+
+// legacy_one p_lights.c sprite_light[] built-in defaults for the Doom decorations that are
+// not touched by a script.  Colours are r,g,b (0-255); zoff is the light height above the feet.
+struct DefSprLight { int num; int flags; float zoff; unsigned ccol, dcol; float cradius, dradius; };
+#define RGB3(r, g, b) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | 0x40000000u) /* alpha 0x40 as in 1.x */
+#define RGB3A(r, g, b, a) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | ((unsigned)(a) << 24))
+static const DefSprLight s_defSprLights[] = {
+    {  7, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x70, 0x70, 0xff, 0x80), RGB3(0x50, 0x50, 0xff), 75, 100 }, // blue torch
+    {  8, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x60, 0xff, 0x60, 0x50), RGB3(0x70, 0xff, 0x70), 75, 100 }, // green torch
+    {  9, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0xff, 0x70, 0x50, 0x70), RGB3(0xff, 0x70, 0x50), 75, 100 }, // red torch
+    { 10, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 14, RGB3A(0x70, 0x70, 0xff, 0x80), RGB3(0x50, 0x50, 0xff), 60, 100 }, // small blue torch
+    { 11, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 14, RGB3A(0x70, 0xff, 0x70, 0x60), RGB3(0x70, 0xff, 0x70), 60, 100 }, // small green torch
+    { 12, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 14, RGB3A(0xff, 0x70, 0x50, 0x70), RGB3(0xff, 0x70, 0x50), 60, 100 }, // small red torch
+    { 13, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_LAMP, 33, RGB3A(0xb0, 0xb0, 0xff, 0x80), RGB3(0xb0, 0xb0, 0xff), 75, 100 }, // tech lamp
+    { 14, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_LAMP, 26, RGB3A(0xb0, 0xb0, 0xff, 0x80), RGB3(0xb0, 0xb0, 0xff), 60, 100 }, // tech lamp 2
+    { 15, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_LAMP, 19, RGB3A(0xf0, 0xf0, 0xb0, 0x80), RGB3(0xf0, 0xf0, 0xb0), 60, 100 }, // column
+    { 16, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE,  6, RGB3A(0xf0, 0xf0, 0xb0, 0x60), RGB3A(0xf0, 0xf0, 0xb0, 0x30), 20,  30 }, // candle
+    { 17, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 30, RGB3A(0xf0, 0xf0, 0xb0, 0x60), RGB3A(0xf0, 0xf0, 0xb0, 0x30), 60, 100 }, // candelabra
+};
+
 struct SprLightMap { int sprite; int num; };
 static const SprLightMap s_sprLightMap[] = {
     { SPR_PLSS, 1 },  { SPR_IFOG, 1 },  { SPR_PLSE, 2 },  { SPR_MISL, 3 },
@@ -296,7 +316,33 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
             continue;
         const SprLightOverride &o = g_sprOverride[s_sprLightMap[i].num];
         if (!(o.dynSet || o.corSet || o.typeSet))
+        {
+            // Not touched by a script: use the 1.x built-in light for this sprite, if any.
+            for (size_t k = 0; k < sizeof(s_defSprLights) / sizeof(s_defSprLights[0]); k++)
+            {
+                const DefSprLight &d = s_defSprLights[k];
+                if (d.num != s_sprLightMap[i].num)
+                    continue;
+                out.dynamic = (d.flags & SPLGT_DYNAMIC) != 0;
+                out.corona = (d.flags & SPLGT_CORONA) != 0;
+                // 1.x blends the light additively with the colour's alpha as intensity.
+                float da = (d.dcol >> 24) / 255.0f;
+                out.r = (d.dcol & 0xFF) / 255.0f * da;
+                out.g = ((d.dcol >> 8) & 0xFF) / 255.0f * da;
+                out.b = ((d.dcol >> 16) & 0xFF) / 255.0f * da;
+                out.radius = d.dradius;
+                out.ownCorona = true;
+                out.cr = (d.ccol & 0xFF) / 255.0f;
+                out.cg = ((d.ccol >> 8) & 0xFF) / 255.0f;
+                out.cb = ((d.ccol >> 16) & 0xFF) / 255.0f;
+                out.cradius = d.cradius;
+                out.calpha = (d.ccol >> 24) / 255.0f;
+                out.ltype = (unsigned char)(d.flags & SPLT_FIELD);
+                out.zoff = d.zoff;
+                return true;
+            }
             return false;
+        }
 
         // A field the script did not set falls back to the other one, so a
         // script that sets only one colour/radius still gets both effects.
@@ -311,16 +357,27 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
 
         out.dynamic = wantDyn;
         out.corona = wantCor;
-        out.r = (dc & 0xFF) / 255.0f;
-        out.g = ((dc >> 8) & 0xFF) / 255.0f;
-        out.b = ((dc >> 16) & 0xFF) / 255.0f;
+        float dalpha = (dc >> 24) ? (dc >> 24) / 255.0f : 1.0f;
+        out.r = (dc & 0xFF) / 255.0f * dalpha;
+        out.g = ((dc >> 8) & 0xFF) / 255.0f * dalpha;
+        out.b = ((dc >> 16) & 0xFF) / 255.0f * dalpha;
         out.radius = dr;
         out.ownCorona = true;
         out.cr = (cc & 0xFF) / 255.0f;
         out.cg = ((cc >> 8) & 0xFF) / 255.0f;
         out.cb = ((cc >> 16) & 0xFF) / 255.0f;
         out.cradius = cr;
+        out.calpha = (cc >> 24) ? (cc >> 24) / 255.0f : 1.0f;
         out.ltype = (unsigned char)(o.flags & SPLT_FIELD);
+        // legacy_one fix-up for old wads (Phobiata, newmaps) that set a corona but never a
+        // type: a bright corona with a tiny radius is a firefly-like light, a mid radius a lamp.
+        if (o.corSet && (!o.typeSet || out.ltype == 0) && (cc >> 24) > 0xDF)
+        {
+            if (cr < 10.0f)
+                out.ltype = SPLT_LIGHT;
+            else if (cr < 80.0f)
+                out.ltype = SPLT_LAMP;
+        }
         return true;
     }
     return false;

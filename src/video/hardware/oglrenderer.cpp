@@ -199,6 +199,8 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                 fl.x = da->pos.x.Float();
                 fl.y = da->pos.y.Float();
                 fl.z = (da->pos.z + (da->height >> 1)).Float();
+                if (fl.zoff < 1e8f)
+                    fl.z = da->pos.z.Float() + fl.zoff; // 1.x built-in light height
                 fl.isProjectile = false;
                 framelights.push_back(fl);
                 continue;
@@ -653,7 +655,7 @@ void OGLRenderer::DrawAllCoronas() const
             relsize = (cz + 120.0f) / 950.0f;
         if (relsize > 1.0f) relsize = 1.0f;
 
-        float alpha = fl.ownCorona ? 1.0f : 0.6f;
+        float alpha = fl.ownCorona ? fl.calpha : 0.6f;
         if (cz > Z1)
         {
             if (fadeFar) alpha *= (Z2 - cz) / (Z2 - Z1);
@@ -688,6 +690,12 @@ void OGLRenderer::DrawAllCoronas() const
         // Corona size: proportional to light radius, scaled by the CVar.
         // half-size = radius * relsize * corona size cvar (calibrated against 1.x screenshots).
         float size = (fl.ownCorona ? fl.cradius : fl.radius * 0.15f) * relsize * coronaScale;
+        // 1.x draws the corona quad 2*size wide (and 1.33x taller) in its own space where
+        // depth is half our world distance; in world units that is 4*size across and
+        // 0.83x of that tall (our projection already stretches y by 320/200).
+        bool big = fl.ownCorona && fl.ltype != SPLT_LIGHT && fl.ltype != SPLT_FIREFLY; // fireflies/particles stay small
+        float size_r = size * (big ? 4.0f : 1.0f);
+        float size_u = size_r * (big ? 0.83f : 1.0f);
 
         // Pull the quad 8 units toward the camera (as 1.x does) so it does not
         // z-fight with the emitter, and let the depth test hide coronas that are
@@ -696,17 +704,17 @@ void OGLRenderer::DrawAllCoronas() const
         {
             float tx = x - lx, ty = y - ly, tz = z - lz;
             float tl = sqrtf(tx*tx + ty*ty + tz*tz);
-            if (tl > 8.0f) { lx += tx / tl * 8.0f; ly += ty / tl * 8.0f; lz += tz / tl * 8.0f; }
+            if (tl > 24.0f) { lx += tx / tl * 24.0f; ly += ty / tl * 24.0f; lz += tz / tl * 24.0f; }
         }
 
         // Build a camera-facing quad centered at the light position.
         if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
         else              glColor4f(fl.r, fl.g, fl.b, alpha);
         glBegin(GL_QUADS);
-        glTexCoord2f(0,0); glVertex3f(lx - rx*size - ux*size, ly - ry*size - uy*size, lz - rz*size - uz*size);
-        glTexCoord2f(1,0); glVertex3f(lx + rx*size - ux*size, ly + ry*size - uy*size, lz + rz*size - uz*size);
-        glTexCoord2f(1,1); glVertex3f(lx + rx*size + ux*size, ly + ry*size + uy*size, lz + rz*size + uz*size);
-        glTexCoord2f(0,1); glVertex3f(lx - rx*size + ux*size, ly - ry*size + uy*size, lz - rz*size + uz*size);
+        glTexCoord2f(0,0); glVertex3f(lx - rx*size_r - ux*size_u, ly - ry*size_r - uy*size_u, lz - rz*size_r - uz*size_u);
+        glTexCoord2f(1,0); glVertex3f(lx + rx*size_r - ux*size_u, ly + ry*size_r - uy*size_u, lz + rz*size_r - uz*size_u);
+        glTexCoord2f(1,1); glVertex3f(lx + rx*size_r + ux*size_u, ly + ry*size_r + uy*size_u, lz + rz*size_r + uz*size_u);
+        glTexCoord2f(0,1); glVertex3f(lx - rx*size_r + ux*size_u, ly - ry*size_r + uy*size_u, lz - rz*size_r + uz*size_u);
         glEnd();
     }
 
@@ -3096,6 +3104,9 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // Transparent texels must not write depth (they would hide coronas and sprites behind).
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.02f);
         glColor4f(1.0f, 1.0f, 1.0f, alpha);
         last_sprite_alpha = alpha;
         last_sprite_flags = flags;
