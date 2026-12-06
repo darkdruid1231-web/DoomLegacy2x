@@ -159,6 +159,7 @@ static const int NUM_SPRITE_LIGHTS = sizeof(spriteLightTable) / sizeof(spriteLig
 void OGLRenderer::CollectDynamicLights(Actor *pov)
 {
     framelights.clear();
+    coronalights.clear();
     if (!mp)
         return;
 
@@ -233,6 +234,15 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
             }
         }
     }
+
+    // Split by setcorona() style: coronas are drawn from coronalights, only
+    // 'dynamic' lights illuminate geometry / cast shadows.
+    for (size_t k = 0; k < framelights.size(); k++)
+        if (framelights[k].corona)
+            coronalights.push_back(framelights[k]);
+    framelights.erase(std::remove_if(framelights.begin(), framelights.end(),
+                                     [](const FrameLight &l) { return !l.dynamic; }),
+                      framelights.end());
 }
 
 /// Accumulate dynamic light RGB contribution at world point (px, py, pz).
@@ -534,7 +544,7 @@ void OGLRenderer::DrawAllBlobShadows() const
 /// Camera-aligned billboard quads are built from the modelview matrix.
 void OGLRenderer::DrawAllCoronas() const
 {
-    if (framelights.empty() || !coronaTex)
+    if (coronalights.empty() || !coronaTex)
         return;
 
     // Extract camera right and up vectors from the current modelview matrix.
@@ -573,9 +583,10 @@ void OGLRenderer::DrawAllCoronas() const
     const float FADE_START = 512.0f;
     const float FADE_END   = 2048.0f;
 
-    for (size_t i = 0; i < framelights.size(); i++)
+    const int ctic = (int)(SDL_GetTicks() * 35 / 1000); // tic-rate clock for flicker styles
+    for (size_t i = 0; i < coronalights.size(); i++)
     {
-        const FrameLight &fl = framelights[i];
+        const FrameLight &fl = coronalights[i];
 
         // World-space distance from camera to light.
         float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
@@ -595,16 +606,33 @@ void OGLRenderer::DrawAllCoronas() const
         if (fl.isProjectile)
             alpha = (M_Random() >> 1) * (1.0f / 255.0f);  // random [0, 0.5]
 
+        // setcorona() flicker styles (legacy_one SPLT_*); phase is per-light so
+        // neighbouring lights are not in sync.
+        if (fl.ownCorona)
+        {
+            unsigned ph = (unsigned)((int)fl.x * 7 + (int)fl.y * 13);
+            switch (fl.ltype)
+            {
+            case SPLT_ROCKET: alpha = (M_Random() >> 1) * (1.0f / 255.0f); break;
+            case SPLT_FIRE:   alpha *= 0.75f + 0.25f * sinf((ctic + ph) * 0.45f) * (0.6f + 0.4f * sinf((ctic + ph) * 1.7f)); break;
+            case SPLT_FIREFLY: { unsigned h = (ph + ctic / 3) * 2654435761u; alpha *= 0.3f + 0.7f * ((h >> 24) / 255.0f); } break;
+            case SPLT_RANDOM:  { unsigned h = (ph + ctic / 8) * 2654435761u; if (!((h >> 24) & 1)) alpha = 0; } break;
+            case SPLT_PULSE:  alpha *= 0.5f + 0.5f * sinf((ctic + ph) * 0.12f); break;
+            default: break; // unk / lamp / light: steady
+            }
+        }
+
         if (alpha <= 0.0f)
             continue;
 
         // Corona size: proportional to light radius, scaled by the CVar.
-        float size = fl.radius * 0.15f * coronaScale;
+        float size = (fl.ownCorona ? fl.cradius : fl.radius) * 0.15f * coronaScale;
 
         float lx = fl.x, ly = fl.y, lz = fl.z;
 
         // Build a camera-facing quad centered at the light position.
-        glColor4f(fl.r, fl.g, fl.b, alpha);
+        if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
+        else              glColor4f(fl.r, fl.g, fl.b, alpha);
         glBegin(GL_QUADS);
         glTexCoord2f(0,0); glVertex3f(lx - rx*size - ux*size, ly - ry*size - uy*size, lz - rz*size - uz*size);
         glTexCoord2f(1,0); glVertex3f(lx + rx*size - ux*size, ly + ry*size - uy*size, lz + rz*size - uz*size);

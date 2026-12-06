@@ -227,8 +227,21 @@ struct SprLightOverride
     bool dynSet, corSet;
     unsigned dynColor, corColor;
     float dynRadius, corRadius;
+    int flags;       ///< SPLGT_/SPLT_ type field
+    bool typeSet;    ///< type explicitly set by a script
 };
 static SprLightOverride g_sprOverride[NUM_SPR_LIGHTS];
+struct SprOverrideInit
+{
+    SprOverrideInit()
+    {
+        for (int i = 0; i < NUM_SPR_LIGHTS; i++)
+        {
+            memset(&g_sprOverride[i], 0, sizeof(g_sprOverride[i]));
+            g_sprOverride[i].flags = SPLGT_CORONA | SPLGT_DYNAMIC; // default: both
+        }
+    }
+} s_sprOverrideInit;
 static bool g_anyOverride = false;
 
 struct SprLightMap { int sprite; int num; };
@@ -256,7 +269,20 @@ void HWR_SetSpriteLight(int num, int which, unsigned color, bool setcolor, float
     {
         if (setcolor)  { o.corColor = color;  o.corSet = true; }
         if (setradius) { o.corRadius = radius; o.corSet = true; }
+        // Chex Quest newmaps fix (legacy_one): type was set to 0, then a corona
+        // colour is set => the corona must be enabled (steady light).
+        if (setcolor && o.flags == 0)
+            o.flags = SPLGT_CORONA | SPLGT_DYNAMIC | SPLT_LIGHT;
     }
+    g_anyOverride = true;
+}
+
+void HWR_SetSpriteLightType(int num, int flags)
+{
+    if (num < 1 || num >= NUM_SPR_LIGHTS)
+        return;
+    g_sprOverride[num].flags = flags;
+    g_sprOverride[num].typeSet = true;
     g_anyOverride = true;
 }
 
@@ -269,16 +295,32 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
         if (s_sprLightMap[i].sprite != sprite)
             continue;
         const SprLightOverride &o = g_sprOverride[s_sprLightMap[i].num];
-        unsigned c = o.dynSet ? o.dynColor : o.corColor;
-        float rad = o.dynSet ? o.dynRadius : o.corRadius;
-        if (!(o.dynSet || o.corSet))
+        if (!(o.dynSet || o.corSet || o.typeSet))
             return false;
-        if ((c & 0xFFFFFF) == 0 || rad <= 0.0f)
+
+        // A field the script did not set falls back to the other one, so a
+        // script that sets only one colour/radius still gets both effects.
+        unsigned dc = o.dynSet ? o.dynColor : o.corColor;
+        float dr = o.dynSet ? o.dynRadius : o.corRadius;
+        unsigned cc = o.corSet ? o.corColor : o.dynColor;
+        float cr = o.corSet ? o.corRadius : o.dynRadius;
+        bool wantDyn = (o.flags & SPLGT_DYNAMIC) && (dc & 0xFFFFFF) && dr > 0.0f;
+        bool wantCor = (o.flags & SPLGT_CORONA) && (cc & 0xFFFFFF) && cr > 0.0f;
+        if (!wantDyn && !wantCor)
             return false; // script switched this light off or left it undefined
-        out.r = (c & 0xFF) / 255.0f;
-        out.g = ((c >> 8) & 0xFF) / 255.0f;
-        out.b = ((c >> 16) & 0xFF) / 255.0f;
-        out.radius = rad;
+
+        out.dynamic = wantDyn;
+        out.corona = wantCor;
+        out.r = (dc & 0xFF) / 255.0f;
+        out.g = ((dc >> 8) & 0xFF) / 255.0f;
+        out.b = ((dc >> 16) & 0xFF) / 255.0f;
+        out.radius = dr;
+        out.ownCorona = true;
+        out.cr = (cc & 0xFF) / 255.0f;
+        out.cg = ((cc >> 8) & 0xFF) / 255.0f;
+        out.cb = ((cc >> 16) & 0xFF) / 255.0f;
+        out.cradius = cr;
+        out.ltype = (unsigned char)(o.flags & SPLT_FIELD);
         return true;
     }
     return false;

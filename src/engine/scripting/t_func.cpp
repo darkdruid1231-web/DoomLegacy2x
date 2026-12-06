@@ -2393,7 +2393,8 @@ void SF_SetCorona()
         int what = intvalue(t_argv[1]);
         switch (what)
         {
-        case 0: case 1: case 2: break; // type / offsets: no equivalent in the GL renderer
+        case 0: HWR_SetSpriteLightType(num, intvalue(t_argv[2])); break;
+        case 1: case 2: break; // x/y offsets: unused in legacy_one as well
         case 3: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[2]), true, 0, false); break;
         case 4: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
         case 5: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[2]), true, 0, false); break;
@@ -2401,14 +2402,15 @@ void SF_SetCorona()
         default: script_error("setcorona: unknown field %d\n", what); break;
         }
     }
-    else if (t_argc == 8)
-    {
-        HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[4]), true, fixedvalue(t_argv[5]).Float(), true);
-        HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[6]), true, fixedvalue(t_argv[7]).Float(), true);
-    }
     else
     {
-        script_error("setcorona: expected 3 or 8 arguments\n");
+        // 7 or 8 args: num, type, xoff, yoff, corona colour, corona size
+        //              [, dynamic colour [, dynamic size]]
+        HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[4]), true, fixedvalue(t_argv[5]).Float(), true);
+        if (t_argc >= 7)
+            HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[6]), true,
+                               t_argc >= 8 ? fixedvalue(t_argv[7]).Float() : 0, t_argc >= 8);
+        HWR_SetSpriteLightType(num, intvalue(t_argv[1])); // after colours: an explicit 0 stays off (as legacy_one)
     }
 }
 

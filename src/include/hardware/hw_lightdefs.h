@@ -45,6 +45,14 @@ bool GetActorLight(const DActor *da, FrameLight &out);
 enum { SPRLIGHT_CORONA = 0, SPRLIGHT_DYNAMIC = 1 };
 void HWR_SetSpriteLight(int num, int which, unsigned color, bool setcolor, float radius, bool setradius);
 
+/// setcorona() type field (legacy_one SPLGT_/SPLT_ values):
+/// bit 0 = corona, bit 1 = dynamic light, high nibble = flicker style.
+enum { SPLGT_CORONA = 0x01, SPLGT_DYNAMIC = 0x02, SPLT_FIELD = 0xF0,
+       SPLT_ROCKET = 0x10, SPLT_LAMP = 0x20, SPLT_FIRE = 0x30, SPLT_LIGHT = 0xC0,
+       SPLT_FIREFLY = 0xD0, SPLT_RANDOM = 0xE0, SPLT_PULSE = 0xF0 };
+/// Set the whole type field of a sprite light (setcorona type).
+void HWR_SetSpriteLightType(int num, int flags);
+
 /// If a script override applies to the sprite, fill `out` (position excluded).
 bool GetSpriteLightOverride(int sprite, FrameLight &out);
 
