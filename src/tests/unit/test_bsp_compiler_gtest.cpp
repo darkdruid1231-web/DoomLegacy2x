@@ -193,13 +193,14 @@ public:
             const GL5Node* nodes = reinterpret_cast<const GL5Node*>(glNodes->lumpData.data());
             output.nodes.resize(count);
             for (size_t i = 0; i < count; ++i) {
-                output.nodes[i].x = static_cast<int32_t>(nodes[i].x) << 16;
-                output.nodes[i].y = static_cast<int32_t>(nodes[i].y) << 16;
-                output.nodes[i].dx = static_cast<int32_t>(nodes[i].dx) << 16;
-                output.nodes[i].dy = static_cast<int32_t>(nodes[i].dy) << 16;
+                output.nodes[i].x = static_cast<int32_t>(static_cast<uint32_t>(nodes[i].x) << 16);
+                output.nodes[i].y = static_cast<int32_t>(static_cast<uint32_t>(nodes[i].y) << 16);
+                output.nodes[i].dx = static_cast<int32_t>(static_cast<uint32_t>(nodes[i].dx) << 16);
+                output.nodes[i].dy = static_cast<int32_t>(static_cast<uint32_t>(nodes[i].dy) << 16);
                 for (int j = 0; j < 2; ++j) {
                     for (int k = 0; k < 4; ++k) {
-                        output.nodes[i].bbox[j][k] = static_cast<int32_t>(nodes[i].bbox[j][k]) << 16;
+                        output.nodes[i].bbox[j][k] = static_cast<int32_t>(
+                            static_cast<uint32_t>(nodes[i].bbox[j][k]) << 16);
                     }
                 }
                 output.nodes[i].children[0] = nodes[i].children[0];

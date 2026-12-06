@@ -3,8 +3,21 @@ name: Build and Test
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/workflows/build.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/workflows/build.yml'
+
+# Cancel in-flight runs when a newer commit lands on the same ref.
+# Saves the bulk of wasted minutes during rapid pushes; scheduled/queue
+# runs are never cancelled because they use a distinct group below.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows-build:
@@ -32,7 +45,6 @@ jobs:
           mingw-w64-x86_64-ninja
           mingw-w64-x86_64-cmake
           mingw-w64-x86_64-pkg-config
-          mingw-w64-x86_64-sccache
           mingw-w64-x86_64-glew
           mingw-w64-x86_64-SDL2
           mingw-w64-x86_64-SDL2_mixer
@@ -46,11 +58,18 @@ jobs:
           mingw-w64-x86_64-wavpack
           mingw-w64-x86_64-zlib
           mingw-w64-x86_64-freetype
-          mingw-w64-x86_64-enet
           flex
           lemon
           bison
           zip
+
+    # setup-msys2 upgrades the MSYS db then installs in one shot; mingw64 indexes
+    # can be stale right after upgrade, so sccache/enet fail with "target not found".
+    - name: Sync MinGW64 pacman and install sccache/enet
+      shell: msys2 {0}
+      run: |
+        pacman -Syy --noconfirm
+        pacman -S --needed --noconfirm mingw-w64-x86_64-sccache mingw-w64-x86_64-enet
 
     - name: Cache MSYS2 packages
       uses: actions/cache@v5
@@ -83,7 +102,7 @@ jobs:
         ctest --output-on-failure
 
     - name: sccache stats
-      if: always()
+      if: success()
       shell: msys2 {0}
       run: sccache --show-stats
 

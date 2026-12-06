@@ -366,7 +366,11 @@ template <> inline fixed_t operator/(const fixed_t &a, const fixed_t &b)
     if ((abs(a.val) >> 14) >= abs(b.val))
         res.val = (a.val ^ b.val) < 0 ? MININT : MAXINT;
     else
-        res.val = (fixed_t::large_t(a.val) << fixed_t::FBITS) / fixed_t::large_t(b.val);
+        // Shifting a negative signed value left is undefined behaviour (caught by
+        // UBSan in the ASan+UBSan CI job). Multiply by the 64-bit value of 1<<FBITS
+        // instead, which is well defined and yields the same result.
+        res.val = (fixed_t::large_t(a.val) * (fixed_t::large_t(1) << fixed_t::FBITS)) /
+                  fixed_t::large_t(b.val);
     // res.val = int(double(a.val) / double(b.val) * 65536.0);
     return res;
 }
