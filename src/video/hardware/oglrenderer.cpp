@@ -902,6 +902,7 @@ OGLRenderer::OGLRenderer()
     glCtx = NULL;
 #endif
     curssec = NULL;
+    occ_on = false;
     shadowTex = 0;
     coronaTex = 0;
     matrix_ubo = 0;
@@ -2139,7 +2140,29 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     // Build frustum and we are ready to render.
     CalculateFrustum();
-    RenderBSPNode(mp->numnodes - 1);
+    {
+        static int occ_env = -1;
+        if (occ_env < 0) occ_env = getenv("DOOMLEGACY_NOOCCLUDE") ? 0 : 1;
+        // Column projection assumes a (nearly) level view; skip when looking far up/down.
+        occ_on = occ_env && mp->numnodes > 0 && fabs(theta) <= 8.0f;
+        if (occ_on)
+        {
+            const int N = 1024;
+            float half = (float)(atan(tan(fov * (M_PI / 360.0)) * (viewportar / hudar)) * (180.0 / M_PI)) + 4.0f;
+            if (half > 80.0f) half = 80.0f;
+            occ_fx = cos(phi * (M_PI / 180.0));
+            occ_fy = sin(phi * (M_PI / 180.0));
+            occ_scale = (N / 2) / (float)tan(half * (M_PI / 180.0));
+            occ_margin = (int)(fabs(theta) * 2.5f) + 2;
+            occ_cols.assign(N, 0);
+            occ_uncovered = N;
+            occ_nodevis.assign(mp->numnodes, 0);
+            occ_subvis.assign(mp->numglsubsectors, 0);
+            occ_nodevis[mp->numnodes - 1] = 1;
+            OccTraverse(mp->numnodes - 1);
+        }
+        RenderBSPNode(mp->numnodes - 1);
+    }
 
     // Draw all actors via thinker list. This is more reliable than
     // per-subsector sector-thinglist traversal, which misses actors in
@@ -2424,8 +2447,179 @@ bool OGLRenderer::BBoxIntersectsFrustum(const bbox_t &bbox) const
 
 /// Walk through the BSP tree and render the level in back-to-front
 /// order. Assumes that the OpenGL state is properly set elsewhere.
+bool OGLRenderer::OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1) const
+{
+    const float nearz = 1.0f;
+    float ax = x1 - x, ay = y1 - y, bx = x2 - x, by = y2 - y;
+    float az = ax * occ_fx + ay * occ_fy, at = ax * occ_fy - ay * occ_fx;
+    float bz = bx * occ_fx + by * occ_fy, bt = bx * occ_fy - by * occ_fx;
+    if (az < nearz && bz < nearz)
+        return false;
+    if (az < nearz)
+    {
+        float t = (nearz - az) / (bz - az);
+        at += (bt - at) * t;
+        az = nearz;
+    }
+    else if (bz < nearz)
+    {
+        float t = (nearz - bz) / (az - bz);
+        bt += (at - bt) * t;
+        bz = nearz;
+    }
+    c0 = 512.0f + at / az * occ_scale;
+    c1 = 512.0f + bt / bz * occ_scale;
+    if (c0 > c1)
+        std::swap(c0, c1);
+    return true;
+}
+
+bool OGLRenderer::OccRangeOpen(float c0, float c1) const
+{
+    if (c1 < -1.0f || c0 > 1025.0f)
+        return false;
+    int lo = c0 < 1.0f ? 0 : (int)floorf(c0) - 1;
+    int hi = c1 > 1022.0f ? 1023 : (int)floorf(c1) + 1;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i])
+            return true;
+    return false;
+}
+
+void OGLRenderer::OccFill(float c0, float c1)
+{
+    int lo = c0 < 0 ? 0 : (int)ceilf(c0) + occ_margin;
+    int hi = c1 > 1023.0f ? 1023 : (int)floorf(c1) - 1 - occ_margin;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i])
+        {
+            occ_cols[i] = 1;
+            occ_uncovered--;
+        }
+}
+
+bool OGLRenderer::OccBBoxOpen(const bbox_t &bb) const
+{
+    float l = bb.box[BOXLEFT].Float(), r = bb.box[BOXRIGHT].Float();
+    float b = bb.box[BOXBOTTOM].Float(), t = bb.box[BOXTOP].Float();
+    if (x >= l - 1 && x <= r + 1 && y >= b - 1 && y <= t + 1)
+        return true;
+    float ex[5][2] = {{l, b}, {r, b}, {r, t}, {l, t}, {l, b}};
+    float lo = 1e30f, hi = -1e30f;
+    bool any = false;
+    for (int i = 0; i < 4; i++)
+    {
+        float c0, c1;
+        if (OccProject(ex[i][0], ex[i][1], ex[i + 1][0], ex[i + 1][1], c0, c1))
+        {
+            any = true;
+            if (c0 < lo) lo = c0;
+            if (c1 > hi) hi = c1;
+        }
+    }
+    return any && OccRangeOpen(lo, hi);
+}
+
+void OGLRenderer::OccSubsector(int num)
+{
+    if (num < 0 || num >= mp->numglsubsectors)
+        return;
+    subsector_t *ss = &mp->glsubsectors[num];
+    if (!ss->sector || ss->num_segs <= 0)
+        return;
+    bool inside = true; // camera inside this convex subsector?
+    float lo = 1e30f, hi = -1e30f;
+    bool any = false;
+    for (int i = 0; i < ss->num_segs; i++)
+    {
+        int si = ss->first_seg + i;
+        if (si < 0 || si >= mp->numglsegs) { inside = true; break; }
+        seg_t *sg = &mp->glsegs[si];
+        {
+            float ax = sg->v1->x.Float(), ay = sg->v1->y.Float();
+            if ((sg->v2->x.Float() - ax) * (y - ay) - (sg->v2->y.Float() - ay) * (x - ax) > 0.01f)
+                inside = false;
+        }
+        float c0, c1;
+        if (OccProject(sg->v1->x.Float(), sg->v1->y.Float(), sg->v2->x.Float(), sg->v2->y.Float(), c0, c1))
+        {
+            any = true;
+            if (c0 < lo) lo = c0;
+            if (c1 > hi) hi = c1;
+        }
+    }
+    if (inside || (any && OccRangeOpen(lo, hi)))
+        occ_subvis[num] = 1;
+    else
+        return;
+
+    // Solid walls of this subsector now hide what lies behind them.
+    for (int i = 0; i < ss->num_segs; i++)
+    {
+        seg_t *sg = &mp->glsegs[ss->first_seg + i];
+        line_t *ld = sg->linedef;
+        if (!ld)
+            continue;
+        bool solid = false;
+        if (!ld->backsector || !ld->frontsector)
+            solid = true;
+        else
+        {
+            sector_t *fs = sg->side ? ld->backsector : ld->frontsector;
+            sector_t *bs = sg->side ? ld->frontsector : ld->backsector;
+            if (bs->floorheight >= fs->ceilingheight || bs->ceilingheight <= fs->floorheight ||
+                bs->ceilingheight <= bs->floorheight)
+                solid = true;
+        }
+        if (!solid)
+            continue;
+        float x1 = sg->v1->x.Float(), y1 = sg->v1->y.Float(), x2 = sg->v2->x.Float(), y2 = sg->v2->y.Float();
+        if ((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) >= -0.01f)
+            continue; // camera not on the front side
+        float c0, c1;
+        if (OccProject(x1, y1, x2, y2, c0, c1))
+            OccFill(c0, c1);
+    }
+}
+
+void OGLRenderer::OccTraverse(int nodenum)
+{
+    if (occ_uncovered <= 0)
+        return;
+    if (nodenum & NF_SUBSECTOR)
+    {
+        int nt = nodenum & ~NF_SUBSECTOR;
+        if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
+            OccSubsector(nt);
+        return;
+    }
+    node_t *node = &mp->nodes[nodenum];
+    int side = node->PointOnSide(x, y);
+    for (int k = 0; k < 2; k++)
+    {
+        int sd = k == 0 ? side : side ^ 1;
+        int child = node->children[sd];
+        if (!OccBBoxOpen(node->bbox[sd]))
+            continue;
+        if (!(child & NF_SUBSECTOR))
+            occ_nodevis[child] = 1;
+        OccTraverse(child);
+    }
+}
+
 void OGLRenderer::RenderBSPNode(int nodenum)
 {
+    if (occ_on)
+    {
+        if (nodenum & NF_SUBSECTOR)
+        {
+            int nt = nodenum & ~NF_SUBSECTOR;
+            if (nt < 0 || nt >= (int)occ_subvis.size() || !occ_subvis[nt])
+                return;
+        }
+        else if (!occ_nodevis[nodenum])
+            return;
+    }
     // Found a subsector (leaf node)?
     if (nodenum & NF_SUBSECTOR)
     {

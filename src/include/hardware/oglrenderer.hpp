@@ -251,6 +251,22 @@ private:
   void DrawSimpleSky();
 
   void CalculateFrustum();
+
+  // Occlusion culling (1.x HWR_ClipSolidWallSegment style): a front-to-back
+  // pre-pass over the BSP marks the nodes/subsectors that are not hidden behind
+  // solid walls; the back-to-front draw pass then skips everything else.
+  bool occ_on;                          ///< Occlusion pre-pass active this frame.
+  float occ_fx, occ_fy, occ_scale;      ///< View direction and column scale.
+  int occ_margin;                       ///< Column shrink for solid fills (pitch error).
+  int occ_uncovered;                    ///< Screen columns not yet covered.
+  std::vector<unsigned char> occ_cols;  ///< 1 = column covered by a solid wall.
+  std::vector<unsigned char> occ_nodevis, occ_subvis;
+  bool OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1) const;
+  bool OccRangeOpen(float c0, float c1) const;
+  void OccFill(float c0, float c1);
+  bool OccBBoxOpen(const bbox_t &bb) const;
+  void OccTraverse(int nodenum);
+  void OccSubsector(int num);
   bool BBoxIntersectsFrustum(const struct bbox_t& bbox) const; ///< True if bounding box intersects current view frustum.
 
 public:
