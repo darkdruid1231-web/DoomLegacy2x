@@ -241,7 +241,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
-                // the visible lantern head is level geometry about 6 units above the thing's feet.
+                // the visible lantern head is level geometry at the thing's feet.
                 // (The sprite-centre rule above put the glow ~48 units above the lantern.)
                 if (da->state->sprite == SPR_COLU && da->pres)
                 {
@@ -251,7 +251,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         sm2 = sf2->tex[r];
                     if (sm2 && sm2->worldheight > 100.0f)
                     {
-                        fl.z = da->pos.z.Float() + 6.0f;
+                        fl.z = da->pos.z.Float();
                         fl.coronaz = fl.z;
                     }
                 }
