@@ -202,6 +202,15 @@ private:
   // Dynamic lights collected at the start of each 3D frame.
   std::vector<FrameLight> framelights;   ///< lights that illuminate geometry (dynamic)
   std::vector<FrameLight> coronalights;  ///< lights that draw a corona billboard
+  // Spatial grid over framelights (cell = LG_CELL units): per-poly overlay tests only nearby lights.
+  static constexpr float LG_CELL = 128.0f;
+  std::vector<std::vector<int>> lg_cells;
+  std::vector<int> lg_always;           ///< lights too large for the grid
+  float lg_minx = 0, lg_miny = 0;
+  int lg_w = 0, lg_h = 0;
+  mutable std::vector<unsigned> lg_stamp;
+  mutable unsigned lg_cur = 0;
+  void BuildLightGrid();
   void CollectDynamicLights(class Actor *pov);
   /// 1.x-style per-pixel dynamic light: additive radial lightmap over a lit surface.
   void DrawDynLightOverlay(const float *verts, int n, float nx, float ny, float nz, bool wall) const;

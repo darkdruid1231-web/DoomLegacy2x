@@ -188,6 +188,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
 {
     framelights.clear();
     coronalights.clear();
+    lg_cells.clear(); lg_always.clear(); lg_w = lg_h = 0;
     if (!mp)
         return;
 
@@ -240,7 +241,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
-                // the visible lantern head is level geometry about 16 units above the thing's feet.
+                // the visible lantern head is level geometry about 10 units above the thing's feet.
                 // (The sprite-centre rule above put the glow ~48 units above the lantern.)
                 if (da->state->sprite == SPR_COLU && da->pres)
                 {
@@ -250,7 +251,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         sm2 = sf2->tex[r];
                     if (sm2 && sm2->worldheight > 100.0f)
                     {
-                        fl.z = da->pos.z.Float() + 16.0f;
+                        fl.z = da->pos.z.Float() + 10.0f;
                         fl.coronaz = fl.z;
                     }
                 }
@@ -306,6 +307,35 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
     framelights.erase(std::remove_if(framelights.begin(), framelights.end(),
                                      [](const FrameLight &l) { return !l.dynamic; }),
                       framelights.end());
+    BuildLightGrid();
+}
+
+void OGLRenderer::BuildLightGrid()
+{
+    lg_cells.clear(); lg_always.clear(); lg_w = lg_h = 0;
+    lg_stamp.assign(framelights.size(), 0); lg_cur = 0;
+    float minx = 1e30f, miny = 1e30f, maxx = -1e30f, maxy = -1e30f;
+    for (const FrameLight &fl : framelights)
+    {
+        if (fl.radius > 1024.0f) continue;
+        minx = std::min(minx, fl.x - fl.radius); maxx = std::max(maxx, fl.x + fl.radius);
+        miny = std::min(miny, fl.y - fl.radius); maxy = std::max(maxy, fl.y + fl.radius);
+    }
+    if (minx > maxx) { for (size_t i = 0; i < framelights.size(); i++) lg_always.push_back((int)i); return; }
+    lg_minx = minx; lg_miny = miny;
+    lg_w = std::min(1024, (int)((maxx - minx) / LG_CELL) + 1);
+    lg_h = std::min(1024, (int)((maxy - miny) / LG_CELL) + 1);
+    lg_cells.assign((size_t)lg_w * lg_h, std::vector<int>());
+    for (size_t i = 0; i < framelights.size(); i++)
+    {
+        const FrameLight &fl = framelights[i];
+        if (fl.radius > 1024.0f) { lg_always.push_back((int)i); continue; }
+        int x0 = std::max(0, (int)((fl.x - fl.radius - minx) / LG_CELL)), x1 = std::min(lg_w - 1, (int)((fl.x + fl.radius - minx) / LG_CELL));
+        int y0 = std::max(0, (int)((fl.y - fl.radius - miny) / LG_CELL)), y1 = std::min(lg_h - 1, (int)((fl.y + fl.radius - miny) / LG_CELL));
+        for (int cy = y0; cy <= y1; cy++)
+            for (int cx = x0; cx <= x1; cx++)
+                lg_cells[(size_t)cy * lg_w + cx].push_back((int)i);
+    }
 }
 
 
@@ -574,9 +604,29 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             mx[k] = std::max(mx[k], v[i * 3 + k]);
         }
     bool started = false, alpha_was_on = false;
-    for (size_t li = 0; li < framelights.size(); li++)
+    // Candidate lights from the spatial grid (order is irrelevant: the overlay is additive).
+    static std::vector<int> cand;
+    cand.clear();
+    if (lg_stamp.size() == framelights.size())
     {
-        const FrameLight &fl = framelights[li];
+        if (++lg_cur == 0) { std::fill(lg_stamp.begin(), lg_stamp.end(), 0u); lg_cur = 1; }
+        for (int i : lg_always) { lg_stamp[i] = lg_cur; cand.push_back(i); }
+        if (lg_w > 0)
+        {
+            int x0 = (int)std::floor((mn[0] - lg_minx) / LG_CELL), x1 = (int)std::floor((mx[0] - lg_minx) / LG_CELL);
+            int y0 = (int)std::floor((mn[1] - lg_miny) / LG_CELL), y1 = (int)std::floor((mx[1] - lg_miny) / LG_CELL);
+            x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, lg_w - 1); y1 = std::min(y1, lg_h - 1);
+            for (int cy = y0; cy <= y1; cy++)
+                for (int cx = x0; cx <= x1; cx++)
+                    for (int i : lg_cells[(size_t)cy * lg_w + cx])
+                        if (lg_stamp[i] != lg_cur) { lg_stamp[i] = lg_cur; cand.push_back(i); }
+        }
+    }
+    else
+        for (size_t i = 0; i < framelights.size(); i++) cand.push_back((int)i);
+    for (size_t ci = 0; ci < cand.size(); ci++)
+    {
+        const FrameLight &fl = framelights[cand[ci]];
         float R = fl.radius;
         if (R <= 1.0f || !LightAllowed(fl, wall))
             continue;
