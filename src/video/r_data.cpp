@@ -404,8 +404,21 @@ GLuint Texture::GLPrepare()
         GLenum wrap = Masked() ? GL_CLAMP_TO_EDGE : GL_REPEAT;
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-        gluBuild2DMipmaps(
-            GL_TEXTURE_2D, GL_RGBA, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
+        if (GL_VERSION_3_0 || GL_ARB_framebuffer_object)
+        {
+            // Upload at the real size and let the driver build the mip chain.
+            // gluBuild2DMipmaps resamples non-power-of-two images up to a power of two
+            // (always with Microsoft's GLU), which blurred sprites, weapons and walls.
+            GLint oldalign;
+            glGetIntegerv(GL_UNPACK_ALIGNMENT, &oldalign);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, oldalign);
+        }
+        else
+            gluBuild2DMipmaps(
+                GL_TEXTURE_2D, GL_RGBA, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
 
         //  CONS_Printf("Created GL texture %d for %s.\n", gl_id, name);
         Z_Free(pixels); // no longer needed
