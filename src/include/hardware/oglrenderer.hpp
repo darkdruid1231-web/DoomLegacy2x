@@ -101,6 +101,8 @@
 // Don't define a dummy - rely on SDL headers being present.
 #include<GL/glu.h>
 
+#include <unordered_map>
+#include <vector>
 #include"vect.h"
 #include"r_defs.h"
 
@@ -235,6 +237,32 @@ private:
 
   // Texture bind tracking to skip redundant GLUse() calls
   mutable Material *current_material;
+
+  /// \name Static world geometry batching
+  /// During the BSP walk, plain (shader-less) flat and wall draws are collected per
+  /// material and issued as a few large draws afterwards, which is far cheaper for the
+  /// driver than one immediate-mode draw per polygon.
+  //@{
+  struct BatchVert { float x, y, z, r, g, b, a, s, t; };
+  struct OvlVert { float x, y, z, r, g, b, a, s, t; };
+  struct BatchBucket
+  {
+      Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
+      float fog[3] = {0, 0, 0};
+      std::vector<BatchVert> v;
+      std::vector<OvlVert> ov;
+  };
+  mutable bool batching = false;
+  mutable bool batch_ordered = false; ///< current surface blends with what is behind it: keep it (and its overlay) in draw order
+  mutable std::vector<BatchBucket> batch_list;
+  mutable std::unordered_map<unsigned long long, size_t> batch_index;
+  mutable std::vector<OvlVert> ovl_batch;
+  mutable std::vector<BatchBucket> masked_runs; ///< transparent walls: kept in draw order, drawn after opaque + overlays
+  void BatchBegin() const;
+  void BatchFlush() const;
+  void BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked = false) const;
+  void BatchDrawBucket(BatchBucket &b) const;
+  //@}
 
   void UploadMatrixUBO();
   void DrawBlobShadow(class Actor *thing) const;

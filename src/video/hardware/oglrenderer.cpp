@@ -343,6 +343,206 @@ struct DbgTimer
     ~DbgTimer() { acc += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
 };
 
+
+// ---- Static geometry batching ---------------------------------------------------------
+void OGLRenderer::BatchBegin() const
+{
+    batching = true;
+    for (auto &b : batch_list)
+        b.v.clear();
+    ovl_batch.clear();
+    masked_runs.clear();
+}
+
+void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked) const
+{
+    if (masked || batch_ordered)
+    {
+        // Transparent texels blend with what is behind them, so keep these in draw order
+        // (consecutive polys of one material share a run).
+        if (masked_runs.empty() || masked_runs.back().m != m || masked_runs.back().fog[0] != fog_color[0] ||
+            masked_runs.back().fog[1] != fog_color[1] || masked_runs.back().fog[2] != fog_color[2])
+        {
+            masked_runs.emplace_back();
+            masked_runs.back().m = m;
+            for (int k = 0; k < 3; k++) masked_runs.back().fog[k] = fog_color[k];
+        }
+        std::vector<BatchVert> &mv = masked_runs.back().v;
+        for (int i = 1; i + 1 < n; i++)
+        {
+            mv.push_back(pv[0]);
+            mv.push_back(pv[i]);
+            mv.push_back(pv[i + 1]);
+        }
+        return;
+    }
+    // Fog colour may differ per sector, so it is part of the bucket identity.
+    unsigned fr = (unsigned)(fog_color[0] * 255.0f + 0.5f), fg = (unsigned)(fog_color[1] * 255.0f + 0.5f),
+             fb = (unsigned)(fog_color[2] * 255.0f + 0.5f);
+    unsigned long long key = ((unsigned long long)(uintptr_t)m * 1469598103934665603ull) ^
+                             (((unsigned long long)fr << 16 | fg << 8 | fb) * 0x9e3779b97f4a7c15ull);
+    auto it = batch_index.find(key);
+    size_t idx;
+    if (it == batch_index.end() || batch_list[it->second].m != m || batch_list[it->second].fog[0] != fog_color[0] ||
+        batch_list[it->second].fog[1] != fog_color[1] || batch_list[it->second].fog[2] != fog_color[2])
+    {
+        // hash collision or new bucket: linear fallback search, then create
+        idx = batch_list.size();
+        for (size_t i = 0; i < batch_list.size(); i++)
+            if (batch_list[i].m == m && batch_list[i].fog[0] == fog_color[0] && batch_list[i].fog[1] == fog_color[1] &&
+                batch_list[i].fog[2] == fog_color[2])
+            {
+                idx = i;
+                break;
+            }
+        if (idx == batch_list.size())
+        {
+            batch_list.emplace_back();
+            batch_list.back().m = m;
+            for (int k = 0; k < 3; k++) batch_list.back().fog[k] = fog_color[k];
+        }
+        batch_index[key] = idx;
+    }
+    else
+        idx = it->second;
+    std::vector<BatchVert> &v = batch_list[idx].v;
+    for (int i = 1; i + 1 < n; i++) // triangle fan
+    {
+        v.push_back(pv[0]);
+        v.push_back(pv[i]);
+        v.push_back(pv[i + 1]);
+    }
+}
+
+void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
+{
+    if (b.v.empty())
+        return;
+    b.m->GLUse();
+    if (glIsEnabled(GL_FOG) == GL_TRUE)
+    {
+        GLfloat fc[4] = {b.fog[0], b.fog[1], b.fog[2], 1.0f};
+        glFogfv(GL_FOG_COLOR, fc);
+    }
+    glNormal3f(0.0f, 0.0f, 1.0f);
+    const BatchVert *p = b.v.data();
+    glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
+    glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(BatchVert), &p->s);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.v.size());
+}
+
+void OGLRenderer::BatchFlush() const
+{
+    batching = false;
+    bool any = !ovl_batch.empty() || !masked_runs.empty();
+    for (auto &b : batch_list)
+        if (!b.v.empty()) { any = true; break; }
+    if (!any)
+        return;
+
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    GLfloat saved_fog[4] = {fog_color[0], fog_color[1], fog_color[2], 1.0f};
+    const bool fog_on = glIsEnabled(GL_FOG) == GL_TRUE;
+
+    // 1. opaque surfaces
+    {
+        static const bool bdbg = getenv("DOOMLEGACY_BATCHDBG") != nullptr;
+        static int bdbg_n = 0;
+        if (bdbg && (bdbg_n++ % 200) == 100)
+        {
+            for (auto &b : batch_list)
+                if (!b.v.empty())
+                    fprintf(stderr, "BATCH %-10s mode=%d masked=%d verts=%zu aniso=%d\n", b.m->GetName(), (int)b.m->mode,
+                            (b.m->tex.size() && b.m->tex[0].t && b.m->tex[0].t->Masked()) ? 1 : 0, b.v.size(), (int)b.m->tex.size());
+            for (auto &b : masked_runs)
+                if (b.m && !b.v.empty())
+                    fprintf(stderr, "ORDERED %-10s verts=%zu\n", b.m->GetName(), b.v.size());
+        }
+    }
+    for (auto &b : batch_list)
+        BatchDrawBucket(b);
+
+    // 2. additive dynamic-light overlays over the finished opaque surfaces
+    if (!ovl_batch.empty())
+    {
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -2.0f);
+        ShaderProg::DisableShaders();
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        if (fog_on)
+            glFogfv(GL_FOG_COLOR, saved_fog);
+        const OvlVert *p = ovl_batch.data();
+        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)ovl_batch.size());
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+        ovl_batch.clear();
+    }
+
+    // 3. transparent surfaces (railings, grates, water) and their own overlays, in order
+    for (auto &b : masked_runs)
+    {
+        if (b.m)
+        {
+            BatchDrawBucket(b);
+            continue;
+        }
+        if (b.ov.empty())
+            continue;
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -2.0f);
+        ShaderProg::DisableShaders();
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        if (fog_on)
+            glFogfv(GL_FOG_COLOR, saved_fog);
+        const OvlVert *p = b.ov.data();
+        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.ov.size());
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+    }
+
+    if (fog_on)
+        glFogfv(GL_FOG_COLOR, saved_fog);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    current_material = NULL; // force the next surface to rebind its texture
+}
+
 void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
 {
     DbgTimer _t(dbg_t_overlay);
@@ -378,6 +578,47 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
         }
         if (ds >= R * R)
             continue;
+        if (batching)
+        {
+            // Deferred: collect as triangles; drawn in BatchFlush after all surfaces.
+            dbg_ovl_polys++;
+            float kk = 1.0f - (d * d) / (R * R);
+            float cr = std::min(fl.r * kk, 1.0f), cg = std::min(fl.g * kk, 1.0f), cb = std::min(fl.b * kk, 1.0f);
+            float scl = 0.5f / R;
+            float ghx = ny, ghy = -nx;
+            OvlVert pv[64];
+            int cnt = std::min(n, 64);
+            for (int i = 0; i < cnt; i++)
+            {
+                float px = v[i * 3 + 0], py = v[i * 3 + 1], pz = v[i * 3 + 2];
+                float s2, t2;
+                if (wall)
+                {
+                    s2 = 0.5f + ((px - fl.x) * ghx + (py - fl.y) * ghy) * scl;
+                    t2 = 0.5f + (pz - fl.z) * scl * 1.2f;
+                }
+                else
+                {
+                    s2 = 0.5f + (px - fl.x) * scl;
+                    t2 = 0.5f + (py - fl.y) * scl;
+                }
+                pv[i] = {px, py, pz, cr, cg, cb, 1.0f, s2, t2};
+            }
+            std::vector<OvlVert> *dst = &ovl_batch;
+            if (batch_ordered)
+            {
+                if (masked_runs.empty() || masked_runs.back().m != NULL)
+                    masked_runs.emplace_back(); // overlay run (m == NULL)
+                dst = &masked_runs.back().ov;
+            }
+            for (int i = 1; i + 1 < cnt; i++)
+            {
+                dst->push_back(pv[0]);
+                dst->push_back(pv[i]);
+                dst->push_back(pv[i + 1]);
+            }
+            continue;
+        }
         if (!started)
         {
             started = true;
@@ -2388,7 +2629,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); RenderBSPNode(mp->numnodes - 1); }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); BatchFlush(); }
         cur_sub_order = -1;
     }
 
@@ -3077,6 +3318,19 @@ void OGLRenderer::RenderGlSsecPolygon(
         }
     }
 
+    if (batching && !flatShaderActive && !r_wireframe && mat->tex.size() <= 1 && numverts >= 3 && numverts <= 512)
+    {
+        float fr = std::min(base * cmr, 1.0f), fg = std::min(base * cmg, 1.0f), fb = std::min(base * cmb, 1.0f);
+        std::vector<BatchVert> pv(numverts);
+        for (int i = 0; i < numverts; i++)
+            pv[i] = {vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2], fr, fg, fb, 1.0f,
+                     texcoords[i * 2 + 0], texcoords[i * 2 + 1]};
+        BatchAddPoly(mat, pv.data(), numverts);
+        if (dynActive && (isFloor ? z > height : z < height))
+            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+        return;
+    }
+
     // Draw as triangle fan or wireframe for debugging
     if (r_wireframe)
     {
@@ -3287,6 +3541,15 @@ void OGLRenderer::RenderGLSubsector(int num)
     // things in this subsector) need to be depth-sorted.
     for (ff = s->ffloors; ff; ff = ff->next)
     {
+        // Translucent / water / fog 3D floors blend with what is already drawn, so they
+        // are collected in draw order (with their light overlays) and drawn after the
+        // opaque batches.
+        struct BatchOrdered
+        {
+            const OGLRenderer *o;
+            ~BatchOrdered() { o->batch_ordered = false; }
+        } _ordered = {this};
+        batch_ordered = batching && (ff->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG)) != 0;
 
         GLfloat textop, texbottom, texleft, texright;
         fmat = *ff->toppic;
@@ -3708,6 +3971,25 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 {
     // Track wall quad count for profiling.
     frame_wall_quads++;
+
+    if (batching && !m->shader && m->tex.size() <= 1)
+    {
+        float bs = cv_grstaticlighting.value ? LightLevelToFloat(lightlevel) : 1.0f;
+        float br = std::min(bs * cmr, 1.0f), bg = std::min(bs * cmg, 1.0f), bb = std::min(bs * cmb, 1.0f);
+        float x1 = v1->x.Float(), y1 = v1->y.Float(), x2 = v2->x.Float(), y2 = v2->y.Float();
+        const BatchVert q[4] = {{x1, y1, lower, br, bg, bb, 1.0f, texleft, texbottom},
+                                {x2, y2, lower, br, bg, bb, 1.0f, texright, texbottom},
+                                {x2, y2, upper, br, bg, bb, 1.0f, texright, textop},
+                                {x1, y1, upper, br, bg, bb, 1.0f, texleft, textop}};
+        const bool mskd = m->tex.size() && m->tex[0].t && m->tex[0].t->Masked();
+        BatchAddPoly(m, q, 4, mskd);
+        if (cv_grdynamiclighting.value && !framelights.empty() && !mskd)
+        {
+            const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+            DrawDynLightOverlay(wv, 4, y2 - y1, -(x2 - x1), 0.0f, true);
+        }
+        return;
+    }
     // Transparent texels (railings, grates, signs) must not write depth, or they hide sprites
     // and coronas behind them.  Earlier passes leave the alpha test disabled, so set it here.
     glEnable(GL_ALPHA_TEST);
