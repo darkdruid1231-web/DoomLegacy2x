@@ -1168,6 +1168,7 @@ void OGLRenderer::StartFrame()
         g_deferredRenderer->BindGBuffer();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
+    dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
     ClearDrawColorAndLights();
 }
 
@@ -1215,6 +1216,7 @@ void OGLRenderer::FinishFrame()
                     fprintf(tf, "framelights=%zu lightvis=%zu/%zu coronalights=%zu occ_on=%d dynlight=%d static=%d corona=%d deferred=%d\n",
                             framelights.size(), vis, occ_lightvis.size(), coronalights.size(), (int)occ_on,
                             (int)cv_grdynamiclighting.value, (int)cv_grstaticlighting.value, (int)cv_grcoronas.value, (int)cv_grdeferred.value);
+                    fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
                     fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
                             dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
                     for (size_t i = 0; i < framelights.size() && i < 12; i++)
@@ -2886,17 +2888,18 @@ void OGLRenderer::RenderBSPNode(int nodenum)
         {
             int nt = nodenum & ~NF_SUBSECTOR;
             if (nt < 0 || nt >= (int)occ_subvis.size() || !occ_subvis[nt])
-                return;
+            { dbg_rb_occrej++; return; }
         }
         else if (!occ_nodevis[nodenum])
-            return;
+        { dbg_rb_occrej++; return; }
     }
     // Found a subsector (leaf node)?
     if (nodenum & NF_SUBSECTOR)
     {
         int nt = nodenum & ~NF_SUBSECTOR;
         if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
-            RenderGLSubsector(nt);
+        { dbg_rb_drawn++; RenderGLSubsector(nt); }
+        else dbg_rb_visrej++;
         return;
     }
 
@@ -2911,6 +2914,7 @@ void OGLRenderer::RenderBSPNode(int nodenum)
     // work properly. Thus we first check the back.
     if (BBoxIntersectsFrustum(node->bbox[side ^ 1])) // sort of frustum culling
         RenderBSPNode(node->children[side ^ 1]);
+    else dbg_rb_frustrej++;
 
     // Now we draw the front side.
     RenderBSPNode(node->children[side]);
