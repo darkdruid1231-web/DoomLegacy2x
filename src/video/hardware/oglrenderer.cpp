@@ -241,7 +241,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
-                // the visible lantern head is level geometry about 10 units above the thing's feet.
+                // the visible lantern head is level geometry about 6 units above the thing's feet.
                 // (The sprite-centre rule above put the glow ~48 units above the lantern.)
                 if (da->state->sprite == SPR_COLU && da->pres)
                 {
@@ -251,7 +251,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         sm2 = sf2->tex[r];
                     if (sm2 && sm2->worldheight > 100.0f)
                     {
-                        fl.z = da->pos.z.Float() + 10.0f;
+                        fl.z = da->pos.z.Float() + 6.0f;
                         fl.coronaz = fl.z;
                     }
                 }
@@ -371,7 +371,11 @@ static GLuint GetDynLightTex()
 /// subsector of that sector is reached (planes drawn first, then sprites, then walls).
 bool OGLRenderer::LightAllowed(const FrameLight &fl, bool wall) const
 {
-    if (!occ_on || fl.sec < 0 || cur_sub_order < 0)
+    // 1.x lights a surface only with sprites already processed in its front-to-back BSP walk, so its
+    // lighting shifts as the player moves.  That is unwanted here: lights are stable by default.
+    // Set DOOMLEGACY_1X_LIGHTORDER=1 to get the old 1.x-order emulation back.
+    static const bool oneXOrder = getenv("DOOMLEGACY_1X_LIGHTORDER") != nullptr;
+    if (!oneXOrder || !occ_on || fl.sec < 0 || cur_sub_order < 0)
         return true;
     size_t idx = (size_t)(&fl - &framelights[0]);
     if (idx < occ_lightvis.size() && !occ_lightvis[idx])
