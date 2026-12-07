@@ -72,6 +72,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/hw_postfx.h"
 #include "hardware/hw_gbuffer.h"
 #include "hardware/hw_shadowmap.h"
+#include <chrono>
 #include "hardware/hw_lightdefs.h"
 #include "hardware/hw_quadbatch.h"
 
@@ -335,8 +336,16 @@ bool OGLRenderer::LightAllowed(const FrameLight &fl, bool wall) const
     return wall ? o <= cur_sub_order : o < cur_sub_order;
 }
 
+struct DbgTimer
+{
+    double &acc; std::chrono::steady_clock::time_point t0;
+    DbgTimer(double &a) : acc(a), t0(std::chrono::steady_clock::now()) {}
+    ~DbgTimer() { acc += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+};
+
 void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
 {
+    DbgTimer _t(dbg_t_overlay);
     dbg_ovl_calls++;
     if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
         return;
@@ -1169,6 +1178,7 @@ void OGLRenderer::StartFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
+    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = 0;
     ClearDrawColorAndLights();
 }
 
@@ -1238,6 +1248,7 @@ void OGLRenderer::FinishFrame()
                         }
                         fprintf(tf, "ffloor_sectors=%d ffloors=%d numsectors=%d\n", nsec, nff, (int)mp->numsectors);
                     }
+                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff);
                     fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
                     fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
                             dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
@@ -2255,7 +2266,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             shadowmap.BeginPass(caster.x, caster.y, caster.z + 32.0f,
                                 x, y, z,
                                 caster.radius);
-            RenderShadowBSPNode(mp->numnodes - 1);
+            { DbgTimer _t(dbg_t_shadow); RenderShadowBSPNode(mp->numnodes - 1); }
             shadowmap.EndPass((GLuint)cur_fbo, viewportw, viewporth);
             shadow_active = true;
         }
@@ -2339,7 +2350,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             occ_secorder.assign(mp->numsectors, -1);
             occ_seq = 0;
             occ_nodevis[mp->numnodes - 1] = 1;
-            OccTraverse(mp->numnodes - 1);
+            { DbgTimer _t(dbg_t_occ); OccTraverse(mp->numnodes - 1); }
             // 1.x only adds a dynamic light for a sprite it actually projects: the sector
             // must have been reached and the sprite must lie inside the view.
             occ_lightvis.assign(framelights.size(), 1);
@@ -2377,7 +2388,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        RenderBSPNode(mp->numnodes - 1);
+        { DbgTimer _t(dbg_t_bsp); RenderBSPNode(mp->numnodes - 1); }
         cur_sub_order = -1;
     }
 
@@ -3246,6 +3257,7 @@ void OGLRenderer::RenderGLSubsector(int num)
     }
 
     // Draw ceiling texture, skip sky flats.
+    DbgTimer *_tf = new DbgTimer(dbg_t_flat);
     fmat = s->ceilingpic;
     if (fmat && !s->SkyCeiling())
         RenderGlSsecPolygon(ss,
@@ -3262,9 +3274,14 @@ void OGLRenderer::RenderGLSubsector(int num)
         RenderGlSsecPolygon(
             ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light);
 
+    delete _tf;
     // Draw the walls of this subsector.
-    for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
-        RenderGLSeg(curseg);
+    {
+        DbgTimer _tw(dbg_t_wall);
+        for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
+            RenderGLSeg(curseg);
+    }
+    DbgTimer _tff(dbg_t_ff);
 
     // A quick hack: draw 3D floors here. To do it Right, they (and
     // things in this subsector) need to be depth-sorted.

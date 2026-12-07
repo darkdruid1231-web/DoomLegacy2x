@@ -397,6 +397,7 @@ GLuint Texture::GLPrepare()
         GLGetData();
 
         glGenTextures(1, &gl_id);
+        gl_param_sig = 0;
         glBindTexture(GL_TEXTURE_2D, gl_id);
         // Sprites (masked textures) must clamp to edge: GL_REPEAT would wrap transparent
         // border pixels around to the opposite side, creating visible seam lines.
@@ -435,6 +436,7 @@ bool Texture::ClearGLTexture()
     {
         glDeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
+        gl_param_sig = 0;
         return true;
     }
     return false;
@@ -878,15 +880,26 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
     // HACK, relies on the order of the GL numeric constants which should be always the same
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
+    GLfloat aniso = max_anisotropy ? max_anisotropy : cv_granisotropy.value;
+    // Wrap mode: GL_CLAMP_TO_EDGE for sprites and LOD (menu/HUD graphics),
+    // GL_REPEAT for wall and floor textures (tiling).
+    GLenum wrap = (mode == TEX_wall || mode == TEX_floor) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+
+    // Sampler state sticks to the texture object, so only touch it when it changed.
+    // Thousands of flats/walls per frame reuse a handful of textures.
+    unsigned sig = 2166136261u;
+    sig = (sig ^ (unsigned)magf) * 16777619u;
+    sig = (sig ^ (unsigned)minf) * 16777619u;
+    sig = (sig ^ (unsigned)(aniso * 16.0f)) * 16777619u;
+    sig = (sig ^ (unsigned)wrap) * 16777619u;
+    if (sig == 0) sig = 1;
+    if (t->gl_param_sig == sig)
+        return;
+    t->gl_param_sig = sig;
+
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magf);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf);
-    glTexParameterf(GL_TEXTURE_2D,
-                    GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                    max_anisotropy ? max_anisotropy : cv_granisotropy.value);
-
-    // Use GL_CLAMP_TO_EDGE for sprites and LOD (menu/HUD graphics).
-    // Use GL_REPEAT for wall and floor textures (tiling).
-    GLenum wrap = (mode == TEX_wall || mode == TEX_floor) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
 }
