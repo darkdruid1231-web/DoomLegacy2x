@@ -239,6 +239,22 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         fl.coronaz = da->pos.z.Float() + 0.5f * hgt;
                     }
                 }
+                // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
+                // the visible lantern head is level geometry about 16 units above the thing's feet.
+                // (The sprite-centre rule above put the glow ~48 units above the lantern.)
+                if (da->state->sprite == SPR_COLU && da->pres)
+                {
+                    spriteframe_t *sf2 = da->pres->GetFrame();
+                    Material *sm2 = NULL;
+                    for (int r = 0; sf2 && r < 8 && !sm2; r++)
+                        sm2 = sf2->tex[r];
+                    if (sm2 && sm2->worldheight > 100.0f)
+                    {
+                        fl.z = da->pos.z.Float() + 16.0f;
+                        fl.coronaz = fl.z;
+                    }
+                }
+                if (getenv("DOOMLEGACY_LIGHTDBG")) fprintf(stderr, "LT spr=%d pos=%.0f,%.0f,%.1f h=%.1f fl.z=%.1f coronaz=%.1f zoff=%.1f\n", (int)da->state->sprite, fl.x, fl.y, da->pos.z.Float(), da->height.Float(), fl.z, fl.coronaz, fl.zoff);
                 fl.isProjectile = false;
                 fl.objid = (unsigned)(((uintptr_t)da) >> 1) >> 1;
                 framelights.push_back(fl);
