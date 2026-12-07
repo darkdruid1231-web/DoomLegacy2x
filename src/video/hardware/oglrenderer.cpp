@@ -1216,6 +1216,28 @@ void OGLRenderer::FinishFrame()
                     fprintf(tf, "framelights=%zu lightvis=%zu/%zu coronalights=%zu occ_on=%d dynlight=%d static=%d corona=%d deferred=%d\n",
                             framelights.size(), vis, occ_lightvis.size(), coronalights.size(), (int)occ_on,
                             (int)cv_grdynamiclighting.value, (int)cv_grstaticlighting.value, (int)cv_grcoronas.value, (int)cv_grdeferred.value);
+                    {
+                        int nsec = 0, nff = 0, shown = 0;
+                        for (int si = 0; si < mp->numsectors; si++)
+                        {
+                            sector_t *sc = &mp->sectors[si];
+                            if (!sc->ffloors) continue;
+                            nsec++;
+                            for (ffloor_t *f = sc->ffloors; f; f = f->next)
+                            {
+                                nff++;
+                                if (shown < 8)
+                                {
+                                    shown++;
+                                    fprintf(tf, "FF sec=%d src=%d top=%.1f bot=%.1f flags=%x toppic=%d bottompic=%d alpha=%d nlights=%d lightlist=%d\n", si, f->secnum,
+                                            f->topheight ? f->topheight->Float() : -9999.f, f->bottomheight ? f->bottomheight->Float() : -9999.f,
+                                            (unsigned)f->flags, (f->toppic && *f->toppic) ? 1 : 0, (f->bottompic && *f->bottompic) ? 1 : 0,
+                                            (int)f->alpha, sc->numlights, sc->lightlist ? 1 : 0);
+                                }
+                            }
+                        }
+                        fprintf(tf, "ffloor_sectors=%d ffloors=%d numsectors=%d\n", nsec, nff, (int)mp->numsectors);
+                    }
                     fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
                     fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
                             dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
