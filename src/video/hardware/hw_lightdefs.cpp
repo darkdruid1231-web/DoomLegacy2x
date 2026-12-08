@@ -366,7 +366,9 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
 
         out.dynamic = wantDyn;
         out.corona = wantCor;
-        float dalpha = (dc >> 24) ? (dc >> 24) / 255.0f : 1.0f;
+        // 1.x uses the colour's alpha literally as the light intensity: a script colour with alpha 0
+        // (Phobiata's lanterns: ff6600, alpha 0) gives an invisible dynamic light, not a full-strength one.
+        float dalpha = (dc >> 24) / 255.0f;
         out.r = (dc & 0xFF) / 255.0f * dalpha;
         out.g = ((dc >> 8) & 0xFF) / 255.0f * dalpha;
         out.b = ((dc >> 16) & 0xFF) / 255.0f * dalpha;

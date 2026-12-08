@@ -2388,6 +2388,12 @@ void SF_SetCorona()
         return c;
     };
 
+    // The dynamic (wall/floor glow) colour is NOT defaulted: legacy_one takes its alpha literally and
+    // treats alpha 0 as no light (Phobiata's lanterns rely on that to have corona only).
+    auto dyncolor_of = [](const svalue_t &v) -> unsigned {
+        return (v.type == svt_string) ? (unsigned)String2Hex(v.value.s) : (unsigned)intvalue(v);
+    };
+
     if (t_argc == 3)
     {
         int what = intvalue(t_argv[1]);
@@ -2397,7 +2403,7 @@ void SF_SetCorona()
         case 1: case 2: break; // x/y offsets: unused in legacy_one as well
         case 3: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[2]), true, 0, false); break;
         case 4: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
-        case 5: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[2]), true, 0, false); break;
+        case 5: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, dyncolor_of(t_argv[2]), true, 0, false); break;
         case 6: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
         default: script_error("setcorona: unknown field %d\n", what); break;
         }
@@ -2408,7 +2414,7 @@ void SF_SetCorona()
         //              [, dynamic colour [, dynamic size]]
         HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[4]), true, fixedvalue(t_argv[5]).Float(), true);
         if (t_argc >= 7)
-            HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, color_of(t_argv[6]), true,
+            HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, dyncolor_of(t_argv[6]), true,
                                t_argc >= 8 ? fixedvalue(t_argv[7]).Float() : 0, t_argc >= 8);
         HWR_SetSpriteLightType(num, intvalue(t_argv[1])); // after colours: an explicit 0 stays off (as legacy_one)
     }
