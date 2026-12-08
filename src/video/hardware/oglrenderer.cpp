@@ -2785,6 +2785,9 @@ void OGLRenderer::Render3DView(Actor *pov)
     // per-subsector sector-thinglist traversal, which misses actors in
     // sectors that the BSP renderer doesn't visit (e.g. live moving monsters).
     { DbgTimer _ta(dbg_t_actors);
+    static const bool nospritebatch = getenv("DOOMLEGACY_NOSPRITEBATCH") != nullptr;
+    sprite_collect = !nospritebatch;
+    sprite_quads.clear();
     for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
     {
         Actor *a = th->Inherits<Actor>();
@@ -2794,6 +2797,8 @@ void OGLRenderer::Render3DView(Actor *pov)
         a->pres->Draw(a);
         glEnable(GL_CULL_FACE);
     }
+    sprite_collect = false;
+    SpriteFlush();
     }
 
     // Draw all blob shadows in one final pass after all floor geometry is in
@@ -4271,6 +4276,74 @@ static void Command_GrDrawStats_f()
 // the 3D view. Translations and rotations are done with OpenGL
 // matrices.
 
+void OGLRenderer::SpriteFlush()
+{
+    if (sprite_quads.empty())
+        return;
+    // Opaque sprites (alpha 1) per material in any order, then translucent ones far to near.
+    std::vector<BatchBucket> opaque;
+    std::vector<size_t> trans;
+    {
+        std::unordered_map<Material *, size_t> idx;
+        for (size_t i = 0; i < sprite_quads.size(); i++)
+        {
+            const SpriteQuad &q = sprite_quads[i];
+            if (q.alpha < 0.999f) { trans.push_back(i); continue; }
+            auto it = idx.find(q.m);
+            if (it == idx.end())
+            {
+                it = idx.emplace(q.m, opaque.size()).first;
+                opaque.emplace_back();
+                opaque.back().m = q.m;
+                for (int k = 0; k < 3; k++) opaque.back().fog[k] = fog_color[k];
+            }
+            std::vector<BatchVert> &v = opaque[it->second].v;
+            v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
+            v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
+        }
+    }
+    std::stable_sort(trans.begin(), trans.end(), [&](size_t a, size_t b) { return sprite_quads[a].depth > sprite_quads[b].depth; });
+    std::vector<BatchBucket> runs;
+    for (size_t i : trans)
+    {
+        const SpriteQuad &q = sprite_quads[i];
+        if (runs.empty() || runs.back().m != q.m)
+        {
+            runs.emplace_back();
+            runs.back().m = q.m;
+            for (int k = 0; k < 3; k++) runs.back().fog[k] = fog_color[k];
+        }
+        std::vector<BatchVert> &v = runs.back().v;
+        v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
+        v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
+    }
+
+    glDisable(GL_CULL_FACE);
+    glMatrixMode(GL_MODELVIEW);
+    UploadMatrixUBO();
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    for (auto &b : opaque) { BatchDrawBucket(b); frame_sprite_batches++; }
+    for (auto &b : runs) { BatchDrawBucket(b); frame_sprite_batches++; }
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_CULL_FACE);
+    current_material = NULL;
+    last_sprite_mat = NULL;
+    sprite_quads.clear();
+}
+
 void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel)
 {
     // You can't draw the invisible.
@@ -4291,6 +4364,37 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         if (d <= 0.0f) return;
         if (fabsf(ex) * cached_proj[0] - r * cached_proj[0] > -ez + r) return;
         if (fabsf(ey) * cached_proj[5] - r * cached_proj[5] > -ez + r) return;
+    }
+
+    if (sprite_collect)
+    {
+        float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
+        float left = mat->leftoffs, right = left - mat->worldwidth;
+        float top = mat->topoffs, bottom = top - mat->worldheight;
+        if (bottom < 0) { top += -bottom; bottom = 0.0f; } else bottom = 0.0f;
+        const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        const float tl = (flags & FLIP_X) ? 1.0f : 0.0f, tr = (flags & FLIP_X) ? 0.0f : 1.0f;
+        // local (0, ly, lz) -> world: rotate about Z by phi, then translate
+        const float ly[4] = {left, right, right, left}, lz[4] = {bottom, bottom, top, top};
+        const float ts[4] = {tl, tr, tr, tl}, tt[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+        sprite_quads.emplace_back();
+        SpriteQuad &q = sprite_quads.back();
+        q.m = mat; q.alpha = alpha;
+        const float *m = cached_mv;
+        float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        q.depth = -ez;
+        for (int i = 0; i < 4; i++)
+        {
+            BatchVert &bv = q.v[i];
+            bv.x = px - sn * ly[i];
+            bv.y = py + cs * ly[i];
+            bv.z = pz + lz[i];
+            bv.r = bv.g = bv.b = l; bv.a = alpha;
+            bv.s = ts[i]; bv.t = tt[i];
+        }
+        frame_sprite_draws++;
+        return;
     }
 
     // Detect material or state change → new sprite batch

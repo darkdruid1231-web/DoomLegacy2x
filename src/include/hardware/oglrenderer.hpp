@@ -281,6 +281,16 @@ private:
   void BatchDrawBucket(BatchBucket &b) const;
   //@}
 
+  /// \name Sprite batching
+  /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
+  /// then draws opaque sprites per material and translucent ones far to near.
+  //@{
+  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; };
+  mutable bool sprite_collect = false;
+  mutable std::vector<SpriteQuad> sprite_quads;
+  void SpriteFlush();
+  //@}
+
   void UploadMatrixUBO();
   void DrawBlobShadow(class Actor *thing) const;
   void DrawAllBlobShadows() const;
