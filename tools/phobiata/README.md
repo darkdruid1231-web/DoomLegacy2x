@@ -32,6 +32,23 @@ Format `x,y,z,yaw` (yaw in degrees, 0 = east).
 | gate corridor 2 | `1250,40,40,55` | gate bars diff check |
 | lantern close-up | `1180,128,40,0` (+ `1180,128,60,0`) | lantern/light height check (dark corridor) |
 
+More MAP01 views (all `z=40`, yaw 0 unless noted): bridge `300,32,40` at yaw 0/45/90; along the bridge
+`548,33` `807,32` `1120,35` `1490,14` `1810,10`; lantern approach `145,80` `55,80` `-395,80`; lantern close-ups `110,31,50,0` `150,80,50,0`.
+Fountain room at the end of the bridge (candelabras, fire plants, the "first picture" in the 1.x/2.x comparison): `2650,32,36,0`
+(also yaw 90/180/270; `1000,32,20`, `1500,32,20`, `1900,32,36` are on the way).
+
+## Reference views (MAP03, `WARP=3`, viewtic 450)
+Under the bridge, on the lava floor (floor 0, ceiling 1314) - used for tweaking shadows. Camera `-6376,4972,30`:
+| yaw | shows |
+|---|---|
+| 45 | lava floor with the large bridge shadow shapes on the right |
+| 90 | shadow band across the floor, gate/pillars with small lamps at the top |
+| 135 | staircase and arch on the left, shadow blob on the floor |
+| 270 / 315 | wall close-ups |
+Yaw 0 and 180 are inside geometry (black). Other MAP03 views: `-3320,8896,30` (lava field with wooden pier/fences and a big
+rock, seen in the 1.x/2.x comparisons) and the high overview `-6430,4520,590`.
+Random MAP03 sample spots (thing positions) mostly end up inside solid space or fall to different floors in 1.x and 2.x, so use these.
+
 Baseline image sets (if still present): `/tmp/shots/b1` (1.x), `/tmp/shots/fn` (2.x NOBATCH, fresh config), `/tmp/shots/gb` (batched).
 Linux reference numbers, heavy view: rb_drawn=3927 rb_occrej=417 rb_frustrej=35 flats=15456 wallquads=24516 ffloor_sectors=315 ffloors=868.
 
