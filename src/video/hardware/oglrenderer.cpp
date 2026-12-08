@@ -3611,8 +3611,37 @@ void OGLRenderer::RenderGLSubsector(int num)
 
     // A quick hack: draw 3D floors here. To do it Right, they (and
     // things in this subsector) need to be depth-sorted.
+    // A 3D floor is invisible when another opaque one in the same sector spans at least its height
+    // range (same plan extents): all its planes and edges lie behind the other's.  Stacked lava
+    // layers (Phobiata) are drawn that way.  Skipped when the viewer is inside the covering floor.
+    static const bool noFFCull = getenv("DOOMLEGACY_NOFFCULL") != nullptr;
+    auto ffOpaqueSolid = [&](const ffloor_t *f) -> bool {
+        if (f->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG))
+            return false;
+        if (!f->master || !f->master->sideptr[0])
+            return false;
+        Material *mt = f->master->sideptr[0]->midtexture;
+        if (!mt || mt->Masked())
+            return false;
+        return true;
+    };
     for (ff = s->ffloors; ff; ff = ff->next)
     {
+        if (!noFFCull)
+        {
+            bool covered = false;
+            const float bt = ff->topheight->Float(), bb = ff->bottomheight->Float();
+            for (ffloor_t *o = s->ffloors; o && !covered; o = o->next)
+            {
+                if (o == ff || !ffOpaqueSolid(o))
+                    continue;
+                const float ot = o->topheight->Float(), ob = o->bottomheight->Float();
+                if (ot >= bt && ob <= bb && (ot > bt || ob < bb || o < ff) && !(z > ob && z < ot))
+                    covered = true;
+            }
+            if (covered)
+                continue;
+        }
         // Translucent / water / fog 3D floors blend with what is already drawn, so they
         // are collected in draw order (with their light overlays) and drawn after the
         // opaque batches.
