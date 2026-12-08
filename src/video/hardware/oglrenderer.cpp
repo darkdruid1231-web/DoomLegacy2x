@@ -1254,6 +1254,16 @@ void OGLRenderer::DrawAllCoronas() const
             if (tl > 24.0f) { lx += tx / tl * 24.0f; ly += ty / tl * 24.0f; lz += tz / tl * 24.0f; }
         }
 
+        {
+            static const bool cdbg = getenv("DOOMLEGACY_CORONADBG") != nullptr;
+            if (cdbg)
+            {
+                float dd = sqrtf((fl.x-x)*(fl.x-x) + (fl.y-y)*(fl.y-y) + (fl.z-z)*(fl.z-z));
+                fprintf(stderr, "CORONA light=(%.0f,%.0f,%.0f) dist=%.0f cz=%.0f own=%d type=%d relsize=%.3f cradius=%.0f size_r=%.1f alpha=%.2f pxradius=%.1f\n",
+                        fl.x, fl.y, fl.z, dd, cz, (int)fl.ownCorona, type, relsize, fl.cradius, size_r, alpha,
+                        dd > 1 ? size_r * cached_proj[0] * 0.5f * 1024.0f / dd : 0.0f);
+            }
+        }
         // Build a camera-facing quad centered at the light position.
         if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
         else              glColor4f(fl.r, fl.g, fl.b, alpha);
