@@ -2782,7 +2782,10 @@ void OGLRenderer::Render3DView(Actor *pov)
                 {
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
-                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
+                    // A corona is a large soft quad: keep it while any part can reach the screen
+                    // (the flame may be just off-screen while its glow is still visible).
+                    const float cmargin = 48.0f + (fl.ownCorona ? 4.0f * fl.cradius : 0.0f);
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + cmargin && OccPointVisible(tz, tx, 16.0f + cmargin) &&
                           !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z) &&
                           !OccMidBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
