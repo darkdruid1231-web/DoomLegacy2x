@@ -101,6 +101,8 @@
 // Don't define a dummy - rely on SDL headers being present.
 #include<GL/glu.h>
 
+#include <map>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 #include"vect.h"
@@ -211,6 +213,12 @@ private:
   mutable std::vector<unsigned> lg_stamp;
   mutable unsigned lg_cur = 0;
   void BuildLightGrid();
+  // Light-to-camera line-of-sight results kept across frames (see the visibility loop in Render3DView).
+  struct BlkEntry { bool blocked; unsigned frame; };
+  mutable std::map<std::tuple<float, float, float>, BlkEntry> blk_persist;
+  mutable unsigned blk_frame = 0;
+  mutable float blk_cam[3] = {1e30f, 1e30f, 1e30f};
+  mutable const void *blk_map = nullptr;
   void CollectDynamicLights(class Actor *pov);
   /// 1.x-style per-pixel dynamic light: additive radial lightmap over a lit surface.
   void DrawDynLightOverlay(const float *verts, int n, float nx, float ny, float nz, bool wall) const;

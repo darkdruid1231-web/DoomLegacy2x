@@ -2669,15 +2669,35 @@ void OGLRenderer::Render3DView(Actor *pov)
             // 1.x only adds a dynamic light for a sprite it actually projects: the sector
             // must have been reached and the sprite must lie inside the view.
             DbgTimer _tvis(dbg_t_vis);
-            // Lights and coronas largely share positions: trace each position once per frame.
-            std::map<std::tuple<float, float, float>, bool> blk_cache;
+            // Line of sight from each light to the camera is the costly part.  Lights/coronas share
+            // positions, and the result does not depend on where the camera looks, so it is kept
+            // across frames: reused for a while when the camera is still (turning), and refreshed
+            // staggered every few frames when it moves.  New light positions are traced at once.
+            if (blk_map != (const void *)mp || blk_frame > 0xF0000000u)
+            {
+                blk_persist.clear();
+                blk_map = (const void *)mp;
+                blk_frame = 0;
+            }
+            blk_frame++;
+            const bool camMoved = blk_cam[0] != x || blk_cam[1] != y || blk_cam[2] != z;
+            blk_cam[0] = x; blk_cam[1] = y; blk_cam[2] = z;
             auto LineBlockedCached = [&](float lx, float ly, float lz) -> bool {
                 auto key = std::make_tuple(lx, ly, lz);
-                auto it = blk_cache.find(key);
-                if (it != blk_cache.end())
-                    return it->second;
+                auto it = blk_persist.find(key);
+                if (it != blk_persist.end())
+                {
+                    unsigned age = blk_frame - it->second.frame;
+                    unsigned h = (unsigned)(lx * 7.0f + ly * 13.0f + lz * 3.0f);
+                    unsigned limit = camMoved ? 2 + (h & 3) : 24;
+                    if (age < limit)
+                        return it->second.blocked;
+                    it->second.blocked = OccLineBlocked(lx, ly, lz);
+                    it->second.frame = blk_frame;
+                    return it->second.blocked;
+                }
                 bool r = OccLineBlocked(lx, ly, lz);
-                blk_cache.emplace(key, r);
+                blk_persist.emplace(key, BlkEntry{r, blk_frame});
                 return r;
             };
             occ_lightvis.assign(framelights.size(), 1);
