@@ -601,6 +601,12 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
     dbg_ovl_calls++;
     if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
         return;
+    // 1.x never lights floors or ceilings: its dynamic-light list is still empty while planes are
+    // drawn (measured: zero lights on every plane call).  Lamp/torch spill on planks, stairs and
+    // floors therefore does not exist there.  DOOMLEGACY_PLANELIGHT=1 restores it.
+    static const bool planeLight = getenv("DOOMLEGACY_PLANELIGHT") != nullptr;
+    if (!wall && !planeLight)
+        return;
     if (!wall) dbg_ovl_floor++;
     float mn[3] = {v[0], v[1], v[2]}, mx[3] = {v[0], v[1], v[2]};
     for (int i = 1; i < n; i++)
