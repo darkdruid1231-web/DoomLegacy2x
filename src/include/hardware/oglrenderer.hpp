@@ -276,7 +276,7 @@ private:
   mutable std::vector<OvlVert> ovl_batch;
   mutable std::vector<BatchBucket> masked_runs; ///< transparent walls: kept in draw order, drawn after opaque + overlays
   void BatchBegin() const;
-  void BatchFlush() const;
+  void BatchFlush(bool transparent = false) const;
   void BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked = false) const;
   void BatchDrawBucket(BatchBucket &b) const;
   //@}

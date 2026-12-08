@@ -484,12 +484,16 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.v.size());
 }
 
-void OGLRenderer::BatchFlush() const
+// transparent == false: opaque surfaces + their light overlays (before the actors are drawn).
+// transparent == true: translucent/masked surfaces, drawn after the actors like legacy_one's
+// HWR_Render3DWater, so sprites below a lava/water surface are seen through it.
+void OGLRenderer::BatchFlush(bool transparent) const
 {
     batching = false;
-    bool any = !ovl_batch.empty() || !masked_runs.empty();
-    for (auto &b : batch_list)
-        if (!b.v.empty()) { any = true; break; }
+    bool any = transparent ? !masked_runs.empty() : !ovl_batch.empty();
+    if (!transparent)
+        for (auto &b : batch_list)
+            if (!b.v.empty()) { any = true; break; }
     if (!any)
         return;
 
@@ -509,6 +513,7 @@ void OGLRenderer::BatchFlush() const
     const bool fog_on = glIsEnabled(GL_FOG) == GL_TRUE;
 
     // 1. opaque surfaces
+    if (!transparent)
     {
         static const bool bdbg = getenv("DOOMLEGACY_BATCHDBG") != nullptr;
         static int bdbg_n = 0;
@@ -523,11 +528,12 @@ void OGLRenderer::BatchFlush() const
                     fprintf(stderr, "ORDERED %-10s verts=%zu\n", b.m->GetName(), b.v.size());
         }
     }
-    for (auto &b : batch_list)
-        BatchDrawBucket(b);
+    if (!transparent)
+        for (auto &b : batch_list)
+            BatchDrawBucket(b);
 
     // 2. additive dynamic-light overlays over the finished opaque surfaces
-    if (!ovl_batch.empty())
+    if (!transparent && !ovl_batch.empty())
     {
         glDisable(GL_ALPHA_TEST);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE);
@@ -554,6 +560,7 @@ void OGLRenderer::BatchFlush() const
     }
 
     // 3. transparent surfaces (railings, grates, water) and their own overlays, in order
+    if (transparent)
     for (auto &b : masked_runs)
     {
         if (b.m)
@@ -2815,6 +2822,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     sprite_collect = false;
     SpriteFlush();
     }
+    { DbgTimer _tf(dbg_t_flush); BatchFlush(true); }
 
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
