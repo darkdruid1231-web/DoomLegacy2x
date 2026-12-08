@@ -321,6 +321,7 @@ private:
   mutable double dbg_t_overlay = 0, dbg_t_bsp = 0, dbg_t_occ = 0, dbg_t_shadow = 0, dbg_t_flat = 0, dbg_t_wall = 0, dbg_t_ff = 0, dbg_t_flush = 0, dbg_t_frame = 0, dbg_t_vis = 0, dbg_t_actors = 0, dbg_t_blob = 0, dbg_t_corona = 0, dbg_t_pre = 0;  ///< ms per frame
   ///<  per-frame diagnostics for the statedump harness
   struct OccWall { float x1, y1, x2, y2, lo, hi; };
+  std::vector<OccWall> occ_midwalls;    ///< two-sided walls with an opaque middle texture: lo..hi is the covered height range
   std::vector<OccWall> occ_walls;       ///< front-facing walls of visited subsectors with their open height range
   std::vector<float> occ_coldepth;      ///< depth of the nearest solid wall per covered column
   std::vector<unsigned char> occ_cols;  ///< 1 = column covered by a solid wall.
@@ -335,6 +336,7 @@ private:
   bool OccRangeOpen(float c0, float c1) const;
   void OccFill(float c0, float c1, const float *seg = NULL);
   bool OccLineBlocked(float lx, float ly, float lz) const;
+  bool OccMidBlocked(float lx, float ly, float lz) const; ///< sight line crosses an opaque two-sided middle texture (1.x hides coronas behind it)
   bool OccPointVisible(float tz, float tx, float halfwidth) const; ///< not hidden behind a nearer solid wall
   bool OccBBoxOpen(const bbox_t &bb) const;
   void OccTraverse(int nodenum);

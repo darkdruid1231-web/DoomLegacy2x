@@ -1259,8 +1259,8 @@ void OGLRenderer::DrawAllCoronas() const
             if (cdbg)
             {
                 float dd = sqrtf((fl.x-x)*(fl.x-x) + (fl.y-y)*(fl.y-y) + (fl.z-z)*(fl.z-z));
-                fprintf(stderr, "CORONA light=(%.0f,%.0f,%.0f) dist=%.0f cz=%.0f own=%d type=%d relsize=%.3f cradius=%.0f size_r=%.1f alpha=%.2f pxradius=%.1f\n",
-                        fl.x, fl.y, fl.z, dd, cz, (int)fl.ownCorona, type, relsize, fl.cradius, size_r, alpha,
+                fprintf(stderr, "CORONA sec=%d ord=%d light=(%.0f,%.0f,%.0f) dist=%.0f cz=%.0f own=%d type=%d relsize=%.3f cradius=%.0f size_r=%.1f alpha=%.2f pxradius=%.1f\n",
+                        fl.sec, (fl.sec >= 0 && fl.sec < (int)occ_secorder.size()) ? occ_secorder[fl.sec] : -9, fl.x, fl.y, fl.z, dd, cz, (int)fl.ownCorona, type, relsize, fl.cradius, size_r, alpha,
                         dd > 1 ? size_r * cached_proj[0] * 0.5f * 1024.0f / dd : 0.0f);
             }
         }
@@ -2709,6 +2709,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             occ_margin = (int)(fabs(theta) * 2.5f) + 2;
             occ_cols.assign(N, 0);
             occ_walls.clear();
+    occ_midwalls.clear();
             occ_coldepth.assign(N, 0.0f);
             occ_uncovered = N;
             occ_nodevis.assign(mp->numnodes, 0);
@@ -2782,7 +2783,8 @@ void OGLRenderer::Render3DView(Actor *pov)
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
                     vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
-                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
+                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z) &&
+                          !OccMidBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
                 occ_coronavis[ci] = vis;
             }
@@ -3173,6 +3175,58 @@ bool OGLRenderer::OccLineBlocked(float lx, float ly, float lz) const
     return false;
 }
 
+/// True when a (possibly patch-format) texture has no transparent pixels: every column is one post that
+/// starts at the top and covers the full height.  Used to tell an opaque two-sided middle texture (a
+/// 'BLACK' wall) from a fence or grate.  Unknown formats count as see-through.
+static bool MaterialFullyOpaque(Material *m)
+{
+    static std::unordered_map<Material *, bool> cache;
+    auto it = cache.find(m);
+    if (it != cache.end())
+        return it->second;
+    bool ok = false;
+    Texture *t = (m && !m->tex.empty()) ? m->tex[0].t : NULL;
+    if (t)
+    {
+        if (!t->Masked())
+            ok = true;
+        else
+        {
+            ok = true;
+            for (int col = 0; col < t->width && ok; col++)
+            {
+                column_t *c = t->GetMaskedColumn(fixed_t(col));
+                if (!c) { ok = false; break; }
+                if (c->topdelta != 0 || c->length < t->height || ((post_t *)((byte *)c + c->length + 4))->topdelta != 0xff)
+                    ok = false;
+            }
+        }
+    }
+    cache[m] = ok;
+    return ok;
+}
+
+bool OGLRenderer::OccMidBlocked(float lx, float ly, float lz) const
+{
+    const float dx = lx - x, dy = ly - y;
+    for (size_t i = 0; i < occ_midwalls.size(); i++)
+    {
+        const OccWall &w = occ_midwalls[i];
+        float ex = w.x2 - w.x1, ey = w.y2 - w.y1;
+        float den = dx * ey - dy * ex;
+        if (fabsf(den) < 1e-6f)
+            continue;
+        float t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den;
+        float u = ((w.x1 - x) * dy - (w.y1 - y) * dx) / den;
+        if (t <= 0.0f || t >= 0.98f || u < 0.0f || u > 1.0f)
+            continue;
+        float hh = z + (lz - z) * t;
+        if (hh >= w.lo && hh <= w.hi)
+            return true;
+    }
+    return false;
+}
+
 bool OGLRenderer::OccPointVisible(float tz, float tx, float halfwidth) const
 {
     if (tz < 1.0f)
@@ -3286,6 +3340,9 @@ void OGLRenderer::OccSubsector(int num)
             occ_walls.push_back({x1, y1, x2, y2, 1e9f, -1e9f});
         else if (openlo > -1e8f || openhi < 1e8f)
             occ_walls.push_back({x1, y1, x2, y2, openlo, openhi});
+        if (!solid && sg->sidedef && sg->sidedef->midtexture && MaterialFullyOpaque(sg->sidedef->midtexture) &&
+            openhi > openlo)
+            occ_midwalls.push_back({x1, y1, x2, y2, openlo, openhi}); // opaque middle texture fills the opening
         if (!solid)
             continue;
         float c0, c1, segd[4];
