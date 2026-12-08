@@ -3844,6 +3844,21 @@ void OGLRenderer::RenderGLSubsector(int num)
 
             fixed_t nx, ny;
             seg_t *s = &(mp->segs[curseg]);
+            // legacy_one (HWR_ProcessSeg) draws the outer sides of a 3D floor only on a two-sided seg
+            // between sectors with different tags, and only where the 3D floor overlaps the opening
+            // between the two sectors.  Stacked Phobiata lava layers would otherwise show their edges
+            // as stepped ledges inside the lava.
+            if (!s->linedef || !s->backsector || !(ff->flags & FF_RENDERSIDES) || !(ff->flags & FF_EXISTS))
+                continue;
+            if (s->frontsector->tag == s->backsector->tag)
+                continue;
+            const float highcut = std::min(s->frontsector->ceilingheight.Float(), s->backsector->ceilingheight.Float());
+            const float lowcut = std::max(s->frontsector->floorheight.Float(), s->backsector->floorheight.Float());
+            const float fftop = mside->sector->ceilingheight.Float(), ffbot = mside->sector->floorheight.Float();
+            if (fftop < lowcut || ffbot > highcut)
+                continue;
+            const float qtop = std::min(fftop, highcut), qbot = std::max(ffbot, lowcut);
+            const float ttop = textop + (fftop - qtop), tbot = ttop + (qtop - qbot);
             texright = texleft + s->length;
             vertex_t *v1 = s->v1;
             vertex_t *v2 = s->v2;
@@ -3853,12 +3868,12 @@ void OGLRenderer::RenderGLSubsector(int num)
             DrawSingleQuad(fmat,
                            v2,
                            v1,
-                           mside->sector->floorheight.Float(),
-                           mside->sector->ceilingheight.Float(),
+                           qbot,
+                           qtop,
                            texright / fmat->worldwidth,
                            texleft / fmat->worldwidth,
-                           textop / fmat->worldheight,
-                           texbottom / fmat->worldheight,
+                           ttop / fmat->worldheight,
+                           tbot / fmat->worldheight,
                            SectorLightAt(ss->sector, 0.5f * (mside->sector->floorheight.Float() + mside->sector->ceilingheight.Float()),
                                          mside->sector->lightlevel)); // 1.x: face lit by the light list region it lies in
         }
