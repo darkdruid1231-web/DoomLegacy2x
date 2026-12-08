@@ -2537,14 +2537,20 @@ void OGLRenderer::Render3DView(Actor *pov)
 {
     // DOOMLEGACY_FPS=1: print real frame statistics to stderr every 2 seconds.
     static double g_render_ms = 0;   // duration of the previous Render3DView call
+    static double g_bsp = 0, g_flush = 0, g_shadow = 0, g_vis = 0;  // previous call's component times
     struct RenderTimeScope
     {
         double &acc; std::chrono::steady_clock::time_point t0;
-        RenderTimeScope(double &a) : acc(a), t0(std::chrono::steady_clock::now()) {}
-        ~RenderTimeScope() { acc = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+        double &b, &f, &s, &v; const OGLRenderer *r;
+        RenderTimeScope(double &a, double &b_, double &f_, double &s_, double &v_, const OGLRenderer *r_)
+            : acc(a), t0(std::chrono::steady_clock::now()), b(b_), f(f_), s(s_), v(v_), r(r_) {}
+        ~RenderTimeScope()
+        {
+            acc = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            b = r->dbg_t_bsp; f = r->dbg_t_flush; s = r->dbg_t_shadow; v = r->dbg_t_vis;
+        }
     };
-    static double prevRender = 0;
-    RenderTimeScope _rts(g_render_ms);
+    RenderTimeScope _rts(g_render_ms, g_bsp, g_flush, g_shadow, g_vis, this);
     {
         static const bool fpsLog = getenv("DOOMLEGACY_FPS") != nullptr;
         if (fpsLog)
@@ -2559,7 +2565,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             if (frames > 0 || dt < 1000.0)
             {
                 frames++; sum += dt; if (dt > worst) worst = dt;
-                sRender += g_render_ms; sBsp += dbg_t_bsp; sFlush += dbg_t_flush; sShadow += dbg_t_shadow; sVis += dbg_t_vis;
+                sRender += g_render_ms; sBsp += g_bsp; sFlush += g_flush; sShadow += g_shadow; sVis += g_vis;
             }
             if (std::chrono::duration<double>(now - win).count() >= 2.0 && frames > 0)
             {
