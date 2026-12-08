@@ -2536,6 +2536,15 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
 void OGLRenderer::Render3DView(Actor *pov)
 {
     // DOOMLEGACY_FPS=1: print real frame statistics to stderr every 2 seconds.
+    static double g_render_ms = 0;   // duration of the previous Render3DView call
+    struct RenderTimeScope
+    {
+        double &acc; std::chrono::steady_clock::time_point t0;
+        RenderTimeScope(double &a) : acc(a), t0(std::chrono::steady_clock::now()) {}
+        ~RenderTimeScope() { acc = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+    };
+    static double prevRender = 0;
+    RenderTimeScope _rts(g_render_ms);
     {
         static const bool fpsLog = getenv("DOOMLEGACY_FPS") != nullptr;
         if (fpsLog)
@@ -2543,20 +2552,22 @@ void OGLRenderer::Render3DView(Actor *pov)
             using clk = std::chrono::steady_clock;
             static clk::time_point last = clk::now(), win = last;
             static int frames = 0;
-            static double worst = 0, sum = 0;
+            static double worst = 0, sum = 0, sRender = 0, sBsp = 0, sFlush = 0, sShadow = 0, sVis = 0;
             clk::time_point now = clk::now();
             double dt = std::chrono::duration<double, std::milli>(now - last).count();
             last = now;
             if (frames > 0 || dt < 1000.0)
             {
                 frames++; sum += dt; if (dt > worst) worst = dt;
+                sRender += g_render_ms; sBsp += dbg_t_bsp; sFlush += dbg_t_flush; sShadow += dbg_t_shadow; sVis += dbg_t_vis;
             }
-            if (std::chrono::duration<double>(now - win).count() >= 2.0)
+            if (std::chrono::duration<double>(now - win).count() >= 2.0 && frames > 0)
             {
-                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f pos=%.0f,%.0f\n",
-                        frames / std::chrono::duration<double>(now - win).count(), frames ? sum / frames : 0.0, worst,
-                        x, y);
-                win = now; frames = 0; worst = sum = 0;
+                double n = frames;
+                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f | render=%.1f (bsp=%.1f flush=%.1f shadow=%.1f vis=%.1f) other=%.1f pos=%.0f,%.0f\n",
+                        frames / std::chrono::duration<double>(now - win).count(), sum / n, worst, sRender / n, sBsp / n,
+                        sFlush / n, sShadow / n, sVis / n, sum / n - sRender / n, x, y);
+                win = now; frames = 0; worst = sum = sRender = sBsp = sFlush = sShadow = sVis = 0;
             }
         }
     }
