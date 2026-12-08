@@ -2535,6 +2535,31 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
 /// NOTE: Leaves a modelview matrix on the stack, which _must_ be popped by the caller!
 void OGLRenderer::Render3DView(Actor *pov)
 {
+    // DOOMLEGACY_FPS=1: print real frame statistics to stderr every 2 seconds.
+    {
+        static const bool fpsLog = getenv("DOOMLEGACY_FPS") != nullptr;
+        if (fpsLog)
+        {
+            using clk = std::chrono::steady_clock;
+            static clk::time_point last = clk::now(), win = last;
+            static int frames = 0;
+            static double worst = 0, sum = 0;
+            clk::time_point now = clk::now();
+            double dt = std::chrono::duration<double, std::milli>(now - last).count();
+            last = now;
+            if (frames > 0 || dt < 1000.0)
+            {
+                frames++; sum += dt; if (dt > worst) worst = dt;
+            }
+            if (std::chrono::duration<double>(now - win).count() >= 2.0)
+            {
+                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f pos=%.0f,%.0f\n",
+                        frames / std::chrono::duration<double>(now - win).count(), frames ? sum / frames : 0.0, worst,
+                        x, y);
+                win = now; frames = 0; worst = sum = 0;
+            }
+        }
+    }
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
 
