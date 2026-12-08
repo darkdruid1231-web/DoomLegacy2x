@@ -241,7 +241,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
-                // the visible lantern head is level geometry at the thing's feet.
+                // the visible lantern head is level geometry 2 units above the thing's feet.
                 // (The sprite-centre rule above put the glow ~48 units above the lantern.)
                 if (da->state->sprite == SPR_COLU && da->pres)
                 {
@@ -251,7 +251,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         sm2 = sf2->tex[r];
                     if (sm2 && sm2->worldheight > 100.0f)
                     {
-                        fl.z = da->pos.z.Float();
+                        fl.z = da->pos.z.Float() + 2.0f;
                         fl.coronaz = fl.z;
                     }
                 }
@@ -1224,7 +1224,9 @@ void OGLRenderer::DrawAllCoronas() const
         {
             if (fadeFar) ca = (int)(ca * (Z2 - cz) / (Z2 - Z1));
         }
-        else if (fadeNear)
+        else if (fadeNear && getenv("DOOMLEGACY_1X_CORONAFADE"))
+            // 1.x dims coronas as you approach them; here they stay at full strength up close
+            // and only fade with distance (set DOOMLEGACY_1X_CORONAFADE=1 for the 1.x behaviour).
             ca = (int)(ca * cz / Z1);
         if (ca <= 0)
             continue;
