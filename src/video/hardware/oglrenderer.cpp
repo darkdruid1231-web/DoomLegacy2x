@@ -92,6 +92,8 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "z_zone.h"
 
 #include <algorithm>
+#include <map>
+#include <tuple>
 #include <functional>
 #include <vector>  // std::partial_sort
 #include <cmath>
@@ -1491,7 +1493,7 @@ void OGLRenderer::StartFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
-    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = 0;
+    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = dbg_t_vis = 0;
     ClearDrawColorAndLights();
 }
 
@@ -1561,7 +1563,7 @@ void OGLRenderer::FinishFrame()
                         }
                         fprintf(tf, "ffloor_sectors=%d ffloors=%d numsectors=%d\n", nsec, nff, (int)mp->numsectors);
                     }
-                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f flush=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff, dbg_t_flush);
+                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f flush=%.1f vis=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff, dbg_t_flush, dbg_t_vis);
                     fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
                     fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
                             dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
@@ -2666,6 +2668,18 @@ void OGLRenderer::Render3DView(Actor *pov)
             { DbgTimer _t(dbg_t_occ); OccTraverse(mp->numnodes - 1); }
             // 1.x only adds a dynamic light for a sprite it actually projects: the sector
             // must have been reached and the sprite must lie inside the view.
+            DbgTimer _tvis(dbg_t_vis);
+            // Lights and coronas largely share positions: trace each position once per frame.
+            std::map<std::tuple<float, float, float>, bool> blk_cache;
+            auto LineBlockedCached = [&](float lx, float ly, float lz) -> bool {
+                auto key = std::make_tuple(lx, ly, lz);
+                auto it = blk_cache.find(key);
+                if (it != blk_cache.end())
+                    return it->second;
+                bool r = OccLineBlocked(lx, ly, lz);
+                blk_cache.emplace(key, r);
+                return r;
+            };
             occ_lightvis.assign(framelights.size(), 1);
             const float tanHalf = 512.0f / occ_scale;
             for (size_t li = 0; li < framelights.size(); li++)
@@ -2679,7 +2693,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
                     vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
-                          !OccLineBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
+                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
                 occ_lightvis[li] = vis;
             }
@@ -2696,7 +2710,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                     float dx = fl.x - x, dy = fl.y - y;
                     float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
                     vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
-                          !OccLineBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
+                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
                 }
                 occ_coronavis[ci] = vis;
             }

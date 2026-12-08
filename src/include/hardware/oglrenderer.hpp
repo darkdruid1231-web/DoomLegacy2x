@@ -300,7 +300,7 @@ private:
   int occ_margin;                       ///< Column shrink for solid fills (pitch error).
   int occ_uncovered;                    ///< Screen columns not yet covered.
   mutable int dbg_ovl_calls = 0, dbg_ovl_floor = 0, dbg_ovl_polys = 0, dbg_ovl_noframe = 0, dbg_ovl_rejd = 0, dbg_flat_draws = 0, dbg_flat_dyn = 0, dbg_flat_shader = 0, dbg_rb_occrej = 0, dbg_rb_frustrej = 0, dbg_rb_visrej = 0, dbg_rb_drawn = 0;
-  mutable double dbg_t_overlay = 0, dbg_t_bsp = 0, dbg_t_occ = 0, dbg_t_shadow = 0, dbg_t_flat = 0, dbg_t_wall = 0, dbg_t_ff = 0, dbg_t_flush = 0, dbg_t_frame = 0;  ///< ms per frame
+  mutable double dbg_t_overlay = 0, dbg_t_bsp = 0, dbg_t_occ = 0, dbg_t_shadow = 0, dbg_t_flat = 0, dbg_t_wall = 0, dbg_t_ff = 0, dbg_t_flush = 0, dbg_t_frame = 0, dbg_t_vis = 0;  ///< ms per frame
   ///<  per-frame diagnostics for the statedump harness
   struct OccWall { float x1, y1, x2, y2, lo, hi; };
   std::vector<OccWall> occ_walls;       ///< front-facing walls of visited subsectors with their open height range
