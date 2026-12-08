@@ -4277,6 +4277,22 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     if (!mat)
         return;
 
+    // Cull sprites outside the view frustum (sphere test in eye space).
+    if (!getenv("DOOMLEGACY_NOSPRITECULL"))
+    {
+        const float *m = cached_mv;
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        float ex = m[0] * px + m[4] * py + m[8] * pz + m[12];
+        float ey = m[1] * px + m[5] * py + m[9] * pz + m[13];
+        float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        float r = mat->worldwidth > mat->worldheight ? mat->worldwidth : mat->worldheight;
+        r = r * 1.5f + 16.0f;
+        float d = -ez + r;               // distance in front of the camera plus radius
+        if (d <= 0.0f) return;
+        if (fabsf(ex) * cached_proj[0] - r * cached_proj[0] > -ez + r) return;
+        if (fabsf(ey) * cached_proj[5] - r * cached_proj[5] > -ez + r) return;
+    }
+
     // Detect material or state change → new sprite batch
     bool new_batch = (mat != last_sprite_mat || alpha != last_sprite_alpha || flags != last_sprite_flags);
     if (new_batch)
@@ -4339,7 +4355,24 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
 
     glTranslatef(pos.x.Float(), pos.y.Float(), pos.z.Float());
     glRotatef(phi, 0.0, 0.0, 1.0);
-    glGetFloatv(GL_MODELVIEW_MATRIX, cached_mv);
+    {
+        // Compute the sprite modelview on the CPU: saved_mv * T(pos) * Rz(phi).
+        // (glGetFloatv here forced a pipeline sync for every sprite.)
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        const float *m = saved_mv;
+        float c0[4] = {m[0], m[1], m[2], m[3]}, c1[4] = {m[4], m[5], m[6], m[7]};
+        float c3[4];
+        for (int r = 0; r < 4; r++)
+            c3[r] = m[r] * px + m[4 + r] * py + m[8 + r] * pz + m[12 + r];
+        const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);
+        for (int r = 0; r < 4; r++)
+        {
+            cached_mv[r]     = cs * c0[r] + sn * c1[r];
+            cached_mv[4 + r] = -sn * c0[r] + cs * c1[r];
+            cached_mv[8 + r] = m[8 + r];
+            cached_mv[12 + r] = c3[r];
+        }
+    }
     UploadMatrixUBO();
     glNormal3f(-1.0, 0.0, 0.0);
 
