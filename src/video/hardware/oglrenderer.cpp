@@ -1493,7 +1493,7 @@ void OGLRenderer::StartFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
-    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = dbg_t_vis = 0;
+    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = dbg_t_vis = dbg_t_actors = dbg_t_blob = dbg_t_corona = dbg_t_pre = 0;
     ClearDrawColorAndLights();
 }
 
@@ -2537,20 +2537,20 @@ void OGLRenderer::Render3DView(Actor *pov)
 {
     // DOOMLEGACY_FPS=1: print real frame statistics to stderr every 2 seconds.
     static double g_render_ms = 0;   // duration of the previous Render3DView call
-    static double g_bsp = 0, g_flush = 0, g_shadow = 0, g_vis = 0;  // previous call's component times
+    static double g_bsp = 0, g_flush = 0, g_shadow = 0, g_vis = 0, g_act = 0, g_blob = 0, g_cor = 0;  // previous call's component times
     struct RenderTimeScope
     {
         double &acc; std::chrono::steady_clock::time_point t0;
-        double &b, &f, &s, &v; const OGLRenderer *r;
-        RenderTimeScope(double &a, double &b_, double &f_, double &s_, double &v_, const OGLRenderer *r_)
-            : acc(a), t0(std::chrono::steady_clock::now()), b(b_), f(f_), s(s_), v(v_), r(r_) {}
+        double &b, &f, &s, &v, &ac, &bl, &co; const OGLRenderer *r;
+        RenderTimeScope(double &a, double &b_, double &f_, double &s_, double &v_, double &ac_, double &bl_, double &co_, const OGLRenderer *r_)
+            : acc(a), t0(std::chrono::steady_clock::now()), b(b_), f(f_), s(s_), v(v_), ac(ac_), bl(bl_), co(co_), r(r_) {}
         ~RenderTimeScope()
         {
             acc = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            b = r->dbg_t_bsp; f = r->dbg_t_flush; s = r->dbg_t_shadow; v = r->dbg_t_vis;
+            b = r->dbg_t_bsp; f = r->dbg_t_flush; s = r->dbg_t_shadow; v = r->dbg_t_vis; ac = r->dbg_t_actors; bl = r->dbg_t_blob; co = r->dbg_t_corona;
         }
     };
-    RenderTimeScope _rts(g_render_ms, g_bsp, g_flush, g_shadow, g_vis, this);
+    RenderTimeScope _rts(g_render_ms, g_bsp, g_flush, g_shadow, g_vis, g_act, g_blob, g_cor, this);
     {
         static const bool fpsLog = getenv("DOOMLEGACY_FPS") != nullptr;
         if (fpsLog)
@@ -2558,22 +2558,22 @@ void OGLRenderer::Render3DView(Actor *pov)
             using clk = std::chrono::steady_clock;
             static clk::time_point last = clk::now(), win = last;
             static int frames = 0;
-            static double worst = 0, sum = 0, sRender = 0, sBsp = 0, sFlush = 0, sShadow = 0, sVis = 0;
+            static double worst = 0, sum = 0, sRender = 0, sBsp = 0, sFlush = 0, sShadow = 0, sVis = 0, sAct = 0, sBlob = 0, sCor = 0;
             clk::time_point now = clk::now();
             double dt = std::chrono::duration<double, std::milli>(now - last).count();
             last = now;
             if (frames > 0 || dt < 1000.0)
             {
                 frames++; sum += dt; if (dt > worst) worst = dt;
-                sRender += g_render_ms; sBsp += g_bsp; sFlush += g_flush; sShadow += g_shadow; sVis += g_vis;
+                sRender += g_render_ms; sBsp += g_bsp; sFlush += g_flush; sShadow += g_shadow; sVis += g_vis; sAct += g_act; sBlob += g_blob; sCor += g_cor;
             }
             if (std::chrono::duration<double>(now - win).count() >= 2.0 && frames > 0)
             {
                 double n = frames;
-                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f | render=%.1f (bsp=%.1f flush=%.1f shadow=%.1f vis=%.1f) other=%.1f pos=%.0f,%.0f\n",
+                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f | render=%.1f (bsp=%.1f flush=%.1f shadow=%.1f vis=%.1f actors=%.1f blobs=%.1f coronas=%.1f) other=%.1f pos=%.0f,%.0f\n",
                         frames / std::chrono::duration<double>(now - win).count(), sum / n, worst, sRender / n, sBsp / n,
-                        sFlush / n, sShadow / n, sVis / n, sum / n - sRender / n, x, y);
-                win = now; frames = 0; worst = sum = sRender = sBsp = sFlush = sShadow = sVis = 0;
+                        sFlush / n, sShadow / n, sVis / n, sAct / n, sBlob / n, sCor / n, sum / n - sRender / n, x, y);
+                win = now; frames = 0; worst = sum = sRender = sBsp = sFlush = sShadow = sVis = sAct = sBlob = sCor = 0;
             }
         }
     }
@@ -2784,6 +2784,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     // Draw all actors via thinker list. This is more reliable than
     // per-subsector sector-thinglist traversal, which misses actors in
     // sectors that the BSP renderer doesn't visit (e.g. live moving monsters).
+    { DbgTimer _ta(dbg_t_actors);
     for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
     {
         Actor *a = th->Inherits<Actor>();
@@ -2793,16 +2794,17 @@ void OGLRenderer::Render3DView(Actor *pov)
         a->pres->Draw(a);
         glEnable(GL_CULL_FACE);
     }
+    }
 
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
     // face it overlaps, so shadows cross subsector boundaries correctly.
     if (cv_grshadows.value)
-        DrawAllBlobShadows();
+    { DbgTimer _tb(dbg_t_blob); DrawAllBlobShadows(); }
 
     // Draw corona halos at dynamic light positions (additive glow over geometry).
     if (cv_grcoronas.value && cv_grdynamiclighting.value)
-        DrawAllCoronas();
+    { DbgTimer _tc(dbg_t_corona); DrawAllCoronas(); }
 
     // --- Phase 3.1: deferred dynamic light accumulation ---
     // After all geometry has been written to the G-buffer, accumulate each
