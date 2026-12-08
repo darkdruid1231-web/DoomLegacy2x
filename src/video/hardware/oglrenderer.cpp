@@ -1491,7 +1491,7 @@ void OGLRenderer::StartFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
-    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = 0;
+    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = 0;
     ClearDrawColorAndLights();
 }
 
@@ -1561,7 +1561,7 @@ void OGLRenderer::FinishFrame()
                         }
                         fprintf(tf, "ffloor_sectors=%d ffloors=%d numsectors=%d\n", nsec, nff, (int)mp->numsectors);
                     }
-                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff);
+                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f flush=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff, dbg_t_flush);
                     fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
                     fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
                             dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
@@ -2701,7 +2701,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); BatchFlush(); if (gfin) glFinish(); }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
         cur_sub_order = -1;
     }
 
