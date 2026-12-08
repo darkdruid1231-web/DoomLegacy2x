@@ -2701,7 +2701,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); BatchFlush(); }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); BatchFlush(); if (gfin) glFinish(); }
         cur_sub_order = -1;
     }
 
