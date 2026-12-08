@@ -3806,10 +3806,16 @@ void OGLRenderer::RenderGLSubsector(int num)
         batch_ordered = batching && (ff->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG)) != 0;
 
         GLfloat textop, texbottom, texleft, texright;
-        fmat = *ff->toppic;
-        RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, true, 0, 0, s->lightlevel);
-        fmat = *ff->bottompic;
-        RenderGlSsecPolygon(ss, ff->bottomheight->Float(), fmat, false, 0, 0, s->lightlevel);
+        // legacy_one draws a 3D floor's planes only when its flags ask for them (outer/inner planes).
+        // Phobiata's stacked lava has height-only layers (flags just EXISTS|CUTSPRITES) above the
+        // visible lava; drawing those anyway raised a dark shelf over the lava and the wall base.
+        if (ff->flags & FF_RENDERPLANES)
+        {
+            fmat = *ff->toppic;
+            RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, true, 0, 0, s->lightlevel);
+            fmat = *ff->bottompic;
+            RenderGlSsecPolygon(ss, ff->bottomheight->Float(), fmat, false, 0, 0, s->lightlevel);
+        }
 
         // Draw "edges" of 3D floor.
 
