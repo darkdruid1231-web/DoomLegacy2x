@@ -54,7 +54,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      100,
      0,
      255,
-     8.33,
+     7.5521, // 1.x parity: run limit 15.1 units/tic (2*speed)
      16,
      56,
      100,

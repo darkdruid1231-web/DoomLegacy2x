@@ -67,17 +67,21 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 
 #include "hardware/oglhelpers.hpp"
 #include "hardware/oglrenderer.hpp"
+#include "m_statedump.h"
 #include "hardware/oglshaders.h"
 #include "hardware/hw_postfx.h"
 #include "hardware/hw_gbuffer.h"
 #include "hardware/hw_shadowmap.h"
+#include <chrono>
 #include "hardware/hw_lightdefs.h"
 #include "hardware/hw_quadbatch.h"
 
 #include "am_map.h"
 #include "m_random.h"
 #include "r_data.h"
+#include "r_bsp.h"
 #include "r_draw.h"
+#include "r_render.h"
 #include "r_main.h"
 #include "r_presentation.h"
 #include "r_sprite.h"
@@ -87,7 +91,11 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "w_wad.h" // Need file cache to get playpal.
 #include "z_zone.h"
 
-#include <algorithm>  // std::partial_sort
+#include <algorithm>
+#include <map>
+#include <tuple>
+#include <functional>
+#include <vector>  // std::partial_sort
 #include <cmath>
 #include <cstdio>  // snprintf
 
@@ -108,17 +116,39 @@ consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, N
 consvar_t cv_monball_light    = {"monball_light",     "On", CV_SAVE, CV_OnOff, NULL, 1};
 
 /// Convert Doom light level (0-255) to OpenGL color component (0.0-1.0).
-/// Uses a non-linear curve below 192 to match the software renderer's dark look.
+/// Same curve as 1.x (hw_main.c Init_LumLut): quintic with f(0)=0, f(1)=1,
+/// f(.5)=.5 and slope K=1.95 at .5, tuned to match the software renderer's
+/// brightness.  The previous piecewise-linear ramp was far darker (light 128
+/// gave 0.26 instead of 0.50, and every level <= 89 was pure black).
 static float LightLevelToFloat(int lightlevel)
 {
     if (lightlevel < 0)   lightlevel = 0;
     if (lightlevel > 255) lightlevel = 255;
-    float f = lightlevel / 255.0f;
-    if (lightlevel < 192)
-        f = (192.0f - (192.0f - lightlevel) * 1.95f) / 255.0f;
+    const float K = 1.95f;
+    const float A = -24 + 16 * K, B = 60 - 40 * K, C = 32 * K - 50, D = -8 * K + 15;
+    float x = lightlevel / 255.0f;
+    float xx = x * x, xxx = x * xx;
+    float f = (A * xx * xxx + B * xx * xx + C * xxx + D * xx);
+    f = floorf(f * 255.0f) / 255.0f; // 1.x stores this as a byte
     if (f < 0.0f) f = 0.0f;
     if (f > 1.0f) f = 1.0f;
     return f;
+}
+
+/// Light level in effect at a height in a sector with 3D floors (mirrors
+/// R_GetPlaneLight on the sector's lightlist); dflt when no list is built.
+static int SectorLightAt(const sector_t *sec, float h, int dflt)
+{
+    if (!sec || !sec->lightlist || sec->numlights < 2)
+        return dflt;
+    int idx = sec->numlights - 1;
+    for (int i = 1; i < sec->numlights; i++)
+        if (sec->lightlist[i].height.Float() <= h)
+        {
+            idx = i - 1;
+            break;
+        }
+    return sec->lightlist[idx].lightlevel ? *sec->lightlist[idx].lightlevel : dflt;
 }
 
 // Dynamic light emitter table is now managed by hw_lightdefs.cpp (Phase B).
@@ -159,6 +189,8 @@ static const int NUM_SPRITE_LIGHTS = sizeof(spriteLightTable) / sizeof(spriteLig
 void OGLRenderer::CollectDynamicLights(Actor *pov)
 {
     framelights.clear();
+    coronalights.clear();
+    lg_cells.clear(); lg_always.clear(); lg_w = lg_h = 0;
     if (!mp)
         return;
 
@@ -178,14 +210,61 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
     for (int i = 0; i < mp->numsectors; i++)
     {
         sector_t *sec = &mp->sectors[i];
+        const size_t nlights0 = framelights.size();
+        struct TagSec { std::vector<FrameLight> &v; size_t n0; int sec; ~TagSec() { for (size_t k = n0; k < v.size(); k++) v[k].sec = sec; } } tagsec = {framelights, nlights0, i};
         for (Actor *th = sec->thinglist; th; th = th->snext)
         {
             DActor *da = dynamic_cast<DActor *>(th);
             if (!da)
                 continue;
 
-            // --- Static decorative emitters (data-driven via hw_lightdefs) ---
             FrameLight fl;
+
+            // --- FraggleScript setcorona() overrides (e.g. Phobiata) ---
+            if (da->state && GetSpriteLightOverride(da->state->sprite, fl))
+            {
+                fl.x = da->pos.x.Float();
+                fl.y = da->pos.y.Float();
+                fl.z = (da->pos.z + (da->height >> 1)).Float();
+                if (fl.zoff < 1e8f)
+                    fl.z = da->pos.z.Float() + fl.zoff; // 1.x built-in light height
+                // 1.x puts the corona at the centre of the drawn sprite quad.
+                if (da->pres)
+                {
+                    spriteframe_t *sf = da->pres->GetFrame();
+                    Material *sm = NULL;
+                    for (int r = 0; sf && r < 8 && !sm; r++)
+                        sm = sf->tex[r];
+                    if (sm)
+                    {
+                        float top = sm->topoffs, bot = top - sm->worldheight;
+                        float hgt = bot < 0 ? sm->worldheight : top; // the sprite is lifted onto the floor
+                        fl.coronaz = da->pos.z.Float() + 0.5f * hgt;
+                    }
+                }
+                // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
+                // the visible lantern head is level geometry 2 units above the thing's feet.
+                // (The sprite-centre rule above put the glow ~48 units above the lantern.)
+                if (da->state->sprite == SPR_COLU && da->pres)
+                {
+                    spriteframe_t *sf2 = da->pres->GetFrame();
+                    Material *sm2 = NULL;
+                    for (int r = 0; sf2 && r < 8 && !sm2; r++)
+                        sm2 = sf2->tex[r];
+                    if (sm2 && sm2->worldheight > 100.0f)
+                    {
+                        fl.z = da->pos.z.Float() + 2.0f;
+                        fl.coronaz = fl.z;
+                    }
+                }
+                if (getenv("DOOMLEGACY_LIGHTDBG")) fprintf(stderr, "LT spr=%d pos=%.0f,%.0f,%.1f h=%.1f fl.z=%.1f coronaz=%.1f zoff=%.1f\n", (int)da->state->sprite, fl.x, fl.y, da->pos.z.Float(), da->height.Float(), fl.z, fl.coronaz, fl.zoff);
+                fl.isProjectile = false;
+                fl.objid = (unsigned)(((uintptr_t)da) >> 1) >> 1;
+                framelights.push_back(fl);
+                continue;
+            }
+
+            // --- Static decorative emitters (data-driven via hw_lightdefs) ---
             if (GetActorLight(da, fl))
             {
                 fl.isProjectile = false;
@@ -220,6 +299,457 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                 }
             }
         }
+    }
+
+    // Split by setcorona() style: coronas are drawn from coronalights, only
+    // 'dynamic' lights illuminate geometry / cast shadows.
+    for (size_t k = 0; k < framelights.size(); k++)
+        if (framelights[k].corona)
+            coronalights.push_back(framelights[k]);
+    framelights.erase(std::remove_if(framelights.begin(), framelights.end(),
+                                     [](const FrameLight &l) { return !l.dynamic; }),
+                      framelights.end());
+    BuildLightGrid();
+}
+
+void OGLRenderer::BuildLightGrid()
+{
+    lg_cells.clear(); lg_always.clear(); lg_w = lg_h = 0;
+    lg_stamp.assign(framelights.size(), 0); lg_cur = 0;
+    float minx = 1e30f, miny = 1e30f, maxx = -1e30f, maxy = -1e30f;
+    for (const FrameLight &fl : framelights)
+    {
+        if (fl.radius > 1024.0f) continue;
+        minx = std::min(minx, fl.x - fl.radius); maxx = std::max(maxx, fl.x + fl.radius);
+        miny = std::min(miny, fl.y - fl.radius); maxy = std::max(maxy, fl.y + fl.radius);
+    }
+    if (minx > maxx) { for (size_t i = 0; i < framelights.size(); i++) lg_always.push_back((int)i); return; }
+    lg_minx = minx; lg_miny = miny;
+    lg_w = std::min(1024, (int)((maxx - minx) / LG_CELL) + 1);
+    lg_h = std::min(1024, (int)((maxy - miny) / LG_CELL) + 1);
+    lg_cells.assign((size_t)lg_w * lg_h, std::vector<int>());
+    for (size_t i = 0; i < framelights.size(); i++)
+    {
+        const FrameLight &fl = framelights[i];
+        if (fl.radius > 1024.0f) { lg_always.push_back((int)i); continue; }
+        int x0 = std::max(0, (int)((fl.x - fl.radius - minx) / LG_CELL)), x1 = std::min(lg_w - 1, (int)((fl.x + fl.radius - minx) / LG_CELL));
+        int y0 = std::max(0, (int)((fl.y - fl.radius - miny) / LG_CELL)), y1 = std::min(lg_h - 1, (int)((fl.y + fl.radius - miny) / LG_CELL));
+        for (int cy = y0; cy <= y1; cy++)
+            for (int cx = x0; cx <= x1; cx++)
+                lg_cells[(size_t)cy * lg_w + cx].push_back((int)i);
+    }
+}
+
+
+/// Radial light texture, same profile as Legacy 1.x HWR_SetLight (linear falloff, 128x128).
+static GLuint GetDynLightTex()
+{
+    static GLuint tex = 0;
+    if (!tex)
+    {
+        static unsigned char data[128 * 128 * 4];
+        for (int i = 0; i < 128; i++)
+            for (int j = 0; j < 128; j++)
+            {
+                int pos = (i - 64) * (i - 64) + (j - 64) * (j - 64);
+                unsigned char a = (pos <= 63 * 63) ? (unsigned char)(255 - (int)(4 * sqrtf((float)pos))) : 0;
+                unsigned char *d = &data[(i * 128 + j) * 4];
+                d[0] = d[1] = d[2] = 255;
+                d[3] = a;
+            }
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    return tex;
+}
+
+/// 1.x only lights a surface with the sprites it has already processed: its BSP walk is
+/// front-to-back and a sector's things join the light list when the first visible
+/// subsector of that sector is reached (planes drawn first, then sprites, then walls).
+bool OGLRenderer::LightAllowed(const FrameLight &fl, bool wall) const
+{
+    // 1.x lights a surface only with sprites already processed in its front-to-back BSP walk, so its
+    // lighting shifts as the player moves.  That is unwanted here: lights are stable by default.
+    // Set DOOMLEGACY_1X_LIGHTORDER=1 to get the old 1.x-order emulation back.
+    static const bool oneXOrder = getenv("DOOMLEGACY_1X_LIGHTORDER") != nullptr;
+    if (!oneXOrder || !occ_on || fl.sec < 0 || cur_sub_order < 0)
+        return true;
+    size_t idx = (size_t)(&fl - &framelights[0]);
+    if (idx < occ_lightvis.size() && !occ_lightvis[idx])
+        return false; // the sprite is culled (outside the view / unseen sector): no light in 1.x
+    int o = occ_secorder[fl.sec];
+    if (o < 0)
+        return false;
+    return wall ? o <= cur_sub_order : o < cur_sub_order;
+}
+
+struct DbgTimer
+{
+    double &acc; std::chrono::steady_clock::time_point t0;
+    DbgTimer(double &a) : acc(a), t0(std::chrono::steady_clock::now()) {}
+    ~DbgTimer() { acc += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); }
+};
+
+
+// ---- Static geometry batching ---------------------------------------------------------
+void OGLRenderer::BatchBegin() const
+{
+    batching = true;
+    for (auto &b : batch_list)
+        b.v.clear();
+    ovl_batch.clear();
+    masked_runs.clear();
+}
+
+void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked) const
+{
+    if (masked || batch_ordered)
+    {
+        // Transparent texels blend with what is behind them, so keep these in draw order
+        // (consecutive polys of one material share a run).
+        if (masked_runs.empty() || masked_runs.back().m != m || masked_runs.back().fog[0] != fog_color[0] ||
+            masked_runs.back().fog[1] != fog_color[1] || masked_runs.back().fog[2] != fog_color[2])
+        {
+            masked_runs.emplace_back();
+            masked_runs.back().m = m;
+            for (int k = 0; k < 3; k++) masked_runs.back().fog[k] = fog_color[k];
+        }
+        std::vector<BatchVert> &mv = masked_runs.back().v;
+        for (int i = 1; i + 1 < n; i++)
+        {
+            mv.push_back(pv[0]);
+            mv.push_back(pv[i]);
+            mv.push_back(pv[i + 1]);
+        }
+        return;
+    }
+    // Fog colour may differ per sector, so it is part of the bucket identity.
+    unsigned fr = (unsigned)(fog_color[0] * 255.0f + 0.5f), fg = (unsigned)(fog_color[1] * 255.0f + 0.5f),
+             fb = (unsigned)(fog_color[2] * 255.0f + 0.5f);
+    unsigned long long key = ((unsigned long long)(uintptr_t)m * 1469598103934665603ull) ^
+                             (((unsigned long long)fr << 16 | fg << 8 | fb) * 0x9e3779b97f4a7c15ull);
+    auto it = batch_index.find(key);
+    size_t idx;
+    if (it == batch_index.end() || batch_list[it->second].m != m || batch_list[it->second].fog[0] != fog_color[0] ||
+        batch_list[it->second].fog[1] != fog_color[1] || batch_list[it->second].fog[2] != fog_color[2])
+    {
+        // hash collision or new bucket: linear fallback search, then create
+        idx = batch_list.size();
+        for (size_t i = 0; i < batch_list.size(); i++)
+            if (batch_list[i].m == m && batch_list[i].fog[0] == fog_color[0] && batch_list[i].fog[1] == fog_color[1] &&
+                batch_list[i].fog[2] == fog_color[2])
+            {
+                idx = i;
+                break;
+            }
+        if (idx == batch_list.size())
+        {
+            batch_list.emplace_back();
+            batch_list.back().m = m;
+            for (int k = 0; k < 3; k++) batch_list.back().fog[k] = fog_color[k];
+        }
+        batch_index[key] = idx;
+    }
+    else
+        idx = it->second;
+    std::vector<BatchVert> &v = batch_list[idx].v;
+    for (int i = 1; i + 1 < n; i++) // triangle fan
+    {
+        v.push_back(pv[0]);
+        v.push_back(pv[i]);
+        v.push_back(pv[i + 1]);
+    }
+}
+
+void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
+{
+    if (b.v.empty())
+        return;
+    b.m->GLUse();
+    if (glIsEnabled(GL_FOG) == GL_TRUE)
+    {
+        GLfloat fc[4] = {b.fog[0], b.fog[1], b.fog[2], 1.0f};
+        glFogfv(GL_FOG_COLOR, fc);
+    }
+    glNormal3f(0.0f, 0.0f, 1.0f);
+    const BatchVert *p = b.v.data();
+    glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
+    glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(BatchVert), &p->s);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.v.size());
+}
+
+// transparent == false: opaque surfaces + their light overlays (before the actors are drawn).
+// transparent == true: translucent/masked surfaces, drawn after the actors like legacy_one's
+// HWR_Render3DWater, so sprites below a lava/water surface are seen through it.
+void OGLRenderer::BatchFlush(bool transparent) const
+{
+    batching = false;
+    bool any = transparent ? !masked_runs.empty() : !ovl_batch.empty();
+    if (!transparent)
+        for (auto &b : batch_list)
+            if (!b.v.empty()) { any = true; break; }
+    if (!any)
+        return;
+
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+
+    GLfloat saved_fog[4] = {fog_color[0], fog_color[1], fog_color[2], 1.0f};
+    const bool fog_on = glIsEnabled(GL_FOG) == GL_TRUE;
+
+    // 1. opaque surfaces
+    if (!transparent)
+    {
+        static const bool bdbg = getenv("DOOMLEGACY_BATCHDBG") != nullptr;
+        static int bdbg_n = 0;
+        if (bdbg && (bdbg_n++ % 200) == 100)
+        {
+            for (auto &b : batch_list)
+                if (!b.v.empty())
+                    fprintf(stderr, "BATCH %-10s mode=%d masked=%d verts=%zu aniso=%d\n", b.m->GetName(), (int)b.m->mode,
+                            (b.m->tex.size() && b.m->tex[0].t && b.m->tex[0].t->Masked()) ? 1 : 0, b.v.size(), (int)b.m->tex.size());
+            for (auto &b : masked_runs)
+                if (b.m && !b.v.empty())
+                    fprintf(stderr, "ORDERED %-10s verts=%zu\n", b.m->GetName(), b.v.size());
+        }
+    }
+    if (!transparent)
+        for (auto &b : batch_list)
+            BatchDrawBucket(b);
+
+    // 2. additive dynamic-light overlays over the finished opaque surfaces
+    if (!transparent && !ovl_batch.empty())
+    {
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -2.0f);
+        ShaderProg::DisableShaders();
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        if (fog_on)
+            glFogfv(GL_FOG_COLOR, saved_fog);
+        const OvlVert *p = ovl_batch.data();
+        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)ovl_batch.size());
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+        ovl_batch.clear();
+    }
+
+    // 3. transparent surfaces (railings, grates, water) and their own overlays, in order
+    if (transparent)
+    for (auto &b : masked_runs)
+    {
+        if (b.m)
+        {
+            BatchDrawBucket(b);
+            continue;
+        }
+        if (b.ov.empty())
+            continue;
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -2.0f);
+        ShaderProg::DisableShaders();
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        if (fog_on)
+            glFogfv(GL_FOG_COLOR, saved_fog);
+        const OvlVert *p = b.ov.data();
+        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.ov.size());
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+    }
+
+    if (fog_on)
+        glFogfv(GL_FOG_COLOR, saved_fog);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    current_material = NULL; // force the next surface to rebind its texture
+}
+
+void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny, float nz, bool wall) const
+{
+    DbgTimer _t(dbg_t_overlay);
+    dbg_ovl_calls++;
+    if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
+        return;
+    if (!wall) dbg_ovl_floor++;
+    float mn[3] = {v[0], v[1], v[2]}, mx[3] = {v[0], v[1], v[2]};
+    for (int i = 1; i < n; i++)
+        for (int k = 0; k < 3; k++)
+        {
+            mn[k] = std::min(mn[k], v[i * 3 + k]);
+            mx[k] = std::max(mx[k], v[i * 3 + k]);
+        }
+    bool started = false, alpha_was_on = false;
+    // Candidate lights from the spatial grid (order is irrelevant: the overlay is additive).
+    static std::vector<int> cand;
+    cand.clear();
+    if (lg_stamp.size() == framelights.size())
+    {
+        if (++lg_cur == 0) { std::fill(lg_stamp.begin(), lg_stamp.end(), 0u); lg_cur = 1; }
+        for (int i : lg_always) { lg_stamp[i] = lg_cur; cand.push_back(i); }
+        if (lg_w > 0)
+        {
+            int x0 = (int)std::floor((mn[0] - lg_minx) / LG_CELL), x1 = (int)std::floor((mx[0] - lg_minx) / LG_CELL);
+            int y0 = (int)std::floor((mn[1] - lg_miny) / LG_CELL), y1 = (int)std::floor((mx[1] - lg_miny) / LG_CELL);
+            x0 = std::max(x0, 0); y0 = std::max(y0, 0); x1 = std::min(x1, lg_w - 1); y1 = std::min(y1, lg_h - 1);
+            for (int cy = y0; cy <= y1; cy++)
+                for (int cx = x0; cx <= x1; cx++)
+                    for (int i : lg_cells[(size_t)cy * lg_w + cx])
+                        if (lg_stamp[i] != lg_cur) { lg_stamp[i] = lg_cur; cand.push_back(i); }
+        }
+    }
+    else
+        for (size_t i = 0; i < framelights.size(); i++) cand.push_back((int)i);
+    for (size_t ci = 0; ci < cand.size(); ci++)
+    {
+        const FrameLight &fl = framelights[cand[ci]];
+        float R = fl.radius;
+        if (R <= 1.0f || !LightAllowed(fl, wall))
+            continue;
+        // Light must be in front of the surface and within reach.
+        float d = (fl.x - v[0]) * nx + (fl.y - v[1]) * ny + (fl.z - v[2]) * nz;
+        if (d <= 0.0f || d >= R)
+            continue;
+        // Sphere / bounding box test.
+        float ds = 0;
+        const float lp[3] = {fl.x, fl.y, fl.z};
+        for (int k = 0; k < 3; k++)
+        {
+            float e = lp[k] < mn[k] ? mn[k] - lp[k] : (lp[k] > mx[k] ? lp[k] - mx[k] : 0.0f);
+            ds += e * e;
+        }
+        if (ds >= R * R)
+            continue;
+        if (batching)
+        {
+            // Deferred: collect as triangles; drawn in BatchFlush after all surfaces.
+            dbg_ovl_polys++;
+            float kk = 1.0f - (d * d) / (R * R);
+            float cr = std::min(fl.r * kk, 1.0f), cg = std::min(fl.g * kk, 1.0f), cb = std::min(fl.b * kk, 1.0f);
+            float scl = 0.5f / R;
+            float ghx = ny, ghy = -nx;
+            OvlVert pv[64];
+            int cnt = std::min(n, 64);
+            for (int i = 0; i < cnt; i++)
+            {
+                float px = v[i * 3 + 0], py = v[i * 3 + 1], pz = v[i * 3 + 2];
+                float s2, t2;
+                if (wall)
+                {
+                    s2 = 0.5f + ((px - fl.x) * ghx + (py - fl.y) * ghy) * scl;
+                    t2 = 0.5f + (pz - fl.z) * scl * 1.2f;
+                }
+                else
+                {
+                    s2 = 0.5f + (px - fl.x) * scl;
+                    t2 = 0.5f + (py - fl.y) * scl;
+                }
+                pv[i] = {px, py, pz, cr, cg, cb, 1.0f, s2, t2};
+            }
+            std::vector<OvlVert> *dst = &ovl_batch;
+            if (batch_ordered)
+            {
+                if (masked_runs.empty() || masked_runs.back().m != NULL)
+                    masked_runs.emplace_back(); // overlay run (m == NULL)
+                dst = &masked_runs.back().ov;
+            }
+            for (int i = 1; i + 1 < cnt; i++)
+            {
+                dst->push_back(pv[0]);
+                dst->push_back(pv[i]);
+                dst->push_back(pv[i + 1]);
+            }
+            continue;
+        }
+        if (!started)
+        {
+            started = true;
+            alpha_was_on = glIsEnabled(GL_ALPHA_TEST) == GL_TRUE;
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDisable(GL_ALPHA_TEST);
+            glDepthMask(GL_FALSE);
+            glDepthFunc(GL_LEQUAL);
+            // The overlay is coplanar with the surface it lights.  Some drivers (Intel on
+            // Windows) do not give it bit-identical depth, so it would fail LEQUAL and the
+            // floor would stay unlit; pull it slightly toward the camera.
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.0f, -2.0f);
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+        }
+        dbg_ovl_polys++;
+        float k = 1.0f - (d * d) / (R * R); // 1.x DL_HIGH_QUALITY alpha falloff
+        glColor4f(std::min(fl.r * k, 1.0f), std::min(fl.g * k, 1.0f), std::min(fl.b * k, 1.0f), 1.0f);
+        float sc = 0.5f / R;
+        float hx = ny, hy = -nx; // horizontal direction along a wall
+        glBegin(GL_POLYGON);
+        for (int i = 0; i < n; i++)
+        {
+            float px = v[i * 3 + 0], py = v[i * 3 + 1], pz = v[i * 3 + 2];
+            float s, t;
+            if (wall)
+            {
+                s = 0.5f + ((px - fl.x) * hx + (py - fl.y) * hy) * sc;
+                t = 0.5f + (pz - fl.z) * sc * 1.2f;
+            }
+            else
+            {
+                s = 0.5f + (px - fl.x) * sc;
+                t = 0.5f + (py - fl.y) * sc;
+            }
+            glTexCoord2f(s, t);
+            glVertex3f(px, py, pz);
+        }
+        glEnd();
+    }
+    if (started)
+    {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
+        glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (alpha_was_on) glEnable(GL_ALPHA_TEST); // transparent wall texels must not write depth
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        current_material = NULL; // force the next surface to rebind its texture
     }
 }
 
@@ -256,12 +786,43 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
         return;
     }
 
-    int count = (int)framelights.size();
-    if (count > MAX_SHADER_LIGHTS) count = MAX_SHADER_LIGHTS;
+    // Pick the MAX_SHADER_LIGHTS lights nearest the camera (maps like Phobia
+    // have hundreds of emitters; taking the first N in list order drops the
+    // lights next to the player).
+    int total = (int)framelights.size();
+    int count = total < MAX_SHADER_LIGHTS ? total : MAX_SHADER_LIGHTS;
     if (count == 0)
     {
         prog->SetDynamicLights(NULL, NULL, 0);
         return;
+    }
+    int order[MAX_SHADER_LIGHTS];
+    if (total <= MAX_SHADER_LIGHTS)
+    {
+        for (int i = 0; i < count; i++) order[i] = i;
+    }
+    else
+    {
+        float bestd[MAX_SHADER_LIGHTS];
+        int n = 0;
+        for (int i = 0; i < total; i++)
+        {
+            const FrameLight &fl = framelights[i];
+            if (fl.radius <= 1.0f) continue; // too small to light anything
+            float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
+            float d = dx*dx + dy*dy + dz*dz - fl.radius * fl.radius; // distance to light's edge
+            int pos = n < count ? n++ : count;
+            if (pos == count)
+            {
+                int worst = 0;
+                for (int k = 1; k < count; k++) if (bestd[k] > bestd[worst]) worst = k;
+                if (d >= bestd[worst]) continue;
+                pos = worst;
+            }
+            bestd[pos] = d; order[pos] = i;
+        }
+        count = n;
+        if (count == 0) { prog->SetDynamicLights(NULL, NULL, 0); return; }
     }
 
     // Use cached MV instead of glGetFloatv (eliminates per-surface GPU stall)
@@ -272,7 +833,7 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
 
     for (int i = 0; i < count; i++)
     {
-        const FrameLight &fl = framelights[i];
+        const FrameLight &fl = framelights[order[i]];
         float wx = fl.x, wy = fl.y, wz = fl.z;
         // Column-major MV multiply: eye = MV * [wx wy wz 1]
         eyePos[i*4+0] = mv[0]*wx + mv[4]*wy + mv[8] *wz + mv[12];
@@ -325,34 +886,41 @@ void OGLRenderer::InitShadowTexture()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-/// Build a 64×64 Gaussian glow texture used for corona halos.
-/// Wider and softer than the blob shadow (true Gaussian vs. quadratic),
-/// with full alpha at the centre to give a bright point-light appearance.
+/// Load the real 1.x CORONA lump (8-byte header + 256x256 AI88) used for corona halos.
+/// Falls back to a Gaussian if the lump is missing.
 void OGLRenderer::InitCoronaTexture()
 {
-    const int SIZE = 64;
-    unsigned char data[SIZE * SIZE * 4];
-    const float cx = SIZE * 0.5f, cy = SIZE * 0.5f;
-    const float sigma = SIZE * 0.22f;  // controls glow width (~1.5× softer than shadow)
-    const float inv2s2 = 1.0f / (2.0f * sigma * sigma);
-
-    for (int y = 0; y < SIZE; y++)
-    {
-        for (int x = 0; x < SIZE; x++)
-        {
-            float dx = x - cx, dy = y - cy;
-            float a = expf(-(dx*dx + dy*dy) * inv2s2);  // Gaussian falloff
-            int i = (y * SIZE + x) * 4;
-            data[i+0] = 255;
-            data[i+1] = 255;
-            data[i+2] = 255;
-            data[i+3] = (unsigned char)(a * 255);
-        }
-    }
-
     glGenTextures(1, &coronaTex);
     glBindTexture(GL_TEXTURE_2D, coronaTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+
+    int lump = fc.FindNumForName("CORONA");
+    if (lump >= 0 && fc.LumpLength(lump) >= 8 + 256 * 256 * 2)
+    {
+        const byte *p = static_cast<const byte *>(fc.CacheLumpNum(lump, PU_STATIC));
+        static unsigned char data[256 * 256 * 4];
+        const byte *src = p + 8;
+        for (int i = 0; i < 256 * 256; i++)
+        {
+            data[i*4+0] = data[i*4+1] = data[i*4+2] = src[i*2];
+            data[i*4+3] = src[i*2+1];
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    }
+    else
+    {
+        const int SIZE = 64;
+        static unsigned char data[SIZE * SIZE * 4];
+        const float c0 = SIZE * 0.5f, inv2s2 = 1.0f / (2.0f * SIZE * 0.22f * SIZE * 0.22f);
+        for (int y = 0; y < SIZE; y++)
+            for (int x = 0; x < SIZE; x++)
+            {
+                float dx = x - c0, dy = y - c0;
+                int i = (y * SIZE + x) * 4;
+                data[i] = data[i+1] = data[i+2] = 255;
+                data[i+3] = (unsigned char)(expf(-(dx*dx + dy*dy) * inv2s2) * 255);
+            }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -522,7 +1090,7 @@ void OGLRenderer::DrawAllBlobShadows() const
 /// Camera-aligned billboard quads are built from the modelview matrix.
 void OGLRenderer::DrawAllCoronas() const
 {
-    if (framelights.empty() || !coronaTex)
+    if (coronalights.empty() || !coronaTex)
         return;
 
     // Extract camera right and up vectors from the current modelview matrix.
@@ -534,7 +1102,7 @@ void OGLRenderer::DrawAllCoronas() const
     float ux = mv[1], uy = mv[5], uz = mv[9];
 
     // Corona scale: integer 1–10, where 1 = default size.
-    float coronaScale = (float)cv_grcoronasize.value;
+    float coronaScale = cv_grcoronasize.Get().Float(); // CV_FLOAT: .value is raw fixed-point
     if (coronaScale <= 0.0f) coronaScale = 1.0f;
 
     GLboolean c_was_blend, c_was_depth, c_was_tex2d, c_was_alpha, c_was_depth_mask;
@@ -552,52 +1120,168 @@ void OGLRenderer::DrawAllCoronas() const
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
     glDepthMask(GL_FALSE);               // don't write to depth buffer
-    glDisable(GL_DEPTH_TEST);            // always visible — coronas are at the light source;
-                                         // depth-testing a billboard gives partial-clip artefacts
+    const bool corona_vis_known = occ_coronavis.size() == coronalights.size();
+    // Depth-test the halo (the visibility pass above still decides which lights glow) so solid
+    // geometry in front of a light, such as the opaque parts of a railing, stays dark against
+    // it instead of being washed by the additive glow.  DOOMLEGACY_CORONANODEPTH restores the
+    // old always-on-top draw.
+    static const bool cnodepth = getenv("DOOMLEGACY_CORONANODEPTH") != nullptr;
+    if (corona_vis_known && cnodepth) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
     glDisable(GL_ALPHA_TEST);
 
-    // Distance fade constants matching legacy 1.42: full alpha within 512 units,
-    // linear fade to zero at 2048 units.
-    const float FADE_START = 512.0f;
-    const float FADE_END   = 2048.0f;
+    // Distance fade constants from legacy_one (hw_light.c / r_things.c):
+    // proportional fade from Z1 to Z2 along the view axis.
+    const float Z1 = 250.0f;
+    const float Z2 = 255.0f * 8 + 250.0f;
 
-    for (size_t i = 0; i < framelights.size(); i++)
+    // Render-only RNG (1.x uses A_Random): never touch the gameplay RNG from the renderer.
+    static unsigned rr_state = 0x2545F491u;
+    auto RenderRandom = [&]() -> int { rr_state = rr_state * 1664525u + 1013904223u; return (int)((rr_state >> 24) & 0xFF); };
+    const unsigned ctic = (unsigned)(SDL_GetTicks() * 35 / 1000); // 1.x gametic equivalent
+
+    // Per-object patterns from legacy_one r_things.c (indexed by objid).
+    static signed char fire_pattern[64];
+    static unsigned fire_pattern_tic[64];
+    static unsigned char rand_cnt[32], rand_state[32];
+    static unsigned rand_tic[32];
+
+    for (size_t i = 0; i < coronalights.size(); i++)
     {
-        const FrameLight &fl = framelights[i];
-
-        // World-space distance from camera to light.
-        float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
-        float dist = sqrtf(dx*dx + dy*dy + dz*dz);
-
-        // Skip coronas that are too far away.
-        if (dist >= FADE_END)
+        const FrameLight &fl = coronalights[i];
+        if (corona_vis_known && !occ_coronavis[i])
             continue;
 
-        // Distance-based alpha fade (full → 0 over [FADE_START, FADE_END]).
-        float alpha = 0.6f;
-        if (dist > FADE_START)
-            alpha *= 1.0f - (dist - FADE_START) / (FADE_END - FADE_START);
-
-        // Projectile lights (rockets, plasma balls, etc.) flicker each frame
-        // by randomising alpha — matches 1.42's rocket corona behaviour.
-        if (fl.isProjectile)
-            alpha = (M_Random() >> 1) * (1.0f / 255.0f);  // random [0, 0.5]
-
-        if (alpha <= 0.0f)
+        // View-space depth of the light (1.x 'cz'); 1.x depth is half our world distance.
+        float cz = -0.5f * (cached_mv[2]*fl.x + cached_mv[6]*fl.y + cached_mv[10]*fl.z + cached_mv[14]);
+        if (cz <= 0.0f || cz >= Z2)
             continue;
+
+        // Work in 1.x's 0-255 byte alpha scale.
+        int type = fl.ownCorona ? fl.ltype : 0;
+        int ca = fl.ownCorona ? (int)(fl.calpha * 255.0f + 0.5f) : (int)(0.6f * 255.0f);
+        if (ca < 3)
+            continue;
+
+        float relsize = 1.0f;
+        bool fadeFar = true, fadeNear = true;
+        const unsigned idx = fl.objid;
+        if (!fl.ownCorona)
+            relsize = (cz + 120.0f) / 950.0f;
+        else switch (type)
+        {
+        case SPLT_ROCKET:
+            relsize = (cz + 60.0f) / 100.0f;
+            ca = 7 + (RenderRandom() >> 1);
+            break;
+        case SPLT_LAMP:
+            relsize = (cz + 120.0f) / 950.0f;
+            break;
+        case SPLT_FIRE:
+        {
+            relsize = (cz + 120.0f) / 950.0f;
+            unsigned k = idx & 63;
+            if (fire_pattern_tic[k] != ctic)
+            {
+                fire_pattern_tic[k] = ctic;
+                if (RenderRandom() > 35)
+                {
+                    int r = ((RenderRandom() - 128) >> 3) + fire_pattern[k];
+                    if (r > 50) r = 40; else if (r < -50) r = -40;
+                    fire_pattern[k] = (signed char)r;
+                }
+            }
+            int v = ca + fire_pattern[k];
+            if (v > 255) v = 255;
+            if (v < 4) v = 4;
+            ca = v;
+            break;
+        }
+        case SPLT_LIGHT:
+            relsize = (cz + 120.0f) / 950.0f;
+            fadeNear = false;
+            break;
+        case SPLT_FIREFLY:
+            if (((ctic + idx) & 0x3F) < 0x20) continue; // blink off
+            fadeNear = false;
+            break;
+        case SPLT_RANDOM:
+        {
+            unsigned k = idx & 31;
+            if (rand_tic[k] != ctic)
+            {
+                rand_tic[k] = ctic;
+                if (rand_cnt[k] == 0) { rand_cnt[k] = (unsigned char)RenderRandom(); rand_state[k]++; }
+                rand_cnt[k]--;
+            }
+            if ((rand_state[k] & 1) == 0) continue; // off
+            fadeFar = fadeNear = false;
+            break;
+        }
+        case SPLT_PULSE:
+        {
+            int pi = (int)((ctic + idx) & 0xFF) - 128;
+            float f = 1.0f - (pi * pi) * 0.000055f;
+            relsize = f;
+            ca = (int)(ca * f);
+            fadeFar = fadeNear = false;
+            break;
+        }
+        default: // unk (0): corona only
+            relsize = (cz + 60.0f) / 100.0f;
+            break;
+        }
+
+        if (cz > Z1)
+        {
+            if (fadeFar) ca = (int)(ca * (Z2 - cz) / (Z2 - Z1));
+        }
+        else if (fadeNear && getenv("DOOMLEGACY_1X_CORONAFADE"))
+            // 1.x dims coronas as you approach them; here they stay at full strength up close
+            // and only fade with distance (set DOOMLEGACY_1X_CORONAFADE=1 for the 1.x behaviour).
+            ca = (int)(ca * cz / Z1);
+        if (ca <= 0)
+            continue;
+        float alpha = ca * (1.0f / 255.0f);
+        if (relsize > 1.0f) relsize = 1.0f;
 
         // Corona size: proportional to light radius, scaled by the CVar.
-        float size = fl.radius * 0.15f * coronaScale;
+        // half-size = radius * relsize * corona size cvar (calibrated against 1.x screenshots).
+        float size = (fl.ownCorona ? fl.cradius : fl.radius * 0.15f) * relsize * coronaScale;
+        // 1.x draws the corona quad 2*size wide (and 1.33x taller) in its own space where
+        // depth is half our world distance; in world units that is 4*size across and
+        // 0.83x of that tall (our projection already stretches y by 320/200).
+        float size_r = size * 4.0f;
+        float size_u = size_r * 0.83f;
 
-        float lx = fl.x, ly = fl.y, lz = fl.z;
+        // Pull the quad 8 units toward the camera (as 1.x does) so it does not
+        // z-fight with the emitter, and let the depth test hide coronas that are
+        // behind walls.
+        float lx = fl.x, ly = fl.y, lz = fl.coronaz < 1e8f ? fl.coronaz : fl.z;
+        {
+            float tx = x - lx, ty = y - ly, tz = z - lz;
+            float tl = sqrtf(tx*tx + ty*ty + tz*tz);
+            if (tl > 24.0f) { lx += tx / tl * 24.0f; ly += ty / tl * 24.0f; lz += tz / tl * 24.0f; }
+        }
 
+        {
+            static const bool cdbg = getenv("DOOMLEGACY_CORONADBG") != nullptr;
+            if (cdbg)
+            {
+                float dd = sqrtf((fl.x-x)*(fl.x-x) + (fl.y-y)*(fl.y-y) + (fl.z-z)*(fl.z-z));
+                fprintf(stderr, "CORONA sec=%d ord=%d light=(%.0f,%.0f,%.0f) dist=%.0f cz=%.0f own=%d type=%d relsize=%.3f cradius=%.0f size_r=%.1f alpha=%.2f pxradius=%.1f\n",
+                        fl.sec, (fl.sec >= 0 && fl.sec < (int)occ_secorder.size()) ? occ_secorder[fl.sec] : -9, fl.x, fl.y, fl.z, dd, cz, (int)fl.ownCorona, type, relsize, fl.cradius, size_r, alpha,
+                        dd > 1 ? size_r * cached_proj[0] * 0.5f * 1024.0f / dd : 0.0f);
+            }
+        }
         // Build a camera-facing quad centered at the light position.
-        glColor4f(fl.r, fl.g, fl.b, alpha);
+        if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
+        else              glColor4f(fl.r, fl.g, fl.b, alpha);
         glBegin(GL_QUADS);
-        glTexCoord2f(0,0); glVertex3f(lx - rx*size - ux*size, ly - ry*size - uy*size, lz - rz*size - uz*size);
-        glTexCoord2f(1,0); glVertex3f(lx + rx*size - ux*size, ly + ry*size - uy*size, lz + rz*size - uz*size);
-        glTexCoord2f(1,1); glVertex3f(lx + rx*size + ux*size, ly + ry*size + uy*size, lz + rz*size + uz*size);
-        glTexCoord2f(0,1); glVertex3f(lx - rx*size + ux*size, ly - ry*size + uy*size, lz - rz*size + uz*size);
+        glTexCoord2f(0,0); glVertex3f(lx - rx*size_r - ux*size_u, ly - ry*size_r - uy*size_u, lz - rz*size_r - uz*size_u);
+        glTexCoord2f(1,0); glVertex3f(lx + rx*size_r - ux*size_u, ly + ry*size_r - uy*size_u, lz + rz*size_r - uz*size_u);
+        glTexCoord2f(1,1); glVertex3f(lx + rx*size_r + ux*size_u, ly + ry*size_r + uy*size_u, lz + rz*size_r + uz*size_u);
+        glTexCoord2f(0,1); glVertex3f(lx - rx*size_r + ux*size_u, ly - ry*size_r + uy*size_u, lz - rz*size_r + uz*size_u);
         glEnd();
     }
 
@@ -659,6 +1343,7 @@ OGLRenderer::OGLRenderer()
     glCtx = NULL;
 #endif
     curssec = NULL;
+    occ_on = false;
     shadowTex = 0;
     coronaTex = 0;
     matrix_ubo = 0;
@@ -826,6 +1511,9 @@ void OGLRenderer::StartFrame()
     if (cv_grdeferred.value && g_deferredRenderer && g_deferredRenderer->IsGBufferReady())
         g_deferredRenderer->BindGBuffer();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
+    dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
+    dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = dbg_t_vis = dbg_t_actors = dbg_t_blob = dbg_t_corona = dbg_t_pre = 0;
     ClearDrawColorAndLights();
 }
 
@@ -835,6 +1523,79 @@ void OGLRenderer::FinishFrame()
     // Apply post-processing (bloom, SSAO) before swap.
     if (postfx.IsActive())
         postfx.ApplyEffects();
+    {
+        // statedump harness: save the frame about to be presented (no external screenshot tool on Windows).
+        char shotpath[600];
+        if (SD_ShotRequest(shotpath, sizeof shotpath))
+        {
+            GLint vp[4];
+            glGetIntegerv(GL_VIEWPORT, vp);
+            int w = vp[2], h = vp[3];
+            std::vector<unsigned char> px((size_t)w * h * 3);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(vp[0], vp[1], w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+            if (FILE *f = fopen(shotpath, "wb"))
+            {
+                unsigned char hd[54] = {'B', 'M'};
+                unsigned sz = 54 + (unsigned)px.size();
+                memcpy(hd + 2, &sz, 4);
+                unsigned off = 54, dib = 40;
+                memcpy(hd + 10, &off, 4);
+                memcpy(hd + 14, &dib, 4);
+                memcpy(hd + 18, &w, 4);
+                memcpy(hd + 22, &h, 4);
+                hd[26] = 1;
+                hd[28] = 24;
+                fwrite(hd, 1, 54, f);
+                fwrite(px.data(), 1, px.size(), f);
+                fclose(f);
+            }
+            {
+                std::string sp = std::string(shotpath) + ".txt";
+                if (FILE *tf = fopen(sp.c_str(), "w"))
+                {
+                    size_t vis = 0;
+                    for (size_t i = 0; i < occ_lightvis.size(); i++) vis += occ_lightvis[i] ? 1 : 0;
+                    fprintf(tf, "framelights=%zu lightvis=%zu/%zu coronalights=%zu occ_on=%d dynlight=%d static=%d corona=%d deferred=%d\n",
+                            framelights.size(), vis, occ_lightvis.size(), coronalights.size(), (int)occ_on,
+                            (int)cv_grdynamiclighting.value, (int)cv_grstaticlighting.value, (int)cv_grcoronas.value, (int)cv_grdeferred.value);
+                    {
+                        int nsec = 0, nff = 0, shown = 0;
+                        for (int si = 0; si < mp->numsectors; si++)
+                        {
+                            sector_t *sc = &mp->sectors[si];
+                            if (!sc->ffloors) continue;
+                            nsec++;
+                            for (ffloor_t *f = sc->ffloors; f; f = f->next)
+                            {
+                                nff++;
+                                if (shown < 8)
+                                {
+                                    shown++;
+                                    fprintf(tf, "FF sec=%d src=%d top=%.1f bot=%.1f flags=%x toppic=%d bottompic=%d alpha=%d nlights=%d lightlist=%d\n", si, f->secnum,
+                                            f->topheight ? f->topheight->Float() : -9999.f, f->bottomheight ? f->bottomheight->Float() : -9999.f,
+                                            (unsigned)f->flags, (f->toppic && *f->toppic) ? 1 : 0, (f->bottompic && *f->bottompic) ? 1 : 0,
+                                            (int)f->alpha, sc->numlights, sc->lightlist ? 1 : 0);
+                                }
+                            }
+                        }
+                        fprintf(tf, "ffloor_sectors=%d ffloors=%d numsectors=%d\n", nsec, nff, (int)mp->numsectors);
+                    }
+                    fprintf(tf, "ms: bsp=%.1f overlay=%.1f occ=%.1f shadow=%.1f flat=%.1f wall=%.1f ffloors=%.1f flush=%.1f vis=%.1f\n", dbg_t_bsp, dbg_t_overlay, dbg_t_occ, dbg_t_shadow, dbg_t_flat, dbg_t_wall, dbg_t_ff, dbg_t_flush, dbg_t_vis);
+                    fprintf(tf, "rb_drawn=%d rb_occrej=%d rb_frustrej=%d rb_visrej=%d curssec=%d\n", dbg_rb_drawn, dbg_rb_occrej, dbg_rb_frustrej, dbg_rb_visrej, curssec ? (int)(curssec - mp->subsectors) : -1);
+                    fprintf(tf, "flats=%d flats_dyn=%d flats_shader=%d overlay_calls=%d overlay_floor_calls=%d overlay_polys=%d wallquads=%d theta=%.2f\n",
+                            dbg_flat_draws, dbg_flat_dyn, dbg_flat_shader, dbg_ovl_calls, dbg_ovl_floor, dbg_ovl_polys, frame_wall_quads, (double)theta);
+                    for (size_t i = 0; i < framelights.size() && i < 12; i++)
+                        fprintf(tf, "L%zu x=%.0f y=%.0f z=%.0f r=%.0f rgb=%.2f,%.2f,%.2f sec=%d\n", i, framelights[i].x, framelights[i].y, framelights[i].z,
+                                framelights[i].radius, framelights[i].r, framelights[i].g, framelights[i].b, framelights[i].sec);
+                    fclose(tf);
+                }
+            }
+            SD_ShotDone();
+        }
+    }
 #ifdef SDL2
     SDL_GL_SwapWindow(screen); // Double buffered OpenGL goodness.
 #else
@@ -996,7 +1757,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     else
         surfaceflags |= SDL_WINDOW_RESIZABLE;
 
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     // Color buffer depth from scr_depth (legacy_one behavior)
@@ -1099,7 +1860,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     if (fullscreen)
         surfaceflags |= SDL_FULLSCREEN;
 
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     // Check that we get hicolor.
@@ -1293,6 +2054,7 @@ void OGLRenderer::Setup2DMode()
 
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
+    last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -1343,6 +2105,7 @@ void OGLRenderer::Setup2DMode_Full()
 
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
+    last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -1375,10 +2138,19 @@ void OGLRenderer::Setup3DMode()
     fov = max(1.0f, min(GLfloat(cv_fov.value), 180.0f));
 
     // Load clipping planes from consvars.
-    gluPerspective(fov * hudar / viewportar,
-                   viewportar,
+    // 1.x parity: 1.x calls gluPerspective(fov, 1.0) and lets the 4:3 viewport
+    // stretch the image, so fov is both the horizontal and the vertical angle at
+    // 4:3.  Keep the vertical angle fixed and widen horizontally (Hor+) only when
+    // the viewport is wider than the HUD aspect.
+    gluPerspective(fov,
+                   viewportar / hudar,
                    cv_grnearclippingplane.Get().Float(),
                    cv_grfarclippingplane.Get().Float());
+    // 1.x parity: 1.x also scales the world vertically by ORIGINAL_ASPECT (320/200) in its
+    // default "stretch" mode (vid.fit_height == vid.height), which narrows the effective
+    // vertical field of view to ~64 degrees at fov 90.  Without this everything looks
+    // vertically squashed compared to 1.x.
+    glScalef(1.0f, 320.0f / 200.0f, 1.0f);
 
     glGetFloatv(GL_PROJECTION_MATRIX, cached_proj);
 
@@ -1416,7 +2188,7 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER, 0.0f);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);  // Ensure white color for proper text rendering
+    glColor4f(draw2d_tint, draw2d_tint, draw2d_tint, 1.0f);  // white (tint 1.0) for proper text rendering
 
     mat->GLUse();
     glBegin(GL_QUADS);
@@ -1783,6 +2555,48 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
 /// NOTE: Leaves a modelview matrix on the stack, which _must_ be popped by the caller!
 void OGLRenderer::Render3DView(Actor *pov)
 {
+    // DOOMLEGACY_FPS=1: print real frame statistics to stderr every 2 seconds.
+    static double g_render_ms = 0;   // duration of the previous Render3DView call
+    static double g_bsp = 0, g_flush = 0, g_shadow = 0, g_vis = 0, g_act = 0, g_blob = 0, g_cor = 0;  // previous call's component times
+    struct RenderTimeScope
+    {
+        double &acc; std::chrono::steady_clock::time_point t0;
+        double &b, &f, &s, &v, &ac, &bl, &co; const OGLRenderer *r;
+        RenderTimeScope(double &a, double &b_, double &f_, double &s_, double &v_, double &ac_, double &bl_, double &co_, const OGLRenderer *r_)
+            : acc(a), t0(std::chrono::steady_clock::now()), b(b_), f(f_), s(s_), v(v_), ac(ac_), bl(bl_), co(co_), r(r_) {}
+        ~RenderTimeScope()
+        {
+            acc = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            b = r->dbg_t_bsp; f = r->dbg_t_flush; s = r->dbg_t_shadow; v = r->dbg_t_vis; ac = r->dbg_t_actors; bl = r->dbg_t_blob; co = r->dbg_t_corona;
+        }
+    };
+    RenderTimeScope _rts(g_render_ms, g_bsp, g_flush, g_shadow, g_vis, g_act, g_blob, g_cor, this);
+    {
+        static const bool fpsLog = getenv("DOOMLEGACY_FPS") != nullptr;
+        if (fpsLog)
+        {
+            using clk = std::chrono::steady_clock;
+            static clk::time_point last = clk::now(), win = last;
+            static int frames = 0;
+            static double worst = 0, sum = 0, sRender = 0, sBsp = 0, sFlush = 0, sShadow = 0, sVis = 0, sAct = 0, sBlob = 0, sCor = 0;
+            clk::time_point now = clk::now();
+            double dt = std::chrono::duration<double, std::milli>(now - last).count();
+            last = now;
+            if (frames > 0 || dt < 1000.0)
+            {
+                frames++; sum += dt; if (dt > worst) worst = dt;
+                sRender += g_render_ms; sBsp += g_bsp; sFlush += g_flush; sShadow += g_shadow; sVis += g_vis; sAct += g_act; sBlob += g_blob; sCor += g_cor;
+            }
+            if (std::chrono::duration<double>(now - win).count() >= 2.0 && frames > 0)
+            {
+                double n = frames;
+                fprintf(stderr, "FPS: %.1f avg_ms=%.1f worst_ms=%.1f | render=%.1f (bsp=%.1f flush=%.1f shadow=%.1f vis=%.1f actors=%.1f blobs=%.1f coronas=%.1f) other=%.1f pos=%.0f,%.0f\n",
+                        frames / std::chrono::duration<double>(now - win).count(), sum / n, worst, sRender / n, sBsp / n,
+                        sFlush / n, sShadow / n, sVis / n, sAct / n, sBlob / n, sCor / n, sum / n - sRender / n, x, y);
+                win = now; frames = 0; worst = sum = sRender = sBsp = sFlush = sShadow = sVis = sAct = sBlob = sCor = 0;
+            }
+        }
+    }
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
 
@@ -1829,7 +2643,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             shadowmap.BeginPass(caster.x, caster.y, caster.z + 32.0f,
                                 x, y, z,
                                 caster.radius);
-            RenderShadowBSPNode(mp->numnodes - 1);
+            { DbgTimer _t(dbg_t_shadow); RenderShadowBSPNode(mp->numnodes - 1); }
             shadowmap.EndPass((GLuint)cur_fbo, viewportw, viewporth);
             shadow_active = true;
         }
@@ -1887,11 +2701,118 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     // Build frustum and we are ready to render.
     CalculateFrustum();
-    RenderBSPNode(mp->numnodes - 1);
+    {
+        static int occ_env = -1;
+        if (occ_env < 0) occ_env = getenv("DOOMLEGACY_NOOCCLUDE") ? 0 : 1;
+        // Column projection assumes a (nearly) level view; skip when looking far up/down.
+        cur_sub_order = -1;
+        occ_on = occ_env && mp->numnodes > 0 && fabs(theta) <= 8.0f;
+        occ_coronavis.clear();
+        if (occ_on)
+        {
+            const int N = 1024;
+            float half = (float)(atan(tan(fov * (M_PI / 360.0)) * (viewportar / hudar)) * (180.0 / M_PI)) + 4.0f;
+            if (half > 80.0f) half = 80.0f;
+            occ_fx = cos(phi * (M_PI / 180.0));
+            occ_fy = sin(phi * (M_PI / 180.0));
+            occ_scale = (N / 2) / (float)tan(half * (M_PI / 180.0));
+            occ_margin = (int)(fabs(theta) * 2.5f) + 2;
+            occ_cols.assign(N, 0);
+            occ_walls.clear();
+    occ_midwalls.clear();
+            occ_coldepth.assign(N, 0.0f);
+            occ_uncovered = N;
+            occ_nodevis.assign(mp->numnodes, 0);
+            occ_subvis.assign(mp->numglsubsectors, 0);
+            occ_suborder.assign(mp->numglsubsectors, -1);
+            occ_secorder.assign(mp->numsectors, -1);
+            occ_seq = 0;
+            occ_nodevis[mp->numnodes - 1] = 1;
+            { DbgTimer _t(dbg_t_occ); OccTraverse(mp->numnodes - 1); }
+            // 1.x only adds a dynamic light for a sprite it actually projects: the sector
+            // must have been reached and the sprite must lie inside the view.
+            DbgTimer _tvis(dbg_t_vis);
+            // Line of sight from each light to the camera is the costly part.  Lights/coronas share
+            // positions, and the result does not depend on where the camera looks, so it is kept
+            // across frames: reused for a while when the camera is still (turning), and refreshed
+            // staggered every few frames when it moves.  New light positions are traced at once.
+            if (blk_map != (const void *)mp || blk_frame > 0xF0000000u)
+            {
+                blk_persist.clear();
+                blk_map = (const void *)mp;
+                blk_frame = 0;
+            }
+            blk_frame++;
+            const bool camMoved = blk_cam[0] != x || blk_cam[1] != y || blk_cam[2] != z;
+            blk_cam[0] = x; blk_cam[1] = y; blk_cam[2] = z;
+            auto LineBlockedCached = [&](float lx, float ly, float lz) -> bool {
+                auto key = std::make_tuple(lx, ly, lz);
+                auto it = blk_persist.find(key);
+                if (it != blk_persist.end())
+                {
+                    unsigned age = blk_frame - it->second.frame;
+                    unsigned h = (unsigned)(lx * 7.0f + ly * 13.0f + lz * 3.0f);
+                    unsigned limit = camMoved ? 2 + (h & 3) : 24;
+                    if (age < limit)
+                        return it->second.blocked;
+                    it->second.blocked = OccLineBlocked(lx, ly, lz);
+                    it->second.frame = blk_frame;
+                    return it->second.blocked;
+                }
+                bool r = OccLineBlocked(lx, ly, lz);
+                blk_persist.emplace(key, BlkEntry{r, blk_frame});
+                return r;
+            };
+            occ_lightvis.assign(framelights.size(), 1);
+            const float tanHalf = 512.0f / occ_scale;
+            for (size_t li = 0; li < framelights.size(); li++)
+            {
+                const FrameLight &fl = framelights[li];
+                if (fl.sec < 0)
+                    continue;
+                bool vis = occ_secorder[fl.sec] >= 0;
+                if (vis)
+                {
+                    float dx = fl.x - x, dy = fl.y - y;
+                    float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + 48.0f && OccPointVisible(tz, tx, 16.0f) &&
+                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
+                }
+                occ_lightvis[li] = vis;
+            }
+            // Same rule for coronas: 1.x draws one (without depth test) for each sprite it projects.
+            occ_coronavis.assign(coronalights.size(), 1);
+            for (size_t ci = 0; ci < coronalights.size(); ci++)
+            {
+                const FrameLight &fl = coronalights[ci];
+                if (fl.sec < 0)
+                    continue;
+                bool vis = occ_secorder[fl.sec] >= 0;
+                if (vis)
+                {
+                    float dx = fl.x - x, dy = fl.y - y;
+                    float tz = dx * occ_fx + dy * occ_fy, tx = dx * occ_fy - dy * occ_fx;
+                    // A corona is a large soft quad: keep it while any part can reach the screen
+                    // (the flame may be just off-screen while its glow is still visible).
+                    const float cmargin = 48.0f + (fl.ownCorona ? 4.0f * fl.cradius : 0.0f);
+                    vis = tz >= 4.0f && fabsf(tx) <= tz * tanHalf + cmargin && OccPointVisible(tz, tx, 16.0f + cmargin) &&
+                          !LineBlockedCached(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z) &&
+                          !OccMidBlocked(fl.x, fl.y, fl.coronaz < 1e8f ? fl.coronaz : fl.z);
+                }
+                occ_coronavis[ci] = vis;
+            }
+        }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
+        cur_sub_order = -1;
+    }
 
     // Draw all actors via thinker list. This is more reliable than
     // per-subsector sector-thinglist traversal, which misses actors in
     // sectors that the BSP renderer doesn't visit (e.g. live moving monsters).
+    { DbgTimer _ta(dbg_t_actors);
+    static const bool nospritebatch = getenv("DOOMLEGACY_NOSPRITEBATCH") != nullptr;
+    sprite_collect = !nospritebatch;
+    sprite_quads.clear();
     for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
     {
         Actor *a = th->Inherits<Actor>();
@@ -1901,16 +2822,20 @@ void OGLRenderer::Render3DView(Actor *pov)
         a->pres->Draw(a);
         glEnable(GL_CULL_FACE);
     }
+    sprite_collect = false;
+    SpriteFlush();
+    }
+    { DbgTimer _tf(dbg_t_flush); BatchFlush(true); }
 
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
     // face it overlaps, so shadows cross subsector boundaries correctly.
     if (cv_grshadows.value)
-        DrawAllBlobShadows();
+    { DbgTimer _tb(dbg_t_blob); DrawAllBlobShadows(); }
 
     // Draw corona halos at dynamic light positions (additive glow over geometry).
     if (cv_grcoronas.value && cv_grdynamiclighting.value)
-        DrawAllCoronas();
+    { DbgTimer _tc(dbg_t_corona); DrawAllCoronas(); }
 
     // --- Phase 3.1: deferred dynamic light accumulation ---
     // After all geometry has been written to the G-buffer, accumulate each
@@ -1972,7 +2897,9 @@ void OGLRenderer::Render3DView(Actor *pov)
         glDrawBuffers(1, &buf0);
     }
 
-    // --- Deferred pass diagnostics ---
+    // --- Deferred pass diagnostics (console spam; opt-in via DOOMLEGACY_GLDEBUG) ---
+    static const bool s_gldebug = getenv("DOOMLEGACY_GLDEBUG") != nullptr;
+    if (s_gldebug)
     {
         bool pfx_active    = postfx.IsActive();
         bool gbuf_ready    = g_deferredRenderer && g_deferredRenderer->IsGBufferReady();
@@ -2026,12 +2953,15 @@ void OGLRenderer::Render3DView(Actor *pov)
         }
         else
         {
-            // Always drain GL errors even in non-log frames so they don't
-            // accumulate silently; print them immediately.
             GLenum err;
             while ((err = glGetError()) != GL_NO_ERROR)
                 CONS_Printf("[frame %05d] GL error: 0x%04x\n", s_ogl_frame, err);
         }
+    }
+    else
+    {
+        // Keep the GL error queue drained silently.
+        while (glGetError() != GL_NO_ERROR) {}
     }
 }
 
@@ -2083,15 +3013,17 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
         bool fullbright = p->fixedcolormap || (psp->state->frame & TFF_FULLBRIGHT);
         if (fullbright)
         {
-            glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+            draw2d_tint = 1.0f;
         }
         else
         {
-            float light = (p->subsector->sector->lightlevel + p->extralight * 16) / 255.0f;
+            // Same light curve as walls/flats/sprites (1.x LightLevelToLum + extralight).
+            float light = LightLevelToFloat(p->subsector->sector->lightlevel) + p->extralight * 16 / 255.0f;
             if (light > 1.0f) light = 1.0f;
-            glColor4f(light, light, light, 1.0f);
+            draw2d_tint = light;
         }
         Draw2DGraphic_Doom(tx, ty, mat, V_SCALE);
+        draw2d_tint = 1.0f;
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
     }
 }
@@ -2107,12 +3039,12 @@ void OGLRenderer::CalculateFrustum()
     fr_cx = x;
     fr_cy = y;
 
-    // Compute the horizontal half-FOV to match gluPerspective(fov*hudar/viewportar, viewportar).
-    // gluPerspective takes a vertical FOV and an aspect ratio; the actual horizontal FOV is
-    //   H_FOV = 2 * atan(tan(fovY/2) * aspect)
-    // Using fovY = fov * hudar / viewportar and aspect = viewportar:
-    float fovy_deg = fov * hudar / viewportar;
-    float half_h_fov = (float)(atan(tan(fovy_deg * (M_PI / 360.0)) * viewportar) * (180.0 / M_PI));
+    // Horizontal half-FOV matching gluPerspective(fov, viewportar / hudar):
+    //   H_FOV = 2 * atan(tan(fov/2) * aspect)
+    // Culling is a coarse 2D test, so pad the wedge by a few degrees; an exact
+    // wedge wrongly rejects boxes hugging the view edge or surrounding the camera.
+    float half_h_fov = (float)(atan(tan(fov * (M_PI / 360.0)) * (viewportar / hudar)) * (180.0 / M_PI)) + 8.0f;
+    if (half_h_fov > 89.0f) half_h_fov = 89.0f;
     fr_lx = x + fsize * cos((phi + half_h_fov) * (M_PI / 180.0));
     fr_ly = y + fsize * sin((phi + half_h_fov) * (M_PI / 180.0));
 
@@ -2124,6 +3056,10 @@ void OGLRenderer::CalculateFrustum()
 // Returns true if some part of the bbox might be visible.
 bool OGLRenderer::BBoxIntersectsFrustum(const bbox_t &bbox) const
 {
+    // A box that contains the camera is always visible.
+    if (fr_cx >= bbox.box[BOXLEFT] && fr_cx <= bbox.box[BOXRIGHT] &&
+        fr_cy >= bbox.box[BOXBOTTOM] && fr_cy <= bbox.box[BOXTOP])
+        return true;
     // If we have intersections, bbox area is visible.
     if (bbox.LineCrossesEdge(fr_cx, fr_cy, fr_lx, fr_ly))
         return true;
@@ -2161,14 +3097,319 @@ bool OGLRenderer::BBoxIntersectsFrustum(const bbox_t &bbox) const
 
 /// Walk through the BSP tree and render the level in back-to-front
 /// order. Assumes that the OpenGL state is properly set elsewhere.
+bool OGLRenderer::OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1, float *seg) const
+{
+    const float nearz = 1.0f;
+    float ax = x1 - x, ay = y1 - y, bx = x2 - x, by = y2 - y;
+    float az = ax * occ_fx + ay * occ_fy, at = ax * occ_fy - ay * occ_fx;
+    float bz = bx * occ_fx + by * occ_fy, bt = bx * occ_fy - by * occ_fx;
+    if (az < nearz && bz < nearz)
+        return false;
+    if (az < nearz)
+    {
+        float t = (nearz - az) / (bz - az);
+        at += (bt - at) * t;
+        az = nearz;
+    }
+    else if (bz < nearz)
+    {
+        float t = (nearz - bz) / (az - bz);
+        bt += (at - bt) * t;
+        bz = nearz;
+    }
+    if (seg)
+    {
+        seg[0] = az; seg[1] = at; seg[2] = bz; seg[3] = bt;
+    }
+    c0 = 512.0f + at / az * occ_scale;
+    c1 = 512.0f + bt / bz * occ_scale;
+    if (c0 > c1)
+        std::swap(c0, c1);
+    return true;
+}
+
+bool OGLRenderer::OccRangeOpen(float c0, float c1) const
+{
+    if (c1 < -1.0f || c0 > 1025.0f)
+        return false;
+    int lo = c0 < 1.0f ? 0 : (int)floorf(c0) - 1;
+    int hi = c1 > 1022.0f ? 1023 : (int)floorf(c1) + 1;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i])
+            return true;
+    return false;
+}
+
+void OGLRenderer::OccFill(float c0, float c1, const float *seg)
+{
+    int lo = c0 < 0 ? 0 : (int)ceilf(c0) + occ_margin;
+    int hi = c1 > 1023.0f ? 1023 : (int)floorf(c1) - 1 - occ_margin;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i])
+        {
+            occ_cols[i] = 1;
+            occ_uncovered--;
+            float depth = 0.0f;
+            if (seg)
+            {
+                // Depth of the wall along this column's ray: A + s(B-A) with t = u*z.
+                float u = ((float)i + 0.5f - 512.0f) / occ_scale;
+                float dz = seg[2] - seg[0], dt = seg[3] - seg[1];
+                float den = dt - u * dz;
+                float sp = fabsf(den) > 1e-6f ? (u * seg[0] - seg[1]) / den : 0.0f;
+                sp = sp < 0.0f ? 0.0f : (sp > 1.0f ? 1.0f : sp);
+                depth = seg[0] + sp * dz;
+            }
+            occ_coldepth[i] = depth;
+        }
+}
+
+/// A point (depth tz, lateral tx) with a given half width is visible when at least one of its
+/// columns is open or the nearest solid wall there is not in front of it.
+/// True if the sight line from the camera to a world point passes through the upper or lower
+/// part of a nearer wall (or a solid one), like 1.x clipping a sprite against nearer walls.
+bool OGLRenderer::OccLineBlocked(float lx, float ly, float lz) const
+{
+    const float dx = lx - x, dy = ly - y;
+    for (size_t i = 0; i < occ_walls.size(); i++)
+    {
+        const OccWall &w = occ_walls[i];
+        float ex = w.x2 - w.x1, ey = w.y2 - w.y1;
+        float den = dx * ey - dy * ex;
+        if (fabsf(den) < 1e-6f)
+            continue;
+        float t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den;      // along camera -> point
+        float u = ((w.x1 - x) * dy - (w.y1 - y) * dx) / den;      // along the wall
+        if (t <= 0.0f || t >= 0.98f || u < 0.0f || u > 1.0f)
+            continue;
+        float hh = z + (lz - z) * t;
+        if (hh < w.lo || hh > w.hi)
+            return true;
+    }
+    return false;
+}
+
+/// True when a (possibly patch-format) texture has no transparent pixels: every column is one post that
+/// starts at the top and covers the full height.  Used to tell an opaque two-sided middle texture (a
+/// 'BLACK' wall) from a fence or grate.  Unknown formats count as see-through.
+static bool MaterialFullyOpaque(Material *m)
+{
+    static std::unordered_map<Material *, bool> cache;
+    auto it = cache.find(m);
+    if (it != cache.end())
+        return it->second;
+    bool ok = false;
+    Texture *t = (m && !m->tex.empty()) ? m->tex[0].t : NULL;
+    if (t)
+    {
+        if (!t->Masked())
+            ok = true;
+        else
+        {
+            ok = true;
+            for (int col = 0; col < t->width && ok; col++)
+            {
+                column_t *c = t->GetMaskedColumn(fixed_t(col));
+                if (!c) { ok = false; break; }
+                if (c->topdelta != 0 || c->length < t->height || ((post_t *)((byte *)c + c->length + 4))->topdelta != 0xff)
+                    ok = false;
+            }
+        }
+    }
+    cache[m] = ok;
+    return ok;
+}
+
+bool OGLRenderer::OccMidBlocked(float lx, float ly, float lz) const
+{
+    const float dx = lx - x, dy = ly - y;
+    for (size_t i = 0; i < occ_midwalls.size(); i++)
+    {
+        const OccWall &w = occ_midwalls[i];
+        float ex = w.x2 - w.x1, ey = w.y2 - w.y1;
+        float den = dx * ey - dy * ex;
+        if (fabsf(den) < 1e-6f)
+            continue;
+        float t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den;
+        float u = ((w.x1 - x) * dy - (w.y1 - y) * dx) / den;
+        if (t <= 0.0f || t >= 0.98f || u < 0.0f || u > 1.0f)
+            continue;
+        float hh = z + (lz - z) * t;
+        if (hh >= w.lo && hh <= w.hi)
+            return true;
+    }
+    return false;
+}
+
+bool OGLRenderer::OccPointVisible(float tz, float tx, float halfwidth) const
+{
+    if (tz < 1.0f)
+        return true;
+    float hw = halfwidth * occ_scale / tz;
+    float cc = 512.0f + tx / tz * occ_scale;
+    int lo = (int)floorf(cc - hw), hi = (int)floorf(cc + hw);
+    if (hi < 0 || lo > 1023)
+        return true; // off screen: the view test decides
+    if (lo < 0) lo = 0;
+    if (hi > 1023) hi = 1023;
+    for (int i = lo; i <= hi; i++)
+        if (!occ_cols[i] || occ_coldepth[i] >= tz - 2.0f)
+            return true;
+    return false;
+}
+
+bool OGLRenderer::OccBBoxOpen(const bbox_t &bb) const
+{
+    float l = bb.box[BOXLEFT].Float(), r = bb.box[BOXRIGHT].Float();
+    float b = bb.box[BOXBOTTOM].Float(), t = bb.box[BOXTOP].Float();
+    if (x >= l - 1 && x <= r + 1 && y >= b - 1 && y <= t + 1)
+        return true;
+    float ex[5][2] = {{l, b}, {r, b}, {r, t}, {l, t}, {l, b}};
+    float lo = 1e30f, hi = -1e30f;
+    bool any = false;
+    for (int i = 0; i < 4; i++)
+    {
+        float c0, c1;
+        if (OccProject(ex[i][0], ex[i][1], ex[i + 1][0], ex[i + 1][1], c0, c1))
+        {
+            any = true;
+            if (c0 < lo) lo = c0;
+            if (c1 > hi) hi = c1;
+        }
+    }
+    return any && OccRangeOpen(lo, hi);
+}
+
+void OGLRenderer::OccSubsector(int num)
+{
+    if (num < 0 || num >= mp->numglsubsectors)
+        return;
+    subsector_t *ss = &mp->glsubsectors[num];
+    if (!ss->sector || ss->num_segs <= 0)
+        return;
+    bool inside = true; // camera inside this convex subsector?
+    float lo = 1e30f, hi = -1e30f;
+    bool any = false;
+    for (int i = 0; i < ss->num_segs; i++)
+    {
+        int si = ss->first_seg + i;
+        if (si < 0 || si >= mp->numglsegs) { inside = true; break; }
+        seg_t *sg = &mp->glsegs[si];
+        {
+            float ax = sg->v1->x.Float(), ay = sg->v1->y.Float();
+            if ((sg->v2->x.Float() - ax) * (y - ay) - (sg->v2->y.Float() - ay) * (x - ax) > 0.01f)
+                inside = false;
+        }
+        float c0, c1;
+        if (OccProject(sg->v1->x.Float(), sg->v1->y.Float(), sg->v2->x.Float(), sg->v2->y.Float(), c0, c1))
+        {
+            any = true;
+            if (c0 < lo) lo = c0;
+            if (c1 > hi) hi = c1;
+        }
+    }
+    if (inside || (any && OccRangeOpen(lo, hi)))
+    {
+        occ_subvis[num] = 1;
+        occ_suborder[num] = occ_seq;
+        int sidx = (int)(ss->sector - mp->sectors);
+        if (sidx >= 0 && sidx < (int)occ_secorder.size() && occ_secorder[sidx] < 0)
+            occ_secorder[sidx] = occ_seq;
+        occ_seq++;
+    }
+    else
+    {
+        return;
+    }
+
+    // Solid walls of this subsector now hide what lies behind them.
+    for (int i = 0; i < ss->num_segs; i++)
+    {
+        seg_t *sg = &mp->glsegs[ss->first_seg + i];
+        line_t *ld = sg->linedef;
+        if (!ld)
+            continue;
+        bool solid = false;
+        float openlo = -1e9f, openhi = 1e9f;
+        if (!ld->backsector || !ld->frontsector)
+            solid = true;
+        else
+        {
+            sector_t *fs = sg->side ? ld->backsector : ld->frontsector;
+            sector_t *bs = sg->side ? ld->frontsector : ld->backsector;
+            if (bs->floorheight >= fs->ceilingheight || bs->ceilingheight <= fs->floorheight ||
+                bs->ceilingheight <= bs->floorheight)
+                solid = true;
+            else
+            {
+                openlo = std::max(fs->floorheight.Float(), bs->floorheight.Float());
+                if (!(fs->SkyCeiling() && bs->SkyCeiling()))
+                    openhi = std::min(fs->ceilingheight.Float(), bs->ceilingheight.Float());
+            }
+        }
+        float x1 = sg->v1->x.Float(), y1 = sg->v1->y.Float(), x2 = sg->v2->x.Float(), y2 = sg->v2->y.Float();
+        if ((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1) >= -0.01f)
+            continue; // camera not on the front side
+        if (solid)
+            occ_walls.push_back({x1, y1, x2, y2, 1e9f, -1e9f});
+        else if (openlo > -1e8f || openhi < 1e8f)
+            occ_walls.push_back({x1, y1, x2, y2, openlo, openhi});
+        if (!solid && sg->sidedef && sg->sidedef->midtexture && MaterialFullyOpaque(sg->sidedef->midtexture) &&
+            openhi > openlo)
+            occ_midwalls.push_back({x1, y1, x2, y2, openlo, openhi}); // opaque middle texture fills the opening
+        if (!solid)
+            continue;
+        float c0, c1, segd[4];
+        if (OccProject(x1, y1, x2, y2, c0, c1, segd))
+            OccFill(c0, c1, segd);
+    }
+}
+
+void OGLRenderer::OccTraverse(int nodenum)
+{
+    if (occ_uncovered <= 0)
+        return;
+    if (nodenum & NF_SUBSECTOR)
+    {
+        int nt = nodenum & ~NF_SUBSECTOR;
+        if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
+            OccSubsector(nt);
+        return;
+    }
+    node_t *node = &mp->nodes[nodenum];
+    int side = node->PointOnSide(x, y);
+    for (int k = 0; k < 2; k++)
+    {
+        int sd = k == 0 ? side : side ^ 1;
+        int child = node->children[sd];
+        if (!OccBBoxOpen(node->bbox[sd]))
+            continue;
+        if (!(child & NF_SUBSECTOR))
+            occ_nodevis[child] = 1;
+        OccTraverse(child);
+    }
+}
+
 void OGLRenderer::RenderBSPNode(int nodenum)
 {
+    if (occ_on)
+    {
+        if (nodenum & NF_SUBSECTOR)
+        {
+            int nt = nodenum & ~NF_SUBSECTOR;
+            if (nt < 0 || nt >= (int)occ_subvis.size() || !occ_subvis[nt])
+            { dbg_rb_occrej++; return; }
+        }
+        else if (!occ_nodevis[nodenum])
+        { dbg_rb_occrej++; return; }
+    }
     // Found a subsector (leaf node)?
     if (nodenum & NF_SUBSECTOR)
     {
         int nt = nodenum & ~NF_SUBSECTOR;
         if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
-            RenderGLSubsector(nt);
+        { dbg_rb_drawn++; RenderGLSubsector(nt); }
+        else dbg_rb_visrej++;
         return;
     }
 
@@ -2183,6 +3424,7 @@ void OGLRenderer::RenderBSPNode(int nodenum)
     // work properly. Thus we first check the back.
     if (BBoxIntersectsFrustum(node->bbox[side ^ 1])) // sort of frustum culling
         RenderBSPNode(node->children[side ^ 1]);
+    else dbg_rb_frustrej++;
 
     // Now we draw the front side.
     RenderBSPNode(node->children[side]);
@@ -2269,6 +3511,9 @@ void OGLRenderer::RenderGlSsecPolygon(
     // deferred pass runs (framelights empty).  Apply a minimum ambient floor so
     // geometry remains at least faintly visible while deferred lights add on top.
     bool dynActive = cv_grdynamiclighting.value && !framelights.empty();
+    dbg_flat_draws++;
+    if (dynActive) dbg_flat_dyn++;
+    if (flatShaderActive) dbg_flat_shader++;
     // Shaded flat: upload dynamic lights as uniforms, skip CPU per-vertex accum.
     if (flatShaderActive && dynActive)
         SetShaderDynamicLights(mat->shader);
@@ -2309,6 +3554,19 @@ void OGLRenderer::RenderGlSsecPolygon(
         }
     }
 
+    if (batching && !flatShaderActive && !r_wireframe && mat->tex.size() <= 1 && numverts >= 3 && numverts <= 512)
+    {
+        float fr = std::min(base * cmr, 1.0f), fg = std::min(base * cmg, 1.0f), fb = std::min(base * cmb, 1.0f);
+        std::vector<BatchVert> pv(numverts);
+        for (int i = 0; i < numverts; i++)
+            pv[i] = {vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2], fr, fg, fb, 1.0f,
+                     texcoords[i * 2 + 0], texcoords[i * 2 + 1]};
+        BatchAddPoly(mat, pv.data(), numverts);
+        if (dynActive && (isFloor ? z > height : z < height))
+            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+        return;
+    }
+
     // Draw as triangle fan or wireframe for debugging
     if (r_wireframe)
     {
@@ -2339,8 +3597,6 @@ void OGLRenderer::RenderGlSsecPolygon(
             float vx = vertices[i * 3 + 0];
             float vy = vertices[i * 3 + 1];
             float fr = base * cmr, fg = base * cmg, fb = base * cmb;
-            if (dynActive && !flatShaderActive)
-                AccumDynLight(vx, vy, height, fr, fg, fb);
             if (fr > 1.0f) fr = 1.0f;
             if (fg > 1.0f) fg = 1.0f;
             if (fb > 1.0f) fb = 1.0f;
@@ -2350,6 +3606,12 @@ void OGLRenderer::RenderGlSsecPolygon(
         }
         glEnd();
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        // 1.x only draws (and lights) a floor/ceiling seen from its visible side.
+        if (dynActive && !flatShaderActive && (isFloor ? z > height : z < height))
+        {
+            // Floors face up, ceilings face down.
+            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+        }
     }
 
 #if 0
@@ -2394,6 +3656,8 @@ void OGLRenderer::RenderGLSubsector(int num)
     if (num < 0 || num >= mp->numglsubsectors)
         return;
 
+    cur_sub_order = (occ_on && num < (int)occ_suborder.size()) ? occ_suborder[num] : -1;
+
     // Use GL subsectors for floor/ceiling
     subsector_t *ss = &mp->glsubsectors[num];
     int firstseg = ss->first_seg;
@@ -2404,15 +3668,19 @@ void OGLRenderer::RenderGLSubsector(int num)
     if (!s || segcount <= 0)
         return;
 
-    // Distance fog: darker sectors have denser fog (shorter visible range).
-    // Phase F: when the sector has a fade_color set via extra_colormap,
-    // use it as the fog end color (Doom 64-style colored fade).
-    // Fog state caching: skip redundant glEnable/Disable and glFog* calls.
-    if (cv_grstaticlighting.value)
+    // Distance fog, 1.x parity: one global exponential fog (GL_EXP) whose
+    // density comes from gr_fogdensity (density * 1200 / 500e6, i.e. 0.00024 at the
+    // default 100) and whose colour is gr_fogcolor (black by default).  It does
+    // not depend on the sector light level.  A sector extra_colormap fade tint,
+    // when significant, still overrides the colour (Doom 64-style coloured fade).
+    // The shader path receives the exponential density as a negative fog start.
+    if (cv_grfog.value)
     {
-        float light = (float)s->lightlevel / 255.0f;
-        // Default fog color is black; use extra_colormap fade tint when present.
-        GLfloat fogColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        unsigned hexcolor = 0;
+        sscanf(cv_grfogcolor.str, "%x", &hexcolor);
+        GLfloat fogColor[4] = {((hexcolor >> 16) & 0xFF) / 255.0f,
+                               ((hexcolor >> 8) & 0xFF) / 255.0f,
+                               (hexcolor & 0xFF) / 255.0f, 1.0f};
         {
             fadetable_t *ec = s->extra_colormap;
             if (ec && ec->rgba != 0)
@@ -2426,31 +3694,29 @@ void OGLRenderer::RenderGLSubsector(int num)
                 }
             }
         }
-        float fogStart = light * 1600.0f;
-        float fogEnd   = fogStart + 800.0f;
+        const float density = cv_grfogdensity.value * 1200.0f / (500.0f * 1000000.0f);
 
-        // Fog state caching: only call GL if fog is disabled or lightlevel changed.
-        if (last_fog_enabled == GL_FALSE || last_fog_lightlevel != s->lightlevel)
+        // Cache: only touch GL state when something changed.
+        if (last_fog_enabled == GL_FALSE || last_fog_start != -density ||
+            fog_color[0] != fogColor[0] || fog_color[1] != fogColor[1] ||
+            fog_color[2] != fogColor[2])
         {
             glEnable(GL_FOG);
-            glFogi(GL_FOG_MODE, GL_LINEAR);
+            glFogi(GL_FOG_MODE, GL_EXP);
             glFogfv(GL_FOG_COLOR, fogColor);
-            glFogf(GL_FOG_START, fogStart);
-            glFogf(GL_FOG_END,   fogEnd);
+            glFogf(GL_FOG_DENSITY, density);
             last_fog_enabled = GL_TRUE;
-            last_fog_lightlevel = s->lightlevel;
-            last_fog_start = fogStart;
-            last_fog_end = fogEnd;
+            last_fog_start = -density;
+            last_fog_end = 0.0f;
         }
         fog_color[0] = fogColor[0];
         fog_color[1] = fogColor[1];
         fog_color[2] = fogColor[2];
-        fog_start = fogStart;
-        fog_end   = fogEnd;
+        fog_start = -density;
+        fog_end   = 0.0f;
     }
     else
     {
-        // Fog state caching: only call glDisable if fog was enabled.
         if (last_fog_enabled == GL_TRUE)
         {
             glDisable(GL_FOG);
@@ -2459,7 +3725,29 @@ void OGLRenderer::RenderGLSubsector(int num)
         fog_start = fog_end = 0.0f;  // disable in-shader fog too
     }
 
+    // 3D floors cast light/shadow onto the planes and walls they cover (1.x lightlist).
+    // Boom/Legacy floor/ceiling light transfer (floorlightsec): light comes from another sector.
+    int ceil_light = s->ceilinglightsec == -1 ? s->lightlevel : mp->sectors[s->ceilinglightsec].lightlevel;
+    int floor_light = s->floorlightsec == -1 ? s->lightlevel : mp->sectors[s->floorlightsec].lightlevel;
+    if (s->ffloors)
+    {
+        if (s->moved || !s->lightlist)
+        {
+            s->numlights = 0;
+            R.R_Prep3DFloors(s);
+            s->moved = false;
+        }
+        if (s->lightlist && s->numlights > 0)
+        {
+            short *fl = s->lightlist[R_GetPlaneLight(s, s->floorheight, false)].lightlevel;
+            short *cl = s->lightlist[R_GetPlaneLight(s, s->ceilingheight, false)].lightlevel;
+            if (fl && s->floorlightsec == -1) floor_light = *fl;
+            if (cl && s->ceilinglightsec == -1) ceil_light = *cl;
+        }
+    }
+
     // Draw ceiling texture, skip sky flats.
+    DbgTimer *_tf = new DbgTimer(dbg_t_flat);
     fmat = s->ceilingpic;
     if (fmat && !s->SkyCeiling())
         RenderGlSsecPolygon(ss,
@@ -2468,28 +3756,77 @@ void OGLRenderer::RenderGLSubsector(int num)
                             false,
                             s->ceiling_xoffs.Float(),
                             s->ceiling_yoffs.Float(),
-                            s->lightlevel);
+                            ceil_light);
 
     // Then the floor.
     fmat = s->floorpic;
     if (fmat && !s->SkyFloor())
         RenderGlSsecPolygon(
-            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), s->lightlevel);
+            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light);
 
+    delete _tf;
     // Draw the walls of this subsector.
-    for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
-        RenderGLSeg(curseg);
+    {
+        DbgTimer _tw(dbg_t_wall);
+        for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
+            RenderGLSeg(curseg);
+    }
+    DbgTimer _tff(dbg_t_ff);
 
     // A quick hack: draw 3D floors here. To do it Right, they (and
     // things in this subsector) need to be depth-sorted.
+    // A 3D floor is invisible when another opaque one in the same sector spans at least its height
+    // range (same plan extents): all its planes and edges lie behind the other's.  Stacked lava
+    // layers (Phobiata) are drawn that way.  Skipped when the viewer is inside the covering floor.
+    static const bool noFFCull = getenv("DOOMLEGACY_NOFFCULL") != nullptr;
+    auto ffOpaqueSolid = [&](const ffloor_t *f) -> bool {
+        if (f->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG))
+            return false;
+        if (!f->master || !f->master->sideptr[0])
+            return false;
+        Material *mt = f->master->sideptr[0]->midtexture;
+        if (!mt || mt->Masked())
+            return false;
+        return true;
+    };
     for (ff = s->ffloors; ff; ff = ff->next)
     {
+        if (!noFFCull)
+        {
+            bool covered = false;
+            const float bt = ff->topheight->Float(), bb = ff->bottomheight->Float();
+            for (ffloor_t *o = s->ffloors; o && !covered; o = o->next)
+            {
+                if (o == ff || !ffOpaqueSolid(o))
+                    continue;
+                const float ot = o->topheight->Float(), ob = o->bottomheight->Float();
+                if (ot >= bt && ob <= bb && (ot > bt || ob < bb || o < ff) && !(z > ob && z < ot))
+                    covered = true;
+            }
+            if (covered)
+                continue;
+        }
+        // Translucent / water / fog 3D floors blend with what is already drawn, so they
+        // are collected in draw order (with their light overlays) and drawn after the
+        // opaque batches.
+        struct BatchOrdered
+        {
+            const OGLRenderer *o;
+            ~BatchOrdered() { o->batch_ordered = false; }
+        } _ordered = {this};
+        batch_ordered = batching && (ff->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG)) != 0;
 
         GLfloat textop, texbottom, texleft, texright;
-        fmat = *ff->toppic;
-        RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, true, 0, 0, s->lightlevel);
-        fmat = *ff->bottompic;
-        RenderGlSsecPolygon(ss, ff->bottomheight->Float(), fmat, false, 0, 0, s->lightlevel);
+        // legacy_one draws a 3D floor's planes only when its flags ask for them (outer/inner planes).
+        // Phobiata's stacked lava has height-only layers (flags just EXISTS|CUTSPRITES) above the
+        // visible lava; drawing those anyway raised a dark shelf over the lava and the wall base.
+        if (ff->flags & FF_RENDERPLANES)
+        {
+            fmat = *ff->toppic;
+            RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, true, 0, 0, s->lightlevel);
+            fmat = *ff->bottompic;
+            RenderGlSsecPolygon(ss, ff->bottomheight->Float(), fmat, false, 0, 0, s->lightlevel);
+        }
 
         // Draw "edges" of 3D floor.
 
@@ -2524,6 +3861,21 @@ void OGLRenderer::RenderGLSubsector(int num)
 
             fixed_t nx, ny;
             seg_t *s = &(mp->segs[curseg]);
+            // legacy_one (HWR_ProcessSeg) draws the outer sides of a 3D floor only on a two-sided seg
+            // between sectors with different tags, and only where the 3D floor overlaps the opening
+            // between the two sectors.  Stacked Phobiata lava layers would otherwise show their edges
+            // as stepped ledges inside the lava.
+            if (!s->linedef || !s->backsector || !(ff->flags & FF_RENDERSIDES) || !(ff->flags & FF_EXISTS))
+                continue;
+            if (s->frontsector->tag == s->backsector->tag)
+                continue;
+            const float highcut = std::min(s->frontsector->ceilingheight.Float(), s->backsector->ceilingheight.Float());
+            const float lowcut = std::max(s->frontsector->floorheight.Float(), s->backsector->floorheight.Float());
+            const float fftop = mside->sector->ceilingheight.Float(), ffbot = mside->sector->floorheight.Float();
+            if (fftop < lowcut || ffbot > highcut)
+                continue;
+            const float qtop = std::min(fftop, highcut), qbot = std::max(ffbot, lowcut);
+            const float ttop = textop + (fftop - qtop), tbot = ttop + (qtop - qbot);
             texright = texleft + s->length;
             vertex_t *v1 = s->v1;
             vertex_t *v2 = s->v2;
@@ -2533,12 +3885,14 @@ void OGLRenderer::RenderGLSubsector(int num)
             DrawSingleQuad(fmat,
                            v2,
                            v1,
-                           mside->sector->floorheight.Float(),
-                           mside->sector->ceilingheight.Float(),
+                           qbot,
+                           qtop,
                            texright / fmat->worldwidth,
                            texleft / fmat->worldwidth,
-                           textop / fmat->worldheight,
-                           texbottom / fmat->worldheight);
+                           ttop / fmat->worldheight,
+                           tbot / fmat->worldheight,
+                           SectorLightAt(ss->sector, 0.5f * (mside->sector->floorheight.Float() + mside->sector->ceilingheight.Float()),
+                                         mside->sector->lightlevel)); // 1.x: face lit by the light list region it lies in
         }
     }
 
@@ -2627,12 +3981,14 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
     // Store front sector lightlevel for wall lighting
     int ls_lightlevel = ls->lightlevel;
 
-    // Fake contrast: N/S-facing walls are brighter, E/W-facing walls are darker.
-    // Matches Doom's software renderer which uses line slope to vary brightness.
+    // Wall orientation light, as Legacy 1.x (HWR_ProcessSeg): exactly horizontal walls
+    // are 16 darker, exactly vertical walls 16 brighter, others unchanged.
     {
-        float dx = fabsf((s->v2->x - s->v1->x).Float());
-        float dy = fabsf((s->v2->y - s->v1->y).Float());
-        int lightdelta = (dy > dx) ? +18 : -18;
+        int lightdelta = 0;
+        if (s->v1->y == s->v2->y)
+            lightdelta = -16;
+        else if (s->v1->x == s->v2->x)
+            lightdelta = +16;
         int adjusted = ls_lightlevel + lightdelta;
         ls_lightlevel = adjusted < 0 ? 0 : adjusted > 255 ? 255 : adjusted;
     }
@@ -2758,36 +4114,36 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
         // trickery.
         if (middletex != 0 && ls_floor < rs_ceil && ls_ceil > rs_floor)
         {
-            GLfloat top, bottom;
+            // Same placement as Legacy 1.x HWR_ProcessSeg: the texture is pegged to the
+            // open area, shifted by the sidedef row offset, then clipped to it unless
+            // the two sectors share that plane height.
+            GLfloat th = middletex->worldheight;
+            GLfloat opentop = ls_ceil < rs_ceil ? ls_ceil : rs_ceil;
+            GLfloat openbottom = ls_floor > rs_floor ? ls_floor : rs_floor;
+            GLfloat polytop, polybottom;
             if (ld->flags & ML_DONTPEGBOTTOM)
             {
-                if (ls_floor < rs_floor)
-                    bottom = rs_floor;
-                else
-                    bottom = ls_floor;
-                top = bottom + middletex->worldheight;
-                // Clamp to the lower ceiling so the texture doesn't bleed above
-                // the adjacent sector's ceiling.
-                GLfloat min_ceil = (ls_ceil < rs_ceil) ? ls_ceil : rs_ceil;
-                if (top > min_ceil)
-                    top = min_ceil;
+                polybottom = openbottom + tex_yoff;
+                polytop = polybottom + th;
             }
             else
             {
-                if (ls_ceil < rs_ceil)
-                    top = ls_ceil;
-                else
-                    top = rs_ceil;
-                bottom = top - middletex->worldheight;
+                polytop = opentop + tex_yoff;
+                polybottom = polytop - th;
             }
-            m.m = middletex;
-            m.bottom = bottom;
-            m.top = top;
-            m.t.l = texleft / middletex->worldwidth;
-            m.t.r = texright / middletex->worldwidth;
-            m.t.t = 0.0;
-            m.t.b = 1.0;
-            m.lightlevel = ls_lightlevel;
+            GLfloat top = (ls_ceil == rs_ceil) ? polytop : (polytop < opentop ? polytop : opentop);
+            GLfloat bottom = (ls_floor == rs_floor) ? polybottom : (polybottom > openbottom ? polybottom : openbottom);
+            if (top > bottom)
+            {
+                m.m = middletex;
+                m.bottom = bottom;
+                m.top = top;
+                m.t.l = texleft / middletex->worldwidth;
+                m.t.r = texright / middletex->worldwidth;
+                m.t.t = (polytop - top) / th;
+                m.t.b = (polytop - bottom) / th;
+                m.lightlevel = ls_lightlevel;
+            }
         }
     }
     else if (middletex)
@@ -2823,14 +4179,59 @@ void OGLRenderer::RenderGLSeg(int num)
 
     GetSegQuads(num, u, m, l);
 
-    // For now, just render the quads. In the future, split each quad
-    // along 3D floors and change light levels accordingly.
+    // Split each quad along the sector's 3D floor light list (as 1.x does), so
+    // the parts of a wall above/below/inside a 3D floor get that floor's light.
+    sector_t *fs = (num >= 0 && num < mp->numsegs) ? mp->segs[num].frontsector : NULL;
+    auto draw = [&](const quad &q)
+    {
+        if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 1 || q.top <= q.bottom)
+        {
+            DrawSingleQuad(&q);
+            return;
+        }
+        std::vector<float> cuts;
+        cuts.push_back(q.top);
+        for (int i = 1; i < fs->numlights; i++)
+        {
+            float h = fs->lightlist[i].height.Float();
+            if (h < q.top && h > q.bottom)
+                cuts.push_back(h);
+        }
+        cuts.push_back(q.bottom);
+        std::sort(cuts.begin(), cuts.end(), std::greater<float>());
+        float span = q.top - q.bottom;
+        for (size_t k = 0; k + 1 < cuts.size(); k++)
+        {
+            quad piece = q;
+            piece.top = cuts[k];
+            piece.bottom = cuts[k + 1];
+            if (piece.top <= piece.bottom)
+                continue;
+            piece.t.t = q.t.t + (q.top - piece.top) / span * (q.t.b - q.t.t);
+            piece.t.b = q.t.t + (q.top - piece.bottom) / span * (q.t.b - q.t.t);
+            // Light in effect for this piece (mirrors R_GetPlaneLight on its middle).
+            float mid = 0.5f * (piece.top + piece.bottom);
+            int idx = fs->numlights - 1;
+            for (int i = 1; i < fs->numlights; i++)
+                if (fs->lightlist[i].height.Float() <= mid)
+                {
+                    idx = i - 1;
+                    break;
+                }
+            if (fs->lightlist[idx].lightlevel)
+            {
+                // 1.x HWR_SplitWall: no orientation offset for walls lit from a lightlist
+                piece.lightlevel = *fs->lightlist[idx].lightlevel;
+            }
+            DrawSingleQuad(&piece);
+        }
+    };
     if (u.m)
-        DrawSingleQuad(&u);
+        draw(u);
     if (m.m)
-        DrawSingleQuad(&m);
+        draw(m);
     if (l.m)
-        DrawSingleQuad(&l);
+        draw(l);
 }
 
 void OGLRenderer::DrawSingleQuad(const quad *q) const
@@ -2856,6 +4257,29 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 {
     // Track wall quad count for profiling.
     frame_wall_quads++;
+
+    if (batching && !m->shader && m->tex.size() <= 1)
+    {
+        float bs = cv_grstaticlighting.value ? LightLevelToFloat(lightlevel) : 1.0f;
+        float br = std::min(bs * cmr, 1.0f), bg = std::min(bs * cmg, 1.0f), bb = std::min(bs * cmb, 1.0f);
+        float x1 = v1->x.Float(), y1 = v1->y.Float(), x2 = v2->x.Float(), y2 = v2->y.Float();
+        const BatchVert q[4] = {{x1, y1, lower, br, bg, bb, 1.0f, texleft, texbottom},
+                                {x2, y2, lower, br, bg, bb, 1.0f, texright, texbottom},
+                                {x2, y2, upper, br, bg, bb, 1.0f, texright, textop},
+                                {x1, y1, upper, br, bg, bb, 1.0f, texleft, textop}};
+        const bool mskd = m->tex.size() && m->tex[0].t && m->tex[0].t->Masked();
+        BatchAddPoly(m, q, 4, mskd);
+        if (cv_grdynamiclighting.value && !framelights.empty() && !mskd)
+        {
+            const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+            DrawDynLightOverlay(wv, 4, y2 - y1, -(x2 - x1), 0.0f, true);
+        }
+        return;
+    }
+    // Transparent texels (railings, grates, signs) must not write depth, or they hide sprites
+    // and coronas behind them.  Earlier passes leave the alpha test disabled, so set it here.
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
 
     // Enable blending for textures that have transparency (alpha channel).
     // This is needed for wall textures that contain transparent pixels.
@@ -2916,7 +4340,6 @@ void OGLRenderer::DrawSingleQuad(Material *m,
     // Written inline to avoid a lambda (C++11 lambdas can't call non-const member fns easily here).
 #define VERT_COLOR(vx, vy, vz) \
     { float fr = base * cmr, fg = base * cmg, fb = base * cmb; \
-      if (dynActive && !shaderActive) AccumDynLight(vx, vy, vz, fr, fg, fb); \
       if (fr > 1.0f) fr = 1.0f; if (fg > 1.0f) fg = 1.0f; if (fb > 1.0f) fb = 1.0f; \
       glColor4f(fr, fg, fb, 1.0f); }
 
@@ -2929,6 +4352,11 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 
 #undef VERT_COLOR
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    if (dynActive && !shaderActive && !(m->tex.size() && m->tex[0].t && m->tex[0].t->Masked()))
+    {
+        const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+        DrawDynLightOverlay(wv, 4, sa.tangent[1], -sa.tangent[0], 0.0f, true);
+    }
 }
 
 static void Command_GrDrawStats_f()
@@ -2950,11 +4378,126 @@ static void Command_GrDrawStats_f()
 // the 3D view. Translations and rotations are done with OpenGL
 // matrices.
 
-void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha)
+void OGLRenderer::SpriteFlush()
+{
+    if (sprite_quads.empty())
+        return;
+    // Opaque sprites (alpha 1) per material in any order, then translucent ones far to near.
+    std::vector<BatchBucket> opaque;
+    std::vector<size_t> trans;
+    {
+        std::unordered_map<Material *, size_t> idx;
+        for (size_t i = 0; i < sprite_quads.size(); i++)
+        {
+            const SpriteQuad &q = sprite_quads[i];
+            if (q.alpha < 0.999f) { trans.push_back(i); continue; }
+            auto it = idx.find(q.m);
+            if (it == idx.end())
+            {
+                it = idx.emplace(q.m, opaque.size()).first;
+                opaque.emplace_back();
+                opaque.back().m = q.m;
+                for (int k = 0; k < 3; k++) opaque.back().fog[k] = fog_color[k];
+            }
+            std::vector<BatchVert> &v = opaque[it->second].v;
+            v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
+            v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
+        }
+    }
+    std::stable_sort(trans.begin(), trans.end(), [&](size_t a, size_t b) { return sprite_quads[a].depth > sprite_quads[b].depth; });
+    std::vector<BatchBucket> runs;
+    for (size_t i : trans)
+    {
+        const SpriteQuad &q = sprite_quads[i];
+        if (runs.empty() || runs.back().m != q.m)
+        {
+            runs.emplace_back();
+            runs.back().m = q.m;
+            for (int k = 0; k < 3; k++) runs.back().fog[k] = fog_color[k];
+        }
+        std::vector<BatchVert> &v = runs.back().v;
+        v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
+        v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
+    }
+
+    glDisable(GL_CULL_FACE);
+    glMatrixMode(GL_MODELVIEW);
+    UploadMatrixUBO();
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.02f);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glClientActiveTexture(GL_TEXTURE0);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    for (auto &b : opaque) { BatchDrawBucket(b); frame_sprite_batches++; }
+    for (auto &b : runs) { BatchDrawBucket(b); frame_sprite_batches++; }
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_CULL_FACE);
+    current_material = NULL;
+    last_sprite_mat = NULL;
+    sprite_quads.clear();
+}
+
+void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel)
 {
     // You can't draw the invisible.
     if (!mat)
         return;
+
+    // Cull sprites outside the view frustum (sphere test in eye space).
+    if (!getenv("DOOMLEGACY_NOSPRITECULL"))
+    {
+        const float *m = cached_mv;
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        float ex = m[0] * px + m[4] * py + m[8] * pz + m[12];
+        float ey = m[1] * px + m[5] * py + m[9] * pz + m[13];
+        float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        float r = mat->worldwidth > mat->worldheight ? mat->worldwidth : mat->worldheight;
+        r = r * 1.5f + 16.0f;
+        float d = -ez + r;               // distance in front of the camera plus radius
+        if (d <= 0.0f) return;
+        if (fabsf(ex) * cached_proj[0] - r * cached_proj[0] > -ez + r) return;
+        if (fabsf(ey) * cached_proj[5] - r * cached_proj[5] > -ez + r) return;
+    }
+
+    if (sprite_collect)
+    {
+        float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
+        float left = mat->leftoffs, right = left - mat->worldwidth;
+        float top = mat->topoffs, bottom = top - mat->worldheight;
+        if (bottom < 0) { top += -bottom; bottom = 0.0f; } else bottom = 0.0f;
+        const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        const float tl = (flags & FLIP_X) ? 1.0f : 0.0f, tr = (flags & FLIP_X) ? 0.0f : 1.0f;
+        // local (0, ly, lz) -> world: rotate about Z by phi, then translate
+        const float ly[4] = {left, right, right, left}, lz[4] = {bottom, bottom, top, top};
+        const float ts[4] = {tl, tr, tr, tl}, tt[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+        sprite_quads.emplace_back();
+        SpriteQuad &q = sprite_quads.back();
+        q.m = mat; q.alpha = alpha;
+        const float *m = cached_mv;
+        float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
+        q.depth = -ez;
+        for (int i = 0; i < 4; i++)
+        {
+            BatchVert &bv = q.v[i];
+            bv.x = px - sn * ly[i];
+            bv.y = py + cs * ly[i];
+            bv.z = pz + lz[i];
+            bv.r = bv.g = bv.b = l; bv.a = alpha;
+            bv.s = ts[i]; bv.t = tt[i];
+        }
+        frame_sprite_draws++;
+        return;
+    }
 
     // Detect material or state change → new sprite batch
     bool new_batch = (mat != last_sprite_mat || alpha != last_sprite_alpha || flags != last_sprite_flags);
@@ -2964,11 +4507,20 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // Transparent texels must not write depth (they would hide coronas and sprites behind).
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.02f);
         glColor4f(1.0f, 1.0f, 1.0f, alpha);
         last_sprite_alpha = alpha;
         last_sprite_flags = flags;
         last_sprite_mat = mat;
         frame_sprite_batches++;
+    }
+    // 1.x parity: sprites are shaded by their sector's light (through the same curve
+    // as walls and flats) unless the frame is fullbright.
+    {
+        float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
+        glColor4f(l, l, l, alpha);
     }
 
     GLfloat top, bottom, left, right;
@@ -3009,7 +4561,24 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
 
     glTranslatef(pos.x.Float(), pos.y.Float(), pos.z.Float());
     glRotatef(phi, 0.0, 0.0, 1.0);
-    glGetFloatv(GL_MODELVIEW_MATRIX, cached_mv);
+    {
+        // Compute the sprite modelview on the CPU: saved_mv * T(pos) * Rz(phi).
+        // (glGetFloatv here forced a pipeline sync for every sprite.)
+        const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+        const float *m = saved_mv;
+        float c0[4] = {m[0], m[1], m[2], m[3]}, c1[4] = {m[4], m[5], m[6], m[7]};
+        float c3[4];
+        for (int r = 0; r < 4; r++)
+            c3[r] = m[r] * px + m[4 + r] * py + m[8 + r] * pz + m[12 + r];
+        const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);
+        for (int r = 0; r < 4; r++)
+        {
+            cached_mv[r]     = cs * c0[r] + sn * c1[r];
+            cached_mv[4 + r] = -sn * c0[r] + cs * c1[r];
+            cached_mv[8 + r] = m[8 + r];
+            cached_mv[12 + r] = c3[r];
+        }
+    }
     UploadMatrixUBO();
     glNormal3f(-1.0, 0.0, 0.0);
 
@@ -3091,13 +4660,23 @@ void OGLRenderer::DrawSimpleSky()
     left = 0.0;
     right = 1.0;
 
-    GLfloat fovx = fov * viewportar;
+    GLfloat fovx = fov * viewportar / hudar;
     fovx *= 2.0; // I just love magic numbers. Don't you?
 
     texleft = (2.0 * phi + fovx) / 720.0;
     texright = (2.0 * phi - fovx) / 720.0;
 
     mp->skytexture->GLUse();
+    // The sky is unlit.  Without this it inherits whatever colour, fog and blend
+    // state the previous frame's last draw left behind (e.g. a dark sector's
+    // colour), which blackens the sky texture on maps like Phobia.
+    GLboolean wasFog = glIsEnabled(GL_FOG);
+    GLboolean wasBlend = glIsEnabled(GL_BLEND);
+    GLboolean wasAlpha = glIsEnabled(GL_ALPHA_TEST);
+    glDisable(GL_FOG);
+    glDisable(GL_BLEND);
+    glDisable(GL_ALPHA_TEST);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glBegin(GL_QUADS);
     glTexCoord2f(texleft, texbottom);
     glVertex2f(left, bottom);
@@ -3109,6 +4688,9 @@ void OGLRenderer::DrawSimpleSky()
     glVertex2f(left, top);
     glEnd();
 
+    if (wasFog)   glEnable(GL_FOG);
+    if (wasBlend) glEnable(GL_BLEND);
+    if (wasAlpha) glEnable(GL_ALPHA_TEST);
     if (isdepth)
         glEnable(GL_DEPTH_TEST);
     glPopMatrix();

@@ -1193,5 +1193,6 @@ void BuildGLData(Map *map)
         return;
     }
 
-    CONS_Printf("BspCompiler generated GL nodes successfully.\n");
+    if (devparm)
+        CONS_Printf("BspCompiler generated GL nodes successfully.\n");
 }

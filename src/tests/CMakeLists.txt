@@ -381,3 +381,20 @@ target_link_libraries(test_renderer_gtest PRIVATE
 )
 target_compile_definitions(test_renderer_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME renderer_gtest COMMAND test_renderer_gtest)
+
+# ---------------------------------------------------------------------------
+# phobia_regression — issue #35. Runs the engine headless on DOOM2.WAD +
+# phobiata.wad and checks the intro script behaves (DEHACKED lump loaded from
+# the right file). Needs the WADs, so it is skipped unless these are set:
+#   DOOMLEGACY_IWAD=/path/DOOM2.WAD  DOOMLEGACY_PHOBIA=/path/phobiata.wad
+# ---------------------------------------------------------------------------
+if(UNIX)
+    add_test(NAME phobia_regression
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/phobia_regression.sh
+                     $<TARGET_FILE:doomlegacy>)
+    set_tests_properties(phobia_regression PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    add_test(NAME gl_vs_soft_parity
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.sh
+                     $<TARGET_FILE:doomlegacy>)
+    set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endif()

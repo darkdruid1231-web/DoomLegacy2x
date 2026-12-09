@@ -3341,7 +3341,7 @@ void Menu::Drawer()
         if (game.paused)
             paused_tex->Draw(game.mode < gm_heretic ? (BASEVIDWIDTH - paused_tex->worldwidth) / 2
                                                     : BASEVIDWIDTH / 2,
-                             (BASEVIDHEIGHT - hud.stbarheight) / 2,
+                             4, // top of the screen, as in Legacy 1.x
                              V_SCALE);
     }
 

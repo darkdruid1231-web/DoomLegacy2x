@@ -43,6 +43,7 @@ class Rend
 {
     friend class HWRend;    // TODO(architecture): HWRend should inherit from Rend
     friend class HWBsp;
+    friend class OGLRenderer; // GL needs the 3D floor lightlists
     friend class Subsector;
     friend class spritepres_t; // HACK for software renderer
   private:

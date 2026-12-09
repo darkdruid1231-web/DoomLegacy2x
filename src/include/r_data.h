@@ -166,6 +166,9 @@ class Texture : public cacheitem_t
   protected:
     GLenum gl_format; ///< Storage format of pixels for OpenGL.
     GLuint gl_id;     ///< OpenGL handle. Accessed using GLPrepare().
+  public:
+    unsigned gl_param_sig = 0; ///< signature of the sampler params last applied (0 = none); lets Material skip redundant glTexParameter calls
+  protected:
     static const GLuint NOTEXTURE = 0;
 
     /// Helper function for preparing OpenGL textures. Sets 'pixels' pointing to data in format

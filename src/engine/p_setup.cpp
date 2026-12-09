@@ -24,6 +24,7 @@
 /// Loads the map lumps from the WAD, sets up the runtime structures,
 /// spawns static Thinkers and the initial Actors.
 
+#include "m_statedump.h"
 #include <math.h>
 #include <string.h>
 
@@ -783,8 +784,7 @@ void Map::LoadSideDefs2(int lump)
                             sec->midmap = R_CreateColormap(ttex, mtex, btex);
                             sd->toptexture = sd->bottomtexture = 0;
 
-                            if (rendermode != render_soft) // FIXME is this necessary?
-                                sec->extra_colormap = sec->midmap;
+                            sec->extra_colormap = sec->midmap; // as legacy_one: all render modes
                         }
                         else
                         {
@@ -1763,26 +1763,21 @@ bool Map::Setup(tic_t start, bool spawnthings)
             // Now build GL nodes dynamically (requires segs/nodes/subsectors to be loaded first)
             if (!testmode)
             {
-                CONS_Printf(" Building GL nodes dynamically...\n");
+                if (devparm)
+                    CONS_Printf(" Building GL nodes dynamically...\n");
                 BuildGLData(this);
-                CONS_Printf(" Finished building GL nodes.\n");
+                if (devparm)
+                    CONS_Printf(" Finished building GL nodes.\n");
             }
 
             // Copy GL data to main fields for renderer
             if (glvertexes)
             {
-                // Update linedef vertex pointers to point to new glvertexes
-                // before freeing the old vertexes
-                for (int i = 0; i < numlines; i++)
-                {
-                    if (lines[i].v1)
-                        lines[i].v1 = &glvertexes[lines[i].v1 - vertexes];
-                    if (lines[i].v2)
-                        lines[i].v2 = &glvertexes[lines[i].v2 - vertexes];
-                }
-
-                if (vertexes)
-                    Z_Free(vertexes);
+                // NOTE: linedefs must keep pointing at the ORIGINAL vertexes. The GL node
+                // builder renumbers/dedups vertices, so glvertexes[i] is not vertexes[i];
+                // remapping by index scrambled every line's geometry in OpenGL mode
+                // (wrong collision, 3D-floor bridges, etc.). The original array is
+                // PU_LEVEL and is released with the level, so it is not freed here.
                 vertexes = glvertexes;
                 numvertexes = numglvertexes;
             }
@@ -1807,7 +1802,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 nodes = glnodes;
                 numnodes = numglnodes;
             }
-            CONS_Printf(" Using dynamically built GL nodes.\n");
+            if (devparm)
+                CONS_Printf(" Using dynamically built GL nodes.\n");
         }
     }
     else if (gllump != -1)
@@ -1955,6 +1951,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
                     minisegs,
                     botnodes2);
 
+    SD_SetMap(this);
     return true;
 }
 
