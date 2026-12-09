@@ -1120,10 +1120,13 @@ void OGLRenderer::DrawAllCoronas() const
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
     glDepthMask(GL_FALSE);               // don't write to depth buffer
-    // 1.x draws coronas with no depth test for every sprite it projects; the occlusion
-    // pass tells us which lights those are.  Without it, fall back to the depth test.
     const bool corona_vis_known = occ_coronavis.size() == coronalights.size();
-    if (corona_vis_known) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
+    // Depth-test the halo (the visibility pass above still decides which lights glow) so solid
+    // geometry in front of a light, such as the opaque parts of a railing, stays dark against
+    // it instead of being washed by the additive glow.  DOOMLEGACY_CORONANODEPTH restores the
+    // old always-on-top draw.
+    static const bool cnodepth = getenv("DOOMLEGACY_CORONANODEPTH") != nullptr;
+    if (corona_vis_known && cnodepth) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glDisable(GL_ALPHA_TEST);
 
