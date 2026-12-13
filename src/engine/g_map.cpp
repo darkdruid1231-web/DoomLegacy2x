@@ -1088,7 +1088,7 @@ bool Map::SpawnExtraDog(mapthing_t *spot)
     // 1x tests the spot first (test_spot_unoccupied); a spawn that landed inside something solid
     // is refused here and removed again
     position_check_t *ccc = dog->CheckPosition(dog->pos, Actor::PC_MOVE);
-    if (ccc->block_thing || ccc->block_line)
+    if (!ccc->xy_move_ok)
     {
         dog->Remove();
         return false;

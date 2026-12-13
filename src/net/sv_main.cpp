@@ -194,6 +194,13 @@ consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_infighting = {"infighting", "1", CV_NETVAR, CV_OnOff};
 // 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
+// 1x g_game.c:625: DoomLegacy telecontrol, monster behaviour at teleporters.
+CV_PossibleValue_t tele_control_cons_t[] = {
+    {0, "Norm"},     {1, "easy2"},    {2, "easy1"},    {3, "any"},      {4, "hard1"},
+    {5, "hard2"},    {6, "stun2"},    {7, "stun4"},    {8, "stun6"},    {9, "rate2"},
+    {10, "rate4"},   {11, "rate6"},   {12, "scatter1"}, {13, "scatter2"}, {14, "scatter3"},
+    {15, "scatter4"}, {16, "dup25"},  {17, "dup40"},   {18, "dup60"},   {0, NULL}};
+consvar_t cv_tele_control = {"telecontrol", "0", CV_NETVAR | CV_SAVE, tele_control_cons_t};
 // 1x g_game.c:580: Boom weapon recoil, default off, saved + netvar.
 consvar_t cv_weapon_recoil = {"weaponrecoil", "0", CV_NETVAR | CV_SAVE, CV_OnOff};
 consvar_t cv_monster_remember = {"mon_remember", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
@@ -817,6 +824,7 @@ void SV_Init()
     cv_infighting.Reg();
     cv_monster_remember.Reg();
     cv_weapon_recoil.Reg();
+    cv_tele_control.Reg();
     cv_zerotag.Reg();
     cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();

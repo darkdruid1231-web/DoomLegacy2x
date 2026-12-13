@@ -272,7 +272,11 @@ class Map
     void ExtraDogKilled(class DActor *dog);      ///< 1x G_KillDog: coop dogs respawn after a delay
     void ExtraDogTicker();                       ///< coop respawn countdown
     int extra_dog_count = 0;                     ///< helper dogs alive (1x extra_dog_count)
-    int extra_dog_respawn = 0;                   ///< tics until the next coop respawn attempt
+    int extra_dog_respawn = 0;
+    int teleport_delay = 0; ///< 1x teleport_delay: telecontrol rate limit, counts down per tic
+    /// 1x adjust_monster_teleport (telecontrol): 0 = normal teleport, 1 = adjusted (destination
+    /// and/or delay changed), 9 = do not teleport now. \p dest may be NULL for line-to-line.
+    int AdjustMonsterTeleport(class Actor *mon, vec_t<fixed_t> *dest, angle_t *ang);                   ///< tics until the next coop respawn attempt
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, const class ActorInfo *ai);
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t);
     inline DActor *SpawnDActor(const vec_t<fixed_t> &r, mobjtype_t t)

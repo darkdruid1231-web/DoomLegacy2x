@@ -358,6 +358,34 @@ inline bool InfightingAllowsRetaliation(bool infighting, bool mbf, bool same_fri
     return infighting || !(mbf && same_friend);
 }
 
+/// DoomLegacy "telecontrol" (1x p_telept.c:166-340, ENABLE_TELE_CONTROL): changes what happens to
+/// monsters that use a teleporter. cvar values: 0 Norm, 1-5 auto (random mix of the methods below,
+/// easy2 easy1 any hard1 hard2), 6-8 stun (monster stands still after teleporting for 2/4/6 s),
+/// 9-11 rate (teleport at most every 2/4/6 s), 12-15 scatter (arrive near the exit, 4 spread
+/// sizes), 16-18 dup (scatter, and leave a copy behind 25/40/60% of the time).
+enum TeleKind
+{
+    TELE_NORMAL,       ///< teleport as usual
+    TELE_STUN,         ///< 6-8: reaction time after teleporting
+    TELE_RATE,         ///< 9-11: teleports only when no other monster teleported recently
+    TELE_SCATTER,      ///< 12-15
+    TELE_DUP           ///< 16-18: scatter plus duplicate
+};
+
+/// The method (0, or 6..18) used for one teleport: for the auto settings 1-5 the 1x table row
+/// indexed by the low 3 bits of \p roll, otherwise the cvar value itself.
+int TeleMethod(int cvar_value, int roll);
+TeleKind TeleKindOf(int method);
+
+/// Seconds-based delay, in tics: 1x stores (seconds * TICRATE / 4) in a byte and multiplies by 4.
+int TeleDelayTics(int method, int ticrate);
+
+/// Scatter spread: the 1x table value times 2, in map units (scatter and dup methods only).
+float TeleScatterDist(int method);
+
+/// Dup chance as 1x compares it with a random byte: the monster is duplicated when roll < this.
+int TeleDupThreshold(int method);
+
 /// Boom weapon recoil (1x p_pspr.c:789-813, from PrBoom): the thrust a firing Doom weapon gives
 /// the player. \p doom_index is the 1x weapon order: fist, pistol, shotgun, chaingun, missile,
 /// plasma, bfg, chainsaw, supershotgun; other values give 0.

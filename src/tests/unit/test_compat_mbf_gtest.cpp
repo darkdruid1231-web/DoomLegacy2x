@@ -861,6 +861,51 @@ TEST(Recoil, BoomWeaponRecoilTable)
     EXPECT_FLOAT_EQ(0.0f, WeaponRecoilThrust(7));
 }
 
+TEST(TeleControl, MethodsDelaysAndTables)
+{
+    // p_telept.c:182 auto table rows, indexed by the low 3 bits of the roll
+    EXPECT_EQ(7, TeleMethod(1, 0));
+    EXPECT_EQ(13, TeleMethod(1, 7));
+    EXPECT_EQ(13, TeleMethod(1, 15)); // only 3 bits
+    EXPECT_EQ(6, TeleMethod(2, 0));
+    EXPECT_EQ(16, TeleMethod(3, 7));
+    EXPECT_EQ(0, TeleMethod(4, 1)); // hard1 can pick a normal teleport
+    EXPECT_EQ(18, TeleMethod(5, 7));
+    EXPECT_EQ(0, TeleMethod(0, 3));
+    EXPECT_EQ(9, TeleMethod(9, 3)); // explicit methods are used as they are
+    // p_telept.c:285: kinds by method range
+    EXPECT_EQ(TELE_NORMAL, TeleKindOf(0));
+    EXPECT_EQ(TELE_STUN, TeleKindOf(6));
+    EXPECT_EQ(TELE_STUN, TeleKindOf(8));
+    EXPECT_EQ(TELE_RATE, TeleKindOf(9));
+    EXPECT_EQ(TELE_RATE, TeleKindOf(11));
+    EXPECT_EQ(TELE_SCATTER, TeleKindOf(12));
+    EXPECT_EQ(TELE_SCATTER, TeleKindOf(15));
+    EXPECT_EQ(TELE_DUP, TeleKindOf(16));
+    EXPECT_EQ(TELE_DUP, TeleKindOf(18));
+    // p_telept.c:196-224: byte table = secs*TICRATE/4 (integer), times 4 on lookup
+    EXPECT_EQ(68, TeleDelayTics(6, 35));   // stun2: 2*35/4=17, *4
+    EXPECT_EQ(140, TeleDelayTics(7, 35));  // stun4
+    EXPECT_EQ(208, TeleDelayTics(8, 35));  // stun6: 6*35/4=52
+    EXPECT_EQ(104, TeleDelayTics(12, 35)); // scatter1: 3*35/4=26
+    EXPECT_EQ(208, TeleDelayTics(13, 35)); // scatter2
+    EXPECT_EQ(172, TeleDelayTics(14, 35)); // scatter3: 5*35/4=43
+    EXPECT_EQ(140, TeleDelayTics(15, 35));
+    EXPECT_EQ(68, TeleDelayTics(18, 35));  // dup60
+    EXPECT_EQ(0, TeleDelayTics(0, 35));
+    EXPECT_EQ(0, TeleDelayTics(19, 35));
+    // p_telept.c:228: distance table doubled (FRACBITS+1)
+    EXPECT_FLOAT_EQ(180.0f, TeleScatterDist(12));
+    EXPECT_FLOAT_EQ(504.0f, TeleScatterDist(15));
+    EXPECT_FLOAT_EQ(320.0f, TeleScatterDist(18));
+    EXPECT_FLOAT_EQ(0.0f, TeleScatterDist(9));
+    // p_telept.c:245: dup percentages as bytes
+    EXPECT_EQ(63, TeleDupThreshold(16));
+    EXPECT_EQ(102, TeleDupThreshold(17));
+    EXPECT_EQ(153, TeleDupThreshold(18));
+    EXPECT_EQ(0, TeleDupThreshold(12));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

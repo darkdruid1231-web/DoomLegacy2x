@@ -127,6 +127,8 @@ void Map::Ticker()
         UpdateSpecials();
         RespawnSpecials();
         ExtraDogTicker();
+        if (teleport_delay)
+            teleport_delay--;
         UpdateSoundSequences();
         FS_DelayedScripts();
         HandlePlayers();

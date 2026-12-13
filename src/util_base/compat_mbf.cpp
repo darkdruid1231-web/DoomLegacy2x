@@ -273,6 +273,58 @@ float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_floa
     return momz;
 }
 
+int TeleMethod(int cvar_value, int roll)
+{
+    static const int auto_table[5][8] = {
+        {7, 7, 8, 8, 10, 11, 11, 13},    // easy2
+        {6, 7, 8, 9, 10, 11, 12, 13},    // easy1
+        {6, 7, 9, 10, 11, 12, 14, 16},   // any
+        {9, 0, 12, 13, 16, 15, 16, 17},  // hard1
+        {13, 14, 15, 15, 16, 17, 18, 18} // hard2
+    };
+    if (cvar_value >= 1 && cvar_value <= 5)
+        return auto_table[cvar_value - 1][roll & 7];
+    return cvar_value;
+}
+
+TeleKind TeleKindOf(int method)
+{
+    if (method >= 16)
+        return TELE_DUP;
+    if (method >= 12)
+        return TELE_SCATTER;
+    if (method >= 9)
+        return TELE_RATE;
+    if (method >= 6)
+        return TELE_STUN;
+    return TELE_NORMAL;
+}
+
+int TeleDelayTics(int method, int ticrate)
+{
+    // seconds for methods 6..18
+    static const int secs[13] = {2, 4, 6, 2, 4, 6, 3, 6, 5, 4, 5, 3, 2};
+    if (method < 6 || method > 18)
+        return 0;
+    return ((secs[method - 6] * ticrate) / 4) << 2;
+}
+
+float TeleScatterDist(int method)
+{
+    static const int dist[7] = {90, 120, 190, 252, 120, 140, 160};
+    if (method < 12 || method > 18)
+        return 0;
+    return dist[method - 12] * 2.0f;
+}
+
+int TeleDupThreshold(int method)
+{
+    static const int per[3] = {255 * 25 / 100, 255 * 40 / 100, 255 * 60 / 100};
+    if (method < 16 || method > 18)
+        return 0;
+    return per[method - 16];
+}
+
 int WeaponRecoilValue(int doom_index)
 {
     static const int recoil_values[] = {10, 10, 30, 10, 100, 20, 100, 0, 80};
