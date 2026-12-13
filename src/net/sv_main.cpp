@@ -110,6 +110,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 
 #include "n_interface.h"
 #include "n_netfil.h"
+#include "n_netrepair.h"
 
 #include "m_menu.h"
 
@@ -799,6 +800,7 @@ void SV_Init()
     cv_servername.Reg();
     cv_allownewplayers.Reg();
     NetFile_Register();
+    NetRepair_Register();
     cv_maxplayers.Reg();
 
     cv_deathmatch.Reg();

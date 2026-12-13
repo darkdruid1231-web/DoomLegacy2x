@@ -29,6 +29,7 @@
 #include "n_connection.h"
 #include "n_interface.h"
 #include "n_netfil.h"
+#include "n_netrepair.h"
 #include "netfile.h"
 
 #include "g_game.h"
@@ -291,6 +292,13 @@ void LConnection::SendSavegameToClient()
     CONS_Printf("Send savegame (%u bytes)\n", (unsigned)data.size());
 }
 
+void LConnection::resetClient()
+{
+    awaiting_savegame = false;
+    repairing = false;
+    netInterface->CL_Reset();
+}
+
 void LConnection::clientFilesReady()
 {
     std::string err;
@@ -334,6 +342,7 @@ void LConnection::onConnectionTerminated(int reason, const char *error)
 void LConnection::ConnectionTerminated(bool established)
 {
     NetFile_ServerAbort(this);
+    NetRepair_ServerForget(this);
     if (isConnectionToServer())
     {
         NetFile_ClientAbort();
@@ -456,11 +465,13 @@ void LConnection::rpcRequestPOVchange_c2s(S32 pnum)
 
 void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
 {
-    uint8_t buf[32];
+    uint8_t buf[48];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_TICCMD_C2S));
     bs.write(pnum);  // player number
     bs.write(seq);    // sequence number for reliable delivery
+    bs.write(uint32_t(game.tic));                  // for the consistency check (1x clientpak.consistency)
+    bs.write(uint16_t(NetRepair_Checksum()));
     // Send only the essential movement fields
     bs.write(cmd->forward);   // forward/backward movement
     bs.write(cmd->side);      // strafe left/right
@@ -507,6 +518,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             uint16_t seq;
             stream->read(&pnum);
             stream->read(&seq);
+            uint32_t ctic;
+            uint16_t ccs;
+            stream->read(&ctic);
+            stream->read(&ccs);
+            NetRepair_ServerCheck(this, ctic, (int16_t)ccs);
             ticcmd_t cmd;
             cmd.forward = stream->readInt8();
             cmd.side = stream->readInt8();
@@ -657,7 +673,13 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             // the savegame is complete: become part of the running game
                             awaiting_savegame = false;
                             std::vector<uint8_t> sg = NetFile_ClientTakeSavegame();
-                            if (!game.CL_LoadSavegame(&sg[0], sg.size()))
+                            bool ok = !sg.empty() && game.CL_LoadSavegame(&sg[0], sg.size());
+                            if (repairing)
+                            {
+                                repairing = false;
+                                NetRepair_ClientSavegameDone(this, ok); // 1x close_repair / retry
+                            }
+                            else if (!ok)
                             {
                                 CONS_Printf("Cannot load the savegame sent by the server.\n");
                                 netInterface->CL_Reset();
@@ -675,6 +697,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                         break;
                 }
             }
+            break;
+
+        case PKT_REPAIR:
+            NetRepair_Handle(this, stream);
             break;
 
         case PKT_SAVEGAME_REQUEST_C2S:

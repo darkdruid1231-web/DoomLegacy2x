@@ -22,6 +22,7 @@
 /// Methods related to game state changes.
 
 #include "g_game.h"
+#include "n_netrepair.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -244,7 +245,11 @@ void GameInfo::Ticker()
             if (!paused && currentcluster)
             {
                 if (RunDemoTic())
+                {
                     currentcluster->Ticker();
+                    if (server && netgame)
+                        NetRepair_ServerRecordTic(tic); // for the clients' consistency checks
+                }
             }
 
             if (!dedicated)

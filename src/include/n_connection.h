@@ -54,6 +54,7 @@ enum PacketType
     PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
     PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
     PKT_SAVEGAME_REQUEST_C2S, ///< client, files done, asks for the savegame (1x: server pushes it)
+    PKT_REPAIR, ///< network repair, both directions (1x PT_REPAIR)
     PKT_TEST = 0xFF
 };
 
@@ -153,6 +154,8 @@ class LConnection : public GhostConnection
 
     /// Client: files are ready; get the savegame if the server wants us to, else start.
     void clientFilesReady();
+    /// Client: give up on the connection (back to the title).
+    void resetClient();
     /// Server: build and queue the savegame for this client.
     void SendSavegameToClient();
     /// Client: start playing from what we have.
@@ -175,6 +178,8 @@ class LConnection : public GhostConnection
     uint8_t join_command = 0;
     /// Client: waiting for the savegame after the files are done.
     bool awaiting_savegame = false;
+    /// Client: the savegame being awaited is a repair, not the join.
+    bool repairing = false;
     /// Server only: the ENet peer of this client.  (The index above shifts when an earlier
     /// client leaves, the pointer does not.)
     struct _ENetPeer *peer = nullptr;
