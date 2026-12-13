@@ -1715,9 +1715,10 @@ void M_Connect(int choice)
     game.net->CL_Connect(game.net->serverlist[choice - 3]->addr);
 }
 
+// m_menu.c:1202: search the LAN, or the Internet through the master server
 void M_Refresh(int choice)
 {
-    //  CL_UpdateServerList(); TODO
+    game.net->CL_StartPinging(false, cv_menu_serversearch.value == 1);
 }
 
 static menuitem_t Connect_MI[] = {
@@ -1799,7 +1800,7 @@ void M_ConnectMenu(int choice)
     }
 
     Menu::SetupNextMenu(&Connectdef);
-    game.net->CL_StartPinging(false);
+    M_Refresh(0);
 }
 
 //===========================================================================
@@ -2056,7 +2057,7 @@ void M_JoinGame(int choice)
 {
     // Go to connect menu
     Menu::SetupNextMenu(&Connectdef);
-    game.net->CL_StartPinging(false);
+    M_Refresh(0);
 }
 
 // setup the local player(s) — called from the old options-path with MI_options_setup_p1
@@ -2139,6 +2140,10 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Public server", &cv_publicserver, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Server name", &cv_servername, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Master server", &cv_masterserver, 0),
+    // 1x m_menu.c:2759 LAN search addresses
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_server1, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_server2, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_server3, 0),
     // 1x m_menu.c:2670 bot options
     menuitem_t(IT_CVAR, NULL, "Bot skill", &cv_bot_skill, 0),
     menuitem_t(IT_CVAR, NULL, "Bot speed", &cv_bot_speed, 0),

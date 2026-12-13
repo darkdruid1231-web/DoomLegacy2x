@@ -71,10 +71,7 @@ typedef BitStream* ByteBufferPtr;
 #define TNL_RPC_CONSTRUCT_NETEVENT(player, rpc, args) nullptr
 
 // Enums
-enum TransportProtocol {
-    IPProtocol,
-    IPXProtocol
-};
+#include "netaddr.h"
 
 enum NetClassGroup {
     NetClassGroupGame
@@ -110,21 +107,6 @@ enum ConnectionStateEnum {
     StateConnectionTimedOut
 };
 
-class Address {
-public:
-    Address() {}
-    Address(const char* str) {}
-    Address(TransportProtocol ptc, Address (*func)(), S32 port) {}  // Match the call
-    std::string toString() const { return ""; }  // Changed from toString() to getNetAddressString() if needed
-    bool isEqualAddress(const Address& other) const { return false; }
-    bool operator==(const Address& other) const { return false; }
-    bool operator!=(const Address& other) const { return !(*this == other); }
-    U32 hash() const { return 0; }
-
-    static Address Any() { return Address("0.0.0.0"); }
-    static Address Broadcast() { return Address("255.255.255.255"); }
-};
-
 class Socket {};  // Stub for Socket if needed
 
 class Nonce {
@@ -134,6 +116,7 @@ public:
     void getRandom() { value = rand(); }
     void read(lnet::BitStream* s) { value = s->readUInt32(); }
     void write(lnet::BitStream* s) const { s->write(value); }
+    uint32_t Value() const { return value; }
     bool operator==(const Nonce& other) const { return value == other.value; }
     bool operator!=(const Nonce& other) const { return !(*this == other); }
 
@@ -281,6 +264,16 @@ public:
 };
 
 // Utility functions
-static U32 computeClientIdentityToken(const Address& addr, const Nonce& nonce) { return 0; }
+/// An identity token only the server can compute: a keyed hash of the client address and nonce,
+/// so a client cannot query a server without having pinged it first (1x has no such step).
+static U32 computeClientIdentityToken(const Address& addr, const Nonce& nonce)
+{
+    static const U32 secret = (U32)rand() * 2654435761u + 0x9E3779B9u;
+    U32 h = secret;
+    h = (h ^ addr.host) * 16777619u;
+    h = (h ^ addr.port) * 16777619u;
+    h = (h ^ nonce.Value()) * 16777619u;
+    return h ^ (h >> 15);
+}
 
 #endif // TNL_STUB_H

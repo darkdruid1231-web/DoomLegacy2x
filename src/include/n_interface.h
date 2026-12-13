@@ -26,6 +26,7 @@
 #define n_interface_h 1
 
 #include "tnl_stub.h"
+#include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
 #include "data/d_ticcmd.h"
 #include <string>
@@ -65,8 +66,8 @@ class LNetInterface
     /// local constants
     enum
     {
-        PingDelay = 5000,  ///< ms to wait between sending server pings
-        QueryDelay = 8000, ///< ms to wait between sending server queries
+        PingDelay = 3 * TICRATE,  ///< tics to wait between sending server pings
+        QueryDelay = 8 * TICRATE, ///< tics to wait between sending server queries
 
         /// Different types of info packets
         PT_ServerPing = 1,
@@ -75,7 +76,7 @@ class LNetInterface
         PT_QueryResponse
     };
 
-    U32 nowtime; ///< time of current/last update in ms
+    U32 nowtime; ///< time of current/last update in tics
 
     /// server pinging
     U32 nextpingtime;
@@ -84,6 +85,11 @@ class LNetInterface
   public:
     Address ping_address; ///< Host or a LAN broadcast address used in server search
     bool autoconnect;
+    uint16_t game_port = 5029; ///< UDP port of the game server (-port)
+
+    /// Servers to ping besides the LAN broadcast: the server1..3 addresses and, for an Internet
+    /// search, the servers the master server listed (1x CL_Update_ServerList).
+    vector<Address> extra_pings;
 
     /// information about currently known servers
     vector<serverinfo_t *> serverlist;
@@ -100,6 +106,9 @@ class LNetInterface
 
     /// Sends out a server ping
     void SendPing(const Address &a, const Nonce &cn);
+
+    /// Pings the LAN broadcast address and every extra address
+    void SendPings();
 
     /// Sends out a server query
     void SendQuery(serverinfo_t *s);
@@ -126,7 +135,8 @@ class LNetInterface
     void Update();
 
     /// Starts searching for LAN servers
-    void CL_StartPinging(bool connectany = false);
+    /// \param internet also ask the master server for servers (1x CL_Update_ServerList)
+    void CL_StartPinging(bool connectany = false, bool internet = false);
 
     /// Tries to connect to a server
     void CL_Connect(const Address &a);

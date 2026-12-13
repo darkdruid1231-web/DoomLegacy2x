@@ -143,6 +143,9 @@ consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
 
 // server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
 // used before are kept as commands that set the new variables, so old config files still work
+consvar_t cv_server1 = {"server1", "192.168.1.255", CV_SAVE, NULL}; // d_clisrv.c:391
+consvar_t cv_server2 = {"server2", "", CV_SAVE, NULL};
+consvar_t cv_server3 = {"server3", "", CV_SAVE, NULL};
 consvar_t cv_publicserver = {"sv_public", "No", CV_SAVE, CV_YesNo};
 consvar_t cv_servername = {"sv_name", "Doom Legacy server", CV_SAVE, NULL};
 consvar_t cv_allownewplayers = {"sv_allownewplayers", "1", 0, CV_OnOff};
@@ -648,6 +651,7 @@ void InitNetwork()
     n->ping_address = Address(ptc, Address::Broadcast, port);
 
     // misc. commandline parameters
+    n->game_port = uint16_t(port);
     n->nodownload = M_CheckParm("-nodownload");
 
     NetWait_ParseCommandLine(); // -server N, -dedicated (1x d_net.c:1811)
@@ -865,6 +869,9 @@ void SV_Init()
 
     // register console variables
     cv_publicserver.Reg();
+    cv_server1.Reg();
+    cv_server2.Reg();
+    cv_server3.Reg();
     cv_servername.Reg();
     cv_allownewplayers.Reg();
     NetFile_Register();

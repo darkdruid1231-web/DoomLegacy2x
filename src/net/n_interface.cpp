@@ -86,8 +86,9 @@ void serverinfo_t::Write(BitStream &s)
     s.writeString(netserver::NameForInfo(cv_servername.str).c_str()); // d_clisrv.c:1383
     s.write(static_cast<unsigned int>(game.Players.size()));
     s.write(cv_maxplayers.value); // d_clisrv.c:1380
-    s.writeString(game.gtype->gt_name.c_str());
-    s.write(game.gtype->gt_version);
+    // no gametype is loaded until a game has been started
+    s.writeString(game.gtype ? game.gtype->gt_name.c_str() : "");
+    s.write(game.gtype ? game.gtype->gt_version : U32(0));
     // TODO more basic info? current mapname? server load?
 }
 
@@ -171,12 +172,49 @@ LNetInterface::~LNetInterface()
     }
 }
 
-void LNetInterface::CL_StartPinging(bool connectany)
+/// Send an info packet written to `bs` to the address.
+static void SendInfo(EnetNetworkAdapter *adapter, const Address &to, lnet::BitStream &bs,
+                     const uint8_t *buffer)
+{
+    if (adapter && to.valid)
+        adapter->sendInfoPacket(to.host, to.port, buffer, (bs.getBitPosition() + 7) / 8);
+}
+
+void LNetInterface::CL_StartPinging(bool connectany, bool internet)
 {
     autoconnect = connectany;
-    nextpingtime = I_GetTime();
+    nowtime = I_GetTime();
+    nextpingtime = nowtime;
     pingnonce.getRandom();
     SL_Clear();
+
+    // d_clisrv.c:3042: the broadcast addresses server1..3 are searched as well as the LAN
+    extra_pings.clear();
+    consvar_t *servers[] = {&cv_server1, &cv_server2, &cv_server3};
+    for (consvar_t *cv : servers)
+        if (cv->str[0])
+        {
+            Address a(std::string(cv->str), game_port);
+            if (a.valid)
+                extra_pings.push_back(a);
+        }
+
+    // d_clisrv.c:3046: an Internet search polls the servers the master server lists
+    if (internet)
+    {
+        CONS_Printf("Retrieving server list ...\n");
+        std::vector<mserv::ServerEntry> list;
+        Master().SetMaster(netserver::FixMasterServer(cv_masterserver.str));
+        int e = Master().GetShortList(list);
+        if (e != mserv::MS_NO_ERROR)
+            CONS_Printf("Cannot get the server list from the master server (%d)\n", e);
+        for (const mserv::ServerEntry &s : list)
+        {
+            Address a(s.ip + ":" + s.port, game_port);
+            if (a.valid)
+                extra_pings.push_back(a);
+        }
+    }
 
     // Initialize as client if not already
     if (!adapter->initializeClient())
@@ -202,10 +240,15 @@ void LNetInterface::SendPing(const Address &a, const Nonce &cn)
     bs.writeString(LEGACY_VERSIONSTRING);
     bs.write(nowtime);
 
-    // TODO: Send via ENet broadcast
-    // For now, use adapter's sendPacket which will broadcast on server
-    // This is a simplification - LAN discovery needs proper UDP broadcast
+    SendInfo(adapter, a, bs, buffer);
+}
 
+/// The LAN broadcast and every extra address
+void LNetInterface::SendPings()
+{
+    SendPing(ping_address, pingnonce);
+    for (const Address &a : extra_pings)
+        SendPing(a, pingnonce);
     nextpingtime = nowtime + PingDelay;
 }
 
@@ -221,8 +264,7 @@ void LNetInterface::SendQuery(serverinfo_t *s)
     s->cn.write(&bs);
     bs.write(s->token);
 
-    // TODO: Send via ENet to specific address
-    // adapter->sendPacketTo(server, buffer, bs.getNumBytes());
+    SendInfo(adapter, s->addr, bs, buffer);
 
     s->nextquery = nowtime + QueryDelay;
 }
@@ -234,7 +276,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
     switch (packetType)
     {
         case PT_ServerPing:
-            if (game.server && netstate != SV_Unconnected)
+            if (game.server && netstate != SV_Unconnected && stream->getRemainingBits() >= 8 * 13)
             {
                 if (devparm)
                     CONS_Printf("received ping from %s\n", address.toString().c_str());
@@ -266,12 +308,12 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
                 outbs.write(token);
                 outbs.write(time);
 
-                // TODO: Send response via ENet
+                SendInfo(adapter, address, outbs, outbuf);
             }
             break;
 
         case PT_PingResponse:
-            if (netstate == CL_PingingServers)
+            if (netstate == CL_PingingServers && stream->getRemainingBits() >= 8 * 12)
             {
                 if (devparm)
                     CONS_Printf("received ping response from %s\n", address.toString().c_str());
@@ -294,7 +336,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
 
                 unsigned time;
                 stream->read(&time);
-                s->ping = nowtime - time;
+                s->ping = (nowtime - time) * 1000 / TICRATE; // ms
                 if (devparm)
                     CONS_Printf("ping: %d ms\n", s->ping);
 
@@ -303,7 +345,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
             break;
 
         case PT_ServerQuery:
-            if (game.server && netstate != SV_Unconnected)
+            if (game.server && netstate != SV_Unconnected && stream->getRemainingBits() >= 8 * 8)
             {
                 if (devparm)
                     CONS_Printf("Got server query from %s\n", address.toString().c_str());
@@ -323,7 +365,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
 
                     serverinfo_t::Write(outbs);
 
-                    // TODO: Send via ENet
+                    SendInfo(adapter, address, outbs, outbuf);
                 }
             }
             break;
@@ -358,8 +400,15 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
 }
 
 // client making a connection
-void LNetInterface::CL_Connect(const Address &a)
+void LNetInterface::CL_Connect(const Address &addr)
 {
+    Address a = addr; // may refer to a serverlist entry
+    if (!a.valid)
+    {
+        CONS_Printf("Cannot find the server address.\n");
+        return;
+    }
+
     game.server = false;
     game.netgame = true;
     game.multiplayer = true;
@@ -380,9 +429,7 @@ void LNetInterface::CL_Connect(const Address &a)
         return;
     }
 
-    // Convert Address to host string and port
-    // For now, simplified - would need Address::toString() implementation
-    adapter->connect("127.0.0.1", 5029); // TODO: proper address conversion
+    adapter->connect(a.hostString().c_str(), a.port);
 
     server_con = new LConnection();
     netstate = CL_Connecting;
@@ -427,7 +474,7 @@ void LNetInterface::SV_Open(bool wait)
     }
 
     adapter = new EnetNetworkAdapter();
-    uint16_t port = 5029; // Default port
+    uint16_t port = game_port;
     if (!adapter->initializeServer(port, 16))
     {
         CONS_Printf("Failed to initialize ENet server\n");
@@ -505,7 +552,7 @@ void LNetInterface::Update()
     {
         case CL_PingingServers:
             if (nextpingtime <= nowtime)
-                SendPing(ping_address, pingnonce);
+                SendPings();
 
             SL_Update();
             break;
@@ -521,6 +568,22 @@ void LNetInterface::Update()
 
         default:
             break;
+    }
+
+    // Server discovery packets that came in on the game port
+    if (adapter)
+    {
+        std::string payload;
+        uint32_t host;
+        uint16_t port;
+        while (adapter->popInfoPacket(payload, host, port))
+        {
+            if (payload.empty())
+                continue;
+            lnet::BitStream bs(reinterpret_cast<uint8_t *>(&payload[0]), payload.size());
+            U8 type = bs.readUInt8();
+            handleInfoPacket(Address(host, port), type, &bs);
+        }
     }
 
     // Process incoming packets if adapter exists
