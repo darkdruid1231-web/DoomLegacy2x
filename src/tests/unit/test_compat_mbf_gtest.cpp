@@ -565,6 +565,75 @@ TEST(StayLift, VetoRollIsBelow230)
     EXPECT_FALSE(StayOnLiftVeto(255));
 }
 
+TEST(Friend, SameAndBothFriend)
+{
+    EXPECT_TRUE(SameFriend(true, true));
+    EXPECT_TRUE(SameFriend(false, false));
+    EXPECT_FALSE(SameFriend(true, false));
+    EXPECT_TRUE(BothFriend(true, true));
+    EXPECT_FALSE(BothFriend(false, false)); // "both not friend" is not BOTH_FRIEND
+}
+
+TEST(Friend, MissileRangeAfterHit_NonFriendAlwaysFights)
+{
+    EXPECT_TRUE(MissileRangeAfterHit(false, 0, true, false, true, false, 0));
+}
+
+TEST(Friend, MissileRangeAfterHit_FriendNoFriendlyFireAtCorpses)
+{
+    EXPECT_FALSE(MissileRangeAfterHit(true, 0, false, false, false, true, 255));
+    EXPECT_TRUE(MissileRangeAfterHit(true, 10, false, false, false, false, 0));
+}
+
+TEST(Friend, MissileRangeAfterHit_FriendVsFriendNeedsRoll)
+{
+    // vs player: infighting on always, else roll > 128
+    EXPECT_TRUE(MissileRangeAfterHit(true, 10, true, true, false, true, 0));
+    EXPECT_FALSE(MissileRangeAfterHit(true, 10, true, true, false, false, 128));
+    EXPECT_TRUE(MissileRangeAfterHit(true, 10, true, true, false, false, 129));
+    // vs friendly monster: not if it was just hit, else roll > 128
+    EXPECT_FALSE(MissileRangeAfterHit(true, 10, true, false, true, true, 255));
+    EXPECT_FALSE(MissileRangeAfterHit(true, 10, true, false, false, true, 128));
+    EXPECT_TRUE(MissileRangeAfterHit(true, 10, true, false, false, true, 129));
+}
+
+TEST(Friend, MissileRangeBlockedOnlyWhenBothFriends)
+{
+    EXPECT_TRUE(MissileRangeBlockedByFriendship(true, true));
+    EXPECT_FALSE(MissileRangeBlockedByFriendship(true, false));
+    EXPECT_FALSE(MissileRangeBlockedByFriendship(false, false));
+}
+
+TEST(Friend, FindTargetCandidate)
+{
+    EXPECT_FALSE(FindTargetCandidate(true, true, 10, true, false));   // same side
+    EXPECT_FALSE(FindTargetCandidate(false, false, 10, true, false)); // same side
+    EXPECT_FALSE(FindTargetCandidate(true, false, 0, true, false));   // dead
+    EXPECT_FALSE(FindTargetCandidate(true, false, 10, false, false)); // not a monster
+    EXPECT_TRUE(FindTargetCandidate(true, false, 10, true, false));
+    EXPECT_TRUE(FindTargetCandidate(false, true, 10, false, true)); // lost soul counts
+}
+
+TEST(Friend, FindTargetSkipEngaged)
+{
+    EXPECT_FALSE(FindTargetSkipEngaged(false, false, 100, 100, 255)); // no duel
+    EXPECT_FALSE(FindTargetSkipEngaged(true, false, 100, 100, 100));  // roll must exceed 100
+    EXPECT_TRUE(FindTargetSkipEngaged(true, false, 100, 100, 101));
+    EXPECT_FALSE(FindTargetSkipEngaged(true, true, 100, 100, 255));   // t2 on mo's side
+    EXPECT_TRUE(FindTargetSkipEngaged(true, false, 50, 100, 255));    // exactly half is healthy
+    EXPECT_FALSE(FindTargetSkipEngaged(true, false, 49, 100, 255));
+}
+
+TEST(Friend, HelpFriendRules)
+{
+    EXPECT_TRUE(HelpFriendSelfPreservation(32, 100));
+    EXPECT_FALSE(HelpFriendSelfPreservation(34, 100));
+    EXPECT_FALSE(HelpFriendSelfPreservation(33, 99)); // 99 < 99 false
+    EXPECT_TRUE(HelpFriendStopSearch(50, 100, 179));
+    EXPECT_FALSE(HelpFriendStopSearch(50, 100, 180));
+    EXPECT_FALSE(HelpFriendStopSearch(49, 100, 0)); // in need of help: do not stop
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

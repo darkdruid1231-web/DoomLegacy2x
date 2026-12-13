@@ -291,6 +291,34 @@ int PursuitThresholdOnTarget(const State &s, bool actor_is_friend);
 bool ReconsiderTarget(const State &s, bool multiplayer, bool has_target, bool target_alive,
                       bool target_is_ally, bool actor_is_friend, bool infighting, bool can_see);
 
+/// 1x SAME_FRIEND / BOTH_FRIEND on the MF_FRIEND bit of two things.
+inline bool SameFriend(bool a_friend, bool b_friend) { return a_friend == b_friend; }
+inline bool BothFriend(bool a_friend, bool b_friend) { return a_friend && b_friend; }
+
+/// 1x P_CheckMissileRange, the MF_JUSTHIT branch (p_enemy.c:898-905, demoversion >= 147).
+/// \p roll is P_Random(), only consulted when 1x consults it.
+bool MissileRangeAfterHit(bool actor_friend, int target_health, bool target_friend,
+                          bool target_is_player, bool target_justhit, bool infighting, int roll);
+
+/// 1x P_CheckMissileRange: "friendly monsters don't attack other friendly monsters or players".
+bool MissileRangeBlockedByFriendship(bool actor_friend, bool target_friend);
+
+/// 1x PIT_FindTarget first test (p_enemy.c:2065): is \p mo a candidate for \p actor?
+bool FindTargetCandidate(bool actor_friend, bool mo_friend, int mo_health, bool mo_countkill,
+                         bool mo_is_lostsoul);
+
+/// 1x PIT_FindTarget: one-on-one fights with a healthy friend are skipped about 60% of the time.
+/// \p roll is P_Random(), consulted only when both monsters target each other.
+bool FindTargetSkipEngaged(bool mutual_targets, bool t2_same_friend_as_mo, int t2_health,
+                           int t2_spawnhealth, int roll);
+
+/// 1x P_HelpFriend, test of each friend: returns true when the loop should stop
+/// ("break") because the friend is healthy enough and the roll is below 180.
+bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
+
+/// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
+bool HelpFriendSelfPreservation(int health, int spawnhealth);
+
 /// p_enemy.c:2917: monsters may help a friend in need.
 bool HelpFriendEnabled(const State &s);
 

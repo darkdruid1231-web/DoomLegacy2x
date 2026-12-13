@@ -183,6 +183,7 @@ enum mobjflag3_t : unsigned int
     MF3_DORMANT = 0x00800000,       ///< Cannot be damaged, not noticed by seekers (Hexen)
     MF3_SEEKERMISSILE = 0x01000000,  ///< Is a seeker (Hexen)
     MF3_REFLECTIVE = 0x02000000,     ///< Reflects missiles (Hexen)
+    MF3_FRIEND = 0x04000000,         ///< MBF: friend of the player; fights monsters, not players
 };
 
 /// Extra flags. They describe the transient state of the Actor.
@@ -492,6 +493,7 @@ class DActor : public Actor
 
     Sint16 threshold; ///< If >0, the current target will be chased no matter what (even if shot)
     Sint16 lastlook;  ///< Player number last looked for.
+    Sint16 pursuecount; ///< MBF: tics until the monster reconsiders its target
 
     Sint32 special1, special2, special3; ///< mobjtype dependent general storage
 
@@ -529,6 +531,10 @@ class DActor : public Actor
     bool CheckMeleeRange();
     bool CheckMissileRange();
     bool LookForEnemies(bool allaround);
+    bool LookForMonsters(bool allaround);   ///< MBF P_LookForMonsters
+    bool LookForTargets(bool allaround);    ///< MBF P_LookForTargets
+    bool HelpFriend();                      ///< MBF P_HelpFriend
+    bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
     void P_NewChaseDir();
     bool P_TryWalk();
     bool P_Move();

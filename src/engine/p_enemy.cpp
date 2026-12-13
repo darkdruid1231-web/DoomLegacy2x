@@ -304,8 +304,20 @@ bool DActor::CheckMissileRange()
     {
         // the target just hit the enemy, so fight back!
         eflags &= ~MFE_JUSTHIT;
+        // MBF: friends do not shoot corpses, and fight on only with some probability
+        if (flags3 & MF3_FRIEND)
+        {
+            Actor *tg = target;
+            return compat::MissileRangeAfterHit(
+                true, tg->health, P_IsFriend(tg), tg->Inherits<PlayerPawn>() != NULL,
+                (tg->eflags & MFE_JUSTHIT) != 0, cv_infighting.value != 0, P_Random());
+        }
         return true;
     }
+
+    // MBF: friendly monsters don't attack other friendly monsters or players
+    if (compat::MissileRangeBlockedByFriendship(P_IsFriend(this), P_IsFriend(target)))
+        return false;
 
     if (reactiontime)
         return false; // do not attack yet
@@ -602,6 +614,34 @@ void DActor::P_NewChaseDir()
     movedir = DI_NODIR; // can not move
 }
 
+/// 1x MF_FRIEND test. Players are friends whenever friends are enabled and it is not deathmatch
+/// (1x p_mobj.c:2699-2712).
+bool P_IsFriend(const Actor *a)
+{
+    if (a->flags3 & MF3_FRIEND)
+        return true;
+    return compat::Get().friend_enabled && !cv_deathmatch.value &&
+           const_cast<Actor *>(a)->Inherits<PlayerPawn>() != NULL;
+}
+
+/// MBF AI applies to Doom-family games only until the compat state is set per game family (#57).
+static bool MbfAI()
+{
+    return compat::Get().mbf && game.mode != gm_heretic && game.mode != gm_hexen;
+}
+
+/// 1x P_IsVisible: sight check, and in front of the looker unless \p allaround.
+static bool IsVisible(Actor *actor, Actor *mo, bool allaround)
+{
+    if (!allaround)
+    {
+        angle_t an = R_PointToAngle2(actor->pos, mo->pos) - actor->yaw;
+        if (an > ANG90 && an < ANG270 && P_XYdist(mo->pos, actor->pos) > MELEERANGE)
+            return false; // behind back
+    }
+    return actor->mp->CheckSight(actor, mo);
+}
+
 static Actor *looker;
 static int search_count;
 
@@ -653,6 +693,31 @@ bool DActor::LookForEnemies(bool allaround)
     if (n == 0)
         goto noplayerfound;
 
+    // MBF: friendly monsters go back to a player, visible or not (1x P_LookForPlayers)
+    if (flags3 & MF3_FRIEND)
+    {
+        for (int anyone = 0; anyone <= 1; anyone++)
+            for (int c = 0; c < n; c++)
+            {
+                PlayerInfo *k = mp->players[c];
+                if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) ||
+                    k->spectator)
+                    continue;
+                if (anyone || IsVisible(this, k->pawn, allaround))
+                {
+                    target = k->pawn;
+                    // get out of the refiring loop, to avoid hitting the player accidentally
+                    if (info->missilestate)
+                    {
+                        SetState(info->seestate);
+                        eflags &= ~MFE_JUSTHIT;
+                    }
+                    return true;
+                }
+            }
+        return false;
+    }
+
     // BP: first time init, this allow minimum lastlook changes
     if (lastlook < 0)
         lastlook = P_Random() % n;
@@ -703,11 +768,119 @@ bool DActor::LookForEnemies(bool allaround)
         }
 
         target = p;
+        // MBF pursuit: stick to a newly found player for a while (1x p_enemy.c:2251)
+        int th = compat::PursuitThresholdOnPlayerTarget(compat::Get());
+        if (th > 0)
+            threshold = th;
         return true;
     }
 
 noplayerfound:
     return false;
+}
+
+static const int BASETHRESHOLD_ENEMY = 100; // as in p_inter.cpp
+
+/// 1x PIT_FindTarget on one candidate: accept it as the new target if it is a valid, visible
+/// enemy of this monster.
+bool DActor::AcceptTarget(Actor *mo, bool allaround)
+{
+    if (mo == this)
+        return false;
+
+    DActor *dm = mo->Inherits<DActor>();
+    if (!dm && !mo->Inherits<PlayerPawn>())
+        return false;
+
+    if (!compat::FindTargetCandidate(P_IsFriend(this), P_IsFriend(mo), mo->health,
+                                     (mo->flags & MF_COUNTKILL) != 0,
+                                     dm && dm->type == MT_SKULL))
+        return false;
+
+    // already in a one-on-one fight with a healthy friend: look for someone else (mostly)
+    Actor *t2 = mo->target;
+    if (t2 && t2->target == mo)
+    {
+        DActor *dt2 = t2->Inherits<DActor>();
+        int sh = dt2 ? dt2->info->spawnhealth : 100;
+        if (compat::FindTargetSkipEngaged(true, P_IsFriend(t2) == P_IsFriend(mo), t2->health, sh,
+                                          P_Random()))
+            return false;
+    }
+
+    if (!IsVisible(this, mo, allaround))
+        return false;
+
+    target = mo;
+    return true;
+}
+
+static DActor *ft_actor;
+static bool ft_allaround;
+static bool IT_AcceptTarget(Thinker *th)
+{
+    Actor *a = th->Inherits<Actor>();
+    if (a && ft_actor->AcceptTarget(a, ft_allaround))
+        return false; // found, stop
+    return true;
+}
+
+// 1x P_LookForMonsters (MBF): friends look for monsters, monsters look for friends.
+bool DActor::LookForMonsters(bool allaround)
+{
+    if (!MbfAI())
+        return false;
+
+    ft_actor = this;
+    ft_allaround = allaround;
+    // IterateThinkers returns false when the iteration was stopped by a hit
+    return !mp->IterateThinkers(IT_AcceptTarget);
+}
+
+// 1x P_LookForTargets: friends go after monsters first, others after players first.
+bool DActor::LookForTargets(bool allaround)
+{
+    if (flags3 & MF3_FRIEND)
+        return LookForMonsters(allaround) || LookForEnemies(allaround);
+    return LookForEnemies(allaround) || LookForMonsters(allaround);
+}
+
+static DActor *hf_actor;
+static bool hf_found;
+static bool IT_HelpFriend(Thinker *th)
+{
+    DActor *mo = th->Inherits<DActor>();
+    if (!mo || mo == hf_actor || mo->health <= 0 || !(mo->flags & MF_SHOOTABLE))
+        return true;
+    if (P_IsFriend(mo) != P_IsFriend(hf_actor))
+        return true;
+
+    if (mo->health * 2 >= mo->info->spawnhealth)
+    {
+        if (compat::HelpFriendStopSearch(mo->health, mo->info->spawnhealth, P_Random()))
+            return false; // give up, nobody needs help
+    }
+    else if ((mo->eflags & MFE_JUSTHIT) && mo->target && mo->target != hf_actor->target &&
+             hf_actor->AcceptTarget(mo->target, true))
+    {
+        // ignore any attacking monsters while helping the friend
+        hf_actor->threshold = BASETHRESHOLD_ENEMY;
+        hf_found = true;
+        return false;
+    }
+    return true;
+}
+
+// 1x P_HelpFriend: possibly help a friend under 50% health, unless itself in danger.
+bool DActor::HelpFriend()
+{
+    if (compat::HelpFriendSelfPreservation(health, info->spawnhealth))
+        return false;
+
+    hf_actor = this;
+    hf_found = false;
+    mp->IterateThinkers(IT_HelpFriend);
+    return hf_found;
 }
 
 //=========================================
@@ -723,6 +896,10 @@ void A_Look(DActor *actor)
     actor->threshold = 0; // any shot will wake up
     Actor *targ = actor->subsector->sector->soundtarget;
 
+    // MBF: friendly monsters go after monsters first (1x A_Look)
+    if ((actor->flags3 & MF3_FRIEND) && actor->LookForTargets(false))
+        goto seeyou;
+
     if (targ && (targ->flags & MF_SHOOTABLE))
     {
         actor->target = targ;
@@ -736,7 +913,8 @@ void A_Look(DActor *actor)
             goto seeyou;
     }
 
-    if (!actor->LookForEnemies(false))
+    // friends do not look for players here, they already tried above
+    if ((actor->flags3 & MF3_FRIEND) || !actor->LookForTargets(false))
         return;
 
     // go into chase state
@@ -868,11 +1046,48 @@ void A_Chase(DActor *actor)
 
 nomissile:
     // possibly choose another target
-    if ((game.multiplayer || compat::Get().mbf_pursuit) && !actor->threshold &&
-        !actor->mp->CheckSight(actor, actor->target))
+    if (!actor->threshold)
     {
-        if (actor->LookForEnemies(true))
-            return; // got a new target
+        const compat::State &cs = compat::Get();
+        if (!MbfAI())
+        {
+            // Doom, Boom: 1x only reconsiders in multiplayer
+            if (game.multiplayer && !actor->mp->CheckSight(actor, actor->target))
+            {
+                if (actor->LookForEnemies(true))
+                    return; // got a new target
+            }
+        }
+        // MBF (1x p_enemy.c:2917-2960)
+        else if (compat::HelpFriendEnabled(cs) && actor->HelpFriend())
+            return; // help friends in need
+        else if (actor->pursuecount > 0)
+            actor->pursuecount--;
+        else
+        {
+            actor->pursuecount = 100; // BASETHRESHOLD
+
+            Actor *t = actor->target;
+            const bool actor_friend = P_IsFriend(actor);
+            if (compat::ReconsiderTarget(cs, game.multiplayer, t != NULL, t && t->health > 0,
+                                         t && P_IsFriend(t) == actor_friend, actor_friend,
+                                         cv_infighting.value != 0,
+                                         t && actor->mp->CheckSight(actor, t)))
+            {
+                if (actor->LookForTargets(true))
+                    return;
+            }
+
+            // A missile-less friend gives up pursuit and returns to the player
+            // if no attacks have occurred recently.
+            if (actor_friend && !actor->info->missilestate)
+            {
+                if (actor->eflags & MFE_JUSTHIT)
+                    actor->eflags &= ~MFE_JUSTHIT;
+                else if (actor->LookForEnemies(true))
+                    return;
+            }
+        }
     }
 
     // chase towards player

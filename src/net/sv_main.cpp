@@ -157,6 +157,7 @@ void FastMonster_OnChange();
 void ExitMode_OnChange();
 static void ZeroTag_OnChange();
 static void MBF_OnChange();
+static void Friend_OnChange();
 
 consvar_t cv_deathmatch = {
     "deathmatch", "0", CV_NETVAR | CV_NOINIT | CV_CALL, deathmatch_cons_t, Deathmatch_OnChange};
@@ -210,6 +211,24 @@ consvar_t cv_mbf_help_friend = {
     "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
+
+CV_PossibleValue_t enable_friend_cons_t[] = {
+    {0, "Off"}, {1, "On"}, {2, "MBF"}, {3, "Auto"}, {0, NULL}};
+consvar_t cv_enable_friend = {
+    "enable_friend", "2", CV_NETVAR | CV_SAVE | CV_CALL, enable_friend_cons_t, Friend_OnChange};
+
+// 1x g_game.c friend_OnChange
+static void Friend_OnChange()
+{
+    compat::State &s = compat::Get();
+    s.enable_friend = cv_enable_friend.value;
+    switch (cv_enable_friend.value)
+    {
+        case 0: s.friend_enabled = 0; break;
+        case 2: s.friend_enabled = s.mbf; break;
+        default: s.friend_enabled = 1; break; // On, Auto
+    }
+}
 
 static void MBF_OnChange()
 {
@@ -789,6 +808,7 @@ void SV_Init()
     cv_voodoodolls.Reg();
     cv_infighting.Reg();
     cv_zerotag.Reg();
+    cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();
     cv_mbf_pursuit.Reg();
     cv_mbf_staylift.Reg();

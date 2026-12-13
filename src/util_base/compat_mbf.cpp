@@ -185,6 +185,53 @@ bool ReconsiderTarget(const State &s, bool multiplayer, bool has_target, bool ta
     return !keep;
 }
 
+bool MissileRangeAfterHit(bool actor_friend, int target_health, bool target_friend,
+                          bool target_is_player, bool target_justhit, bool infighting, int roll)
+{
+    if (!actor_friend)
+        return true;
+    if (!(target_health > 0))
+        return false;
+    if (!target_friend)
+        return true;
+    if (target_is_player)
+        return infighting || roll > 128;
+    return !target_justhit && roll > 128;
+}
+
+bool MissileRangeBlockedByFriendship(bool actor_friend, bool target_friend)
+{
+    return BothFriend(actor_friend, target_friend);
+}
+
+bool FindTargetCandidate(bool actor_friend, bool mo_friend, int mo_health, bool mo_countkill,
+                         bool mo_is_lostsoul)
+{
+    if (SameFriend(mo_friend, actor_friend))
+        return false;
+    if (!(mo_health > 0))
+        return false;
+    return mo_countkill || mo_is_lostsoul;
+}
+
+bool FindTargetSkipEngaged(bool mutual_targets, bool t2_same_friend_as_mo, int t2_health,
+                           int t2_spawnhealth, int roll)
+{
+    if (!mutual_targets || !(roll > 100))
+        return false;
+    return !t2_same_friend_as_mo && t2_health * 2 >= t2_spawnhealth;
+}
+
+bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll)
+{
+    return friend_health * 2 >= friend_spawnhealth && roll < 180;
+}
+
+bool HelpFriendSelfPreservation(int health, int spawnhealth)
+{
+    return health * 3 < spawnhealth;
+}
+
 // p_enemy.c:2917
 bool HelpFriendEnabled(const State &s)
 {

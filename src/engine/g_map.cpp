@@ -21,6 +21,7 @@
 /// \brief Map class implementation
 
 #include "g_map.h"
+#include "compat.h"
 #include "g_actor.h"
 #include "g_blockmap.h"
 #include "g_decorate.h"
@@ -950,6 +951,12 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     if (mt->flags & MTF_AMBUSH)
         p->flags |= MF_AMBUSH;
 
+    // MBF: map thing option 0x80 makes a monster a friend of the player (1x p_mobj.c:4025)
+    const bool friendly = !m->hexen_format && (mt->flags & MTF_FRIEND) &&
+                          compat::Get().friend_enabled;
+    if (friendly)
+        p->flags3 |= MF3_FRIEND;
+
     if (m->hexen_format && (mt->flags & MTF_DORMANT))
     {
         p->flags2 |= MF2_DORMANT;
@@ -971,8 +978,8 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
         if (p->tid)
             m->InsertIntoTIDmap(p, p->tid);
 
-        if (flags & MF_COUNTKILL)
-            m->kills++;
+        if ((flags & MF_COUNTKILL) && !friendly)
+            m->kills++; // friends are not counted (1x totalkills)
         if (flags & MF_COUNTITEM)
             m->items++;
     }

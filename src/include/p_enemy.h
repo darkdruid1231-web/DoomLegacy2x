@@ -26,6 +26,9 @@
 #define HITDICE(a) ((1 + (P_Random() & 7)) * (a))
 
 const int MELEERANGE = 64;
+
+/// MBF: is the Actor on the player side (MF3_FRIEND, or a player when friends are enabled)?
+bool P_IsFriend(const class Actor *a);
 const int AIMRANGE = 16 * 64;
 const int MISSILERANGE = 32 * 64;
 

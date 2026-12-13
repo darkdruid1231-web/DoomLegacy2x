@@ -29,6 +29,7 @@
 
 #include "m_archive.h"
 
+#include "compat.h"
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_game.h"
@@ -716,6 +717,11 @@ int DActor::Marshal(LArchive &a)
             reactiontime = info->reactiontime;
             state = info->spawnstate;
         }
+
+        // MF3_FRIEND is not stored in the savegame: restore it from the map thing (MBF option)
+        if (spawnpoint && !mp->hexen_format && (spawnpoint->flags & MTF_FRIEND) &&
+            compat::Get().friend_enabled)
+            flags3 |= MF3_FRIEND;
 
         if (diff & MD_XY)
             a << pos.x << pos.y << yaw << pitch;

@@ -1237,6 +1237,7 @@ DActor::DActor() : Actor()
     state = NULL;
     tics = movedir = movecount = threshold = 0;
     lastlook = -1;
+    pursuecount = 0;
     special1 = special2 = special3 = 0;
 }
 
@@ -1267,6 +1268,7 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
 
     movedir = movecount = threshold = 0;
     lastlook = -1;
+    pursuecount = 0;
     special1 = special2 = special3 = 0;
 
     // do not set the state with SetState,

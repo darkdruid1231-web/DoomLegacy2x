@@ -72,6 +72,7 @@ extern consvar_t cv_solidcorpse;
 extern consvar_t cv_voodoodolls;
 extern consvar_t cv_infighting;
 extern consvar_t cv_zerotag;
+extern consvar_t cv_enable_friend;
 extern consvar_t cv_mbf_dropoff;
 extern consvar_t cv_mbf_pursuit;
 extern consvar_t cv_mbf_staylift;

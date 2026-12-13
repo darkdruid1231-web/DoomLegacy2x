@@ -627,6 +627,7 @@ enum mapthing_flags_e
     MTF_NORMAL = 0x0002,
     MTF_HARD = 0x0004,
     MTF_AMBUSH = 0x0008,      ///< deaf monster/does not react to sound
+    MTF_FRIEND = 0x0080,      ///< MBF (Doom format): friendly monster
     MTF_MULTIPLAYER = 0x0010, ///< only appears in multiplayer
 
     // BOOM extras
