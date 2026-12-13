@@ -478,15 +478,32 @@ static void COM_Alias_f()
     a->name = Z_StrDup(COM.Argv(1));
 
     // copy the rest of the command line
+    // Bound every append: the arguments come from the console and their total
+    // length is not known in advance, so an unbounded strcat would overflow cmd.
+    size_t used = 0;
     cmd[0] = 0; // start out with a null string
     c = COM.Argc();
     for (i = 2; i < c; i++)
     {
-        strcat(cmd, COM.Argv(i));
-        if (i != c)
-            strcat(cmd, " ");
+        const char *arg = COM.Argv(i);
+        size_t arglen = strlen(arg);
+        // Reserve one byte for the trailing newline plus the terminator.
+        if (used + arglen + 2 > sizeof(cmd))
+        {
+            arglen = sizeof(cmd) - used - 2;
+            if (arglen == 0)
+                break;
+        }
+        memcpy(cmd + used, arg, arglen);
+        used += arglen;
+        if (i != c && used + 2 < sizeof(cmd))
+        {
+            cmd[used++] = ' ';
+        }
+        cmd[used] = 0;
     }
-    strcat(cmd, "\n");
+    cmd[used++] = '\n';
+    cmd[used] = 0;
 
     a->value = Z_StrDup(cmd);
 }
