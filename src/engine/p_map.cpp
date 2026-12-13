@@ -72,6 +72,7 @@
  */
 
 #include "compat.h"
+#include "cvars.h"
 #include "doomdef.h"
 #include <math.h>
 
@@ -160,7 +161,7 @@ const fixed_t MAXWATERSTEP = 37;   ///< Same, but in water.
   \return An std::pair where first member is true if move succeeded, and the second a
   position_check_t* for the new position.
  */
-pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allowdropoff)
+pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allowdropoff, int dropoff_kind)
 {
     vec_t<fixed_t> newpos(nx, ny, pos.z);
 
@@ -253,10 +254,33 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         }
 
         // are we afraid of the dropoff?
+        // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
         if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
-            if (ccc->op.Drop() > MAXSTEP && !floor_thing)
-                return pair<bool, position_check_t *>(
-                    false, ccc); // don't go over a dropoff (unless blasted)
+            if (ccc->op.Drop() > MAXSTEP)
+            {
+                compat::State &cs = compat::Get();
+                compat::DropoffSetup setup =
+                    compat::SetupDropoff(cs, cv_mbf_dropoff.value, 1, 148);
+                compat::DropoffInput in;
+                in.kind = compat::DropoffKind(dropoff_kind);
+                in.floorz = ccc->op.bottom.Float();
+                in.dropoffz = ccc->op.lowfloor.Float();
+                in.thing_z = pos.z.Float();
+                in.thing_floorz = floorz.Float();
+                in.thing_dropoffz = floorz.Float(); // 2x keeps no separate dropoffz
+                in.has_target = (target != NULL);
+                in.target_z = target ? target->pos.z.Float() : 0.0f;
+                // 1x also ignores dropoffs for MF_FLOAT; 2x has always blocked floaters here, kept as is.
+                in.ignores_dropoff = false;
+                in.no_gravity = (flags & MF_NOGRAVITY) != 0;
+                in.standing_on_thing = (floor_thing != NULL);
+                in.scrolling = false;
+                in.demoversion = 0;
+                compat::DropoffResult dr = compat::DecideDropoff(cs, setup, in);
+                if (dr.result == compat::DROPOFF_RESULT_BLOCK)
+                    return pair<bool, position_check_t *>(
+                        false, ccc); // don't go over a dropoff (unless blasted)
+            }
 
         // are we unable to leave the floor texture? (water monsters)
         if (flags2 & MF2_CANTLEAVEFLOORPIC &&

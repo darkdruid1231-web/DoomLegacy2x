@@ -830,7 +830,8 @@ void A_Chase(DActor *actor)
 
 nomissile:
     // possibly choose another target
-    if (game.multiplayer && !actor->threshold && !actor->mp->CheckSight(actor, actor->target))
+    if ((game.multiplayer || compat::Get().mbf_pursuit) && !actor->threshold &&
+        !actor->mp->CheckSight(actor, actor->target))
     {
         if (actor->LookForEnemies(true))
             return; // got a new target

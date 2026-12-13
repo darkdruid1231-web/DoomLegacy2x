@@ -518,6 +518,26 @@ TEST(HelpFriend, GateDoesNotRequireMbfEnable_1xBehaviour)
     EXPECT_TRUE(HelpFriendEnabled(s));
 }
 
+TEST(DropoffEngineDefaults, GlobalDefaultStateBlocksOrdinaryMonsterAtTallDropoff)
+{
+    // Engine default (cvar dropoff=1, global state after Reset): the move is refused,
+    // matching 1x default play and the old 2x "!allowdropoff" check.
+    Reset();
+    State &s = Get();
+    DropoffSetup setup = SetupDropoff(s, 1, 1, 148);
+    DropoffInput in = {};
+    in.kind = DROPOFF_NONE;
+    in.floorz = 0;
+    in.dropoffz = -64;
+    in.thing_z = 0;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, setup, in).result);
+    in.dropoffz = -24; // exactly one step: fine
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, setup, in).result);
+    in.dropoffz = -64;
+    in.standing_on_thing = true; // 2x: standing on a thing never blocked
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, setup, in).result);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

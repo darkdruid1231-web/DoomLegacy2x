@@ -156,6 +156,7 @@ void TimeLimit_OnChange();
 void FastMonster_OnChange();
 void ExitMode_OnChange();
 static void ZeroTag_OnChange();
+static void MBF_OnChange();
 
 consvar_t cv_deathmatch = {
     "deathmatch", "0", CV_NETVAR | CV_NOINIT | CV_CALL, deathmatch_cons_t, Deathmatch_OnChange};
@@ -197,6 +198,26 @@ consvar_t cv_zerotag = {"zerotag", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff,
 static void ZeroTag_OnChange()
 {
     compat::Get().zerotags = cv_zerotag.value;
+}
+
+// MBF controls (1x p_enemy.c:479-507). The cvars feed compat::Get().
+CV_PossibleValue_t dropoff_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
+consvar_t cv_mbf_dropoff = {
+    "dropoff", "1", CV_NETVAR | CV_SAVE | CV_CALL, dropoff_cons_t, MBF_OnChange};
+consvar_t cv_mbf_pursuit = {"pursuit", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_help_friend = {
+    "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
+
+static void MBF_OnChange()
+{
+    compat::State &s = compat::Get();
+    s.mbf_pursuit = cv_mbf_pursuit.value;
+    s.mbf_staylift = cv_mbf_staylift.value;
+    s.mbf_help_friend = cv_mbf_help_friend.value;
+    s.mbf_monkeys = cv_mbf_monkeys.value;
 }
 
 void TeamPlay_OnChange()
@@ -768,6 +789,12 @@ void SV_Init()
     cv_voodoodolls.Reg();
     cv_infighting.Reg();
     cv_zerotag.Reg();
+    cv_mbf_dropoff.Reg();
+    cv_mbf_pursuit.Reg();
+    cv_mbf_staylift.Reg();
+    cv_mbf_help_friend.Reg();
+    cv_mbf_monkeys.Reg();
+    cv_mbf_distfriend.Reg();
 
     cv_playdemospeed.Reg();
     cv_netstat.Reg();

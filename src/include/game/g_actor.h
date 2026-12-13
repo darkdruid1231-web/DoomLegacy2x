@@ -439,7 +439,8 @@ class Actor : public Thinker, public NetObject
     };
 
     struct position_check_t *CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode);
-    pair<bool, position_check_t *> TryMove(fixed_t nx, fixed_t ny, bool allowdropoff);
+    pair<bool, position_check_t *> TryMove(fixed_t nx, fixed_t ny, bool allowdropoff,
+                                              int dropoff_kind = 0);
     bool TeleportMove(const vec_t<fixed_t> &p);
 
   protected:

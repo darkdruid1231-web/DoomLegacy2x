@@ -72,6 +72,12 @@ extern consvar_t cv_solidcorpse;
 extern consvar_t cv_voodoodolls;
 extern consvar_t cv_infighting;
 extern consvar_t cv_zerotag;
+extern consvar_t cv_mbf_dropoff;
+extern consvar_t cv_mbf_pursuit;
+extern consvar_t cv_mbf_staylift;
+extern consvar_t cv_mbf_help_friend;
+extern consvar_t cv_mbf_monkeys;
+extern consvar_t cv_mbf_distfriend;
 
 // client info (server needs to know)
 extern consvar_t cv_splitscreen;
