@@ -791,6 +791,31 @@ TEST(Bounce, StepUpLimitForBouncers)
     EXPECT_FALSE(BouncerStepTooHigh(false, false, false, 40));
 }
 
+TEST(Bounce, GravityIceAndHangingParity)
+{
+    // 1x apply_gravity (p_mobj.c:1299)
+    EXPECT_FLOAT_EQ(-1.0f, GravityAdd(1.0f, false, false, false));
+    EXPECT_FLOAT_EQ(-2.0f, GravityAdd(1.0f, false, false, true));  // at rest: double push
+    EXPECT_FLOAT_EQ(-0.25f, GravityAdd(1.0f, true, false, false)); // underwater: quartered
+    EXPECT_FLOAT_EQ(0.0f, GravityAdd(1.0f, true, true, false));    // swimming: none
+    // underwater floor bounce: reversed, gravity added, no decay, then rest test (p_mobj.c:1719)
+    EXPECT_FLOAT_EQ(19.75f, BouncerFloorMomz(-20, false, true, false, false, 100, 1.0f, -0.25f));
+    // 1x ice bounce condition (p_mobj.c:997-1006)
+    const float N = 0.90625f;
+    EXPECT_TRUE(BouncesOffWall(true, true, false, false, false, false, N, N));     // MF_BOUNCES
+    EXPECT_FALSE(BouncesOffWall(false, true, true, true, false, true, 1.0f, N));   // needs MBF
+    EXPECT_TRUE(BouncesOffWall(true, false, true, true, false, true, 0.95f, N));   // ice
+    EXPECT_FALSE(BouncesOffWall(true, false, true, true, false, true, N, N));      // normal floor
+    EXPECT_FALSE(BouncesOffWall(true, false, true, true, true, true, 0.95f, N));   // player
+    EXPECT_FALSE(BouncesOffWall(true, false, true, true, false, false, 0.95f, N)); // airborne
+    EXPECT_FALSE(BouncesOffWall(true, false, false, true, false, true, 0.95f, N)); // no var friction
+    EXPECT_FALSE(BouncesOffWall(true, false, true, false, false, true, 0.95f, N)); // no wall line
+    // hanging bouncer (p_mobj.c:1092)
+    EXPECT_TRUE(HangingBouncer(true, 10, 0));
+    EXPECT_FALSE(HangingBouncer(true, 0, 0));
+    EXPECT_FALSE(HangingBouncer(false, 10, 0));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

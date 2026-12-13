@@ -352,8 +352,25 @@ inline bool ArmsAtRest(float momx, float momy, bool sentient)
 /// Gravity-free things keep their (reversed) speed. Under gravity the speed decays by a factor
 /// depending on the thing (floaters keep more, dropoff things a little less, others 0.45), and
 /// speeds below the rest threshold (mass * 4/256 gravity units) stop.
+/// Underwater, 1x calls apply_gravity() after the reversal; the caller passes that gravity step
+/// (see GravityAdd) as \p underwater_gravity_add, which is added before the rest threshold test.
 float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_float, bool is_dropoff,
-                       float mass, float gravity1);
+                       float mass, float gravity1, float underwater_gravity_add = 0);
+
+/// 1x apply_gravity() (p_mobj.c:1299): the momz change for one tic. \p gravity is the positive
+/// gravity value. Underwater it is quartered, swimmers feel none; a thing at rest on nothing
+/// (momz == 0) gets a double push.
+float GravityAdd(float gravity, bool underwater, bool swimming, bool momz_is_zero);
+
+/// 1x P_XYMovement (p_mobj.c:993-1006): which blocked things bounce off the wall instead of
+/// stopping. Needs MBF; MF_BOUNCES always, otherwise (variable friction on) a non-player thing
+/// standing on the floor that hits a solid wall while on ice (friction above normal).
+bool BouncesOffWall(bool mbf, bool bounces, bool variable_friction, bool hit_line, bool is_player,
+                    bool z_at_or_below_floor, float friction, float normal_friction);
+
+/// 1x P_XYFriction (p_mobj.c:1092): a bouncer above the lowest point it touches is "hanging"
+/// over a dropoff and keeps sliding like a corpse does.
+inline bool HangingBouncer(bool bounces, float z, float dropoffz) { return bounces && z > dropoffz; }
 
 /// 1x P_XYMovement bouncer wall hit (p_mobj.c:1014-1040): reflect the momentum off the wall with
 /// direction (dx, dy); under gravity the normal component is halved.

@@ -258,17 +258,40 @@ bool TouchyKills(const TouchyTouch &t)
 }
 
 float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_float, bool is_dropoff,
-                       float mass, float gravity1)
+                       float mass, float gravity1, float underwater_gravity_add)
 {
     momz = -momz; // bounce off the floor
     if (nogravity)
         return momz;
-    if (!underwater) // underwater, 1x applies gravity instead (done by the caller)
+    if (underwater) // underwater, 1x applies gravity instead of the decay factor
+        momz += underwater_gravity_add;
+    else
         momz *= is_float ? 0.85f : is_dropoff ? 0.70f : 0.45f;
     const float rest = mass * (gravity1 * 4.0f / 256.0f);
     if ((momz < 0 ? -momz : momz) < rest)
         momz = 0;
     return momz;
+}
+
+float GravityAdd(float gravity, bool underwater, bool swimming, bool momz_is_zero)
+{
+    float add = -gravity;
+    if (underwater)
+        return swimming ? 0.0f : add / 4;
+    if (momz_is_zero)
+        add *= 2;
+    return add;
+}
+
+bool BouncesOffWall(bool mbf, bool bounces, bool variable_friction, bool hit_line, bool is_player,
+                    bool z_at_or_below_floor, float friction, float normal_friction)
+{
+    if (!mbf)
+        return false;
+    if (bounces)
+        return true;
+    return variable_friction && hit_line && !is_player && z_at_or_below_floor &&
+           friction > normal_friction;
 }
 
 void BounceOffWall(float dx, float dy, float &momx, float &momy, bool nogravity)

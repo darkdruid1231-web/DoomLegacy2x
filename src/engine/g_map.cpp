@@ -215,6 +215,7 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
         a->CheckPosition(a->pos, Actor::PC_LINES); // for missiles owner is not yet set => collides,
                                                    // so we only check geometry
     a->floorz = ccc->op.bottom;
+    a->dropoffz = ccc->op.lowfloor;
     a->ceilingz = ccc->op.top;
 
     if (nz == FLOATRANDZ)

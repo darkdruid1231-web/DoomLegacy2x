@@ -311,6 +311,7 @@ class Actor : public Thinker, public NetObject
 
     /// The closest interval over all contacted Sectors (or Things).
     fixed_t floorz, ceilingz;
+    fixed_t dropoffz; ///< MBF: lowest floor touched at the current position (1x thing->dropoffz)
 
     /// a linked list of sectors where this object appears
     struct msecnode_t *touching_sectorlist;
@@ -400,9 +401,11 @@ class Actor : public Thinker, public NetObject
     void CheckWater(); ///< set some eflags if sector contains water
 
     float GetMoveFactor();
+    float SectorFriction() const; ///< 1x P_GetFriction: lowest floor friction of touched sectors
     virtual void XYMovement();
     virtual void ZMovement();
-    void BouncerZMovement(); ///< MBF bouncer z motion (1x P_ZMovement "bouncer:")
+    bool BouncerZMovement();  ///< MBF bouncer z motion (1x P_ZMovement "bouncer:"); true if the floater pass should follow
+    void ZMovementAfterStep(); ///< the part of ZMovement after the z step (floater, things, floor, gravity)
     virtual void LandOnThing(Actor *a);
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling
 

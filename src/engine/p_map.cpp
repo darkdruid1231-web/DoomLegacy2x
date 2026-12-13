@@ -274,7 +274,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                 in.dropoffz = ccc->op.lowfloor.Float();
                 in.thing_z = pos.z.Float();
                 in.thing_floorz = floorz.Float();
-                in.thing_dropoffz = floorz.Float(); // 2x keeps no separate dropoffz
+                in.thing_dropoffz = dropoffz.Float();
                 in.has_target = (target != NULL);
                 in.target_z = target ? target->pos.z.Float() : 0.0f;
                 // 1x also ignores dropoffs for MF_FLOAT; 2x has always blocked floaters here, kept as is.
@@ -309,6 +309,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         eflags |= MFE_ONGROUND;
 
     floorz = ccc->op.bottom;
+    dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
 
@@ -1844,6 +1845,7 @@ static bool P_ThingHeightClip(Actor *thing)
     // what about stranding a monster partially off an edge?
 
     thing->floorz = ccc->op.bottom;
+    thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
     if (onfloor && !(thing->flags & MF_NOGRAVITY))
@@ -2188,6 +2190,7 @@ bool Actor::TeleportMove(const vec_t<fixed_t> &p)
     UnsetPosition();
     pos = np;
     floorz = ccc->op.bottom;
+    dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
 

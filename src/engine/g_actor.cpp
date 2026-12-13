@@ -135,7 +135,7 @@ Actor::Actor()
     snext = sprev = bnext = bprev = NULL;
     subsector = NULL;
 
-    floorz = ceilingz = 0;
+    floorz = ceilingz = dropoffz = 0;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -163,7 +163,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     pres = NULL;
     snext = sprev = bnext = bprev = NULL;
     subsector = NULL;
-    floorz = ceilingz = 0;
+    floorz = ceilingz = dropoffz = 0;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -513,6 +513,31 @@ void Actor::Think()
     }
 }
 
+/// 1x P_GetFriction (p_map.c:316) for MBF: the stickiest friction of the sectors whose floor the
+/// thing is on; a high value means ice. Water sectors (heightsec) and 3D floors are not considered.
+float Actor::SectorFriction() const
+{
+    extern int variable_friction;
+    extern float normal_friction;
+    float fri = normal_friction;
+    if (!compat::Get().boom || !variable_friction || (flags & (MF_NOCLIPLINE | MF_NOGRAVITY)))
+        return fri;
+
+    bool found = false;
+    float best = 0;
+    for (msecnode_t *node = touching_sectorlist; node; node = node->m_tnext)
+    {
+        sector_t *sec = node->m_sector;
+        if ((sec->special & SS_friction) && pos.z <= sec->floorheight)
+            if (!found || sec->friction < best)
+            {
+                best = sec->friction;
+                found = true;
+            }
+    }
+    return found ? best : fri;
+}
+
 // returns the value by which the x,y
 // movements are multiplied to add to player movement.
 float normal_friction = 0.90625f; // 0xE800
@@ -586,6 +611,7 @@ float Actor::GetMoveFactor()
 /// Handles horizontal movement
 void Actor::XYMovement()
 {
+    extern int variable_friction;
     const fixed_t MAXMOVE = 30;
 
     if (vel.x > MAXMOVE)
@@ -692,7 +718,11 @@ void Actor::XYMovement()
                 flags &= ~MF_MISSILE;
                 return;
             }
-            else if ((flags3 & MF3_BOUNCES) && P_MbfAI() && ccc->block_line)
+            else if (P_MbfAI() && !ccc->block_thing &&
+                     compat::BouncesOffWall(true, (flags3 & MF3_BOUNCES) != 0, variable_friction != 0,
+                                            ccc->block_line != NULL, Inherits<PlayerPawn>() != NULL,
+                                            pos.z <= floorz, SectorFriction(), normal_friction) &&
+                     ccc->block_line)
             {
                 // MBF bounce off the wall (1x p_mobj.c:993-1040)
                 float mx = vel.x.Float(), my = vel.y.Float();
@@ -700,7 +730,7 @@ void Actor::XYMovement()
                                       my, (flags & MF_NOGRAVITY) != 0);
                 vel.x = mx;
                 vel.y = my;
-                break; // the rest of this tic's move is dropped (1x continues the steps)
+                // like 1x ("continue"), the remaining steps of this tic use the old step vector
             }
             else
                 vel.x = vel.y = 0;
@@ -739,7 +769,9 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
         return;
 
-    if (flags & MF_CORPSE)
+    if ((flags & MF_CORPSE) ||
+        (P_MbfAI() && compat::HangingBouncer((flags3 & MF3_BOUNCES) != 0, pos.z.Float(),
+                                             dropoffz.Float()))) // 1x p_mobj.c:1092
     {
         // do not stop sliding if halfway off a step with some momentum
         if (vel.x > SLIDESPEED || vel.x < -SLIDESPEED || vel.y > SLIDESPEED || vel.y < -SLIDESPEED)
@@ -879,7 +911,7 @@ void PlayerPawn::LandOnFloor(bool floor)
 
 // vertical movement
 /// MBF bouncers: reflect off floor and ceiling (1x p_mobj.c:1703-1850).
-void Actor::BouncerZMovement()
+bool Actor::BouncerZMovement()
 {
     const bool nograv = (flags & MF_NOGRAVITY) != 0;
     const float g1 = cv_gravity.Get().Float();
@@ -891,14 +923,17 @@ void Actor::BouncerZMovement()
         pos.z = floorz;
         if (vel.z < 0)
         {
-            eflags |= MFE_JUSTHITFLOOR;
-            vel.z = compat::BouncerFloorMomz(vel.z.Float(), nograv, (eflags & MFE_UNDERWATER) != 0,
-                                             (flags & MF_FLOAT) != 0, (flags & MF_DROPOFF) != 0,
-                                             mass, g1);
+            vel.z = compat::BouncerFloorMomz(
+                vel.z.Float(), nograv, (eflags & MFE_UNDERWATER) != 0, (flags & MF_FLOAT) != 0,
+                (flags & MF_DROPOFF) != 0, mass, g1,
+                compat::GravityAdd(g1, true, (eflags & MFE_SWIMMING) != 0, false));
             // touchy things explode on impact
             if ((flags3 & MF3_TOUCHY) && (eflags & MFE_ARMED) && health > 0)
+            {
                 Damage(NULL, NULL, health);
-            return;
+                return false; // 1x returns here even if it survived (easy skill)
+            }
+            return true;
         }
     }
     else if (Top() > ceilingz)
@@ -912,7 +947,7 @@ void Actor::BouncerZMovement()
             else if (flags & MF_MISSILE)
             {
                 Remove(); // missiles do not bounce off skies
-                return;
+                return false;
             }
             else if (nograv)
                 vel.z = -vel.z;
@@ -920,14 +955,14 @@ void Actor::BouncerZMovement()
             // 1x: still going up means stuck on a sky, let gravity pull it out
             if (vel.z > 0)
                 vel.z -= mass * g1 / 256;
-            return;
+            return true;
         }
     }
     else
     {
         if (!nograv)
             vel.z -= mass * g1 / 256; // MBF: bouncer gravity varies with mass
-        return;
+        return true;
     }
 
     // it came to a stop
@@ -939,19 +974,28 @@ void Actor::BouncerZMovement()
             d->ExplodeMissile();
         else
             Remove();
+        return false;
     }
+    return true;
 }
 
 void Actor::ZMovement()
 {
     if ((flags3 & MF3_BOUNCES) && vel.z != 0 && P_MbfAI())
     {
-        BouncerZMovement();
+        // 1x goto zmove_floater: sentient floaters then run the normal checks without a second z step
+        if (BouncerZMovement() && (flags & MF_FLOAT) && P_ActorSentient(this))
+            ZMovementAfterStep();
         return;
     }
 
     // adjust z position
     pos.z += vel.z;
+    ZMovementAfterStep();
+}
+
+void Actor::ZMovementAfterStep()
+{
 
     if ((flags & MF_FLOAT) && target && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
     {
