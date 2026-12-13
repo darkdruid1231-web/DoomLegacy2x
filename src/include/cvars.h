@@ -71,6 +71,7 @@ extern consvar_t cv_fastmonsters;
 extern consvar_t cv_solidcorpse;
 extern consvar_t cv_voodoodolls;
 extern consvar_t cv_infighting;
+extern consvar_t cv_zerotag;
 
 // client info (server needs to know)
 extern consvar_t cv_splitscreen;

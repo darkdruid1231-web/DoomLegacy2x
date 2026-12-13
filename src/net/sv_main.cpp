@@ -118,6 +118,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "sounds.h"
 
 #include "w_wad.h"
+#include "compat.h"
 #include "z_zone.h"
 
 // using namespace TNL;  // Removed to avoid std conflicts
@@ -154,6 +155,7 @@ void FragLimit_OnChange();
 void TimeLimit_OnChange();
 void FastMonster_OnChange();
 void ExitMode_OnChange();
+static void ZeroTag_OnChange();
 
 consvar_t cv_deathmatch = {
     "deathmatch", "0", CV_NETVAR | CV_NOINIT | CV_CALL, deathmatch_cons_t, Deathmatch_OnChange};
@@ -189,6 +191,13 @@ consvar_t cv_fastmonsters = {
 consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_infighting = {"infighting", "1", CV_NETVAR, CV_OnOff};
+// 1x p_spec.c: zerotag 0/1, default 1, netvar+saved.
+consvar_t cv_zerotag = {"zerotag", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, ZeroTag_OnChange};
+
+static void ZeroTag_OnChange()
+{
+    compat::Get().zerotags = cv_zerotag.value;
+}
 
 void TeamPlay_OnChange()
 {
@@ -758,6 +767,7 @@ void SV_Init()
     cv_solidcorpse.Reg();
     cv_voodoodolls.Reg();
     cv_infighting.Reg();
+    cv_zerotag.Reg();
 
     cv_playdemospeed.Reg();
     cv_netstat.Reg();

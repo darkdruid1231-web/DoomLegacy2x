@@ -189,6 +189,7 @@ struct line_t
 
     short flags;           ///< bit flags
     short special;         ///< linedef type or special action
+    short doomspecial;     ///< original Doom/Boom linedef type, before Hexen conversion (for compat checks)
     unsigned short tag;    ///< sector tag reference
     unsigned short lineid; ///< line id and grouping
     int firstid, nextid;   ///< hash system for lineid's

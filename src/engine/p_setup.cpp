@@ -1969,6 +1969,7 @@ void ConvertLineDef(line_t *ld)
     bool passuse = ld->flags & ML_PASSUSE;
     bool alltrigger = ld->flags & ML_ALLTRIGGER;
     ld->flags &= 0x1ff; // only basic Doom flags are kept
+    ld->doomspecial = ld->special; // remember the original type for zero-tag checks
 
     if (ld->special < linedef_xtable_size)
     {

@@ -57,6 +57,18 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
     unsigned spec = unsigned(line->special);
     PlayerPawn *p = thing->Inherits<PlayerPawn>();
 
+    // Boom zero-tag rule (1x P_CheckTag): lines with tag 0 only work for whitelisted types.
+    if (line->doomspecial && !line->tag)
+    {
+        compat::ZeroTagContext ctx = compat::ZEROTAG_USE;
+        if (atype == SPAC_CROSS || atype == SPAC_MCROSS || atype == SPAC_PCROSS)
+            ctx = compat::ZEROTAG_WALKOVER;
+        else if (atype == SPAC_IMPACT)
+            ctx = compat::ZEROTAG_SHOOT;
+        if (compat::ZeroTagBlocks(compat::Get(), ctx, line->tag, line->doomspecial))
+            return false;
+    }
+
     // Boom generalized types first
     if (compat::Get().boom && spec >= GenCrusherBase)
     {
