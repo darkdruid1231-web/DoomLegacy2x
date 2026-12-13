@@ -27,6 +27,8 @@
 #include "compat.h"
 #include "mnemonics.h"
 #include "parser.h"
+#include "m_argv.h"
+#include <map>
 
 #include "g_actor.h"
 #include "g_game.h"
@@ -133,6 +135,156 @@ err:
     return MT_DEFAULT_THING;
 }
 
+//========================================================================
+//  Remapping of DeHackEd sprites and frames beyond the Doom tables
+//  (1x dehacked.c:857 DEH_frame_to_state, :936 DEH_sprite_remapping, infoext.c:385-1040)
+//========================================================================
+
+namespace
+{
+/// 1x EN_state_remap, EN_sprite_remap, EN_sfx_remap, EN_state_zero (infoext.c:385).
+struct deh_remap_t
+{
+    bool init = false;
+    int state_level = 5, sprite_level = 5, sfx_level = 5, state_zero = 2;
+    std::map<int, int> states;  ///< deh frame -> state index in the free pool
+    std::map<int, int> sprites; ///< deh sprite -> sprite index in the free pool
+    int dyn_states = 0, dyn_sprites = 0; ///< entries handed out past the fixed window
+} remap;
+
+constexpr int NUM_FREE_STATES = S_DEH_LAST - S_DEH_FIRST + 1;
+constexpr int NUM_FREE_SPRITES = SPR_DEH_LAST - SPR_DEH_FIRST + 1;
+
+// 1x infoext.c:989 init_tables_deh: the command line levels.
+void DEH_InitRemap()
+{
+    if (remap.init)
+        return;
+    remap.init = true;
+
+    // -remap sets all three, then each can be given separately
+    auto arg = [](const char *name, int &dest)
+    {
+        int p = M_CheckParm(name);
+        if (p)
+        {
+            const char *v = M_GetNextParm();
+            if (v)
+                dest = atoi(v);
+        }
+    };
+    int all = remap.state_level;
+    arg("-remap", all);
+    remap.state_level = remap.sprite_level = remap.sfx_level = all;
+    arg("-sprite_remap", remap.sprite_level);
+    arg("-state_remap", remap.state_level);
+    arg("-sfx_remap", remap.sfx_level);
+    remap.state_level = compat::ClampRemapLevel(remap.state_level);
+    remap.sprite_level = compat::ClampRemapLevel(remap.sprite_level);
+    remap.sfx_level = compat::ClampRemapLevel(remap.sfx_level);
+    arg("-state_zero", remap.state_zero);
+    if (remap.state_zero > 2)
+        remap.state_zero = 2;
+}
+
+unsigned DehDetect()
+{
+    return compat::Get().all_detect | compat::Get().deh_detect;
+}
+
+// 1x zero_states (infoext.c:706) with the dsda_zero_state refinement.
+// Deliberate difference: 1x always sets sprite TNT1 and nextstate = self, even for
+// -state_zero 0, which its own documentation says gives "nextstate=0 (destroy)".
+void ZeroState(int idx)
+{
+    state_t *st = &states[idx];
+    memset(st, 0, sizeof(*st));
+    if (compat::StateZeroDsda(remap.state_zero, DehDetect()))
+    {
+        st->sprite = SPR_TNT1;
+        st->tics = -1;
+        st->nextstate = st; // stay put
+    }
+    else
+    {
+        st->sprite = SPR_NONE;
+        st->nextstate = &states[S_NULL];
+    }
+}
+
+// 1x remap_state (infoext.c:900).  Returns the state index, or S_DEFAULT_STATE when full.
+int DEH_ExtraState(int deh_frame)
+{
+    DEH_InitRemap();
+    auto it = remap.states.find(deh_frame);
+    if (it != remap.states.end())
+        return it->second;
+
+    int window = compat::NoMapWindow(remap.state_level, NUM_FREE_STATES);
+    int slot = deh_frame - compat::DEH_FIRST_EXTRA_FRAME;
+    if (slot < 0 || slot >= window)
+    {
+        slot = window + remap.dyn_states;
+        if (slot >= NUM_FREE_STATES)
+        {
+            DEH.error("Frame %d: remapping exceeds the %d free states\n", deh_frame, NUM_FREE_STATES);
+            return S_DEFAULT_STATE;
+        }
+        remap.dyn_states++;
+    }
+    int idx = S_DEH_FIRST + slot;
+    ZeroState(idx);
+    remap.states[deh_frame] = idx;
+    return idx;
+}
+
+// 1x DEH_sprite_remapping.
+spritenum_t DEH_SpriteToEnum(int value)
+{
+    DEH_InitRemap();
+    compat::DehSprite sp = compat::ClassifySprite(false, DehDetect(), value);
+    switch (sp.kind)
+    {
+        case compat::DSK_DOOM:
+            return spritenum_t(SPR_TROO + sp.index);
+        case compat::DSK_TNT1:
+            return SPR_TNT1;
+        case compat::DSK_DOGS:
+            return SPR_DOGS;
+        case compat::DSK_EXTRA:
+        {
+            auto it = remap.sprites.find(value);
+            int idx;
+            if (it != remap.sprites.end())
+                idx = it->second;
+            else
+            {
+                int window = compat::NoMapWindow(remap.sprite_level, NUM_FREE_SPRITES);
+                int slot = value - compat::DEH_FIRST_EXTRA_SPRITE;
+                if (slot < 0 || slot >= window)
+                {
+                    slot = window + remap.dyn_sprites;
+                    if (slot >= NUM_FREE_SPRITES)
+                    {
+                        DEH.error("Sprite %d: remapping exceeds the %d free sprites\n", value,
+                                  NUM_FREE_SPRITES);
+                        return SPR_NONE;
+                    }
+                    remap.dyn_sprites++;
+                }
+                idx = SPR_DEH_FIRST + slot;
+                remap.sprites[value] = idx;
+            }
+            if (sp.name[0])
+                strncpy(orig_sprnames[idx], sp.name, 4);
+            return spritenum_t(idx);
+        }
+        default:
+            return SPR_NONE;
+    }
+}
+} // namespace
+
 // Our state tables have lots of gaps due to the mobj/weaponstate separation:(
 // State number remapping: weapon states get negated numbers.
 static int StateMap(const char *stref)
@@ -159,7 +311,17 @@ static int StateMap(const char *stref)
         goto err;
     else if (num < OFS_HERETIC)
     {
-        if (num < NUM_DOOM_STATES)
+        if (num >= NUM_DOOM_STATES)
+        {
+            // MBF / MBF21 / DEHEXTRA frames (1x prboom_frame_remap)
+            compat::DehFrame f = compat::ClassifyDoomFrame(num);
+            if (f.kind == compat::DFK_TNT1)
+                return S_TNT1;
+            if (f.kind == compat::DFK_DOGS)
+                return S_DOGS_STND + f.index;
+            return DEH_ExtraState(num);
+        }
+        else
         {
             static stategap_t Doom_gaps[] = {
                 {S_NULL, S_LIGHTDONE},
@@ -175,8 +337,6 @@ static int StateMap(const char *stref)
             n = sizeof(Doom_gaps) / sizeof(stategap_t) - 1;
             gap = Doom_gaps;
         }
-        else
-            goto err;
     }
     else if (num < OFS_HEXEN)
     {
@@ -850,7 +1010,7 @@ void dehacked_t::Read_Frame(const char *str)
             {
                 word = p.GetToken(" \t");
                 if (!strcasecmp(word, "number"))
-                    state->sprite = spritenum_t(value);
+                    state->sprite = DEH_SpriteToEnum(value);
                 else if (!strcasecmp(word, "subnumber"))
                     state->frame = value;
             }
@@ -923,7 +1083,7 @@ void dehacked_t::Read_Frame(const char *str)
             {
                 word = p.GetToken(" \t");
                 if (!strcasecmp(word, "number"))
-                    wstate->sprite = spritenum_t(value);
+                    wstate->sprite = DEH_SpriteToEnum(value);
                 else if (!strcasecmp(word, "subnumber"))
                     wstate->frame = value;
             }

@@ -611,6 +611,10 @@ enum spritenum_t
 
     SPR_DOGS, // MBF helper dog
 
+    // Free sprites for DeHackEd remapping (1x NUM_SPRITES_EXT): DEHEXTRA SPxx, DSDA, unknown.
+    SPR_DEH_FIRST,
+    SPR_DEH_LAST = SPR_DEH_FIRST + 127,
+
     NUMSPRITES
 };
 
@@ -5750,6 +5754,10 @@ enum statenum_t
     S_DOGS_RAISE4,
     S_DOGS_RAISE5,
     S_DOGS_RAISE6,
+
+    // Free states for DeHackEd remapping (1x NUM_STATES_EXT): MBF21, DEHEXTRA, unknown frames.
+    S_DEH_FIRST,
+    S_DEH_LAST = S_DEH_FIRST + 511,
 
     NUMSTATES
 };

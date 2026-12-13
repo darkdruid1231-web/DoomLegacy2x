@@ -609,6 +609,67 @@ void AddDetect(State &s, unsigned bits);
 /// MBF21 content enables MBF21 (and its actions) outside the non-Doom families.
 void ApplyDetect(State &s);
 
+//==========================================================================
+//  DeHackEd sprite / frame / state-zero rules
+//  (1x dehacked.c:781-1035 remap tables, infoext.c:385-1040 remap levels, zero_states)
+//==========================================================================
+
+/// What a DeHackEd "Sprite number" means.  The engine turns this into its own sprite enum.
+enum DehSpriteKind
+{
+    DSK_NULL,           ///< zero/negative: ignore
+    DSK_DOOM,           ///< vanilla Doom sprite, index = deh number (0 = TROO ... 137 = TLP2)
+    DSK_TNT1,           ///< MBF/prboom 138
+    DSK_DOGS,           ///< MBF/prboom 139
+    DSK_HERETIC,        ///< Heretic sprite, index 0..83 in Heretic order
+    DSK_HERETIC_BLOOD,  ///< Heretic 84 (BLOD), shares the Doom BLUD sprite
+    DSK_HERETIC_PLAYER, ///< Heretic 85 (PLAY), shares the Doom PLAY sprite
+    DSK_HERETIC_FDTH,   ///< Heretic 86..125, index 0..39 (the FDTH player death sprites)
+    DSK_EXTRA           ///< anything else: needs a remapped free sprite slot (index = deh number)
+};
+
+struct DehSprite
+{
+    DehSpriteKind kind;
+    int index;
+    char name[5]; ///< lump name to give an extra sprite, "" when it keeps no name
+};
+
+/// 1x DEH_sprite_remapping (dehacked.c:936).  \p heretic selects the Heretic table.
+/// Deliberate difference: 1x treats 0 as "null sprite" (it copied the frame test), which would
+/// make the Imp sprite TROO unsettable; here 0 is the first Doom sprite and only negatives are null.
+DehSprite ClassifySprite(bool heretic, unsigned all_detect, int deh_value);
+
+/// What a Doom-numbered DeHackEd frame means (1x prboom_frame_remap, dehacked.c:795).
+enum DehFrameKind
+{
+    DFK_NULL,    ///< zero/negative -> S_NULL
+    DFK_VANILLA, ///< 1..966, the normal Doom table
+    DFK_TNT1,    ///< 967
+    DFK_DOGS,    ///< 972..998, index 0..26
+    DFK_EXTRA    ///< everything else: remapped to a free state
+};
+struct DehFrame
+{
+    DehFrameKind kind;
+    int index;
+};
+DehFrame ClassifyDoomFrame(int deh_frame);
+
+/// First DeHackEd frame number past the vanilla table; 1x STS_TNT1.
+enum { DEH_FIRST_EXTRA_FRAME = 967, DEH_FIRST_EXTRA_SPRITE = 138 };
+
+/// Clamp a "-remap" style level to 0..5 (1x infoext.c:1019).
+int ClampRemapLevel(int level);
+
+/// Numbers right after the predefined table that keep a fixed slot (1x nomap_*_doom_adapt,
+/// infoext.c:459, 811): level 0 everything, 1 = 128, 2 = 16, 3 = 64, 4/5 = none.
+int NoMapWindow(int level, int pool_size);
+
+/// 1x zero_states default (infoext.c:711): is the DSDA default (TNT1, next = self, tics -1) used
+/// for blank states?  \p level is -state_zero: 0 off, 1 on, 2 automatic (MBF21/DEHEXTRA/DSDA).
+bool StateZeroDsda(int level, unsigned all_detect);
+
 /// 1x P_Check_FOV (p_sight.c:730): is the direction \p angle_to_target within \p fov (binary
 /// angle, total width) centred on \p facing?  Handles the wrap around 0.
 bool InFieldOfView(unsigned angle_to_target, unsigned facing, unsigned fov);

@@ -1215,6 +1215,83 @@ TEST(Mbf21Weapons, AmmoNeverGoesNegativeInMbf21)
     EXPECT_EQ(-1, compat::AmmoAfterShot(false, 1, 2)); // vanilla does not clamp
 }
 
+// ---- DeHackEd remap (1x dehacked.c:781-1035, infoext.c:385-1040) -------------------------------
+
+TEST(DehRemap, DoomSpritesAreIdentityAndMbfAddsTnt1AndDogs)
+{
+    // prboom_sprite_remap, dehacked.c:817
+    EXPECT_EQ(DSK_DOOM, ClassifySprite(false, 0, 0).kind);
+    EXPECT_EQ(137, ClassifySprite(false, 0, 137).index);
+    EXPECT_EQ(DSK_TNT1, ClassifySprite(false, 0, 138).kind);
+    EXPECT_EQ(DSK_DOGS, ClassifySprite(false, 0, 139).kind);
+    EXPECT_EQ(DSK_NULL, ClassifySprite(false, 0, -1).kind);
+}
+
+TEST(DehRemap, ExtraSpritesGetDsdaAndDehextraNames)
+{
+    // dehacked.c:985 (DSDA 140-144), 998 (DEHEXTRA SP00..SP99)
+    EXPECT_STREQ("", ClassifySprite(false, 0, 140).name);
+    EXPECT_STREQ("PLS1", ClassifySprite(false, DET_DSDA, 140).name);
+    EXPECT_STREQ("BLD2", ClassifySprite(false, DET_DSDA, 144).name);
+    EXPECT_STREQ("SP00", ClassifySprite(false, DET_DEHEXTRA, 145).name);
+    EXPECT_STREQ("SP99", ClassifySprite(false, DET_DEHEXTRA, 244).name);
+    EXPECT_STREQ("", ClassifySprite(false, DET_DEHEXTRA, 245).name); // 1x builds "SP10" here
+    EXPECT_STREQ("", ClassifySprite(false, 0, 150).name);
+    EXPECT_EQ(DSK_EXTRA, ClassifySprite(false, DET_DEHEXTRA, 200).kind);
+}
+
+TEST(DehRemap, HereticSpritesFollowTheHereticTable)
+{
+    // heretic_sprite_remap, dehacked.c:808
+    EXPECT_EQ(DSK_HERETIC, ClassifySprite(true, 0, 83).kind);
+    EXPECT_EQ(DSK_HERETIC_BLOOD, ClassifySprite(true, 0, 84).kind);
+    EXPECT_EQ(DSK_HERETIC_PLAYER, ClassifySprite(true, 0, 85).kind);
+    EXPECT_EQ(DSK_HERETIC_FDTH, ClassifySprite(true, 0, 86).kind);
+    EXPECT_EQ(39, ClassifySprite(true, 0, 125).index);
+    EXPECT_EQ(DSK_EXTRA, ClassifySprite(true, 0, 126).kind);
+}
+
+TEST(DehRemap, DoomFramesAreVanillaTnt1DogsOrExtra)
+{
+    // prboom_frame_remap, dehacked.c:795
+    EXPECT_EQ(DFK_NULL, ClassifyDoomFrame(0).kind);
+    EXPECT_EQ(DFK_NULL, ClassifyDoomFrame(-5).kind);
+    EXPECT_EQ(DFK_VANILLA, ClassifyDoomFrame(966).kind);
+    EXPECT_EQ(DFK_TNT1, ClassifyDoomFrame(967).kind);
+    EXPECT_EQ(DFK_EXTRA, ClassifyDoomFrame(968).kind); // grenade states
+    EXPECT_EQ(DFK_DOGS, ClassifyDoomFrame(972).kind);
+    EXPECT_EQ(0, ClassifyDoomFrame(972).index);
+    EXPECT_EQ(26, ClassifyDoomFrame(998).index);
+    EXPECT_EQ(DFK_EXTRA, ClassifyDoomFrame(999).kind);
+    EXPECT_EQ(DFK_EXTRA, ClassifyDoomFrame(3999).kind);
+}
+
+TEST(DehRemap, LevelsSetTheFixedWindowAfterTheTables)
+{
+    // nomap_state_doom_adapt, infoext.c:811
+    EXPECT_EQ(512, NoMapWindow(0, 512));
+    EXPECT_EQ(128, NoMapWindow(1, 512));
+    EXPECT_EQ(16, NoMapWindow(2, 512));
+    EXPECT_EQ(64, NoMapWindow(3, 512));
+    EXPECT_EQ(0, NoMapWindow(4, 512));
+    EXPECT_EQ(0, NoMapWindow(5, 512));
+    EXPECT_EQ(100, NoMapWindow(1, 100)); // never past the pool
+    EXPECT_EQ(5, ClampRemapLevel(9));
+    EXPECT_EQ(0, ClampRemapLevel(-2));
+}
+
+TEST(DehRemap, StateZeroDefaultsToDsdaForMbf21Dehextra)
+{
+    // zero_states, infoext.c:711
+    EXPECT_FALSE(StateZeroDsda(0, DET_DSDA));
+    EXPECT_TRUE(StateZeroDsda(1, 0));
+    EXPECT_FALSE(StateZeroDsda(2, 0));
+    EXPECT_FALSE(StateZeroDsda(2, DET_MBF));
+    EXPECT_TRUE(StateZeroDsda(2, DET_MBF21));
+    EXPECT_TRUE(StateZeroDsda(2, DET_DEHEXTRA));
+    EXPECT_TRUE(StateZeroDsda(2, DET_DSDA));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);
