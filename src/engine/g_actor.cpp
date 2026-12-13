@@ -146,7 +146,7 @@ Actor::Actor()
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
 
-    owner = target = NULL;
+    owner = target = lastenemy = NULL;
 
     reactiontime = 0;
     floorclip = 0;
@@ -175,7 +175,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
 
-    owner = target = NULL;
+    owner = target = lastenemy = NULL;
 
     reactiontime = 0;
     floorclip = 0;
@@ -407,6 +407,9 @@ void Actor::CheckPointers()
 
     if (target && (target->eflags & MFE_REMOVE))
         target = NULL;
+
+    if (lastenemy && (lastenemy->eflags & MFE_REMOVE))
+        lastenemy = NULL;
 }
 
 // detaches the Actor from the Map
@@ -427,7 +430,7 @@ void Actor::Detach()
         spawnpoint = NULL;
     }
 
-    owner = target = NULL;
+    owner = target = lastenemy = NULL;
 
     // stop any playing sound
     S.Stop3DSound(this);

@@ -754,7 +754,9 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     reactiontime = 0;
 
     // get angry
-    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE)) && source && source != target)
+    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE)) && source && source != target &&
+        compat::InfightingAllowsRetaliation(cv_infighting.value != 0, P_MbfAI(),
+                                            P_IsFriend(source) == P_IsFriend(this)))
     {
         if (source->team == team && (cv_infighting.value == 0 || source->flags2 & MF2_NOTARGET))
             return true;
@@ -774,6 +776,13 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                       && source->type == MT_CENTAUR))
             */
         }
+
+        // 1x killough 2/15/98: remember the last enemy, to prevent sleeping early
+        if (compat::RemembersLastEnemy(P_MbfAI(), lastenemy != NULL, lastenemy ? lastenemy->health : 0,
+                                       lastenemy && lastenemy->Inherits<PlayerPawn>(),
+                                       target != source,
+                                       lastenemy && P_IsFriend(this) == P_IsFriend(lastenemy)))
+            lastenemy = target;
 
         // if not intent on another player,
         // chase after this one

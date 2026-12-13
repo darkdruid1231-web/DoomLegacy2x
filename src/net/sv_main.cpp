@@ -193,6 +193,8 @@ consvar_t cv_fastmonsters = {
 consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_infighting = {"infighting", "1", CV_NETVAR, CV_OnOff};
+// 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
+consvar_t cv_monster_remember = {"mon_remember", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
 // 1x p_spec.c: zerotag 0/1, default 1, netvar+saved.
 consvar_t cv_zerotag = {"zerotag", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, ZeroTag_OnChange};
 
@@ -811,6 +813,7 @@ void SV_Init()
     cv_solidcorpse.Reg();
     cv_voodoodolls.Reg();
     cv_infighting.Reg();
+    cv_monster_remember.Reg();
     cv_zerotag.Reg();
     cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();

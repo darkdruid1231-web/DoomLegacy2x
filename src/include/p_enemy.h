@@ -33,6 +33,9 @@ bool P_IsFriend(const class Actor *a);
 /// MBF AI rules apply (Doom-family games with MBF behaviour on).
 bool P_MbfAI();
 
+/// Boom AI rules apply (EN_boom): Doom-family games only until the compat state is per game (#57).
+bool P_BoomAI();
+
 /// 1x SENTIENT(mo): alive and has a see state (players are sentient too).
 bool P_ActorSentient(const class Actor *a);
 

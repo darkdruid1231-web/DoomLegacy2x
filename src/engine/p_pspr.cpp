@@ -37,6 +37,7 @@
 
 #include "g_damage.h"
 #include "p_enemy.h"
+#include "compat.h"
 #include "p_maputl.h"
 #include "p_pspr.h"
 
@@ -455,7 +456,10 @@ void A_Punch(PlayerPawn *p, pspdef_t *psp)
     angle += P_SignedRandom() << 18;
 
     float sine;
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    // 1x p_pspr.c:852: MBF autoaim prefers enemies over friends
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine, true);
+    if (P_MbfAI() && !aimed)
+        p->AimLineAttack(angle, MELEERANGE, sine, false);
     PuffType = MT_NONE;
     Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage);
 

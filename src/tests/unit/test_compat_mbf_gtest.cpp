@@ -816,6 +816,38 @@ TEST(Bounce, GravityIceAndHangingParity)
     EXPECT_FALSE(HangingBouncer(false, 10, 0));
 }
 
+TEST(Friend, LastEnemyAndInfightingRules)
+{
+    // p_inter.c:3598 MBF: remember when there is no/dead last enemy, or when not already chasing
+    // the attacker and the last enemy is on the victim's side
+    EXPECT_TRUE(RemembersLastEnemy(true, false, 0, false, false, false));
+    EXPECT_TRUE(RemembersLastEnemy(true, true, 0, false, false, false));   // dead
+    EXPECT_TRUE(RemembersLastEnemy(true, true, 10, false, true, true));
+    EXPECT_FALSE(RemembersLastEnemy(true, true, 10, false, false, true));  // already chasing attacker
+    EXPECT_FALSE(RemembersLastEnemy(true, true, 10, false, true, false));
+    // vanilla: remember unless the last enemy is a player
+    EXPECT_TRUE(RemembersLastEnemy(false, true, 10, false, false, false));
+    EXPECT_FALSE(RemembersLastEnemy(false, true, 10, true, true, true));
+    // p_enemy.c:2187 and :2264 Boom (not MBF) with monster_remember
+    EXPECT_EQ(4, PlayerSearchLimit(false, true, true, 4));
+    EXPECT_EQ(2, PlayerSearchLimit(true, true, true, 4));
+    EXPECT_EQ(2, PlayerSearchLimit(false, true, false, 4));
+    EXPECT_TRUE(LastEnemyAfterPlayers(false, true, true, true, 5));
+    EXPECT_FALSE(LastEnemyAfterPlayers(true, true, true, true, 5));
+    EXPECT_FALSE(LastEnemyAfterPlayers(false, true, true, true, 0));
+    EXPECT_FALSE(LastEnemyAfterPlayers(false, false, true, true, 5));
+    // p_enemy.c:2308
+    EXPECT_TRUE(LastEnemyInMonsterSearch(true, true, true, 5, false));
+    EXPECT_FALSE(LastEnemyInMonsterSearch(true, true, true, 5, true));  // friends
+    EXPECT_FALSE(LastEnemyInMonsterSearch(true, false, true, 5, false)); // cvar off
+    EXPECT_FALSE(LastEnemyInMonsterSearch(false, true, true, 5, false)); // not Boom
+    // p_inter.c:3589
+    EXPECT_TRUE(InfightingAllowsRetaliation(true, true, true));
+    EXPECT_FALSE(InfightingAllowsRetaliation(false, true, true));
+    EXPECT_TRUE(InfightingAllowsRetaliation(false, true, false));
+    EXPECT_TRUE(InfightingAllowsRetaliation(false, false, true));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

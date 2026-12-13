@@ -521,6 +521,8 @@ int DActor::Marshal(LArchive &a)
 
         MD_TARGET = 0x4000000,
         MD_OWNER = 0x8000000,
+        MD_FLAGS3 = 0x10000000,
+        MD_LASTENEMY = 0x20000000,
     };
 
     int temp = 0;
@@ -568,6 +570,8 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_FLAGS;
         if (flags2 != info->flags2)
             diff |= MD_FLAGS2;
+        if (flags3 != info->flags3)
+            diff |= MD_FLAGS3;
         if (eflags)
             diff |= MD_EFLAGS;
 
@@ -606,6 +610,8 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_OWNER;
         if (target)
             diff |= MD_TARGET;
+        if (lastenemy)
+            diff |= MD_LASTENEMY;
 
         a << diff; // store the bit field
 
@@ -638,6 +644,8 @@ int DActor::Marshal(LArchive &a)
             a << flags;
         if (diff & MD_FLAGS2)
             a << flags2;
+        if (diff & MD_FLAGS3)
+            a << flags3; // includes MF3_FRIEND, as 1x saves the whole flags word
         if (diff & MD_EFLAGS)
             a << eflags;
 
@@ -684,6 +692,8 @@ int DActor::Marshal(LArchive &a)
             Thinker::Serialize(owner, a);
         if (diff & MD_TARGET)
             Thinker::Serialize(target, a);
+        if (diff & MD_LASTENEMY)
+            Thinker::Serialize(lastenemy, a);
     }
     else
     {
@@ -714,17 +724,10 @@ int DActor::Marshal(LArchive &a)
             health = info->spawnhealth;
             flags = info->flags;
             flags2 = info->flags2;
+            flags3 = info->flags3;
             reactiontime = info->reactiontime;
             state = info->spawnstate;
         }
-
-        // MF3_FRIEND is not stored in the savegame: restore it from the map thing (MBF option)
-        if (spawnpoint && !mp->hexen_format && (spawnpoint->flags & MTF_FRIEND) &&
-            compat::Get().friend_enabled)
-            flags3 |= MF3_FRIEND;
-        // helper dogs spawned at player starts have no map thing: they are always friends
-        if (!spawnpoint && type == MT_DOGS && compat::Get().friend_enabled)
-            flags3 |= MF3_FRIEND;
 
         if (diff & MD_XY)
             a << pos.x << pos.y << yaw << pitch;
@@ -754,6 +757,8 @@ int DActor::Marshal(LArchive &a)
             a << flags;
         if (diff & MD_FLAGS2)
             a << flags2;
+        if (diff & MD_FLAGS3)
+            a << flags3; // includes MF3_FRIEND, as 1x saves the whole flags word
         if (diff & MD_EFLAGS)
             a << eflags;
 
@@ -802,6 +807,8 @@ int DActor::Marshal(LArchive &a)
             owner = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
         if (diff & MD_TARGET)
             target = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
+        if (diff & MD_LASTENEMY)
+            lastenemy = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
 
         // set sprev, snext, bprev, bnext, subsector
         if (mp)

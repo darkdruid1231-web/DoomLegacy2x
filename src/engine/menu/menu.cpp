@@ -2191,6 +2191,7 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Solid corpses", &cv_solidcorpse, 0),
     menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
     menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
+    menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
     menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
     menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),

@@ -277,8 +277,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                 in.thing_dropoffz = dropoffz.Float();
                 in.has_target = (target != NULL);
                 in.target_z = target ? target->pos.z.Float() : 0.0f;
-                // 1x also ignores dropoffs for MF_FLOAT; 2x has always blocked floaters here, kept as is.
-                in.ignores_dropoff = false;
+                // 1x p_map.c:2210: things with MF_DROPOFF or MF_FLOAT ignore dropoffs
+                in.ignores_dropoff = (flags & (MF_DROPOFF | MF_FLOAT)) != 0;
                 in.no_gravity = (flags & MF_NOGRAVITY) != 0;
                 in.standing_on_thing = (floor_thing != NULL);
                 in.scrolling = false;
@@ -1069,6 +1069,8 @@ mobjtype_t PuffType = MT_PUFF; ///< for Actor::LineAttack
   Sets target_actor when a target is found.
   Returns true if the thing is not shootable, else continue through..
 */
+static bool aim_reject_friends = false; ///< 1x la_reject_flags
+
 static bool PTR_AimTraverse(intercept_t *in)
 {
     float dist = trace.length * in->frac; // 3D distance
@@ -1169,6 +1171,10 @@ static bool PTR_AimTraverse(intercept_t *in)
 
     if (!(th->flags & MF_VALIDTARGET) || !(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE))
         return true; // corpse or something
+
+    // 1x p_map.c:3194: friends do not aim at friends (except players), at least not first
+    if (aim_reject_friends && P_IsFriend(th) && !th->Inherits<PlayerPawn>())
+        return true;
     // NOTE since top- and bottomsines are not adjusted, we may try to shoot through the thing!
 
     // check angles to see if the thing can be aimed at
@@ -1206,9 +1212,12 @@ static bool PTR_AimTraverse(intercept_t *in)
   \param[out] sinpitch sine of the pitch angle towards target
   \return pointer to the target or NULL if none was found
 */
-Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch)
+Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool friend_protect)
 {
     shootthing = this;
+    // 1x p_map.c:3688: la_reject_flags, only for friends of the player side with friends enabled
+    aim_reject_friends = friend_protect && compat::Get().friend_enabled && P_MbfAI() &&
+                         P_IsFriend(this);
 
     target_actor = NULL;
 

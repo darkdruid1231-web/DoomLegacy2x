@@ -658,6 +658,11 @@ int P_ActorType(const Actor *a)
     return d ? (int)d->type : (int)MT_PLAYER;
 }
 
+bool P_BoomAI()
+{
+    return compat::Get().boom && game.mode != gm_heretic && game.mode != gm_hexen;
+}
+
 /// 1x P_IsVisible: sight check, and in front of the looker unless \p allaround.
 static bool IsVisible(Actor *actor, Actor *mo, bool allaround)
 {
@@ -755,8 +760,9 @@ bool DActor::LookForEnemies(bool allaround)
         if (lastlook >= n)
             lastlook = 0;
 
-        // check max. 2 players/turn
-        if (c >= 2)
+        // check max. 2 players/turn (all of them for Boom monsters that remember, 1x p_enemy.c:2187)
+        if (c >= compat::PlayerSearchLimit(compat::Get().mbf && P_MbfAI(), P_BoomAI(),
+                                           cv_monster_remember.value != 0, n))
             break;
 
         PlayerInfo *k = mp->players[lastlook];
@@ -804,6 +810,14 @@ bool DActor::LookForEnemies(bool allaround)
     }
 
 noplayerfound:
+    // 1x done_looking (p_enemy.c:2264): Boom monsters without MBF go back to their last enemy
+    if (lastenemy && compat::LastEnemyAfterPlayers(P_MbfAI(), P_BoomAI(), cv_monster_remember.value != 0,
+                                                   true, lastenemy->health))
+    {
+        target = lastenemy;
+        lastenemy = NULL;
+        return true;
+    }
     return false;
 }
 
@@ -839,6 +853,8 @@ bool DActor::AcceptTarget(Actor *mo, bool allaround)
     if (!IsVisible(this, mo, allaround))
         return false;
 
+    // 1x: remember the previous target, then take the new one
+    lastenemy = target;
     target = mo;
     return true;
 }
@@ -856,6 +872,20 @@ static bool IT_AcceptTarget(Thinker *th)
 // 1x P_LookForMonsters (MBF): friends look for monsters, monsters look for friends.
 bool DActor::LookForMonsters(bool allaround)
 {
+    if (!P_BoomAI())
+        return false;
+
+    // Boom: no player in sight, go back to the last known enemy (1x p_enemy.c:2308)
+    if (lastenemy && compat::LastEnemyInMonsterSearch(true, cv_monster_remember.value != 0, true,
+                                                      lastenemy->health,
+                                                      compat::BothFriend(P_IsFriend(lastenemy),
+                                                                         P_IsFriend(this))))
+    {
+        target = lastenemy;
+        lastenemy = NULL;
+        return true;
+    }
+
     if (!P_MbfAI())
         return false;
 
@@ -1669,6 +1699,7 @@ void A_VileChase(DActor *actor)
             }
             corpsehit->health = info->spawnhealth;
             corpsehit->target = NULL;
+            corpsehit->lastenemy = NULL; // 1x p_enemy.c:3476
 
             return;
         }

@@ -368,6 +368,7 @@ class Actor : public Thinker, public NetObject
 
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
+    Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)
 
     int reactiontime; ///< Time (in tics) before the thing can attack or move again. For
                       ///< MF2_FLOATBOB actors this is the bob phase.
@@ -461,7 +462,8 @@ class Actor : public Thinker, public NetObject
     void BounceWall(fixed_t nx, fixed_t ny);
 
   public:
-    Actor *AimLineAttack(angle_t ang, float distance, float &sinpitch);
+    /// \param friend_protect MBF: friends of the attacker are not aimed at (players excepted)
+    Actor *AimLineAttack(angle_t ang, float distance, float &sinpitch, bool friend_protect = false);
     Actor *LineTrace(angle_t ang, float distance, float sine, bool interact);
     Actor *LineAttack(angle_t ang, float distance, float sine, int damage, int dtype = dt_normal);
     void RadiusAttack(

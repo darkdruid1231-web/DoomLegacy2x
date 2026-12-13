@@ -32,6 +32,7 @@
 #include "d_ticcmd.h"
 
 #include "p_enemy.h"
+#include "compat.h"
 #include "p_spec.h"
 
 #include "dstrings.h"
@@ -961,21 +962,31 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     if (player->options.autoaim && cv_allowautoaim.value)
     {
         // see which target is to be aimed at
-        Actor *targ = AimLineAttack(ang, AIMRANGE, sine);
+        // 1x: try first with MBF friend protection, then again without it
+        const angle_t ang0 = ang;
+        Actor *targ = NULL;
+        for (bool protect = compat::Get().friend_enabled && P_MbfAI();; protect = false)
+        {
+            ang = ang0;
+            targ = AimLineAttack(ang, AIMRANGE, sine, protect);
+            if (!targ)
+            {
+                ang += 1 << 26;
+                targ = AimLineAttack(ang, AIMRANGE, sine, protect);
+                if (!targ)
+                {
+                    ang -= 2 << 26;
+                    targ = AimLineAttack(ang, AIMRANGE, sine, protect);
+                }
+            }
+            if (targ || !protect)
+                break;
+        }
 
         if (!targ)
         {
-            ang += 1 << 26;
-            targ = AimLineAttack(ang, AIMRANGE, sine);
-
-            if (!targ)
-            {
-                ang -= 2 << 26;
-                targ = AimLineAttack(ang, AIMRANGE, sine);
-            }
-
-            if (!targ)
-                sine = Sin(pitch).Float();
+            ang = ang0;
+            sine = Sin(pitch).Float();
         }
     }
     else

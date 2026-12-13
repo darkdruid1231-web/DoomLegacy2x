@@ -319,6 +319,45 @@ bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
 /// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
 bool HelpFriendSelfPreservation(int health, int spawnhealth);
 
+/// 1x P_DamageMobj (p_inter.c:3598): does the victim remember its current target as lastenemy
+/// when a new attacker angers it? MBF: unless it already targets the attacker and its last enemy
+/// is on the other side; vanilla: unless the last enemy is a player.
+inline bool RemembersLastEnemy(bool mbf, bool has_last, int last_health, bool last_is_player,
+                               bool target_is_not_source, bool same_friend_target_last)
+{
+    return !has_last || last_health <= 0 ||
+           (mbf ? (target_is_not_source && same_friend_target_last) : !last_is_player);
+}
+
+/// 1x P_LookForPlayers (p_enemy.c:2187): Boom (not MBF) monsters that remember look at every
+/// player, otherwise at two.
+inline int PlayerSearchLimit(bool mbf, bool boom, bool remember, int players)
+{
+    return (!mbf && boom && remember) ? players : 2;
+}
+
+/// 1x P_LookForPlayers done_looking (p_enemy.c:2264): no player found, Boom (not MBF) with
+/// monster_remember goes back to its last enemy if alive.
+inline bool LastEnemyAfterPlayers(bool mbf, bool boom, bool remember, bool has_last, int last_health)
+{
+    return !mbf && boom && remember && has_last && last_health > 0;
+}
+
+/// 1x P_LookForMonsters (p_enemy.c:2308): Boom/MBF monsters that remember return to a living last
+/// enemy who is not a friend.
+inline bool LastEnemyInMonsterSearch(bool boom, bool remember, bool has_last, int last_health,
+                                     bool both_friend)
+{
+    return boom && remember && has_last && last_health > 0 && !both_friend;
+}
+
+/// 1x P_DamageMobj (p_inter.c:3589): a victim goes after its attacker if monsters infight, or
+/// else when (MBF) attacker and victim are not on the same side.
+inline bool InfightingAllowsRetaliation(bool infighting, bool mbf, bool same_friend)
+{
+    return infighting || !(mbf && same_friend);
+}
+
 /// 1x SENTIENT(mo): alive and able to see (has a see state).
 inline bool Sentient(int health, bool has_seestate) { return health > 0 && has_seestate; }
 
