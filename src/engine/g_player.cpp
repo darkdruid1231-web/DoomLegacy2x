@@ -73,6 +73,8 @@ bool G_RemoveLocalPlayer(PlayerInfo *p)
             if (LocalPlayers[k].info == p)
             {
                 LocalPlayers[k].info = NULL;
+                if (k >= NUM_LOCALHUMANS)
+                    B_DestroyBot(&LocalPlayers[k]); // a bot leaves with its player
                 return true;
             }
 
@@ -81,7 +83,11 @@ bool G_RemoveLocalPlayer(PlayerInfo *p)
 
     // remove all players
     for (int k = 0; k < NUM_LOCALPLAYERS; k++)
+    {
         LocalPlayers[k].info = NULL;
+        if (k >= NUM_LOCALHUMANS)
+            B_DestroyBot(&LocalPlayers[k]);
+    }
 
     return true;
 }

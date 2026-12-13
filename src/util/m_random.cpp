@@ -58,6 +58,7 @@ byte rndtable[256] = {
 
 static byte rndindex = 0;
 static byte prndindex = 0;
+static byte brndindex = 0; // bots and other automation (1x m_random.c:60)
 
 #ifndef DEBUGRANDOM
 
@@ -102,6 +103,7 @@ byte M_Random()
 void M_ClearRandom()
 {
     rndindex = prndindex = 0;
+    brndindex = 0;
 }
 
 // for savegame and join in game
@@ -129,4 +131,35 @@ float RandomS()
 float RandomGauss()
 {
     return RandomS(); // FIXME real gaussian
+}
+
+// ---- 1x m_random.c: separate random streams for bot generation ----
+
+// Bots and other automation: does not disturb the play simulation.
+byte B_Random()
+{
+    return rndtable[++brndindex];
+}
+
+byte B_GetRandIndex()
+{
+    return brndindex;
+}
+
+void B_SetRandIndex(byte rindex)
+{
+    brndindex = rindex;
+}
+
+// [WDJ] Extended random, has long repeat period (1x m_random.c:240).  Returns an unsigned 16 bit
+// number.  A linear congruential generator, multiplier chosen as in 1x for a period of about
+// 2135_949311, stirred with an odd constant.
+static uint32_t rng1 = 33331;
+static uint32_t rng_stir = 1;
+
+int E_Random()
+{
+    rng1 = ((rng1 & 0xFFFF) * 65184) + 1 + (rng1 >> 16);
+    rng_stir += 21611;
+    return (rng1 ^ rng_stir) & 0xFFFF;
 }

@@ -14,6 +14,7 @@ set(UTIL_BASE_SOURCES
     netfile_core.cpp
     netrepair.cpp
     netwait.cpp
+    botcfg.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

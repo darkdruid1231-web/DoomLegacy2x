@@ -32,7 +32,10 @@
 class ACBot : public BotAI
 {
   protected:
-    int skill; ///< skill level of the bot
+    int skill;     ///< skill level of the bot, 0..4 (the AI's tables)
+    int bot_skill; ///< 1x bot skill 0..5, for the speed
+    int respawn_timer; ///< tics until a dead bot presses "use" (1x botrespawntime)
+    bool dead_seen;    ///< the corpse has been noticed, the timer is running
 
     byte num_weapons; // used to check if got a new weapon
 

@@ -27,6 +27,7 @@
 #include "cvars.h"
 
 #include "acbot.h"
+#include "b_bot.h"
 #include "b_path.h"
 #include "d_ticcmd.h"
 
@@ -180,7 +181,11 @@ bool ACBot::QuickReachable(fixed_t x, fixed_t y)
 
 ACBot::ACBot(int sk)
 {
-    skill = sk;
+    // 1x has bot skills 0..5, the AI's tables here have five levels: the top one is shared
+    bot_skill = sk;
+    skill = sk > 4 ? 4 : (sk < 0 ? 0 : sk);
+    respawn_timer = 0;
+    dead_seen = false;
     num_weapons = 0;
 
     straferight = false;
@@ -445,7 +450,7 @@ void ACBot::LookForThings()
         else if (actor->flags & MF_SPECIAL) // most likely a pickup
         {
             float weight = 0.0;
-            bool selfish = cv_deathmatch.value;
+            bool selfish = cv_deathmatch.value || B_Selfish(); // botgrab "selfish"
             for (ai_item_t *t = item_ai; t->mtype != MT_NONE; t++)
                 if (t->mtype == type)
                 {
@@ -958,11 +963,27 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     cmd->Clear();
 
-    if (!subject->pawn || (subject->pawn->flags & MF_CORPSE))
+    if (!subject->pawn)
     {
-        cmd->buttons |= ticcmd_t::BT_USE; // I want to respawn
+        cmd->buttons |= ticcmd_t::BT_USE; // I want to spawn
         return;
     }
+    if (subject->pawn->flags & MF_CORPSE)
+    {
+        // 1x b_game.c:3003: wait botrespawntime seconds after dying before respawning
+        if (!dead_seen)
+        {
+            dead_seen = true;
+            respawn_timer = B_RespawnTics();
+            ClearPath();
+        }
+        if (respawn_timer > 0)
+            respawn_timer--;
+        else
+            cmd->buttons |= ticcmd_t::BT_USE; // I want to respawn
+        return;
+    }
+    dead_seen = false;
 
     int botspeed = 1;
     int forwardmove = 0, sidemove = 0;
@@ -1205,6 +1226,11 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     if (weaponchangetimer)
         weaponchangetimer--;
+
+    // 1x bot_speed_frac (b_game.c:141): botspeed slows the bot down, 128 is full speed
+    int speed_frac = B_SpeedFrac(bot_skill);
+    forwardmove = forwardmove * speed_frac / 128;
+    sidemove = sidemove * speed_frac / 128;
 
     cmd->forward = forwardmove;
     cmd->side = straferight ? sidemove : -sidemove;

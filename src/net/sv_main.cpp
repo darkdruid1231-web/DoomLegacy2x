@@ -112,6 +112,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
+#include "b_bot.h"
 
 #include "m_menu.h"
 
@@ -397,6 +398,13 @@ void GameInfo::TryRunTics(tic_t elapsed)
             CL_SendTiccmds();
     }
 
+    else
+    {
+        // a dedicated server has no human players, but its bots must still think
+        for (int i = NUM_LOCALHUMANS; i < NUM_LOCALPLAYERS; i++)
+            LocalPlayers[i].GetInput(elapsed);
+    }
+
     D_ProcessEvents(); // read control events, feed them to responders
 
     // get packets? (maybe connection is lost...)
@@ -585,6 +593,10 @@ void GameInfo::SV_FinishStartGame()
     paused = false;
     SetState(GS_LEVEL);
 
+    // 1x g_game.c:1595: the server adds the bots when the players have taken their slots
+    if (server)
+        B_RegulateBots(cv_bots.value);
+
     // a demo requested with -record/record starts with the game
     if (demorecording && !demoplayback && !netgame)
         BeginRecording();
@@ -709,7 +721,6 @@ void COM_FS_RunScript_f();
 void COM_FS_Running_f();
 void FS_Init();
 
-void Command_AddBot_f();
 
 void Command_ConvertMap_f();
 
@@ -792,7 +803,6 @@ void SV_Init()
     COM.AddCommand("fs_running", COM_FS_Running_f);
 
     // bots
-    COM.AddCommand("addbot", Command_AddBot_f);
 
     // cheat commands, I'm bored of deh patches renaming the idclev ! :-)
     COM.AddCommand("noclip", Command_CheatNoClip_f);
@@ -813,6 +823,7 @@ void SV_Init()
     NetFile_Register();
     NetRepair_Register();
     NetWait_Register();
+    B_Register(); // bot cvars and the addbot command
     cv_maxplayers.Reg();
 
     cv_deathmatch.Reg();

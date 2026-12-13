@@ -146,6 +146,20 @@ target_link_libraries(test_netwait_gtest PRIVATE
 add_test(NAME netwait_gtest COMMAND test_netwait_gtest)
 
 # ---------------------------------------------------------------------------
+# test_botcfg_gtest — bot configuration rules.  1x b_game.c.
+# ---------------------------------------------------------------------------
+add_executable(test_botcfg_gtest unit/test_botcfg_gtest.cpp)
+target_include_directories(test_botcfg_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_botcfg_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME botcfg_gtest COMMAND test_botcfg_gtest)
+
+# ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
 # loopback: targeted sends, client->server, stale peer indices.
 # ---------------------------------------------------------------------------

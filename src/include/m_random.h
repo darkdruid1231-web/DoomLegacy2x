@@ -59,4 +59,12 @@ byte P_GetRandIndex();
 
 void P_SetRandIndex(byte rindex);
 
+/// Bot generation's own stream (1x B_Random), so that it does not touch the play simulation.
+byte B_Random();
+byte B_GetRandIndex();
+void B_SetRandIndex(byte rindex);
+
+/// Extended random with a long period, 0..65535 (1x E_Random).  Not synchronised.
+int E_Random();
+
 #endif

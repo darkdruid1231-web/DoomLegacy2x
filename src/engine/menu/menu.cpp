@@ -33,6 +33,7 @@
 #include "console.h"
 #include "cvars.h"
 #include "n_netwait.h"
+#include "b_bot.h"
 #include "doomdef.h"
 
 #include "m_menu.h"
@@ -1672,6 +1673,7 @@ void M_StartServer(int choice)
 static menuitem_t Server_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Map", &cv_menu_startmap, 0),
     menuitem_t(IT_CVAR, NULL, "Skill", &cv_menu_skill, 0),
+    menuitem_t(IT_CVAR, NULL, "Bots", &cv_bots, 0),
     menuitem_t(IT_CVAR, NULL, "Public Server", &cv_publicserver, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Server Name", &cv_servername, 0),
     menuitem_t(IT_LINK, NULL, "Server Options...", &ServerOptionsDef, 0),
@@ -2137,6 +2139,14 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Public server", &cv_publicserver, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Server name", &cv_servername, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Master server", &cv_masterserver, 0),
+    // 1x m_menu.c:2670 bot options
+    menuitem_t(IT_CVAR, NULL, "Bot skill", &cv_bot_skill, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot speed", &cv_bot_speed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot skin", &cv_bot_skin, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot respawn", &cv_bot_respawn_time, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot seed", &cv_bot_randseed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot gen", &cv_bot_gen, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot grab", &cv_bot_grab, 0),
 };
 
 Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI), 28, 40);
