@@ -358,6 +358,18 @@ inline bool InfightingAllowsRetaliation(bool infighting, bool mbf, bool same_fri
     return infighting || !(mbf && same_friend);
 }
 
+/// Boom weapon recoil (1x p_pspr.c:789-813, from PrBoom): the thrust a firing Doom weapon gives
+/// the player. \p doom_index is the 1x weapon order: fist, pistol, shotgun, chaingun, missile,
+/// plasma, bfg, chainsaw, supershotgun; other values give 0.
+int WeaponRecoilValue(int doom_index);
+
+/// The recoil push in map units per tic: 1x P_Thrust(player, ANG180 + angle, 2048 * value) with
+/// 16.16 fixed point.
+inline float WeaponRecoilThrust(int doom_index)
+{
+    return WeaponRecoilValue(doom_index) * 2048.0f / 65536.0f;
+}
+
 /// 1x SENTIENT(mo): alive and able to see (has a see state).
 inline bool Sentient(int health, bool has_seestate) { return health > 0 && has_seestate; }
 

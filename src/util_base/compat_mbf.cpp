@@ -273,6 +273,14 @@ float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_floa
     return momz;
 }
 
+int WeaponRecoilValue(int doom_index)
+{
+    static const int recoil_values[] = {10, 10, 30, 10, 100, 20, 100, 0, 80};
+    if (doom_index < 0 || doom_index > 8)
+        return 0;
+    return recoil_values[doom_index];
+}
+
 float GravityAdd(float gravity, bool underwater, bool swimming, bool momz_is_zero)
 {
     float add = -gravity;

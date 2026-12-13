@@ -429,13 +429,53 @@ void A_Raise(PlayerPawn *p, pspdef_t *psp)
         p->SetPsprite(ps_weapon, p->weaponinfo[p->readyweapon].readystate);
 }
 
+/// 1x weapon order index for recoil_values (p_pspr.c:789), -1 for non-Doom weapons.
+static int RecoilIndex(weapontype_t w)
+{
+    switch (w)
+    {
+    case wp_fist:
+        return 0;
+    case wp_pistol:
+        return 1;
+    case wp_shotgun:
+        return 2;
+    case wp_chaingun:
+        return 3;
+    case wp_missile:
+        return 4;
+    case wp_plasma:
+        return 5;
+    case wp_bfg:
+        return 6;
+    case wp_chainsaw:
+        return 7;
+    case wp_supershotgun:
+        return 8;
+    default:
+        return -1;
+    }
+}
+
+/// 1x A_fire_flash_recoil (p_pspr.c:804): start the muzzle flash and, with weaponrecoil on, push
+/// the player backwards. The recoil is in step with the flash, not with the trigger (the BFG delay).
+static void A_FireFlashRecoil(PlayerPawn *p, int flash_state_offset)
+{
+    p->SetPsprite(ps_flash,
+                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + flash_state_offset));
+
+    // killough 3/27/98: prevent recoil in no-clipping mode
+    if (cv_weapon_recoil.value && !(p->cheats & CF_NOCLIP))
+        p->Thrust(p->yaw + ANG180, compat::WeaponRecoilThrust(RecoilIndex(p->readyweapon)));
+}
+
 //
 // A_GunFlash
 //
 void A_GunFlash(PlayerPawn *p, pspdef_t *psp)
 {
     p->pres->SetAnim(presentation_t::Shoot);
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 }
 
 //
@@ -544,8 +584,7 @@ void A_FireBFG(PlayerPawn *p, pspdef_t *psp)
 void A_FirePlasma(PlayerPawn *p, pspdef_t *psp)
 {
     p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
-    p->SetPsprite(ps_flash,
-                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + (P_Random() & 1)));
+    A_FireFlashRecoil(p, P_Random() & 1);
     p->SpawnPlayerMissile(MT_PLASMA);
 }
 
@@ -616,7 +655,7 @@ void A_FirePistol(PlayerPawn *p, pspdef_t *psp)
     p->pres->SetAnim(presentation_t::Shoot);
 
     p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     P_GunShot(p, !p->refire);
@@ -631,7 +670,7 @@ void A_FireShotgun(PlayerPawn *p, pspdef_t *psp)
     p->pres->SetAnim(presentation_t::Shoot);
 
     p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     for (int i = 0; i < 7; i++)
@@ -648,7 +687,7 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
 
     p->ammo[p->weaponinfo[p->readyweapon].ammo] -= 2;
 
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     PuffType = MT_PUFF;
@@ -691,9 +730,7 @@ void A_FireCGun(PlayerPawn *p, pspdef_t *psp)
     p->pres->SetAnim(presentation_t::Shoot);
     p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
 
-    p->SetPsprite(ps_flash,
-                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + psp->state -
-                                   &weaponstates[S_CHAIN1]));
+    A_FireFlashRecoil(p, psp->state - &weaponstates[S_CHAIN1]);
     bulletsine = P_BulletSlope(p);
     P_GunShot(p, !p->refire);
 }

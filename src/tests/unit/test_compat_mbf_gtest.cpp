@@ -848,6 +848,19 @@ TEST(Friend, LastEnemyAndInfightingRules)
     EXPECT_TRUE(InfightingAllowsRetaliation(false, false, true));
 }
 
+TEST(Recoil, BoomWeaponRecoilTable)
+{
+    // 1x p_pspr.c:789: fist, pistol, shotgun, chaingun, missile, plasma, bfg, chainsaw, ssg
+    const int expect[9] = {10, 10, 30, 10, 100, 20, 100, 0, 80};
+    for (int i = 0; i < 9; i++)
+        EXPECT_EQ(expect[i], WeaponRecoilValue(i)) << i;
+    EXPECT_EQ(0, WeaponRecoilValue(-1));
+    EXPECT_EQ(0, WeaponRecoilValue(9)); // not a Doom weapon
+    // P_Thrust(.., 2048 * value) in 16.16: the rocket launcher pushes 100*2048/65536 = 3.125
+    EXPECT_FLOAT_EQ(3.125f, WeaponRecoilThrust(4));
+    EXPECT_FLOAT_EQ(0.0f, WeaponRecoilThrust(7));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);
