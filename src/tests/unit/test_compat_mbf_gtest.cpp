@@ -26,6 +26,7 @@
 
 #include "compat.h"
 #include "demo_format.h"
+#include "netfile.h"
 
 #include <gtest/gtest.h>
 
@@ -1548,6 +1549,183 @@ TEST(VanillaDemo, ButtonsMapOntoTheTwoXWord)
     EXPECT_EQ(6u << 4, demofmt::VanillaButtonsTo2x(demofmt::VBT_CHANGE | (3 << 3)));
     // weapon bits without BT_CHANGE are ignored
     EXPECT_EQ(0u, demofmt::VanillaButtonsTo2x(3 << 3));
+}
+
+
+// ---------------------------------------------------------------------------
+// Network file transfer rules.  1x: d_netfil.c (nameonly, file_searchpath, findfile
+// net_secure, Send_RequestFile, Got_Filetxpak) and d_clisrv.h filetx_pak_t.
+// ---------------------------------------------------------------------------
+TEST(NetFile, NameOnlyStripsDirectories)
+{
+    EXPECT_EQ("a.wad", netfile::NameOnly("C:\\x\\a.wad"));
+    EXPECT_EQ("a.wad", netfile::NameOnly("../../a.wad"));
+    EXPECT_EQ("a.wad", netfile::NameOnly("d:a.wad"));
+    EXPECT_EQ("a.wad", netfile::NameOnly("a.wad"));
+    EXPECT_EQ("", netfile::NameOnly("dir/"));
+}
+
+TEST(NetFile, ClassifyPathMatchesFileSearchpath)
+{
+    using namespace netfile;
+    EXPECT_EQ(PATH_SIMPLE, ClassifyPath("a.wad"));
+    EXPECT_EQ(PATH_ABSOLUTE, ClassifyPath("/etc/a.wad"));
+    EXPECT_EQ(PATH_ABSOLUTE, ClassifyPath("\\a.wad"));
+    EXPECT_EQ(PATH_ABSOLUTE, ClassifyPath("c:a.wad"));
+    EXPECT_EQ(PATH_RELATIVE_BLANK, ClassifyPath("..a.wad"));
+    EXPECT_EQ(PATH_RELATIVE_DEFAULT, ClassifyPath("sub/a.wad"));
+    EXPECT_EQ(PATH_RELATIVE_DEFAULT, ClassifyPath("~a.wad"));
+    EXPECT_EQ(PATH_RELATIVE_DEFAULT, ClassifyPath("a..wad"));
+}
+
+TEST(NetFile, NetSecureOnlyServesSimpleDataFiles)
+{
+    using namespace netfile;
+    EXPECT_TRUE(NetSecureAllowed("doom2.WAD"));
+    EXPECT_TRUE(NetSecureAllowed("x.deh"));
+    EXPECT_TRUE(NetSecureAllowed("x.bex"));
+    EXPECT_TRUE(NetSecureAllowed("x.pk3"));
+    EXPECT_FALSE(NetSecureAllowed("x.exe"));
+    EXPECT_FALSE(NetSecureAllowed("../x.wad"));   // 1x FS_SECURITY (d_netfil.c:1292)
+    EXPECT_FALSE(NetSecureAllowed("/etc/x.wad"));
+    EXPECT_FALSE(NetSecureAllowed("xwad"));       // 1x would accept: last 3 chars only
+    EXPECT_FALSE(NetSecureAllowed(".wad"));
+    EXPECT_FALSE(NetSecureAllowed(""));
+}
+
+TEST(NetFile, StatusFromSearch)
+{
+    using namespace netfile;
+    EXPECT_EQ(FS_NOTFOUND, StatusFromSearch(false, true, false));
+    EXPECT_EQ(FS_MD5SUMBAD, StatusFromSearch(true, true, false));
+    EXPECT_EQ(FS_FOUND, StatusFromSearch(true, true, true));
+    EXPECT_EQ(FS_FOUND, StatusFromSearch(true, false, false));
+}
+
+TEST(NetFile, MissingFilesMessage)
+{
+    using namespace netfile;
+    std::vector<std::string> n = {"a.wad", "b.wad", "c.wad", "d.wad"};
+    std::vector<FileStatus> s = {FS_FOUND, FS_NOTFOUND, FS_MD5SUMBAD, FS_REQUESTED};
+    std::vector<std::string> h = {"", "", "00ff", ""};
+    EXPECT_EQ("  \"b.wad\" not found\n  \"c.wad\" has wrong md5sum, needs: 00ff\n"
+              "  \"d.wad\" unknown reason\n",
+              MissingFilesMessage(n, s, h));
+    uint8_t m[16] = {0x01, 0xAB};
+    EXPECT_EQ("01ab0000000000000000000000000000", Md5Hex(m));
+}
+
+TEST(NetFile, RequestRoundtripAndSanitising)
+{
+    using namespace netfile;
+    std::vector<std::string> n = {"x.wad", "dir/y.wad", "z.wad"};
+    std::vector<bool> w = {true, true, false};
+    size_t next = 0;
+    uint8_t buf[MAX_NETBYTE_LEN];
+    size_t len = EncodeRequests(n, w, &next, buf, sizeof(buf));
+    EXPECT_EQ(3u, next);
+    EXPECT_EQ(REQUEST_END, buf[len - 1]);
+    std::vector<Request> r;
+    ASSERT_TRUE(DecodeRequests(buf, len, r));
+    ASSERT_EQ(2u, r.size());
+    EXPECT_EQ(0, r[0].fileid);
+    EXPECT_EQ("x.wad", r[0].name);
+    EXPECT_EQ(1, r[1].fileid);
+    EXPECT_EQ("y.wad", r[1].name);          // path stripped (d_netfil.c:437)
+}
+
+TEST(NetFile, RequestDecodeIsBoundsChecked)
+{
+    using namespace netfile;
+    std::vector<Request> r;
+    uint8_t noterm[] = {0, 'a', 'b'};                 // no 0 terminator
+    EXPECT_FALSE(DecodeRequests(noterm, sizeof(noterm), r));
+    uint8_t noend[] = {0, 'a', 0};                    // no end marker
+    EXPECT_FALSE(DecodeRequests(noend, sizeof(noend), r));
+    uint8_t evil[] = {0, '.', '.', '/', 'a', 0, 0xFF};
+    ASSERT_TRUE(DecodeRequests(evil, sizeof(evil), r));
+    EXPECT_EQ("a", r[0].name);
+    EXPECT_FALSE(DecodeRequests(evil, 0, r));
+}
+
+TEST(NetFile, RequestEncodeSplitsOnPacketLimit)
+{
+    using namespace netfile;
+    std::vector<std::string> n;
+    for (int i = 0; i < 20; i++)
+        n.push_back(std::string(30, 'a' + i) + ".wad");  // 34+1 each
+    std::vector<bool> w(20, true);
+    size_t next = 0;
+    int packets = 0;
+    uint8_t buf[MAX_NETBYTE_LEN];
+    size_t seen = 0;
+    while (next < n.size())
+    {
+        size_t len = EncodeRequests(n, w, &next, buf, sizeof(buf));
+        EXPECT_LE(len, (size_t)MAX_NETBYTE_LEN + 1);
+        std::vector<Request> r;
+        ASSERT_TRUE(DecodeRequests(buf, len, r));
+        EXPECT_FALSE(r.empty());
+        seen += r.size();
+        packets++;
+    }
+    EXPECT_EQ(20u, seen);
+    EXPECT_GT(packets, 1);
+}
+
+TEST(NetFile, FragmentRoundtrip)
+{
+    using namespace netfile;
+    uint8_t data[5] = {1, 2, 3, 4, 5}, buf[64];
+    size_t len = EncodeFragment(7, 1000, true, data, 5, buf, sizeof(buf));
+    ASSERT_EQ(FRAGMENT_HEADER + 5u, len);
+    EXPECT_EQ(0x80, buf[4] & 0x80);                    // end flag in position (d_netfil.c:876)
+    Fragment f;
+    ASSERT_TRUE(DecodeFragment(buf, len, f));
+    EXPECT_EQ(7, f.fileid);
+    EXPECT_EQ(1000u, f.position);
+    EXPECT_TRUE(f.last);
+    EXPECT_EQ(5, f.size);
+    EXPECT_EQ(0, memcmp(f.data, data, 5));
+    EXPECT_FALSE(DecodeFragment(buf, len - 1, f));     // size beyond packet
+    EXPECT_FALSE(DecodeFragment(buf, 3, f));
+    EXPECT_EQ(0u, EncodeFragment(1, 0x80000000u, false, data, 5, buf, sizeof(buf)));
+    EXPECT_EQ(0u, EncodeFragment(1, 0, false, data, 5, buf, 8));
+}
+
+TEST(NetFile, ReceiverCompletesOnLastFragment)
+{
+    using namespace netfile;
+    Receiver r;
+    uint8_t d[10] = {};
+    bool done;
+    Fragment a = {0, 0, false, 10, d}, b = {0, 10, false, 10, d}, c = {0, 20, true, 5, d};
+    ASSERT_TRUE(r.Add(a, &done));
+    EXPECT_FALSE(done);
+    ASSERT_TRUE(r.Add(c, &done));                      // end seen first: total known, 10 bytes missing
+    EXPECT_FALSE(done);
+    EXPECT_EQ(25u, r.totalsize);
+    ASSERT_TRUE(r.Add(b, &done));
+    EXPECT_TRUE(done);
+}
+
+TEST(NetFile, ReceiverRejectsOversizeAndContradiction)
+{
+    using namespace netfile;
+    uint8_t d[10] = {};
+    bool done;
+    Receiver small(100);
+    Fragment big = {0, 95, false, 10, d};
+    EXPECT_FALSE(small.Add(big, &done));               // beyond the size limit
+    Fragment wrap = {0, 0xFFFFFFF0u & ~FRAGMENT_END, false, 10, d};
+    EXPECT_FALSE(Receiver().Add(wrap, &done));
+    Receiver r;
+    Fragment e = {0, 0, true, 10, d}, over = {0, 10, false, 10, d};
+    ASSERT_TRUE(r.Add(e, &done));
+    EXPECT_TRUE(done);
+    EXPECT_FALSE(r.Add(over, &done));                  // past the declared end
+    Fragment e2 = {0, 5, true, 10, d};
+    EXPECT_FALSE(r.Add(e2, &done));                    // different total
 }
 
 int main(int argc, char **argv)

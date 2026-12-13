@@ -10,6 +10,7 @@ set(UTIL_BASE_SOURCES
     compat_detect.cpp
     compat_deh.cpp
     demo_format.cpp
+    netfile.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp
