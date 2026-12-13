@@ -614,6 +614,128 @@ TEST(CompatCompVector, Mbf21BitsOnlyApplyFromDemoVersion221)
     EXPECT_EQ(1, m21.reserved_line_flag);
 }
 
+// ---------------------------------------------------------------------------
+// Zero-tag handling  (1x p_spec.c P_CheckTag 1444-1525, and its three callers)
+//
+// Boom refuses to run most tag-using linedef specials when the line has tag 0,
+// because in vanilla Doom such lines acted on every untagged sector.  A few
+// specials legitimately need no tag (manual doors, light/teleport/exit/scroll
+// types) and are always allowed.
+// ---------------------------------------------------------------------------
+namespace
+{
+// The complete whitelist, in 1x source order (p_spec.c:1451-1517).  The
+// "case 105" in 1x sits inside #if 0 and is not part of it.
+const int kZeroTagOk[] = {
+    1,   26,  27,  28,  31,  32,  33,  34,  117, 118,           // manual doors
+    139, 170, 79,  35,  138, 171, 81,  13,  192, 169, 80,  12,  // lighting
+    194, 173, 157, 104, 193, 172, 156, 17,
+    195, 174, 97,  39,  126, 125, 210, 209, 208, 207,           // thing teleporters
+    11,  52,  197, 51,  124, 198,                               // exits
+    48,  85,                                                    // scrolling walls
+    272, 273, 274, 275, 276, 277, 278, 279                      // FraggleScript types
+};
+} // namespace
+
+TEST(CompatZeroTag, WhitelistHas56Specials)
+{
+    EXPECT_EQ(56u, sizeof(kZeroTagOk) / sizeof(kZeroTagOk[0]));
+}
+
+TEST(CompatZeroTag, EveryWhitelistedSpecialIsAllowedWithoutATag)
+{
+    for (int sp : kZeroTagOk)
+        EXPECT_TRUE(ZeroTagAllowed(sp)) << "special " << sp;
+}
+
+TEST(CompatZeroTag, EverySpecialOutsideTheWhitelistIsRefused)
+{
+    for (int sp = 0; sp <= 400; ++sp)
+    {
+        bool listed = false;
+        for (int ok : kZeroTagOk)
+            listed |= (ok == sp);
+        EXPECT_EQ(listed, ZeroTagAllowed(sp)) << "special " << sp;
+    }
+}
+
+TEST(CompatZeroTag, CommonTaggedSpecialsAreRefusedWithTagZero)
+{
+    EXPECT_FALSE(ZeroTagAllowed(2));   // W1 open door
+    EXPECT_FALSE(ZeroTagAllowed(10));  // W1 lift
+    EXPECT_FALSE(ZeroTagAllowed(36));  // W1 floor turbo lower
+    EXPECT_FALSE(ZeroTagAllowed(105)); // 1x: "Boom 105 does not allow zero tag"
+}
+
+TEST(CompatZeroTag, CheckTagPassesAnyNonZeroTag)
+{
+    EXPECT_TRUE(CheckTag(1, 2));
+    EXPECT_TRUE(CheckTag(666, 10));
+    EXPECT_TRUE(CheckTag(1, 0));
+}
+
+TEST(CompatZeroTag, CheckTagWithTagZeroFollowsWhitelist)
+{
+    EXPECT_TRUE(CheckTag(0, 1));   // manual door
+    EXPECT_TRUE(CheckTag(0, 11));  // exit
+    EXPECT_FALSE(CheckTag(0, 2));
+    EXPECT_FALSE(CheckTag(0, 0));
+}
+
+// Callers.  Walking over a line checks only when zerotags is on; shooting and
+// using a line check whenever Boom is on.  (p_spec.c:1759, 2611; p_switch.c:520)
+TEST(CompatZeroTag, WalkoverChecksOnlyWhenBoomAndZerotagsOn)
+{
+    State s = DoomState();
+    s.boom = 1;
+    s.zerotags = 1;
+    EXPECT_TRUE(ZeroTagCheckApplies(s, ZEROTAG_WALKOVER));
+    s.zerotags = 0;
+    EXPECT_FALSE(ZeroTagCheckApplies(s, ZEROTAG_WALKOVER));
+    s.zerotags = 1;
+    s.boom = 0;
+    EXPECT_FALSE(ZeroTagCheckApplies(s, ZEROTAG_WALKOVER));
+}
+
+TEST(CompatZeroTag, ShootAndUseCheckWheneverBoomIsOn_RegardlessOfZerotags)
+{
+    State s = DoomState();
+    s.boom = 1;
+    s.zerotags = 0;
+    EXPECT_TRUE(ZeroTagCheckApplies(s, ZEROTAG_SHOOT));
+    EXPECT_TRUE(ZeroTagCheckApplies(s, ZEROTAG_USE));
+    s.boom = 0;
+    EXPECT_FALSE(ZeroTagCheckApplies(s, ZEROTAG_SHOOT));
+    EXPECT_FALSE(ZeroTagCheckApplies(s, ZEROTAG_USE));
+}
+
+TEST(CompatZeroTag, BlocksOnlyWhenCheckAppliesAndTagFails)
+{
+    State s = DoomState();
+    s.boom = 1;
+    s.zerotags = 1;
+    EXPECT_TRUE(ZeroTagBlocks(s, ZEROTAG_WALKOVER, 0, 2));   // tag 0, not whitelisted
+    EXPECT_FALSE(ZeroTagBlocks(s, ZEROTAG_WALKOVER, 0, 11)); // whitelisted
+    EXPECT_FALSE(ZeroTagBlocks(s, ZEROTAG_WALKOVER, 5, 2));  // has a tag
+    s.zerotags = 0;
+    EXPECT_FALSE(ZeroTagBlocks(s, ZEROTAG_WALKOVER, 0, 2));  // check not applied
+    EXPECT_TRUE(ZeroTagBlocks(s, ZEROTAG_USE, 0, 2));        // use still checks
+}
+
+TEST(CompatZeroTag, DemoDefaultsMakeBoom200AllowZeroTagsOnWalkoverButBoom201Block)
+{
+    // zerotags comes from G_demo_defaults: only Boom >= 2.01 turns it on.
+    State a = DoomState();
+    SetFromBoomDemoHeader(a, 200, 'B', false);
+    SetDemoDefaults(a, 200);
+    EXPECT_FALSE(ZeroTagBlocks(a, ZEROTAG_WALKOVER, 0, 2));
+
+    State b = DoomState();
+    SetFromBoomDemoHeader(b, 201, 'B', false);
+    SetDemoDefaults(b, 201);
+    EXPECT_TRUE(ZeroTagBlocks(b, ZEROTAG_WALKOVER, 0, 2));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

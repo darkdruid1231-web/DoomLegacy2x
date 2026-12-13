@@ -172,6 +172,29 @@ void SetDemoDefaults(State &s, int demoversion);
 /// MBF21 entries only apply when demoversion >= 221.
 void ApplyCompVector(State &s, const unsigned char comp[COMP_TOTAL], int demoversion);
 
+/// Where a linedef special was triggered.  1x checks zero tags differently
+/// for each (p_spec.c:1759 walkover, p_spec.c:2611 shoot, p_switch.c:520 use).
+enum ZeroTagContext
+{
+    ZEROTAG_WALKOVER,
+    ZEROTAG_SHOOT,
+    ZEROTAG_USE
+};
+
+/// True if Doom/Boom linedef \p special may run with tag 0 (1x's whitelist:
+/// manual doors, lighting, thing teleporters, exits, scrolling walls and the
+/// FraggleScript types).  \p special is the original Doom special number.
+bool ZeroTagAllowed(int special);
+
+/// 1x P_CheckTag: a non-zero tag always passes, otherwise the whitelist decides.
+bool CheckTag(int tag, int special);
+
+/// Whether the zero-tag check is made at all in this context.
+bool ZeroTagCheckApplies(const State &s, ZeroTagContext ctx);
+
+/// True when the line must be ignored: the check applies and CheckTag fails.
+bool ZeroTagBlocks(const State &s, ZeroTagContext ctx, int tag, int special);
+
 } // namespace compat
 
 #endif // COMPAT_H

@@ -218,4 +218,98 @@ void ApplyCompVector(State &s, const unsigned char comp[COMP_TOTAL], int demover
     }
 }
 
+// 1x P_CheckTag whitelist (p_spec.c:1451-1517): specials that may run with
+// tag 0.  The "case 105" in 1x is under #if 0 and deliberately absent.
+bool ZeroTagAllowed(int special)
+{
+    switch (special)
+    {
+    case 1: // manual doors
+    case 26:
+    case 27:
+    case 28:
+    case 31:
+    case 32:
+    case 33:
+    case 34:
+    case 117:
+    case 118:
+
+    case 139: // lighting
+    case 170:
+    case 79:
+    case 35:
+    case 138:
+    case 171:
+    case 81:
+    case 13:
+    case 192:
+    case 169:
+    case 80:
+    case 12:
+    case 194:
+    case 173:
+    case 157:
+    case 104:
+    case 193:
+    case 172:
+    case 156:
+    case 17:
+
+    case 195: // thing teleporters
+    case 174:
+    case 97:
+    case 39:
+    case 126:
+    case 125:
+    case 210:
+    case 209:
+    case 208:
+    case 207:
+
+    case 11: // exits
+    case 52:
+    case 197:
+    case 51:
+    case 124:
+    case 198:
+
+    case 48: // scrolling walls
+    case 85:
+
+    case 272: // FraggleScript types
+    case 273:
+    case 274:
+    case 275:
+    case 276:
+    case 277:
+    case 278:
+    case 279:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool CheckTag(int tag, int special)
+{
+    return tag != 0 || ZeroTagAllowed(special);
+}
+
+// Walkover: EN_boom && cv_zerotags > 0 (p_spec.c:1759).
+// Shoot (p_spec.c:2611) and use (p_switch.c:520): EN_boom only.
+bool ZeroTagCheckApplies(const State &s, ZeroTagContext ctx)
+{
+    if (!s.boom)
+        return false;
+    if (ctx == ZEROTAG_WALKOVER)
+        return s.zerotags > 0;
+    return true;
+}
+
+bool ZeroTagBlocks(const State &s, ZeroTagContext ctx, int tag, int special)
+{
+    return ZeroTagCheckApplies(s, ctx) && !CheckTag(tag, special);
+}
+
 } // namespace compat
