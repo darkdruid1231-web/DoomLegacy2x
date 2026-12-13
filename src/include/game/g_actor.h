@@ -368,6 +368,7 @@ class Actor : public Thinker, public NetObject
 
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
+    Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
     Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)
 
     int reactiontime; ///< Time (in tics) before the thing can attack or move again. For
@@ -541,6 +542,8 @@ class DActor : public Actor
 
     // in p_enemy.cpp
     bool CheckMeleeRange();
+    bool CheckMeleeRangeAt(fixed_t req_range);
+    fixed_t MeleeRange() const;
     bool CheckMissileRange();
     bool LookForEnemies(bool allaround);
     bool LookForMonsters(bool allaround);   ///< MBF P_LookForMonsters

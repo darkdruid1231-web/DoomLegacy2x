@@ -480,5 +480,13 @@ DACTOR(RandomJump)
 DACTOR(LineEffect)
 DACTOR(KeepChasing)
 
+//=============================================
+//  MBF21 monster actions (parameters from DeHackEd "Args1-8")
+//=============================================
+
+DACTOR(MonsterProjectile)
+DACTOR(MonsterBulletAttack)
+DACTOR(MonsterMeleeAttack)
+
 #undef WEAPON
 #undef DACTOR

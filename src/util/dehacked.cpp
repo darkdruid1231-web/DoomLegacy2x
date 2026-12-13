@@ -630,6 +630,8 @@ void dehacked_t::Read_Thing(const char *str)
             mobjinfo[t].damage = value;
         else if (!strcasecmp(word, "Action"))
             mobjinfo[t].activesound = SoundMap(value);
+        else if (!strcasecmp(word, "Melee")) // MBF21 "Melee range" (1x dehacked.c:1933)
+            mobjinfo[t].meleerange = float(value) / int(fixed_t::UNIT);
         else
         {
             value = FindState();
@@ -712,6 +714,14 @@ void dehacked_t::Read_Frame(const char *str)
                 }
 
                 state->nextstate = &states[value];
+            }
+            else if (!strncasecmp(word, "Args", 4) && strlen(word) == 5 && word[4] >= '1' &&
+                     word[4] <= '8')
+            {
+                // MBF21 action parameters (1x dehacked.c:2052-2072)
+                int ai = word[4] - '1';
+                state->args[ai] = value;
+                state->args_set |= 1 << ai;
             }
             else if (!strcasecmp(word, "Unknown"))
             {

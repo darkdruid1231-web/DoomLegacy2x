@@ -967,6 +967,68 @@ TEST(MbfActions, KeepChasingAndScratchGates)
 }
 
 
+// ---- MBF21 monster attacks (1x p_enemy.c:6916-7060, tables.h:136-175) --------------------
+
+TEST(Mbf21MonsterAttacks, FixedDegreesToAngle)
+{
+    // FixedToAngle_EE: (a * (0x20000000/45)) >> 16
+    EXPECT_EQ(0u, compat::FixedDegreesToAngle(0));
+    EXPECT_EQ(0x20000000u / 45u, compat::FixedDegreesToAngle(1 << 16));
+    // 90 degrees is within one unit of ANG90 (the EE constant truncates)
+    unsigned a90 = compat::FixedDegreesToAngle(90 << 16);
+    EXPECT_LE(0x40000000u - a90, 90u);
+}
+
+TEST(Mbf21MonsterAttacks, ProjectileAngleUsesPlainConversion)
+{
+    // p_enemy.c:6948: (angle_t)(((int64)a << 16) / 360); 90 degrees -> ANG90
+    EXPECT_EQ(0x40000000u, compat::ProjectileAngle(90 << 16));
+    EXPECT_EQ(0xC0000000u, compat::ProjectileAngle(-90 * 65536));
+}
+
+TEST(Mbf21MonsterAttacks, SlopeFromAngleIsClampedFinetangent)
+{
+    // slope(0) is the middle of finetangent, the ends are clamped for |angle| > 90 degrees
+    int mid = compat::AngleToSlope(0);
+    EXPECT_GT(mid, 0);
+    EXPECT_LT(mid, 100);
+    EXPECT_EQ(compat::AngleToSlope(0x50000000), compat::AngleToSlope(0x7FFFFFFF));
+    EXPECT_EQ(compat::AngleToSlope(-0x50000000), compat::AngleToSlope(-0x7FFFFFFF));
+    EXPECT_LT(compat::AngleToSlope(0x50000000), 0); // DSDA: positive angles go to finetangent[0]
+    EXPECT_GT(compat::AngleToSlope(-0x50000000), 0);
+    // opposite angles give opposite (about) slopes
+    EXPECT_LT(compat::AngleToSlope(0x08000000), 0);
+    EXPECT_GT(compat::AngleToSlope(-0x08000000), 0);
+}
+
+TEST(Mbf21MonsterAttacks, HitscanSpread)
+{
+    // p_pspr.c:1250-1256: |spread| in BAM times the signed random, divided by 255
+    EXPECT_EQ(0, compat::HitscanSpreadAngle(0, 100));
+    EXPECT_EQ(0, compat::HitscanSpreadAngle(5 << 16, 0));
+    int full = compat::HitscanSpreadAngle(10 << 16, 255);
+    EXPECT_EQ((int)compat::FixedDegreesToAngle(10 << 16), full);
+    EXPECT_EQ(-full, compat::HitscanSpreadAngle(-(10 << 16), -255)); // sign of spread is ignored
+    EXPECT_EQ(full, compat::HitscanSpreadAngle(-(10 << 16), 255));
+}
+
+TEST(Mbf21MonsterAttacks, DamageFormulaAndBadArgs)
+{
+    // p_enemy.c:7015, 7075: (random % mod + 1) * base
+    EXPECT_EQ((7 % 5 + 1) * 3, compat::MonsterAttackDamage(3, 5, 7));
+    EXPECT_EQ((20 % 8 + 1) * 2, compat::MonsterAttackDamage(2, 8, 20));
+    // 1x guards bad arguments (not in DSDA): non-positive base/mod become 1
+    EXPECT_EQ((9 % 1 + 1) * 1, compat::MonsterAttackDamage(0, -4, 9));
+}
+
+TEST(Mbf21MonsterAttacks, ArgDefaultsOnlyWhenUnset)
+{
+    // dehacked.c:1450-1458: an explicit 0 stays 0, an unset argument takes the default
+    EXPECT_EQ(3, compat::ArgOrDefault(false, 0, 3));
+    EXPECT_EQ(0, compat::ArgOrDefault(true, 0, 3));
+    EXPECT_EQ(7, compat::ArgOrDefault(true, 7, 3));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

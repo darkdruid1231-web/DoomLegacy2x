@@ -267,6 +267,14 @@ void P_NoiseAlert(Actor *target, Actor *emitter)
     P_RecursiveSound(emitter->subsector->sector, 0);
 }
 
+/// The monster's own melee reach (1x info->melee_range): MBF21 "Melee range", else 64 (128 LONGMELEE).
+fixed_t DActor::MeleeRange() const
+{
+    if (info->meleerange > 0)
+        return fixed_t(info->meleerange);
+    return fixed_t((flags3 & MF3_LONGMELEE) ? (MELEERANGE * 2) : MELEERANGE);
+}
+
 bool DActor::CheckMeleeRange()
 {
     Actor *pl = target;
@@ -274,12 +282,24 @@ bool DActor::CheckMeleeRange()
     if (pl == NULL)
         return false;
 
+    return CheckMeleeRangeAt(MeleeRange() - 20 + pl->radius);
+}
+
+/// 1x P_CheckMeleeRange_at (p_enemy.c:749): \p req_range is the distance that allows the attack.
+bool DActor::CheckMeleeRangeAt(fixed_t req_range)
+{
+    Actor *pl = target;
+
+    if (pl == NULL)
+        return false;
+
+    // MBF: friends do not attack other friends
+    if (compat::BothFriend(P_IsFriend(this), P_IsFriend(pl)))
+        return false;
+
     fixed_t dist = P_XYdist(pl->pos, pos);
 
-    // MBF21 LONGMELEE: double melee range
-    fixed_t melee_range = (flags3 & MF3_LONGMELEE) ? (MELEERANGE * 2) : MELEERANGE;
-
-    if (dist >= melee_range - 20 + pl->radius)
+    if (dist >= req_range)
         return false;
 
     // added:19-03-98: check height now, so that damn imps cant attack
@@ -2494,4 +2514,125 @@ void A_KeepChasing(DActor *actor)
         // 1x also decrements strafecount; 2x has no strafing monsters
         actor->P_SmartMove();
     }
+}
+
+
+//==========================================================================
+//  MBF21 monster attack actions (1x p_enemy.c:6916-7060, after DSDA-Doom).
+//  Arguments are the "Args1-8" of the calling state; unset ones take 1x's defaults.
+//==========================================================================
+
+static inline bool StateArgSet(const state_t *st, int i)
+{
+    return (st->args_set >> i) & 1;
+}
+
+/// A_MonsterProjectile: fire a missile with adjustable angle, pitch and spawn offsets.
+///   args[0] thing type (DeHackEd number), [1] angle, [2] pitch (fixed degrees),
+///   [3] x/y spawn offset, [4] z spawn offset.
+void A_MonsterProjectile(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    if (!actor->target)
+        return;
+
+    const state_t *st = actor->state;
+    if (st->args[0] <= 0)
+        return; // no type
+
+    mobjtype_t type = mobjtype_t(DEH_ThingToType(st->args[0]));
+
+    A_FaceTarget(actor);
+    DActor *mo = actor->SpawnMissile(actor->target, type);
+    if (!mo)
+        return;
+
+    // adjust angle
+    mo->yaw += compat::ProjectileAngle(st->args[1]);
+    fixed_t speed = mo->info->speed;
+    mo->vel.x = speed * Cos(mo->yaw);
+    mo->vel.y = speed * Sin(mo->yaw);
+
+    // adjust pitch, approximated using the finetangent table like autoaim
+    mo->vel.z += speed * fixed_t(compat::FixedDegreesToSlope(st->args[2]), true);
+
+    // adjust the position to not be exactly on the monster
+    angle_t pan = actor->yaw - ANG90;
+    fixed_t ofs_xy(st->args[3], true);
+    mo->pos.x += ofs_xy * Cos(pan);
+    mo->pos.y += ofs_xy * Sin(pan);
+    mo->pos.z += fixed_t(st->args[4], true);
+
+    // set the tracer, so it can be used to fire seeker missiles at will
+    mo->tracer = actor->target;
+}
+
+/// A_MonsterBulletAttack: hitscan volley.
+///   args[0] horizontal spread, [1] vertical spread (fixed degrees), [2] bullets (default 1),
+///   [3] damage base (default 3), [4] damage modulus (default 5).
+void A_MonsterBulletAttack(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    if (!actor->target)
+        return;
+
+    const state_t *st = actor->state;
+    int hspread = st->args[0];
+    int vspread = st->args[1];
+    int numbullets = compat::ArgOrDefault(StateArgSet(st, 2), st->args[2], 1);
+    int damagebase = compat::ArgOrDefault(StateArgSet(st, 3), st->args[3], 3);
+    int damagemod = compat::ArgOrDefault(StateArgSet(st, 4), st->args[4], 5);
+
+    A_FaceTarget(actor);
+    S_StartAttackSound(actor, actor->info->attacksound);
+
+    float sine;
+    actor->AimLineAttack(actor->yaw, MISSILERANGE, sine);
+    // 2x aims with the sine of the pitch, MBF21 adds slopes
+    float aimslope = sine / sqrtf(1.0f - sine * sine);
+
+    for (int i = 0; i < numbullets; i++)
+    {
+        int damage = compat::MonsterAttackDamage(damagebase, damagemod, P_Random());
+        angle_t angle = actor->yaw + compat::HitscanSpreadAngle(hspread, P_SignedRandom());
+        float slope =
+            aimslope +
+            compat::AngleToSlope(compat::HitscanSpreadAngle(vspread, P_SignedRandom())) / 65536.0f;
+        PuffType = MT_PUFF;
+        actor->LineAttack(angle, MISSILERANGE, slope / sqrtf(1.0f + slope * slope), damage);
+    }
+}
+
+/// A_MonsterMeleeAttack: melee hit.
+///   args[0] damage base (default 3), [1] modulus (default 8), [2] hit sound, [3] range.
+void A_MonsterMeleeAttack(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    if (!actor->target)
+        return;
+
+    const state_t *st = actor->state;
+    int damagebase = compat::ArgOrDefault(StateArgSet(st, 0), st->args[0], 3);
+    int damagemod = compat::ArgOrDefault(StateArgSet(st, 1), st->args[1], 8);
+    int hitsound = st->args[2];
+
+    // specified range (or the monster's own), with the target radius applied
+    fixed_t range = st->args[3] ? fixed_t(st->args[3], true) : actor->MeleeRange();
+    range += actor->target->radius - 20;
+
+    A_FaceTarget(actor);
+    if (!actor->CheckMeleeRangeAt(range))
+        return;
+
+    if (hitsound)
+        S_StartSound(actor, DEH_SoundToSfx(hitsound));
+
+    int damage = compat::MonsterAttackDamage(damagebase, damagemod, P_Random());
+    actor->target->Damage(actor, actor, damage);
 }

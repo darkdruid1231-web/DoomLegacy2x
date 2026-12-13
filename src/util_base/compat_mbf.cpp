@@ -14,6 +14,7 @@
 
 #include "compat.h"
 #include <cstdint>
+#include "tables.h"
 
 namespace compat
 {
@@ -449,6 +450,50 @@ bool KeepChasingMoves(int movecount)
 bool ScratchHits(bool has_target, bool in_melee_range)
 {
     return has_target && in_melee_range;
+}
+
+unsigned FixedDegreesToAngle(int a)
+{
+    const uint64_t ANG1_EE = 0x20000000 / 45;
+    return static_cast<uint32_t>((static_cast<uint64_t>(static_cast<int64_t>(a)) * ANG1_EE) >> 16);
+}
+
+int AngleToSlope(int a)
+{
+    const int *tab = reinterpret_cast<const int *>(&finetangent[0]);
+    const int ang90 = 0x40000000;
+    if (a > ang90)
+        return tab[0];
+    if (a < -ang90)
+        return tab[FINEANGLES / 2 - 1];
+    return tab[(static_cast<unsigned>(ang90) - static_cast<unsigned>(a)) >> ANGLETOFINESHIFT];
+}
+
+unsigned ProjectileAngle(int a)
+{
+    return static_cast<uint32_t>((static_cast<int64_t>(a) << 16) / 360);
+}
+
+int FixedDegreesToSlope(int a)
+{
+    int ang = a < 0 ? -static_cast<int>(FixedDegreesToAngle(-a)) : static_cast<int>(FixedDegreesToAngle(a));
+    return AngleToSlope(ang);
+}
+
+int HitscanSpreadAngle(int spread, int signed_random)
+{
+    int spread_abs = spread < 0 ? -spread : spread;
+    int64_t spread_bam = FixedDegreesToAngle(spread_abs);
+    return static_cast<int>((spread_bam * signed_random) / 255);
+}
+
+int MonsterAttackDamage(int base, int mod, int random)
+{
+    if (base <= 0)
+        base = 1;
+    if (mod <= 0)
+        mod = 1;
+    return (random % mod + 1) * base;
 }
 
 } // namespace compat

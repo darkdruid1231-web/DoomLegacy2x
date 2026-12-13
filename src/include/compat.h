@@ -510,6 +510,34 @@ bool KeepChasingMoves(int movecount);
 /// 1x A_Scratch_MBF (p_enemy.c:6736-6757): the melee attack needs a target and it in melee range.
 bool ScratchHits(bool has_target, bool in_melee_range);
 
+/// MBF21 (1x tables.h FixedToAngle_EE): fixed-point degrees -> binary angle,
+/// (uint32)(((uint64)a * ANG1_EE) >> 16) with ANG1_EE = 0x20000000/45.
+unsigned FixedDegreesToAngle(int fixed_degrees);
+
+/// MBF21 (1x tables.h MBF21_angle_to_slope, DSDA AngleToSlope): clamped angle -> slope as a raw
+/// 16.16 value, looked up in finetangent.  Angles beyond +-90 degrees give the table ends.
+/// NOTE: 1x's "#if 1" branch has the two limits swapped relative to DSDA; this follows DSDA.
+int AngleToSlope(int signed_angle);
+
+/// MBF21 (1x p_pspr.c:1250 MBF21_P_Random_hitscan_angle): random angle in (-spread, spread),
+/// spread in fixed-point degrees, \p signed_random is P_SignedRandom() (-255..255 ish).
+int HitscanSpreadAngle(int spread_fixed_degrees, int signed_random);
+
+/// MBF21 (1x p_enemy.c:7015, 7075): (random % mod + 1) * base, with 1x's guard that
+/// non-positive base/mod become 1 (not in DSDA).
+int MonsterAttackDamage(int base, int mod, int random);
+
+/// 1x A_MonsterProjectile_MBF21 (p_enemy.c:6948): angle argument, fixed-point degrees ->
+/// binary angle, (angle_t)(((int64)a << 16) / 360).
+unsigned ProjectileAngle(int fixed_degrees);
+
+/// 1x MBF21_fixed_deg_to_slope (tables.h:169): fixed-point degrees -> raw 16.16 slope.
+int FixedDegreesToSlope(int fixed_degrees);
+
+/// MBF21: parameter defaulting; 1x only defaults an argument that was not set by DeHackEd
+/// (dehacked.c:1450-1458).
+inline int ArgOrDefault(bool was_set, int value, int def) { return was_set ? value : def; }
+
 } // namespace compat
 
 #endif // COMPAT_H

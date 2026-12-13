@@ -6513,6 +6513,8 @@ struct state_t
     actionf_p1 action;  ///< Action function to call when entering this state, or NULL if none.
     state_t *nextstate; ///< The next state.
     Sint32 parm1, parm2; ///< MBF "Unknown 1/2" parameters (DeHackEd), used by the MBF actions.
+    Sint32 args[8];      ///< MBF21 "Args1-8" parameters (DeHackEd), used by the MBF21 actions.
+    Uint8 args_set;      ///< Bit i set: args[i] was given explicitly (otherwise the action defaults it).
 };
 
 /// \brief Description of a single first-person sprite (weapon) state
@@ -6565,6 +6567,7 @@ struct mobjinfo_t
                            ///< another Actor.
     const char *classname; ///< TEST, DECORATE class name.
     Uint32 flags3;         ///< mobjflag3_t flags (MBF/MBF21). Last, so tables may omit it.
+    float meleerange;      ///< MBF21 "Melee range" in map units; 0 = default (64, 128 for LONGMELEE).
 };
 
 extern state_t states[NUMSTATES];

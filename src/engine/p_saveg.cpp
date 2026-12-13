@@ -523,6 +523,7 @@ int DActor::Marshal(LArchive &a)
         MD_OWNER = 0x8000000,
         MD_FLAGS3 = 0x10000000,
         MD_LASTENEMY = 0x20000000,
+        MD_TRACER = 0x40000000,
     };
 
     int temp = 0;
@@ -612,6 +613,8 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_TARGET;
         if (lastenemy)
             diff |= MD_LASTENEMY;
+        if (tracer)
+            diff |= MD_TRACER;
 
         a << diff; // store the bit field
 
@@ -694,6 +697,8 @@ int DActor::Marshal(LArchive &a)
             Thinker::Serialize(target, a);
         if (diff & MD_LASTENEMY)
             Thinker::Serialize(lastenemy, a);
+        if (diff & MD_TRACER)
+            Thinker::Serialize(tracer, a);
     }
     else
     {
@@ -809,6 +814,8 @@ int DActor::Marshal(LArchive &a)
             target = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
         if (diff & MD_LASTENEMY)
             lastenemy = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
+        if (diff & MD_TRACER)
+            tracer = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
 
         // set sprev, snext, bprev, bnext, subsector
         if (mp)

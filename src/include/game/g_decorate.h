@@ -72,6 +72,7 @@ class ActorInfo
     Uint32 flags;     ///< mobjflag_t flags.
     Uint32 flags2;    ///< mobjflag2_t flags.
     Uint32 flags3;    ///< mobjflag3_t flags (MBF21/Hexen).
+    float meleerange; ///< MBF21 melee range in map units, 0 = default.
 
     // DActor part of mobjinfo_t members.
     int painchance; ///< Probability of going into painstate when hurt.

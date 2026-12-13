@@ -84,6 +84,7 @@ ActorInfo::ActorInfo(const string &n, int en)
     flags = 0;
     flags2 = 0;
     flags3 = 0;
+    meleerange = 0;
 
     seesound = sfx_None;
     attacksound = sfx_None;
@@ -132,6 +133,7 @@ ActorInfo::ActorInfo(const mobjinfo_t &m, int gm)
     flags = m.flags;
     flags2 = m.flags2;
     flags3 = m.flags3;
+    meleerange = m.meleerange;
 
     seesound = m.seesound;
     attacksound = m.attacksound;
