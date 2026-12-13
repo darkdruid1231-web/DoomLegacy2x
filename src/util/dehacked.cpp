@@ -410,6 +410,10 @@ int dehacked_t::FindState()
     return StateMap(res);
 }
 
+// Standards found in the patch being read (1x deh_key_detect / deh_thing_detect).
+static unsigned deh_key_detect = 0;
+static unsigned deh_thing_detect = 0;
+
 bool dehacked_t::ReadFlags(mobjinfo_t *m)
 {
     m->flags = 0;
@@ -454,6 +458,9 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
         // must be a mnemonic
         flag_mnemonic_t *b = BEX_FlagMnemonics;
 
+        // 1x dehacked.c:1700-1735: BEX flag names that give a standard away
+        deh_thing_detect |= compat::FlagNameDetect(word);
+
         for (; b->name; b++)
             if (!strcasecmp(word, b->name))
             {
@@ -487,6 +494,20 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
     return true;
 }
 
+void DetectReport(const char *who, unsigned bits, bool from_deh)
+{
+    bits &= ~unsigned(compat::DET_ACP2); // has a flag, but is not reported
+    std::vector<std::string> lines = compat::DetectReport(who, bits);
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
+
+    compat::State &s = compat::Get();
+    compat::AddDetect(s, bits);
+    if (from_deh)
+        s.deh_detect |= bits;
+    compat::ApplyDetect(s);
+}
+
 // Utility for setting codepointers / action functions.
 // Accepts both numeric and BEX mnemonic references.
 // The 'to' state must already be mapped.
@@ -509,6 +530,9 @@ static void SetAction(int to, const char *mnemonic)
 
         return;
     }
+
+    // 1x dehacked.c:3429: the standards using this BEX mnemonic
+    deh_key_detect |= compat::ActionDetect(mnemonic);
 
     if (to > 0)
     {
@@ -631,7 +655,18 @@ void dehacked_t::Read_Thing(const char *str)
         else if (!strcasecmp(word, "Action"))
             mobjinfo[t].activesound = SoundMap(value);
         else if (!strcasecmp(word, "Melee")) // MBF21 "Melee range" (1x dehacked.c:1933)
+        {
             mobjinfo[t].meleerange = float(value) / int(fixed_t::UNIT);
+            deh_key_detect |= compat::DET_MBF21;
+        }
+        // Other MBF21 / DEHEXTRA thing keys (1x dehacked.c:1881-1941).  Only the detection is
+        // done here, the fields themselves are not supported yet.
+        else if (!strcasecmp(word, "Infighting") || !strcasecmp(word, "Projectile") ||
+                 !strcasecmp(word, "Splash") || !strcasecmp(word, "Rip") ||
+                 !strcasecmp(word, "Fast"))
+            deh_key_detect |= compat::DET_MBF21;
+        else if (!strcasecmp(word, "Dropped"))
+            deh_key_detect |= compat::DET_DEHEXTRA;
         else
         {
             value = FindState();
@@ -722,6 +757,7 @@ void dehacked_t::Read_Frame(const char *str)
                 int ai = word[4] - '1';
                 state->args[ai] = value;
                 state->args_set |= 1 << ai;
+                deh_key_detect |= compat::DET_MBF21;
             }
             else if (!strcasecmp(word, "Unknown"))
             {
@@ -1706,6 +1742,17 @@ bool dehacked_t::LoadDehackedLump(int lump)
     {
         CONS_Printf("DEH: %d warning(s).\n", num_errors);
     }
+
+    // 1x dehacked.c:4453-4470
+    DetectReport("DEH/BEX", deh_key_detect, true);
+    DetectReport("DEH Things", deh_thing_detect, true);
+    if (deh_key_detect & compat::DET_DEHEXTRA)
+        CONS_Printf("DEH DEHEXTRA detected\n");
+    if (deh_key_detect & compat::DET_LEGACY)
+        CONS_Printf("DEH DoomLegacy extension detected\n");
+    if (deh_key_detect & compat::DET_ACP2)
+        CONS_Printf("DEH Player weapon state changes detected\n");
+    deh_key_detect = deh_thing_detect = 0;
 
     loaded = true;
     p.Clear();

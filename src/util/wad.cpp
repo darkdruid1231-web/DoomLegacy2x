@@ -25,6 +25,7 @@
 
 #include "doomdef.h"
 
+#include "compat.h"
 #include "dehacked.h"
 #include "m_swap.h"
 #include "parser.h"
@@ -256,6 +257,13 @@ int Wad::FindPartialName(Uint32 iname, int startlump, const char **fullname)
 // search for DEHACKED lumps in a loaded wad and process them
 void Wad::LoadDehackedLumps()
 {
+    // 1x w_wad.c W_name_prefix_detect, done right before the DEHACKED lumps are processed
+    unsigned detect = 0;
+    for (int i = 0; i < numitems; i++)
+        detect |= compat::LumpNameDetect(directory[i].name);
+    if (detect)
+        DetectReport("Lump detect", detect, true);
+
     // just the lump number, nothing else
     int clump = 0;
 

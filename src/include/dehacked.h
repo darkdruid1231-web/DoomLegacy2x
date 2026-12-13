@@ -80,6 +80,10 @@ class dehacked_t
 
 extern dehacked_t DEH;
 
+/// 1x report_detect: print "who: Name detected" for each standard and remember them in the
+/// compat state (all_detect, plus deh_detect when \p from_deh), then apply them (MBF21).
+void DetectReport(const char *who, unsigned bits, bool from_deh = false);
+
 // Runtime lookups of DeHackEd numbers (used by the MBF action functions).
 const struct state_t *DEH_FrameToState(int frame); ///< DEH frame number -> mobj state (S_NULL if none)
 int DEH_ThingToType(int deh_thing);                ///< 1-based DEH thing number -> mobjtype_t

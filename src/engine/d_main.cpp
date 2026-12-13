@@ -29,6 +29,7 @@
 #include <SDL2/SDL.h>
 #endif
 
+#include "compat.h"
 #include "command.h"
 #include "console.h"
 
@@ -633,6 +634,10 @@ bool D_DoomMain()
             LEGACY_VERSION % 100,
             LEGACY_REVISION,
             LEGACY_VERSIONSTRING);
+
+    // 1x d_main.c:2942: DSDA-isms for DEH
+    if (M_CheckParm("-dsda"))
+        compat::AddDetect(compat::Get(), compat::DET_DSDA);
 
     if (M_CheckParm("--version"))
     {

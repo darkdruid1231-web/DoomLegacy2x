@@ -27,6 +27,9 @@
 #ifndef COMPAT_H
 #define COMPAT_H
 
+#include <string>
+#include <vector>
+
 namespace compat
 {
 
@@ -139,6 +142,10 @@ struct State
     int voodooscroller;
     int reserved_line_flag;
     int mbf21_action;
+
+    // Detected standards (DET_xxx bits), 1x all_detect / deh_detect
+    unsigned all_detect;
+    unsigned deh_detect;
 
     State();
 };
@@ -526,6 +533,49 @@ int HitscanSpreadAngle(int spread_fixed_degrees, int signed_random);
 /// MBF21 (1x p_enemy.c:7015, 7075): (random % mod + 1) * base, with 1x's guard that
 /// non-positive base/mod become 1 (not in DSDA).
 int MonsterAttackDamage(int base, int mod, int random);
+
+//==========================================================================
+//  Standard detection (1x dehacked.c BDTC_xxx, w_wad.c W_name_prefix_detect, ...)
+//==========================================================================
+
+/// The standards a WAD or patch can use.  Values match 1x BDTC_game_detection_e.
+enum DetectBit
+{
+    DET_DOOM = 0x01,
+    DET_BOOM = 0x02,
+    DET_PRBOOM = 0x04,
+    DET_MBF = 0x08,
+    DET_MBF21 = 0x10,
+    DET_HERETIC = 0x20,
+    DET_HEXEN = 0x40,
+    DET_STRIFE = 0x80,
+    DET_LEGACY = 0x100, ///< Doom Legacy extensions
+    DET_EE = 0x200,     ///< Eternity Engine
+    DET_DEHEXTRA = 0x400,
+    DET_DSDA = 0x800,
+    DET_ACP2 = 0x8000 ///< player weapon state changes; has a flag but is not reported
+};
+
+/// "who: Name detected" for every standard in \p detect (1x report_detect).
+std::vector<std::string> DetectReport(const char *who, unsigned detect);
+
+/// Standards using a BEX [CODEPTR] mnemonic (case insensitive); 0 when unknown.
+unsigned ActionDetect(const char *mnemonic);
+
+/// Standards using a BEX thing flag name; 0 for names plain Doom already has.
+unsigned FlagNameDetect(const char *name);
+
+/// Standards given away by a lump name (DEHEXTRA sprite and sound lumps, Legacy sounds).
+unsigned LumpNameDetect(const char *lumpname);
+
+/// Standards given away by an original linedef type (Boom and Legacy specials).
+unsigned LinedefTypeDetect(int doom_special);
+
+/// all_detect |= bits
+void AddDetect(State &s, unsigned bits);
+
+/// MBF21 content enables MBF21 (and its actions) outside the non-Doom families.
+void ApplyDetect(State &s);
 
 /// 1x A_MonsterProjectile_MBF21 (p_enemy.c:6948): angle argument, fixed-point degrees ->
 /// binary angle, (angle_t)(((int64)a << 16) / 360).

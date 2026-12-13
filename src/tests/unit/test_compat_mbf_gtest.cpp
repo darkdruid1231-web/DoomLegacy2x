@@ -1029,6 +1029,84 @@ TEST(Mbf21MonsterAttacks, ArgDefaultsOnlyWhenUnset)
     EXPECT_EQ(7, compat::ArgOrDefault(true, 7, 3));
 }
 
+// ---- Standard detection (1x BDTC_xxx, dehacked.c, w_wad.c, p_spec.c, p_setup.c) ---------
+
+TEST(Detect, ActionMnemonicsNameTheirStandard)
+{
+    // dehacked.c bex_action_table: MBF, MBF21, Doom, Heretic, Hexen, Legacy actions
+    EXPECT_EQ((unsigned)compat::DET_MBF, compat::ActionDetect("Mushroom"));
+    EXPECT_EQ((unsigned)compat::DET_MBF, compat::ActionDetect("keepchasing")); // case insensitive
+    EXPECT_EQ((unsigned)compat::DET_MBF21, compat::ActionDetect("MonsterProjectile"));
+    EXPECT_EQ((unsigned)compat::DET_DOOM, compat::ActionDetect("Chase"));
+    EXPECT_EQ((unsigned)compat::DET_HERETIC, compat::ActionDetect("ImpExplode"));
+    EXPECT_EQ((unsigned)compat::DET_HEXEN, compat::ActionDetect("SerpentWalk"));
+    EXPECT_EQ((unsigned)compat::DET_LEGACY, compat::ActionDetect("Panic"));
+    // weapon actions also flag the "player weapon state change" bit
+    EXPECT_EQ((unsigned)(compat::DET_MBF21 | compat::DET_ACP2), compat::ActionDetect("RefireTo"));
+    EXPECT_EQ(0u, compat::ActionDetect("NoSuchAction"));
+}
+
+TEST(Detect, FlagNames)
+{
+    // dehacked.c BEX_flag_name_table: only names that belong to one standard
+    EXPECT_EQ((unsigned)compat::DET_MBF, compat::FlagNameDetect("TOUCHY"));
+    EXPECT_EQ((unsigned)compat::DET_MBF, compat::FlagNameDetect("friend"));
+    EXPECT_EQ((unsigned)compat::DET_MBF21, compat::FlagNameDetect("LONGMELEE"));
+    EXPECT_EQ((unsigned)compat::DET_HEXEN, compat::FlagNameDetect("DORMANT"));
+    EXPECT_EQ((unsigned)compat::DET_HERETIC, compat::FlagNameDetect("WINDTHRUST"));
+    EXPECT_EQ(0u, compat::FlagNameDetect("SOLID")); // plain Doom
+}
+
+TEST(Detect, LumpPrefixes)
+{
+    // infoext.c:974, the character after the prefix must be a digit
+    EXPECT_EQ((unsigned)compat::DET_DEHEXTRA, compat::LumpNameDetect("SP42"));
+    EXPECT_EQ((unsigned)compat::DET_DEHEXTRA, compat::LumpNameDetect("DSFRE12"));
+    EXPECT_EQ((unsigned)compat::DET_LEGACY, compat::LumpNameDetect("dssfx3"));
+    EXPECT_EQ(0u, compat::LumpNameDetect("SPOSA1")); // sprite lump, not SPnn
+    EXPECT_EQ(0u, compat::LumpNameDetect("SP"));
+}
+
+TEST(Detect, LinedefTypes)
+{
+    EXPECT_EQ((unsigned)compat::DET_BOOM, compat::LinedefTypeDetect(242));
+    EXPECT_EQ((unsigned)compat::DET_BOOM, compat::LinedefTypeDetect(260));
+    EXPECT_EQ((unsigned)compat::DET_LEGACY, compat::LinedefTypeDetect(300));
+    EXPECT_EQ((unsigned)compat::DET_LEGACY, compat::LinedefTypeDetect(280));
+    EXPECT_EQ(0u, compat::LinedefTypeDetect(1));
+    EXPECT_EQ(0u, compat::LinedefTypeDetect(0));
+}
+
+TEST(Detect, ReportLinesAndApply)
+{
+    std::vector<std::string> r =
+        compat::DetectReport("DEH/BEX", compat::DET_MBF | compat::DET_MBF21);
+    ASSERT_EQ(2u, r.size());
+    EXPECT_EQ("DEH/BEX: MBF detected", r[0]);
+    EXPECT_EQ("DEH/BEX: MBF21 detected", r[1]);
+    // the weapon-state bit has no name and is not reported
+    EXPECT_TRUE(compat::DetectReport("x", compat::DET_ACP2).empty());
+
+    // MBF21 content switches the MBF21 enables on in Doom, not in Heretic
+    compat::State doom;
+    compat::AddDetect(doom, compat::DET_MBF21);
+    compat::ApplyDetect(doom);
+    EXPECT_EQ(1, doom.mbf21);
+    EXPECT_EQ(1, doom.mbf21_action);
+
+    compat::State heretic;
+    heretic.heretic = 1;
+    compat::AddDetect(heretic, compat::DET_MBF21);
+    compat::ApplyDetect(heretic);
+    EXPECT_EQ(0, heretic.mbf21);
+
+    // other standards do not enable MBF21
+    compat::State boom;
+    compat::AddDetect(boom, compat::DET_BOOM | compat::DET_MBF);
+    compat::ApplyDetect(boom);
+    EXPECT_EQ(0, boom.mbf21);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

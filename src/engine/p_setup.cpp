@@ -27,6 +27,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "compat.h"
+#include "dehacked.h"
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
@@ -681,6 +683,13 @@ void Map::LoadLineDefs(int lump)
 
         ld->transmap = -1; // no transmap by default
     }
+
+    // 1x p_setup.c:1250-1397: some linedef types give the standard away
+    unsigned detect = 0;
+    for (int i = 0; i < numlines; i++)
+        detect |= compat::LinedefTypeDetect(lines[i].doomspecial);
+    if (detect)
+        DetectReport("Linedefs", detect);
 
     Z_Free(data);
 }
