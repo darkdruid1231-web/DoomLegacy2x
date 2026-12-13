@@ -778,7 +778,11 @@ static void SetAction(int to, const char *mnemonic)
         for (m = BEX_DActorMnemonics; m->name && strcasecmp(mnemonic, m->name); m++)
             ;
         if (!m->name)
+        {
+            // guard: never store the table terminator's pointer (1x keeps unknown codes inert)
             DEH.error("[CODEPTR]: Unknown mnemonic '%s'\n", mnemonic);
+            return;
+        }
         states[to].action = m->ptr;
     }
     else
@@ -787,7 +791,10 @@ static void SetAction(int to, const char *mnemonic)
         for (w = BEX_WeaponMnemonics; w->name && strcasecmp(mnemonic, w->name); w++)
             ;
         if (!w->name)
+        {
             DEH.error("[CODEPTR]: Unknown mnemonic '%s'\n", mnemonic);
+            return;
+        }
         weaponstates[-to].action = w->ptr;
     }
 }
