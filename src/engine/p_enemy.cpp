@@ -2474,14 +2474,11 @@ void A_LineEffect(DActor *actor)
     fake.special = actor->state->parm1;
     ConvertLineDef(&fake); // Doom/Boom type -> our Hexen-style linedef
     fake.tag = short(actor->state->parm2);
-    // 1x runs it with a fake living player, which is allowed to activate anything
-    fake.flags |= ML_MONSTERS_CAN_ACTIVATE;
-    fake.flags &= ~ML_SECRET;
 
     // 1x tries the line as a switch first, then as a walkover
     int act = GET_SPAC(fake.flags);
     if (act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_CROSS || act == SPAC_MCROSS)
-        actor->mp->ActivateLine(&fake, actor, 0, act);
+        actor->mp->ActivateLine(&fake, actor, 0, act, true); // 1x: with a fake living player
 
     // feedback so that one-shot lines are used up
     if (!fake.special)

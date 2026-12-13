@@ -359,7 +359,10 @@ class Map
 
     void AddFakeFloor(sector_t *sec, sector_t *sec2, line_t *master, int flags);
 
-    bool ActivateLine(line_t *line, Actor *thing, int side, int activationType);
+    /// \param as_player treat \p thing as a living player for the activation rules (1x A_LineEffect
+    /// runs lines with a fake player); locked doors still need a real PlayerPawn with keys.
+    bool ActivateLine(line_t *line, Actor *thing, int side, int activationType,
+                      bool as_player = false);
     bool ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int side, Actor *mo);
 
     void UpdateSpecials();
