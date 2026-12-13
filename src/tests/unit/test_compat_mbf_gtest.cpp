@@ -1170,6 +1170,44 @@ TEST(Mbf21Jumps, MbfArgumentFlagsSplitIntoLegacyWords)
     EXPECT_FALSE(b.lograv || b.boss || b.rip);
 }
 
+// ---- MBF21 groups (1x infoext.h:112, dehacked.c:1051, p_map.c:585, p_inter.c:2726) ---------
+
+TEST(Mbf21Groups, DehGroupIdsStartAfterTheBuiltInGroups)
+{
+    bool ok;
+    EXPECT_EQ(compat::IG_DEH_GROUP + 3, compat::DehGroupId(compat::IG_DEH_GROUP, 3, ok));
+    EXPECT_TRUE(ok);
+    EXPECT_EQ(compat::PG_DEH_GROUP, compat::DehGroupId(compat::PG_DEH_GROUP, 0, ok));
+    EXPECT_TRUE(ok);
+    compat::DehGroupId(compat::SG_DEH_GROUP, -1, ok);
+    EXPECT_FALSE(ok); // negative groups are rejected
+    // too large for a byte: folded modulo 251, not rejected
+    EXPECT_EQ(1000 % 251 + compat::IG_DEH_GROUP, compat::DehGroupId(compat::IG_DEH_GROUP, 1000, ok));
+    EXPECT_TRUE(ok);
+}
+
+TEST(Mbf21Groups, ProjectileImmunity)
+{
+    // default group: immune to the own type only
+    EXPECT_TRUE(compat::ProjectileImmune(compat::PG_DEFAULT, compat::PG_DEFAULT, true, false));
+    EXPECT_FALSE(compat::ProjectileImmune(compat::PG_DEFAULT, compat::PG_DEFAULT, false, false));
+    // Baron/Knight: same group, different types
+    EXPECT_TRUE(compat::ProjectileImmune(compat::PG_BARON, compat::PG_BARON, false, false));
+    EXPECT_FALSE(compat::ProjectileImmune(compat::PG_BARON, compat::PG_DEFAULT, true, false));
+    // no immunity: only the own projectiles are blocked
+    EXPECT_FALSE(compat::ProjectileImmune(compat::PG_NO_IMMUNITY, compat::PG_NO_IMMUNITY, true, false));
+    EXPECT_TRUE(compat::ProjectileImmune(compat::PG_NO_IMMUNITY, compat::PG_DEFAULT, true, true));
+}
+
+TEST(Mbf21Groups, InfightingAndSplashImmunityNeedANonDefaultGroup)
+{
+    EXPECT_FALSE(compat::InfightImmune(compat::IG_DEFAULT, compat::IG_DEFAULT));
+    EXPECT_TRUE(compat::InfightImmune(compat::IG_DEH_GROUP, compat::IG_DEH_GROUP));
+    EXPECT_FALSE(compat::InfightImmune(compat::IG_DEH_GROUP, compat::IG_DEH_GROUP + 1));
+    EXPECT_FALSE(compat::SplashImmune(compat::SG_DEFAULT, compat::SG_DEFAULT));
+    EXPECT_TRUE(compat::SplashImmune(compat::SG_DEH_GROUP + 2, compat::SG_DEH_GROUP + 2));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

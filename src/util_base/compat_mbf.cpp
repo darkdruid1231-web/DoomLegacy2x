@@ -529,6 +529,35 @@ int HitscanSpreadAngle(int spread, int signed_random)
     return static_cast<int>((spread_bam * signed_random) / 255);
 }
 
+int DehGroupId(int deh_group0, int value, bool &ok)
+{
+    ok = value >= 0;
+    if (!ok)
+        return 0;
+    if (value > 0xFF - deh_group0)
+        value = int(unsigned(value) % 251u); // fold, 1x does not reject
+    return value + deh_group0;
+}
+
+bool ProjectileImmune(int tar_group, int src_group, bool same_type, bool same_actor)
+{
+    if (tar_group == PG_DEFAULT)
+        return same_type; // immune from the same type
+    if (tar_group == PG_NO_IMMUNITY)
+        return same_actor; // no immunity, not even from the own type
+    return tar_group == src_group; // immune from the group
+}
+
+bool InfightImmune(int tar_group, int src_group)
+{
+    return tar_group != IG_DEFAULT && tar_group == src_group;
+}
+
+bool SplashImmune(int tar_group, int src_group)
+{
+    return tar_group != SG_DEFAULT && tar_group == src_group;
+}
+
 int MonsterAttackDamage(int base, int mod, int random)
 {
     if (base <= 0)

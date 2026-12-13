@@ -31,6 +31,7 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_pawn.h"
+#include "p_enemy.h"
 
 #include "d_items.h"
 
@@ -700,14 +701,54 @@ void dehacked_t::Read_Thing(const char *str)
             mobjinfo[t].meleerange = float(value) / int(fixed_t::UNIT);
             deh_key_detect |= compat::DET_MBF21;
         }
-        // Other MBF21 / DEHEXTRA thing keys (1x dehacked.c:1881-1941).  Only the detection is
-        // done here, the fields themselves are not supported yet.
-        else if (!strcasecmp(word, "Infighting") || !strcasecmp(word, "Projectile") ||
-                 !strcasecmp(word, "Splash") || !strcasecmp(word, "Rip") ||
-                 !strcasecmp(word, "Fast"))
+        // MBF21 / DEHEXTRA thing keys (1x dehacked.c:1881-1941)
+        else if (!strcasecmp(word, "Infighting"))
+        {
             deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            int g = compat::DehGroupId(compat::IG_DEH_GROUP, value, ok);
+            if (!ok)
+                error("Thing %s : infighting group invalid '%d'\n", str, value);
+            else
+                mobjinfo[t].infight_group = g;
+        }
+        else if (!strcasecmp(word, "Projectile"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            if (value < 0) // a negative group means no immunity to any projectile
+                mobjinfo[t].projectile_group = compat::PG_NO_IMMUNITY;
+            else
+                mobjinfo[t].projectile_group = compat::DehGroupId(compat::PG_DEH_GROUP, value, ok);
+        }
+        else if (!strcasecmp(word, "Splash"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            int g = compat::DehGroupId(compat::SG_DEH_GROUP, value, ok);
+            if (!ok)
+                error("Thing %s : splash group invalid '%d'\n", str, value);
+            else
+                mobjinfo[t].splash_group = g;
+        }
+        else if (!strcasecmp(word, "Rip"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            mobjinfo[t].ripsound = SoundMap(value);
+        }
+        else if (!strcasecmp(word, "Fast"))
+        {
+            // "Fast speed": the speed with fastmonsters on, the current speed is the normal one
+            deh_key_detect |= compat::DET_MBF21;
+            P_SetAltSpeed(t, mobjinfo[t].speed, float(value) / int(fixed_t::UNIT));
+        }
         else if (!strcasecmp(word, "Dropped"))
+        {
+            // DEHEXTRA "Dropped item", a DeHackEd thing number; 0 drops nothing.
+            // (1x stores the raw number as a type, which is off by one.)
             deh_key_detect |= compat::DET_DEHEXTRA;
+            mobjinfo[t].dropitem = (value > 0) ? DEH_ThingToType(value) + 1 : -1;
+        }
         else
         {
             value = FindState();

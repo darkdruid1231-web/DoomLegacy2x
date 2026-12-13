@@ -61,6 +61,37 @@ static dirtype_t opposite[] = {DI_WEST,
 
 static dirtype_t diags[] = {DI_NORTHWEST, DI_NORTHEAST, DI_SOUTHWEST, DI_SOUTHEAST};
 
+/// MBF21 "Fast speed" of things: {type, normal speed, fast speed} (1x apply_alt_info_speed).
+static struct AltSpeed
+{
+    mobjtype_t type;
+    float speed[2];
+} alt_speeds[256];
+static int num_alt_speeds = 0;
+
+static void ApplyAltSpeeds(int select)
+{
+    for (int i = 0; i < num_alt_speeds; i++)
+        mobjinfo[alt_speeds[i].type].speed = alt_speeds[i].speed[select];
+}
+
+void P_SetAltSpeed(int type, float normal, float fast)
+{
+    int i;
+    for (i = 0; i < num_alt_speeds && alt_speeds[i].type != type; i++)
+        ;
+    if (i == num_alt_speeds)
+    {
+        if (i >= 256)
+            return;
+        num_alt_speeds++;
+    }
+    alt_speeds[i].type = mobjtype_t(type);
+    alt_speeds[i].speed[0] = normal;
+    alt_speeds[i].speed[1] = fast;
+    mobjinfo[type].speed = alt_speeds[i].speed[cv_fastmonsters.value ? 1 : 0];
+}
+
 void FastMonster_OnChange()
 {
     static bool fast = false;
@@ -112,6 +143,8 @@ void FastMonster_OnChange()
         mobjinfo[MonsterMissileInfo[i].type].speed =
             MonsterMissileInfo[i].speed[cv_fastmonsters.value];
     }
+
+    ApplyAltSpeeds(cv_fastmonsters.value ? 1 : 0); // DeHackEd "Fast speed" overrides the above
 }
 
 bool P_CheckSpecialDeath(DActor *m, int dtype)
@@ -1242,6 +1275,17 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 void A_NoBlocking(DActor *actor)
 {
     A_Fall(actor);
+
+    // DEHEXTRA "Dropped item" (1x p_inter.c:2453): replaces the built-in Doom drops.
+    if (actor->info->dropitem && game.mode < gm_heretic)
+    {
+        if (actor->info->dropitem > 0)
+        {
+            mobjtype_t item = mobjtype_t(actor->info->dropitem - 1);
+            P_DropItem(actor, item, mobjinfo[item].spawnhealth / 2, 255, true);
+        }
+        return;
+    }
 
     // Check for monsters dropping things.
     // NOTE: hardcoded switch; ZDoom uses a drop_type/drop_chance pair in ActorInfo so DECORATE can

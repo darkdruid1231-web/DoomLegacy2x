@@ -1760,6 +1760,13 @@ static bool PIT_RadiusAttack(Actor *thing)
     if (!Bomb.damage_owner && thing == Bomb.owner)
         return true;
 
+    // 1x p_map.c:4111: same non default splash group
+    {
+        DActor *td = thing->Inherits<DActor>(), *bd = Bomb.b->Inherits<DActor>();
+        if (td && bd && compat::SplashImmune(td->info->splash_group, bd->info->splash_group))
+            return true;
+    }
+
     // Bosses take no damage from concussion.
     // if (thing->flags2 & MF2_BOSS) return true;
 

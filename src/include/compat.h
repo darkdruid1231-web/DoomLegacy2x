@@ -497,6 +497,34 @@ bool HelpFriendEnabled(const State &s);
 /// (uint32)(((uint64)parm1 << 32) / 360), with parm1 sign-extended like the C cast.
 unsigned DegreesToAngle(int degrees);
 
+/// MBF21 group ids (1x infoext.h:112-130). DeHackEd assigned groups start after the built-in ones.
+enum : unsigned char
+{
+    IG_DEFAULT = 0,
+    IG_DEH_GROUP = 1,
+    PG_DEFAULT = 0,
+    PG_BARON = 1, ///< Barons and Knights, the vanilla "same species" pair
+    PG_DEH_GROUP = 2,
+    PG_NO_IMMUNITY = 255,
+    SG_DEFAULT = 0,
+    SG_DEH_GROUP = 1
+};
+
+/// 1x get_mbf21_group_id (dehacked.c:1051): a DeHackEd group number -> stored group id.
+/// Negative numbers are rejected (\p ok false); numbers too large for a byte are folded (1x).
+int DehGroupId(int deh_group0, int value, bool &ok);
+
+/// 1x mbf21_projectile_immune (p_map.c:585): is the target (projectile group \p tar_group) immune to
+/// the projectiles of a source in \p src_group?  \p same_type: source and target are the same type,
+/// \p same_actor: they are the same actor.
+bool ProjectileImmune(int tar_group, int src_group, bool same_type, bool same_actor);
+
+/// 1x P_infighting_immune (p_inter.c:2726): same non default infighting group.
+bool InfightImmune(int tar_group, int src_group);
+
+/// 1x group_splash_immune (p_map.c:4063): same non default splash group.
+bool SplashImmune(int tar_group, int src_group);
+
 /// 1x A_Mushroom_MBF (p_enemy.c:6653-6668): zero parameters take the defaults
 /// misc1 = 4.0 (fixed), misc2 = 0.5 (fixed).
 void MushroomParams(int parm1, int parm2, int &misc1, int &misc2);

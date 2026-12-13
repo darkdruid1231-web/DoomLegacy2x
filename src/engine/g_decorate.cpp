@@ -85,6 +85,9 @@ ActorInfo::ActorInfo(const string &n, int en)
     flags2 = 0;
     flags3 = 0;
     meleerange = 0;
+    infight_group = projectile_group = splash_group = 0;
+    ripsound = 0;
+    dropitem = 0;
 
     seesound = sfx_None;
     attacksound = sfx_None;
@@ -134,6 +137,11 @@ ActorInfo::ActorInfo(const mobjinfo_t &m, int gm)
     flags2 = m.flags2;
     flags3 = m.flags3;
     meleerange = m.meleerange;
+    infight_group = m.infight_group;
+    projectile_group = m.projectile_group;
+    splash_group = m.splash_group;
+    ripsound = m.ripsound;
+    dropitem = m.dropitem;
 
     seesound = m.seesound;
     attacksound = m.attacksound;

@@ -366,8 +366,9 @@ bool DActor::Touch(Actor *p)
             DActor *t = p->Inherits<DActor>();
 
             if (ow && t)
-                if (ow->type == t->type || (ow->type == MT_KNIGHT && t->type == MT_BRUISER) ||
-                    (ow->type == MT_BRUISER && t->type == MT_KNIGHT)) // damn complicated!
+                // 1x mbf21_projectile_immune: vanilla same species and Baron/Knight, by group
+                if (compat::ProjectileImmune(t->info->projectile_group, ow->info->projectile_group,
+                                             ow->type == t->type, ow == t))
                 {
                     ExplodeMissile();
                     return true; // Explode, but do no damage.
@@ -390,7 +391,8 @@ bool DActor::Touch(Actor *p)
         if (flags2 & MF2_RIP)
         {
             damage = ((P_Random() & 3) + 2) * damage;
-            S_StartSound(this, sfx_ripslop);
+            // 1x p_map.c:1066: MBF21 content brings its own rip sound
+            S_StartSound(this, compat::Get().mbf21 ? info->ripsound : int(sfx_ripslop));
             if (p->Damage(this, owner, damage, dtype))
             {
                 if (!(p->flags & MF_NOBLOOD))
@@ -758,6 +760,9 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // targets always retaliate
     if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
         source != target && !(source->flags3 & MF3_DMGIGNORED) &&
+        !(source->Inherits<DActor>() &&
+          compat::InfightImmune(info->infight_group,
+                                source->Inherits<DActor>()->info->infight_group)) &&
         compat::InfightingAllowsRetaliation(cv_infighting.value != 0, P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {

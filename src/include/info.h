@@ -6570,6 +6570,11 @@ struct mobjinfo_t
     const char *classname; ///< TEST, DECORATE class name.
     Uint32 flags3;         ///< mobjflag3_t flags (MBF/MBF21). Last, so tables may omit it.
     float meleerange;      ///< MBF21 "Melee range" in map units; 0 = default (64, 128 for LONGMELEE).
+    Uint8 infight_group;   ///< MBF21 "Infighting group", 0 = default (compat::IG_*).
+    Uint8 projectile_group; ///< MBF21 "Projectile group", 0 = default (compat::PG_*).
+    Uint8 splash_group;    ///< MBF21 "Splash group", 0 = default (compat::SG_*).
+    Sint32 ripsound;       ///< MBF21 "Rip sound" (sfx id), played when a RIP missile hits.
+    Sint32 dropitem;       ///< DEHEXTRA "Dropped item": 0 = built-in drop, -1 = none, else mobjtype+1.
 };
 
 extern state_t states[NUMSTATES];

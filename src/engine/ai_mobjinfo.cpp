@@ -24,6 +24,7 @@
 /// Defines the basic properties of different types of mapthings.
 /// Holds all information needed to spawn a DActor of a specific type.
 
+#include "compat.h"
 #include "g_actor.h" // flag definitions
 #include "info.h"
 #include "p_fab.h" // hacks
@@ -20044,5 +20045,9 @@ static struct Mbf21DefaultThingFlags
         mobjinfo[MT_SPIDER].flags2 |= MF2_BOSS; // already set, listed for the radius attack rule
         mobjinfo[MT_CYBORG].flags2 |= MF2_BOSS;
         mobjinfo[MT_IMP].flags3 |= MF3_RANGEHALF; // Heretic imp
+
+        // vanilla: Barons and Knights do not hurt each other with projectiles (1x infoext.c:1289)
+        mobjinfo[MT_BRUISER].projectile_group = compat::PG_BARON;
+        mobjinfo[MT_KNIGHT].projectile_group = compat::PG_BARON;
     }
 } mbf21_default_thing_flags;
