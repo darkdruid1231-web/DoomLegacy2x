@@ -1640,6 +1640,7 @@ void A_SkelFist(DActor *actor)
 //
 static DActor *corpsehit, *vileobj;
 static fixed_t viletryx, viletryy;
+static fixed_t vile_radius, vile_height; ///< reach of the raiser (1x vilecheck_actor_info)
 
 bool PIT_VileCheck(Actor *th)
 {
@@ -1657,21 +1658,94 @@ bool PIT_VileCheck(Actor *th)
     if (!thing->info->raisestate)
         return true; // monster doesn't have a raise state
 
-    fixed_t maxdist = thing->info->radius + mobjinfo[MT_VILE].radius;
+    fixed_t maxdist = thing->info->radius + vile_radius;
 
     if (abs(thing->pos.x - viletryx) > maxdist || abs(thing->pos.y - viletryy) > maxdist)
         return true; // not actually touching
 
+    // 1x: prevent a raise of a corpse on another 3d floor; only the raiser's reach counts
+    if (thing->pos.z > vileobj->pos.z + vile_height || thing->pos.z < vileobj->pos.z - 20)
+        return true;
+
     corpsehit = thing;
     corpsehit->vel.x = corpsehit->vel.y = 0;
-    corpsehit->height <<= 2;
-    bool check = corpsehit->TestLocation();
-    corpsehit->height >>= 2;
+
+    bool check;
+    if (compat::Get().vile_revive_bug)
+    {
+        // the original code, corpse heights are not this simple
+        corpsehit->height <<= 2;
+        check = corpsehit->TestLocation();
+        corpsehit->height >>= 2;
+    }
+    else
+    {
+        // 1x: test with the revived sizes, so monsters do not get stuck together
+        fixed_t h = corpsehit->height, r = corpsehit->radius;
+        int fl = corpsehit->flags;
+        corpsehit->height = corpsehit->info->height;
+        corpsehit->radius = corpsehit->info->radius;
+        corpsehit->flags |= MF_SOLID; // revived it would be solid
+        check = corpsehit->TestLocation();
+        corpsehit->height = h;
+        corpsehit->radius = r;
+        corpsehit->flags = fl;
+    }
 
     if (!check)
         return true; // doesn't fit here
 
     return false; // got one, so stop checking
+}
+
+/// 1x P_HealCorpse (p_enemy.c:3571), shared by A_VileChase and A_HealChase.
+/// \p healer_radius/height: reach of the raiser. Returns true when a corpse was raised.
+static bool P_HealCorpse(DActor *actor, fixed_t healer_radius, fixed_t healer_height,
+                         const state_t *healstate, int healsound)
+{
+    Map *m = actor->mp;
+
+    if (actor->movedir == DI_NODIR)
+        return false;
+
+    // check for corpses to raise
+    viletryx = actor->pos.x + actor->info->speed * xspeed[actor->movedir];
+    viletryy = actor->pos.y + actor->info->speed * yspeed[actor->movedir];
+
+    vileobj = actor;
+    vile_radius = healer_radius;
+    vile_height = healer_height;
+    // Call PIT_VileCheck to check whether object is a corpse that can be raised.
+    if (m->blockmap->IterateThingsRadius(viletryx, viletryy, MAXRADIUS * 2, PIT_VileCheck))
+        return false;
+
+    // got one!
+    Actor *temp = actor->target;
+    actor->target = corpsehit;
+    A_FaceTarget(actor);
+    actor->target = temp;
+
+    actor->SetState(healstate);
+    S_StartSound(corpsehit, healsound);
+    const ActorInfo *info = corpsehit->info;
+
+    corpsehit->SetState(info->raisestate);
+    corpsehit->pres->SetAnim(presentation_t::Raise);
+
+    corpsehit->height = info->height;
+    corpsehit->radius = info->radius;
+
+    corpsehit->flags = info->flags;
+    if (P_MbfAI())
+    {
+        // friendliness is transferred from the vile to the raised corpse (1x)
+        corpsehit->flags3 = (corpsehit->flags3 & ~MF3_FRIEND) | (actor->flags3 & MF3_FRIEND);
+        corpsehit->eflags &= ~MFE_JUSTHIT;
+    }
+    corpsehit->health = info->spawnhealth;
+    corpsehit->target = NULL;
+    corpsehit->lastenemy = NULL; // 1x p_enemy.c:3476
+    return true;
 }
 
 //
@@ -1680,54 +1754,9 @@ bool PIT_VileCheck(Actor *th)
 //
 void A_VileChase(DActor *actor)
 {
-    Actor *temp;
-    Map *m = actor->mp;
-
-    if (actor->movedir != DI_NODIR)
-    {
-        // check for corpses to raise
-        viletryx = actor->pos.x + actor->info->speed * xspeed[actor->movedir];
-        viletryy = actor->pos.y + actor->info->speed * yspeed[actor->movedir];
-
-        vileobj = actor;
-        // Call PIT_VileCheck to check
-        // whether object is a corpse
-        // that can be raised.
-        if (!m->blockmap->IterateThingsRadius(viletryx, viletryy, MAXRADIUS * 2, PIT_VileCheck))
-        {
-            // got one!
-            temp = actor->target;
-            actor->target = corpsehit;
-            A_FaceTarget(actor);
-            actor->target = temp;
-
-            actor->SetState(S_VILE_HEAL1);
-            S_StartSound(corpsehit, sfx_gib);
-            const ActorInfo *info = corpsehit->info;
-
-            corpsehit->SetState(info->raisestate);
-            corpsehit->pres->SetAnim(presentation_t::Raise);
-
-            corpsehit->height = info->height;
-            corpsehit->radius = info->radius;
-
-            corpsehit->flags = info->flags;
-            if (P_MbfAI())
-            {
-                // friendliness is transferred from the vile to the raised corpse (1x)
-                corpsehit->flags3 = (corpsehit->flags3 & ~MF3_FRIEND) | (actor->flags3 & MF3_FRIEND);
-                corpsehit->eflags &= ~MFE_JUSTHIT;
-            }
-            corpsehit->health = info->spawnhealth;
-            corpsehit->target = NULL;
-            corpsehit->lastenemy = NULL; // 1x p_enemy.c:3476
-
-            return;
-        }
-    }
-
-    // Return to normal attack.
-    A_Chase(actor);
+    if (!P_HealCorpse(actor, fixed_t(mobjinfo[MT_VILE].radius), fixed_t(mobjinfo[MT_VILE].height),
+                      &states[S_VILE_HEAL1], sfx_gib))
+        A_Chase(actor); // Return to normal attack.
 }
 
 //
@@ -2743,4 +2772,232 @@ void A_JumpIfFlagsSet(DActor *actor)
     DEH_ConvertActionFlags(actor->state->args[1], actor->state->args[2], f1, f2, f3);
     if (compat::AllFlagsSet(actor->flags, actor->flags2, actor->flags3, f1, f2, f3))
         JumpTo(actor);
+}
+
+// ---- MBF21 tracer, flag and spawn actions (1x p_enemy.c:6856-7380) ----------------------
+
+/// 1x P_SeekerMissile_MBF21 (p_heretic.c:130) for a Doom thing: steer \p actor towards
+/// \p seek_target, aiming at its centre when \p seek_center.
+static bool SeekerMissileMbf21(DActor *actor, Actor *&seek_target, angle_t thresh, angle_t turnMax,
+                               bool seek_center)
+{
+    Actor *t = seek_target;
+    if (!t)
+        return false;
+
+    if (!(t->flags & MF_SHOOTABLE))
+    { // Target died
+        seek_target = NULL;
+        return false;
+    }
+
+    angle_t delta;
+    int dir = P_FaceMobj(actor, t, &delta);
+    if (delta > thresh)
+    {
+        delta >>= 1;
+        if (delta > turnMax)
+            delta = turnMax;
+    }
+
+    if (dir) // turn clockwise
+        actor->yaw += delta;
+    else // turn counter clockwise
+        actor->yaw -= delta;
+
+    actor->vel.x = actor->info->speed * Cos(actor->yaw);
+    actor->vel.y = actor->info->speed * Sin(actor->yaw);
+
+    if (actor->Top() < t->Feet() || t->Top() < actor->Feet() || seek_center)
+    { // Need to seek vertically
+        int dist = (ApproxActorDistance(t, actor) / actor->info->speed).floor();
+        if (dist < 1)
+            dist = 1;
+        fixed_t height_adj = seek_center ? t->height / 2 : fixed_t(0);
+        actor->vel.z = (t->pos.z - actor->pos.z + height_adj) / dist;
+    }
+    return true;
+}
+
+/// A_SeekTracer: args[0] direct-homing threshold angle, args[1] maximum turn angle (fixed degrees).
+void A_SeekTracer(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    angle_t threshold = compat::FixedDegreesToAngle(actor->state->args[0]);
+    angle_t maxturn = compat::FixedDegreesToAngle(actor->state->args[1]);
+    SeekerMissileMbf21(actor, actor->tracer, threshold, maxturn, true);
+}
+
+// P_RoughTargetSearch (1x p_maputl.c:1280): blockmap ring search for a target for "mo".
+static DActor *rough_mo;
+static angle_t rough_fov;
+static Actor *rough_found;
+
+/// 1x RoughBlockCheck (p_maputl.c:1199) for one thing; returns false to stop the search.
+static bool PIT_RoughTarget(Actor *th)
+{
+    // skip non-shootable actors
+    if (!(th->flags & MF_SHOOTABLE))
+        return true;
+
+    Actor *owner = rough_mo->target;
+
+    // skip the projectile owner
+    if (th == owner)
+        return true;
+
+    // skip actors on the same team, unless infighting or deathmatching
+    if (owner && compat::SameFriend(P_IsFriend(th), P_IsFriend(owner)) && owner->target != th &&
+        !(cv_deathmatch.value && th->Inherits<PlayerPawn>() && owner->Inherits<PlayerPawn>()))
+        return true;
+
+    // skip actors outside of the specified FOV
+    if (rough_fov > 0 &&
+        !compat::InFieldOfView(R_PointToAngle2(rough_mo->pos, th->pos), rough_mo->yaw, rough_fov))
+        return true;
+
+    // find actor in line of sight
+    if (rough_mo->mp->CheckSight(rough_mo, th))
+    {
+        rough_found = th;
+        return false;
+    }
+    return true;
+}
+
+static Actor *P_RoughTargetSearch(DActor *mo, angle_t fov, int distance)
+{
+    rough_mo = mo;
+    rough_fov = fov;
+    rough_found = NULL;
+    mo->mp->blockmap->RoughBlockSearch(mo, distance, PIT_RoughTarget);
+    return rough_found;
+}
+
+/// A_FindTracer: args[0] field of view (fixed degrees, 0 = all around), args[1] distance in blocks.
+/// 1x does not keep an existing tracer (despite its comment), the search result replaces it.
+void A_FindTracer(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    angle_t fov = compat::FixedDegreesToAngle(actor->state->args[0]);
+    actor->tracer = P_RoughTargetSearch(actor, fov, actor->state->args[1]);
+}
+
+/// A_ClearTracer
+void A_ClearTracer(DActor *actor)
+{
+    if (!compat::Get().mbf21_action)
+        return;
+    actor->tracer = NULL;
+}
+
+/// A_AddFlags: args[0] standard flags, args[1] MBF21 flags to add.
+void A_AddFlags(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !HasJumpArgs(actor->state))
+        return;
+
+    unsigned f1, f2, f3;
+    DEH_ConvertActionFlags(actor->state->args[0], actor->state->args[1], f1, f2, f3);
+    actor->flags |= f1;
+    actor->flags2 |= f2;
+    actor->flags3 |= f3;
+}
+
+/// A_RemoveFlags: args[0] standard flags, args[1] MBF21 flags to remove.
+void A_RemoveFlags(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !HasJumpArgs(actor->state))
+        return;
+
+    unsigned f1, f2, f3;
+    DEH_ConvertActionFlags(actor->state->args[0], actor->state->args[1], f1, f2, f3);
+    actor->flags &= ~f1;
+    actor->flags2 &= ~f2;
+    actor->flags3 &= ~f3;
+}
+
+/// A_SpawnObject: args[0] type, [1] angle (fixed degrees, relative), [2..4] x/y/z offset
+/// (relative to the actor's angle for x/y), [5..7] x/y/z velocity (fixed point).
+void A_SpawnObject(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    const state_t *st = actor->state;
+    if (st->args[0] <= 0)
+        return; // 1x: p_type < 0
+
+    mobjtype_t type = mobjtype_t(DEH_ThingToType(st->args[0]));
+
+    // 1x: (int64_t)args[1] << 16 / 360, a signed angle
+    angle_t angle = compat::FixedDegreesToAngle(st->args[1]);
+    angle_t an = actor->yaw + angle;
+    fixed_t cosan = Cos(an), sinan = Sin(an);
+
+    fixed_t ox(st->args[2], true), oy(st->args[3], true), oz(st->args[4], true);
+    fixed_t vx(st->args[5], true), vy(st->args[6], true), vz(st->args[7], true);
+
+    DActor *mo = actor->mp->SpawnDActor(actor->pos.x + ox * cosan - oy * sinan,
+                                        actor->pos.y + ox * sinan + oy * cosan,
+                                        actor->pos.z + oz, type);
+    if (!mo)
+        return;
+
+    mo->yaw = an;
+    mo->vel.x = vx * cosan - vy * sinan;
+    mo->vel.y = vx * sinan + vy * cosan;
+    mo->vel.z = vz;
+
+    // for a missile or bouncer, set target and tracer
+    if ((mo->flags & MF_MISSILE) || (mo->flags3 & MF3_BOUNCES))
+    {
+        Actor *target = actor;
+        Actor *tracer = actor->target;
+
+        // if the actor is also a missile, copy its target and tracer
+        if ((actor->flags & MF_MISSILE) || (actor->flags3 & MF3_BOUNCES))
+        {
+            target = actor->target;
+            tracer = actor->tracer;
+        }
+        mo->target = target;
+        mo->tracer = tracer;
+    }
+}
+
+/// A_RadiusDamage: args[0] damage, args[1] radius (plain ints), can damage the source.
+void A_RadiusDamage(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state)
+        return;
+
+    actor->RadiusAttack(actor->target, actor->state->args[0], fixed_t(actor->state->args[1]),
+                        dt_normal, true);
+}
+
+/// A_NoiseAlert: wake monsters near the target.
+void A_NoiseAlert(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->target)
+        return;
+    P_NoiseAlert(actor->target, actor);
+}
+
+/// A_HealChase: args[0] state to jump to, args[1] sound, like A_VileChase for any actor.
+void A_HealChase(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !HasJumpArgs(actor->state))
+        return;
+
+    const state_t *healstate = DEH_FrameToState(actor->state->args[0]);
+    int sound = DEH_SoundToSfx(actor->state->args[1]);
+
+    if (!P_HealCorpse(actor, fixed_t(actor->info->radius), fixed_t(actor->info->height), healstate,
+                      sound))
+        A_Chase(actor);
 }

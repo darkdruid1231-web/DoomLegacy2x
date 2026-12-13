@@ -493,6 +493,15 @@ DACTOR(JumpIfTargetCloser)
 DACTOR(JumpIfTracerInSight)
 DACTOR(JumpIfTracerCloser)
 DACTOR(JumpIfFlagsSet)
+DACTOR(SeekTracer)
+DACTOR(FindTracer)
+DACTOR(ClearTracer)
+DACTOR(AddFlags)
+DACTOR(RemoveFlags)
+DACTOR(SpawnObject)
+DACTOR(RadiusDamage)
+DACTOR(NoiseAlert)
+DACTOR(HealChase)
 
 #undef WEAPON
 #undef DACTOR
