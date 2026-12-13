@@ -111,6 +111,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "n_interface.h"
 #include "n_netfil.h"
 #include "n_netrepair.h"
+#include "n_netwait.h"
 
 #include "m_menu.h"
 
@@ -568,6 +569,16 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
 
     SV_ResetScripting();
 
+    // 1x D_WaitPlayer_Setup: a netgame waits for its players before it starts
+    if (NetWait_Begin())
+        return true;
+
+    SV_FinishStartGame();
+    return true;
+}
+
+void GameInfo::SV_FinishStartGame()
+{
     if (!dedicated)
         CL_StartGame();
 
@@ -577,8 +588,6 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     // a demo requested with -record/record starts with the game
     if (demorecording && !demoplayback && !netgame)
         BeginRecording();
-
-    return true;
 }
 
 //=========================================================================
@@ -605,6 +614,8 @@ void InitNetwork()
 
     // misc. commandline parameters
     n->nodownload = M_CheckParm("-nodownload");
+
+    NetWait_ParseCommandLine(); // -server N, -dedicated (1x d_net.c:1811)
 
     // parse network game options,
     if (M_CheckParm("-server") || game.dedicated)
@@ -801,6 +812,7 @@ void SV_Init()
     cv_allownewplayers.Reg();
     NetFile_Register();
     NetRepair_Register();
+    NetWait_Register();
     cv_maxplayers.Reg();
 
     cv_deathmatch.Reg();

@@ -23,6 +23,7 @@
 
 #include "g_game.h"
 #include "n_netrepair.h"
+#include "n_netwait.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -257,6 +258,10 @@ void GameInfo::Ticker()
                 hud.Ticker();
                 automap.Ticker();
             }
+            break;
+
+        case GS_WAIT:
+            NetWait_Ticker();
             break;
 
         case GS_INTERMISSION:

@@ -132,6 +132,20 @@ target_link_libraries(test_netrepair_gtest PRIVATE
 add_test(NAME netrepair_gtest COMMAND test_netrepair_gtest)
 
 # ---------------------------------------------------------------------------
+# test_netwait_gtest — wait for players before a netgame starts.  1x d_clisrv.c 2725-2900.
+# ---------------------------------------------------------------------------
+add_executable(test_netwait_gtest unit/test_netwait_gtest.cpp)
+target_include_directories(test_netwait_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netwait_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netwait_gtest COMMAND test_netwait_gtest)
+
+# ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
 # loopback: targeted sends, client->server, stale peer indices.
 # ---------------------------------------------------------------------------

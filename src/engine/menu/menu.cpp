@@ -32,6 +32,7 @@
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "n_netwait.h"
 #include "doomdef.h"
 
 #include "m_menu.h"
@@ -2147,6 +2148,8 @@ Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI
 static menuitem_t NetOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Allow joining", &cv_allownewplayers, 0),
     menuitem_t(IT_CVAR, NULL, "Max players", &cv_maxplayers, 0),
+    menuitem_t(IT_CVAR, NULL, "Wait players", &cv_wait_players, 0), // 1x m_menu.c:1422
+    menuitem_t(IT_CVAR, NULL, "Wait timeout", &cv_wait_timeout, 0),
     menuitem_t(IT_CVAR, NULL, "Deathmatch type", &cv_deathmatch, 0),
     menuitem_t(IT_CVAR, NULL, "Teamplay", &cv_teamplay, 0),
     menuitem_t(IT_CVAR, NULL, "Team damage", &cv_teamdamage, 0),

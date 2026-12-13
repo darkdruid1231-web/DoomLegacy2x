@@ -55,6 +55,7 @@ enum PacketType
     PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
     PKT_SAVEGAME_REQUEST_C2S, ///< client, files done, asks for the savegame (1x: server pushes it)
     PKT_REPAIR, ///< network repair, both directions (1x PT_REPAIR)
+    PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
     PKT_TEST = 0xFF
 };
 

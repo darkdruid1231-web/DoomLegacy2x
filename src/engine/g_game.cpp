@@ -62,6 +62,7 @@
 #include "hud.h"
 #include "m_menu.h"
 #include "wi_stuff.h"
+#include "n_netwait.h"
 
 #include "keys.h"
 #include "w_wad.h"
@@ -453,6 +454,10 @@ void GameInfo::Display()
             }
             break;
 
+        case GS_WAIT:
+            NetWait_Drawer();
+            break;
+
         case GS_INTERMISSION:
             wi.Drawer();
             break;
@@ -623,6 +628,11 @@ bool GameInfo::Responder(event_t *ev)
                 return true; // HUD ate the event
             if (automap.Responder(ev))
                 return true; // automap ate it
+            break;
+
+        case GS_WAIT:
+            if (NetWait_Responder(ev))
+                return true;
             break;
 
         case GS_INTERMISSION:

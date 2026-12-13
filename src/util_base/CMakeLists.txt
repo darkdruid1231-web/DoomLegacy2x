@@ -13,6 +13,7 @@ set(UTIL_BASE_SOURCES
     netfile.cpp
     netfile_core.cpp
     netrepair.cpp
+    netwait.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

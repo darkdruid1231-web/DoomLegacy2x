@@ -175,6 +175,8 @@ class GameInfo
     bool SV_SpawnServer(bool force_mapinfo);
     void SV_SetServerState(bool open);
     bool SV_StartGame(skill_t skill, int mapnumber, int ep = 0);
+    /// the second half of SV_StartGame: runs at once, or when the wait for players is over
+    void SV_FinishStartGame();
     void TryRunTics(tic_t realtics);
 
   private:

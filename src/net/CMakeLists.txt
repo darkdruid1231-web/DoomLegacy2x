@@ -3,6 +3,7 @@ n_interface.cpp
 n_connection.cpp
 n_netfil.cpp
 n_netrepair.cpp
+n_netwait.cpp
 sv_main.cpp
 sv_cmds.cpp
 cl_main.cpp

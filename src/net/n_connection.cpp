@@ -30,6 +30,7 @@
 #include "n_interface.h"
 #include "n_netfil.h"
 #include "n_netrepair.h"
+#include "n_netwait.h"
 #include "netfile.h"
 
 #include "g_game.h"
@@ -701,6 +702,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
         case PKT_REPAIR:
             NetRepair_Handle(this, stream);
+            break;
+
+        case PKT_NETWAIT:
+            if (isConnectionToServer())
+                NetWait_ClientPacket(stream);
             break;
 
         case PKT_SAVEGAME_REQUEST_C2S:
