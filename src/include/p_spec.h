@@ -28,12 +28,12 @@
 
 #include <list>
 
+#include "compat.h" // compat::Get().boom, formerly boomsupport
 #include "g_think.h" // Thinker class
 #include "r_defs.h"
 
 using namespace std;
 
-extern int boomsupport;
 
 /// linedef specials
 enum linedefspecial_e

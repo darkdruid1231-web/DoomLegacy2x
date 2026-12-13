@@ -71,6 +71,7 @@
   Return false to stop traversal, true to continue.
  */
 
+#include "compat.h"
 #include "doomdef.h"
 #include <math.h>
 
@@ -96,7 +97,6 @@
 #include "tables.h"
 #include "z_zone.h"
 
-extern int boomsupport;
 
 //===========================================
 //  Radius iteration
@@ -1570,7 +1570,7 @@ static bool PTR_UseTraverse(intercept_t *in)
 
     // can't use for than one special line in a row
     // SoM: USE MORE THAN ONE!
-    if (boomsupport && act == SPAC_PASSUSE)
+    if (compat::Get().boom && act == SPAC_PASSUSE)
     {
         usething->mp->ActivateLine(line, usething, side, SPAC_PASSUSE);
         return true;
@@ -1916,7 +1916,7 @@ bool Map::CheckSector(sector_t *sector, int crunch)
 {
     // SoM: 3/15/2000: New function. Much faster.
     /*
-    if (!boomsupport) // use the old routine for old demos though
+    if (!compat::Get().boom) // use the old routine for old demos though
       return ChangeSector(sector,crunch);
     */
 

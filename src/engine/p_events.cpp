@@ -58,7 +58,7 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
     PlayerPawn *p = thing->Inherits<PlayerPawn>();
 
     // Boom generalized types first
-    if (boomsupport && spec >= GenCrusherBase)
+    if (compat::Get().boom && spec >= GenCrusherBase)
     {
         // consistency check
         switch (spec & 6) // bits 1 and 2 of the trigger field ("once")

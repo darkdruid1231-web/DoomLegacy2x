@@ -24,6 +24,25 @@ State::State()
     std::memset(this, 0, sizeof(*this));
 }
 
+State &Get()
+{
+    // Function-local so it is ready whenever static initialisers of other
+    // translation units call into it.
+    static State instance = [] {
+        State s;
+        SetGamemode(s, FAMILY_DOOM, false);
+        return s;
+    }();
+    return instance;
+}
+
+void Reset()
+{
+    State fresh;
+    SetGamemode(fresh, FAMILY_DOOM, false);
+    Get() = fresh;
+}
+
 // G_gamemode_EN_defaults (1x g_game.c:3235-3265): defaults for the current
 // master enables.  Must not be called after a demo has set its own values.
 static void GamemodeDefaults(State &s)

@@ -519,7 +519,7 @@ float Actor::GetMoveFactor()
     // less control if not onground.
     bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY));
 
-    if (boomsupport && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
+    if (compat::Get().boom && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
     {
         float frict = normal_friction;
         msecnode_t *node = touching_sectorlist;

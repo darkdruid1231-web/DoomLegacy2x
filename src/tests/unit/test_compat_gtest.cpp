@@ -736,6 +736,51 @@ TEST(CompatZeroTag, DemoDefaultsMakeBoom200AllowZeroTagsOnWalkoverButBoom201Bloc
     EXPECT_TRUE(ZeroTagBlocks(b, ZEROTAG_WALKOVER, 0, 2));
 }
 
+// ---------------------------------------------------------------------------
+// The engine-wide instance.  It replaces 2x's old `int boomsupport = 1;`, so it
+// must start with Boom on, and GameInfo::Downgrade used `boomsupport =
+// (version >= 129)` (engine/g_demo.cpp), which SetFromLegacyDemoVersion matches.
+// ---------------------------------------------------------------------------
+TEST(CompatGlobal, StartsWithBoomOnLikeTheOldBoomsupportDefault)
+{
+    Reset();
+    EXPECT_EQ(1, Get().boom);
+    EXPECT_EQ(1, Get().doom_etc);
+}
+
+TEST(CompatGlobal, StartsAsPlainDoomDefaults)
+{
+    Reset();
+    State expected = DoomState();
+    EXPECT_EQ(0, std::memcmp(&expected, &Get(), sizeof(State)));
+}
+
+TEST(CompatGlobal, ResetRestoresDefaultsAfterAChange)
+{
+    Get().boom = 0;
+    Get().zerotags = 1;
+    Reset();
+    EXPECT_EQ(1, Get().boom);
+    EXPECT_EQ(0, Get().zerotags);
+}
+
+TEST(CompatGlobal, GetReturnsTheSameObjectEveryTime)
+{
+    EXPECT_EQ(&Get(), &Get());
+}
+
+TEST(CompatGlobal, DowngradeRuleMatchesTheOldBoomsupportAssignment)
+{
+    // Old code: version < 129 -> boomsupport = 0, else 1.
+    for (int version = 120; version <= 148; ++version)
+    {
+        Reset();
+        SetFromLegacyDemoVersion(Get(), version);
+        EXPECT_EQ(version >= 129 ? 1 : 0, Get().boom) << "version " << version;
+    }
+    Reset();
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

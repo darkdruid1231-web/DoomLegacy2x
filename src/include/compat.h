@@ -143,6 +143,15 @@ struct State
     State();
 };
 
+/// The engine-wide compatibility state.  Replaces the old `int boomsupport`.
+/// Starts as plain Doom defaults (Boom on), which is what the engine ran with
+/// for every game before this existed.  Not thread safe; the game loop is
+/// single threaded.
+State &Get();
+
+/// Put the engine-wide state back to the plain Doom defaults.
+void Reset();
+
 /// Result of reading a Boom/MBF/PrBoom demo header.
 struct BoomHeaderResult
 {

@@ -20,6 +20,7 @@
 /// \brief GameInfo class implementation:
 /// Demo recording and playback related part
 
+#include "compat.h"
 #include "command.h"
 #include "cvars.h"
 #include "d_ticcmd.h"
@@ -70,7 +71,6 @@ bool precache = true; // if true, load all graphics at start
 //
 bool GameInfo::Downgrade(int version)
 {
-    extern int boomsupport;
     extern int allow_pushers;
     extern int variable_friction;
 
@@ -109,15 +109,15 @@ bool GameInfo::Downgrade(int version)
     }
 
     // SoM: 3/17/2000: Demo compatability
+    // boom (and mbf) from the demo version, see compat::SetFromLegacyDemoVersion
+    compat::SetFromLegacyDemoVersion(compat::Get(), version);
     if (version < 129)
     {
-        boomsupport = 0;
         allow_pushers = 0;
         variable_friction = 0;
     }
     else
     {
-        boomsupport = 1;
         allow_pushers = 1;
         variable_friction = 1;
     }
