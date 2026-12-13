@@ -160,6 +160,9 @@ class LConnection : public GhostConnection
   public:
     // Peer index for ENet routing (server only)
     int peerIndex;
+    /// Server only: the ENet peer of this client.  (The index above shifts when an earlier
+    /// client leaves, the pointer does not.)
+    struct _ENetPeer *peer = nullptr;
 };
 
 // Termination reasons

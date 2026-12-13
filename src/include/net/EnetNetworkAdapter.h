@@ -58,6 +58,8 @@ class EnetNetworkAdapter : public INetworkAdapter
 
     // Server operations
     void broadcast(const void *data, size_t size);
+    /// Reliable send to one peer only.
+    static void sendToPeer(ENetPeer *peer, const void *data, size_t size);
     size_t getConnectedPeersCount() const;
     ENetPeer *getPeer(size_t index);
 

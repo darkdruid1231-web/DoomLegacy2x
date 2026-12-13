@@ -117,6 +117,21 @@ target_link_libraries(test_netfile_gtest PRIVATE
 add_test(NAME netfile_gtest COMMAND test_netfile_gtest)
 
 # ---------------------------------------------------------------------------
+# test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
+# loopback: targeted sends, client->server, stale peer indices.
+# ---------------------------------------------------------------------------
+add_executable(test_enet_adapter_gtest unit/test_enet_adapter_gtest.cpp ../net/EnetNetworkAdapter.cpp)
+target_include_directories(test_enet_adapter_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_enet_adapter_gtest PRIVATE
+    ${ENET_LIBRARIES}
+    gtest
+)
+add_test(NAME enet_adapter_gtest COMMAND test_enet_adapter_gtest)
+
+# ---------------------------------------------------------------------------
 # test_vector — vec_t<fixed_t> operations.
 # Links against util_base (no interface deps needed).
 # ---------------------------------------------------------------------------

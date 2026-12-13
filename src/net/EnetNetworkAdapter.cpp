@@ -168,6 +168,15 @@ void EnetNetworkAdapter::broadcast(const void *data, size_t size)
     }
 }
 
+void EnetNetworkAdapter::sendToPeer(ENetPeer *peer, const void *data, size_t size)
+{
+    if (!peer || !data || size == 0)
+        return;
+    ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
+    if (packet && enet_peer_send(peer, 0, packet) < 0)
+        enet_packet_destroy(packet);
+}
+
 size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
 {
     if (!buffer || size == 0 || !m_host)

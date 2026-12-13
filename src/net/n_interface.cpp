@@ -524,16 +524,14 @@ void LNetInterface::Update()
                     // The peer index corresponds to the order clients connected
                     for (size_t i = 0; i < client_con.size(); i++)
                     {
-                        if (client_con[i]->peerIndex >= 0)
+                        // compare peers, not indices: the adapter's index shifts when an
+                        // earlier client disconnects
+                        if (client_con[i]->peer == peer)
                         {
-                            ENetPeer *clientPeer = adapter->getPeer(client_con[i]->peerIndex);
-                            if (clientPeer == peer)
-                            {
-                                lnet::BitStream bs(buffer, len);
-                                bs.readUInt8(); // consume packet type
-                                client_con[i]->handlePacket(static_cast<PacketType>(packetType), &bs);
-                                break;
-                            }
+                            lnet::BitStream bs(buffer, len);
+                            bs.readUInt8(); // consume packet type
+                            client_con[i]->handlePacket(static_cast<PacketType>(packetType), &bs);
+                            break;
                         }
                     }
                 }
@@ -553,16 +551,11 @@ void LNetInterface::sendPacketTo(LConnection *conn, const void *data, size_t siz
     if (!adapter || !conn)
         return;
 
-    if (conn->peerIndex >= 0)
+    if (conn->peer)
     {
         // Server: send to the peer of this connection only.  (This used to send the packet
         // to every connected peer, which is wrong for per-client data like file transfers.)
-        ENetPeer *peer = adapter->getPeer(conn->peerIndex);
-        if (peer)
-        {
-            ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
-            enet_peer_send(peer, 0, packet);
-        }
+        EnetNetworkAdapter::sendToPeer(conn->peer, data, size);
     }
     else
     {

@@ -255,6 +255,7 @@ void LConnection::onConnectionEstablished()
     {
         // server side - this is a new client connection
         peerIndex = netInterface->adapter->getLastConnectedPeerIndex();
+        peer = netInterface->adapter->getPeer(peerIndex);
         netInterface->client_con.push_back(this);
 
         int k = player.size();
