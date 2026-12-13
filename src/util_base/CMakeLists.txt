@@ -12,6 +12,7 @@ set(UTIL_BASE_SOURCES
     demo_format.cpp
     netfile.cpp
     netfile_core.cpp
+    netrepair.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

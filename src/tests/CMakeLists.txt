@@ -117,6 +117,21 @@ target_link_libraries(test_netfile_gtest PRIVATE
 add_test(NAME netfile_gtest COMMAND test_netfile_gtest)
 
 # ---------------------------------------------------------------------------
+# test_netrepair_gtest — network repair rules: checksum, fault escalation, repair
+# messages, player descriptors.  1x d_clisrv.c.
+# ---------------------------------------------------------------------------
+add_executable(test_netrepair_gtest unit/test_netrepair_gtest.cpp)
+target_include_directories(test_netrepair_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netrepair_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netrepair_gtest COMMAND test_netrepair_gtest)
+
+# ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
 # loopback: targeted sends, client->server, stale peer indices.
 # ---------------------------------------------------------------------------
