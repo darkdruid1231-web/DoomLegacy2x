@@ -906,6 +906,67 @@ TEST(TeleControl, MethodsDelaysAndTables)
     EXPECT_EQ(0, TeleDupThreshold(12));
 }
 
+// ---- MBF actions (1x p_enemy.c:6631-6830) -------------------------------------------------
+
+TEST(MbfActions, TurnAndFaceAngleConversion)
+{
+    // p_enemy.c:6724, 6732: (uint32)(((uint64)parm1 << 32) / 360)
+    EXPECT_EQ(0u, compat::DegreesToAngle(0));
+    EXPECT_EQ(0x40000000u, compat::DegreesToAngle(90));
+    EXPECT_EQ(0x80000000u, compat::DegreesToAngle(180));
+    EXPECT_EQ(0xC0000000u, compat::DegreesToAngle(270));
+    // 1x quirk, kept for parity: a negative parm1 is sign-extended to 64 bits before the shift,
+    // so -90 does NOT give the same angle as 270 (it comes out as 1980457142).
+    EXPECT_EQ(1980457142u, compat::DegreesToAngle(-90));
+    EXPECT_NE(compat::DegreesToAngle(270), compat::DegreesToAngle(-90));
+}
+
+TEST(MbfActions, MushroomDefaults)
+{
+    // p_enemy.c:6660-6661: zero parameters take 4.0 and 0.5
+    int m1, m2;
+    compat::MushroomParams(0, 0, m1, m2);
+    EXPECT_EQ(4 << 16, m1);
+    EXPECT_EQ(1 << 15, m2);
+    compat::MushroomParams(3 << 16, 1 << 14, m1, m2);
+    EXPECT_EQ(3 << 16, m1);
+    EXPECT_EQ(1 << 14, m2);
+}
+
+TEST(MbfActions, MushroomAimHeight)
+{
+    // P_AproxDistance(i,j) * misc1: (8,0) is 8 away, (8,8) is 8+8-4 = 12
+    EXPECT_EQ(8 * (4 << 16), compat::MushroomAimZ(8, 0, 4 << 16));
+    EXPECT_EQ(12 * (4 << 16), compat::MushroomAimZ(-8, 8, 4 << 16));
+    EXPECT_EQ(0, compat::MushroomAimZ(0, 0, 4 << 16));
+}
+
+TEST(MbfActions, PlaySoundGlobalFlag)
+{
+    // p_enemy.c:6763: parm2 != 0 -> unattached sound
+    EXPECT_FALSE(compat::PlaySoundIsGlobal(0));
+    EXPECT_TRUE(compat::PlaySoundIsGlobal(1));
+}
+
+TEST(MbfActions, RandomJumpRoll)
+{
+    // p_enemy.c:6781: PP_Random < parm2
+    EXPECT_TRUE(compat::RandomJumpTaken(0, 1));
+    EXPECT_FALSE(compat::RandomJumpTaken(5, 5));
+    EXPECT_FALSE(compat::RandomJumpTaken(255, 0));
+    EXPECT_TRUE(compat::RandomJumpTaken(254, 255));
+}
+
+TEST(MbfActions, KeepChasingAndScratchGates)
+{
+    EXPECT_FALSE(compat::KeepChasingMoves(0));  // p_enemy.c:2644
+    EXPECT_TRUE(compat::KeepChasingMoves(3));
+    EXPECT_FALSE(compat::ScratchHits(false, true)); // p_enemy.c:6738-6746
+    EXPECT_FALSE(compat::ScratchHits(true, false));
+    EXPECT_TRUE(compat::ScratchHits(true, true));
+}
+
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

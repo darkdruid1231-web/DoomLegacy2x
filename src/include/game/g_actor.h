@@ -531,6 +531,8 @@ class DActor : public Actor
     void NightmareRespawn();
 
     DActor *SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h = 32);
+    DActor *SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, mobjtype_t type,
+                                fixed_t h = 32);
     bool CheckMissileSpawn();
     void ExplodeMissile();
     void FloorBounceMissile();

@@ -6512,6 +6512,7 @@ struct state_t
     Sint32 tics;        ///< Duration of the state in tics, -1 means infinite.
     actionf_p1 action;  ///< Action function to call when entering this state, or NULL if none.
     state_t *nextstate; ///< The next state.
+    Sint32 parm1, parm2; ///< MBF "Unknown 1/2" parameters (DeHackEd), used by the MBF actions.
 };
 
 /// \brief Description of a single first-person sprite (weapon) state

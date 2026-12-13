@@ -486,6 +486,30 @@ bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_sou
 /// p_enemy.c:2917: monsters may help a friend in need.
 bool HelpFriendEnabled(const State &s);
 
+/// 1x A_Turn_MBF / A_Face_MBF (p_enemy.c:6720-6733): parm1 degrees -> binary angle,
+/// (uint32)(((uint64)parm1 << 32) / 360), with parm1 sign-extended like the C cast.
+unsigned DegreesToAngle(int degrees);
+
+/// 1x A_Mushroom_MBF (p_enemy.c:6653-6668): zero parameters take the defaults
+/// misc1 = 4.0 (fixed), misc2 = 0.5 (fixed).
+void MushroomParams(int parm1, int parm2, int &misc1, int &misc2);
+
+/// 1x A_Mushroom_MBF: height aim offset for the fireball launched at grid offset (i,j):
+/// P_AproxDistance(i,j) * misc1 (integer distance times a fixed-point multiplier).
+int MushroomAimZ(int i, int j, int misc1);
+
+/// 1x A_PlaySound_MBF (p_enemy.c:6761): parm2 != 0 plays the sound unattached to the object.
+bool PlaySoundIsGlobal(int parm2);
+
+/// 1x A_RandomJump_MBF (p_enemy.c:6771-6785): the roll (0..255) must be below parm2.
+bool RandomJumpTaken(int roll, int parm2);
+
+/// 1x A_KeepChasing_MBF (p_enemy.c:2632): the monster only moves while movecount is non-zero.
+bool KeepChasingMoves(int movecount);
+
+/// 1x A_Scratch_MBF (p_enemy.c:6736-6757): the melee attack needs a target and it in melee range.
+bool ScratchHits(bool has_target, bool in_melee_range);
+
 } // namespace compat
 
 #endif // COMPAT_H

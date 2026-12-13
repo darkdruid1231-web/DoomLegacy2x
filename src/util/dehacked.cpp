@@ -299,6 +299,28 @@ static int SoundMap(int id)
     return sfx_None;
 }
 
+// Runtime lookups for the MBF actions, whose state parameters are DeHackEd numbers.
+
+const state_t *DEH_FrameToState(int frame)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", frame);
+    int s = StateMap(buf);
+    return (s > 0) ? &states[s] : &states[S_NULL];
+}
+
+int DEH_ThingToType(int deh_thing)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", deh_thing);
+    return ThingMap(buf);
+}
+
+int DEH_SoundToSfx(int deh_sound)
+{
+    return SoundMap(deh_sound);
+}
+
 //========================================================================
 //  The DeHackEd class
 //========================================================================
@@ -691,6 +713,17 @@ void dehacked_t::Read_Frame(const char *str)
 
                 state->nextstate = &states[value];
             }
+            else if (!strcasecmp(word, "Unknown"))
+            {
+                // 1x dehacked.c:2037-2048: MBF parameters misc1/misc2 (parm1/parm2)
+                word = p.GetToken(" \t");
+                if (word && word[0] == '1')
+                    state->parm1 = value;
+                else if (word && word[0] == '2')
+                    state->parm2 = value;
+                else
+                    error("Frame %s : Bad 'Unknown' field\n", str);
+            }
             else if (!strcasecmp(word, "Codep"))
             {
                 word = p.GetToken(" \t=");
@@ -723,6 +756,17 @@ void dehacked_t::Read_Frame(const char *str)
                 }
 
                 wstate->nextstate = &weaponstates[-value];
+            }
+            else if (!strcasecmp(word, "Unknown"))
+            {
+                // 1x dehacked.c:2037-2048: misc1/misc2 (weapon sprite coordinates)
+                word = p.GetToken(" \t");
+                if (word && word[0] == '1')
+                    wstate->misc1 = value;
+                else if (word && word[0] == '2')
+                    wstate->misc2 = value;
+                else
+                    error("Weaponframe %s : Bad 'Unknown' field\n", str);
             }
             else if (!strcasecmp(word, "Codep"))
             {

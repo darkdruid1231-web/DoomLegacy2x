@@ -464,5 +464,21 @@ DACTOR(BatSpawnInit)
 DACTOR(BatSpawn)
 DACTOR(BatMove)
 
+//=============================================
+//  MBF actions (parameters from DeHackEd "Unknown 1/2")
+//=============================================
+
+DACTOR(Detonate)
+DACTOR(Mushroom)
+DACTOR(Die)
+DACTOR(Spawn)
+DACTOR(Turn)
+DACTOR(Face)
+DACTOR(Scratch)
+DACTOR(PlaySound)
+DACTOR(RandomJump)
+DACTOR(LineEffect)
+DACTOR(KeepChasing)
+
 #undef WEAPON
 #undef DACTOR

@@ -1673,6 +1673,13 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
         I_Error("DActor::SpawnMissile : no dest");
 #endif
 
+    return SpawnMissileToPoint(dest->pos, (dest->flags & MF_SHADOW) != 0, type, h);
+}
+
+/// Like SpawnMissile, but aimed at a bare point (1x P_SpawnMissile with a dummy target copy).
+DActor *DActor::SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, mobjtype_t type,
+                                    fixed_t h)
+{
     h += Feet() - floorclip;
 
     DActor *th = mp->SpawnDActor(pos.x, pos.y, h, type);
@@ -1682,10 +1689,10 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
 
     th->owner = this; // where it came from
 
-    angle_t an = R_PointToAngle2(pos, dest->pos);
+    angle_t an = R_PointToAngle2(pos, dest_pos);
 
     // fuzzy player
-    if (dest->flags & MF_SHADOW)
+    if (fuzzy)
     {
         if (game.mode >= gm_heretic)
             an += P_SignedRandom() << 21;
@@ -1697,12 +1704,12 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
     th->Thrust(an, th->info->speed);
 
     int dist =
-        int(P_AproxDistance(dest->pos.x - pos.x, dest->pos.y - pos.y).Float() / th->info->speed);
+        int(P_AproxDistance(dest_pos.x - pos.x, dest_pos.y - pos.y).Float() / th->info->speed);
 
     if (dist < 1)
         dist = 1;
 
-    th->vel.z = (dest->pos.z - pos.z) / dist;
+    th->vel.z = (dest_pos.z - pos.z) / dist;
 
     return (th->CheckMissileSpawn()) ? th : NULL;
 }

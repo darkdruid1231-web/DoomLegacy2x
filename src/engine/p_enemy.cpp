@@ -29,6 +29,7 @@
 
 #include "p_enemy.h"
 #include "compat.h"
+#include "dehacked.h"
 #include "p_spec.h"
 
 #include "g_actor.h"
@@ -2345,4 +2346,155 @@ void A_PlayerScream(DActor *actor)
     }
 
     S_StartScreamSound(actor, sound);
+}
+
+
+//==========================================================================
+//  MBF action functions (1x p_enemy.c:6631-6830, A_KeepChasing at 2632).
+//  Their parameters are the "Unknown 1/2" fields of the state that called them.
+//==========================================================================
+
+void ConvertLineDef(line_t *ld); // p_setup.cpp
+
+/// A_Die: kill the object.
+void A_Die(DActor *actor)
+{
+    actor->Damage(NULL, NULL, actor->health);
+}
+
+/// A_Detonate: radius attack with the thing's damage value as both damage and radius.
+void A_Detonate(DActor *actor)
+{
+    int damage = actor->info->damage & 0xFFFF;
+    actor->RadiusAttack(actor->target, damage, damage, dt_normal, true);
+}
+
+/// A_Mushroom: explosion followed by a ring of falling fatshots.
+void A_Mushroom(DActor *actor)
+{
+    int n = actor->info->damage & 0xFFFF;
+    int m1, m2;
+    compat::MushroomParams(actor->state->parm1, actor->state->parm2, m1, m2);
+    fixed_t scale(m2, true);
+
+    A_Explode(actor); // first make the normal explosion
+
+    for (int i = -n; i <= n; i += 8)
+        for (int j = -n; j <= n; j += 8)
+        {
+            // aim in many directions from the source, up fairly high
+            vec_t<fixed_t> target = actor->pos;
+            target.x += fixed_t(i);
+            target.y += fixed_t(j);
+            target.z += fixed_t(compat::MushroomAimZ(i, j, m1), true);
+
+            DActor *mo =
+                actor->SpawnMissileToPoint(target, (actor->flags & MF_SHADOW) != 0, MT_FATSHOT);
+            if (!mo)
+                continue; // 1x would dereference NULL when the shot explodes at once
+
+            mo->vel.x = mo->vel.x * scale;
+            mo->vel.y = mo->vel.y * scale; // slow down a bit
+            mo->vel.z = mo->vel.z * scale;
+            mo->flags &= ~MF_NOGRAVITY; // make the debris fall under gravity
+        }
+}
+
+/// A_Spawn: spawn thing parm1 (DeHackEd number) parm2 units above this one.
+void A_Spawn(DActor *actor)
+{
+    if (!actor->state->parm1)
+        return;
+
+    int type = DEH_ThingToType(actor->state->parm1);
+    // 1x: "CPhipps - no friendlyness (yet)", the new thing does not copy the FRIEND flag
+    actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + fixed_t(actor->state->parm2),
+                           mobjtype_t(type));
+}
+
+/// A_Turn: turn by parm1 degrees.
+void A_Turn(DActor *actor)
+{
+    actor->yaw += compat::DegreesToAngle(actor->state->parm1);
+}
+
+/// A_Face: face the absolute direction parm1 degrees.
+void A_Face(DActor *actor)
+{
+    actor->yaw = compat::DegreesToAngle(actor->state->parm1);
+}
+
+/// A_Scratch: melee attack of parm1 damage, parm2 is the sound.
+void A_Scratch(DActor *actor)
+{
+    if (!actor->target)
+        return;
+
+    A_FaceTarget(actor);
+    if (!compat::ScratchHits(true, actor->CheckMeleeRange()))
+        return;
+
+    if (actor->state->parm2)
+        S_StartSound(actor, DEH_SoundToSfx(actor->state->parm2));
+
+    actor->target->Damage(actor, actor, actor->state->parm1);
+}
+
+/// A_PlaySound: sound parm1, attached to the object unless parm2 is non-zero.
+void A_PlaySound(DActor *actor)
+{
+    int sfx = DEH_SoundToSfx(actor->state->parm1);
+    if (compat::PlaySoundIsGlobal(actor->state->parm2))
+        S_StartLocalAmbSound(sfx);
+    else
+        S_StartSound(actor, sfx);
+}
+
+/// A_RandomJump: jump to frame parm1 with a probability of parm2/256.
+void A_RandomJump(DActor *actor)
+{
+    const state_t *st = DEH_FrameToState(actor->state->parm1);
+    if (st == &states[S_NULL])
+        return; // as in Eternity, test the state first, then roll
+
+    if (compat::RandomJumpTaken(P_Random(), actor->state->parm2))
+        actor->SetState(st);
+}
+
+/// A_LineEffect: trigger a linedef of type parm1 with tag parm2 on behalf of the actor.
+void A_LineEffect(DActor *actor)
+{
+    // 1x makes the fake line static since it may be referred to after the call returns
+    static line_t fake;
+
+    if (!actor->state->parm1)
+        return;
+
+    fake = actor->mp->lines[0];
+    fake.special = actor->state->parm1;
+    ConvertLineDef(&fake); // Doom/Boom type -> our Hexen-style linedef
+    fake.tag = short(actor->state->parm2);
+    // 1x runs it with a fake living player, which is allowed to activate anything
+    fake.flags |= ML_MONSTERS_CAN_ACTIVATE;
+    fake.flags &= ~ML_SECRET;
+
+    // 1x tries the line as a switch first, then as a walkover
+    int act = GET_SPAC(fake.flags);
+    if (act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_CROSS || act == SPAC_MCROSS)
+        actor->mp->ActivateLine(&fake, actor, 0, act);
+
+    // feedback so that one-shot lines are used up
+    if (!fake.special)
+        const_cast<state_t *>(actor->state)->parm1 = 0;
+}
+
+/// A_KeepChasing: keep moving while attacking (Eternity/MBF).
+void A_KeepChasing(DActor *actor)
+{
+    if (compat::KeepChasingMoves(actor->movecount))
+    {
+        actor->movecount--;
+        // 1x also decrements strafecount; 2x has no strafing monsters
+        actor->P_SmartMove();
+    }
 }

@@ -13,6 +13,7 @@
 /// \brief MBF behaviour switches (dropoff, staylift, pursuit, helpfriend).
 
 #include "compat.h"
+#include <cstdint>
 
 namespace compat
 {
@@ -407,6 +408,47 @@ bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_sou
 bool HelpFriendEnabled(const State &s)
 {
     return s.mbf_help_friend != 0;
+}
+
+unsigned DegreesToAngle(int degrees)
+{
+    // p_enemy.c:6724
+    uint64_t v = static_cast<uint64_t>(static_cast<int64_t>(degrees));
+    return static_cast<uint32_t>((v << 32) / 360);
+}
+
+void MushroomParams(int parm1, int parm2, int &misc1, int &misc2)
+{
+    misc1 = parm1 ? parm1 : (4 << 16);
+    misc2 = parm2 ? parm2 : (1 << 15);
+}
+
+int MushroomAimZ(int i, int j, int misc1)
+{
+    int dx = i < 0 ? -i : i;
+    int dy = j < 0 ? -j : j;
+    int dist = dx + dy - ((dx < dy ? dx : dy) >> 1); // P_AproxDistance
+    return dist * misc1;
+}
+
+bool PlaySoundIsGlobal(int parm2)
+{
+    return parm2 != 0;
+}
+
+bool RandomJumpTaken(int roll, int parm2)
+{
+    return roll < parm2;
+}
+
+bool KeepChasingMoves(int movecount)
+{
+    return movecount != 0;
+}
+
+bool ScratchHits(bool has_target, bool in_melee_range)
+{
+    return has_target && in_melee_range;
 }
 
 } // namespace compat
