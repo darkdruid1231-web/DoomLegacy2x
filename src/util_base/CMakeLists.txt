@@ -16,6 +16,7 @@ set(UTIL_BASE_SOURCES
     netwait.cpp
     netstate.cpp
     netserver.cpp
+    mserv.cpp
     botcfg.cpp
     m_fixed.cpp
     m_swap.cpp

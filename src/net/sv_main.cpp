@@ -109,6 +109,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "g_type.h"
 
 #include "n_interface.h"
+#include "n_mserv.h"
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
@@ -686,8 +687,32 @@ void InitNetwork()
 // protos
 // ------
 
+// mserv.c:349 Command_Listserv_f
 void Command_Listserv_f()
 {
+    if (Master().State() == MSCS_WAITING)
+    {
+        CONS_Printf("Not yet registered to the master server.\n");
+        return;
+    }
+
+    CONS_Printf("Retrieving server list ...\n");
+    Master().SetMaster(netserver::FixMasterServer(cv_masterserver.str));
+    std::vector<std::string> lines;
+    int e = Master().ListServers(lines);
+    for (const std::string &l : lines)
+        CONS_Printf("%s", l.c_str());
+    if (e == mserv::MS_NO_ERROR)
+    {
+        if (lines.empty())
+            CONS_Printf("No server currently running.\n");
+    }
+    else if (e == mserv::MS_GETHOSTBYNAME_ERROR)
+        CONS_Printf("Master server host not found.\n");
+    else if (e == mserv::MS_CONNECT_ERROR)
+        CONS_Printf("Cannot connect to the master server.\n");
+    else
+        CONS_Printf("Master server communication error (%d).\n", e);
 }
 
 void Command_Clear_f();

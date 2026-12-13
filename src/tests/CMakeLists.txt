@@ -187,6 +187,31 @@ target_link_libraries(test_netserver_gtest PRIVATE
 )
 add_test(NAME netserver_gtest COMMAND test_netserver_gtest)
 
+# test_mserv_gtest — master server wire format.  1x mserv.c / mserv.h.
+add_executable(test_mserv_gtest unit/test_mserv_gtest.cpp)
+target_include_directories(test_mserv_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_mserv_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME mserv_gtest COMMAND test_mserv_gtest)
+
+# test_mserv_client_gtest — master server client against a fake master on loopback.
+add_executable(test_mserv_client_gtest unit/test_mserv_client_gtest.cpp ../net/n_mserv.cpp)
+target_include_directories(test_mserv_client_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_mserv_client_gtest PRIVATE
+    util_base
+    gtest
+    pthread
+)
+add_test(NAME mserv_client_gtest COMMAND test_mserv_client_gtest)
+
 # ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
 # loopback: targeted sends, client->server, stale peer indices.

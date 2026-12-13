@@ -33,6 +33,7 @@
 #include "netstate.h"
 #include "netserver.h"
 #include "n_netfil.h"
+#include "n_mserv.h"
 
 #include "g_game.h"
 #include "g_type.h"
@@ -404,6 +405,18 @@ void LNetInterface::CL_Reset()
     netstate = SV_Unconnected;
 }
 
+MasterClient &Master()
+{
+    static MasterClient m;
+    static bool init = false;
+    if (!init)
+    {
+        init = true;
+        m.log = [](const std::string &s) { CONS_Printf("%s", s.c_str()); };
+    }
+    return m;
+}
+
 void LNetInterface::SV_Open(bool wait)
 {
     // Close client adapter and create server
@@ -427,6 +440,15 @@ void LNetInterface::SV_Open(bool wait)
         netstate = SV_WaitingClients;
     else
         netstate = SV_Running;
+
+    // d_clisrv.c:4353: register with the master server when the netgame opens
+    if (cv_publicserver.value)
+    {
+        CONS_Printf("Registering this server to the master server ...\n");
+        Master().SetMaster(netserver::FixMasterServer(cv_masterserver.str));
+        Master().Register(netserver::NameForInfo(cv_servername.str), port, LEGACY_VERSION,
+                          LEGACY_REVISION);
+    }
 }
 
 bool LNetInterface::SV_RemoveConnection(LConnection *c)
@@ -444,6 +466,9 @@ bool LNetInterface::SV_RemoveConnection(LConnection *c)
 
 void LNetInterface::SV_Reset()
 {
+    // d_clisrv.c:3784: close the registration with the master server
+    Master().Unregister();
+
     vector<LConnection *>::iterator t = client_con.begin();
     for (; t != client_con.end(); t++)
     {
@@ -471,6 +496,10 @@ void LNetInterface::Update()
     nowtime = I_GetTime();
 
     NetFile_ServerTick(); // no-op unless a client asked for files
+
+    // d_clisrv.c:5969: the server acks the master server every 2 seconds
+    if (cv_publicserver.value && (netstate == SV_WaitingClients || netstate == SV_Running))
+        Master().Tick(unsigned(uint64_t(nowtime) * 1000 / TICRATE));
 
     switch (netstate)
     {
