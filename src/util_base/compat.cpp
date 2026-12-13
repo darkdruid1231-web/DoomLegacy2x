@@ -198,8 +198,9 @@ void ApplyCompVector(State &s, const unsigned char comp[COMP_TOTAL], int demover
     s.invul_god = !comp[comp_god];
     s.mbf_falloff = !comp[comp_falloff];
     s.boom_floor = !comp[comp_floors];
-    // 1x reads comp_pursuit here, not comp_skymap.  Kept for demo fidelity.
-    s.invul_skymap = !comp[comp_pursuit];
+    // Deliberate fix: 1x reads comp[comp_pursuit] here (g_game.c:4396), a typo.
+    // 1x never writes this vector, only MBF/PrBoom demos carry it.
+    s.invul_skymap = !comp[comp_skymap];
     s.mbf_pursuit = !comp[comp_pursuit];
     s.doorstuck = comp[comp_doorstuck] ? 0 : 2; // Vanilla : MBF
     s.mbf_staylift = !comp[comp_staylift];

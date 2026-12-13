@@ -555,22 +555,26 @@ TEST(CompatCompVector, EachBitMapsToItsEnable)
     }
 }
 
-TEST(CompatCompVector, InvulSkymapFollowsCompPursuit_1xQuirk)
+TEST(CompatCompVector, InvulSkymapFollowsCompSkymap_DeliberateFixOf1xBug)
 {
-    // 1x reads comp[comp_pursuit] here (g_game.c:4396), not comp[comp_skymap].
-    // That looks like a typo in 1x, but demos recorded by 1x depend on it, so
-    // 2x reproduces it until we decide otherwise.
+    // DELIBERATE DEVIATION from 1x.  1x (g_game.c:4396) reads comp[comp_pursuit]
+    // for invul_skymap, which is a typo: its own level table (g_game.c:436-451)
+    // groups comp_skymap with Boom 2.01 and comp_pursuit with MBF.  Only
+    // MBF/PrBoom demos carry this vector (1x writes its own invul_skymap byte,
+    // g_game.c:3914), so reading comp_skymap makes those demos play as the
+    // port that recorded them intended.
     State s = DoomState();
     CompVec v;
-    v.set(comp_pursuit);
+    v.set(comp_skymap);
     ApplyCompVector(s, v.v, 203);
     EXPECT_EQ(0, s.invul_skymap);
 
     State t = DoomState();
     CompVec w;
-    w.set(comp_skymap);
+    w.set(comp_pursuit);
     ApplyCompVector(t, w.v, 203);
-    EXPECT_EQ(1, t.invul_skymap); // comp_skymap itself is ignored
+    EXPECT_EQ(1, t.invul_skymap); // comp_pursuit still turns pursuit off, not the skymap
+    EXPECT_EQ(0, t.mbf_pursuit);
 }
 
 TEST(CompatCompVector, UnmappedBitsChangeNothing)
