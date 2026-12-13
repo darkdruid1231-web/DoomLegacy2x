@@ -319,6 +319,49 @@ bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
 /// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
 bool HelpFriendSelfPreservation(int health, int spawnhealth);
 
+/// 1x SENTIENT(mo): alive and able to see (has a see state).
+inline bool Sentient(int health, bool has_seestate) { return health > 0 && has_seestate; }
+
+/// 1x PIT_CheckThing (p_map.c:740-765), MBF TOUCHY: a solid object touching an armed or sentient
+/// touchy thing kills it. The two must differ in type (or both be players), overlap vertically,
+/// and not be a Pain Elemental / Lost Soul pair.
+struct TouchyTouch
+{
+    bool thing_touchy, thing_alive, thing_armed, thing_sentient;
+    bool toucher_solid;
+    bool same_type;        ///< thing->type == toucher->type
+    bool players;          ///< the type is MT_PLAYER
+    bool pain_skull_pair;  ///< PE touching skull or the other way round
+    float thing_top, thing_z, toucher_top, toucher_z;
+};
+bool TouchyKills(const TouchyTouch &t);
+
+/// 1x P_ZMovement / P_Move crush: a touchy thing that is armed or sentient dies when crushed.
+inline bool TouchyDiesWhenCrushed(bool touchy, bool armed, bool sentient)
+{
+    return touchy && (armed || sentient);
+}
+
+/// 1x "arm a mine which has come to rest" (p_mobj.c:2560).
+inline bool ArmsAtRest(float momx, float momy, bool sentient)
+{
+    return momx == 0 && momy == 0 && !sentient;
+}
+
+/// 1x P_ZMovement bouncer floor hit (p_mobj.c:1707-1750): momz after a floor bounce.
+/// Gravity-free things keep their (reversed) speed. Under gravity the speed decays by a factor
+/// depending on the thing (floaters keep more, dropoff things a little less, others 0.45), and
+/// speeds below the rest threshold (mass * 4/256 gravity units) stop.
+float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_float, bool is_dropoff,
+                       float mass, float gravity1);
+
+/// 1x P_XYMovement bouncer wall hit (p_mobj.c:1014-1040): reflect the momentum off the wall with
+/// direction (dx, dy); under gravity the normal component is halved.
+void BounceOffWall(float dx, float dy, float &momx, float &momy, bool nogravity);
+
+/// 1x P_TryMove (p_map.c:2343): bouncers under gravity cannot step up more than 16.
+bool BouncerStepTooHigh(bool bounces, bool missile_or_nogravity, bool sentient, float floorz_minus_z);
+
 /// MBF/Boom flag bits in an old-style numeric DeHackEd "Bits" value (1x dehacked.c:1680-1712).
 /// Bit 0x80000000 was MF_FLOORHUGGER in Legacy but is Boom's MF_TRANSLUCENT; like 1x we guess
 /// translucent when the thing also sets one of the flags that translucent things have.

@@ -681,6 +681,116 @@ TEST(DehBits, TopBitIsTranslucentOnlyWithTranslucentCompanions)
     EXPECT_TRUE(b.translucent);
 }
 
+static TouchyTouch Mine()
+{
+    TouchyTouch t = {};
+    t.thing_touchy = t.thing_alive = t.thing_armed = true;
+    t.toucher_solid = true;
+    t.thing_z = 0;
+    t.thing_top = 16;
+    t.toucher_z = 0;
+    t.toucher_top = 56;
+    return t;
+}
+
+TEST(Touchy, ArmedMineIsKilledByADifferentSolidThing)
+{
+    EXPECT_TRUE(TouchyKills(Mine()));
+}
+
+TEST(Touchy, NeedsTouchyAliveAndArmedOrSentient)
+{
+    TouchyTouch t = Mine();
+    t.thing_touchy = false;
+    EXPECT_FALSE(TouchyKills(t));
+    t = Mine();
+    t.thing_alive = false;
+    EXPECT_FALSE(TouchyKills(t));
+    t = Mine();
+    t.thing_armed = false; // a mine that has not come to rest yet
+    EXPECT_FALSE(TouchyKills(t));
+    t.thing_sentient = true; // but a sentient touchy thing counts
+    EXPECT_TRUE(TouchyKills(t));
+}
+
+TEST(Touchy, ToucherMustBeSolidAndOfAnotherSpecies)
+{
+    TouchyTouch t = Mine();
+    t.toucher_solid = false;
+    EXPECT_FALSE(TouchyKills(t));
+    t = Mine();
+    t.same_type = true;
+    EXPECT_FALSE(TouchyKills(t));
+    t.players = true; // different players still set each other off
+    EXPECT_TRUE(TouchyKills(t));
+}
+
+TEST(Touchy, MustTouchVerticallyAndPainElementalsDoNotCountAsSpecies)
+{
+    TouchyTouch t = Mine();
+    t.toucher_z = 17; // standing above the mine
+    EXPECT_FALSE(TouchyKills(t));
+    t = Mine();
+    t.toucher_top = -1; // below it
+    EXPECT_FALSE(TouchyKills(t));
+    t = Mine();
+    t.pain_skull_pair = true;
+    EXPECT_FALSE(TouchyKills(t));
+}
+
+TEST(Touchy, CrushAndRest)
+{
+    EXPECT_TRUE(TouchyDiesWhenCrushed(true, true, false));
+    EXPECT_TRUE(TouchyDiesWhenCrushed(true, false, true));
+    EXPECT_FALSE(TouchyDiesWhenCrushed(true, false, false));
+    EXPECT_FALSE(TouchyDiesWhenCrushed(false, true, true));
+    EXPECT_TRUE(ArmsAtRest(0, 0, false));
+    EXPECT_FALSE(ArmsAtRest(1, 0, false));
+    EXPECT_FALSE(ArmsAtRest(0, 0, true));
+}
+
+TEST(Bounce, FloorBounceDecay)
+{
+    const float g = 1.0f;
+    EXPECT_FLOAT_EQ(20.0f, BouncerFloorMomz(-20, true, false, false, false, 100, g)); // no gravity
+    EXPECT_FLOAT_EQ(9.0f, BouncerFloorMomz(-20, false, false, false, false, 100, g));
+    EXPECT_FLOAT_EQ(14.0f, BouncerFloorMomz(-20, false, false, false, true, 100, g));
+    EXPECT_FLOAT_EQ(17.0f, BouncerFloorMomz(-20, false, false, true, false, 100, g));
+    // rest threshold is mass * 4/256: mass 100 => 1.5625
+    EXPECT_FLOAT_EQ(0.0f, BouncerFloorMomz(-3.0f, false, false, false, false, 100, g));
+    EXPECT_FLOAT_EQ(0.0f, BouncerFloorMomz(-3.0f, false, false, false, true, 1000, g)); // heavy
+}
+
+TEST(Bounce, WallBounceReflectsMomentum)
+{
+    float mx = 10, my = 5;
+    // vertical wall (dx=0, dy=10): x component flips, y stays; no gravity keeps full speed
+    BounceOffWall(0, 10, mx, my, true);
+    EXPECT_FLOAT_EQ(-10.0f, mx);
+    EXPECT_FLOAT_EQ(5.0f, my);
+    // under gravity the part perpendicular to the wall is halved
+    mx = 10;
+    my = 5;
+    BounceOffWall(0, 10, mx, my, false);
+    EXPECT_FLOAT_EQ(-5.0f, mx);
+    EXPECT_FLOAT_EQ(5.0f, my);
+    // degenerate wall: untouched
+    mx = 3;
+    my = 4;
+    BounceOffWall(0, 0, mx, my, false);
+    EXPECT_FLOAT_EQ(3.0f, mx);
+    EXPECT_FLOAT_EQ(4.0f, my);
+}
+
+TEST(Bounce, StepUpLimitForBouncers)
+{
+    EXPECT_TRUE(BouncerStepTooHigh(true, false, false, 17));
+    EXPECT_FALSE(BouncerStepTooHigh(true, false, false, 16));
+    EXPECT_FALSE(BouncerStepTooHigh(true, true, false, 40)); // missile or no gravity
+    EXPECT_FALSE(BouncerStepTooHigh(true, false, true, 40)); // sentient
+    EXPECT_FALSE(BouncerStepTooHigh(false, false, false, 40));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

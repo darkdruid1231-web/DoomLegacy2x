@@ -32,6 +32,12 @@ bool P_IsFriend(const class Actor *a);
 
 /// MBF AI rules apply (Doom-family games with MBF behaviour on).
 bool P_MbfAI();
+
+/// 1x SENTIENT(mo): alive and has a see state (players are sentient too).
+bool P_ActorSentient(const class Actor *a);
+
+/// Thing type for rules that compare types (MT_PLAYER for player pawns).
+int P_ActorType(const class Actor *a);
 const int AIMRANGE = 16 * 64;
 const int MISSILERANGE = 32 * 64;
 

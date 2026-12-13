@@ -242,6 +242,57 @@ DropoffKind MonsterDropoffKind(bool is_dog, int dogjump, bool has_target, bool t
     return DROPOFF_DOG_STEP;
 }
 
+bool TouchyKills(const TouchyTouch &t)
+{
+    if (!t.thing_touchy || !t.thing_alive)
+        return false;
+    if (!(t.thing_armed || t.thing_sentient))
+        return false;
+    if (!t.toucher_solid)
+        return false;
+    if (t.same_type && !t.players)
+        return false;
+    if (!(t.thing_top >= t.toucher_z && t.toucher_top >= t.thing_z))
+        return false;
+    return !t.pain_skull_pair;
+}
+
+float BouncerFloorMomz(float momz, bool nogravity, bool underwater, bool is_float, bool is_dropoff,
+                       float mass, float gravity1)
+{
+    momz = -momz; // bounce off the floor
+    if (nogravity)
+        return momz;
+    if (!underwater) // underwater, 1x applies gravity instead (done by the caller)
+        momz *= is_float ? 0.85f : is_dropoff ? 0.70f : 0.45f;
+    const float rest = mass * (gravity1 * 4.0f / 256.0f);
+    if ((momz < 0 ? -momz : momz) < rest)
+        momz = 0;
+    return momz;
+}
+
+void BounceOffWall(float dx, float dy, float &momx, float &momy, bool nogravity)
+{
+    const float tun = dx * dx + dy * dy;
+    if (tun <= 0)
+        return; // protection against degenerate walls
+    const float mp = (dx * momx + dy * momy) / tun;
+    const float mwx = mp * dx;
+    const float mwy = mp * dy;
+    momx = mwx * 2 - momx;
+    momy = mwy * 2 - momy;
+    if (!nogravity)
+    {
+        momx = (momx + mwx) / 2;
+        momy = (momy + mwy) / 2;
+    }
+}
+
+bool BouncerStepTooHigh(bool bounces, bool missile_or_nogravity, bool sentient, float rise)
+{
+    return bounces && !missile_or_nogravity && !sentient && rise > 16.0f;
+}
+
 DehMbfBits ConvertDehNumericMbfBits(unsigned bits)
 {
     DehMbfBits r;

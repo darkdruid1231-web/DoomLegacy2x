@@ -253,6 +253,13 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             }
         }
 
+        // MBF: bouncers under gravity do not step up more than 16 (1x p_map.c:2343)
+        if (P_MbfAI() &&
+            compat::BouncerStepTooHigh((flags3 & MF3_BOUNCES) != 0,
+                                       (flags & (MF_MISSILE | MF_NOGRAVITY)) != 0,
+                                       P_ActorSentient(this), (ccc->op.bottom - pos.z).Float()))
+            return pair<bool, position_check_t *>(false, ccc);
+
         // are we afraid of the dropoff?
         // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
         if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
@@ -506,7 +513,8 @@ static bool PIT_CheckThing(Actor *thing)
     // early out: unless thing has one of these qualifiers, it's immaterial to us
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
-        if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)))
+        if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)) &&
+            !(P_MbfAI() && (thing->flags3 & MF3_TOUCHY)))
             return true;
     }
     else
@@ -551,6 +559,30 @@ static bool PIT_CheckThing(Actor *thing)
     }
 
     // things overlap geometrically
+
+    // MBF: a touchy thing dies when something solid touches it (1x p_map.c:740-765)
+    if ((PC_data.mode & Actor::PC_TOUCH_THINGS) && P_MbfAI() && (thing->flags3 & MF3_TOUCHY))
+    {
+        compat::TouchyTouch tt;
+        tt.thing_touchy = true;
+        tt.thing_alive = thing->health > 0;
+        tt.thing_armed = (thing->eflags & MFE_ARMED) != 0;
+        tt.thing_sentient = P_ActorSentient(thing);
+        tt.toucher_solid = (tmthing->flags & MF_SOLID) != 0;
+        tt.same_type = P_ActorType(thing) == P_ActorType(tmthing);
+        tt.players = P_ActorType(thing) == MT_PLAYER;
+        int a = P_ActorType(thing), b = P_ActorType(tmthing);
+        tt.pain_skull_pair = (a == MT_PAIN && b == MT_SKULL) || (a == MT_SKULL && b == MT_PAIN);
+        tt.thing_top = thing->Top().Float();
+        tt.thing_z = thing->Feet().Float();
+        tt.toucher_top = tmthing->Top().Float();
+        tt.toucher_z = tmthing->Feet().Float();
+        if (compat::TouchyKills(tt))
+        {
+            thing->Damage(NULL, NULL, thing->health); // kill it, then carry on
+            return true;
+        }
+    }
 
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
@@ -1880,6 +1912,15 @@ static bool PIT_ChangeSector(Actor *thing)
         thing->Remove();
 
         // keep checking
+        return true;
+    }
+
+    // MBF: touchy things that are armed or sentient die immediately (1x p_map.c:4357)
+    if (P_MbfAI() &&
+        compat::TouchyDiesWhenCrushed((thing->flags3 & MF3_TOUCHY) != 0,
+                                      (thing->eflags & MFE_ARMED) != 0, P_ActorSentient(thing)))
+    {
+        thing->Damage(NULL, NULL, thing->health);
         return true;
     }
 

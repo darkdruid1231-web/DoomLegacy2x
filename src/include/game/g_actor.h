@@ -207,6 +207,7 @@ enum mobjeflag_t
     MFE_INFLOAT = 0x0100,  ///< Floating move in progress, don't auto float to target's height.
     MFE_SKULLFLY = 0x0200, ///< A charging skull or minotaur.
     MFE_BLASTED = 0x0400,  ///< Uncontrollably thrown by a blast wave
+    MFE_ARMED = 0x0800,    ///< MBF: a TOUCHY thing which has come to rest is armed.
 
     // combat
     MFE_JUSTHIT = 0x1000,      ///< Got hit, will try to attack right back.
@@ -401,6 +402,7 @@ class Actor : public Thinker, public NetObject
     float GetMoveFactor();
     virtual void XYMovement();
     virtual void ZMovement();
+    void BouncerZMovement(); ///< MBF bouncer z motion (1x P_ZMovement "bouncer:")
     virtual void LandOnThing(Actor *a);
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling
 

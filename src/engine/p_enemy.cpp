@@ -644,6 +644,20 @@ bool P_MbfAI()
     return compat::Get().mbf && game.mode != gm_heretic && game.mode != gm_hexen;
 }
 
+bool P_ActorSentient(const Actor *a)
+{
+    const DActor *d = const_cast<Actor *>(a)->Inherits<DActor>();
+    if (d)
+        return compat::Sentient(a->health, d->info && d->info->seestate);
+    return a->health > 0; // player pawns
+}
+
+int P_ActorType(const Actor *a)
+{
+    const DActor *d = const_cast<Actor *>(a)->Inherits<DActor>();
+    return d ? (int)d->type : (int)MT_PLAYER;
+}
+
 /// 1x P_IsVisible: sight check, and in front of the looker unless \p allaround.
 static bool IsVisible(Actor *actor, Actor *mo, bool allaround)
 {

@@ -35,7 +35,8 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
-#include "p_enemy.h" // #defines
+#include "p_enemy.h"
+#include "compat.h" // #defines
 
 #include "p_maputl.h"
 #include "p_spec.h"
@@ -477,6 +478,11 @@ void Actor::Think()
         XYMovement();
     else
     {
+        // MBF: a touchy thing that has come to rest arms itself (1x p_mobj.c:2560)
+        if ((flags3 & MF3_TOUCHY) && P_MbfAI() &&
+            compat::ArmsAtRest(0, 0, P_ActorSentient(this)))
+            eflags |= MFE_ARMED;
+
         if (eflags & MFE_BLASTED)
         {
             // Reset to not blasted when xy-speed is gone
@@ -686,6 +692,16 @@ void Actor::XYMovement()
                 flags &= ~MF_MISSILE;
                 return;
             }
+            else if ((flags3 & MF3_BOUNCES) && P_MbfAI() && ccc->block_line)
+            {
+                // MBF bounce off the wall (1x p_mobj.c:993-1040)
+                float mx = vel.x.Float(), my = vel.y.Float();
+                compat::BounceOffWall(ccc->block_line->dx.Float(), ccc->block_line->dy.Float(), mx,
+                                      my, (flags & MF_NOGRAVITY) != 0);
+                vel.x = mx;
+                vel.y = my;
+                break; // the rest of this tic's move is dropped (1x continues the steps)
+            }
             else
                 vel.x = vel.y = 0;
         }
@@ -862,8 +878,78 @@ void PlayerPawn::LandOnFloor(bool floor)
 }
 
 // vertical movement
+/// MBF bouncers: reflect off floor and ceiling (1x p_mobj.c:1703-1850).
+void Actor::BouncerZMovement()
+{
+    const bool nograv = (flags & MF_NOGRAVITY) != 0;
+    const float g1 = cv_gravity.Get().Float();
+
+    pos.z += vel.z;
+
+    if (pos.z <= floorz)
+    {
+        pos.z = floorz;
+        if (vel.z < 0)
+        {
+            eflags |= MFE_JUSTHITFLOOR;
+            vel.z = compat::BouncerFloorMomz(vel.z.Float(), nograv, (eflags & MFE_UNDERWATER) != 0,
+                                             (flags & MF_FLOAT) != 0, (flags & MF_DROPOFF) != 0,
+                                             mass, g1);
+            // touchy things explode on impact
+            if ((flags3 & MF3_TOUCHY) && (eflags & MFE_ARMED) && health > 0)
+                Damage(NULL, NULL, health);
+            return;
+        }
+    }
+    else if (Top() > ceilingz)
+    {
+        pos.z = ceilingz - height;
+        if (vel.z > 0)
+        {
+            sector_t *sec = subsector->sector;
+            if (!sec->SkyCeiling())
+                vel.z = -vel.z;
+            else if (flags & MF_MISSILE)
+            {
+                Remove(); // missiles do not bounce off skies
+                return;
+            }
+            else if (nograv)
+                vel.z = -vel.z;
+
+            // 1x: still going up means stuck on a sky, let gravity pull it out
+            if (vel.z > 0)
+                vel.z -= mass * g1 / 256;
+            return;
+        }
+    }
+    else
+    {
+        if (!nograv)
+            vel.z -= mass * g1 / 256; // MBF: bouncer gravity varies with mass
+        return;
+    }
+
+    // it came to a stop
+    vel.z = 0;
+    if (flags & MF_MISSILE)
+    {
+        DActor *d = Inherits<DActor>();
+        if (d)
+            d->ExplodeMissile();
+        else
+            Remove();
+    }
+}
+
 void Actor::ZMovement()
 {
+    if ((flags3 & MF3_BOUNCES) && vel.z != 0 && P_MbfAI())
+    {
+        BouncerZMovement();
+        return;
+    }
+
     // adjust z position
     pos.z += vel.z;
 
