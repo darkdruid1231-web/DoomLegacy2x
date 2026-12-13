@@ -538,6 +538,33 @@ TEST(DropoffEngineDefaults, GlobalDefaultStateBlocksOrdinaryMonsterAtTallDropoff
     EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, setup, in).result);
 }
 
+TEST(StayLift, LiftSpecialWhitelistMatches1x)
+{
+    // 1x p_enemy.c P_IsOnLift (MBF list of Doom/Boom lift specials).
+    static const int lifts[] = {10,  14,  15,  20,  21,  22,  47,  53,  62,  66,  67,  68,
+                                87,  88,  95,  120, 121, 122, 123, 143, 162, 163, 181, 182,
+                                144, 148, 149, 211, 227, 228, 231, 232, 235, 236};
+    int n = 0;
+    for (int sp = 0; sp < 400; sp++)
+    {
+        bool expect = false;
+        for (size_t i = 0; i < sizeof(lifts) / sizeof(lifts[0]); i++)
+            if (lifts[i] == sp)
+                expect = true;
+        EXPECT_EQ(expect, IsLiftSpecial(sp)) << sp;
+        n += expect;
+    }
+    EXPECT_EQ(34, n);
+}
+
+TEST(StayLift, VetoRollIsBelow230)
+{
+    EXPECT_TRUE(StayOnLiftVeto(0));
+    EXPECT_TRUE(StayOnLiftVeto(229));
+    EXPECT_FALSE(StayOnLiftVeto(230));
+    EXPECT_FALSE(StayOnLiftVeto(255));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

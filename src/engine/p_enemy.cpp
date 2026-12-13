@@ -28,6 +28,7 @@
 #include "doomtype.h"
 
 #include "p_enemy.h"
+#include "compat.h"
 #include "p_spec.h"
 
 #include "g_actor.h"
@@ -429,6 +430,43 @@ bool DActor::P_Move()
     return true;
 }
 
+// 1x P_IsOnLift (MBF): is the actor on an active lift, or in a sector a line can start as a lift?
+bool DActor::P_IsOnLift()
+{
+    sector_t *sec = subsector->sector;
+
+    if (sec->floordata && sec->floordata->Inherits<plat_t>())
+        return true;
+
+    if (!sec->tag)
+        return false;
+
+    for (int i = 0; i < mp->numlines; i++)
+    {
+        const line_t &l = mp->lines[i];
+        if (l.tag == sec->tag && compat::IsLiftSpecial(l.doomspecial))
+            return true;
+    }
+    return false;
+}
+
+// 1x P_SmartMove (MBF): P_Move, but stay on a lift when the target is on one too.
+bool DActor::P_SmartMove()
+{
+    const compat::State &cs = compat::Get();
+    bool on_lift = compat::StayOnLift(cs, target != NULL, target ? target->health : 0,
+                                      target && target->subsector->sector->tag == subsector->sector->tag,
+                                      cs.mbf_staylift && target && P_IsOnLift());
+
+    if (!P_Move())
+        return false;
+
+    // Stay on the lift (most of the time) rather than walking off it.
+    if (on_lift && compat::StayOnLiftVeto(P_Random()) && !P_IsOnLift())
+        movedir = DI_NODIR;
+    return true;
+}
+
 //
 // Attempts to move actor on
 // in its current (ob->moveangle) direction.
@@ -441,7 +479,7 @@ bool DActor::P_Move()
 //
 bool DActor::P_TryWalk()
 {
-    if (!P_Move())
+    if (!P_SmartMove())
         return false;
 
     movecount = P_Random() & 15;
@@ -838,7 +876,7 @@ nomissile:
     }
 
     // chase towards player
-    if (--actor->movecount < 0 || !actor->P_Move())
+    if (--actor->movecount < 0 || !actor->P_SmartMove())
         actor->P_NewChaseDir();
 
     // make active sound

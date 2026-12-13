@@ -532,6 +532,8 @@ class DActor : public Actor
     void P_NewChaseDir();
     bool P_TryWalk();
     bool P_Move();
+    bool P_SmartMove();
+    bool P_IsOnLift();
 
     // in p_hpspr.cpp
     void BlasterMissileThink();

@@ -131,6 +131,26 @@ DropoffResult DecideDropoff(const State &s, const DropoffSetup &setup, const Dro
     return r;
 }
 
+bool IsLiftSpecial(int sp)
+{
+    switch (sp)
+    {
+        case 10: case 14: case 15: case 20: case 21: case 22:
+        case 47: case 53: case 62: case 66: case 67: case 68:
+        case 87: case 88: case 95: case 120: case 121: case 122:
+        case 123: case 143: case 162: case 163: case 181: case 182:
+        case 144: case 148: case 149: case 211: case 227: case 228:
+        case 231: case 232: case 235: case 236:
+            return true;
+    }
+    return false;
+}
+
+bool StayOnLiftVeto(int roll)
+{
+    return roll < 230;
+}
+
 // P_SmartMove (1x p_enemy.c:1546)
 bool StayOnLift(const State &s, bool has_target, int target_health, bool same_sector_tag,
                 bool actor_on_lift)

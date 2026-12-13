@@ -268,6 +268,13 @@ struct DropoffResult
 DropoffResult DecideDropoff(const State &s, const DropoffSetup &setup, const DropoffInput &in);
 
 /// P_SmartMove: stay on a lift if the (live) target is on one with the same tag.
+/// P_IsOnLift's list of linedef specials (Doom numbering) that can start a lift.
+bool IsLiftSpecial(int doomspecial);
+
+/// After a move, a monster that was on a lift is kept in place when the roll
+/// (P_Random 0..255) is below 230.
+bool StayOnLiftVeto(int roll);
+
 bool StayOnLift(const State &s, bool has_target, int target_health, bool same_sector_tag,
                 bool actor_on_lift);
 
