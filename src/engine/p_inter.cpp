@@ -39,6 +39,7 @@
 #include "g_player.h"
 #include "g_type.h"
 
+#include "compat.h"
 #include "p_enemy.h"
 #include "p_maputl.h"
 #include "p_spec.h"
@@ -555,6 +556,17 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     return true;
 }
 
+// 1x: the pain "fight back" flag. Under MBF a friend does not turn on a friend unless that one hit it.
+void DActor::SetFightBack(Actor *source)
+{
+    const bool mbf = P_MbfAI();
+    const bool has_target = target != NULL;
+    const bool tt_is_source = target == source;
+    const bool both_friends = target && P_IsFriend(this) && P_IsFriend(target);
+    if (compat::JustHitAllowed(mbf, has_target, tt_is_source, both_friends))
+        eflags |= MFE_JUSTHIT;
+}
+
 bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
     if (!(flags & MF_SHOOTABLE))
@@ -708,7 +720,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         {
             if (P_Random() < 96)
             {
-                eflags |= MFE_JUSTHIT; // fight back!
+                SetFightBack(source);
                 SetState(info->painstate);
                 pres->SetAnim(presentation_t::Pain);
             }
@@ -723,7 +735,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         }
         else
         {
-            eflags |= MFE_JUSTHIT; // fight back!
+            SetFightBack(source);
             SetState(info->painstate);
             pres->SetAnim(presentation_t::Pain);
 

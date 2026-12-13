@@ -634,6 +634,15 @@ TEST(Friend, HelpFriendRules)
     EXPECT_FALSE(HelpFriendStopSearch(49, 100, 0)); // in need of help: do not stop
 }
 
+TEST(Friend, JustHitAllowed)
+{
+    EXPECT_TRUE(JustHitAllowed(false, true, false, true)); // not MBF: always
+    EXPECT_TRUE(JustHitAllowed(true, false, false, true)); // no current target
+    EXPECT_TRUE(JustHitAllowed(true, true, true, true));   // hit by the one it targets
+    EXPECT_FALSE(JustHitAllowed(true, true, false, true)); // friend vs friend, hit by a third
+    EXPECT_TRUE(JustHitAllowed(true, true, false, false));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

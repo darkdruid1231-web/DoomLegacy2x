@@ -29,6 +29,9 @@ const int MELEERANGE = 64;
 
 /// MBF: is the Actor on the player side (MF3_FRIEND, or a player when friends are enabled)?
 bool P_IsFriend(const class Actor *a);
+
+/// MBF AI rules apply (Doom-family games with MBF behaviour on).
+bool P_MbfAI();
 const int AIMRANGE = 16 * 64;
 const int MISSILERANGE = 32 * 64;
 

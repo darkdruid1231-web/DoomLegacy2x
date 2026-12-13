@@ -362,6 +362,10 @@ bool DActor::CheckMissileRange()
     if (P_Random() < dist)
         return false;
 
+    // MBF: do not fire if a friend is in the way
+    if ((flags3 & MF3_FRIEND) && HitFriend())
+        return false;
+
     return true;
 }
 
@@ -625,7 +629,7 @@ bool P_IsFriend(const Actor *a)
 }
 
 /// MBF AI applies to Doom-family games only until the compat state is set per game family (#57).
-static bool MbfAI()
+bool P_MbfAI()
 {
     return compat::Get().mbf && game.mode != gm_heretic && game.mode != gm_hexen;
 }
@@ -828,7 +832,7 @@ static bool IT_AcceptTarget(Thinker *th)
 // 1x P_LookForMonsters (MBF): friends look for monsters, monsters look for friends.
 bool DActor::LookForMonsters(bool allaround)
 {
-    if (!MbfAI())
+    if (!P_MbfAI())
         return false;
 
     ft_actor = this;
@@ -843,6 +847,17 @@ bool DActor::LookForTargets(bool allaround)
     if (flags3 & MF3_FRIEND)
         return LookForMonsters(allaround) || LookForEnemies(allaround);
     return LookForEnemies(allaround) || LookForMonsters(allaround);
+}
+
+// 1x P_HitFriend: tries to prevent shooting at friends. Only meaningful for friends.
+bool DActor::HitFriend()
+{
+    if (!target)
+        return false;
+    float sine;
+    angle_t ang = R_PointToAngle2(pos, target->pos);
+    Actor *hit = AimLineAttack(ang, P_XYdist(pos, target->pos).Float(), sine);
+    return hit && hit != target && P_IsFriend(hit) && (hit->flags3 & MF3_FRIEND || hit->Inherits<PlayerPawn>());
 }
 
 static DActor *hf_actor;
@@ -1049,7 +1064,7 @@ nomissile:
     if (!actor->threshold)
     {
         const compat::State &cs = compat::Get();
-        if (!MbfAI())
+        if (!P_MbfAI())
         {
             // Doom, Boom: 1x only reconsiders in multiplayer
             if (game.multiplayer && !actor->mp->CheckSight(actor, actor->target))
@@ -1300,6 +1315,13 @@ void A_CPosRefire(DActor *actor)
     // keep firing unless target got out of sight
     A_FaceTarget(actor);
 
+    // MBF: stop firing if a friend has gotten in the way
+    if ((actor->flags3 & MF3_FRIEND) && actor->HitFriend())
+    {
+        actor->SetState(actor->info->seestate);
+        return;
+    }
+
     if (P_Random() < 40)
         return;
 
@@ -1314,6 +1336,13 @@ void A_SpidRefire(DActor *actor)
 {
     // keep firing unless target got out of sight
     A_FaceTarget(actor);
+
+    // MBF: stop firing if a friend has gotten in the way
+    if ((actor->flags3 & MF3_FRIEND) && actor->HitFriend())
+    {
+        actor->SetState(actor->info->seestate);
+        return;
+    }
 
     if (P_Random() < 10)
         return;
@@ -1608,6 +1637,12 @@ void A_VileChase(DActor *actor)
             corpsehit->radius = info->radius;
 
             corpsehit->flags = info->flags;
+            if (P_MbfAI())
+            {
+                // friendliness is transferred from the vile to the raised corpse (1x)
+                corpsehit->flags3 = (corpsehit->flags3 & ~MF3_FRIEND) | (actor->flags3 & MF3_FRIEND);
+                corpsehit->eflags &= ~MFE_JUSTHIT;
+            }
             corpsehit->health = info->spawnhealth;
             corpsehit->target = NULL;
 
@@ -1867,6 +1902,9 @@ void A_PainShootSkull(DActor *actor, angle_t angle)
     z = actor->pos.z + 8;
 
     newmobj = actor->mp->SpawnDActor(x, y, z, MT_SKULL);
+
+    // MBF: pain elementals shoot lost souls with the same friendliness
+    newmobj->flags3 = (newmobj->flags3 & ~MF3_FRIEND) | (actor->flags3 & MF3_FRIEND);
 
     // Check for movements.
     if (!newmobj->TryMove(newmobj->pos.x, newmobj->pos.y, false).first)

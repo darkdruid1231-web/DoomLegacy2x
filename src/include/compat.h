@@ -319,6 +319,11 @@ bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
 /// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
 bool HelpFriendSelfPreservation(int health, int spawnhealth);
 
+/// 1x P_DamageMobj (p_inter.c:3625): under MBF the "fight back" flag is only given when the
+/// victim is not a friend fighting another friend ("don't attack a friend unless hit by it").
+bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_source,
+                    bool victim_and_its_target_both_friends);
+
 /// p_enemy.c:2917: monsters may help a friend in need.
 bool HelpFriendEnabled(const State &s);
 

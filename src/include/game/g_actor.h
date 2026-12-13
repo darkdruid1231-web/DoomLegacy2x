@@ -533,6 +533,8 @@ class DActor : public Actor
     bool LookForEnemies(bool allaround);
     bool LookForMonsters(bool allaround);   ///< MBF P_LookForMonsters
     bool LookForTargets(bool allaround);    ///< MBF P_LookForTargets
+    bool HitFriend();                       ///< MBF P_HitFriend: would a shot at the target hit a friend?
+    void SetFightBack(Actor *source);       ///< pain: set MFE_JUSTHIT (MBF aware)
     bool HelpFriend();                      ///< MBF P_HelpFriend
     bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
     void P_NewChaseDir();

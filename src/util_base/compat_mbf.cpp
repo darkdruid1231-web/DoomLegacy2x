@@ -232,6 +232,14 @@ bool HelpFriendSelfPreservation(int health, int spawnhealth)
     return health * 3 < spawnhealth;
 }
 
+bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_source,
+                    bool both_friends)
+{
+    if (!mbf)
+        return true;
+    return !victim_has_target || victims_target_is_source || !both_friends;
+}
+
 // p_enemy.c:2917
 bool HelpFriendEnabled(const State &s)
 {
