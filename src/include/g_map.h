@@ -268,6 +268,11 @@ class Map
 
     Actor *SpawnActor(Actor *a, fixed_t spawnheight);
     void SpawnExtraDogs(); ///< MBF helper dogs at unused player starts (dogs_cnt)
+    bool SpawnExtraDog(struct mapthing_t *spot); ///< 1x G_SpawnExtraDog; NULL spot = scatter near the starts
+    void ExtraDogKilled(class DActor *dog);      ///< 1x G_KillDog: coop dogs respawn after a delay
+    void ExtraDogTicker();                       ///< coop respawn countdown
+    int extra_dog_count = 0;                     ///< helper dogs alive (1x extra_dog_count)
+    int extra_dog_respawn = 0;                   ///< tics until the next coop respawn attempt
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, const class ActorInfo *ai);
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t);
     inline DActor *SpawnDActor(const vec_t<fixed_t> &r, mobjtype_t t)

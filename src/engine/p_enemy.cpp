@@ -475,7 +475,7 @@ bool DActor::P_SmartMove()
                                       cs.mbf_staylift && target && P_IsOnLift());
 
     // MBF dogs: step down small ledges, jump down big ones towards a friendly target
-    const bool is_dog = (type == MT_DOGS);
+    const bool is_dog = P_IsDogType(type, (flags3 & MF3_FRIEND) != 0);
     const bool same_side = target && P_IsFriend(target) == P_IsFriend(this);
     const float tdist = target ? P_XYdist(pos, target->pos).Float() : 0.0f;
     int roll = 0;

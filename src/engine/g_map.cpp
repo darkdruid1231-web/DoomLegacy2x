@@ -22,6 +22,7 @@
 
 #include "g_map.h"
 #include "compat.h"
+#include "dehacked.h"
 #include "g_actor.h"
 #include "g_blockmap.h"
 #include "g_decorate.h"
@@ -995,38 +996,158 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     return p;
 }
 
-// MBF: spawn helper dogs on unused player starts (2, 3, ...), up to dogs_cnt (1x p_mobj.c:3700).
-// Not in deathmatch. Dogs are always friends and are not counted as kills.
+// 1x helper_MT: the thing that replaces the dogs (BEX [HELPER]), MT_DOGS by default.
+int P_HelperType()
+{
+    return DEH.helper_MT >= 0 ? DEH.helper_MT : int(MT_DOGS);
+}
+
+bool P_IsDogType(int type, bool is_friend)
+{
+    return type == MT_DOGS || (type == P_HelperType() && is_friend && DEH.helper_MT >= 0);
+}
+
+// 1x PIT_CrossLine / P_CheckCrossLine (p_map.c:1514, 1741): does a move from (x1,y1) to (x2,y2)
+// cross a line that blocks (one-sided, or ML_BLOCKING / ML_BLOCKMONSTERS)? Like 1x it looks at
+// every line near the move whose two ends of the move are on different sides.
+static fixed_t cl_x1, cl_y1, cl_x2, cl_y2;
+static bool PIT_CrossLine(line_t *ld)
+{
+    if ((ld->flags & ML_TWOSIDED) && !(ld->flags & (ML_BLOCKING | ML_BLOCKMONSTERS)))
+        return true;
+
+    fixed_t lx1 = ld->v1->x, lx2 = ld->v2->x, ly1 = ld->v1->y, ly2 = ld->v2->y;
+    fixed_t left = lx1 < lx2 ? lx1 : lx2, right = lx1 < lx2 ? lx2 : lx1;
+    fixed_t bottom = ly1 < ly2 ? ly1 : ly2, top = ly1 < ly2 ? ly2 : ly1;
+    fixed_t mleft = cl_x1 < cl_x2 ? cl_x1 : cl_x2, mright = cl_x1 < cl_x2 ? cl_x2 : cl_x1;
+    fixed_t mbottom = cl_y1 < cl_y2 ? cl_y1 : cl_y2, mtop = cl_y1 < cl_y2 ? cl_y2 : cl_y1;
+    if (mleft > right || mright < left || mtop < bottom || mbottom > top)
+        return true;
+
+    if (P_PointOnLineSide(cl_x1, cl_y1, ld) != P_PointOnLineSide(cl_x2, cl_y2, ld))
+        return false; // blocked
+    return true;
+}
+
+static bool CrossesBlockingLine(Map *mp, fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    cl_x1 = x1;
+    cl_y1 = y1;
+    cl_x2 = x2;
+    cl_y2 = y2;
+    fixed_t r = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
+    return !mp->blockmap->IterateLinesRadius((x1 + x2) / 2, (y1 + y2) / 2, r, PIT_CrossLine);
+}
+
+// 1x G_SpawnExtraDog (g_game.c:1989): spawn a friendly helper at a player start that no player
+// uses, up to dogs_cnt. A NULL spot means the start does not exist: scatter around the others
+// (1x scatter_spawn, g_game.c:1950). Not in deathmatch.
+bool Map::SpawnExtraDog(mapthing_t *spot)
+{
+    static int spind = 1; // 1x: static, so the pattern does not repeat for every spawn
+
+    if (extra_dog_count >= cv_mbf_dogs.value || cv_deathmatch.value)
+        return false;
+
+    if (!spot)
+    {
+        // out of start spots: try near each player start in turn
+        for (multimap<int, mapthing_t *>::iterator it = playerstarts.begin(); it != playerstarts.end();
+             ++it)
+        {
+            mapthing_t *base = it->second;
+            for (int i = 255; i > 0; i--)
+            {
+                spind += 83; // scatter the pattern with prime 83
+                mapthing_t cand = *base;
+                cand.x = base->x + (((spind & 0x0F) - 8) * 18);
+                cand.y = base->y + ((((spind >> 4) & 0x0F) - 8) * 18);
+
+                // not allowed to cross any blocking lines, to keep it out of the void
+                if (CrossesBlockingLine(this, base->x, base->y, cand.x, cand.y))
+                    continue;
+                if (SpawnExtraDog(&cand))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    mapthing_t mt = *spot; // do not modify the level's map thing
+    // 1x: force a friend, and make sure the spot is not excluded by skill/mode flags
+    mt.flags |= MTF_FRIEND | 0x07;
+    mt.flags &= ~(MTF_MULTIPLAYER | MTF_NOT_IN_DM | MTF_NOT_IN_COOP);
+    mt.mobj = NULL;
+
+    // haleyjd 9/22/99: deh, bex substitution
+    const ActorInfo *ai = aid[mobjtype_t(P_HelperType())];
+    Actor *dog = ai->Spawn(this, &mt, true);
+    if (!dog)
+        return false;
+
+    // 1x tests the spot first (test_spot_unoccupied); a spawn that landed inside something solid
+    // is refused here and removed again
+    position_check_t *ccc = dog->CheckPosition(dog->pos, Actor::PC_MOVE);
+    if (ccc->block_thing || ccc->block_line)
+    {
+        dog->Remove();
+        return false;
+    }
+
+    dog->spawnpoint = NULL; // mt is a temporary
+    if (!(dog->flags3 & MF3_FRIEND))
+    {
+        dog->flags3 |= MF3_FRIEND; // friend_enabled was off: helpers are friends anyway
+        kills--;
+    }
+    extra_dog_count++;
+    return true;
+}
+
+// MBF: spawn helper dogs for every player start that no player uses (1x p_setup.c:2640),
+// not only the ones with a number above 1.
 void Map::SpawnExtraDogs()
 {
-    int want = cv_mbf_dogs.value;
-    if (want <= 0 || cv_deathmatch.value || hexen_format || !compat::Get().mbf)
+    if (cv_mbf_dogs.value <= 0 || cv_deathmatch.value || hexen_format)
         return;
 
-    int made = 0;
-    for (int pn = 2; pn <= 32 && made < want; pn++)
+    extra_dog_count = 0;
+    for (int pn = 1; pn <= 32 && extra_dog_count < cv_mbf_dogs.value; pn++)
     {
+        bool taken = (pn == 1); // the first player always joins
+        for (size_t k = 0; k < players.size(); k++)
+            if (players[k]->number == pn)
+                taken = true;
+        if (taken)
+            continue;
+
         multimap<int, mapthing_t *>::iterator it = playerstarts.find(pn);
-        if (it == playerstarts.end())
-            continue;
+        SpawnExtraDog(it == playerstarts.end() ? NULL : it->second);
+    }
+}
 
-        mapthing_t mt = *it->second; // do not modify the level's map thing
-        mt.flags |= MTF_FRIEND;
-        mt.flags &= ~(MTF_MULTIPLAYER | MTF_NOT_IN_DM | MTF_NOT_IN_COOP);
-        mt.mobj = NULL;
+// 1x G_KillDog (g_game.c:2063): in coop a dead helper is replaced after a while, unless the
+// monsters respawn anyway.
+void Map::ExtraDogKilled(DActor *dog)
+{
+    if (dog->spawnpoint || !(dog->flags3 & MF3_FRIEND))
+        return;
+    if (game.multiplayer && !cv_deathmatch.value && !cv_respawnmonsters.value)
+    {
+        extra_dog_count--;
+        if (extra_dog_respawn == 0)
+            extra_dog_respawn = 5 * TICRATE; // EXTRA_DOG_RESPAWN_TIME
+    }
+}
 
-        const ActorInfo *ai = aid[MT_DOGS];
-        Actor *dog = ai->Spawn(this, &mt, true);
-        if (!dog)
-            continue;
-
-        dog->spawnpoint = NULL; // mt is a temporary
-        if (!(dog->flags3 & MF3_FRIEND))
-        {
-            dog->flags3 |= MF3_FRIEND; // friend_enabled was off: dogs are friends anyway
-            kills--;
-        }
-        made++;
+// 1x G_Ticker, g_game.c:1759
+void Map::ExtraDogTicker()
+{
+    if (extra_dog_respawn && --extra_dog_respawn == 0)
+    {
+        SpawnExtraDog(NULL);
+        if (extra_dog_count < cv_mbf_dogs.value)
+            extra_dog_respawn = 5 * TICRATE;
     }
 }
 

@@ -1343,8 +1343,10 @@ void dehacked_t::ApplyPars()
         }
 }
 
-// BEX [HELPER] section parser — stores the substitute helper thing type.
-// Note: MT_DOGS (MBF helper dogs) is not yet implemented in the engine.
+// BEX [HELPER] section parser (1x dehacked.c:3460, from PrBoom): substitutes any thing for the
+// helper dogs.
+//   [HELPER]
+//   TYPE = <thing number>       (DEH thing numbers start at 1)
 void dehacked_t::Read_HELPER()
 {
     while (p.NewLine(false))
@@ -1354,24 +1356,24 @@ void dehacked_t::Read_HELPER()
             break;
 
         char *word = p.GetToken(" \t=");
-        if (!word)
-            break;
-
-        if (strcasecmp(word, "helper") != 0)
-            break; // unknown keyword, done
+        if (!word || strcasecmp(word, "TYPE") != 0)
+            break; // not a TYPE line, done
 
         char *numstr = p.GetToken(" \t=");
-        if (numstr)
+        if (!numstr || atoi(numstr) <= 0)
         {
-            int val = atoi(numstr);
-            if (val > 0 && val < 1000)
-            {
-                // DEH thing numbers are 1-based; store as 0-based mobj type index
-                helper_MT = val - 1;
-                CONS_Printf("DEH: [HELPER] thing %d stored (MBF helper dogs not yet implemented)\n", val);
-                break;
-            }
+            error("Bad TYPE syntax\n");
+            continue;
         }
+
+        // only the common Doom things can be helpers (1x: tn <= ENDDOOM_MT)
+        int t = ThingMap(numstr);
+        if (t < MT_DOOM || t > MT_LEGACY_S_END)
+        {
+            error("Bad BEX thing number %s\n", numstr);
+            continue;
+        }
+        helper_MT = t;
     }
 }
 

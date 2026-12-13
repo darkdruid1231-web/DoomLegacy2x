@@ -33,6 +33,12 @@ bool P_IsFriend(const class Actor *a);
 /// MBF AI rules apply (Doom-family games with MBF behaviour on).
 bool P_MbfAI();
 
+/// 1x helper_MT: the thing substituted for the helper dogs (BEX [HELPER]), MT_DOGS by default.
+int P_HelperType();
+
+/// 1x: MT_DOGS or the substituted helper type (the latter only while a friend).
+bool P_IsDogType(int type, bool is_friend);
+
 /// Boom AI rules apply (EN_boom): Doom-family games only until the compat state is per game (#57).
 bool P_BoomAI();
 

@@ -1062,6 +1062,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
     bool gib_corpse = flags & MF_CORPSE;
     Actor::Die(inflictor, source, dtype);
 
+    // 1x p_inter.c:2180: coop helper dogs are replaced after a while
+    if (type == MT_DOGS || type == P_HelperType())
+        mp->ExtraDogKilled(this);
+
     if (gib_corpse)
     {
         if (flags & MF_NOBLOOD)

@@ -126,6 +126,7 @@ void Map::Ticker()
 
         UpdateSpecials();
         RespawnSpecials();
+        ExtraDogTicker();
         UpdateSoundSequences();
         FS_DelayedScripts();
         HandlePlayers();
