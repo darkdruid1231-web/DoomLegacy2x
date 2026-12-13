@@ -242,6 +242,25 @@ DropoffKind MonsterDropoffKind(bool is_dog, int dogjump, bool has_target, bool t
     return DROPOFF_DOG_STEP;
 }
 
+DehMbfBits ConvertDehNumericMbfBits(unsigned bits)
+{
+    DehMbfBits r;
+    r.touchy = (bits & 0x10000000u) != 0;
+    r.bounces = (bits & 0x20000000u) != 0;
+    r.friendly = (bits & 0x40000000u) != 0;
+    r.translucent = r.floorhugger = false;
+    if (bits & 0x80000000u)
+    {
+        // MF_NOBLOCKMAP, MF_MISSILE, MF_NOGRAVITY, MF_COUNTITEM, MF_SHADOW in the old numbering
+        const unsigned hint = 0x10u | 0x10000u | 0x200u | 0x800000u | 0x40000u;
+        if (bits & hint)
+            r.translucent = true;
+        else
+            r.floorhugger = true;
+    }
+    return r;
+}
+
 bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_source,
                     bool both_friends)
 {

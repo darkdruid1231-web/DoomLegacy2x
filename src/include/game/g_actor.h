@@ -184,6 +184,9 @@ enum mobjflag3_t : unsigned int
     MF3_SEEKERMISSILE = 0x01000000,  ///< Is a seeker (Hexen)
     MF3_REFLECTIVE = 0x02000000,     ///< Reflects missiles (Hexen)
     MF3_FRIEND = 0x04000000,         ///< MBF: friend of the player; fights monsters, not players
+    MF3_TOUCHY = 0x08000000,         ///< MBF: reacts upon contact (1x only keeps the flag)
+    MF3_BOUNCES = 0x10000000,        ///< MBF: bounces off walls, may take damage (beta BFG balls)
+    MF3_TRANSLUCENT = 0x20000000,    ///< Boom: translucent (selects the translucent states)
 };
 
 /// Extra flags. They describe the transient state of the Actor.

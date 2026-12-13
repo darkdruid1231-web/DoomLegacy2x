@@ -484,7 +484,8 @@ bool PlayerPawn::Touch(Actor *p)
 
 bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
-    if (!(flags & MF_SHOOTABLE))
+    // MBF: bouncers may take damage too (1x p_inter.c:2832)
+    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
         return false;
 
     if ((dtype & dt_TYPEMASK) >= dt_LIVING && (flags & MF_NOBLOOD))
@@ -569,7 +570,7 @@ void DActor::SetFightBack(Actor *source)
 
 bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
-    if (!(flags & MF_SHOOTABLE))
+    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
         return false; // shouldn't happen...
 
     if (dtype & dt_always)

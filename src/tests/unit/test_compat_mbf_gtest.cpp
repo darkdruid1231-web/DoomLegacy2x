@@ -655,6 +655,32 @@ TEST(Dogs, DropoffKindForMonsters)
     EXPECT_EQ(DROPOFF_DOG_JUMPDOWN, MonsterDropoffKind(true, 4, true, true, 10, 0)); // extra
 }
 
+TEST(DehBits, MbfBitsAreDecoded)
+{
+    DehMbfBits b = ConvertDehNumericMbfBits(0x10000000u | 0x20000000u);
+    EXPECT_TRUE(b.touchy);
+    EXPECT_TRUE(b.bounces);
+    EXPECT_FALSE(b.friendly);
+    EXPECT_FALSE(b.translucent);
+    b = ConvertDehNumericMbfBits(0x40000000u | 0x4u);
+    EXPECT_TRUE(b.friendly);
+    EXPECT_FALSE(b.touchy);
+}
+
+TEST(DehBits, TopBitIsTranslucentOnlyWithTranslucentCompanions)
+{
+    // DRCRYPT.WAD style: translucent + COUNTKILL + SHADOW + SOLID + SHOOTABLE
+    DehMbfBits b = ConvertDehNumericMbfBits(0x80000000u | 0x400000u | 0x40000u | 0x2u | 0x4u);
+    EXPECT_TRUE(b.translucent);
+    EXPECT_FALSE(b.floorhugger);
+    // a monster with only solid+shootable+countkill: it was meant as FLOORHUGGER
+    b = ConvertDehNumericMbfBits(0x80000000u | 0x400000u | 0x2u | 0x4u);
+    EXPECT_FALSE(b.translucent);
+    EXPECT_TRUE(b.floorhugger);
+    b = ConvertDehNumericMbfBits(0x80000000u | 0x10000u); // missile
+    EXPECT_TRUE(b.translucent);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

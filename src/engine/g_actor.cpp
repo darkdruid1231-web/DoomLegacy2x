@@ -140,7 +140,7 @@ Actor::Actor()
 
     yaw = pitch = 0;
 
-    flags = flags2 = eflags = 0;
+    flags = flags2 = flags3 = eflags = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
@@ -169,7 +169,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     yaw = pitch = 0;
 
     // NOTE some attributes left uninitialized here!
-    flags = flags2 = eflags = 0;
+    flags = flags2 = flags3 = eflags = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
@@ -1262,6 +1262,7 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
 
     flags = info->flags;
     flags2 = info->flags2;
+    flags3 = info->flags3;
 
     if (game.skill != sk_nightmare)
         reactiontime = info->reactiontime;

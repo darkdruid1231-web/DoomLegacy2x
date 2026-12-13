@@ -319,6 +319,19 @@ bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
 /// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
 bool HelpFriendSelfPreservation(int health, int spawnhealth);
 
+/// MBF/Boom flag bits in an old-style numeric DeHackEd "Bits" value (1x dehacked.c:1680-1712).
+/// Bit 0x80000000 was MF_FLOORHUGGER in Legacy but is Boom's MF_TRANSLUCENT; like 1x we guess
+/// translucent when the thing also sets one of the flags that translucent things have.
+struct DehMbfBits
+{
+    bool touchy;      ///< 0x10000000
+    bool bounces;     ///< 0x20000000
+    bool friendly;    ///< 0x40000000
+    bool translucent; ///< 0x80000000, guessed
+    bool floorhugger; ///< 0x80000000, guessed the other way
+};
+DehMbfBits ConvertDehNumericMbfBits(unsigned bits);
+
 /// 1x P_SmartMove (p_enemy.c:1563-1580): the dropoff kind a monster moves with.
 /// Dogs may step down small ledges, and with dogjump on, jump down big ones when the
 /// friendly target is near (\p dist < 144) and the roll (P_Random) is below 235.

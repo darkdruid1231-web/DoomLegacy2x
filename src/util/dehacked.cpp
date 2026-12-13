@@ -24,6 +24,7 @@
 #include <stdarg.h>
 
 #include "dehacked.h"
+#include "compat.h"
 #include "mnemonics.h"
 #include "parser.h"
 
@@ -400,7 +401,21 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
         if (isdigit(word[0]))
         {
             // old-style numeric entry, just do the conversion
-            int temp = atoi(word);
+            unsigned long utemp = strtoul(word, NULL, 10); // MBF/Boom bits use the top of the word
+            int temp = int(utemp & 0x7fffffffu);
+            {
+                compat::DehMbfBits mb = compat::ConvertDehNumericMbfBits(unsigned(utemp));
+                if (mb.touchy)
+                    m->flags3 |= MF3_TOUCHY;
+                if (mb.bounces)
+                    m->flags3 |= MF3_BOUNCES;
+                if (mb.friendly)
+                    m->flags3 |= MF3_FRIEND;
+                if (mb.translucent)
+                    m->flags3 |= MF3_TRANSLUCENT;
+                if (mb.floorhugger)
+                    m->flags2 |= MF2_FLOORHUGGER;
+            }
             for (int i = 0; i < 26; i++)
                 if (temp & OriginalFlags[i].old_flag)
                 {
@@ -424,6 +439,10 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
                 {
                     case 1:
                         m->flags |= b->flag;
+                        break;
+
+                    case 3:
+                        m->flags3 |= b->flag;
                         break;
 
                     case 2:

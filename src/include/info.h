@@ -6563,6 +6563,7 @@ struct mobjinfo_t
     touchfunc_t touchf;    ///< If MF_TOUCHFUNC is set, this function is to be called when touching
                            ///< another Actor.
     const char *classname; ///< TEST, DECORATE class name.
+    Uint32 flags3;         ///< mobjflag3_t flags (MBF/MBF21). Last, so tables may omit it.
 };
 
 extern state_t states[NUMSTATES];

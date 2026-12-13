@@ -246,6 +246,7 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 
     flags = info->flags;
     flags2 = info->flags2;
+    flags3 = info->flags3;
     eflags = 0;
 
     reactiontime = info->reactiontime;
