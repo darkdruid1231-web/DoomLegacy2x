@@ -152,6 +152,7 @@ class GameInfo
     void SetState(gamestate_t s);
     void StartIntro();
     void AdvanceIntro();
+    void PlayAttractDemo(const char *lumpname);
 
     void Display();
     void Drawer();
@@ -216,7 +217,8 @@ class GameInfo
     void PlayDemo(char *defdemoname);
     void ReadDemoTiccmd(struct ticcmd_t *cmd, int playernum);
     void WriteDemoTiccmd(ticcmd_t *cmd, int playernum);
-    void RunDemoTic(); ///< feeds the demo cmds into (playback) or out of (recording) the players
+    bool RunDemoTic(); ///< feeds the demo cmds into (playback) or out of (recording) the players;
+                       ///< false when the demo ended and the game was torn down
     void StopDemo();
     bool CheckDemoStatus();
 };

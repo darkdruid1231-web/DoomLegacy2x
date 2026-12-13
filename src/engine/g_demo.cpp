@@ -28,6 +28,7 @@
 #include "doomdef.h"
 #include "g_actor.h"
 #include "g_pawn.h"
+#include "d_items.h"
 
 #include "i_system.h"
 
@@ -75,7 +76,7 @@ bool GameInfo::Downgrade(int version)
     extern int allow_pushers;
     extern int variable_friction;
 
-    if (version < 120)
+    if (version < 109)
         return false;
 
     if (version < 130)
@@ -146,6 +147,9 @@ void G_DoneLevelLoad()
 static int demo_len;                   ///< bytes in demobuffer when playing
 static bool demo_started;              ///< the header of the demo being recorded was written
 static demofmt::DemoHeader demo_header; ///< header of the demo being played
+static demofmt::DemoOptions demo_saved_opts; ///< the user's settings, back after the demo
+static compat::State demo_saved_compat;
+static bool demo_saved;
 static vector<demofmt::DemoCmd> demo_old; ///< previous cmd of each demo player (by player number)
 
 static demofmt::DemoCmd ToDemoCmd(const ticcmd_t &c)
@@ -194,7 +198,7 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
     o.comp_tic = compat::PackCompBits(comp);
 }
 
-static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version)
+static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bool apply_comp = true)
 {
     cv_solidcorpse.Set(o.solidcorpse);
     cv_weapon_recoil.Set(o.weapon_recoil);
@@ -210,6 +214,9 @@ static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version)
     cv_mbf_dog_jumping.Set(o.dog_jumping);
     cv_respawnmonsterstime.Set(o.respawnmonsterstime);
     cv_itemrespawntime.Set(o.itemrespawntime);
+
+    if (!apply_comp)
+        return;
 
     // the comp[] bits go last: they override the cvar driven state (1x g_game.c:4396-4425)
     unsigned char comp[compat::COMP_TOTAL];
@@ -300,11 +307,40 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
     FromDemoCmd(demo_old[playernum], *cmd);
 }
 
+/// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
+/// delta per tic, 2x wants the absolute angle.
+static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
+{
+    PlayerPawn *pawn = p ? p->pawn : NULL;
+    c.forward = d.forward;
+    c.side = d.side;
+    c.yaw = short((pawn ? (pawn->yaw >> 16) : 0) + d.angle);
+    c.pitch = pawn ? (pawn->pitch >> 16) : 0;
+    c.buttons = d.buttons & (demofmt::VBT_ATTACK | demofmt::VBT_USE);
+    if (d.buttons & demofmt::VBT_CHANGE)
+    {
+        int w = demofmt::VanillaWeaponTo2x((d.buttons & demofmt::VBT_WEAPONMASK) >>
+                                           demofmt::VBT_WEAPONSHIFT);
+        // vanilla P_PlayerThink: fist selects the chainsaw, shotgun the super shotgun (Doom II)
+        if (pawn)
+        {
+            if (w == wp_fist && pawn->weaponowned[wp_chainsaw] &&
+                !(pawn->readyweapon == wp_chainsaw && pawn->powers[pw_strength]))
+                w = wp_chainsaw;
+            if (game.mode == gm_doom2 && w == wp_shotgun && pawn->weaponowned[wp_supershotgun] &&
+                pawn->readyweapon != wp_supershotgun)
+                w = wp_supershotgun;
+        }
+        c.buttons |= (w + 1) << ticcmd_t::WEAPONSHIFT;
+    }
+}
+
 /// Called every game tic from GameInfo::Ticker: feeds the demo into / out of the players' cmds.
-void GameInfo::RunDemoTic()
+/// Returns false when the demo ended (the game was torn down, the map must not tick).
+bool GameInfo::RunDemoTic()
 {
     if (!demoplayback && !(demorecording && demo_started))
-        return;
+        return true;
 
     for (int n = 0; n < demofmt::MAX_DEMO_PLAYERS; n++)
     {
@@ -313,9 +349,27 @@ void GameInfo::RunDemoTic()
             if (!demo_header.player_in_game[n])
                 continue;
             ticcmd_t c;
+            if (demo_header.format == demofmt::DEMO_FORMAT_VANILLA)
+            {
+                demofmt::DemoCmd d;
+                int r = demofmt::ReadVanillaTic(demo_p, demobuffer + demo_len - demo_p, d);
+                if (r <= 0)
+                {
+                    CheckDemoStatus();
+                    return false;
+                }
+                demo_p += r;
+                player_iter_t it = Players.find(n);
+                if (it != Players.end())
+                {
+                    VanillaToTiccmd(d, it->second, c);
+                    it->second->cmd = c;
+                }
+                continue;
+            }
             ReadDemoTiccmd(&c, n);
             if (!demoplayback) // ended
-                return;
+                return false;
             player_iter_t it = Players.find(n);
             if (it != Players.end())
                 it->second->cmd = c;
@@ -327,9 +381,10 @@ void GameInfo::RunDemoTic()
                 continue;
             WriteDemoTiccmd(&it->second->cmd, n);
             if (!demorecording) // ran out of space
-                return;
+                return true;
         }
     }
+    return true;
 }
 
 //
@@ -348,14 +403,18 @@ void G_DeferedPlayDemo(char *name)
 //
 void GameInfo::PlayDemo(char *defdemoname)
 {
+    // when the attract loop asked for the demo, a failure must not leave it waiting forever
+    auto fail = [this]() { if (state == GS_INTRO) pagetic = 0; };
     if (Playing())
     {
         CONS_Printf("First end the current game.\n");
+        fail();
         return;
     }
     if (mapinfo_lump.empty())
     {
         CONS_Printf("\2ERROR: no game data (MAPINFO) loaded, cannot start the demo.\n");
+        fail();
         return;
     }
 
@@ -379,26 +438,61 @@ void GameInfo::PlayDemo(char *defdemoname)
         if (len <= 0 || !buf)
         {
             CONS_Printf("\2ERROR: couldn't open file '%s'.\n", filename);
+            fail();
             return;
         }
     }
 
     demofmt::DemoHeader h;
     size_t hn = demofmt::ReadHeader(buf, len, h);
+    bool vanilla = false;
     if (!hn)
     {
-        CONS_Printf("\2ERROR: '%s' is not a Doom Legacy demo (or it is truncated).\n", defdemoname);
-        Z_Free(buf);
-        return;
+        // the demos in the IWADs are vanilla Doom 1.9 demos
+        hn = demofmt::ReadVanillaHeader(buf, len, h);
+        vanilla = (hn != 0);
     }
-    if (h.demo_version < 120 || h.demo_version > LEGACY_VERSION)
+    if (!hn)
     {
-        CONS_Printf("\2ERROR: demo version %d is not supported.\n", int(h.demo_version));
+        CONS_Printf("\2ERROR: '%s' is not a Doom Legacy or vanilla Doom demo (or it is truncated).\n",
+                    defdemoname);
         Z_Free(buf);
+        fail();
         return;
     }
-    if (h.demo_version < LEGACY_VERSION)
-        CONS_Printf("\2Demo is from an older game version\n");
+    if (!vanilla)
+    {
+        if (h.demo_version < 120 || h.demo_version > LEGACY_VERSION)
+        {
+            CONS_Printf("\2ERROR: demo version %d is not supported.\n", int(h.demo_version));
+            Z_Free(buf);
+            fail();
+            return;
+        }
+        if (h.demo_version < LEGACY_VERSION)
+            CONS_Printf("\2Demo is from an older game version\n");
+    }
+
+    // find the map: vanilla demos give a 1-based episode and map, Legacy ones the map number
+    int startmap = h.map, startep = h.episode;
+    if (vanilla)
+    {
+        char mapname[16];
+        if (mode == gm_doom2)
+            snprintf(mapname, sizeof(mapname), "MAP%02d", h.map);
+        else
+            snprintf(mapname, sizeof(mapname), "E%dM%d", h.episode, h.map);
+        MapInfo *mi = FindMapInfo(mapname);
+        if (!mi || !mi->found)
+        {
+            CONS_Printf("\2ERROR: the demo needs map %s, which is not available.\n", mapname);
+            Z_Free(buf);
+            fail();
+            return;
+        }
+        startmap = mi->mapnumber;
+        startep = 0;
+    }
 
     demobuffer = buf;
     demo_len = len;
@@ -412,22 +506,38 @@ void GameInfo::PlayDemo(char *defdemoname)
     {
         Z_Free(demobuffer);
         demobuffer = NULL;
+        fail();
         return;
     }
 
+    // keep the user's settings, the demo sets its own (1x playdemo_save_settings)
+    FillDemoOptions(demo_saved_opts);
+    demo_saved_compat = compat::Get();
+    demo_saved = true;
+
     Downgrade(h.demo_version);
-    ApplyDemoOptions(h.options, h.demo_version);
+    if (vanilla)
+    {
+        // vanilla rules: no Boom/MBF behaviour, and none of the settings 1x added later
+        demofmt::DemoOptions vo;
+        vo.respawnmonsterstime = demo_saved_opts.respawnmonsterstime;
+        vo.itemrespawntime = demo_saved_opts.itemrespawntime;
+        ApplyDemoOptions(vo, h.demo_version, false);
+    }
+    else
+        ApplyDemoOptions(h.options, h.demo_version);
     cv_deathmatch.Set(h.deathmatch);
     cv_respawnmonsters.Set(h.respawn);
     cv_fastmonsters.Set(h.fast);
     cv_nomonsters.Set(h.nomonsters);
 
     demoplayback = true; // before the start, so the first tic is already read from the demo
-    if (!SV_StartGame(skill_t(h.skill), h.map, h.episode))
+    if (!SV_StartGame(skill_t(h.skill), startmap, startep))
     {
         demoplayback = false;
         Z_Free(demobuffer);
         demobuffer = NULL;
+        fail();
         return;
     }
 
@@ -467,10 +577,22 @@ void GameInfo::StopDemo()
 
     Downgrade(LEGACY_VERSION);
 
-    state = GS_NULL;
-    // SV_StopServer();
-    //     SV_StartServer();
-    // SV_ResetServer();
+    // give the user their settings back
+    if (demo_saved)
+    {
+        ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
+        compat::Get() = demo_saved_compat;
+        demo_saved = false;
+    }
+
+    // end the demo's game and go back to the intro loop, which continues with the next page
+    // (1x G_CheckDemoStatus -> D_AdvanceDemo)
+    if (currentcluster)
+        currentcluster->Finish(0);
+    SV_Reset(false);
+    SetState(GS_INTRO);
+    pagetic = 0;
+    paused = false;
 }
 
 //===================

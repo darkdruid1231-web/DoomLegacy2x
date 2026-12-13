@@ -1486,6 +1486,70 @@ TEST(DemoFormat, CompOptionsSurviveTheDemoHeaderBits)
     EXPECT_EQ(0, b.doorstuck);
 }
 
+// ---- Vanilla Doom demos (the IWAD DEMO1..DEMO4), 1x g_game.c:3698, 4042-4300 -----------------
+
+TEST(VanillaDemo, HeaderIs13BytesWithFourPlayerFlags)
+{
+    const uint8_t d[] = {109, 2, 1, 5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0xAA};
+    demofmt::DemoHeader h;
+    ASSERT_EQ(13u, demofmt::ReadVanillaHeader(d, sizeof(d), h));
+    EXPECT_EQ(demofmt::DEMO_FORMAT_VANILLA, h.format);
+    EXPECT_EQ(109, h.demo_version);
+    EXPECT_EQ(2, h.skill);
+    EXPECT_EQ(1, h.episode);
+    EXPECT_EQ(5, h.map);
+    EXPECT_TRUE(h.player_in_game[0]);
+    EXPECT_FALSE(h.player_in_game[1]);
+    EXPECT_FALSE(h.multiplayer);
+}
+
+TEST(VanillaDemo, RejectsOtherVersionsAndShortData)
+{
+    uint8_t d[13] = {144};
+    demofmt::DemoHeader h;
+    EXPECT_EQ(0u, demofmt::ReadVanillaHeader(d, sizeof(d), h)); // Legacy
+    d[0] = 108;
+    EXPECT_EQ(0u, demofmt::ReadVanillaHeader(d, sizeof(d), h));
+    d[0] = 109;
+    EXPECT_EQ(0u, demofmt::ReadVanillaHeader(d, 12, h));
+    EXPECT_TRUE(demofmt::IsVanillaVersion(110));
+    EXPECT_FALSE(demofmt::IsVanillaVersion(111));
+}
+
+TEST(VanillaDemo, TicsAreFourBytesWithTurnInTheHighByte)
+{
+    // g_game.c:3698-3712: forward, side, turn << 8, buttons
+    const uint8_t t[] = {0x32, 0xD8, 0xFE, 0x05};
+    demofmt::DemoCmd c;
+    ASSERT_EQ(4, demofmt::ReadVanillaTic(t, sizeof(t), c));
+    EXPECT_EQ(50, c.forward);
+    EXPECT_EQ(-40, c.side);
+    EXPECT_EQ(int16_t(0xFE00), c.angle);
+    EXPECT_EQ(5, c.buttons);
+    const uint8_t m[] = {0x80};
+    EXPECT_EQ(0, demofmt::ReadVanillaTic(m, 1, c)); // DEMOMARKER
+    EXPECT_EQ(-1, demofmt::ReadVanillaTic(t, 3, c));
+}
+
+TEST(VanillaDemo, WeaponNumbersFollowTheTwoXOrder)
+{
+    EXPECT_EQ(0, demofmt::VanillaWeaponTo2x(0)); // fist
+    EXPECT_EQ(2, demofmt::VanillaWeaponTo2x(1)); // pistol
+    EXPECT_EQ(1, demofmt::VanillaWeaponTo2x(7)); // chainsaw
+    EXPECT_EQ(4, demofmt::VanillaWeaponTo2x(8)); // super shotgun
+    EXPECT_EQ(0, demofmt::VanillaWeaponTo2x(99));
+}
+
+TEST(VanillaDemo, ButtonsMapOntoTheTwoXWord)
+{
+    EXPECT_EQ(1u, demofmt::VanillaButtonsTo2x(demofmt::VBT_ATTACK));
+    EXPECT_EQ(3u, demofmt::VanillaButtonsTo2x(demofmt::VBT_ATTACK | demofmt::VBT_USE));
+    // vanilla weapon 3 (chaingun) is 2x wp_chaingun (5): (5 + 1) << 4
+    EXPECT_EQ(6u << 4, demofmt::VanillaButtonsTo2x(demofmt::VBT_CHANGE | (3 << 3)));
+    // weapon bits without BT_CHANGE are ignored
+    EXPECT_EQ(0u, demofmt::VanillaButtonsTo2x(3 << 3));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

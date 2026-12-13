@@ -25,6 +25,7 @@ namespace demofmt
 enum
 {
     DEMO_MAGIC = 144,       ///< first byte of every DoomLegacy demo (1x g_game.c:3917)
+    DEMO_FORMAT_VANILLA = 0, ///< Doom 1.9 demos (the IWAD DEMO1..DEMO4): no DL header, 4 byte tics
     DEMO_FORMAT = 1,        ///< 1x "demo144_format"
     DEMO_FORMAT_2X = 2,     ///< 2x: the former ZT_CHAT byte carries the high buttons byte and the item
     DEMOMARKER = 0x80,      ///< ends the tic stream
@@ -110,6 +111,49 @@ size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old, int format = DEM
 /// ZT_EXTRADATA is not understood and fails the read (1x has the text-command extradata there).
 int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version,
             int format = DEMO_FORMAT);
+
+//==========================================================================
+//  Vanilla Doom demos (1x g_game.c:4042-4300, 3698-3712), the demos inside the IWADs
+//==========================================================================
+
+enum
+{
+    VANILLA_HEADER = 13, ///< version, skill, episode, map, deathmatch, respawn, fast, nomonsters,
+                         ///< console player, 4 player flags
+    VANILLA_PLAYERS = 4,
+    VANILLA_TIC = 4      ///< forward, side, turn (high byte), buttons
+};
+
+/// True for the demo versions the vanilla reader accepts (109 = Doom 1.9, 110 = the source release).
+bool IsVanillaVersion(int version);
+
+/// Reads a vanilla header: returns the bytes used, 0 when it is not one.  The result has
+/// format == DEMO_FORMAT_VANILLA, episode/map as the demo gives them (1-based), and demo_version
+/// the demo's own version.  Deliberate difference: 1x reads 8 player flags for version 110;
+/// the vanilla source release (MAXPLAYERS 4) wrote 4.
+size_t ReadVanillaHeader(const uint8_t *in, size_t len, DemoHeader &h);
+
+/// Reads one vanilla tic: returns bytes used, 0 at the demo marker, -1 when truncated.  The angle
+/// is the per-tic turn *delta* (turn byte << 8), unlike the Legacy format's absolute angle;
+/// buttons are the raw vanilla byte (see VanillaButtons).
+int ReadVanillaTic(const uint8_t *in, size_t len, DemoCmd &out);
+
+/// Vanilla button bits (d_event.h): BT_ATTACK 1, BT_USE 2, BT_CHANGE 4, weapon 3 bits << 3.
+enum
+{
+    VBT_ATTACK = 1,
+    VBT_USE = 2,
+    VBT_CHANGE = 4,
+    VBT_WEAPONMASK = 0x38,
+    VBT_WEAPONSHIFT = 3
+};
+
+/// Vanilla weapon number -> 2x weapontype_t (the enums are ordered differently).
+int VanillaWeaponTo2x(int vanilla_weapon);
+
+/// Converts vanilla buttons to 2x's button word: attack = 1, use = 2, and a weapon change
+/// (BT_CHANGE) becomes (weapon + 1) << 4 (ticcmd_t::WEAPONSHIFT); 0 means no change.
+unsigned VanillaButtonsTo2x(uint8_t vanilla);
 
 } // namespace demofmt
 

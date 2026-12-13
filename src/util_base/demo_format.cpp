@@ -307,4 +307,69 @@ int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version, int f
     return int(p - in);
 }
 
+bool IsVanillaVersion(int version)
+{
+    return version == 109 || version == 110;
+}
+
+size_t ReadVanillaHeader(const uint8_t *in, size_t len, DemoHeader &h)
+{
+    if (len < VANILLA_HEADER || !IsVanillaVersion(in[0]))
+        return 0;
+    DemoHeader r;
+    r.format = DEMO_FORMAT_VANILLA;
+    r.demo_version = in[0];
+    r.recorder_version = in[0];
+    r.skill = in[1];
+    r.episode = in[2];
+    r.map = in[3];
+    r.deathmatch = in[4];
+    r.respawn = in[5];
+    r.fast = in[6];
+    r.nomonsters = in[7];
+    r.consoleplayer = in[8];
+    for (int i = 0; i < VANILLA_PLAYERS; i++)
+        r.player_in_game[i] = in[9 + i] != 0;
+    r.multiplayer = r.player_in_game[1];
+    h = r;
+    return VANILLA_HEADER;
+}
+
+int ReadVanillaTic(const uint8_t *in, size_t len, DemoCmd &out)
+{
+    if (len < 1)
+        return -1;
+    if (in[0] == DEMOMARKER)
+        return 0;
+    if (len < VANILLA_TIC)
+        return -1;
+    out.forward = int8_t(in[0]);
+    out.side = int8_t(in[1]);
+    out.angle = int16_t(in[2] << 8);
+    out.aiming = 0;
+    out.buttons = in[3];
+    out.buttons_hi = 0;
+    out.item = 0;
+    return VANILLA_TIC;
+}
+
+int VanillaWeaponTo2x(int vanilla_weapon)
+{
+    // vanilla: fist, pistol, shotgun, chaingun, missile, plasma, bfg, chainsaw, supershotgun
+    // 2x d_items.h: fist 0, chainsaw 1, pistol 2, shotgun 3, supershotgun 4, chaingun 5, missile 6,
+    //               plasma 7, bfg 8
+    static const int table[] = {0, 2, 3, 5, 6, 7, 8, 1, 4};
+    if (vanilla_weapon < 0 || vanilla_weapon > 8)
+        return 0;
+    return table[vanilla_weapon];
+}
+
+unsigned VanillaButtonsTo2x(uint8_t v)
+{
+    unsigned b = v & (VBT_ATTACK | VBT_USE);
+    if (v & VBT_CHANGE)
+        b |= unsigned(VanillaWeaponTo2x((v & VBT_WEAPONMASK) >> VBT_WEAPONSHIFT) + 1) << 4;
+    return b;
+}
+
 } // namespace demofmt

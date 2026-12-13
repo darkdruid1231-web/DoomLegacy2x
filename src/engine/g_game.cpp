@@ -263,10 +263,30 @@ void D_PageDrawer(const char *lumpname)
     vid.scaledofs = 0;
 }
 
+/// Starts one of the demos in the IWAD, or, if it is not there, shows the title for a while.
+void GameInfo::PlayAttractDemo(const char *lumpname)
+{
+    if (fc.FindNumForName(lumpname) != -1)
+    {
+        char name[16];
+        strncpy(name, lumpname, sizeof(name) - 1);
+        name[sizeof(name) - 1] = 0;
+        G_DeferedPlayDemo(name);
+        pagetic = 9999999; // the demo's end moves the loop on (StopDemo sets pagetic = 0)
+    }
+    else
+    {
+        pagename = "TITLEPIC";
+        pagetic = 200;
+    }
+}
+
 /// This cycles through the demo sequences.
 void GameInfo::AdvanceIntro()
 {
-    demosequence = (demosequence + 1) % 6;
+    // 1x D_DoAdvanceDemo: the Ultimate Doom (and its DEMO4) has a seventh step
+    bool has_demo4 = (mode == gm_doom1) && fc.FindNumForName("DEMO4") != -1;
+    demosequence = (demosequence + 1) % (has_demo4 ? 7 : 6);
 
     switch (demosequence)
     {
@@ -295,16 +315,14 @@ void GameInfo::AdvanceIntro()
             }
             break;
         case 1:
-            // G_DeferedPlayDemo("DEMO1");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO1");
             break;
         case 2:
             pagetic = 200;
             pagename = "CREDIT";
             break;
         case 3:
-            // G_DeferedPlayDemo("DEMO2");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO2");
             break;
         case 4:
             pagetic = 200;
@@ -334,13 +352,11 @@ void GameInfo::AdvanceIntro()
             }
             break;
         case 5:
-            // G_DeferedPlayDemo("DEMO3");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO3");
             break;
             // THE DEFINITIVE DOOM Special Edition demo
         case 6:
-            // G_DeferedPlayDemo("DEMO4");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO4");
             break;
     }
 }
@@ -589,6 +605,14 @@ bool GameInfo::Responder(event_t *ev)
         return true;
       }
     */
+
+    // any key stops a demo and opens the menu, except while timing it (1x)
+    if (demoplayback && !timingdemo && ev->type == ev_keydown)
+    {
+        CheckDemoStatus();
+        Menu::Open();
+        return true;
+    }
 
     switch (state)
     {

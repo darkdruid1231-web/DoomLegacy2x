@@ -243,8 +243,8 @@ void GameInfo::Ticker()
         case GS_LEVEL:
             if (!paused && currentcluster)
             {
-                RunDemoTic();
-                currentcluster->Ticker();
+                if (RunDemoTic())
+                    currentcluster->Ticker();
             }
 
             if (!dedicated)
