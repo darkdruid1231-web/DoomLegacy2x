@@ -955,9 +955,13 @@ weapontype_t PlayerPawn::FindWeapon(int g)
 }
 
 // Tries to aim at a nearby monster
+/// The autoaim target of the last SPMAngle (1x lar_linetarget), NULL when nothing was aimed at.
+Actor *P_SPMAutoaimTarget = NULL;
+
 DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 {
     float sine = 0;
+    P_SPMAutoaimTarget = NULL;
 
     if (player->options.autoaim && cv_allowautoaim.value)
     {
@@ -983,6 +987,7 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
                 break;
         }
 
+        P_SPMAutoaimTarget = targ;
         if (!targ)
         {
             ang = ang0;

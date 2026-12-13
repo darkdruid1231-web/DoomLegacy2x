@@ -6528,6 +6528,8 @@ struct weaponstate_t
     actionf_p2 action; ///< Action function to call when entering this state, or NULL if none.
     weaponstate_t *nextstate; ///< The next state.
     Sint32 misc1, misc2;      ///< x and y coordinates for the weapon sprites.
+    Sint32 args[8];           ///< MBF21 "Args1-8" parameters (DeHackEd), used by the MBF21 actions.
+    Uint8 args_set;           ///< Bit i set: args[i] was given explicitly (otherwise the action defaults it).
 };
 
 /// \brief DActor initial properties

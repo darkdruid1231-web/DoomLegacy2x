@@ -334,6 +334,14 @@ void DEH_ConvertActionFlags(unsigned std_bits, unsigned mbf21_bits, unsigned &fl
     flags3 |= m.mf3;
 }
 
+const weaponstate_t *DEH_FrameToWeaponState(int frame)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", frame);
+    int s = StateMap(buf);
+    return (s < 0) ? &weaponstates[-s] : &weaponstates[S_WNULL];
+}
+
 const state_t *DEH_FrameToState(int frame)
 {
     char buf[16];
@@ -835,6 +843,15 @@ void dehacked_t::Read_Frame(const char *str)
                 }
 
                 wstate->nextstate = &weaponstates[-value];
+            }
+            else if (!strncasecmp(word, "Args", 4) && strlen(word) == 5 && word[4] >= '1' &&
+                     word[4] <= '8')
+            {
+                // MBF21 action parameters (1x dehacked.c:2052-2072)
+                int ai = word[4] - '1';
+                wstate->args[ai] = value;
+                wstate->args_set |= 1 << ai;
+                deh_key_detect |= compat::DET_MBF21;
             }
             else if (!strcasecmp(word, "Unknown"))
             {

@@ -92,6 +92,7 @@ void DEH_ConvertActionFlags(unsigned std_bits, unsigned mbf21_bits, unsigned &fl
 
 // Runtime lookups of DeHackEd numbers (used by the MBF action functions).
 const struct state_t *DEH_FrameToState(int frame); ///< DEH frame number -> mobj state (S_NULL if none)
+const struct weaponstate_t *DEH_FrameToWeaponState(int frame); ///< DEH frame number -> weapon state (S_WNULL if none)
 int DEH_ThingToType(int deh_thing);                ///< 1-based DEH thing number -> mobjtype_t
 int DEH_SoundToSfx(int deh_sound);                 ///< DEH sound number -> sfx id
 
