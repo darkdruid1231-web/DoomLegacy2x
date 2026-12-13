@@ -1101,7 +1101,7 @@ void M_EndGameResponse(int ch)
 
     // currentMenu->lastOn = itemOn;
     Menu::Close(true);
-    COM.AppendText("reset\n");
+    COM.AppendText("exitgame\n"); // m_menu.c:1062, also leaves a netgame
 }
 
 void M_EndGame(int choice)

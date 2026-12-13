@@ -84,6 +84,7 @@ class LConnection : public GhostConnection
 
     /// Get the network interface
     LNetInterface *getNetInterface() const { return netInterface; }
+    void setNetInterface(LNetInterface *n) { netInterface = n; }
 
     /// Get connection state
     int getConnectionState() const { return connectionState; }

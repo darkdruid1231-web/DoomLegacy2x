@@ -283,6 +283,21 @@ void Command_Connect_f()
         game.net->CL_Connect(Address(COM.Argv(1)));
 }
 
+/// d_netcmd.c:1016 exitgame: quit the netgame (server or client) and go back to the title.
+void Command_ExitGame_f()
+{
+    if (game.netgame && game.net)
+        game.net->QuitNetGame();
+
+    // Resets the client side too (CL_Reset), the players and the game state.
+    if (game.net)
+        game.net->CL_Reset();
+    game.SV_Reset(false);
+
+    if (!game.dedicated)
+        game.StartIntro();
+}
+
 // shuts down the current game
 void Command_Reset_f()
 {

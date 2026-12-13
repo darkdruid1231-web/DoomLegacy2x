@@ -149,6 +149,61 @@ TEST_F(Discovery, InternetSearchPingsTheServersTheMasterLists)
     EXPECT_EQ("Loopback test server", client->serverlist[0]->name);
 }
 
+// ---- exitgame (1x d_netcmd.c:1016 -> D_Quit_NetGame) ----
+void Command_ExitGame_f();
+
+TEST_F(Discovery, ExitGameOnAClientTellsTheServerAndGoesToTitle)
+{
+    client->CL_StartPinging(false);
+    for (int i = 0; i < 300 && (client->serverlist.empty() || client->serverlist[0]->name.empty()); i++)
+        Pump(*server, *client, 10);
+    ASSERT_FALSE(client->serverlist.empty());
+    client->CL_Connect(client->serverlist[0]->addr);
+    for (int i = 0; i < 300 && (client->netstate != LNetInterface::CL_Connected || !server->adapter->getConnectedPeersCount()); i++)
+        Pump(*server, *client, 10);
+    ASSERT_EQ(LNetInterface::CL_Connected, client->netstate);
+    ASSERT_EQ(1u, server->adapter->getConnectedPeersCount());
+
+    game.net = client;
+    game.netgame = true;
+    game.server = false;
+    game.state = GameInfo::GS_LEVEL;
+    Command_ExitGame_f();
+
+    EXPECT_EQ(GameInfo::GS_INTRO, game.state);
+    EXPECT_TRUE(game.server) << "back to a stand-alone server";
+    EXPECT_FALSE(game.netgame);
+    EXPECT_EQ(nullptr, client->server_con);
+    Pump(*server, *client, 300);
+    EXPECT_EQ(0u, server->adapter->getConnectedPeersCount()) << "the server noticed the client leaving";
+    game.net = nullptr;
+}
+
+TEST_F(Discovery, ExitGameOnTheServerSendsTheClientsHome)
+{
+    client->CL_StartPinging(false);
+    for (int i = 0; i < 300 && (client->serverlist.empty() || client->serverlist[0]->name.empty()); i++)
+        Pump(*server, *client, 10);
+    ASSERT_FALSE(client->serverlist.empty());
+    client->CL_Connect(client->serverlist[0]->addr);
+    for (int i = 0; i < 300 && (client->netstate != LNetInterface::CL_Connected || !server->adapter->getConnectedPeersCount()); i++)
+        Pump(*server, *client, 10);
+    ASSERT_EQ(LNetInterface::CL_Connected, client->netstate);
+
+    game.net = server;
+    game.netgame = true;
+    game.server = true;
+    game.state = GameInfo::GS_LEVEL;
+    Command_ExitGame_f();
+    EXPECT_EQ(GameInfo::GS_INTRO, game.state);
+    game.net = nullptr;
+
+    for (int i = 0; i < 100 && client->server_con; i++)
+        Pump(*server, *client, 10);
+    EXPECT_EQ(nullptr, client->server_con) << "the client was told the server is shutting down";
+    EXPECT_EQ(LNetInterface::SV_Unconnected, client->netstate);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

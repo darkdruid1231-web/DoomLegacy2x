@@ -153,6 +153,10 @@ class LNetInterface
     /// Closes all connections, disallows new connections
     void SV_Reset();
 
+    /// 1x D_Quit_NetGame: leave a netgame without leaving the others hanging.  A server tells
+    /// all clients that it is shutting down, a client tells the server that it is leaving.
+    void QuitNetGame();
+
     //================================================
     //  RPC callers (simplified - direct packet sending)
     //================================================

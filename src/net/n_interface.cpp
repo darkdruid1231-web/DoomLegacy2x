@@ -432,6 +432,7 @@ void LNetInterface::CL_Connect(const Address &addr)
     adapter->connect(a.hostString().c_str(), a.port);
 
     server_con = new LConnection();
+    server_con->setNetInterface(this); // it was never set: nothing the client sent left the machine
     netstate = CL_Connecting;
 }
 
@@ -511,6 +512,31 @@ bool LNetInterface::SV_RemoveConnection(LConnection *c)
     return false;
 }
 
+void LNetInterface::QuitNetGame()
+{
+    if (!adapter)
+        return;
+
+    uint8_t buf[4];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_DISCONNECT));
+    size_t n = (bs.getBitPosition() + 7) / 8;
+
+    if (game.server)
+    {
+        // d_clisrv.c:3780 PT_SERVERSHUTDOWN to everybody
+        broadcastPacket(buf, n);
+    }
+    else if (server_con) // d_clisrv.c:3790 PT_CLIENTQUIT
+        server_con->sendPacket(buf, n);
+
+    // The packet must leave before the connection is torn down; the ENet level disconnect
+    // covers a lost packet.
+    adapter->flush();
+    adapter->disconnect();
+    adapter->flush();
+}
+
 void LNetInterface::SV_Reset()
 {
     // d_clisrv.c:3784: close the registration with the master server
@@ -570,6 +596,13 @@ void LNetInterface::Update()
             break;
     }
 
+    // The connection to the server was lost (the server shut down or timed out)
+    if (netstate == CL_Connected && server_con && adapter && !adapter->isConnected())
+    {
+        server_con->onConnectionTerminated(ReasonConnectionLost, "Connection lost");
+        return;
+    }
+
     // Server discovery packets that came in on the game port
     if (adapter)
     {
@@ -600,7 +633,7 @@ void LNetInterface::Update()
             if (netstate == CL_Connected && server_con)
             {
                 // Client: all game packets go to server connection
-                if (packetType >= PKT_CHAT)
+                if (packetType >= PKT_CHAT || packetType == PKT_DISCONNECT)
                 {
                     lnet::BitStream bs(buffer, len);
                     bs.readUInt8(); // consume packet type

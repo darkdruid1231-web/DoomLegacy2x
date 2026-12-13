@@ -349,6 +349,10 @@ void LConnection::ConnectionTerminated(bool established)
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
         netInterface->CL_Reset();
+        // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
+        // title.  Queued as a command: this connection is deleted by CL_Reset above.
+        if (established)
+            COM.AppendText("exitgame\n");
     }
     else
     {
