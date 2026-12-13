@@ -161,4 +161,36 @@ int RegulateCount(int req, int existing_bots, int max_players, int num_game_play
     return req > 0 ? req : 0;
 }
 
+bool Respawn::Step(bool has_pawn, bool corpse, int wait_tics, bool *just_died)
+{
+    if (just_died)
+        *just_died = false;
+    if (!has_pawn)
+        return true; // not spawned yet
+    if (!corpse)
+    {
+        dead_seen_ = false;
+        return false;
+    }
+
+    if (!dead_seen_)
+    {
+        dead_seen_ = true;
+        timer_ = wait_tics;
+        if (just_died)
+            *just_died = true;
+    }
+    if (timer_ > 0)
+    {
+        timer_--;
+        return false;
+    }
+    return true;
+}
+
+int ScaleMove(int move, int frac)
+{
+    return move * frac / 128;
+}
+
 } // namespace botcfg

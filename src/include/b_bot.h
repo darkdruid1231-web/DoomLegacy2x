@@ -43,7 +43,7 @@ class BotAI
 
 extern unsigned num_bots;
 
-void Command_AddBot();
+void Command_AddBot_f(); ///< "addbot": the server adds one bot
 
 struct consvar_t;
 /// Bot cvars (1x b_game.c:78, m_menu.c:1334)

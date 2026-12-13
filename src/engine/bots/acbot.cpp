@@ -184,8 +184,7 @@ ACBot::ACBot(int sk)
     // 1x has bot skills 0..5, the AI's tables here have five levels: the top one is shared
     bot_skill = sk;
     skill = sk > 4 ? 4 : (sk < 0 ? 0 : sk);
-    respawn_timer = 0;
-    dead_seen = false;
+
     num_weapons = 0;
 
     straferight = false;
@@ -963,27 +962,18 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     cmd->Clear();
 
-    if (!subject->pawn)
     {
-        cmd->buttons |= ticcmd_t::BT_USE; // I want to spawn
-        return;
+        // 1x b_game.c:3003: a bot waits botrespawntime seconds after dying before it respawns
+        bool just_died;
+        bool corpse = subject->pawn && (subject->pawn->flags & MF_CORPSE);
+        bool use = respawn.Step(subject->pawn != NULL, corpse, B_RespawnTics(), &just_died);
+        if (just_died)
+            ClearPath(); // the dead bot forgets where it was going
+        if (use)
+            cmd->buttons |= ticcmd_t::BT_USE; // I want to (re)spawn
+        if (!subject->pawn || corpse)
+            return;
     }
-    if (subject->pawn->flags & MF_CORPSE)
-    {
-        // 1x b_game.c:3003: wait botrespawntime seconds after dying before respawning
-        if (!dead_seen)
-        {
-            dead_seen = true;
-            respawn_timer = B_RespawnTics();
-            ClearPath();
-        }
-        if (respawn_timer > 0)
-            respawn_timer--;
-        else
-            cmd->buttons |= ticcmd_t::BT_USE; // I want to respawn
-        return;
-    }
-    dead_seen = false;
 
     int botspeed = 1;
     int forwardmove = 0, sidemove = 0;
@@ -1229,8 +1219,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     // 1x bot_speed_frac (b_game.c:141): botspeed slows the bot down, 128 is full speed
     int speed_frac = B_SpeedFrac(bot_skill);
-    forwardmove = forwardmove * speed_frac / 128;
-    sidemove = sidemove * speed_frac / 128;
+    forwardmove = botcfg::ScaleMove(forwardmove, speed_frac);
+    sidemove = botcfg::ScaleMove(sidemove, speed_frac);
 
     cmd->forward = forwardmove;
     cmd->side = straferight ? sidemove : -sidemove;

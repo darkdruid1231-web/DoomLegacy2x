@@ -158,6 +158,16 @@ bool B_Selfish()
     return cv_bot_grab.value >= 4;
 }
 
+/// The generated names exist before the first bot is made, however the module is started.
+static void EnsureInit()
+{
+    if (bot_init_done)
+        return;
+    CV_botspeed_OnChange();
+    InitNames();
+    bot_init_done = true;
+}
+
 void B_Register()
 {
     cv_bots.Reg();
@@ -170,9 +180,7 @@ void B_Register()
     cv_bot_gen.Reg();
     cv_bot_grab.Reg();
 
-    CV_botspeed_OnChange();
-    InitNames();
-    bot_init_done = true;
+    EnsureInit();
     COM.AddCommand("addbot", Command_AddBot_f);
 }
 
@@ -205,6 +213,8 @@ void Command_AddBot_f()
         CONS_Printf("There is no game to add a bot to.\n");
         return;
     }
+
+    EnsureInit();
 
     int slot;
     for (slot = 0; slot < NUM_LOCALBOTS; slot++)

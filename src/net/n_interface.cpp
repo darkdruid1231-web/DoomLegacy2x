@@ -30,6 +30,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "netstate.h"
 #include "n_netfil.h"
 
 #include "g_game.h"
@@ -672,37 +673,34 @@ void LNetInterface::BroadcastGameState()
     if (netstate != SV_Running)
         return;
 
-    uint8_t buf[2048];
-    lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(PKT_GAME_STATE));
-    bs.write(static_cast<uint32_t>(game.tic));
-
-    // Number of players
-    uint8_t numPlayers = static_cast<uint8_t>(game.Players.size());
-    bs.write(numPlayers);
-
-    // Write each player's state
-    for (int i = 0; i < numPlayers; i++)
+    // Players is a map keyed by player number (1 based, with gaps), not an array.  Bots are
+    // players like any other and go into the packet in the same way.
+    std::vector<netstate::PlayerSnap> snaps;
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
     {
-        PlayerInfo *p = game.Players[i];
-        bs.write(static_cast<uint8_t>(p->number));
+        PlayerInfo *p = i->second;
+        if (!p)
+            continue;
 
+        netstate::PlayerSnap sn;
+        sn.number = static_cast<uint8_t>(p->number);
         if (p->pawn)
         {
-            bs.write(static_cast<uint8_t>(1)); // has mobj
-            bs.write(p->pawn->pos.x.value());
-            bs.write(p->pawn->pos.y.value());
-            bs.write(p->pawn->pos.z.value());
-            bs.write(p->pawn->yaw);
-            bs.write(static_cast<uint16_t>(0));  // state index not available for PlayerPawn
+            sn.has_mobj = true;
+            sn.x = p->pawn->pos.x.value();
+            sn.y = p->pawn->pos.y.value();
+            sn.z = p->pawn->pos.z.value();
+            sn.yaw = p->pawn->yaw;
+            sn.state = 0; // state index not available for PlayerPawn
         }
-        else
-        {
-            bs.write(static_cast<uint8_t>(0)); // no mobj
-        }
+        snaps.push_back(sn);
     }
 
-    broadcastPacket(buf, bs.getNumBytes());
+    uint8_t buf[2048];
+    size_t len = netstate::Encode(PKT_GAME_STATE, static_cast<uint32_t>(game.tic), snaps, buf,
+                                  sizeof(buf));
+    if (len)
+        broadcastPacket(buf, len);
 }
 
 bool FileCache::NetInfo(unsigned i, std::string &path, int *size, unsigned char *md5)

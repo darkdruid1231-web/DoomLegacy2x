@@ -31,6 +31,7 @@
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
+#include "netstate.h"
 #include "netfile.h"
 
 #include "g_game.h"
@@ -541,26 +542,19 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         case PKT_GAME_STATE:
         {
             // Client receives authoritative game state from server
-            uint32_t serverTic = stream->readUInt32();
-            uint8_t numPlayers = stream->readUInt8();
+            uint32_t serverTic = 0;
+            std::vector<netstate::PlayerSnap> snaps;
+            if (!netstate::Decode(*stream, serverTic, snaps))
+                break; // truncated packet
 
-            for (int i = 0; i < numPlayers; i++)
+            for (size_t si = 0; si < snaps.size(); si++)
             {
-                uint8_t pnum = stream->readUInt8();
-                uint8_t hasMobj = stream->readUInt8();
-
-                // Read position data into temp variables
-                int32_t server_x = 0, server_y = 0, server_z = 0;
-                uint32_t server_angle = 0;
-                uint16_t stateIndex = 0;
-                if (hasMobj)
-                {
-                    server_x = stream->readInt32();
-                    server_y = stream->readInt32();
-                    server_z = stream->readInt32();
-                    server_angle = stream->readUInt32();
-                    stateIndex = stream->readUInt16();
-                }
+                const netstate::PlayerSnap &sn = snaps[si];
+                uint8_t pnum = sn.number;
+                bool hasMobj = sn.has_mobj;
+                int32_t server_x = sn.x, server_y = sn.y, server_z = sn.z;
+                uint32_t server_angle = sn.yaw;
+                uint16_t stateIndex = sn.state;
 
                 // Find local player info (this machine's players)
                 LocalPlayerInfo *lp = nullptr;
@@ -623,14 +617,9 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 {
                     // Remote player: set up interpolation to new position
                     PlayerInfo *remotePlayer = nullptr;
-                    for (size_t k = 0; k < game.Players.size(); k++)
-                    {
-                        if (game.Players[k]->number == pnum)
-                        {
-                            remotePlayer = game.Players[k];
-                            break;
-                        }
-                    }
+                    GameInfo::player_iter_t rp = game.Players.find(pnum); // a map, not an array
+                    if (rp != game.Players.end())
+                        remotePlayer = rp->second;
                     if (remotePlayer && remotePlayer->pawn && hasMobj)
                     {
                         // Set up interpolation from current position to server position

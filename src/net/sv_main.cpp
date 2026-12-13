@@ -419,11 +419,10 @@ void GameInfo::TryRunTics(tic_t elapsed)
     // Client: advance interpolation for remote players
     if (!server)
     {
-        for (size_t i = 0; i < game.Players.size(); i++)
-        {
-            if (game.Players[i])
-                game.Players[i]->AdvanceInterpolation();
-        }
+        // Players is a map keyed by player number: indexing it would insert null entries
+        for (player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+            if (i->second)
+                i->second->AdvanceInterpolation();
     }
 
     while (elapsed-- > 0)

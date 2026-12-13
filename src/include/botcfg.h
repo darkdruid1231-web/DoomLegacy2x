@@ -102,6 +102,24 @@ int SkinIndex(int skinrand, bool botskin, int num_skins);
 /// How many bots to add to reach `req` (b_game.c:632).
 int RegulateCount(int req, int existing_bots, int max_players, int num_game_players);
 
+/// How a bot gets back into the game (b_game.c:2990-3020).  A bot without a pawn presses
+/// "use" at once (first spawn); a corpse waits `wait_tics` after it was first seen dead.
+class Respawn
+{
+  public:
+    Respawn() : dead_seen_(false), timer_(0) {}
+    /// One tic.  Returns true if the bot presses "use" now.  `just_died` is set on the tic
+    /// the corpse was first noticed (the caller forgets its path and targets then).
+    bool Step(bool has_pawn, bool corpse, int wait_tics, bool *just_died = 0);
+
+  private:
+    bool dead_seen_;
+    int timer_;
+};
+
+/// A move command (-127..127) at `frac`/128 of full speed (b_game.c:141 bot_speed_frac).
+int ScaleMove(int move, int frac);
+
 } // namespace botcfg
 
 #endif

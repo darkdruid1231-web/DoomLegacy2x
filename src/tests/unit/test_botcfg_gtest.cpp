@@ -241,6 +241,67 @@ TEST(BotNamesList, ListIsComplete)
     EXPECT_STREQ("TonyD-bot", names[NUM_NAMES - 1]);
 }
 
+TEST(BotRespawn, NoPawnSpawnsAtOnce)
+{ // the first spawn does not wait for botrespawntime
+    Respawn r;
+    EXPECT_TRUE(r.Step(false, false, 280));
+    EXPECT_TRUE(r.Step(false, false, 280));
+}
+
+TEST(BotRespawn, AliveNeverPressesUse)
+{
+    Respawn r;
+    for (int i = 0; i < 100; i++)
+        EXPECT_FALSE(r.Step(true, false, 280));
+}
+
+TEST(BotRespawn, CorpseWaitsTheConfiguredTime)
+{ // b_game.c:3003 and 3016: the wait starts at death, then the bot presses use
+    Respawn r;
+    bool died = false;
+    EXPECT_FALSE(r.Step(true, true, 5, &died));
+    EXPECT_TRUE(died) << "the caller must forget the bot's path on the first dead tic";
+    int waited = 1;
+    while (!r.Step(true, true, 5, &died))
+    {
+        EXPECT_FALSE(died);
+        ASSERT_LT(++waited, 100);
+    }
+    EXPECT_EQ(5, waited) << "5 tics of waiting, then use";
+    EXPECT_TRUE(r.Step(true, true, 5)) << "and it keeps pressing until it is respawned";
+}
+
+TEST(BotRespawn, TheWaitRestartsAtTheNextDeath)
+{
+    Respawn r;
+    bool died;
+    for (int i = 0; i < 20; i++)
+        r.Step(true, true, 5, &died);
+    EXPECT_FALSE(r.Step(true, false, 5)) << "respawned and alive";
+    EXPECT_FALSE(r.Step(true, true, 5, &died));
+    EXPECT_TRUE(died);
+}
+
+TEST(BotRespawn, TimeIsTheCvarSecondsTimesTicrate)
+{ // botrespawntime is in seconds (5..255), the timer in tics
+    Respawn r;
+    int n = 0;
+    while (!r.Step(true, true, 8 * 35))
+        ASSERT_LT(++n, 1000);
+    EXPECT_EQ(8 * 35, n) << "280 tics of waiting, then use";
+}
+
+TEST(BotMove, ScaledByTheSpeedFraction)
+{ // b_game.c:141: 128 is full speed, the slowest speed is 70/128
+    EXPECT_EQ(50, ScaleMove(50, 128));
+    EXPECT_EQ(27, ScaleMove(50, SpeedFrac(0)));
+    EXPECT_EQ(-27, ScaleMove(-50, SpeedFrac(0)));
+    EXPECT_EQ(0, ScaleMove(0, 70));
+    for (int i = 0; i < 6; i++)
+        EXPECT_LE(ScaleMove(50, SpeedFrac(i)), ScaleMove(50, SpeedFrac(i + 1)))
+            << "a higher speed index is never slower";
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

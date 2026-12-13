@@ -126,8 +126,9 @@ void PlayerOptions::Write(BitStream *stream)
     stream->write(color);
     stream->write(skin);
 
-    stream->write(autoaim);
-    stream->write(originalweaponswitch);
+    // bool would be widened to a 32 bit int by write() while Read() takes one byte
+    stream->write(uint8_t(autoaim));
+    stream->write(uint8_t(originalweaponswitch));
     for (int i = 0; i < NUMWEAPONS; i++)
         stream->write(weaponpref[i]);
 

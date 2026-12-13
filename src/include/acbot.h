@@ -25,6 +25,7 @@
 #define acbot_h 1
 
 #include "b_bot.h"
+#include "botcfg.h"
 #include "m_fixed.h"
 #include <list>
 
@@ -34,8 +35,7 @@ class ACBot : public BotAI
   protected:
     int skill;     ///< skill level of the bot, 0..4 (the AI's tables)
     int bot_skill; ///< 1x bot skill 0..5, for the speed
-    int respawn_timer; ///< tics until a dead bot presses "use" (1x botrespawntime)
-    bool dead_seen;    ///< the corpse has been noticed, the timer is running
+    botcfg::Respawn respawn; ///< waits botrespawntime after death
 
     byte num_weapons; // used to check if got a new weapon
 
@@ -56,6 +56,8 @@ class ACBot : public BotAI
 
   public:
     ACBot(int skill);
+    int Skill() const { return skill; }         ///< the AI's skill 0..4
+    int BotSkill() const { return bot_skill; }  ///< 1x bot skill 0..5
     virtual ~ACBot(){}; // shut up compiler
 
     virtual void BuildInput(PlayerInfo *p, int elapsed_tics);

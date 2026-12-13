@@ -160,6 +160,20 @@ target_link_libraries(test_botcfg_gtest PRIVATE
 add_test(NAME botcfg_gtest COMMAND test_botcfg_gtest)
 
 # ---------------------------------------------------------------------------
+# test_netstate_gtest — the per-tic player state packet, bots included.
+# ---------------------------------------------------------------------------
+add_executable(test_netstate_gtest unit/test_netstate_gtest.cpp)
+target_include_directories(test_netstate_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netstate_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
+
+# ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
 # loopback: targeted sends, client->server, stale peer indices.
 # ---------------------------------------------------------------------------
