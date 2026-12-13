@@ -5,6 +5,7 @@
 # complex dependencies on interface/ (I_Error, CONS_Printf).
 
 set(UTIL_BASE_SOURCES
+    compat.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

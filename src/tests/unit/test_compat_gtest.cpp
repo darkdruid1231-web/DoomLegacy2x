@@ -1,0 +1,617 @@
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by Doom Legacy Team.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief Characterisation tests for the Boom/MBF/MBF21 compatibility state.
+///
+/// Every expectation here is taken from Doom Legacy 1.48.18 (SVN r1804,
+/// legacy_one/trunk/src/g_game.c).  The line numbers quoted are from that
+/// revision.  The tests are the spec: when 2x deliberately deviates from 1x,
+/// the deviation is called out in a comment and in the test name.
+///
+/// Deliberate interface differences from 1x (behaviour is identical):
+///  - 1x keeps these as ~40 loose globals (EN_boom, EN_mbf, ...).  2x keeps
+///    them in one compat::State value so they can be unit tested and saved
+///    with a demo without touching global state.
+///  - 1x mixes the cvar defaults (cv_mbf_dropoff.EV, ...) with the EN_ bytes.
+///    2x holds the same values as plain fields on the State; the cvars that
+///    read them arrive with the follow-up tasks.
+
+#include "compat.h"
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+
+using namespace compat;
+
+namespace
+{
+
+// A zeroed comp[] vector: "no compatibility quirk requested" = modern behaviour.
+struct CompVec
+{
+    unsigned char v[COMP_TOTAL];
+    CompVec() { std::memset(v, 0, sizeof(v)); }
+    CompVec &set(int idx, unsigned char val = 1)
+    {
+        v[idx] = val;
+        return *this;
+    }
+};
+
+State DoomState(bool mbf21 = false)
+{
+    State s;
+    SetGamemode(s, FAMILY_DOOM, mbf21);
+    return s;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// comp[] indices.  These are the PrBoom/MBF demo option positions, so they are
+// part of the demo format and must never be reordered.  (g_game.c:312-355)
+// ---------------------------------------------------------------------------
+TEST(CompatIndices, MatchPrBoomDemoOrder)
+{
+    EXPECT_EQ(0, comp_telefrag);
+    EXPECT_EQ(1, comp_dropoff);
+    EXPECT_EQ(2, comp_vile);
+    EXPECT_EQ(3, comp_pain);
+    EXPECT_EQ(4, comp_skull);
+    EXPECT_EQ(5, comp_blazing);
+    EXPECT_EQ(6, comp_doorlight);
+    EXPECT_EQ(7, comp_model);
+    EXPECT_EQ(8, comp_god);
+    EXPECT_EQ(9, comp_falloff);
+    EXPECT_EQ(10, comp_floors);
+    EXPECT_EQ(11, comp_skymap);
+    EXPECT_EQ(12, comp_pursuit);
+    EXPECT_EQ(13, comp_doorstuck);
+    EXPECT_EQ(14, comp_staylift);
+    EXPECT_EQ(15, comp_zombie);
+    EXPECT_EQ(16, comp_stairs);
+    EXPECT_EQ(17, comp_infcheat);
+    EXPECT_EQ(18, comp_zerotags);
+    EXPECT_EQ(19, comp_moveblock);
+    EXPECT_EQ(20, comp_respawn);
+    EXPECT_EQ(21, comp_sound);
+    EXPECT_EQ(22, comp_666);
+    EXPECT_EQ(23, comp_soul);
+    EXPECT_EQ(24, comp_maskedanim);
+    EXPECT_EQ(25, comp_ouchface);
+    EXPECT_EQ(26, comp_maxhealth);
+    EXPECT_EQ(27, comp_translucency);
+    EXPECT_EQ(28, comp_ledgeblock);
+    EXPECT_EQ(29, comp_friendlyspawn);
+    EXPECT_EQ(30, comp_voodooscroller);
+    EXPECT_EQ(31, comp_reservedlineflag);
+    EXPECT_EQ(32, COMP_NUM);
+    EXPECT_EQ(32, COMP_TOTAL);
+}
+
+// ---------------------------------------------------------------------------
+// G_set_gamemode  (g_game.c:3274-3322)
+// ---------------------------------------------------------------------------
+TEST(CompatGamemode, DoomEnablesDoomBoomMbfButNotMbf21)
+{
+    State s = DoomState();
+    EXPECT_EQ(1, s.doom_etc);
+    EXPECT_EQ(1, s.boom);
+    EXPECT_EQ(1, s.mbf);
+    EXPECT_EQ(0, s.mbf21);
+    EXPECT_EQ(0, s.heretic);
+    EXPECT_EQ(0, s.hexen);
+    EXPECT_EQ(0, s.strife);
+    EXPECT_EQ(0, s.heretic_hexen);
+    EXPECT_EQ(0, s.inventory);
+}
+
+TEST(CompatGamemode, DoomWithMbf21DetectedEnablesMbf21)
+{
+    State s = DoomState(true);
+    EXPECT_EQ(1, s.mbf21);
+    EXPECT_EQ(1, s.mbf);
+    EXPECT_EQ(1, s.boom);
+}
+
+TEST(CompatGamemode, HereticDisablesDoomFamilyAndEnablesInventory)
+{
+    State s;
+    SetGamemode(s, FAMILY_HERETIC, false);
+    EXPECT_EQ(1, s.heretic);
+    EXPECT_EQ(0, s.hexen);
+    EXPECT_EQ(1, s.heretic_hexen);
+    EXPECT_EQ(0, s.doom_etc);
+    EXPECT_EQ(0, s.boom);
+    EXPECT_EQ(0, s.mbf);
+    EXPECT_EQ(1, s.inventory);
+}
+
+TEST(CompatGamemode, HexenIsHereticHexenAndNotHeretic)
+{
+    State s;
+    SetGamemode(s, FAMILY_HEXEN, false);
+    EXPECT_EQ(0, s.heretic);
+    EXPECT_EQ(1, s.hexen);
+    EXPECT_EQ(1, s.heretic_hexen);
+    EXPECT_EQ(0, s.doom_etc);
+    EXPECT_EQ(1, s.inventory);
+}
+
+TEST(CompatGamemode, StrifeIsNotHereticHexenButHasInventoryAndNoDoomFamily)
+{
+    State s;
+    SetGamemode(s, FAMILY_STRIFE, false);
+    EXPECT_EQ(1, s.strife);
+    EXPECT_EQ(0, s.heretic_hexen); // heretic || hexen only, g_game.c:3319
+    EXPECT_EQ(0, s.doom_etc);
+    EXPECT_EQ(0, s.boom);
+    EXPECT_EQ(0, s.mbf);
+    EXPECT_EQ(1, s.inventory);
+}
+
+TEST(CompatGamemode, Mbf21DetectionIsIgnoredOutsideDoom)
+{
+    // The detect test sits after the switch, so non-Doom jumps past it. (3308-3313)
+    State s;
+    SetGamemode(s, FAMILY_HERETIC, true);
+    EXPECT_EQ(0, s.mbf21);
+    EXPECT_EQ(0, s.ledgeblock);
+}
+
+TEST(CompatGamemode, SwitchingFamilyClearsPreviousFamily)
+{
+    State s;
+    SetGamemode(s, FAMILY_HERETIC, false);
+    SetGamemode(s, FAMILY_DOOM, false);
+    EXPECT_EQ(0, s.heretic);
+    EXPECT_EQ(0, s.heretic_hexen);
+    EXPECT_EQ(1, s.doom_etc);
+    EXPECT_EQ(0, s.inventory);
+}
+
+// ---------------------------------------------------------------------------
+// G_gamemode_EN_defaults  (g_game.c:3235-3265)
+// ---------------------------------------------------------------------------
+TEST(CompatGamemodeDefaults, DoomModernDefaults)
+{
+    State s = DoomState();
+    EXPECT_EQ(1, s.skull_bounce_fix);
+    EXPECT_EQ(1, s.skull_bounce_floor);
+    EXPECT_EQ(1, s.catch_respawn_0);
+    EXPECT_EQ(1, s.pushers);
+    EXPECT_EQ(1, s.doorlight);
+    EXPECT_EQ(1, s.invul_god);
+    EXPECT_EQ(1, s.boom_physics);
+    EXPECT_EQ(1, s.boom_floor);
+    EXPECT_EQ(0, s.blazing_double_sound);
+    EXPECT_EQ(0, s.vile_revive_bug);
+    EXPECT_EQ(0, s.sleeping_sarg_bug);
+    EXPECT_EQ(0, s.skull_limit);
+    EXPECT_EQ(0, s.old_pain_spawn);
+    EXPECT_EQ(0, s.doom_movestep_bug);
+    EXPECT_EQ(1, s.mbf_telefrag);
+}
+
+TEST(CompatGamemodeDefaults, HereticGetsBoomFloorAndTelefragButNotBoomPhysics)
+{
+    State s;
+    SetGamemode(s, FAMILY_HERETIC, false);
+    EXPECT_EQ(1, s.boom_floor);    // EN_boom | EN_heretic
+    EXPECT_EQ(1, s.mbf_telefrag);  // EN_mbf | EN_heretic
+    EXPECT_EQ(0, s.pushers);       // = EN_boom
+    EXPECT_EQ(0, s.doorlight);
+    EXPECT_EQ(0, s.invul_god);
+    EXPECT_EQ(0, s.boom_physics);
+    EXPECT_EQ(1, s.skull_bounce_fix); // Heretic never fixed it, we default to fixed
+}
+
+TEST(CompatGamemodeDefaults, HexenHasNoBoomFloorOrTelefrag)
+{
+    State s;
+    SetGamemode(s, FAMILY_HEXEN, false);
+    EXPECT_EQ(0, s.boom_floor);
+    EXPECT_EQ(0, s.mbf_telefrag);
+}
+
+TEST(CompatGamemodeDefaults, Mbf21DependentDefaults)
+{
+    State plain = DoomState(false);
+    EXPECT_EQ(1, plain.ledgeblock);       // EN_boom | EN_mbf21
+    EXPECT_EQ(0, plain.friendlyspawn);
+    EXPECT_EQ(1, plain.voodooscroller);   // !EN_mbf21
+    EXPECT_EQ(0, plain.reserved_line_flag);
+    EXPECT_EQ(0, plain.mbf21_action);
+
+    State m21 = DoomState(true);
+    EXPECT_EQ(1, m21.ledgeblock);
+    EXPECT_EQ(1, m21.friendlyspawn);
+    EXPECT_EQ(0, m21.voodooscroller);
+    EXPECT_EQ(1, m21.reserved_line_flag);
+    EXPECT_EQ(1, m21.mbf21_action);
+}
+
+// ---------------------------------------------------------------------------
+// Legacy demo version -> Boom/MBF enables  (g_game.c:4139-4141)
+// ---------------------------------------------------------------------------
+TEST(CompatLegacyDemo, BoomStartsAtDemoVersion129)
+{
+    State s = DoomState();
+    SetFromLegacyDemoVersion(s, 128);
+    EXPECT_EQ(0, s.boom);
+    SetFromLegacyDemoVersion(s, 129);
+    EXPECT_EQ(1, s.boom);
+}
+
+TEST(CompatLegacyDemo, MbfStartsAtDemoVersion147)
+{
+    State s = DoomState();
+    SetFromLegacyDemoVersion(s, 146);
+    EXPECT_EQ(0, s.mbf);
+    SetFromLegacyDemoVersion(s, 147);
+    EXPECT_EQ(1, s.mbf);
+}
+
+TEST(CompatLegacyDemo, OldLegacyDemoHasNeitherBoomNorMbf)
+{
+    State s = DoomState();
+    SetFromLegacyDemoVersion(s, 111);
+    EXPECT_EQ(0, s.boom);
+    EXPECT_EQ(0, s.mbf);
+}
+
+// ---------------------------------------------------------------------------
+// Boom / MBF / PrBoom demo header  (g_game.c:4147-4211)
+// ---------------------------------------------------------------------------
+TEST(CompatBoomHeader, BoomSignatureWithoutCompatibilityFlagEnablesBoomNotMbf)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 202, 'B', false);
+    EXPECT_EQ(1, s.boom);
+    EXPECT_EQ(0, s.mbf);
+    EXPECT_EQ(202, r.compat_level);
+    EXPECT_EQ(202, r.demoversion);
+    EXPECT_EQ(32, r.max_players); // level >= 200
+}
+
+TEST(CompatBoomHeader, MbfSignatureLevel203EnablesMbf)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 203, 'M', false);
+    EXPECT_EQ(1, s.boom);
+    EXPECT_EQ(1, s.mbf);
+    EXPECT_EQ(203, r.compat_level);
+}
+
+TEST(CompatBoomHeader, MbfSignatureBelow203DoesNotEnableMbf)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 202, 'M', false);
+    EXPECT_EQ(0, s.mbf);
+}
+
+TEST(CompatBoomHeader, CompatibilityFlagTurnsBoomOffAndImitatesDoom2)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 202, 'B', true);
+    EXPECT_EQ(0, s.boom);
+    EXPECT_EQ(0, s.mbf);
+    EXPECT_EQ(110, r.demoversion); // "imitate non-Boom demo", g_game.c:4435
+}
+
+TEST(CompatBoomHeader, CompatibilityFlagOnOldBoomClampsLevelTo200)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 201, 'B', true);
+    EXPECT_EQ(200, r.compat_level);
+}
+
+TEST(CompatBoomHeader, CompatibilityFlagOnLevel203KeepsLevel)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 203, 'M', true);
+    EXPECT_EQ(203, r.compat_level);
+    EXPECT_EQ(0, s.boom);
+    EXPECT_EQ(0, s.mbf); // mbf requires boom
+}
+
+TEST(CompatBoomHeader, LxDoomIsBoomLevel200AndIgnoresCompatibilityFlag)
+{
+    // demoversion 203 with signature 'B' is LxDoom. (g_game.c:4166-4175)
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 203, 'B', true);
+    EXPECT_EQ(1, s.boom);
+    EXPECT_EQ(0, s.mbf);
+    EXPECT_EQ(200, r.compat_level);
+    EXPECT_EQ(203, r.demoversion); // not forced to 110: compat mode treated as 0
+}
+
+TEST(CompatBoomHeader, Level200AndAboveHave32Players)
+{
+    State s = DoomState();
+    BoomHeaderResult r = SetFromBoomDemoHeader(s, 200, 'B', true); // level clamps to 200
+    EXPECT_EQ(32, r.max_players);
+}
+
+// ---------------------------------------------------------------------------
+// G_demo_defaults  (g_game.c:3351-3410)
+// ---------------------------------------------------------------------------
+TEST(CompatDemoDefaults, VanillaDemoTurnsAllBoomFeaturesOff)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 202, 'B', true); // boom = 0, mbf = 0
+    SetDemoDefaults(s, 110);
+    EXPECT_EQ(0, s.pushers);
+    EXPECT_EQ(0, s.variable_friction);
+    EXPECT_EQ(0, s.boom_floor);
+    EXPECT_EQ(0, s.boom_physics);
+    EXPECT_EQ(0, s.doorlight);
+    EXPECT_EQ(0, s.invul_god);
+    EXPECT_EQ(0, s.invul_skymap);
+    EXPECT_EQ(0, s.zerotags);
+    EXPECT_EQ(0, s.rndsoundpitch);
+    EXPECT_EQ(0, s.doorstuck);
+    EXPECT_EQ(0, s.skull_bounce_fix);
+    EXPECT_EQ(0, s.catch_respawn_0);
+}
+
+TEST(CompatDemoDefaults, VanillaDoomDemoKeepsDoomBugs)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 202, 'B', true);
+    SetDemoDefaults(s, 110);
+    EXPECT_EQ(1, s.doom_movestep_bug);     // doom_etc && !boom
+    EXPECT_EQ(1, s.blazing_double_sound);  // doom_etc_before_201
+    EXPECT_EQ(1, s.skull_limit);
+    EXPECT_EQ(1, s.old_pain_spawn);
+    EXPECT_EQ(1, s.vile_revive_bug);
+    EXPECT_EQ(1, s.sleeping_sarg_bug);     // doom_etc && dv < 204
+}
+
+TEST(CompatDemoDefaults, Boom200AddsFrictionAndFloorsOnly)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 200, 'B', false);
+    SetDemoDefaults(s, 200);
+    EXPECT_EQ(1, s.pushers);
+    EXPECT_EQ(1, s.variable_friction);
+    EXPECT_EQ(1, s.boom_floor);
+    EXPECT_EQ(0, s.boom_physics);
+    EXPECT_EQ(0, s.doorlight);
+    EXPECT_EQ(0, s.invul_god);
+    EXPECT_EQ(0, s.zerotags);
+    EXPECT_EQ(1, s.rndsoundpitch);
+    EXPECT_EQ(0, s.doom_movestep_bug); // boom on
+    EXPECT_EQ(1, s.blazing_double_sound); // still before 2.01
+}
+
+TEST(CompatDemoDefaults, Boom201AddsPhysicsDoorlightGodZerotagsAndFixesDoomBugs)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 201, 'B', false);
+    SetDemoDefaults(s, 201);
+    EXPECT_EQ(1, s.boom_physics);
+    EXPECT_EQ(1, s.doorlight);
+    EXPECT_EQ(1, s.invul_god);
+    EXPECT_EQ(1, s.invul_skymap);
+    EXPECT_EQ(1, s.zerotags);
+    EXPECT_EQ(0, s.blazing_double_sound);
+    EXPECT_EQ(0, s.skull_limit);
+    EXPECT_EQ(0, s.old_pain_spawn);
+    EXPECT_EQ(0, s.vile_revive_bug);
+    EXPECT_EQ(0, s.doorstuck); // needs 2.02
+    EXPECT_EQ(1, s.sleeping_sarg_bug); // fixed in 2.04
+}
+
+TEST(CompatDemoDefaults, Boom202AddsDoorstuck)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 202, 'B', false);
+    SetDemoDefaults(s, 202);
+    EXPECT_EQ(1, s.doorstuck);
+}
+
+TEST(CompatDemoDefaults, Boom204FixesSleepingSarg)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 204, 'B', false);
+    SetDemoDefaults(s, 204);
+    EXPECT_EQ(0, s.sleeping_sarg_bug);
+    SetDemoDefaults(s, 203);
+    EXPECT_EQ(1, s.sleeping_sarg_bug);
+}
+
+TEST(CompatDemoDefaults, MbfDemoEnablesAllMbfBehaviours)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 203, 'M', false);
+    SetDemoDefaults(s, 203);
+    EXPECT_EQ(1, s.mbf_dropoff);
+    EXPECT_EQ(1, s.mbf_falloff);
+    EXPECT_EQ(1, s.mbf_avoid_hazard);
+    EXPECT_EQ(1, s.mbf_backing);
+    EXPECT_EQ(1, s.mbf_pursuit);
+    EXPECT_EQ(1, s.mbf_staylift);
+    EXPECT_EQ(1, s.mbf_help_friend);
+    EXPECT_EQ(1, s.mbf_monkeys);
+    EXPECT_EQ(1, s.enable_friend);
+    EXPECT_EQ(1, s.friend_enabled);
+    EXPECT_EQ(1, s.mbf_dogs);
+    EXPECT_EQ(1, s.mbf_dog_jumping);
+}
+
+TEST(CompatDemoDefaults, BoomOnlyDemoTurnsAllMbfBehavioursOff)
+{
+    State s = DoomState();
+    SetFromBoomDemoHeader(s, 202, 'B', false);
+    SetDemoDefaults(s, 202);
+    EXPECT_EQ(0, s.mbf_dropoff);
+    EXPECT_EQ(0, s.mbf_pursuit);
+    EXPECT_EQ(0, s.mbf_staylift);
+    EXPECT_EQ(0, s.mbf_help_friend);
+    EXPECT_EQ(0, s.mbf_monkeys);
+    EXPECT_EQ(0, s.enable_friend);
+    EXPECT_EQ(0, s.friend_enabled);
+    EXPECT_EQ(0, s.mbf_dogs);
+}
+
+TEST(CompatDemoDefaults, DoesNotTouchTelefragOrSkullBounceFloor)
+{
+    // G_demo_defaults leaves these as G_gamemode_EN_defaults set them.
+    State s = DoomState();
+    s.mbf_telefrag = 0;
+    s.skull_bounce_floor = 0;
+    SetDemoDefaults(s, 110);
+    EXPECT_EQ(0, s.mbf_telefrag);
+    EXPECT_EQ(0, s.skull_bounce_floor);
+}
+
+TEST(CompatDemoDefaults, Mbf21FlagsFollowMbf21Enable)
+{
+    State s = DoomState(true);
+    SetDemoDefaults(s, 221);
+    EXPECT_EQ(1, s.ledgeblock);
+    EXPECT_EQ(1, s.friendlyspawn);
+    EXPECT_EQ(0, s.voodooscroller);
+    EXPECT_EQ(1, s.reserved_line_flag);
+    EXPECT_EQ(1, s.mbf21_action);
+}
+
+// ---------------------------------------------------------------------------
+// comp[] vector -> enables  (g_game.c:4380-4410)
+// Each comp[] bit set to 1 means "emulate the old/buggy behaviour".
+// ---------------------------------------------------------------------------
+TEST(CompatCompVector, AllZeroGivesModernBehaviour)
+{
+    State s = DoomState();
+    CompVec c;
+    ApplyCompVector(s, c.v, 203);
+    EXPECT_EQ(1, s.mbf_telefrag);
+    EXPECT_EQ(1, s.mbf_dropoff);
+    EXPECT_EQ(0, s.vile_revive_bug);
+    EXPECT_EQ(0, s.skull_limit);
+    EXPECT_EQ(0, s.old_pain_spawn);
+    EXPECT_EQ(0, s.blazing_double_sound);
+    EXPECT_EQ(1, s.doorlight);
+    EXPECT_EQ(1, s.boom_physics);
+    EXPECT_EQ(1, s.invul_god);
+    EXPECT_EQ(1, s.mbf_falloff);
+    EXPECT_EQ(1, s.boom_floor);
+    EXPECT_EQ(1, s.mbf_pursuit);
+    EXPECT_EQ(2, s.doorstuck); // comp_doorstuck clear -> MBF value 2
+    EXPECT_EQ(1, s.mbf_staylift);
+    EXPECT_EQ(1, s.catch_respawn_0);
+    EXPECT_EQ(1, s.skull_bounce_fix);
+    EXPECT_EQ(1, s.zerotags);
+    EXPECT_EQ(0, s.doom_movestep_bug);
+}
+
+TEST(CompatCompVector, EachBitMapsToItsEnable)
+{
+    struct Case
+    {
+        int idx;
+        int State::*field;
+        int expect_when_set;
+    };
+    // field, value after comp[idx]=1 starting from all-zero vector
+    const Case cases[] = {
+        {comp_telefrag, &State::mbf_telefrag, 0},
+        {comp_dropoff, &State::mbf_dropoff, 0},
+        {comp_vile, &State::vile_revive_bug, 1},
+        {comp_pain, &State::skull_limit, 1},
+        {comp_skull, &State::old_pain_spawn, 1},
+        {comp_blazing, &State::blazing_double_sound, 1},
+        {comp_doorlight, &State::doorlight, 0},
+        {comp_model, &State::boom_physics, 0},
+        {comp_god, &State::invul_god, 0},
+        {comp_falloff, &State::mbf_falloff, 0},
+        {comp_floors, &State::boom_floor, 0},
+        {comp_pursuit, &State::mbf_pursuit, 0},
+        {comp_doorstuck, &State::doorstuck, 0},
+        {comp_staylift, &State::mbf_staylift, 0},
+        {comp_respawn, &State::catch_respawn_0, 0},
+        {comp_soul, &State::skull_bounce_fix, 0},
+        {comp_zerotags, &State::zerotags, 0},
+        {comp_moveblock, &State::doom_movestep_bug, 1},
+    };
+    for (const Case &c : cases)
+    {
+        State s = DoomState();
+        CompVec v;
+        v.set(c.idx);
+        ApplyCompVector(s, v.v, 203);
+        EXPECT_EQ(c.expect_when_set, s.*(c.field)) << "comp index " << c.idx;
+    }
+}
+
+TEST(CompatCompVector, InvulSkymapFollowsCompPursuit_1xQuirk)
+{
+    // 1x reads comp[comp_pursuit] here (g_game.c:4396), not comp[comp_skymap].
+    // That looks like a typo in 1x, but demos recorded by 1x depend on it, so
+    // 2x reproduces it until we decide otherwise.
+    State s = DoomState();
+    CompVec v;
+    v.set(comp_pursuit);
+    ApplyCompVector(s, v.v, 203);
+    EXPECT_EQ(0, s.invul_skymap);
+
+    State t = DoomState();
+    CompVec w;
+    w.set(comp_skymap);
+    ApplyCompVector(t, w.v, 203);
+    EXPECT_EQ(1, t.invul_skymap); // comp_skymap itself is ignored
+}
+
+TEST(CompatCompVector, UnmappedBitsChangeNothing)
+{
+    const int unmapped[] = {comp_zombie, comp_stairs, comp_infcheat, comp_sound,
+                            comp_666,    comp_maskedanim, comp_ouchface,
+                            comp_maxhealth, comp_translucency};
+    State base = DoomState();
+    CompVec zero;
+    ApplyCompVector(base, zero.v, 203);
+    for (int idx : unmapped)
+    {
+        State s = DoomState();
+        CompVec v;
+        v.set(idx);
+        ApplyCompVector(s, v.v, 203);
+        EXPECT_EQ(0, std::memcmp(&base, &s, sizeof(State))) << "comp index " << idx;
+    }
+}
+
+TEST(CompatCompVector, Mbf21BitsOnlyApplyFromDemoVersion221)
+{
+    CompVec v;
+    v.set(comp_ledgeblock, 0).set(comp_friendlyspawn).set(comp_voodooscroller).set(comp_reservedlineflag);
+
+    State old = DoomState();
+    ApplyCompVector(old, v.v, 203);
+    EXPECT_EQ(1, old.ledgeblock);  // untouched gamemode defaults
+    EXPECT_EQ(0, old.friendlyspawn);
+    EXPECT_EQ(1, old.voodooscroller);
+
+    State m21 = DoomState();
+    ApplyCompVector(m21, v.v, 221);
+    EXPECT_EQ(0, m21.ledgeblock);  // = comp[comp_ledgeblock] (not inverted)
+    EXPECT_EQ(1, m21.friendlyspawn);
+    EXPECT_EQ(1, m21.voodooscroller);
+    EXPECT_EQ(1, m21.reserved_line_flag);
+}
+
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

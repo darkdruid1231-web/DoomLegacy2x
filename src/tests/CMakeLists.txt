@@ -70,6 +70,22 @@ target_compile_definitions(test_fixed_t_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME fixed_t_gtest COMMAND test_fixed_t_gtest)
 
 # ---------------------------------------------------------------------------
+# test_compat_gtest — Boom/MBF/MBF21 compatibility state.  Characterisation
+# tests taken from Doom Legacy 1.48.18 (legacy_one g_game.c); see the file
+# header.  Pure logic, links util_base only.
+# ---------------------------------------------------------------------------
+add_executable(test_compat_gtest unit/test_compat_gtest.cpp)
+target_include_directories(test_compat_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_compat_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME compat_gtest COMMAND test_compat_gtest)
+
+# ---------------------------------------------------------------------------
 # test_vector — vec_t<fixed_t> operations.
 # Links against util_base (no interface deps needed).
 # ---------------------------------------------------------------------------
