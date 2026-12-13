@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
 
 /**
@@ -90,6 +91,13 @@ class EnetNetworkAdapter : public INetworkAdapter
     // Reset the host
     void reset();
 
+    /// A peer that went away (disconnect event or timeout) since the last call; false if none.
+    /// The pointer is only good for comparing: ENet has freed or reused the peer.
+    bool popDisconnectedPeer(ENetPeer *&peer);
+
+    /// Ask one peer to disconnect (after what was sent to it has gone out).
+    void disconnectPeer(ENetPeer *peer);
+
     // --- Server discovery: raw UDP "info packets" outside the ENet connection protocol ---
     // They share the game port: ENet's intercept callback hands every datagram to us first, and
     // anything starting with INFO_MAGIC is kept for the discovery code (ENet drops the rest of
@@ -121,6 +129,7 @@ class EnetNetworkAdapter : public INetworkAdapter
         uint16_t port;
     };
     std::deque<InfoPacket> m_info;
+    std::deque<ENetPeer *> m_gone;
 
     static int InterceptCallback(ENetHost *host, ENetEvent *event);
     friend struct InfoRegistry;

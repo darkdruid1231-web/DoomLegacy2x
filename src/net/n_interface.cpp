@@ -22,6 +22,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <set>
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -36,6 +37,8 @@
 #include "n_mserv.h"
 
 #include "g_game.h"
+#include "g_level.h"
+#include "g_mapinfo.h"
 #include "g_type.h"
 #include "g_player.h"
 
@@ -432,7 +435,10 @@ void LNetInterface::CL_Connect(const Address &addr)
     adapter->connect(a.hostString().c_str(), a.port);
 
     server_con = new LConnection();
-    server_con->setNetInterface(this); // it was never set: nothing the client sent left the machine
+    server_con->initClientSide(this, a);
+    server_con_established = false;
+    request_sent = false;
+    connect_started = I_GetTime();
     netstate = CL_Connecting;
 }
 
@@ -584,11 +590,23 @@ void LNetInterface::Update()
             break;
 
         case CL_Connecting:
-            // Check connection state
-            if (server_con && adapter && adapter->isConnected())
+            // ENet link is up: now ask the server to let us in (1x CL_Send_Join).  The state
+            // becomes CL_Connected when the server accepts (PKT_CONNECT_ACCEPT).
+            if (server_con && adapter && adapter->isConnected() && !request_sent)
             {
-                netstate = CL_Connected;
-                CONS_Printf("Connected to server!\n");
+                uint8_t buf[1024];
+                lnet::BitStream bs(buf, sizeof(buf));
+                bs.write(U8(PKT_CONNECT_REQUEST));
+                server_con->writeConnectRequest(&bs);
+                adapter->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+                request_sent = true;
+            }
+            else if (nowtime - connect_started > 20 * TICRATE)
+            {
+                CONS_Printf("The server does not answer.\n");
+                if (server_con)
+                    server_con->onConnectTerminated(ReasonConnectionLost, "timeout");
+                return;
             }
             break;
 
@@ -601,6 +619,21 @@ void LNetInterface::Update()
     {
         server_con->onConnectionTerminated(ReasonConnectionLost, "Connection lost");
         return;
+    }
+
+    // Clients whose ENet connection went away (the packet does not always arrive first)
+    if (adapter && (netstate == SV_Running || netstate == SV_WaitingClients))
+    {
+        ENetPeer *gone;
+        while (adapter->popDisconnectedPeer(gone))
+            for (size_t i = 0; i < client_con.size(); i++)
+                if (client_con[i]->peer == gone)
+                {
+                    LConnection *c = client_con[i];
+                    c->onConnectionTerminated(ReasonConnectionLost, "Connection lost");
+                    delete c;
+                    break;
+                }
     }
 
     // Server discovery packets that came in on the game port
@@ -630,7 +663,14 @@ void LNetInterface::Update()
             uint8_t packetType = buffer[0];
 
             // Route packet to appropriate connection
-            if (netstate == CL_Connected && server_con)
+            if (netstate == CL_Connecting && server_con &&
+                (packetType == PKT_CONNECT_ACCEPT || packetType == PKT_CONNECT_REJECT))
+            {
+                lnet::BitStream bs(buffer, len);
+                bs.readUInt8();
+                server_con->handlePacket(static_cast<PacketType>(packetType), &bs);
+            }
+            else if (netstate == CL_Connected && server_con)
             {
                 // Client: all game packets go to server connection
                 if (packetType >= PKT_CHAT || packetType == PKT_DISCONNECT)
@@ -649,6 +689,7 @@ void LNetInterface::Update()
                 {
                     // Find which client has the matching peer index
                     // The peer index corresponds to the order clients connected
+                    bool known = false;
                     for (size_t i = 0; i < client_con.size(); i++)
                     {
                         // compare peers, not indices: the adapter's index shifts when an
@@ -658,8 +699,15 @@ void LNetInterface::Update()
                             lnet::BitStream bs(buffer, len);
                             bs.readUInt8(); // consume packet type
                             client_con[i]->handlePacket(static_cast<PacketType>(packetType), &bs);
+                            known = true;
                             break;
                         }
+                    }
+                    if (!known && packetType == PKT_CONNECT_REQUEST)
+                    {
+                        lnet::BitStream bs(buffer, len);
+                        bs.readUInt8();
+                        SV_HandleConnectRequest(peer, &bs);
                     }
                 }
             }
@@ -697,7 +745,7 @@ void LNetInterface::SendChat(int from, int to, const char *msg)
 {
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(0x10)); // PKT_CHAT
+    bs.write(U8(PKT_CHAT));
     bs.write(U8(from));
     bs.write(U8(to));
     bs.writeString(msg);
@@ -712,7 +760,7 @@ void LNetInterface::Pause(int pnum, bool on)
 {
     uint8_t buf[16];
     lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(0x11)); // PKT_PAUSE
+    bs.write(U8(PKT_PAUSE));
     bs.write(U8(pnum));
     bs.writeFlag(on);
 
@@ -722,11 +770,157 @@ void LNetInterface::Pause(int pnum, bool on)
         server_con->sendPacket(buf, bs.getNumBytes());
 }
 
+//========================================================
+//   Join flow
+//========================================================
+
+// Server: 1x SV_ConnectRequest (d_clisrv.c:4440)
+void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
+{
+    Address from(ntohl(peer->address.host), peer->address.port);
+    LConnection *c = new LConnection();
+    c->initServerSide(this, from, peer);
+
+    const char *err = "";
+    if (!c->readConnectRequest(stream, &err))
+    {
+        CONS_Printf("Refusing the connection from %s: %s\n", from.toString().c_str(), err);
+        uint8_t buf[300];
+        lnet::BitStream bs(buf, sizeof(buf));
+        bs.write(U8(PKT_CONNECT_REJECT));
+        bs.writeString(err);
+        EnetNetworkAdapter::sendToPeer(peer, buf, (bs.getBitPosition() + 7) / 8);
+        adapter->disconnectPeer(peer); // after the reason has gone out
+        delete c;
+        return;
+    }
+
+    uint8_t buf[1024];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_CONNECT_ACCEPT));
+    c->writeConnectAccept(&bs);
+    EnetNetworkAdapter::sendToPeer(peer, buf, (bs.getBitPosition() + 7) / 8);
+
+    c->onConnectionEstablished(); // adds it to client_con
+    c->SendAllNetVars();
+    SV_SendRoster(); // everybody needs to know about the new players
+    if (game.state == GameInfo::GS_LEVEL || game.state == GameInfo::GS_WAIT)
+        ; // a running game comes to the client as a savegame, it asks for it itself
+}
+
+void LNetInterface::SV_SendRoster(LConnection *only)
+{
+    uint8_t buf[1400];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_ROSTER_S2C));
+    uint8_t n = 0;
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        if (i->second && i->second->playerstate != PST_REMOVE)
+            n++;
+    bs.write(n);
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+    {
+        if (!i->second || i->second->playerstate == PST_REMOVE)
+            continue;
+        bs.write(uint8_t(i->second->number));
+        bs.writeString(i->second->name.c_str());
+    }
+    size_t len = (bs.getBitPosition() + 7) / 8;
+    if (only)
+        only->sendPacket(buf, len);
+    else
+        for (size_t k = 0; k < client_con.size(); k++)
+            client_con[k]->sendPacket(buf, len);
+}
+
+void LNetInterface::SV_SendGameStart()
+{
+    if (client_con.empty())
+        return;
+    uint8_t buf[64];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_GAME_START_S2C));
+    bs.write(uint8_t(game.skill));
+    bs.write(int32_t(game.initial_map ? game.initial_map->mapnumber : 0));
+    bs.write(int32_t(game.initial_ep));
+    size_t len = (bs.getBitPosition() + 7) / 8;
+    for (size_t k = 0; k < client_con.size(); k++)
+        client_con[k]->sendPacket(buf, len);
+    SV_SendRoster();
+}
+
+void LNetInterface::CL_HandleGameStart(BitStream *stream)
+{
+    if (stream->getRemainingBits() < 8 * 9)
+        return;
+    uint8_t skill = stream->readUInt8();
+    int32_t mapnumber, ep;
+    stream->read(&mapnumber);
+    stream->read(&ep);
+
+    game.skill = skill_t(skill);
+    game.initial_map = game.FindMapInfo(mapnumber);
+    game.initial_ep = ep;
+    game.currentcluster = game.initial_map ? game.FindCluster(game.initial_map->cluster) : NULL;
+    CONS_Printf("The server starts a game (skill %d, map %d)\n", skill, mapnumber);
+
+    if (on_game_start)
+        on_game_start();
+    else
+        game.CL_StartGame();
+}
+
+void LNetInterface::CL_HandleRoster(BitStream *stream)
+{
+    if (stream->getRemainingBits() < 8)
+        return;
+    uint8_t n = stream->readUInt8();
+    std::set<int> listed;
+    for (unsigned i = 0; i < n && stream->getRemainingBits() >= 16; i++)
+    {
+        int number = stream->readUInt8();
+        char name[64];
+        stream->readString(name, sizeof(name));
+        listed.insert(number);
+
+        bool mine = false;
+        for (int j = 0; j < NUM_LOCALPLAYERS; j++)
+            if (LocalPlayers[j].pnumber == number)
+                mine = true;
+
+        GameInfo::player_iter_t it = game.Players.find(number);
+        if (it != game.Players.end())
+        {
+            if (!mine)
+                it->second->name = name;
+        }
+        else if (!mine) // our own players are made by CL_StartGame
+        {
+            PlayerInfo *p = new PlayerInfo();
+            p->number = number;
+            p->name = name;
+            if (!game.AddPlayer(p))
+                delete p;
+        }
+    }
+
+    // players who left
+    for (GameInfo::player_iter_t it = game.Players.begin(); it != game.Players.end(); it++)
+    {
+        bool mine = false;
+        for (int j = 0; j < NUM_LOCALPLAYERS; j++)
+            if (LocalPlayers[j].pnumber == it->first)
+                mine = true;
+        if (!mine && !listed.count(it->first) && it->second)
+            it->second->playerstate = PST_REMOVE;
+    }
+}
+
 void LNetInterface::SendNetVar(U16 netid, const char *str)
 {
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(0x12)); // PKT_NETVAR
+    bs.write(U8(PKT_NETVAR_S2C));
     bs.write(netid);
     bs.writeString(str);
 
@@ -743,7 +937,7 @@ void LNetInterface::RequestSuicide(int pnum)
 {
     uint8_t buf[8];
     lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(0x13)); // PKT_SUICIDE
+    bs.write(U8(PKT_SUICIDE_C2S));
     bs.write(U8(pnum));
 
     if (server_con)

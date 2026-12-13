@@ -56,6 +56,8 @@ enum PacketType
     PKT_SAVEGAME_REQUEST_C2S, ///< client, files done, asks for the savegame (1x: server pushes it)
     PKT_REPAIR, ///< network repair, both directions (1x PT_REPAIR)
     PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
+    PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
+    PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
     PKT_TEST = 0xFF
 };
 
@@ -85,6 +87,24 @@ class LConnection : public GhostConnection
     /// Get the network interface
     LNetInterface *getNetInterface() const { return netInterface; }
     void setNetInterface(LNetInterface *n) { netInterface = n; }
+
+    /// Client side of a connection to `server`.
+    void initClientSide(LNetInterface *n, const Address &server)
+    {
+        netInterface = n;
+        remoteAddress = server;
+        isServer = false;
+        initiator = true;
+    }
+    /// Server side of a connection from the client at `from`, ENet peer `p`.
+    void initServerSide(LNetInterface *n, const Address &from, struct _ENetPeer *p)
+    {
+        netInterface = n;
+        remoteAddress = from;
+        isServer = true;
+        initiator = false;
+        peer = p;
+    }
 
     /// Get connection state
     int getConnectionState() const { return connectionState; }
@@ -153,6 +173,9 @@ class LConnection : public GhostConnection
     void rpcSuicide_c2s(U8 pnum);
     void rpcRequestPOVchange_c2s(S32 pnum);
     void rpcTiccmd_c2s(S32 pnum, const struct ticcmd_t *cmd, uint16_t seq = 0);
+
+    /// Server: tell this client the value of every netvar (1x: sent with the join).
+    void SendAllNetVars();
 
     /// Client: files are ready; get the savegame if the server wants us to, else start.
     void clientFilesReady();

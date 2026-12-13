@@ -337,7 +337,13 @@ bool GameInfo::CL_StartGame()
     int n = 1 + cv_splitscreen.value;
     for (int i = 0; i < n; i++)
         if (!LocalPlayers[i].info)
-            LocalPlayers[i].info = game.AddPlayer(new PlayerInfo(&LocalPlayers[i]));
+        {
+            PlayerInfo *p = new PlayerInfo(&LocalPlayers[i]);
+            // a client plays under the number the server gave it
+            if (!server && LocalPlayers[i].pnumber > 0)
+                p->number = LocalPlayers[i].pnumber;
+            LocalPlayers[i].info = game.AddPlayer(p);
+        }
 
     // TODO add bots
     ViewPlayers.clear();

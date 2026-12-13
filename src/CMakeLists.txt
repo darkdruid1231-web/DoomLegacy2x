@@ -341,6 +341,38 @@ target_compile_definitions(test_discovery_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME discovery_engine_gtest COMMAND test_discovery_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_join_engine_gtest — the join flow between a server and clients on loopback.
+# ---------------------------------------------------------------------------
+add_executable(test_join_engine_gtest tests/unit/test_join_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_join_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_join_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_join_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_join_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME join_engine_gtest COMMAND test_join_engine_gtest)
+
+# ---------------------------------------------------------------------------
 # test_menu_widget — Widget draw call verification via FakeRenderBackend.
 # ---------------------------------------------------------------------------
 add_executable(test_menu_widget tests/unit/test_menu_widget.cpp ${INTERFACE_SOURCES})

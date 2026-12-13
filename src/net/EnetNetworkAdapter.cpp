@@ -96,6 +96,21 @@ bool EnetNetworkAdapter::sendInfoPacket(uint32_t host, uint16_t port, const void
     return enet_socket_send(m_host->socket, &a, &b, 1) > 0;
 }
 
+bool EnetNetworkAdapter::popDisconnectedPeer(ENetPeer *&peer)
+{
+    if (m_gone.empty())
+        return false;
+    peer = m_gone.front();
+    m_gone.pop_front();
+    return true;
+}
+
+void EnetNetworkAdapter::disconnectPeer(ENetPeer *peer)
+{
+    if (peer)
+        enet_peer_disconnect_later(peer, 0);
+}
+
 bool EnetNetworkAdapter::popInfoPacket(std::string &payload, uint32_t &host, uint16_t &port)
 {
     if (m_info.empty())
@@ -266,6 +281,8 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
     if (!buffer || size == 0 || !m_host)
         return 0;
 
+    for (;;) // connect and disconnect events are handled here, a packet is returned
+    {
     ENetEvent event;
     int result = enet_host_service(m_host, &event, 0);
 
@@ -304,12 +321,13 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
                 m_serverPeer = event.peer;
                 CONS_Printf("Connected to server\n");
             }
-            return 0;
+            continue;
 
         case ENET_EVENT_TYPE_DISCONNECT:
             if (m_isServer)
             {
                 // Find and remove client
+                m_gone.push_back(event.peer);
                 for (size_t i = 0; i < m_clientCount; i++)
                 {
                     if (m_clientPeers[i] == event.peer)
@@ -331,7 +349,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
                 m_serverPeer = nullptr;
                 CONS_Printf("Disconnected from server\n");
             }
-            return 0;
+            continue;
 
         case ENET_EVENT_TYPE_RECEIVE:
             if (event.packet && event.packet->data && event.packet->dataLength > 0)
@@ -356,7 +374,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
             return 0;
     }
 
-    return 0;
+    }
 }
 
 bool EnetNetworkAdapter::isConnected() const
@@ -451,6 +469,7 @@ void EnetNetworkAdapter::reset()
         m_host = nullptr;
     }
     m_info.clear();
+    m_gone.clear();
     m_serverPeer = nullptr;
     m_clientCount = 0;
     memset(m_clientPeers, 0, sizeof(m_clientPeers));

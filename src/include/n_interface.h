@@ -29,6 +29,7 @@
 #include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
 #include "data/d_ticcmd.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,28 @@ class LNetInterface
 
     /// Closes server connection
     void CL_Reset();
+
+    // --- Join flow (1x d_clisrv.c CL_ConnectToServer / SV_ConnectRequest) ---
+
+    /// Client: the server accepted us and the files are done (default: wait for the game start).
+    /// Replaceable so tests can run without a WAD.
+    std::function<void()> on_joined;
+    /// Client: the server started a game (default: GameInfo::CL_StartGame).
+    std::function<void()> on_game_start;
+
+    bool server_con_established = false; ///< client: the server accepted the connection
+    bool request_sent = false;           ///< client: the connect request is on its way
+    unsigned connect_started = 0;        ///< client: when the connection attempt began (tics)
+
+    /// Server: a datagram from a peer without a connection asked to join.
+    void SV_HandleConnectRequest(struct _ENetPeer *peer, BitStream *stream);
+    /// Server: tell the clients the game has started (skill, map) and who plays.
+    void SV_SendGameStart();
+    /// Server: tell the clients (one or all) who is in the game.
+    void SV_SendRoster(LConnection *only = nullptr);
+    /// Client: the server started a game / told who is playing.
+    void CL_HandleGameStart(BitStream *stream);
+    void CL_HandleRoster(BitStream *stream);
 
     /// Opens a server to the world
     void SV_Open(bool waitforplayers = false);

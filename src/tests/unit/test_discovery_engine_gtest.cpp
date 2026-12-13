@@ -39,7 +39,11 @@ class Discovery : public ::testing::Test
     void SetUp() override
     {
         game.server = true;
+        game.netgame = false;
         game.ClearPlayers();
+        game.maxplayers = 32;
+        cv_allownewplayers.Set(1);
+        cv_maxplayers.Set(32);
         cv_servername.Set("Loopback test server");
         cv_server1.Set("127.0.0.1");
         cv_server2.Set("");
@@ -49,6 +53,7 @@ class Discovery : public ::testing::Test
         server->SV_Open(false);
         client = new LNetInterface(Address(IPProtocol, Address::Any, 0));
         client->game_port = PORT;
+        client->on_joined = [] {}; // the join itself is tested in test_join_engine_gtest
         client->ping_address = Address("127.0.0.1", PORT);
     }
     void TearDown() override

@@ -619,6 +619,10 @@ void GameInfo::SV_FinishStartGame()
     paused = false;
     SetState(GS_LEVEL);
 
+    // the clients start the same game
+    if (server && net)
+        net->SV_SendGameStart();
+
     // 1x g_game.c:1595: the server adds the bots when the players have taken their slots
     if (server)
         B_RegulateBots(cv_bots.value);

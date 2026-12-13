@@ -154,26 +154,21 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         }
     }
 
-    if (netInterface->netstate == LNetInterface::SV_Running)
+    // The joining players take their slots at once, also while the server waits for players:
+    // the accept packet tells the client its player numbers (d_clisrv.c:4470 SV_AddNode).
+    // CheckJoin has made sure that they all fit.
+    for (unsigned i = 0; i < n; i++)
     {
-        // read joining players' preferences
-        for (unsigned i = 0; i < n; i++)
-        {
-            PlayerInfo *p = new PlayerInfo();
-            p->options.Read(stream);
-            p->connection = this;
-            p->client_hash = remoteAddress.hash();
+        PlayerInfo *p = new PlayerInfo();
+        p->options.Read(stream);
+        p->connection = this;
+        p->client_hash = remoteAddress.hash();
 
-            p->name = p->options.name;
+        p->name = p->options.name;
 
-            player.push_back(p);
-            if (!game.AddPlayer(p))
-                I_Error("shouldn't happen! rotten!\n");
-        }
-    }
-    else
-    {
-        // Waiting for players
+        player.push_back(p);
+        if (!game.AddPlayer(p))
+            I_Error("shouldn't happen! rotten!\n");
     }
 
     stream->read(&join_flags);
@@ -215,8 +210,8 @@ bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorS
         stream->read(&(*t)->pnumber);
 
     // read server properties
-    serverinfo_t *s = new serverinfo_t(remoteAddress);
-    s->Read(*stream);
+    serverinfo_t s(remoteAddress);
+    s.Read(*stream);
 
     // TODO check if we have the correct gametype DLL!
     game.gtype->ReadServerInfo(*stream);
@@ -263,8 +258,7 @@ void LConnection::onConnectionEstablished()
     else
     {
         // server side - this is a new client connection
-        peerIndex = netInterface->adapter->getLastConnectedPeerIndex();
-        peer = netInterface->adapter->getPeer(peerIndex);
+        // (peer was set when the connection was created from the connect request)
         netInterface->client_con.push_back(this);
 
         int k = player.size();
@@ -290,6 +284,13 @@ void LConnection::SendSavegameToClient()
         return;
     }
     CONS_Printf("Send savegame (%u bytes)\n", (unsigned)data.size());
+}
+
+void LConnection::SendAllNetVars()
+{
+    for (consvar_t *cv = consvar_t::cvar_list; cv; cv = cv->next)
+        if (cv->flags & CV_NETVAR)
+            rpcSendNetVar_s2c(cv->netid, cv->str);
 }
 
 void LConnection::resetClient()
@@ -326,8 +327,16 @@ void LConnection::clientFilesReady()
 
 void LConnection::clientStartGame()
 {
+    // Joined, with whatever files the server needs.  The level starts when the server says so
+    // (PKT_GAME_START_S2C), or has come with the savegame.
+    if (netInterface->on_joined)
+    {
+        netInterface->on_joined();
+        return;
+    }
     game.CL_SpawnClient();
-    game.CL_StartGame();
+    if (!game.currentcluster)
+        game.SetState(GameInfo::GS_WAIT);
 }
 
 void LConnection::onConnectionTerminated(int reason, const char *error)
@@ -351,8 +360,7 @@ void LConnection::ConnectionTerminated(bool established)
         netInterface->CL_Reset();
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
-        if (established)
-            COM.AppendText("exitgame\n");
+        COM.AppendText("exitgame\n"); // also when the server refused us
     }
     else
     {
@@ -365,6 +373,7 @@ void LConnection::ConnectionTerminated(bool established)
                 player[i]->playerstate = PST_REMOVE;
             }
             netInterface->SV_RemoveConnection(this);
+            netInterface->SV_SendRoster(); // the others learn who left
         }
         else
         {
@@ -707,6 +716,78 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
         case PKT_DISCONNECT:
             onConnectionTerminated(ReasonSelfDisconnect, "Received disconnect");
+            break;
+
+        case PKT_CONNECT_ACCEPT:
+            if (isConnectionToServer() && !netInterface->server_con_established)
+            {
+                const char *err = "";
+                if (!readConnectAccept(stream, &err))
+                {
+                    CONS_Printf("The server's answer was not understood.\n");
+                    onConnectTerminated(ReasonConnectionRejected, "bad accept");
+                    break;
+                }
+                netInterface->server_con_established = true;
+                onConnectionEstablished();
+            }
+            break;
+
+        case PKT_CONNECT_REJECT:
+            if (isConnectionToServer())
+            {
+                char msg[256];
+                stream->readString(msg);
+                CONS_Printf("The server refused the connection: %s\n", msg);
+                onConnectTerminated(ReasonConnectionRejected, msg);
+            }
+            break;
+
+        case PKT_NETVAR_S2C:
+            if (isConnectionToServer())
+            {
+                U16 id = stream->readUInt16();
+                char str[256];
+                stream->readString(str);
+                consvar_t::GotNetVar(id, str);
+            }
+            break;
+
+        case PKT_MESSAGE_S2C:
+            if (isConnectionToServer())
+            {
+                S8 pnum = stream->readInt8();
+                char msg[256];
+                stream->readString(msg);
+                S8 priority = stream->readInt8();
+                S8 mtype = stream->readInt8();
+                (void)pnum;
+                (void)priority;
+                (void)mtype;
+                CONS_Printf("%s\n", msg);
+            }
+            break;
+
+        case PKT_KICK_S2C:
+            if (isConnectionToServer())
+            {
+                U8 pnum = stream->readUInt8();
+                char msg[256];
+                stream->readString(msg);
+                (void)pnum;
+                CONS_Printf("You have been kicked: %s\n", msg);
+                onConnectionTerminated(ReasonConnectionRejected, msg);
+            }
+            break;
+
+        case PKT_GAME_START_S2C:
+            if (isConnectionToServer())
+                netInterface->CL_HandleGameStart(stream);
+            break;
+
+        case PKT_ROSTER_S2C:
+            if (isConnectionToServer())
+                netInterface->CL_HandleRoster(stream);
             break;
 
         default:
