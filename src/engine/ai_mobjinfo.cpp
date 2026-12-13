@@ -20019,3 +20019,30 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      NULL,
      NULL,
      "Bat"}};
+
+
+/// Default MBF21 thing flags of the Doom monsters (1x info.c MBF21FLAGS(), after DSDA-Doom).
+/// The initializers above omit flags3, so they are set here, before main().
+///
+/// DEVIATION from 1x: 1x's table gives the Cyberdemon and the Spider Mastermind neither MF2_BOSS
+/// nor MF3_NORADIUSDMG, so with its flag based radius attack they would take splash damage,
+/// unlike vanilla Doom and the MBF21 spec (DSDA-Doom has both on them). We set both.
+static struct Mbf21DefaultThingFlags
+{
+    Mbf21DefaultThingFlags()
+    {
+        mobjinfo[MT_VILE].flags3 |= MF3_DMGIGNORED | MF3_NOTHRESHOLD | MF3_SHORTMRANGE;
+        mobjinfo[MT_UNDEAD].flags3 |= MF3_LONGMELEE | MF3_RANGEHALF;
+        mobjinfo[MT_FATSO].flags3 |= MF3_MAP07_BOSS1;
+        mobjinfo[MT_BABY].flags3 |= MF3_MAP07_BOSS2;
+        mobjinfo[MT_BRUISER].flags3 |= MF3_E1M8_BOSS;
+        mobjinfo[MT_SKULL].flags3 |= MF3_RANGEHALF;
+        mobjinfo[MT_SPIDER].flags3 |= MF3_E3M8_BOSS | MF3_E4M8_BOSS | MF3_RANGEHALF |
+                                      MF3_FULLVOLSOUNDS | MF3_NORADIUSDMG;
+        mobjinfo[MT_CYBORG].flags3 |= MF3_E2M8_BOSS | MF3_E4M6_BOSS | MF3_RANGEHALF |
+                                      MF3_HIGHERMPROB | MF3_FULLVOLSOUNDS | MF3_NORADIUSDMG;
+        mobjinfo[MT_SPIDER].flags2 |= MF2_BOSS; // already set, listed for the radius attack rule
+        mobjinfo[MT_CYBORG].flags2 |= MF2_BOSS;
+        mobjinfo[MT_IMP].flags3 |= MF3_RANGEHALF; // Heretic imp
+    }
+} mbf21_default_thing_flags;

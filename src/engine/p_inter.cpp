@@ -754,7 +754,10 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     reactiontime = 0;
 
     // get angry
-    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE)) && source && source != target &&
+    // 1x p_inter.c:3566: MBF21 DMGIGNORED (MT_VILE) attackers never anger, NOTHRESHOLD (MT_VILE)
+    // targets always retaliate
+    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
+        source != target && !(source->flags3 & MF3_DMGIGNORED) &&
         compat::InfightingAllowsRetaliation(cv_infighting.value != 0, P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {

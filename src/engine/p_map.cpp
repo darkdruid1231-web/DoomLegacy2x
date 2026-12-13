@@ -1790,7 +1790,9 @@ static bool PIT_RadiusAttack(Actor *thing)
     if (thing->mp->CheckSight(thing, Bomb.b))
     {
         // MBF21 NORADIUSDMG: some monsters don't take radius damage
-        if (thing->flags3 & MF3_NORADIUSDMG)
+        // 1x p_map.c:4143: bosses (spider, cyberdemon) are immune, unless the blast is forced
+        if ((thing->flags2 & MF2_BOSS) && (thing->flags3 & MF3_NORADIUSDMG) &&
+            !(Bomb.b->flags3 & MF3_FORCERADIUSDMG))
             return true;
 
         int damage = (Bomb.damage * ((Bomb.radius - dist) / Bomb.radius)).floor() + 1;

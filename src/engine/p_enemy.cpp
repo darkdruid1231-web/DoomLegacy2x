@@ -351,33 +351,26 @@ bool DActor::CheckMissileRange()
     if (!info->meleestate)
         dist -= 128; // no melee attack, so fire more
 
-    if (type == MT_VILE)
+    // 1x p_enemy.c:926-985, flag driven (MBF21), the flags default on MT_VILE, MT_UNDEAD, ...
+    if (flags3 & MF3_SHORTMRANGE)
     {
         if (dist > 14 * 64)
             return false; // too far away
     }
 
-    if (type == MT_UNDEAD)
+    if (flags3 & MF3_LONGMELEE)
     {
         if (dist < 196)
             return false; // close for fist attack
-        dist >>= 1;
     }
 
-    if (type == MT_CYBORG || type == MT_SPIDER || type == MT_SKULL ||
-        type == MT_IMP) // heretic monster
-    {
+    if (flags3 & MF3_RANGEHALF)
         dist >>= 1;
-    }
 
     if (dist > 200)
         dist = 200;
 
-    // MBF21 SHORTMRANGE: shorter missile attack range
-    if (flags3 & MF3_SHORTMRANGE && dist > 64)
-        dist = 64;
-
-    if (type == MT_CYBORG && dist > 160)
+    if ((flags3 & MF3_HIGHERMPROB) && dist > 160)
         dist = 160;
 
     if (P_Random() < dist)
@@ -1031,7 +1024,7 @@ seeyou:
                 break;
         }
 
-        if (actor->flags2 & MF2_BOSS)
+        if ((actor->flags2 & MF2_BOSS) || (actor->flags3 & MF3_FULLVOLSOUNDS))
         {
             // full volume
             S_StartAmbSound(NULL, sound);
@@ -1189,7 +1182,7 @@ nomissile:
     {
         if ((actor->type == MT_WIZARD || actor->type == MT_BISHOP) && P_Random() < 128)
             S_StartScreamSound(actor, actor->info->seesound);
-        else if (actor->flags2 & MF2_BOSS)
+        else if ((actor->flags2 & MF2_BOSS) || (actor->flags3 & MF3_FULLVOLSOUNDS))
             S_StartAmbSound(NULL, actor->info->activesound);
         else if (actor->type == MT_PIG)
             S_StartScreamSound(actor, SFX_PIG_ACTIVE1 + (P_Random() & 1));
@@ -2070,7 +2063,7 @@ void A_Scream(DActor *actor)
     }
 
     // Check for bosses.
-    if (actor->flags2 & MF2_BOSS)
+    if ((actor->flags2 & MF2_BOSS) || (actor->flags3 & MF3_FULLVOLSOUNDS))
         S_StartAmbSound(NULL, sound); // full volume
     else
         S_StartScreamSound(actor, sound);
