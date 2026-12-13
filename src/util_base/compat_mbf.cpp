@@ -529,6 +529,14 @@ int HitscanSpreadAngle(int spread, int signed_random)
     return static_cast<int>((spread_bam * signed_random) / 255);
 }
 
+int AmmoAfterShot(bool mbf21, int ammo, int used)
+{
+    ammo -= used;
+    if (mbf21 && ammo < 0)
+        ammo = 0;
+    return ammo;
+}
+
 int DehGroupId(int deh_group0, int value, bool &ok)
 {
     ok = value >= 0;

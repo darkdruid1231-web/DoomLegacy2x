@@ -647,6 +647,41 @@ void dehacked_t::Read_Thing(const char *str)
             continue;
         }
 
+        if (!strcasecmp(word, "MBF21"))
+        {
+            // "MBF21 Bits" (1x dehacked.c:1633): names add flags, a number is assigned
+            // according to the MBF21 spec and replaces the MBF21 flags.
+            deh_key_detect |= compat::DET_MBF21;
+            mobjinfo_t *m = &mobjinfo[t];
+            for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+            {
+                if (!strcasecmp(w, "Bits"))
+                    continue;
+                if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                {
+                    unsigned f1, f2, f3;
+                    DEH_ConvertActionFlags(0, unsigned(strtoul(w, NULL, 10)), f1, f2, f3);
+                    m->flags2 &= ~(MF2_LOGRAV | MF2_BOSS | MF2_RIP);
+                    m->flags3 &= ~0xFFFFu;
+                    m->flags2 |= f2;
+                    m->flags3 |= f3;
+                    break;
+                }
+                flag_mnemonic_t *b = BEX_FlagMnemonics;
+                for (; b->name && strcasecmp(w, b->name); b++)
+                    ;
+                if (!b->name)
+                    error("Thing %s : Bits name unknown: %s\n", str, w);
+                else if (b->flagword == 3)
+                    m->flags3 |= b->flag;
+                else if (b->flagword == 2)
+                    m->flags2 |= b->flag;
+                else
+                    m->flags |= b->flag;
+            }
+            continue;
+        }
+
         int value = FindValue();
 
         // set the value in appropriate field
@@ -840,6 +875,27 @@ void dehacked_t::Read_Frame(const char *str)
                 state->args[ai] = value;
                 state->args_set |= 1 << ai;
                 deh_key_detect |= compat::DET_MBF21;
+            }
+            else if (!strcasecmp(word, "MBF21"))
+            {
+                // "MBF21 Bits": the frame flags (1x dehacked.c:2073), SKILL5FAST = 1
+                deh_key_detect |= compat::DET_MBF21;
+                unsigned fr = 0;
+                for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+                {
+                    if (!strcasecmp(w, "Bits"))
+                        continue;
+                    if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                    {
+                        fr = (strtoul(w, NULL, 10) & 1) ? SFF_SKILL5_FAST : 0; // numeric assign
+                        break;
+                    }
+                    if (!strcasecmp(w, "SKILL5FAST"))
+                        fr |= SFF_SKILL5_FAST;
+                    else
+                        error("Frame %s : Frame Bits name unknown: %s\n", str, w);
+                }
+                state->frflags = (state->frflags & ~SFF_SKILL5_FAST) | Uint8(fr);
             }
             else if (!strcasecmp(word, "Unknown"))
             {
@@ -1076,7 +1132,54 @@ void dehacked_t::Read_Weapon(int num)
         char *word = p.GetToken(" \t");
 
         if (!strcasecmp(word, "Ammo"))
-            wpnlev1info[num].ammo = ammotype_t(value);
+        {
+            word = p.GetToken(" \t");
+            if (word && !strcasecmp(word, "per"))
+            {
+                // "Ammo per shot", MBF21: also selects the MBF21 ammo rules (1x dehacked.c:3597)
+                deh_key_detect |= compat::DET_MBF21;
+                wpnlev1info[num].ammopershoot = value;
+                wpnlev1info[num].eflags |= WEF_MBF21_PER_SHOT;
+            }
+            else
+                wpnlev1info[num].ammo = ammotype_t(value);
+        }
+        else if (!strcasecmp(word, "MBF21"))
+        {
+            // "MBF21 Bits" (1x dehacked.c:3612): replaces the weapon flags
+            deh_key_detect |= compat::DET_MBF21;
+            static const struct
+            {
+                const char *name;
+                int flag;
+            } wpf_names[] = {{"NOTHRUST", WPF_NO_THRUST},
+                             {"SILENT", WPF_SILENT},
+                             {"NOAUTOFIRE", WPF_NO_AUTOFIRE},
+                             {"FLEEMELEE", WPF_FLEE_MELEE},
+                             {"AUTOSWITCHFROM", WPF_AUTOSWITCH_FROM},
+                             {"NOAUTOSWITCHTO", WPF_NO_AUTOSWITCH_TO}};
+            unsigned wflags = 0;
+            for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+            {
+                if (!strcasecmp(w, "Bits"))
+                    continue;
+                if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                {
+                    wflags = unsigned(strtoul(w, NULL, 10)); // numeric assign
+                    break;
+                }
+                size_t i;
+                for (i = 0; i < sizeof(wpf_names) / sizeof(wpf_names[0]); i++)
+                    if (!strcasecmp(w, wpf_names[i].name))
+                    {
+                        wflags |= wpf_names[i].flag;
+                        break;
+                    }
+                if (i == sizeof(wpf_names) / sizeof(wpf_names[0]))
+                    error("Weapon %d : Bits name unknown: %s\n", num, w);
+            }
+            wpnlev1info[num].flags = Uint8(wflags);
+        }
         else
         {
             value = -FindState();

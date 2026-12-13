@@ -1191,3 +1191,20 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
         thing->Remove();
     }
 }
+
+
+/// Default MBF21 weapon flags of the Doom weapons (1x d_items.c).  The tables omit them.
+/// wp_phoenixrod: vanilla Heretic does not autofire the Phoenix Rod either.
+static struct Mbf21DefaultWeaponFlags
+{
+    Mbf21DefaultWeaponFlags()
+    {
+        wpnlev1info[wp_fist].flags = WPF_FLEE_MELEE | WPF_AUTOSWITCH_FROM | WPF_NO_AUTOSWITCH_TO;
+        wpnlev1info[wp_pistol].flags = WPF_AUTOSWITCH_FROM;
+        wpnlev1info[wp_missile].flags = WPF_NO_AUTOFIRE;
+        wpnlev1info[wp_bfg].flags = WPF_NO_AUTOFIRE;
+        wpnlev1info[wp_chainsaw].flags = WPF_NO_THRUST | WPF_FLEE_MELEE | WPF_NO_AUTOSWITCH_TO;
+        wpnlev1info[wp_phoenixrod].flags = WPF_NO_AUTOFIRE;
+        wpnlev2info[wp_phoenixrod].flags = WPF_NO_AUTOFIRE;
+    }
+} mbf21_default_weapon_flags;

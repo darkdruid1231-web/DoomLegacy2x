@@ -6515,6 +6515,15 @@ struct state_t
     Sint32 parm1, parm2; ///< MBF "Unknown 1/2" parameters (DeHackEd), used by the MBF actions.
     Sint32 args[8];      ///< MBF21 "Args1-8" parameters (DeHackEd), used by the MBF21 actions.
     Uint8 args_set;      ///< Bit i set: args[i] was given explicitly (otherwise the action defaults it).
+    Uint8 frflags;       ///< MBF21 frame flags (state_frame_flags_t)
+};
+
+/// MBF21 frame flags (1x infoext.h:61, the SKILL5FAST bit of "MBF21 Bits")
+enum state_frame_flags_t
+{
+    SFF_SKILL5_FAST = 0x01,    ///< tics halve with fastmonsters / nightmare
+    SFF_SKILL5_APPLIED = 0x02, ///< the halving is currently applied
+    SFF_SKILL5_LSB = 0x04,     ///< saved low bit of the tics, to restore them exactly
 };
 
 /// \brief Description of a single first-person sprite (weapon) state

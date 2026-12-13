@@ -125,17 +125,36 @@ void FastMonster_OnChange()
     };
 
     int i;
-    if (cv_fastmonsters.value && !fast)
+    // 1x p_enemy.c:419: the frames flagged SKILL5FAST (the Demon's by default, or from DeHackEd
+    // "MBF21 Bits") run at half the tics.  The tics are restored exactly (the odd bit is saved).
+    if (bool(cv_fastmonsters.value) != fast)
     {
-        for (i = S_SARG_RUN1; i <= S_SARG_PAIN2; i++)
-            states[i].tics >>= 1;
-        fast = true;
-    }
-    else if (!cv_fastmonsters.value && fast)
-    {
-        for (i = S_SARG_RUN1; i <= S_SARG_PAIN2; i++)
-            states[i].tics <<= 1;
-        fast = false;
+        for (i = 0; i < NUMSTATES; i++)
+        {
+            state_t *st = &states[i];
+            if (!(st->frflags & SFF_SKILL5_FAST))
+                continue;
+
+            if (cv_fastmonsters.value && !(st->frflags & SFF_SKILL5_APPLIED))
+            {
+                if (st->tics >= 2)
+                {
+                    st->frflags &= ~SFF_SKILL5_LSB;
+                    if (st->tics & 1)
+                        st->frflags |= SFF_SKILL5_LSB;
+                    st->tics >>= 1;
+                    st->frflags |= SFF_SKILL5_APPLIED;
+                }
+            }
+            else if (!cv_fastmonsters.value && (st->frflags & SFF_SKILL5_APPLIED))
+            {
+                st->tics <<= 1;
+                if (st->frflags & SFF_SKILL5_LSB)
+                    st->tics |= 1;
+                st->frflags &= ~(SFF_SKILL5_APPLIED | SFF_SKILL5_LSB);
+            }
+        }
+        fast = bool(cv_fastmonsters.value);
     }
 
     for (i = 0; MonsterMissileInfo[i].type != -1; i++)

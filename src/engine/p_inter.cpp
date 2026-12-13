@@ -495,8 +495,11 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     // old recoil code
     // Some close combat weapons do not inflict thrust and push the victim out of reach
+    // 1x p_inter.c:3103: a weapon with WPF_NO_THRUST (the chainsaw) does not thrust either
+    PlayerPawn *source_pawn = source ? source->Inherits<PlayerPawn>() : NULL;
     if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
-        !(inflictor->flags2 & MF2_NODMGTHRUST))
+        !(inflictor->flags2 & MF2_NODMGTHRUST) &&
+        !(source_pawn && (source_pawn->weaponinfo[source_pawn->readyweapon].flags & WPF_NO_THRUST)))
     {
         fixed_t apx, apy, apz = 0;
         fixed_t thrust;

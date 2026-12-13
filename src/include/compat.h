@@ -497,6 +497,10 @@ bool HelpFriendEnabled(const State &s);
 /// (uint32)(((uint64)parm1 << 32) / 360), with parm1 sign-extended like the C cast.
 unsigned DegreesToAngle(int degrees);
 
+/// 1x MBF21_subtract_ammo (p_pspr.c:460): ammo left after a shot using \p used.  MBF21 content never
+/// goes below zero; vanilla can.
+int AmmoAfterShot(bool mbf21, int ammo, int used);
+
 /// MBF21 group ids (1x infoext.h:112-130). DeHackEd assigned groups start after the built-in ones.
 enum : unsigned char
 {

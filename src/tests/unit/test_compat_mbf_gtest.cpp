@@ -1208,6 +1208,13 @@ TEST(Mbf21Groups, InfightingAndSplashImmunityNeedANonDefaultGroup)
     EXPECT_TRUE(compat::SplashImmune(compat::SG_DEH_GROUP + 2, compat::SG_DEH_GROUP + 2));
 }
 
+TEST(Mbf21Weapons, AmmoNeverGoesNegativeInMbf21)
+{
+    EXPECT_EQ(7, compat::AmmoAfterShot(true, 10, 3));
+    EXPECT_EQ(0, compat::AmmoAfterShot(true, 1, 2)); // clamped (1x MBF21_subtract_ammo)
+    EXPECT_EQ(-1, compat::AmmoAfterShot(false, 1, 2)); // vanilla does not clamp
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

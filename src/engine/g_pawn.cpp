@@ -1418,6 +1418,37 @@ bool PlayerPawn::GiveAmmo(ammotype_t at, int count)
     if (ammo[at] > maxammo[at])
         ammo[at] = maxammo[at];
 
+    if (compat::Get().mbf21)
+    {
+        // 1x P_GiveAmmo_autoswitch (p_inter.c:370, after DSDA-Doom): the weapon flags decide
+        const weaponinfo_t &cur = weaponinfo[readyweapon];
+        if ((cur.flags & WPF_AUTOSWITCH_FROM) && cur.ammo != at)
+        {
+            // 1x tests the weapons from the highest 1x weapon number down to the one after the
+            // current; 2x numbers them differently, so walk them in the 1x order.
+            static const weapontype_t order1x[] = {wp_fist,    wp_pistol, wp_shotgun,
+                                                   wp_chaingun, wp_missile, wp_plasma,
+                                                   wp_bfg,      wp_chainsaw, wp_supershotgun};
+            const int n = sizeof(order1x) / sizeof(order1x[0]);
+            int curpos = -1;
+            for (int i = 0; i < n; i++)
+                if (order1x[i] == readyweapon)
+                    curpos = i;
+            for (int i = n - 1; i > curpos; --i)
+            {
+                weapontype_t w = order1x[i];
+                const weaponinfo_t &wi = weaponinfo[w];
+                if (weaponowned[w] && !(wi.flags & WPF_NO_AUTOSWITCH_TO) && wi.ammo == at &&
+                    oldammo < wi.ammopershoot && wi.ammopershoot <= ammo[at])
+                {
+                    pendingweapon = w;
+                    break;
+                }
+            }
+        }
+        return true;
+    }
+
     // If non zero ammo,
     // don't change up weapons,
     // player was lower on purpose.

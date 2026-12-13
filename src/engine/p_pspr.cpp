@@ -292,7 +292,8 @@ void PlayerPawn::FireWeapon()
     }
 
     SetPsprite(ps_weapon, newstate);
-    P_NoiseAlert(this, this);
+    if (!(weaponinfo[readyweapon].flags & WPF_SILENT)) // MBF21 WPF_SILENT: do not wake monsters
+        P_NoiseAlert(this, this);
 }
 
 //
@@ -338,11 +339,14 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
     }
 
     // check for fire
-    //  the missile launcher and bfg do not auto fire. why not?
+    //  1x p_pspr.c:628: weapons with WPF_NO_AUTOFIRE (missile launcher, bfg) do not auto fire
     if (p->player->cmd.buttons & ticcmd_t::BT_ATTACK)
     {
-        p->attackdown = true;
-        p->FireWeapon();
+        if (!p->attackdown || !(p->weaponinfo[p->readyweapon].flags & WPF_NO_AUTOFIRE))
+        {
+            p->attackdown = true;
+            p->FireWeapon();
+        }
         return;
     }
     else
@@ -470,6 +474,26 @@ static void A_FireFlashRecoil(PlayerPawn *p, int flash_state_offset)
         p->Thrust(p->yaw + ANG180, compat::WeaponRecoilThrust(RecoilIndex(p->readyweapon)));
 }
 
+/// 1x MBF21_subtract_ammo (p_pspr.c:460): ammo use of the Doom weapons.  \p used is the vanilla
+/// amount, above 0xFFF0 it means the weapon's ammo per shot.  With MBF21 content "Ammo per shot"
+/// overrides it and the ammo never goes below zero.
+static void SubtractAmmo(PlayerPawn *p, unsigned used)
+{
+    const weaponinfo_t &wi = p->weaponinfo[p->readyweapon];
+    if (used > 0xFFF0)
+        used = wi.ammopershoot;
+
+    bool mbf21 = compat::Get().mbf21;
+    if (mbf21)
+    {
+        if (wi.ammo == am_noammo)
+            return;
+        if (wi.eflags & WEF_MBF21_PER_SHOT)
+            used = wi.ammopershoot;
+    }
+    p->ammo[wi.ammo] = compat::AmmoAfterShot(mbf21, p->ammo[wi.ammo], int(used));
+}
+
 //
 // A_GunFlash
 //
@@ -566,7 +590,7 @@ void A_Saw(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FireMissile(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
+    SubtractAmmo(p, 0xFFFF);
     p->SpawnPlayerMissile(MT_ROCKET);
 }
 
@@ -575,7 +599,7 @@ void A_FireMissile(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FireBFG(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
+    SubtractAmmo(p, 0xFFFF);
     p->SpawnPlayerMissile(MT_BFG);
 }
 
@@ -584,7 +608,7 @@ void A_FireBFG(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FirePlasma(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
+    SubtractAmmo(p, 0xFFFF);
     A_FireFlashRecoil(p, P_Random() & 1);
     p->SpawnPlayerMissile(MT_PLASMA);
 }
@@ -655,7 +679,7 @@ void A_FirePistol(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_pistol);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
+    SubtractAmmo(p, 1);
     A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
@@ -670,7 +694,7 @@ void A_FireShotgun(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_shotgn);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
+    SubtractAmmo(p, 1);
     A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
@@ -686,7 +710,7 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_dshtgn);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= 2;
+    SubtractAmmo(p, 2);
 
     A_FireFlashRecoil(p, 0);
 
@@ -729,7 +753,7 @@ void A_FireCGun(PlayerPawn *p, pspdef_t *psp)
         return;
 
     p->pres->SetAnim(presentation_t::Shoot);
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
+    SubtractAmmo(p, 1);
 
     A_FireFlashRecoil(p, psp->state - &weaponstates[S_CHAIN1]);
     bulletsine = P_BulletSlope(p);

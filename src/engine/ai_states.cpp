@@ -5768,3 +5768,15 @@ state_t states[NUMSTATES] = {
 #undef WST
 #undef WST2
 #undef ST
+
+
+/// The Demon/Spectre run and pain frames have SKILL5FAST by default (1x), they were halved by
+/// fastmonsters in vanilla.
+static struct Mbf21DefaultFrameFlags
+{
+    Mbf21DefaultFrameFlags()
+    {
+        for (int i = S_SARG_RUN1; i <= S_SARG_PAIN2; i++)
+            states[i].frflags |= SFF_SKILL5_FAST;
+    }
+} mbf21_default_frame_flags;
