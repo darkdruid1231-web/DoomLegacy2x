@@ -1,0 +1,174 @@
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by Doom Legacy Team.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief MBF behaviour switches (dropoff, staylift, pursuit, helpfriend).
+
+#include "compat.h"
+
+namespace compat
+{
+
+static const float kStep = 24.0f; // MAX_STEPMOVE, FIXINT(24)
+
+// DemoAdapt_p_map (1x p_map.c:187-217)
+DropoffSetup SetupDropoff(const State &s, int dropoff_cvar, int dogjump_cvar, int legacy_version)
+{
+    DropoffSetup d;
+    d.mbf_dropoff = s.mbf && (dropoff_cvar >= 1);
+    d.ledgeblock_dog_immune = (dropoff_cvar == 3);
+    if (dropoff_cvar == 2) // Auto
+    {
+        // Not gated by mbf in 1x.
+        if (legacy_version >= 148)
+        {
+            d.mbf_dropoff = 1;
+            d.ledgeblock_dog_immune = 1;
+        }
+    }
+
+    d.dog_step_max = 24.0f;     // Doom, extended
+    d.dog_jumpdown_max = 24.0f; // Doom
+    if (s.mbf)
+    {
+        d.dog_jumpdown_max = 128.0f;
+        if (dogjump_cvar == 4 && legacy_version >= 148)
+        {
+            d.mbf_dropoff = 1; // forced
+            d.dog_step_max = 48.0f;
+        }
+    }
+    return d;
+}
+
+// P_TryMove, dropoff line found (1x p_map.c:2214-2321).
+DropoffResult DecideDropoff(const State &s, const DropoffSetup &setup, const DropoffInput &in)
+{
+    DropoffResult r;
+    r.felldown = false;
+
+    // player, missile, shot, puff, flying monster...
+    if (in.ignores_dropoff)
+    {
+        r.result = DROPOFF_RESULT_IGNORE;
+        return r;
+    }
+
+    const float dropoff_height = in.floorz - in.dropoffz;
+
+    // MBF21: when ledgeblock is off, monsters fall off ledges (Doom 2 map01).
+    const bool ledgeblock = s.ledgeblock && in.kind != DROPOFF_DOG_JUMPDOWN &&
+                            !(setup.ledgeblock_dog_immune && in.kind == DROPOFF_DOG_STEP) &&
+                            !(s.mbf21 && in.scrolling);
+
+    // MBF dropoff
+    if (setup.mbf_dropoff && !ledgeblock)
+    {
+        const bool too_high =
+            in.kind == DROPOFF_NONE ||
+            (in.kind == DROPOFF_STEP && dropoff_height > kStep) ||
+            (in.kind == DROPOFF_DOG_STEP && dropoff_height > setup.dog_step_max) ||
+            (in.kind == DROPOFF_DOG_JUMPDOWN &&
+             (dropoff_height > setup.dog_jumpdown_max || !in.has_target ||
+              in.target_z > in.dropoffz)); // target above the dropoff
+
+        if (too_high)
+        {
+            if (s.mbf && s.mbf_monkeys)
+            {
+                if (in.thing_floorz - in.floorz > kStep || in.thing_dropoffz - in.dropoffz > kStep)
+                    r.result = DROPOFF_RESULT_BLOCK; // too high for monkeys
+                else
+                    r.result = DROPOFF_RESULT_IGNORE; // monkeys climb down
+            }
+            else if (dropoff_height > kStep)
+                r.result = DROPOFF_RESULT_BLOCK; // Doom, Boom, normal dropoff test
+            else
+                r.result = DROPOFF_RESULT_IGNORE;
+            return r;
+        }
+
+        // Dropoff allowed: did it fall more than 24?
+        r.felldown = !in.no_gravity && (in.thing_z - in.floorz > kStep);
+        r.result = DROPOFF_RESULT_ALLOW;
+        return r;
+    }
+
+    // DoomLegacy: standing on something.
+    if (in.standing_on_thing)
+    {
+        r.result = DROPOFF_RESULT_IGNORE;
+        return r;
+    }
+
+    // Doom, Boom
+    if (dropoff_height > kStep)
+    {
+        if (!s.boom || in.kind == DROPOFF_NONE || ledgeblock)
+        {
+            r.result = DROPOFF_RESULT_BLOCK;
+            return r;
+        }
+        // Fix demosync bug in mbf compatibility mode.
+        if (s.mbf && in.demoversion <= 210)
+        {
+            r.result = DROPOFF_RESULT_BLOCK;
+            return r;
+        }
+        r.result = DROPOFF_RESULT_ALLOW;
+        return r;
+    }
+
+    r.result = DROPOFF_RESULT_IGNORE;
+    return r;
+}
+
+// P_SmartMove (1x p_enemy.c:1546)
+bool StayOnLift(const State &s, bool has_target, int target_health, bool same_sector_tag,
+                bool actor_on_lift)
+{
+    return s.mbf_staylift && has_target && target_health > 0 && same_sector_tag && actor_on_lift;
+}
+
+// p_enemy.c:2251
+int PursuitThresholdOnPlayerTarget(const State &s)
+{
+    return s.mbf_pursuit ? 60 : -1;
+}
+
+// p_enemy.c:4324
+int PursuitThresholdOnTarget(const State &s, bool actor_is_friend)
+{
+    if (actor_is_friend)
+        return -1;
+    return s.mbf_pursuit ? 60 : -1;
+}
+
+// p_enemy.c:2933
+bool ReconsiderTarget(const State &s, bool multiplayer, bool has_target, bool target_alive,
+                      bool target_is_ally, bool actor_is_friend, bool infighting, bool can_see)
+{
+    if (!has_target || !target_alive)
+        return true;
+    if (!(s.mbf_pursuit || multiplayer))
+        return false;
+    // Keep a visible target that is an enemy, or an ally a non-friend may infight.
+    const bool keep = (!target_is_ally || (!actor_is_friend && infighting)) && can_see;
+    return !keep;
+}
+
+// p_enemy.c:2917
+bool HelpFriendEnabled(const State &s)
+{
+    return s.mbf_help_friend != 0;
+}
+
+} // namespace compat

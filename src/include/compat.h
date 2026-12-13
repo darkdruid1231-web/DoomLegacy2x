@@ -195,6 +195,89 @@ bool ZeroTagCheckApplies(const State &s, ZeroTagContext ctx);
 /// True when the line must be ignored: the check applies and CheckTag fails.
 bool ZeroTagBlocks(const State &s, ZeroTagContext ctx, int tag, int special);
 
+// ---------------------------------------------------------------------------
+// MBF behaviour switches.  1x: p_map.c (dropoff), p_enemy.c (the rest).
+// Heights are in map units (1x fixed_t FIXINT(n) == n).
+// ---------------------------------------------------------------------------
+
+/// 1x dropoff_e: what kind of ledge move the caller allows.
+enum DropoffKind
+{
+    DROPOFF_NONE = 0,
+    DROPOFF_ALWAYS = 1,
+    DROPOFF_DOG_JUMPDOWN = 2, ///< dogs jumping down towards a target
+    DROPOFF_DOG_STEP = 3,
+    DROPOFF_STEP = 4 ///< the normal 24 unit step
+};
+
+/// Values derived from the dropoff and dogjump cvars (1x DemoAdapt_p_map).
+struct DropoffSetup
+{
+    int mbf_dropoff;
+    int ledgeblock_dog_immune;
+    float dog_step_max;
+    float dog_jumpdown_max;
+};
+
+/// \p dropoff_cvar: 0 Off, 1 On, 2 Auto, 3 (set by demos: dogs immune to
+/// ledgeblock).  \p dogjump_cvar: 0 Off, 1 On, 4 Extra.  \p legacy_version is
+/// the Doom Legacy version that recorded the demo, or the current version.
+DropoffSetup SetupDropoff(const State &s, int dropoff_cvar, int dogjump_cvar, int legacy_version);
+
+/// Facts about a move that crosses a dropoff line.
+struct DropoffInput
+{
+    DropoffKind kind;
+    float floorz;         ///< tmr_floorz: floor at the destination
+    float dropoffz;       ///< tmr_dropoffz: lowest point at the destination
+    float thing_z;
+    float thing_floorz;   ///< the mover's current floorz
+    float thing_dropoffz; ///< the mover's current dropoffz
+    bool has_target;
+    float target_z;
+    bool ignores_dropoff; ///< mover has MF_DROPOFF or MF_FLOAT
+    bool no_gravity;      ///< MF_NOGRAVITY
+    bool standing_on_thing;
+    bool scrolling;       ///< MFE_SCROLLING
+    int demoversion;
+};
+
+enum DropoffOutcome
+{
+    DROPOFF_RESULT_IGNORE, ///< the ledge does not matter, move on
+    DROPOFF_RESULT_BLOCK,  ///< refuse the move
+    DROPOFF_RESULT_ALLOW   ///< the move goes ahead and the dropoff line is reported
+};
+
+struct DropoffResult
+{
+    DropoffOutcome result;
+    bool felldown; ///< 1x tmr_felldown
+};
+
+/// The decision in P_TryMove once a dropoff line has been found.
+DropoffResult DecideDropoff(const State &s, const DropoffSetup &setup, const DropoffInput &in);
+
+/// P_SmartMove: stay on a lift if the (live) target is on one with the same tag.
+bool StayOnLift(const State &s, bool has_target, int target_health, bool same_sector_tag,
+                bool actor_on_lift);
+
+/// Threshold to set when a player target is found (p_enemy.c:2251): 60 with
+/// pursuit on, else -1 meaning "leave the threshold alone".
+int PursuitThresholdOnPlayerTarget(const State &s);
+
+/// Threshold to set when any target is found (p_enemy.c:4324).  Friends never
+/// get one.
+int PursuitThresholdOnTarget(const State &s, bool actor_is_friend);
+
+/// p_enemy.c:2933: when the pursuit counter expires, should the monster look for
+/// a new target?  \p target_is_ally is SAME_FRIEND(target, actor).
+bool ReconsiderTarget(const State &s, bool multiplayer, bool has_target, bool target_alive,
+                      bool target_is_ally, bool actor_is_friend, bool infighting, bool can_see);
+
+/// p_enemy.c:2917: monsters may help a friend in need.
+bool HelpFriendEnabled(const State &s);
+
 } // namespace compat
 
 #endif // COMPAT_H

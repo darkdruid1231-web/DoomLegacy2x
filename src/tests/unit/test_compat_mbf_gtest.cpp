@@ -1,0 +1,525 @@
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by Doom Legacy Team.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief Characterisation tests for the MBF behaviour switches: dropoff (with
+/// dog jumping and monkeys), pursuit, staylift and helpfriend.
+///
+/// Expectations come from Doom Legacy 1.48.18 (SVN r1804, legacy_one/trunk/src):
+///   dropoff   p_map.c:174-232 (setup) and 2214-2321 (P_TryMove decision)
+///   staylift  p_enemy.c:1546 (P_SmartMove)
+///   pursuit   p_enemy.c:2251, 2933, 4324
+///   helpfriend p_enemy.c:2917
+///
+/// Deliberate interface differences from 1x (behaviour is identical):
+///  - the dropoff decision is a pure function of its inputs instead of reading
+///    the tmr_* globals and mutating tmr_felldown / tmr_dropoffline;
+///  - heights are plain floats in map units (1x: fixed_t, FIXINT(24) == 24.0).
+
+#include "compat.h"
+
+#include <gtest/gtest.h>
+
+using namespace compat;
+
+namespace
+{
+
+State DoomState(bool mbf21 = false)
+{
+    State s;
+    SetGamemode(s, FAMILY_DOOM, mbf21);
+    return s;
+}
+
+// Doom with MBF and ledgeblock OFF: the state in which 1x's MBF dropoff branch
+// runs for ordinary monsters.  (Default Doom has ledgeblock ON, see
+// DefaultDoomIsLedgeblocked below.)
+State M()
+{
+    State s = DoomState();
+    s.ledgeblock = 0;
+    return s;
+}
+
+// A monster on a ledge: floor at 0, dropoff `drop` units below.
+DropoffInput Ledge(float drop, DropoffKind kind = DROPOFF_STEP)
+{
+    DropoffInput in;
+    in.kind = kind;
+    in.floorz = 0;
+    in.dropoffz = -drop;
+    in.thing_z = 0;
+    in.thing_floorz = 0;
+    in.thing_dropoffz = -drop;
+    in.has_target = false;
+    in.target_z = 0;
+    in.ignores_dropoff = false;
+    in.no_gravity = false;
+    in.standing_on_thing = false;
+    in.scrolling = false;
+    in.demoversion = 0;
+    return in;
+}
+
+DropoffSetup MbfSetup()
+{
+    // cvar dropoff = 1 (On), dogjump = 1, current Legacy version.
+    return SetupDropoff(DoomState(), 1, 1, 148);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Dropoff setup  (DemoAdapt_p_map, p_map.c:187-217)
+// ---------------------------------------------------------------------------
+TEST(DropoffSetup, CvarOffMeansNoMbfDropoff)
+{
+    DropoffSetup d = SetupDropoff(DoomState(), 0, 1, 148);
+    EXPECT_EQ(0, d.mbf_dropoff);
+}
+
+TEST(DropoffSetup, CvarOnEnablesMbfDropoffOnlyWhenMbfIsOn)
+{
+    EXPECT_EQ(1, SetupDropoff(DoomState(), 1, 0, 148).mbf_dropoff);
+
+    State boom_only = DoomState();
+    boom_only.mbf = 0;
+    EXPECT_EQ(0, SetupDropoff(boom_only, 1, 0, 148).mbf_dropoff);
+}
+
+TEST(DropoffSetup, CvarThreeMakesDogsImmuneToLedgeblock)
+{
+    DropoffSetup d = SetupDropoff(DoomState(), 3, 0, 148);
+    EXPECT_EQ(1, d.mbf_dropoff);
+    EXPECT_EQ(1, d.ledgeblock_dog_immune);
+    EXPECT_EQ(0, SetupDropoff(DoomState(), 1, 0, 148).ledgeblock_dog_immune);
+}
+
+TEST(DropoffSetup, AutoForcesDropoffAndDogImmunityFromLegacy148)
+{
+    DropoffSetup now = SetupDropoff(DoomState(), 2, 0, 148);
+    EXPECT_EQ(1, now.mbf_dropoff);
+    EXPECT_EQ(1, now.ledgeblock_dog_immune);
+
+    DropoffSetup old = SetupDropoff(DoomState(), 2, 0, 147);
+    EXPECT_EQ(1, old.mbf_dropoff); // cvar >= 1 and mbf on
+    EXPECT_EQ(0, old.ledgeblock_dog_immune);
+}
+
+TEST(DropoffSetup, AutoForcesDropoffEvenWithoutMbf_1xQuirk)
+{
+    // The Auto branch is not gated by EN_mbf in 1x (p_map.c:195-201).
+    State boom_only = DoomState();
+    boom_only.mbf = 0;
+    DropoffSetup d = SetupDropoff(boom_only, 2, 0, 148);
+    EXPECT_EQ(1, d.mbf_dropoff);
+    EXPECT_EQ(1, d.ledgeblock_dog_immune);
+}
+
+TEST(DropoffSetup, DogLimitsWithMbf)
+{
+    DropoffSetup d = SetupDropoff(DoomState(), 1, 1, 148);
+    EXPECT_FLOAT_EQ(24.0f, d.dog_step_max);
+    EXPECT_FLOAT_EQ(128.0f, d.dog_jumpdown_max);
+}
+
+TEST(DropoffSetup, DogLimitsWithoutMbfAreDoomSized)
+{
+    State boom_only = DoomState();
+    boom_only.mbf = 0;
+    DropoffSetup d = SetupDropoff(boom_only, 1, 1, 148);
+    EXPECT_FLOAT_EQ(24.0f, d.dog_step_max);
+    EXPECT_FLOAT_EQ(24.0f, d.dog_jumpdown_max);
+}
+
+TEST(DropoffSetup, ExtraDogJumpingRaisesStepAndForcesDropoff)
+{
+    DropoffSetup d = SetupDropoff(DoomState(), 0, 4, 148);
+    EXPECT_FLOAT_EQ(48.0f, d.dog_step_max);
+    EXPECT_EQ(1, d.mbf_dropoff); // forced, even though the cvar is Off
+}
+
+TEST(DropoffSetup, ExtraDogJumpingNeedsLegacy148)
+{
+    DropoffSetup d = SetupDropoff(DoomState(), 0, 4, 147);
+    EXPECT_FLOAT_EQ(24.0f, d.dog_step_max);
+    EXPECT_EQ(0, d.mbf_dropoff);
+}
+
+// ---------------------------------------------------------------------------
+// Dropoff decision  (P_TryMove, p_map.c:2214-2321)
+// ---------------------------------------------------------------------------
+TEST(DropoffDecision, DefaultDoomIsLedgeblocked_SoOrdinaryMonstersSkipTheMbfBranch)
+{
+    // G_gamemode_EN_defaults: EN_ledgeblock = EN_boom | EN_mbf21 (g_game.c:3257).
+    // A 30 unit ledge that the MBF branch would block at 24 but ALLOW for kind
+    // ALWAYS is instead decided by the Boom rule: blocked, because of ledgeblock.
+    State s = DoomState();
+    EXPECT_EQ(1, s.ledgeblock);
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, MbfSetup(), Ledge(30, DROPOFF_ALWAYS)).result);
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(M(), MbfSetup(), Ledge(30, DROPOFF_ALWAYS)).result);
+}
+
+TEST(DropoffDecision, ThingsThatMayDropOffAlwaysIgnoreTheLedge)
+{
+    // MF_DROPOFF | MF_FLOAT: players, missiles, puffs, flying monsters.
+    DropoffInput in = Ledge(200);
+    in.ignores_dropoff = true;
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(M(), MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, MbfStepAllowedWithin24)
+{
+    DropoffResult r = DecideDropoff(M(), MbfSetup(), Ledge(24, DROPOFF_STEP));
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, r.result);
+}
+
+TEST(DropoffDecision, MbfStepAbove24IsBlocked)
+{
+    DropoffResult r = DecideDropoff(M(), MbfSetup(), Ledge(25, DROPOFF_STEP));
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, r.result);
+}
+
+TEST(DropoffDecision, MbfNoneAbove24IsBlockedAndAtOrBelow24IsIgnored)
+{
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK,
+              DecideDropoff(M(), MbfSetup(), Ledge(25, DROPOFF_NONE)).result);
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE,
+              DecideDropoff(M(), MbfSetup(), Ledge(24, DROPOFF_NONE)).result);
+}
+
+TEST(DropoffDecision, MbfAlwaysKindAllowsAnyHeight)
+{
+    DropoffResult r = DecideDropoff(M(), MbfSetup(), Ledge(500, DROPOFF_ALWAYS));
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, r.result);
+}
+
+TEST(DropoffDecision, DogStepUsesDogStepMax)
+{
+    DropoffSetup extra = SetupDropoff(DoomState(), 1, 4, 148); // step max 48
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW,
+              DecideDropoff(M(), extra, Ledge(48, DROPOFF_DOG_STEP)).result);
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK,
+              DecideDropoff(M(), extra, Ledge(49, DROPOFF_DOG_STEP)).result);
+    // plain: 24
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK,
+              DecideDropoff(M(), MbfSetup(), Ledge(25, DROPOFF_DOG_STEP)).result);
+}
+
+TEST(DropoffDecision, DogJumpdownNeedsATargetBelowTheLedgeTop)
+{
+    DropoffInput in = Ledge(100, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = true;
+    in.target_z = -100; // target at the bottom, not above the dropoff
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(M(), MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, DogJumpdownWithoutTargetIsBlocked)
+{
+    DropoffInput in = Ledge(100, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = false;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(M(), MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, DogJumpdownTargetAboveTheDropoffIsBlocked)
+{
+    DropoffInput in = Ledge(100, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = true;
+    in.target_z = 10; // above dropoffz (-100)
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(M(), MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, DogJumpdownBeyond128IsBlocked)
+{
+    DropoffInput in = Ledge(129, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = true;
+    in.target_z = -129;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(M(), MbfSetup(), in).result);
+    in = Ledge(128, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = true;
+    in.target_z = -128;
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(M(), MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, FellDownIsSetWhenThingIsMoreThan24AboveTheNewFloor)
+{
+    DropoffInput in = Ledge(24, DROPOFF_STEP);
+    in.thing_z = 25; // above floorz (0) by more than 24
+    EXPECT_TRUE(DecideDropoff(M(), MbfSetup(), in).felldown);
+    in.thing_z = 24;
+    EXPECT_FALSE(DecideDropoff(M(), MbfSetup(), in).felldown);
+}
+
+TEST(DropoffDecision, FellDownNeverSetForNoGravityThings)
+{
+    DropoffInput in = Ledge(24, DROPOFF_STEP);
+    in.thing_z = 50;
+    in.no_gravity = true;
+    EXPECT_FALSE(DecideDropoff(M(), MbfSetup(), in).felldown);
+}
+
+TEST(DropoffDecision, MonkeysUseTheThingsOwnFloorAndDropoffWhenTooHigh)
+{
+    State s = M();
+    s.mbf_monkeys = 1;
+
+    // Too high for a normal step (30).  Thing's own floorz/dropoffz within 24 of
+    // the new ones -> IGNORE (monkeys climb), not BLOCK.
+    DropoffInput in = Ledge(30, DROPOFF_STEP);
+    in.thing_floorz = 10;
+    in.thing_dropoffz = -30;
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, MbfSetup(), in).result);
+
+    // Thing's floorz is 25 higher than the new floor: too high for monkeys.
+    in.thing_floorz = 25;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, MbfSetup(), in).result);
+
+    // Thing's dropoffz is 25 higher than the new dropoffz.
+    in.thing_floorz = 0;
+    in.thing_dropoffz = -30 + 25;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, MonkeysOffUsesTheHeightRule)
+{
+    State s = M();
+    s.mbf_monkeys = 0;
+    DropoffInput in = Ledge(30, DROPOFF_STEP);
+    in.thing_floorz = 10;
+    in.thing_dropoffz = -30;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, MonkeysNeedMbfEnabled)
+{
+    State s = M();
+    s.mbf_monkeys = 1;
+    s.mbf = 0;
+    DropoffInput in = Ledge(30, DROPOFF_STEP);
+    in.thing_floorz = 10;
+    in.thing_dropoffz = -30;
+    // mbf off: the MBF path is not taken at all (setup says no mbf dropoff);
+    // falls to the Doom/Boom rule: height 30 > 24, boom on, kind STEP -> GOT.
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(s, off, in).result);
+}
+
+// Ledgeblock (MBF21): blocks MBF dropoff handling
+TEST(DropoffDecision, LedgeblockTurnsOffMbfDropoffAndFallsToBoomRule)
+{
+    State s = DoomState();
+    s.ledgeblock = 1;
+    // Step of 30 with MBF dropoff would be blocked, but ledgeblock skips the MBF
+    // branch and the Boom rule blocks it because ledgeblock is set.
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, MbfSetup(), Ledge(30, DROPOFF_STEP)).result);
+    // Within 24: ignored in the Boom rule.
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, MbfSetup(), Ledge(24, DROPOFF_STEP)).result);
+}
+
+TEST(DropoffDecision, LedgeblockDoesNotApplyToDogJumpdown)
+{
+    State s = DoomState();
+    s.ledgeblock = 1;
+    DropoffInput in = Ledge(100, DROPOFF_DOG_JUMPDOWN);
+    in.has_target = true;
+    in.target_z = -100;
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(s, MbfSetup(), in).result);
+}
+
+TEST(DropoffDecision, LedgeblockDoesNotApplyToDogStepWhenDogsAreImmune)
+{
+    State s = DoomState();
+    s.ledgeblock = 1;
+    DropoffSetup immune = SetupDropoff(s, 3, 1, 148);
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(s, immune, Ledge(24, DROPOFF_DOG_STEP)).result);
+    // not immune: ledgeblock applies, Boom rule, height 24 -> IGNORE
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE,
+              DecideDropoff(s, MbfSetup(), Ledge(24, DROPOFF_DOG_STEP)).result);
+}
+
+TEST(DropoffDecision, ScrollingThingsInMbf21AreNotLedgeblocked)
+{
+    State s = DoomState(true); // mbf21 on
+    s.ledgeblock = 1;
+    DropoffInput in = Ledge(24, DROPOFF_STEP);
+    in.scrolling = true;
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(s, MbfSetup(), in).result);
+
+    State plain = DoomState(false);
+    plain.ledgeblock = 1;
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(plain, MbfSetup(), in).result);
+}
+
+// The Doom/Boom rule, used when MBF dropoff is off.
+TEST(DropoffDecision, BoomRuleBlocksDropoffsAbove24WhenKindIsNone)
+{
+    State s = DoomState();
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, off, Ledge(30, DROPOFF_NONE)).result);
+}
+
+TEST(DropoffDecision, BoomRuleWithMbfDemoUpTo210BlocksDemosyncFix)
+{
+    // "Fix demosync bug in mbf compatibility mode", p_map.c:2312.
+    State s = M();
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    DropoffInput in = Ledge(30, DROPOFF_STEP);
+    in.demoversion = 210;
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, off, in).result);
+    in.demoversion = 211;
+    EXPECT_EQ(DROPOFF_RESULT_ALLOW, DecideDropoff(s, off, in).result);
+}
+
+TEST(DropoffDecision, PreBoomBlocksAnyDropoffAbove24)
+{
+    State s = DoomState();
+    s.boom = 0;
+    s.mbf = 0;
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    EXPECT_EQ(DROPOFF_RESULT_BLOCK, DecideDropoff(s, off, Ledge(30, DROPOFF_STEP)).result);
+}
+
+TEST(DropoffDecision, StandingOnAThingIgnoresTheLedgeInTheBoomRule)
+{
+    State s = DoomState();
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    DropoffInput in = Ledge(30, DROPOFF_NONE);
+    in.standing_on_thing = true;
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, off, in).result);
+}
+
+TEST(DropoffDecision, SmallLedgeIsIgnoredInTheBoomRule)
+{
+    State s = DoomState();
+    DropoffSetup off = SetupDropoff(s, 0, 0, 148);
+    EXPECT_EQ(DROPOFF_RESULT_IGNORE, DecideDropoff(s, off, Ledge(24, DROPOFF_NONE)).result);
+}
+
+// ---------------------------------------------------------------------------
+// staylift  (P_SmartMove, p_enemy.c:1546)
+// ---------------------------------------------------------------------------
+TEST(Staylift, StaysOnLiftWhenTargetIsAliveOnTheSameTaggedSectorAndActorIsOnALift)
+{
+    State s = DoomState();
+    s.mbf_staylift = 1;
+    EXPECT_TRUE(StayOnLift(s, true, 50, true, true));
+}
+
+TEST(Staylift, EachConditionIsRequired)
+{
+    State s = DoomState();
+    s.mbf_staylift = 1;
+    EXPECT_FALSE(StayOnLift(s, false, 50, true, true)); // no target
+    EXPECT_FALSE(StayOnLift(s, true, 0, true, true));   // target dead
+    EXPECT_FALSE(StayOnLift(s, true, -10, true, true));
+    EXPECT_FALSE(StayOnLift(s, true, 50, false, true)); // different sector tag
+    EXPECT_FALSE(StayOnLift(s, true, 50, true, false)); // not on a lift
+    s.mbf_staylift = 0;
+    EXPECT_FALSE(StayOnLift(s, true, 50, true, true));  // cvar off
+}
+
+// ---------------------------------------------------------------------------
+// pursuit  (p_enemy.c:2251, 4324, 2933)
+// ---------------------------------------------------------------------------
+TEST(Pursuit, FindingAPlayerSetsThreshold60WhenPursuitIsOn)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 1;
+    EXPECT_EQ(60, PursuitThresholdOnPlayerTarget(s));
+    s.mbf_pursuit = 0;
+    EXPECT_EQ(-1, PursuitThresholdOnPlayerTarget(s)); // leave threshold alone
+}
+
+TEST(Pursuit, FindingATargetSetsThreshold60ButNotForFriends)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 1;
+    EXPECT_EQ(60, PursuitThresholdOnTarget(s, false));
+    EXPECT_EQ(-1, PursuitThresholdOnTarget(s, true));
+    s.mbf_pursuit = 0;
+    EXPECT_EQ(-1, PursuitThresholdOnTarget(s, false));
+}
+
+TEST(Pursuit, ReconsiderTargetWhenThereIsNoneOrItIsDead)
+{
+    State s = DoomState();
+    EXPECT_TRUE(ReconsiderTarget(s, false, false, false, false, false, false, false));
+    EXPECT_TRUE(ReconsiderTarget(s, false, true, false, false, false, false, true));
+}
+
+TEST(Pursuit, KeepsAnAliveTargetWhenPursuitAndMultiplayerAreOff)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 0;
+    // even if it cannot be seen
+    EXPECT_FALSE(ReconsiderTarget(s, false, true, true, false, false, false, false));
+}
+
+TEST(Pursuit, ReconsidersAnUnseenTargetWhenPursuitIsOn)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 1;
+    EXPECT_TRUE(ReconsiderTarget(s, false, true, true, false, false, false, false));
+}
+
+TEST(Pursuit, MultiplayerBehavesLikePursuitForReconsidering)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 0;
+    EXPECT_TRUE(ReconsiderTarget(s, true, true, true, false, false, false, false));
+}
+
+TEST(Pursuit, KeepsAVisibleEnemyTarget)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 1;
+    // target is not an ally and can be seen -> keep
+    EXPECT_FALSE(ReconsiderTarget(s, false, true, true, false, false, false, true));
+}
+
+TEST(Pursuit, ReconsidersAVisibleAllyUnlessAMonsterMayInfight)
+{
+    State s = DoomState();
+    s.mbf_pursuit = 1;
+    // ally target, actor not a friend, infighting on -> keep
+    EXPECT_FALSE(ReconsiderTarget(s, false, true, true, true, false, true, true));
+    // ally target, no infighting -> reconsider
+    EXPECT_TRUE(ReconsiderTarget(s, false, true, true, true, false, false, true));
+    // ally target, actor is itself a friend -> reconsider even with infighting
+    EXPECT_TRUE(ReconsiderTarget(s, false, true, true, true, true, true, true));
+}
+
+// ---------------------------------------------------------------------------
+// helpfriend  (p_enemy.c:2917)
+// ---------------------------------------------------------------------------
+TEST(HelpFriend, GateFollowsTheCvar)
+{
+    State s = DoomState();
+    s.mbf_help_friend = 1;
+    EXPECT_TRUE(HelpFriendEnabled(s));
+    s.mbf_help_friend = 0;
+    EXPECT_FALSE(HelpFriendEnabled(s));
+}
+
+TEST(HelpFriend, GateDoesNotRequireMbfEnable_1xBehaviour)
+{
+    State s = DoomState();
+    s.mbf = 0;
+    s.mbf_help_friend = 1;
+    EXPECT_TRUE(HelpFriendEnabled(s));
+}
+
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

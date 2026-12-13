@@ -86,6 +86,22 @@ target_link_libraries(test_compat_gtest PRIVATE
 add_test(NAME compat_gtest COMMAND test_compat_gtest)
 
 # ---------------------------------------------------------------------------
+# test_compat_mbf_gtest — MBF dropoff / staylift / pursuit / helpfriend.
+# Characterisation tests from Doom Legacy 1.48.18 (legacy_one p_map.c,
+# p_enemy.c).  Pure logic, links util_base only.
+# ---------------------------------------------------------------------------
+add_executable(test_compat_mbf_gtest unit/test_compat_mbf_gtest.cpp)
+target_include_directories(test_compat_mbf_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_compat_mbf_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME compat_mbf_gtest COMMAND test_compat_mbf_gtest)
+
+# ---------------------------------------------------------------------------
 # test_vector — vec_t<fixed_t> operations.
 # Links against util_base (no interface deps needed).
 # ---------------------------------------------------------------------------
