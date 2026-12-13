@@ -149,11 +149,13 @@ struct deh_remap_t
     int state_level = 5, sprite_level = 5, sfx_level = 5, state_zero = 2;
     std::map<int, int> states;  ///< deh frame -> state index in the free pool
     std::map<int, int> sprites; ///< deh sprite -> sprite index in the free pool
-    int dyn_states = 0, dyn_sprites = 0; ///< entries handed out past the fixed window
+    std::map<int, int> sounds;  ///< deh sound -> sfx id in the free pool
+    int dyn_states = 0, dyn_sprites = 0, dyn_sounds = 0; ///< entries handed out past the fixed window
 } remap;
 
 constexpr int NUM_FREE_STATES = S_DEH_LAST - S_DEH_FIRST + 1;
 constexpr int NUM_FREE_SPRITES = SPR_DEH_LAST - SPR_DEH_FIRST + 1;
+constexpr int NUM_FREE_SFX = SFX_DEH_LAST - SFX_DEH_FIRST + 1;
 
 // 1x infoext.c:989 init_tables_deh: the command line levels.
 void DEH_InitRemap()
@@ -236,6 +238,32 @@ int DEH_ExtraState(int deh_frame)
     ZeroState(idx);
     remap.states[deh_frame] = idx;
     return idx;
+}
+
+// 1x remap_sound (sounds.c:826).
+int DEH_ExtraSound(const compat::DehSfx &sx, int deh_value)
+{
+    DEH_InitRemap();
+    auto it = remap.sounds.find(deh_value);
+    if (it != remap.sounds.end())
+        return it->second;
+
+    int window = compat::NoMapWindow(remap.sfx_level, NUM_FREE_SFX);
+    int slot = deh_value - 114;
+    if (slot < 0 || slot >= window)
+    {
+        slot = window + remap.dyn_sounds;
+        if (slot >= NUM_FREE_SFX)
+        {
+            DEH.error("Sound %d: remapping exceeds the %d free sounds\n", deh_value, NUM_FREE_SFX);
+            return sfx_None;
+        }
+        remap.dyn_sounds++;
+    }
+    int id = SFX_DEH_FIRST + slot;
+    S_AddDehSound(id, sx.name, sx.priority);
+    remap.sounds[deh_value] = id;
+    return id;
 }
 
 // 1x DEH_sprite_remapping.
@@ -453,11 +481,19 @@ static int SoundMap(int id)
         sfx_message, // sfx_radio
     };
 
-    if (id >= 0 && id <= 108)
-        return doom_sounds[id];
-
-    DEH.error("Sound id %d doesn't exist.\n", id);
-    return sfx_None;
+    compat::DehSfx sx = compat::ClassifySfx(DehDetect(), id);
+    switch (sx.kind)
+    {
+        case compat::DSX_DOOM:
+            return doom_sounds[sx.index];
+        case compat::DSX_DOG:
+            return SFX_DOG_SIGHT + sx.index;
+        case compat::DSX_NEW:
+            return DEH_ExtraSound(sx, id);
+        default:
+            DEH.error("Sound id %d doesn't exist.\n", id);
+            return sfx_None;
+    }
 }
 
 // Runtime lookups for the MBF actions, whose state parameters are DeHackEd numbers.

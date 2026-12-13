@@ -659,6 +659,28 @@ DehFrame ClassifyDoomFrame(int deh_frame);
 /// First DeHackEd frame number past the vanilla table; 1x STS_TNT1.
 enum { DEH_FIRST_EXTRA_FRAME = 967, DEH_FIRST_EXTRA_SPRITE = 138 };
 
+/// What a DeHackEd sound number means (1x remap_sound, sounds.c:826).
+enum DehSfxKind
+{
+    DSX_NULL, ///< negative: no sound
+    DSX_DOOM, ///< 0..108, the vanilla Doom sounds (index = number)
+    DSX_DOG,  ///< 109..113, the MBF dog sounds (index 0..4: sight, attack, active, death, pain)
+    DSX_NEW   ///< needs a free slot with lump DS<name>
+};
+struct DehSfx
+{
+    DehSfxKind kind;
+    int index;
+    char name[9]; ///< lump name without the DS prefix (DSX_NEW)
+    int priority;
+};
+
+/// Sound numbers 114..120 (sfx_dgpain+1 ..) are the DSDA/MBF21 extension sounds, 500..699 are
+/// DEHEXTRA's FRE000..FRE199.  Anything else beyond 113 is named SFXnnn.
+/// Deliberate difference: 1x gives the whole 115..120 block the one name "splash" (it passes one
+/// reference entry for the block); each sound gets its own name from the 1x table here.
+DehSfx ClassifySfx(unsigned all_detect, int deh_value);
+
 /// Clamp a "-remap" style level to 0..5 (1x infoext.c:1019).
 int ClampRemapLevel(int level);
 

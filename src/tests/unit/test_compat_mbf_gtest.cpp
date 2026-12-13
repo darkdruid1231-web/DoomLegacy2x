@@ -1292,6 +1292,26 @@ TEST(DehRemap, StateZeroDefaultsToDsdaForMbf21Dehextra)
     EXPECT_TRUE(StateZeroDsda(2, DET_DSDA));
 }
 
+TEST(DehRemap, SoundNumbersAreDoomDogsExtensionsOrNamed)
+{
+    // 1x remap_sound, sounds.c:826
+    EXPECT_EQ(DSX_DOOM, ClassifySfx(0, 108).kind);
+    EXPECT_EQ(DSX_DOG, ClassifySfx(0, 109).kind);
+    EXPECT_EQ(4, ClassifySfx(0, 113).index);
+    // 114-120 only with MBF21/DSDA
+    EXPECT_STREQ("SFX114", ClassifySfx(0, 114).name);
+    EXPECT_STREQ("SECRET", ClassifySfx(DET_MBF21, 114).name);
+    EXPECT_EQ(60, ClassifySfx(DET_MBF21, 114).priority);
+    EXPECT_STREQ("LAVSML", ClassifySfx(DET_DSDA, 120).name);
+    EXPECT_STREQ("SFX121", ClassifySfx(DET_DSDA, 121).name);
+    // DEHEXTRA FRE000..FRE199, "DSFRExxx"
+    EXPECT_STREQ("FRE000", ClassifySfx(DET_DEHEXTRA, 500).name);
+    EXPECT_STREQ("FRE199", ClassifySfx(DET_DEHEXTRA, 699).name);
+    EXPECT_EQ(127, ClassifySfx(DET_DEHEXTRA, 600).priority);
+    EXPECT_STREQ("SFX500", ClassifySfx(0, 500).name);
+    EXPECT_EQ(DSX_NULL, ClassifySfx(0, -1).kind);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

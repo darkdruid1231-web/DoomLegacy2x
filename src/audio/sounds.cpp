@@ -778,6 +778,43 @@ sfxinfo_t::sfxinfo_t(const char *t, int n)
     pitch = def_pitch;
 }
 
+// Sounds defined by DeHackEd remapping.  They are not in SNDINFO, so they are kept here and put
+// back after every SNDINFO read.
+struct dehsfx_t
+{
+    int id;
+    char lump[9];
+    int priority;
+};
+static vector<dehsfx_t> DehSounds;
+
+static void RegisterDehSound(const dehsfx_t &d)
+{
+    if (SoundID.find(d.id) != SoundID.end())
+        return;
+    char tag[S_TAGLEN + 1];
+    snprintf(tag, sizeof(tag), "DEHSFX%d", d.id);
+    sfxinfo_t *info = new sfxinfo_t(tag, d.id);
+    SoundStore.push_back(info);
+    SoundInfo[info->tag] = info;
+    SoundID[d.id] = info;
+    snprintf(info->lumpname, sizeof(info->lumpname), "DS%s", d.lump);
+    info->priority = d.priority;
+}
+
+void S_AddDehSound(int sfx_id, const char *lump, int priority)
+{
+    for (dehsfx_t &d : DehSounds)
+        if (d.id == sfx_id)
+            return;
+    dehsfx_t d;
+    d.id = sfx_id;
+    snprintf(d.lump, sizeof(d.lump), "%s", lump);
+    d.priority = priority;
+    DehSounds.push_back(d);
+    RegisterDehSound(d);
+}
+
 // deletes all SNDINFO/SNDSEQ data
 void S_ClearSounds()
 {
@@ -995,6 +1032,8 @@ int S_Read_SNDINFO(int lump)
     }
 
     CONS_Printf(" %d sounds found.\n", soundnumber - 1);
+    for (const dehsfx_t &d : DehSounds)
+        RegisterDehSound(d);
     return (soundnumber - 1);
 }
 

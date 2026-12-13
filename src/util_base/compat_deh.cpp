@@ -108,6 +108,49 @@ DehFrame ClassifyDoomFrame(int deh_frame)
     return r;
 }
 
+// 1x sfx_extensions, sounds.c:716
+static const struct
+{
+    const char *name;
+    int priority;
+} sfx_extensions[] = {{"SECRET", 60}, {"SPLASH", 96}, {"PLOOSH", 96}, {"LIVSIZ", 96},
+                      {"SPLSML", 96}, {"PLOSML", 96}, {"LAVSML", 96}};
+
+DehSfx ClassifySfx(unsigned all_detect, int deh_value)
+{
+    DehSfx r = {DSX_NULL, 0, {0}, 0};
+    if (deh_value < 0)
+        return r;
+    r.index = deh_value;
+    if (deh_value <= 108)
+    {
+        r.kind = DSX_DOOM;
+        return r;
+    }
+    if (deh_value <= 113)
+    {
+        r.kind = DSX_DOG;
+        r.index = deh_value - 109;
+        return r;
+    }
+    r.kind = DSX_NEW;
+    r.priority = 64;
+    if (deh_value >= 114 && deh_value <= 120 && (all_detect & (DET_DSDA | DET_MBF21)))
+    {
+        snprintf(r.name, sizeof(r.name), "%s", sfx_extensions[deh_value - 114].name);
+        r.priority = sfx_extensions[deh_value - 114].priority;
+    }
+    else if (deh_value >= 500 && deh_value <= 699 &&
+             (all_detect & (DET_DEHEXTRA | DET_DSDA | DET_MBF21)))
+    {
+        snprintf(r.name, sizeof(r.name), "FRE%03d", deh_value - 500);
+        r.priority = 127;
+    }
+    else
+        snprintf(r.name, sizeof(r.name), "SFX%03d", deh_value % 1000);
+    return r;
+}
+
 int ClampRemapLevel(int level)
 {
     if (level < 0)
