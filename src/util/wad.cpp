@@ -121,7 +121,6 @@ bool Wad::Create(const char *fname, const char *lumpname)
     cache = static_cast<lumpcache_t *>(Z_Malloc(numitems * sizeof(lumpcache_t), PU_STATIC, NULL));
     memset(cache, 0, numitems * sizeof(lumpcache_t));
 
-    LoadDehackedLumps();
     if (devparm)
         CONS_Printf(" Added single-lump file %s\n", filename.c_str());
     return true;
@@ -170,7 +169,6 @@ bool Wad::Open(const char *fname)
     h.numentries = 0; // what a great hack!
     if (devparm)
         CONS_Printf(" Added %s file %s (%i lumps)\n", h.magic, filename.c_str(), numitems);
-    LoadDehackedLumps();
     return true;
 }
 
@@ -254,7 +252,7 @@ int Wad::FindPartialName(Uint32 iname, int startlump, const char **fullname)
 
 // LoadDehackedLumps
 // search for DEHACKED lumps in a loaded wad and process them
-void Wad::LoadDehackedLumps()
+void Wad::LoadDehackedLumps(int filenum)
 {
     // just the lump number, nothing else
     int clump = 0;
@@ -266,7 +264,7 @@ void Wad::LoadDehackedLumps()
             break;
         CONS_Printf(" Loading DEHACKED lump %d from %s\n", clump, filename.c_str());
 
-        DEH.LoadDehackedLump(clump);
+        DEH.LoadDehackedLump((filenum << 16) + clump); // global lump number
         clump++;
     }
 }

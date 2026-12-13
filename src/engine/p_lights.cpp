@@ -100,24 +100,22 @@ void lightfx_t::Think()
         break;
 
         case Glow:
+            // Vanilla semantics: step, then bounce *before* leaving the open range
+            // (min, max) -- the extremes are never held, matching T_Glow.
             currentlight += rate;
             if (rate > 0)
             {
-                if (currentlight > maxlight)
+                if (currentlight >= maxlight)
                 {
-                    // currentlight = 2*maxlight - currentlight;
-                    //  this reflection, although basically correct, causes unstable oscillations if
-                    //  rate is too high!
-                    currentlight = maxlight;
+                    currentlight -= rate;
                     rate = -rate; // reverse direction
                 }
             }
             else
             {
-                if (currentlight < minlight)
+                if (currentlight <= minlight)
                 {
-                    // currentlight = 2*minlight - currentlight;
-                    currentlight = minlight;
+                    currentlight -= rate;
                     rate = -rate; // reverse direction
                 }
             }

@@ -21,6 +21,7 @@
 /// \brief Handles keyboard/mouse/joystick inputs,
 /// maps inputs to game controls (forward, use, fire...).
 
+#include "m_statedump.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -360,6 +361,8 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
     else if (sd < -MAXPLMOVE)
         sd = -MAXPLMOVE;
 
+    SD_ForcedWalk(&fw);
+    SD_ForcedSide(&sd);
     forward = fw;
     side = sd;
 

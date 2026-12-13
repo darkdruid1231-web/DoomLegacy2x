@@ -270,6 +270,10 @@ done:
     if (ok)
     {
         vfiles.push_back(vf);
+        // DEHACKED lumps are addressed by global lump number, so they can only be
+        // loaded once the file is registered at index nfiles.
+        if (Wad *w = dynamic_cast<Wad *>(vf))
+            w->LoadDehackedLumps(nfiles);
         return nfiles;
     }
 

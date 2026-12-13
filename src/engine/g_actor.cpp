@@ -864,6 +864,38 @@ void PlayerPawn::LandOnFloor(bool floor)
 // vertical movement
 void Actor::ZMovement()
 {
+    // 3D floors: as in legacy_one, stop a thing that is above (or below) a solid 3D floor on it,
+    // even if it has not moved horizontally since floorz/ceilingz were last computed.
+    if (subsector && subsector->sector->ffloors)
+    {
+        fixed_t thingtop = pos.z + height;
+        for (ffloor_t *rover = subsector->sector->ffloors; rover; rover = rover->next)
+        {
+            if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS))
+                continue;
+
+            fixed_t midfloor = *rover->bottomheight + ((*rover->topheight - *rover->bottomheight) >> 1);
+            fixed_t dfeet = pos.z - midfloor;
+            if (dfeet < fixed_t(0))
+                dfeet = fixed_t(0) - dfeet;
+            fixed_t dhead = thingtop - midfloor;
+            if (dhead < fixed_t(0))
+                dhead = fixed_t(0) - dhead;
+            if (dfeet < dhead)
+            {
+                // closer to feet: the 3D floor top is the floor
+                if (*rover->topheight > floorz)
+                    floorz = *rover->topheight;
+            }
+            else
+            {
+                // closer to head: the 3D floor bottom is the ceiling
+                if (*rover->bottomheight < ceilingz)
+                    ceilingz = *rover->bottomheight;
+            }
+        }
+    }
+
     // adjust z position
     pos.z += vel.z;
 
@@ -890,7 +922,16 @@ void Actor::ZMovement()
     eflags &= ~MFE_ONMOBJ;
 
     // check if new z position makes us hit things
-    if ((flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
+    // As in legacy_one (MF2_PASSMOBJ), only players and Heretic/Hexen things land on top of other
+    // things.  Doom monsters, items and decorations overlap as in vanilla Doom, so maps that
+    // spawn them on top of each other (e.g. Phobiata's scripts) behave as intended.
+    bool zclip = false;
+    if (Inherits<PlayerPawn>())
+        zclip = true;
+    else if (DActor *da = Inherits<DActor>())
+        zclip = (da->type >= MT_HERETIC);
+
+    if (!zclip || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
     else

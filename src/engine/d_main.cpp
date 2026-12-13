@@ -22,6 +22,7 @@
 /// \brief Startup and initialization (D_DoomMain),
 /// game loop (D_DoomLoop), event system.
 
+#include "m_statedump.h"
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -648,6 +649,8 @@ bool D_DoomMain()
                "[-warp <map>] [-skill <1-5>]\n");
         return false;
     }
+
+    SD_Init();
 
     // we need to check for dedicated before initialization of some subsystems
     game.dedicated = M_CheckParm("-dedicated");

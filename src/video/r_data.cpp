@@ -397,6 +397,7 @@ GLuint Texture::GLPrepare()
         GLGetData();
 
         glGenTextures(1, &gl_id);
+        gl_param_sig = 0;
         glBindTexture(GL_TEXTURE_2D, gl_id);
         // Sprites (masked textures) must clamp to edge: GL_REPEAT would wrap transparent
         // border pixels around to the opposite side, creating visible seam lines.
@@ -404,8 +405,21 @@ GLuint Texture::GLPrepare()
         GLenum wrap = Masked() ? GL_CLAMP_TO_EDGE : GL_REPEAT;
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
-        gluBuild2DMipmaps(
-            GL_TEXTURE_2D, GL_RGBA, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
+        if (GL_VERSION_3_0 || GL_ARB_framebuffer_object)
+        {
+            // Upload at the real size and let the driver build the mip chain.
+            // gluBuild2DMipmaps resamples non-power-of-two images up to a power of two
+            // (always with Microsoft's GLU), which blurred sprites, weapons and walls.
+            GLint oldalign;
+            glGetIntegerv(GL_UNPACK_ALIGNMENT, &oldalign);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, oldalign);
+        }
+        else
+            gluBuild2DMipmaps(
+                GL_TEXTURE_2D, GL_RGBA, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
 
         //  CONS_Printf("Created GL texture %d for %s.\n", gl_id, name);
         Z_Free(pixels); // no longer needed
@@ -422,6 +436,7 @@ bool Texture::ClearGLTexture()
     {
         glDeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
+        gl_param_sig = 0;
         return true;
     }
     return false;
@@ -865,15 +880,26 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
     // HACK, relies on the order of the GL numeric constants which should be always the same
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
+    GLfloat aniso = max_anisotropy ? max_anisotropy : cv_granisotropy.value;
+    // Wrap mode: GL_CLAMP_TO_EDGE for sprites and LOD (menu/HUD graphics),
+    // GL_REPEAT for wall and floor textures (tiling).
+    GLenum wrap = (mode == TEX_wall || mode == TEX_floor) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+
+    // Sampler state sticks to the texture object, so only touch it when it changed.
+    // Thousands of flats/walls per frame reuse a handful of textures.
+    unsigned sig = 2166136261u;
+    sig = (sig ^ (unsigned)magf) * 16777619u;
+    sig = (sig ^ (unsigned)minf) * 16777619u;
+    sig = (sig ^ (unsigned)(aniso * 16.0f)) * 16777619u;
+    sig = (sig ^ (unsigned)wrap) * 16777619u;
+    if (sig == 0) sig = 1;
+    if (t->gl_param_sig == sig)
+        return;
+    t->gl_param_sig = sig;
+
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magf);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf);
-    glTexParameterf(GL_TEXTURE_2D,
-                    GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                    max_anisotropy ? max_anisotropy : cv_granisotropy.value);
-
-    // Use GL_CLAMP_TO_EDGE for sprites and LOD (menu/HUD graphics).
-    // Use GL_REPEAT for wall and floor textures (tiling).
-    GLenum wrap = (mode == TEX_wall || mode == TEX_floor) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
 }
@@ -2538,7 +2564,9 @@ fadetable_t *R_CreateColormap(char *p1, char *p2, char *p3)
      : x >= 'a' && x <= 'f' ? x - 'a' + 10                                                         \
      : x >= 'A' && x <= 'F' ? x - 'A' + 10                                                         \
                             : 0)
-#define ALPHA2INT(x) (x >= 'a' && x <= 'z' ? x - 'a' : x >= 'A' && x <= 'Z' ? x - 'A' : 0)
+// A colour string without an alpha letter means full strength (legacy_one 1.48 behaviour;
+// a colour with zero effect would be pointless, and Phobiata MAP02 relies on this).
+#define ALPHA2INT(x) (x >= 'a' && x <= 'z' ? x - 'a' : x >= 'A' && x <= 'Z' ? x - 'A' : 25)
     if (p1[0] == '#')
     {
         cmaskr = cr = ((HEX2INT(p1[1]) << 4) + HEX2INT(p1[2]));
@@ -2933,8 +2961,9 @@ void Map::PrecacheMap()
     // The actual loading happens in the background thread
     // and completed items are processed in the main loop
     
-    CONS_Printf("Async precache queued: %d textures, %d materials\n",
-                (int)queuedTextures.size(), (int)queuedMaterials.size());
+    if (devparm)
+        CONS_Printf("Async precache queued: %d textures, %d materials\n",
+                    (int)queuedTextures.size(), (int)queuedMaterials.size());
 }
 
 // ============================================================================

@@ -29,6 +29,7 @@
 /// Takes lines of code, or groups of lines and runs them.
 /// The main core of FraggleScript
 
+#include "m_statedump.h"
 #include <stdarg.h>
 #include <string.h>
 
@@ -725,6 +726,7 @@ void script_error(const char *s, ...)
     vsnprintf(txt, BUF_SIZE, s, ap);
     va_end(ap);
     CONS_Printf(txt);
+    SD_Event("scripterr script=%d: %s", current_script->scriptnum, txt);
 
     // make a noise
     S_StartLocalAmbSound(sfx_pldeth);

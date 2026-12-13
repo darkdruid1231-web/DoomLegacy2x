@@ -101,6 +101,10 @@
 // Don't define a dummy - rely on SDL headers being present.
 #include<GL/glu.h>
 
+#include <map>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
 #include"vect.h"
 #include"r_defs.h"
 
@@ -133,6 +137,17 @@ struct FrameLight {
   float r, g, b;        ///< Light color (0-1)
   float radius;         ///< Attenuation radius in world units
   bool  isProjectile;   ///< True for missile/explosion sprites — enables corona flicker
+  // --- setcorona() style control (defaults keep the old behaviour) ---
+  bool  corona = true;     ///< Emit a corona billboard (SPLGT_corona)
+  bool  dynamic = true;    ///< Light the surroundings (SPLGT_dynamic)
+  bool  ownCorona = false; ///< Corona has its own colour/size (cr,cg,cb,cradius)
+  float cr = 1, cg = 1, cb = 1, cradius = 0;
+  unsigned char ltype = 0; ///< SPLT_* type nibble (0xF0 mask): flicker style
+  float calpha = 1.0f;     ///< corona colour alpha (intensity), 0-1
+  float coronaz = 1e9f;    ///< corona height (1.x: centre of the emitting sprite); 1e9 = use z
+  unsigned objid = 0;      ///< actor-dependent id (flicker phase / pattern index)
+  int   sec = -1;          ///< index of the sector holding the emitting actor (-1: none)
+  float zoff = 1e9f;       ///< light height above the actor's feet (1e9 = unset: use half height)
 };
 
 /// \brief OpenGL renderer.
@@ -187,8 +202,26 @@ private:
   RGB_t *palette;  ///< Converting palette data to OGL colors.
 
   // Dynamic lights collected at the start of each 3D frame.
-  std::vector<FrameLight> framelights;
+  std::vector<FrameLight> framelights;   ///< lights that illuminate geometry (dynamic)
+  std::vector<FrameLight> coronalights;  ///< lights that draw a corona billboard
+  // Spatial grid over framelights (cell = LG_CELL units): per-poly overlay tests only nearby lights.
+  static constexpr float LG_CELL = 128.0f;
+  std::vector<std::vector<int>> lg_cells;
+  std::vector<int> lg_always;           ///< lights too large for the grid
+  float lg_minx = 0, lg_miny = 0;
+  int lg_w = 0, lg_h = 0;
+  mutable std::vector<unsigned> lg_stamp;
+  mutable unsigned lg_cur = 0;
+  void BuildLightGrid();
+  // Light-to-camera line-of-sight results kept across frames (see the visibility loop in Render3DView).
+  struct BlkEntry { bool blocked; unsigned frame; };
+  mutable std::map<std::tuple<float, float, float>, BlkEntry> blk_persist;
+  mutable unsigned blk_frame = 0;
+  mutable float blk_cam[3] = {1e30f, 1e30f, 1e30f};
+  mutable const void *blk_map = nullptr;
   void CollectDynamicLights(class Actor *pov);
+  /// 1.x-style per-pixel dynamic light: additive radial lightmap over a lit surface.
+  void DrawDynLightOverlay(const float *verts, int n, float nx, float ny, float nz, bool wall) const;
   void AccumDynLight(float px, float py, float pz, float &r, float &g, float &b) const;
   /// Transform framelights to eye-space and upload as shader uniforms.
   void SetShaderDynamicLights(class ShaderProg *prog) const;
@@ -222,6 +255,42 @@ private:
   // Texture bind tracking to skip redundant GLUse() calls
   mutable Material *current_material;
 
+  /// \name Static world geometry batching
+  /// During the BSP walk, plain (shader-less) flat and wall draws are collected per
+  /// material and issued as a few large draws afterwards, which is far cheaper for the
+  /// driver than one immediate-mode draw per polygon.
+  //@{
+  struct BatchVert { float x, y, z, r, g, b, a, s, t; };
+  struct OvlVert { float x, y, z, r, g, b, a, s, t; };
+  struct BatchBucket
+  {
+      Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
+      float fog[3] = {0, 0, 0};
+      std::vector<BatchVert> v;
+      std::vector<OvlVert> ov;
+  };
+  mutable bool batching = false;
+  mutable bool batch_ordered = false; ///< current surface blends with what is behind it: keep it (and its overlay) in draw order
+  mutable std::vector<BatchBucket> batch_list;
+  mutable std::unordered_map<unsigned long long, size_t> batch_index;
+  mutable std::vector<OvlVert> ovl_batch;
+  mutable std::vector<BatchBucket> masked_runs; ///< transparent walls: kept in draw order, drawn after opaque + overlays
+  void BatchBegin() const;
+  void BatchFlush(bool transparent = false) const;
+  void BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked = false) const;
+  void BatchDrawBucket(BatchBucket &b) const;
+  //@}
+
+  /// \name Sprite batching
+  /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
+  /// then draws opaque sprites per material and translucent ones far to near.
+  //@{
+  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; };
+  mutable bool sprite_collect = false;
+  mutable std::vector<SpriteQuad> sprite_quads;
+  void SpriteFlush();
+  //@}
+
   void UploadMatrixUBO();
   void DrawBlobShadow(class Actor *thing) const;
   void DrawAllBlobShadows() const;
@@ -240,6 +309,38 @@ private:
   void DrawSimpleSky();
 
   void CalculateFrustum();
+
+  // Occlusion culling (1.x HWR_ClipSolidWallSegment style): a front-to-back
+  // pre-pass over the BSP marks the nodes/subsectors that are not hidden behind
+  // solid walls; the back-to-front draw pass then skips everything else.
+  bool occ_on;                          ///< Occlusion pre-pass active this frame.
+  float occ_fx, occ_fy, occ_scale;      ///< View direction and column scale.
+  int occ_margin;                       ///< Column shrink for solid fills (pitch error).
+  int occ_uncovered;                    ///< Screen columns not yet covered.
+  mutable int dbg_ovl_calls = 0, dbg_ovl_floor = 0, dbg_ovl_polys = 0, dbg_ovl_noframe = 0, dbg_ovl_rejd = 0, dbg_flat_draws = 0, dbg_flat_dyn = 0, dbg_flat_shader = 0, dbg_rb_occrej = 0, dbg_rb_frustrej = 0, dbg_rb_visrej = 0, dbg_rb_drawn = 0;
+  mutable double dbg_t_overlay = 0, dbg_t_bsp = 0, dbg_t_occ = 0, dbg_t_shadow = 0, dbg_t_flat = 0, dbg_t_wall = 0, dbg_t_ff = 0, dbg_t_flush = 0, dbg_t_frame = 0, dbg_t_vis = 0, dbg_t_actors = 0, dbg_t_blob = 0, dbg_t_corona = 0, dbg_t_pre = 0;  ///< ms per frame
+  ///<  per-frame diagnostics for the statedump harness
+  struct OccWall { float x1, y1, x2, y2, lo, hi; };
+  std::vector<OccWall> occ_midwalls;    ///< two-sided walls with an opaque middle texture: lo..hi is the covered height range
+  std::vector<OccWall> occ_walls;       ///< front-facing walls of visited subsectors with their open height range
+  std::vector<float> occ_coldepth;      ///< depth of the nearest solid wall per covered column
+  std::vector<unsigned char> occ_cols;  ///< 1 = column covered by a solid wall.
+  std::vector<unsigned char> occ_nodevis, occ_subvis;
+  std::vector<unsigned char> occ_coronavis;     ///< per corona light: its sprite would be drawn (empty: unknown, use depth test)
+  std::vector<unsigned char> occ_lightvis;      ///< per framelight: sprite would be drawn (1.x adds its light)
+  std::vector<int> occ_suborder, occ_secorder; ///< front-to-back visit order of subsectors / first visit per sector
+  int occ_seq = 0;
+  mutable int cur_sub_order = -1;              ///< order of the subsector being drawn
+  bool LightAllowed(const FrameLight &fl, bool wall) const;
+  bool OccProject(float x1, float y1, float x2, float y2, float &c0, float &c1, float *seg = NULL) const;
+  bool OccRangeOpen(float c0, float c1) const;
+  void OccFill(float c0, float c1, const float *seg = NULL);
+  bool OccLineBlocked(float lx, float ly, float lz) const;
+  bool OccMidBlocked(float lx, float ly, float lz) const; ///< sight line crosses an opaque two-sided middle texture (1.x hides coronas behind it)
+  bool OccPointVisible(float tz, float tx, float halfwidth) const; ///< not hidden behind a nearer solid wall
+  bool OccBBoxOpen(const bbox_t &bb) const;
+  void OccTraverse(int nodenum);
+  void OccSubsector(int num);
   bool BBoxIntersectsFrustum(const struct bbox_t& bbox) const; ///< True if bounding box intersects current view frustum.
 
 public:
@@ -302,7 +403,9 @@ public:
     BLEND_MASK  = 0x03,
     FLIP_X      = 0x10,    
   };
-  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha);
+  // lightlevel: sector light 0-255, or -1 for full brightness
+  GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)
+  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1);
 
   bool CheckVis(int fromss, int toss);
 

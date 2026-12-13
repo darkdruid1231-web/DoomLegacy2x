@@ -112,7 +112,10 @@ jobs:
 
     - name: Build legacy.wad
       shell: msys2 {0}
-      run: bash src/build_wad.sh src/release/legacy.wad
+      run: |
+        mkdir -p src/release
+        bash src/build_wad.sh "$PWD/src/release/legacy.wad"
+        test -f src/release/legacy.wad
 
     - name: Gather release files
       shell: msys2 {0}

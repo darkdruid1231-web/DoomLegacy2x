@@ -27,6 +27,7 @@
 /// Sector specials
 /// Scrollers, friction, pushers
 
+#include "m_statedump.h"
 #include "doomdef.h"
 
 #include "g_actor.h"
@@ -484,6 +485,8 @@ bool Map::TagBusy(unsigned tag)
 /// The high byte is used for flags.
 int Map::SpawnSectorSpecial(int sp, sector_t *sec)
 {
+    if (sp)
+        SD_Event("sector-init %d special=%d light=%d", int(sec - sectors), sp, int(sec->lightlevel));
     enum
     {
         DOOM_Light_Flicker = 1,
@@ -870,6 +873,8 @@ void Map::AddFakeFloor(sector_t *sec, sector_t *sec2, line_t *master, int flags)
 {
     // Add the floor
     ffloor_t *ffloor = (ffloor_t *)Z_Malloc(sizeof(ffloor_t), PU_LEVEL, NULL);
+    memset(ffloor, 0, sizeof(ffloor_t)); // Z_Malloc is not zeroed; uninitialised fields differ per platform
+    ffloor->alpha = 0xff;
     ffloor->secnum = sec2 - sectors;
     ffloor->target = sec;
     ffloor->bottomheight = &sec2->floorheight;

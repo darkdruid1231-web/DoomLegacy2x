@@ -48,6 +48,7 @@ p_camera.cpp
 p_user.cpp
 p_inter.cpp
 m_cheat.cpp
+m_statedump.cpp
 p_fab.cpp
 p_hacks.cpp
 d_items.cpp
