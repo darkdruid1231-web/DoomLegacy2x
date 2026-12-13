@@ -1107,6 +1107,69 @@ TEST(Detect, ReportLinesAndApply)
     EXPECT_EQ(0, boom.mbf21);
 }
 
+// ---- MBF21 jump actions (1x p_enemy.c:7183-7350, p_sight.c:730) -------------------------
+
+TEST(Mbf21Jumps, FieldOfViewHandlesWrap)
+{
+    const unsigned fov = 0x40000000u; // 90 degrees wide
+    // facing 0: +-45 degrees around it, wrapping through 0
+    EXPECT_TRUE(compat::InFieldOfView(0u, 0u, fov));
+    EXPECT_TRUE(compat::InFieldOfView(0x10000000u, 0u, fov));
+    EXPECT_TRUE(compat::InFieldOfView(0xF0000000u, 0u, fov)); // just below 360
+    EXPECT_FALSE(compat::InFieldOfView(0x30000000u, 0u, fov));
+    EXPECT_FALSE(compat::InFieldOfView(0x80000000u, 0u, fov));
+    // facing east-ish, no wrap
+    EXPECT_TRUE(compat::InFieldOfView(0x40000000u, 0x40000000u, fov));
+    EXPECT_FALSE(compat::InFieldOfView(0x00000000u, 0x40000000u, fov));
+}
+
+TEST(Mbf21Jumps, HealthAndDistanceRules)
+{
+    EXPECT_TRUE(compat::JumpIfHealthBelow(99, 100));
+    EXPECT_FALSE(compat::JumpIfHealthBelow(100, 100)); // strictly below
+    EXPECT_TRUE(compat::JumpIfCloser(100 << 16, 99 << 16));
+    EXPECT_FALSE(compat::JumpIfCloser(100 << 16, 100 << 16)); // strictly closer
+}
+
+TEST(Mbf21Jumps, ApproxDistanceIsTheOctagonalOne)
+{
+    EXPECT_EQ(100, compat::ApproxDistance(100, 0));
+    EXPECT_EQ(100, compat::ApproxDistance(0, -100));
+    EXPECT_EQ(100 + 100 - 50, compat::ApproxDistance(100, 100));
+    EXPECT_EQ(30 + 40 - 15, compat::ApproxDistance(-30, 40));
+}
+
+TEST(Mbf21Jumps, FlagsSetNeedsEveryRequiredBit)
+{
+    EXPECT_TRUE(compat::AllFlagsSet(0x7, 0x3, 0x1, 0x5, 0x2, 0x1));
+    EXPECT_FALSE(compat::AllFlagsSet(0x7, 0x3, 0x0, 0x5, 0x2, 0x1)); // flags3 missing
+    EXPECT_FALSE(compat::AllFlagsSet(0x2, 0x3, 0x1, 0x5, 0x2, 0x1)); // flags missing
+    EXPECT_TRUE(compat::AllFlagsSet(0, 0, 0, 0, 0, 0));                // nothing required
+}
+
+TEST(Mbf21Jumps, MbfArgumentFlagsSplitIntoLegacyWords)
+{
+    // MBF21 spec numbering: LOGRAV 0x1, SHORTMRANGE 0x2 ... LONGMELEE 0x100, BOSS 0x200,
+    // MAP07BOSS1 0x400 ... E4M8BOSS 0x10000, RIP 0x20000, FULLVOLSOUNDS 0x40000
+    compat::Mbf21ArgFlags a = compat::ConvertMbf21ArgFlags(0x1 | 0x200 | 0x20000);
+    EXPECT_TRUE(a.lograv);
+    EXPECT_TRUE(a.boss);
+    EXPECT_TRUE(a.rip);
+    EXPECT_EQ(0u, a.mf3);
+
+    compat::Mbf21ArgFlags b = compat::ConvertMbf21ArgFlags(0x2);       // SHORTMRANGE
+    EXPECT_EQ(0x1u, b.mf3);
+    b = compat::ConvertMbf21ArgFlags(0x100);                           // LONGMELEE
+    EXPECT_EQ(0x80u, b.mf3);
+    b = compat::ConvertMbf21ArgFlags(0x400);                           // MAP07BOSS1
+    EXPECT_EQ(0x100u, b.mf3);
+    b = compat::ConvertMbf21ArgFlags(0x10000);                         // E4M8BOSS
+    EXPECT_EQ(0x4000u, b.mf3);
+    b = compat::ConvertMbf21ArgFlags(0x40000);                         // FULLVOLSOUNDS
+    EXPECT_EQ(0x8000u, b.mf3);
+    EXPECT_FALSE(b.lograv || b.boss || b.rip);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

@@ -2636,3 +2636,111 @@ void A_MonsterMeleeAttack(DActor *actor)
     int damage = compat::MonsterAttackDamage(damagebase, damagemod, P_Random());
     actor->target->Damage(actor, actor, damage);
 }
+
+
+//==========================================================================
+//  MBF21 jump actions (1x p_enemy.c:7183-7350).  args[0] is the DeHackEd frame to jump to.
+//==========================================================================
+
+/// The jump actions need their arguments; 1x ignores a state that has none at all.
+static inline bool HasJumpArgs(const state_t *st)
+{
+    return st->args_set != 0;
+}
+
+static inline void JumpTo(DActor *actor)
+{
+    actor->SetState(DEH_FrameToState(actor->state->args[0]));
+}
+
+/// Is \p other inside \p fov (fixed degrees; 0 = all directions) as seen from \p actor?
+static bool InSightFov(DActor *actor, Actor *other, int fov_fixed_degrees)
+{
+    angle_t fov = compat::FixedDegreesToAngle(fov_fixed_degrees);
+    // check the field of view first since it is faster
+    if (fov > 0 &&
+        !compat::InFieldOfView(R_PointToAngle2(actor->pos, other->pos), actor->yaw, fov))
+        return false;
+
+    return actor->mp->CheckSight(actor, other);
+}
+
+/// 1x P_AproxDistance_mobj: the octagonal distance approximation, in x and y only.
+static fixed_t ApproxActorDistance(Actor *a, Actor *b)
+{
+    return P_AproxDistance(a->pos.x - b->pos.x, a->pos.y - b->pos.y);
+}
+
+/// Jump when the (fixed point) threshold argument is greater than the distance.
+static bool ThresholdBeyond(int threshold_arg, fixed_t distance)
+{
+    return fixed_t(threshold_arg, true) > distance;
+}
+
+/// A_JumpIfHealthBelow: args[0] state, args[1] health threshold.
+void A_JumpIfHealthBelow(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !HasJumpArgs(actor->state))
+        return;
+
+    if (compat::JumpIfHealthBelow(actor->health, actor->state->args[1]))
+        JumpTo(actor);
+}
+
+/// A_JumpIfTargetInSight: args[0] state, args[1] field of view (fixed degrees, 0 = all around).
+void A_JumpIfTargetInSight(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !actor->target ||
+        !HasJumpArgs(actor->state))
+        return;
+
+    if (InSightFov(actor, actor->target, actor->state->args[1]))
+        JumpTo(actor);
+}
+
+/// A_JumpIfTargetCloser: args[0] state, args[1] distance (fixed point).
+void A_JumpIfTargetCloser(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !actor->target ||
+        !HasJumpArgs(actor->state))
+        return;
+
+    if (ThresholdBeyond(actor->state->args[1], ApproxActorDistance(actor, actor->target)))
+        JumpTo(actor);
+}
+
+/// A_JumpIfTracerInSight: like TargetInSight but for the tracer.
+/// (1x checks the target for NULL here, which is a copy-paste slip; the tracer is checked.)
+void A_JumpIfTracerInSight(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !actor->tracer ||
+        !HasJumpArgs(actor->state))
+        return;
+
+    if (InSightFov(actor, actor->tracer, actor->state->args[1]))
+        JumpTo(actor);
+}
+
+/// A_JumpIfTracerCloser: like TargetCloser but for the tracer.
+void A_JumpIfTracerCloser(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !actor->tracer ||
+        !HasJumpArgs(actor->state))
+        return;
+
+    if (ThresholdBeyond(actor->state->args[1], ApproxActorDistance(actor, actor->tracer)))
+        JumpTo(actor);
+}
+
+/// A_JumpIfFlagsSet: args[0] state, args[1] standard flags, args[2] MBF21 flags; jump when the
+/// actor has all of them.
+void A_JumpIfFlagsSet(DActor *actor)
+{
+    if (!compat::Get().mbf21_action || !actor->state || !HasJumpArgs(actor->state))
+        return;
+
+    unsigned f1, f2, f3;
+    DEH_ConvertActionFlags(actor->state->args[1], actor->state->args[2], f1, f2, f3);
+    if (compat::AllFlagsSet(actor->flags, actor->flags2, actor->flags3, f1, f2, f3))
+        JumpTo(actor);
+}

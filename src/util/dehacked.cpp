@@ -301,6 +301,39 @@ static int SoundMap(int id)
 
 // Runtime lookups for the MBF actions, whose state parameters are DeHackEd numbers.
 
+void DEH_ConvertActionFlags(unsigned std_bits, unsigned mbf21_bits, unsigned &flags,
+                            unsigned &flags2, unsigned &flags3)
+{
+    flags = flags2 = flags3 = 0;
+
+    // standard bits, same translation as the numeric thing "Bits" (ReadFlags)
+    for (int i = 0; i < 26; i++)
+        if (std_bits & OriginalFlags[i].old_flag)
+            flags |= OriginalFlags[i].new_flag;
+
+    compat::DehMbfBits mb = compat::ConvertDehNumericMbfBits(std_bits);
+    if (mb.touchy)
+        flags3 |= MF3_TOUCHY;
+    if (mb.bounces)
+        flags3 |= MF3_BOUNCES;
+    if (mb.friendly)
+        flags3 |= MF3_FRIEND;
+    if (mb.translucent)
+        flags3 |= MF3_TRANSLUCENT;
+    if (mb.floorhugger)
+        flags2 |= MF2_FLOORHUGGER;
+
+    // MBF21 bits
+    compat::Mbf21ArgFlags m = compat::ConvertMbf21ArgFlags(mbf21_bits);
+    if (m.lograv)
+        flags2 |= MF2_LOGRAV;
+    if (m.boss)
+        flags2 |= MF2_BOSS;
+    if (m.rip)
+        flags2 |= MF2_RIP;
+    flags3 |= m.mf3;
+}
+
 const state_t *DEH_FrameToState(int frame)
 {
     char buf[16];

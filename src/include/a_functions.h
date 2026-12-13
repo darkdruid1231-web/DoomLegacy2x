@@ -487,6 +487,12 @@ DACTOR(KeepChasing)
 DACTOR(MonsterProjectile)
 DACTOR(MonsterBulletAttack)
 DACTOR(MonsterMeleeAttack)
+DACTOR(JumpIfHealthBelow)
+DACTOR(JumpIfTargetInSight)
+DACTOR(JumpIfTargetCloser)
+DACTOR(JumpIfTracerInSight)
+DACTOR(JumpIfTracerCloser)
+DACTOR(JumpIfFlagsSet)
 
 #undef WEAPON
 #undef DACTOR

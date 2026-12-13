@@ -577,6 +577,36 @@ void AddDetect(State &s, unsigned bits);
 /// MBF21 content enables MBF21 (and its actions) outside the non-Doom families.
 void ApplyDetect(State &s);
 
+/// 1x P_Check_FOV (p_sight.c:730): is the direction \p angle_to_target within \p fov (binary
+/// angle, total width) centred on \p facing?  Handles the wrap around 0.
+bool InFieldOfView(unsigned angle_to_target, unsigned facing, unsigned fov);
+
+/// 1x A_JumpIfHealthBelow_MBF21 (p_enemy.c:7183): the jump happens when health < threshold.
+bool JumpIfHealthBelow(int health, int threshold);
+
+/// 1x A_JumpIfTargetCloser_MBF21 / A_JumpIfTracerCloser_MBF21 (p_enemy.c:7245, 7300): the jump
+/// happens when the (fixed point) threshold is greater than the distance.
+bool JumpIfCloser(int threshold, int distance);
+
+/// 1x P_AproxDistance_mobj (p_maputl.c:88): the Doom octagonal distance approximation of the
+/// x and y distances (raw fixed point or plain integers).
+int ApproxDistance(int dx, int dy);
+
+/// 1x A_JumpIfFlagsSet_MBF21 (p_enemy.c:7335): all required bits are set in all three words.
+bool AllFlagsSet(unsigned flags, unsigned flags2, unsigned flags3, unsigned req1, unsigned req2,
+                 unsigned req3);
+
+/// MBF21 "mbf21 flags" as used by action arguments (MBF21 spec / DSDA numbering), split into the
+/// Legacy words: three go to flags2, the rest are flags3 in the same order as the spec.
+struct Mbf21ArgFlags
+{
+    bool lograv; ///< 0x00001 -> MF2_LOGRAV
+    bool boss;   ///< 0x00200 -> MF2_BOSS
+    bool rip;    ///< 0x20000 -> MF2_RIP
+    unsigned mf3; ///< everything else, as MF3_xxx bits
+};
+Mbf21ArgFlags ConvertMbf21ArgFlags(unsigned bits);
+
 /// 1x A_MonsterProjectile_MBF21 (p_enemy.c:6948): angle argument, fixed-point degrees ->
 /// binary angle, (angle_t)(((int64)a << 16) / 360).
 unsigned ProjectileAngle(int fixed_degrees);

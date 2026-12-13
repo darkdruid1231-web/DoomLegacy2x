@@ -469,6 +469,48 @@ int AngleToSlope(int a)
     return tab[(static_cast<unsigned>(ang90) - static_cast<unsigned>(a)) >> ANGLETOFINESHIFT];
 }
 
+bool InFieldOfView(unsigned angle, unsigned facing, unsigned fov)
+{
+    unsigned fov2 = fov / 2;
+    unsigned minang = facing - fov2;
+    unsigned maxang = facing + fov2;
+    return (minang > maxang) ? (angle >= minang) || (angle <= maxang)
+                             : (angle >= minang) && (angle <= maxang);
+}
+
+bool JumpIfHealthBelow(int health, int threshold)
+{
+    return health < threshold;
+}
+
+bool JumpIfCloser(int threshold, int distance)
+{
+    return threshold > distance;
+}
+
+int ApproxDistance(int dx, int dy)
+{
+    dx = dx < 0 ? -dx : dx;
+    dy = dy < 0 ? -dy : dy;
+    return (dx < dy) ? dx + dy - (dx >> 1) : dx + dy - (dy >> 1);
+}
+
+bool AllFlagsSet(unsigned f1, unsigned f2, unsigned f3, unsigned r1, unsigned r2, unsigned r3)
+{
+    return (((~f1) & r1) | ((~f2) & r2) | ((~f3) & r3)) == 0;
+}
+
+Mbf21ArgFlags ConvertMbf21ArgFlags(unsigned bits)
+{
+    Mbf21ArgFlags r;
+    r.lograv = (bits & 0x00001) != 0;
+    r.boss = (bits & 0x00200) != 0;
+    r.rip = (bits & 0x20000) != 0;
+    // SHORTMRANGE..LONGMELEE, MAP07BOSS1..E4M8BOSS and FULLVOLSOUNDS keep their order
+    r.mf3 = ((bits & 0x001FE) >> 1) | ((bits & 0x1FC00) >> 2) | ((bits & 0x40000) >> 3);
+    return r;
+}
+
 unsigned ProjectileAngle(int a)
 {
     return static_cast<uint32_t>((static_cast<int64_t>(a) << 16) / 360);
