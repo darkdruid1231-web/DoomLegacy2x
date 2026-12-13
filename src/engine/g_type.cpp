@@ -26,6 +26,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netfil.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -64,17 +65,22 @@ void GameType::ReadServerInfo(BitStream &s)
     S32 n;
     s.read(&n, sizeof(S32) * 8); // number of files
 
-    bool dl;
+    U8 dl;
     char name[128];
     S32 size;
     byte md5[16];
 
+    NetFile_ClientClear();
+    if (n < 0 || n > 255)
+        n = 0; // the server cannot have that many (MAX_WADFILES); do not trust it
+
     for (int i = 0; i < n; i++)
     {
-        s.read(&dl, sizeof(bool) * 8);    // downloadable?
+        s.read(&dl, 8);                   // downloadable?
         s.readString(name, sizeof(name)); // fixed: add max length
         s.read(&size, sizeof(S32) * 8);
-        s.read(md5, 16); // fixed: read 16 bits
+        s.read(md5, 16 * 8); // was 16 *bits*
+        NetFile_ClientAddNeed(name, size < 0 ? 0 : size, md5, dl != 0);
     }
 
     s.readString(name, sizeof(name)); // HACK, mapinfo lump name

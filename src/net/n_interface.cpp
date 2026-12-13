@@ -30,6 +30,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netfil.h"
 
 #include "g_game.h"
 #include "g_type.h"
@@ -467,6 +468,8 @@ void LNetInterface::Update()
 {
     nowtime = I_GetTime();
 
+    NetFile_ServerTick(); // no-op unless a client asked for files
+
     switch (netstate)
     {
         case CL_PingingServers:
@@ -547,18 +550,25 @@ void LNetInterface::broadcastPacket(const void *data, size_t size)
 
 void LNetInterface::sendPacketTo(LConnection *conn, const void *data, size_t size)
 {
-    if (adapter && conn)
+    if (!adapter || !conn)
+        return;
+
+    if (conn->peerIndex >= 0)
     {
-        // Find the peer's index and send directly
-        for (size_t i = 0; i < adapter->getConnectedPeersCount(); i++)
+        // Server: send to the peer of this connection only.  (This used to send the packet
+        // to every connected peer, which is wrong for per-client data like file transfers.)
+        ENetPeer *peer = adapter->getPeer(conn->peerIndex);
+        if (peer)
         {
-            ENetPeer *peer = adapter->getPeer(i);
-            if (peer)
-            {
-                ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
-                enet_peer_send(peer, 0, packet);
-            }
+            ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
+            enet_peer_send(peer, 0, packet);
         }
+    }
+    else
+    {
+        // Client: the only peer is the server.  (getPeer() only knows server side peers,
+        // so client packets were never sent through this path.)
+        adapter->sendPacket(data, size);
     }
 }
 
@@ -702,6 +712,14 @@ void LNetInterface::BroadcastGameState()
     broadcastPacket(buf, bs.getNumBytes());
 }
 
+bool FileCache::NetInfo(unsigned i, std::string &path, int *size, unsigned char *md5)
+{
+    if (i >= vfiles.size())
+        return false;
+    path = vfiles[i]->filename;
+    return vfiles[i]->GetNetworkInfo(size, md5);
+}
+
 void FileCache::WriteNetInfo(BitStream &s)
 {
     S32 n = vfiles.size();
@@ -712,7 +730,8 @@ void FileCache::WriteNetInfo(BitStream &s)
         S32 size;
         byte md5[16];
 
-        s.write(vfiles[i]->GetNetworkInfo(&size, md5));
+        // one byte (a bool would be written as a 32 bit int by the overload set)
+        s.write(U8(vfiles[i]->GetNetworkInfo(&size, md5) ? 1 : 0));
         s.writeString(FIL_StripPath(vfiles[i]->filename.c_str()));
         s.write(size);
         s.write(16, md5);

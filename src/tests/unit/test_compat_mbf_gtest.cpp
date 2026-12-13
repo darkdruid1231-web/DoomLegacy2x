@@ -1728,6 +1728,39 @@ TEST(NetFile, ReceiverRejectsOversizeAndContradiction)
     EXPECT_FALSE(r.Add(e2, &done));                    // different total
 }
 
+
+TEST(NetFile, WholeFileThroughFragmentCodec)
+{
+    using namespace netfile;
+    // what NetFile_ServerTick sends (1000 byte pieces, end flag on the last) and
+    // what NetFile_ClientFragment accepts, with the pieces delivered in reverse order
+    std::vector<uint8_t> file(4321), out(4321);
+    for (size_t i = 0; i < file.size(); i++)
+        file[i] = (uint8_t)(i * 7);
+    std::vector<std::vector<uint8_t> > pkts;
+    for (uint32_t pos = 0; pos < file.size(); pos += 1000)
+    {
+        uint16_t n = std::min<size_t>(1000, file.size() - pos);
+        std::vector<uint8_t> b(FRAGMENT_HEADER + 1000);
+        size_t len = EncodeFragment(3, pos, pos + n >= file.size(), &file[pos], n, &b[0], b.size());
+        ASSERT_GT(len, 0u);
+        b.resize(len);
+        pkts.push_back(b);
+    }
+    Receiver r;
+    bool done = false;
+    for (size_t i = pkts.size(); i-- > 0;)
+    {
+        Fragment f;
+        ASSERT_TRUE(DecodeFragment(&pkts[i][0], pkts[i].size(), f));
+        EXPECT_EQ(3, f.fileid);
+        ASSERT_TRUE(r.Add(f, &done));
+        memcpy(&out[f.position], f.data, f.size);
+    }
+    EXPECT_TRUE(done);
+    EXPECT_EQ(file, out);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

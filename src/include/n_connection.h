@@ -51,6 +51,8 @@ enum PacketType
     PKT_TICCMD_C2S,
     PKT_GAME_STATE,
     PKT_FULL_STATE,
+    PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
+    PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
     PKT_TEST = 0xFF
 };
 

@@ -78,6 +78,8 @@ class FileCache
     unsigned int GetNumLumps(int filenum);
     /// Writes miscellaneous info about the VFile into the BitStream.
     void WriteNetInfo(BitStream &s);
+    /// Name (with path), size and md5 of an open file that can be sent to clients.
+    bool NetInfo(unsigned filenum, std::string &path, int *size, unsigned char *md5);
 
     // Search methods return a lump number. Return -1 if nothing is found.
 

@@ -28,6 +28,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netfil.h"
 
 #include "g_game.h"
 #include "g_pawn.h"
@@ -227,6 +228,26 @@ void LConnection::onConnectionEstablished()
 
         rpcTest(7467);
 
+        // get the files the server uses, download what is missing (1x CLM_download_files)
+        std::string err;
+        switch (NetFile_ClientCheck(this, err))
+        {
+            case NETFILE_WAIT:
+                return; // the game starts when the last file has arrived
+            case NETFILE_FAILED:
+                CONS_Printf("%s", err.c_str());
+                netInterface->CL_Reset();
+                return;
+            default:
+                break;
+        }
+        if (!NetFile_ClientLoad(err))
+        {
+            CONS_Printf("%s", err.c_str());
+            netInterface->CL_Reset();
+            return;
+        }
+
         game.CL_SpawnClient();
         game.CL_StartGame();
     }
@@ -255,8 +276,10 @@ void LConnection::onConnectionTerminated(int reason, const char *error)
 
 void LConnection::ConnectionTerminated(bool established)
 {
+    NetFile_ServerAbort(this);
     if (isConnectionToServer())
     {
+        NetFile_ClientAbort();
         netInterface->CL_Reset();
     }
     else
@@ -557,6 +580,35 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             }
         }
         break;
+
+        case PKT_FILE_REQUEST_C2S:
+            if (!isConnectionToServer())
+                NetFile_ServerRequest(this, stream);
+            break;
+
+        case PKT_FILE_FRAGMENT_S2C:
+            if (isConnectionToServer())
+            {
+                std::string err;
+                switch (NetFile_ClientFragment(stream, err))
+                {
+                    case NETFILE_READY:
+                        if (NetFile_ClientLoad(err))
+                        {
+                            game.CL_SpawnClient();
+                            game.CL_StartGame();
+                            break;
+                        }
+                        // fall through
+                    case NETFILE_FAILED:
+                        CONS_Printf("%s", err.c_str());
+                        netInterface->CL_Reset();
+                        break;
+                    default:
+                        break;
+                }
+            }
+            break;
 
         case PKT_DISCONNECT:
             onConnectionTerminated(ReasonSelfDisconnect, "Received disconnect");
