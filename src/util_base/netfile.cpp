@@ -54,6 +54,13 @@ bool NetSecureAllowed(const std::string &f)
            !strcasecmp(e, "zip") || !strcasecmp(e, "pk3");
 }
 
+JoinCommand ChooseJoinCommand(bool level_running, bool client_ok, bool server_ok)
+{
+    if (!level_running)
+        return JOIN_NORMAL;
+    return (client_ok && server_ok) ? JOIN_DOWNLOAD_SAVEGAME : JOIN_WAIT_GAME_START;
+}
+
 FileStatus StatusFromSearch(bool found, bool md5_known, bool md5_equal)
 {
     if (!found)

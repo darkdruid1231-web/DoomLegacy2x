@@ -86,6 +86,15 @@ class Client
     Result Check(void *server, bool download_allowed, std::string &err);
     /// payload = packet without the type byte
     Result Fragment(const uint8_t *payload, size_t len, std::string &err);
+
+    /// Expect a savegame (1x CL_Prepare_download_savegame).  Its fragments use SAVEGAME_FILEID
+    /// and are handled by Fragment() too; they never touch the file system.
+    void BeginSavegame();
+    void CancelSavegame();
+    bool SavegameWanted() const { return want_save; }
+    bool SavegameReady() const { return save_done; }
+    /// The received savegame (valid when SavegameReady()).
+    const std::vector<uint8_t> &Savegame() const { return savedata; }
     bool Load(std::string &err);
     void Abort();
     bool Downloading() const { return downloading; }
@@ -106,6 +115,10 @@ class Client
     uint8_t reqtype;
     std::vector<Need> need;
     bool downloading = false;
+    bool want_save = false, save_done = false;
+    std::vector<uint8_t> savedata;
+    Receiver save_rx{MAX_SAVEGAME_BYTES};
+    Result SaveFragment(const netfile::Fragment &f, std::string &err);
     bool AlreadyLoaded(const Need &n);
     Result AllDone();
 };
@@ -121,6 +134,8 @@ class Server
     /// Send a few fragments to each client with a queue.
     void Tick();
     void Abort(void *conn);
+    /// Send a block of memory (a savegame) instead of a file (1x SV_SendData).
+    bool QueueData(void *conn, uint8_t fileid, const std::vector<uint8_t> &data);
     size_t Queued(void *conn) const;
 
     unsigned fragment_data = 1000;
@@ -133,6 +148,8 @@ class Server
         std::string path;
         FILE *fp;
         uint32_t size, pos;
+        bool memory = false;
+        std::vector<uint8_t> data;
     };
     NetFileEnv *env;
     uint8_t fragtype;

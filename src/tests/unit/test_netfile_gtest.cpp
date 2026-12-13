@@ -536,6 +536,111 @@ TEST_F(NetFileTransfer, TwoClientsGetTheirOwnFiles)
     EXPECT_EQ(1u, server->Queued(&c2));
 }
 
+
+//---------------------------------------------------------------------------
+// Savegame download (task #19).  1x: d_clisrv.c:4470-4540 (join decision), 2338-2376
+// (SV_Send_SaveGame), d_netfil.c:329-352 (CL_Prepare_download_savegame).
+//---------------------------------------------------------------------------
+TEST(JoinDecision, MatchesOneX)
+{
+    // not in a level: everybody just joins
+    EXPECT_EQ(JOIN_NORMAL, ChooseJoinCommand(false, true, true));
+    EXPECT_EQ(JOIN_NORMAL, ChooseJoinCommand(false, false, false));
+    // level running: download only when both sides allow it, else wait for the next game
+    EXPECT_EQ(JOIN_DOWNLOAD_SAVEGAME, ChooseJoinCommand(true, true, true));
+    EXPECT_EQ(JOIN_WAIT_GAME_START, ChooseJoinCommand(true, false, true));
+    EXPECT_EQ(JOIN_WAIT_GAME_START, ChooseJoinCommand(true, true, false));
+    EXPECT_EQ(JOIN_WAIT_GAME_START, ChooseJoinCommand(true, false, false));
+}
+
+TEST_F(NetFileTransfer, SavegameArrivesIntact)
+{
+    std::vector<uint8_t> save(250000);
+    for (size_t i = 0; i < save.size(); i++)
+        save[i] = (uint8_t)(i * 13 + (i >> 9));
+    client->BeginSavegame();
+    EXPECT_TRUE(client->SavegameWanted());
+    ASSERT_TRUE(server->QueueData(&conn, SAVEGAME_FILEID, save));
+    std::string err;
+    EXPECT_EQ(NF_READY, Pump(err)) << err;
+    EXPECT_TRUE(client->SavegameReady());
+    EXPECT_FALSE(client->SavegameWanted());
+    EXPECT_EQ(save, client->Savegame());
+    EXPECT_TRUE(cenv.added.empty()); // nothing written to disk or loaded as a file
+    EXPECT_NE(0, access("DOWNLOAD", F_OK));
+}
+
+TEST_F(NetFileTransfer, SavegameAndFilesTogether)
+{
+    std::string mod = Blob(9000, 7);
+    Spit(root + "/server/mod.wad", mod);
+    std::vector<FileListEntry> list;
+    list.push_back(Entry("mod.wad", mod));
+    client->SetNeed(list);
+    std::vector<uint8_t> save(30000, 0x5A);
+    for (size_t i = 0; i < save.size(); i += 7)
+        save[i] = (uint8_t)i;
+    client->BeginSavegame();
+    std::string err;
+    ASSERT_EQ(NF_WAIT, client->Check(&conn, true, err));
+    // the savegame is queued before the file request is even read
+    ASSERT_TRUE(server->QueueData(&conn, SAVEGAME_FILEID, save));
+    EXPECT_EQ(NF_READY, Pump(err)) << err;
+    EXPECT_EQ(save, client->Savegame());
+    EXPECT_EQ(mod, Slurp("DOWNLOAD/mod.wad"));
+    ASSERT_TRUE(client->Load(err)) << err;
+    EXPECT_EQ(1u, cenv.added.size());
+}
+
+TEST_F(NetFileTransfer, FilesFinishingFirstStillWaitForTheSavegame)
+{
+    std::string mod = Blob(2500, 7);
+    Spit(root + "/server/mod.wad", mod);
+    std::vector<FileListEntry> list;
+    list.push_back(Entry("mod.wad", mod));
+    client->SetNeed(list);
+    client->BeginSavegame();
+    std::string err;
+    ASSERT_EQ(NF_WAIT, client->Check(&conn, true, err));
+    EXPECT_EQ(NF_WAIT, Pump(err)); // file done, savegame never queued
+    EXPECT_FALSE(client->SavegameReady());
+    EXPECT_TRUE(client->SavegameWanted());
+    std::vector<uint8_t> save(10, 1);
+    ASSERT_TRUE(server->QueueData(&conn, SAVEGAME_FILEID, save));
+    EXPECT_EQ(NF_READY, Pump(err));
+    EXPECT_TRUE(client->SavegameReady());
+}
+
+TEST_F(NetFileTransfer, UnrequestedSavegameIsIgnored)
+{
+    std::vector<uint8_t> save(5000, 3);
+    ASSERT_TRUE(server->QueueData(&conn, SAVEGAME_FILEID, save));
+    std::string err;
+    EXPECT_EQ(NF_WAIT, Pump(err));
+    EXPECT_FALSE(client->SavegameReady());
+    EXPECT_TRUE(client->Savegame().empty());
+}
+
+TEST_F(NetFileTransfer, SavegameLimitsAndCancel)
+{
+    std::vector<uint8_t> huge(MAX_SAVEGAME_BYTES + 1);
+    EXPECT_FALSE(server->QueueData(&conn, SAVEGAME_FILEID, huge)); // server refuses to send it
+
+    client->BeginSavegame();
+    uint8_t d[8] = {}, b[64];
+    std::string err;
+    size_t n = EncodeFragment(SAVEGAME_FILEID, MAX_SAVEGAME_BYTES, true, d, 8, b, sizeof(b));
+    EXPECT_EQ(NF_FAILED, client->Fragment(b, n, err)); // a hostile server cannot make us allocate
+    EXPECT_FALSE(client->SavegameWanted());
+
+    client->BeginSavegame();
+    n = EncodeFragment(SAVEGAME_FILEID, 0, false, d, 8, b, sizeof(b));
+    EXPECT_EQ(NF_WAIT, client->Fragment(b, n, err));
+    client->CancelSavegame();                          // 1x CL_Cancel_download_savegame
+    EXPECT_FALSE(client->SavegameWanted());
+    EXPECT_TRUE(client->Savegame().empty());
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

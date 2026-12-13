@@ -204,15 +204,68 @@ Result Client::AllDone()
         if (need[i].status == FS_REQUESTED || need[i].status == FS_DOWNLOADING)
             return NF_WAIT;
     downloading = false;
-    return NF_READY;
+    return want_save ? NF_WAIT : NF_READY; // a savegame may still be coming
+}
+
+void Client::BeginSavegame()
+{
+    want_save = true;
+    save_done = false;
+    savedata.clear();
+    save_rx = Receiver(MAX_SAVEGAME_BYTES);
+}
+
+void Client::CancelSavegame()
+{
+    want_save = save_done = false;
+    savedata.clear();
+}
+
+Result Client::SaveFragment(const netfile::Fragment &f, std::string &err)
+{
+    bool done;
+    if (!save_rx.Add(f, &done))
+    {
+        err = "Bad savegame fragment from the server.\n";
+        CancelSavegame();
+        return NF_FAILED;
+    }
+    if (savedata.size() < (size_t)f.position + f.size)
+        savedata.resize((size_t)f.position + f.size);
+    if (f.size)
+        memcpy(&savedata[f.position], f.data, f.size);
+    if (done)
+    {
+        want_save = false;
+        save_done = true;
+        env->Print("Downloading savegame ... (done)\n");
+        return NF_READY;
+    }
+    return NF_WAIT;
 }
 
 Result Client::Fragment(const uint8_t *payload, size_t n, std::string &err)
 {
+    netfile::Fragment f;
+    if (n >= FRAGMENT_HEADER && payload[0] == SAVEGAME_FILEID)
+    {
+        if (!want_save)
+            return NF_WAIT; // not asked for: ignore
+        if (!DecodeFragment(payload, n, f))
+        {
+            err = "Bad savegame fragment from the server.\n";
+            CancelSavegame();
+            return NF_FAILED;
+        }
+        Result r = SaveFragment(f, err);
+        if (r == NF_READY && downloading)
+            return NF_WAIT; // files are still coming
+        return r;
+    }
+
     if (!downloading)
         return NF_WAIT; // stray fragment (1x "Received a file not requested")
 
-    netfile::Fragment f;
     if (!DecodeFragment(payload, n, f))
     {
         err = "Bad file fragment from the server.\n";
@@ -363,6 +416,21 @@ void Server::Request(void *conn, bool allowed, const uint8_t *data, size_t len)
     }
 }
 
+bool Server::QueueData(void *conn, uint8_t fileid, const std::vector<uint8_t> &data)
+{
+    if (data.size() > MAX_SAVEGAME_BYTES)
+        return false;
+    Tx t;
+    t.fileid = fileid;
+    t.fp = NULL;
+    t.size = data.size();
+    t.pos = 0;
+    t.memory = true;
+    t.data = data;
+    txq[conn].push_back(t);
+    return true;
+}
+
 size_t Server::Queued(void *conn) const
 {
     std::map<void *, std::vector<Tx> >::const_iterator it = txq.find(conn);
@@ -390,7 +458,7 @@ void Server::Tick()
         for (unsigned k = 0; k < fragments_per_tick && !q.empty(); k++)
         {
             Tx &t = q.front();
-            if (!t.fp)
+            if (!t.fp && !t.memory)
             {
                 t.fp = fopen(t.path.c_str(), "rb");
                 long sz = -1;
@@ -411,7 +479,9 @@ void Server::Tick()
             unsigned n = t.size - t.pos;
             if (n > fragment_data)
                 n = fragment_data;
-            if (n && fread(&data[0], n, 1, t.fp) != 1)
+            if (t.memory)
+                memcpy(&data[0], &t.data[t.pos], n);
+            else if (n && fread(&data[0], n, 1, t.fp) != 1)
             {
                 env->Print("FileTx: read error on " + t.path + "\n");
                 fclose(t.fp);
@@ -425,7 +495,8 @@ void Server::Tick()
             t.pos += n;
             if (last)
             {
-                fclose(t.fp);
+                if (t.fp)
+                    fclose(t.fp);
                 q.erase(q.begin());
             }
         }

@@ -32,7 +32,23 @@ enum
     REQUEST_END = 0xFF,          ///< terminates a request list (d_netfil.c:466)
     MAX_FILEID = 0xFE,
     MAX_FILE_BYTES = 256u * 1024u * 1024u, ///< 2x: refuse files above this (1x has no limit)
+    SAVEGAME_FILEID = 0xFF,      ///< fragment file id of a savegame (1x SAVEGAME_FILEID is 0)
+    MAX_SAVEGAME_BYTES = 64u * 1024u * 1024u, ///< 2x limit (1x SAVEBUF_OVERFLOW_LENGTH)
 };
+
+/// What a server tells a newly connected client to do (1x d_clisrv.c:4470-4505).
+enum JoinCommand
+{
+    JOIN_NORMAL,            ///< the game is not running: just join
+    JOIN_DOWNLOAD_SAVEGAME, ///< join a running level by loading the server's savegame
+    JOIN_WAIT_GAME_START,   ///< a level is running and no savegame: wait for the next game
+};
+
+/// level_running: the server is in a level.  1x also requires the byte order of both machines
+/// to match (savegames are native endian there); 2x archives are always little endian, so
+/// that test is gone.
+JoinCommand ChooseJoinCommand(bool level_running, bool client_accepts_savegame,
+                              bool server_allows_savegame);
 
 /// Status of a file the server says we need (1x filestatus_e).
 enum FileStatus
