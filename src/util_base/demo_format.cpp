@@ -39,7 +39,7 @@ size_t WriteHeader(uint8_t *out, size_t cap, const DemoHeader &h)
     *p++ = DEMO_MAGIC; // 1x g_game.c:3917
     *p++ = 'D';
     *p++ = 'L';
-    *p++ = DEMO_FORMAT;
+    *p++ = h.format;
     *p++ = h.recorder_version;
     *p++ = h.demo_version;
     *p++ = h.revision;
@@ -109,6 +109,7 @@ size_t ReadHeader(const uint8_t *in, size_t len, DemoHeader &h)
         in[3] == 0)
         return 0;
     DemoHeader r;
+    r.format = in[3];
     r.recorder_version = in[4];
     r.demo_version = in[5];
     r.revision = in[6];
@@ -175,7 +176,7 @@ size_t ReadHeader(const uint8_t *in, size_t len, DemoHeader &h)
     return need;
 }
 
-size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old)
+size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old, int format)
 {
     uint8_t *p = out;
     uint8_t *zip = p++;
@@ -212,11 +213,19 @@ size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old)
         old.aiming = cmd.aiming;
         flags |= ZT_AIMING;
     }
+    if (format >= DEMO_FORMAT_2X && (cmd.buttons_hi != old.buttons_hi || cmd.item != old.item))
+    {
+        *p++ = cmd.buttons_hi;
+        *p++ = uint8_t(cmd.item);
+        old.buttons_hi = cmd.buttons_hi;
+        old.item = cmd.item;
+        flags |= ZT_CHAT;
+    }
     *zip = flags;
     return p - out;
 }
 
-int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version)
+int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version, int format)
 {
     if (len < 1)
         return -1;
@@ -281,9 +290,19 @@ int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version)
     }
     if (z & ZT_CHAT)
     {
-        if (!need(1))
-            return -1;
-        p++;
+        if (format >= DEMO_FORMAT_2X)
+        {
+            if (!need(2))
+                return -1;
+            old.buttons_hi = *p++;
+            old.item = int8_t(*p++);
+        }
+        else
+        {
+            if (!need(1))
+                return -1;
+            p++;
+        }
     }
     return int(p - in);
 }

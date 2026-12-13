@@ -1443,6 +1443,49 @@ TEST(DemoFormat, TruncatedTicsAreAnErrorNotAnOverrun)
     EXPECT_EQ(-1, demofmt::ReadTic(x, 1, c, 148));
 }
 
+TEST(DemoFormat, Format2CarriesTheHighButtonsAndItem)
+{
+    demofmt::DemoCmd w_old, r_old, c;
+    c.buttons = 0x21;
+    c.buttons_hi = 0x01;
+    c.item = 4;
+    uint8_t buf[16];
+    size_t n = demofmt::WriteTic(buf, c, w_old, demofmt::DEMO_FORMAT_2X);
+    EXPECT_EQ(demofmt::ZT_BUTTONS | demofmt::ZT_CHAT, buf[0]);
+    ASSERT_EQ(int(n), demofmt::ReadTic(buf, n, r_old, 148, demofmt::DEMO_FORMAT_2X));
+    EXPECT_EQ(c, r_old);
+    // format 1 neither writes nor honours the extension (1x skips one byte for ZT_CHAT)
+    demofmt::DemoCmd w1;
+    EXPECT_EQ(2u, demofmt::WriteTic(buf, c, w1));
+    EXPECT_EQ(0, w1.buttons_hi);
+    uint8_t d[] = {demofmt::ZT_CHAT, 9};
+    demofmt::DemoCmd r1;
+    EXPECT_EQ(2, demofmt::ReadTic(d, 2, r1, 148));
+}
+
+TEST(DemoFormat, CompOptionsSurviveTheDemoHeaderBits)
+{
+    State a = DoomState();
+    a.mbf_dropoff = 0;
+    a.zerotags = 0;
+    a.vile_revive_bug = 1;
+    a.doorstuck = 0;
+    unsigned char comp[COMP_TOTAL];
+    CompVectorFromState(a, comp);
+    unsigned bits = PackCompBits(comp);
+    EXPECT_TRUE(bits & (1u << comp_dropoff));
+    EXPECT_TRUE(bits & (1u << comp_vile));
+
+    unsigned char back[COMP_TOTAL];
+    UnpackCompBits(bits, back);
+    State b = DoomState();
+    ApplyCompVector(b, back, 148);
+    EXPECT_EQ(0, b.mbf_dropoff);
+    EXPECT_EQ(0, b.zerotags);
+    EXPECT_EQ(1, b.vile_revive_bug);
+    EXPECT_EQ(0, b.doorstuck);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

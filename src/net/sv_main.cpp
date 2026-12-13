@@ -572,6 +572,10 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     paused = false;
     SetState(GS_LEVEL);
 
+    // a demo requested with -record/record starts with the game
+    if (demorecording && !demoplayback && !netgame)
+        BeginRecording();
+
     return true;
 }
 
@@ -671,6 +675,7 @@ void Command_Save_f();
 void Command_Load_f();
 void Command_Playdemo_f();
 void Command_Timedemo_f();
+void Command_Record_f();
 void Command_Stopdemo_f();
 
 void Command_Say_f();
@@ -756,6 +761,8 @@ void SV_Init()
     COM.AddCommand("load", Command_Load_f);
     COM.AddCommand("playdemo", Command_Playdemo_f);
     COM.AddCommand("stopdemo", Command_Stopdemo_f);
+    COM.AddCommand("timedemo", Command_Timedemo_f);
+    COM.AddCommand("record", Command_Record_f);
     COM.AddCommand("addfile", Command_Addfile_f);
     COM.AddCommand("autoload", Command_Autoload_f);
     COM.AddCommand("kick", Command_Kick_f);

@@ -26,6 +26,7 @@ enum
 {
     DEMO_MAGIC = 144,       ///< first byte of every DoomLegacy demo (1x g_game.c:3917)
     DEMO_FORMAT = 1,        ///< 1x "demo144_format"
+    DEMO_FORMAT_2X = 2,     ///< 2x: the former ZT_CHAT byte carries the high buttons byte and the item
     DEMOMARKER = 0x80,      ///< ends the tic stream
     MAX_DEMO_PLAYERS = 32,
     OPTION_AREA = 64,       ///< size of the option block (32 before demoversion 147)
@@ -53,6 +54,7 @@ struct DemoOptions
 
 struct DemoHeader
 {
+    uint8_t format = DEMO_FORMAT;
     uint8_t recorder_version = 0; ///< VERSION of the engine that recorded it
     uint8_t demo_version = 0;     ///< demoversion recorded
     uint8_t revision = 0;
@@ -79,10 +81,12 @@ struct DemoCmd
     int16_t angle = 0;  ///< 1x angleturn
     int16_t aiming = 0;
     uint8_t buttons = 0;
+    uint8_t buttons_hi = 0; ///< 2x only (format 2): bits 8-15 of the 2x button word
+    int8_t item = 0;        ///< 2x only (format 2): inventory item in use
     bool operator==(const DemoCmd &o) const
     {
         return forward == o.forward && side == o.side && angle == o.angle && aiming == o.aiming &&
-               buttons == o.buttons;
+               buttons == o.buttons && buttons_hi == o.buttons_hi && item == o.item;
     }
 };
 
@@ -93,18 +97,19 @@ enum
     ZT_ANGLE = 0x04,
     ZT_BUTTONS = 0x08,
     ZT_AIMING = 0x10,
-    ZT_CHAT = 0x20, ///< no longer used, one byte follows
+    ZT_CHAT = 0x20, ///< 1x: no longer used, one byte follows.  Format 2: ZT_EXT, two bytes
     ZT_EXTRADATA = 0x40
 };
 
 /// 1x G_WriteDemoTiccmd (g_game.c:3762): only the fields that changed from \p old are written;
 /// \p old is updated.  Returns the bytes written (at least 1).
-size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old);
+size_t WriteTic(uint8_t *out, const DemoCmd &cmd, DemoCmd &old, int format = DEMO_FORMAT);
 
 /// 1x G_ReadDemoTiccmd (g_game.c:3689, the Legacy branch): returns bytes consumed, 0 at the
 /// demo marker, -1 when the data runs out.  \p old is updated and is the resulting command.
 /// ZT_EXTRADATA is not understood and fails the read (1x has the text-command extradata there).
-int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version);
+int ReadTic(const uint8_t *in, size_t len, DemoCmd &old, int demo_version,
+            int format = DEMO_FORMAT);
 
 } // namespace demofmt
 

@@ -237,6 +237,50 @@ void ApplyCompVector(State &s, const unsigned char comp[COMP_TOTAL], int demover
     }
 }
 
+void CompVectorFromState(const State &s, unsigned char comp[COMP_TOTAL])
+{
+    for (int i = 0; i < COMP_TOTAL; i++)
+        comp[i] = 0;
+    comp[comp_telefrag] = !s.mbf_telefrag;
+    comp[comp_dropoff] = !s.mbf_dropoff;
+    comp[comp_vile] = s.vile_revive_bug != 0;
+    comp[comp_pain] = s.skull_limit != 0;
+    comp[comp_skull] = s.old_pain_spawn != 0;
+    comp[comp_blazing] = s.blazing_double_sound != 0;
+    comp[comp_doorlight] = !s.doorlight;
+    comp[comp_model] = !s.boom_physics;
+    comp[comp_god] = !s.invul_god;
+    comp[comp_falloff] = !s.mbf_falloff;
+    comp[comp_floors] = !s.boom_floor;
+    comp[comp_skymap] = !s.invul_skymap;
+    comp[comp_pursuit] = !s.mbf_pursuit;
+    comp[comp_doorstuck] = s.doorstuck != 2;
+    comp[comp_staylift] = !s.mbf_staylift;
+    comp[comp_respawn] = !s.catch_respawn_0;
+    comp[comp_soul] = !s.skull_bounce_fix;
+    comp[comp_zerotags] = !s.zerotags;
+    comp[comp_moveblock] = s.doom_movestep_bug != 0;
+    comp[comp_ledgeblock] = s.ledgeblock != 0;
+    comp[comp_friendlyspawn] = s.friendlyspawn != 0;
+    comp[comp_voodooscroller] = s.voodooscroller != 0;
+    comp[comp_reservedlineflag] = s.reserved_line_flag != 0;
+}
+
+unsigned PackCompBits(const unsigned char comp[COMP_TOTAL])
+{
+    unsigned bits = 0;
+    for (int i = 0; i < COMP_TOTAL && i < 32; i++)
+        if (comp[i])
+            bits |= 1u << i;
+    return bits;
+}
+
+void UnpackCompBits(unsigned bits, unsigned char comp[COMP_TOTAL])
+{
+    for (int i = 0; i < COMP_TOTAL; i++)
+        comp[i] = (i < 32) ? ((bits >> i) & 1) : 0;
+}
+
 // 1x P_CheckTag whitelist (p_spec.c:1451-1517): specials that may run with
 // tag 0.  The "case 105" in 1x is under #if 0 and deliberately absent.
 bool ZeroTagAllowed(int special)

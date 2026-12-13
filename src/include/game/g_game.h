@@ -216,10 +216,20 @@ class GameInfo
     void PlayDemo(char *defdemoname);
     void ReadDemoTiccmd(struct ticcmd_t *cmd, int playernum);
     void WriteDemoTiccmd(ticcmd_t *cmd, int playernum);
+    void RunDemoTic(); ///< feeds the demo cmds into (playback) or out of (recording) the players
     void StopDemo();
     bool CheckDemoStatus();
 };
 
 extern GameInfo game;
+
+// demos, in g_demo.cpp
+extern bool demorecording;
+extern bool demoplayback;
+extern bool timingdemo;
+extern bool singledemo;
+void G_RecordDemo(char *name);
+void G_DeferedPlayDemo(char *name);
+void G_TimeDemo(char *name);
 
 #endif

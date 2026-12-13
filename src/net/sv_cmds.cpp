@@ -372,6 +372,54 @@ void Command_Stopdemo_f()
     CONS_Printf("Stopped demo.\n");
 }
 
+//  time a demo: play it as fast as possible and report the speed (1x g_game.c G_TimeDemo)
+void Command_Timedemo_f()
+{
+    char name[256];
+
+    if (COM.Argc() != 2)
+    {
+        CONS_Printf("timedemo <demoname> : time a demo\n");
+        return;
+    }
+
+    if (game.netgame)
+    {
+        CONS_Printf("\nYou can't time a demo while in net game\n");
+        return;
+    }
+
+    strncpy(name, COM.Argv(1), sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    G_TimeDemo(name);
+}
+
+//  record <name> : record the next game started into name.lmp
+void Command_Record_f()
+{
+    if (COM.Argc() != 2)
+    {
+        CONS_Printf("record <demoname> : record the next game started into <demoname>.lmp\n");
+        return;
+    }
+    if (game.netgame || demoplayback || demorecording)
+    {
+        CONS_Printf("Cannot start recording now.\n");
+        return;
+    }
+    char name[64];
+    strncpy(name, COM.Argv(1), sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    G_RecordDemo(name);
+    if (game.Playing())
+    {
+        // the game is already running: the header is written now
+        game.BeginRecording();
+    }
+    else
+        CONS_Printf("The demo starts with the next game.\n");
+}
+
 //  Add a pwad at run-time
 //  Search for sounds, maps, musics, etc..
 void Command_Addfile_f() // TODO

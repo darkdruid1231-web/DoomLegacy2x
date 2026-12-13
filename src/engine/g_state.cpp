@@ -230,7 +230,7 @@ void GameInfo::Ticker()
 {
     tic++;
 
-    // TODO read/write demo ticcmd's here
+    // demo cmds are read/written when the map is about to tick, see below
 
     // do main actions
     switch (state)
@@ -242,7 +242,10 @@ void GameInfo::Ticker()
 
         case GS_LEVEL:
             if (!paused && currentcluster)
+            {
+                RunDemoTic();
                 currentcluster->Ticker();
+            }
 
             if (!dedicated)
             {

@@ -188,6 +188,12 @@ void SetDemoDefaults(State &s, int demoversion);
 /// MBF21 entries only apply when demoversion >= 221.
 void ApplyCompVector(State &s, const unsigned char comp[COMP_TOTAL], int demoversion);
 
+/// The inverse of ApplyCompVector: the comp[] vector that gives these settings (what the demo
+/// header's 32 compatibility bits hold; bit i = comp[i]).
+void CompVectorFromState(const State &s, unsigned char comp[COMP_TOTAL]);
+unsigned PackCompBits(const unsigned char comp[COMP_TOTAL]);
+void UnpackCompBits(unsigned bits, unsigned char comp[COMP_TOTAL]);
+
 /// Where a linedef special was triggered.  1x checks zero tags differently
 /// for each (p_spec.c:1759 walkover, p_spec.c:2611 shoot, p_switch.c:520 use).
 enum ZeroTagContext

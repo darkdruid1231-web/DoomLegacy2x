@@ -883,6 +883,23 @@ bool D_DoomMain()
         }
     }
 
+    // 1x d_main.c: -playdemo / -timedemo play a demo and quit, -record records the game started
+    p = M_CheckParm("-playdemo");
+    if (p && M_IsNextParm())
+    {
+        singledemo = true; // quit after playing a demo from cmdline
+        G_DeferedPlayDemo(myargv[p + 1]);
+        autostart = false;
+    }
+    else if ((p = M_CheckParm("-timedemo")) && M_IsNextParm())
+    {
+        singledemo = true;
+        G_TimeDemo(myargv[p + 1]);
+        autostart = false;
+    }
+    else if ((p = M_CheckParm("-record")) && M_IsNextParm())
+        G_RecordDemo(myargv[p + 1]);
+
     p = M_CheckParm("-loadgame");
     if (p && M_IsNextParm())
         COM.AppendText(va("load %d\n", atoi(myargv[p + 1])));

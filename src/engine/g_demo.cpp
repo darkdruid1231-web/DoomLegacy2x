@@ -21,11 +21,13 @@
 /// Demo recording and playback related part
 
 #include "compat.h"
+#include "demo_format.h"
 #include "command.h"
 #include "cvars.h"
 #include "d_ticcmd.h"
 #include "doomdef.h"
 #include "g_actor.h"
+#include "g_pawn.h"
 
 #include "i_system.h"
 
@@ -34,6 +36,7 @@
 #include "g_game.h"
 #include "g_level.h"
 #include "g_map.h" // Map
+#include "g_mapinfo.h"
 #include "g_player.h"
 
 #include "m_argv.h"
@@ -42,8 +45,6 @@
 
 #include "w_wad.h"
 #include "z_zone.h"
-
-#warning The demo system is completely inoperational.
 
 extern bool singletics;
 
@@ -136,196 +137,199 @@ void G_DoneLevelLoad()
 }
 
 //
-// DEMO RECORDING
+// DEMO RECORDING AND PLAYBACK
+//
+// The file format is Doom Legacy's "demo144" (see demo_format.h, 1x g_game.c).  2x writes
+// format 2: the former ZT_CHAT byte carries the high byte of the button word and the item.
 //
 
-#define ZT_FWD 0x01
-#define ZT_SIDE 0x02
-#define ZT_ANGLE 0x04
-#define ZT_BUTTONS 0x08
-#define ZT_AIMING 0x10
-#define ZT_CHAT 0x20 // no more used
-#define ZT_EXTRADATA 0x40
-#define DEMOMARKER 0x80 // demoend
+static int demo_len;                   ///< bytes in demobuffer when playing
+static bool demo_started;              ///< the header of the demo being recorded was written
+static demofmt::DemoHeader demo_header; ///< header of the demo being played
+static vector<demofmt::DemoCmd> demo_old; ///< previous cmd of each demo player (by player number)
 
-// ticcmd_t oldcmd[MAXPLAYERS];
-vector<ticcmd_t> oldcmd;
-
-// was G_ReadDemoTiccmd
-//
-
-// HACK
-inline Sint8 READCHAR(byte *p)
+static demofmt::DemoCmd ToDemoCmd(const ticcmd_t &c)
 {
-    Sint8 t = *(reinterpret_cast<Sint8 *>(p));
-    return t;
-}
-inline Sint16 READSHORT(byte *p)
-{
-    Sint16 t = *(reinterpret_cast<Sint16 *>(p));
-    return t;
+    demofmt::DemoCmd d;
+    d.forward = c.forward;
+    d.side = c.side;
+    d.angle = c.yaw;
+    d.aiming = c.pitch;
+    d.buttons = c.buttons & 0xFF;
+    d.buttons_hi = (c.buttons >> 8) & 0xFF;
+    d.item = c.item;
+    return d;
 }
 
-void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
+static void FromDemoCmd(const demofmt::DemoCmd &d, ticcmd_t &c)
 {
-    if (*demo_p == DEMOMARKER)
-    {
-        // end of demo data stream
-        CheckDemoStatus();
-        return;
-    }
-
-    char ziptic = *demo_p++;
-
-    if (ziptic & ZT_FWD)
-        oldcmd[playernum].forward = READCHAR(demo_p);
-    if (ziptic & ZT_SIDE)
-        oldcmd[playernum].side = READCHAR(demo_p);
-    if (ziptic & ZT_ANGLE)
-    {
-        if (demoversion < 125)
-            oldcmd[playernum].yaw = (*demo_p++) << 8;
-        else
-            oldcmd[playernum].yaw = READSHORT(demo_p);
-    }
-    if (ziptic & ZT_BUTTONS)
-        oldcmd[playernum].buttons = *demo_p++;
-    if (ziptic & ZT_AIMING)
-    {
-        if (demoversion < 128)
-            oldcmd[playernum].yaw = READCHAR(demo_p);
-        else
-            oldcmd[playernum].yaw = READSHORT(demo_p);
-    }
-    if (ziptic & ZT_CHAT)
-        demo_p++;
-    /*
-    if(ziptic & ZT_EXTRADATA)
-      ReadLmpExtraData(&demo_p,playernum);
-    else
-      ReadLmpExtraData(0,playernum);
-    */
-    memcpy(cmd, &(oldcmd[playernum]), sizeof(ticcmd_t));
+    c.forward = d.forward;
+    c.side = d.side;
+    c.yaw = d.angle;
+    c.pitch = d.aiming;
+    c.buttons = short(d.buttons | (d.buttons_hi << 8));
+    c.item = d.item;
 }
 
-// was G_WriteDemoTiccmd
-
-void GameInfo::WriteDemoTiccmd(ticcmd_t *cmd, int playernum)
+/// The game settings that affect playback (1x g_game.c:3874-3960), as far as 2x has them.
+static void FillDemoOptions(demofmt::DemoOptions &o)
 {
-    char ziptic = 0;
-    byte *ziptic_p;
+    o.solidcorpse = cv_solidcorpse.value;
+    o.weapon_recoil = cv_weapon_recoil.value;
+    o.monster_remember = cv_monster_remember.value;
+    o.zerotags = cv_zerotag.value;
+    o.dropoff = cv_mbf_dropoff.value;
+    o.pursuit = cv_mbf_pursuit.value;
+    o.staylift = cv_mbf_staylift.value;
+    o.help_friend = cv_mbf_help_friend.value;
+    o.distfriend = cv_mbf_distfriend.value & 0xFFFF;
+    o.monkeys = cv_mbf_monkeys.value;
+    o.dogs = cv_mbf_dogs.value;
+    o.dog_jumping = cv_mbf_dog_jumping.value;
+    o.respawnmonsterstime = cv_respawnmonsterstime.value & 0xFFFF;
+    o.itemrespawntime = cv_itemrespawntime.value & 0xFFFF;
 
-    ziptic_p = demo_p++; // the ziptic
-    // write at the end of this function
-
-    if (cmd->forward != oldcmd[playernum].forward)
-    {
-        *demo_p++ = cmd->forward;
-        oldcmd[playernum].forward = cmd->forward;
-        ziptic |= ZT_FWD;
-    }
-
-    if (cmd->side != oldcmd[playernum].side)
-    {
-        *demo_p++ = cmd->side;
-        oldcmd[playernum].side = cmd->side;
-        ziptic |= ZT_SIDE;
-    }
-
-    if (cmd->yaw != oldcmd[playernum].yaw)
-    {
-        *(short *)demo_p = cmd->yaw;
-        demo_p += 2;
-        oldcmd[playernum].yaw = cmd->yaw;
-        ziptic |= ZT_ANGLE;
-    }
-
-    if (cmd->buttons != oldcmd[playernum].buttons)
-    {
-        *demo_p++ = cmd->buttons;
-        oldcmd[playernum].buttons = cmd->buttons;
-        ziptic |= ZT_BUTTONS;
-    }
-
-    if (cmd->yaw != oldcmd[playernum].yaw)
-    {
-        *(short *)demo_p = cmd->yaw;
-        demo_p += 2;
-        oldcmd[playernum].yaw = cmd->yaw;
-        ziptic |= ZT_AIMING;
-    }
-
-    /*
-    if (AddLmpExtradata(&demo_p, playernum))
-      ziptic|=ZT_EXTRADATA;
-    */
-
-    *ziptic_p = ziptic;
-    // added:16-02-98: attention here for the ticcmd size!
-    //  latest demos with mouse aiming byte in ticcmd
-    //  FIXME! doesn't make much sense.
-    // if (ziptic_p > demoend - (5*MAXPLAYERS))
-    if (ziptic_p > demoend)
-    {
-        CheckDemoStatus(); // no more space
-        return;
-    }
-
-    //  don't work in network the consistency is not copyed in the cmd
-    //    demo_p = ziptic_p;
-    //    G_ReadDemoTiccmd (cmd,playernum);         // make SURE it is exactly the same
+    unsigned char comp[compat::COMP_TOTAL];
+    compat::CompVectorFromState(compat::Get(), comp);
+    o.comp_tic = compat::PackCompBits(comp);
 }
 
-//
-// G_RecordDemo
-//
+static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version)
+{
+    cv_solidcorpse.Set(o.solidcorpse);
+    cv_weapon_recoil.Set(o.weapon_recoil);
+    cv_monster_remember.Set(o.monster_remember);
+    cv_zerotag.Set(o.zerotags);
+    cv_mbf_dropoff.Set(o.dropoff);
+    cv_mbf_pursuit.Set(o.pursuit);
+    cv_mbf_staylift.Set(o.staylift);
+    cv_mbf_help_friend.Set(o.help_friend);
+    cv_mbf_distfriend.Set(o.distfriend);
+    cv_mbf_monkeys.Set(o.monkeys);
+    cv_mbf_dogs.Set(o.dogs);
+    cv_mbf_dog_jumping.Set(o.dog_jumping);
+    cv_respawnmonsterstime.Set(o.respawnmonsterstime);
+    cv_itemrespawntime.Set(o.itemrespawntime);
+
+    // the comp[] bits go last: they override the cvar driven state (1x g_game.c:4396-4425)
+    unsigned char comp[compat::COMP_TOTAL];
+    compat::UnpackCompBits(o.comp_tic, comp);
+    compat::ApplyCompVector(compat::Get(), comp, demo_version);
+}
+
+// was G_RecordDemo
 void G_RecordDemo(char *name)
 {
-    int i;
     int maxsize = 0x20000;
 
-    strcpy(demoname, name);
+    strncpy(demoname, name, sizeof(demoname) - 5);
+    demoname[sizeof(demoname) - 5] = 0;
     strcat(demoname, ".lmp");
-    i = M_CheckParm("-maxdemo");
+    int i = M_CheckParm("-maxdemo");
     if (i && i < myargc - 1)
         maxsize = atoi(myargv[i + 1]) * 1024;
     demobuffer = (byte *)Z_Malloc(maxsize, PU_STATIC, NULL);
     demoend = demobuffer + maxsize;
-
+    demo_started = false;
     demorecording = true;
 }
 
+// Writes the header, called when the game starts.
 void GameInfo::BeginRecording()
 {
-    // extern byte gamemap;
-    int n = Players.size();
+    demofmt::DemoHeader h;
+    h.format = demofmt::DEMO_FORMAT_2X;
+    h.recorder_version = LEGACY_VERSION & 0xFF;
+    h.demo_version = demoversion & 0xFF;
+    h.revision = 0;
+    h.skill = skill;
+    h.episode = initial_ep;
+    h.map = initial_map ? initial_map->mapnumber : 1;
+    h.deathmatch = cv_deathmatch.value;
+    h.respawn = cv_respawnmonsters.value;
+    h.fast = cv_fastmonsters.value;
+    h.nomonsters = cv_nomonsters.value;
+    h.consoleplayer = 0;
+    h.timelimit = cv_timelimit.value;
+    h.multiplayer = multiplayer;
+    for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+        if (i->first >= 0 && i->first < demofmt::MAX_DEMO_PLAYERS)
+            h.player_in_game[i->first] = true;
+    FillDemoOptions(h.options);
+
     demo_p = demobuffer;
-
-    *demo_p++ = LEGACY_VERSION;
-    *demo_p++ = skill;
-    //*demo_p++ = currentlevel->episode; //gameepisode;
-    *demo_p++ = 1;                        // FIXME! no more gamemap;
-    *demo_p++ = cv_deathmatch.value;      // just to be compatible with old demo (no more used)
-    *demo_p++ = cv_respawnmonsters.value; // just to be compatible with old demo (no more used)
-    *demo_p++ = cv_fastmonsters.value;    // just to be compatible with old demo (no more used)
-    *demo_p++ = cv_nomonsters.value;
-    //*demo_p++ = consoleplayer->number;
-    *demo_p++ = cv_timelimit.value; // just to be compatible with old demo (no more used)
-    *demo_p++ = multiplayer;        // 1.31
-
-    // FIXME! the demo format must be changed to allow for any number of players
-    // like *demo_p++ = players.size();
-    for (int i = 0; i < 32; i++)
+    size_t n = demofmt::WriteHeader(demo_p, demoend - demo_p, h);
+    if (!n)
     {
-        if (i < n)
-            *demo_p++ = 1;
-        else
-            *demo_p++ = 0;
+        CONS_Printf("\2Demo buffer too small for the header.\n");
+        demorecording = false;
+        Z_Free(demobuffer);
+        demobuffer = NULL;
+        return;
     }
+    demo_p += n;
+    demo_old.clear();
+    demo_old.resize(demofmt::MAX_DEMO_PLAYERS);
+    demo_started = true;
+    CONS_Printf("Recording demo %s\n", demoname);
+}
 
-    // memset(oldcmd, 0, sizeof(oldcmd));
-    oldcmd.clear();
-    oldcmd.resize(n);
+// was G_WriteDemoTiccmd
+void GameInfo::WriteDemoTiccmd(ticcmd_t *cmd, int playernum)
+{
+    if (demoend - demo_p < 16) // the largest tic is 10 bytes, and the marker needs one
+    {
+        CheckDemoStatus(); // no more space
+        return;
+    }
+    demo_p += demofmt::WriteTic(demo_p, ToDemoCmd(*cmd), demo_old[playernum], demofmt::DEMO_FORMAT_2X);
+}
+
+// was G_ReadDemoTiccmd.  Returns false at the end of the demo.
+void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
+{
+    int n = demofmt::ReadTic(demo_p, demobuffer + demo_len - demo_p, demo_old[playernum],
+                             demoversion, demo_header.format);
+    if (n <= 0)
+    {
+        // marker, or a broken demo
+        CheckDemoStatus();
+        return;
+    }
+    demo_p += n;
+    FromDemoCmd(demo_old[playernum], *cmd);
+}
+
+/// Called every game tic from GameInfo::Ticker: feeds the demo into / out of the players' cmds.
+void GameInfo::RunDemoTic()
+{
+    if (!demoplayback && !(demorecording && demo_started))
+        return;
+
+    for (int n = 0; n < demofmt::MAX_DEMO_PLAYERS; n++)
+    {
+        if (demoplayback)
+        {
+            if (!demo_header.player_in_game[n])
+                continue;
+            ticcmd_t c;
+            ReadDemoTiccmd(&c, n);
+            if (!demoplayback) // ended
+                return;
+            player_iter_t it = Players.find(n);
+            if (it != Players.end())
+                it->second->cmd = c;
+        }
+        else
+        {
+            player_iter_t it = Players.find(n);
+            if (it == Players.end())
+                continue;
+            WriteDemoTiccmd(&it->second->cmd, n);
+            if (!demorecording) // ran out of space
+                return;
+        }
+    }
 }
 
 //
@@ -344,49 +348,94 @@ void G_DeferedPlayDemo(char *name)
 //
 void GameInfo::PlayDemo(char *defdemoname)
 {
-#warning FIXME debug aid
-#if 0
-
-  //  skill_t skill;
-  int i, n, episode, level;
-
-  // load demo file / resource
-
-  //it's an internal demo
-  if ((i = fc.FindNumForName(defdemoname)) == -1)
+    if (Playing())
     {
-      FIL_DefaultExtension(defdemoname,".lmp");
-      if (!FIL_ReadFile(defdemoname, &demobuffer))
+        CONS_Printf("First end the current game.\n");
+        return;
+    }
+    if (mapinfo_lump.empty())
+    {
+        CONS_Printf("\2ERROR: no game data (MAPINFO) loaded, cannot start the demo.\n");
+        return;
+    }
+
+    // load demo file / resource
+    byte *buf = NULL;
+    int len = 0;
+    int lump = fc.FindNumForName(defdemoname);
+    if (lump != -1)
+    {
+        len = fc.LumpLength(lump);
+        buf = (byte *)Z_Malloc(len, PU_STATIC, NULL);
+        fc.ReadLump(lump, buf);
+    }
+    else
+    {
+        char filename[256];
+        strncpy(filename, defdemoname, sizeof(filename) - 5);
+        filename[sizeof(filename) - 5] = 0;
+        FIL_DefaultExtension(filename, ".lmp");
+        len = FIL_ReadFile(filename, &buf);
+        if (len <= 0 || !buf)
         {
-          CONS_Printf ("\2ERROR: couldn't open file '%s'.\n", defdemoname);
-          goto no_demo;
+            CONS_Printf("\2ERROR: couldn't open file '%s'.\n", filename);
+            return;
         }
-      demo_p = demobuffer;
     }
-  else
-    demobuffer = demo_p = (byte *)fc.CacheLumpNum(i, PU_STATIC);
 
-// read demo header
-
-  demoversion = *demo_p++;
-  if (demoversion < 109)
+    demofmt::DemoHeader h;
+    size_t hn = demofmt::ReadHeader(buf, len, h);
+    if (!hn)
     {
-      CONS_Printf ("\2ERROR: demo version too old.\n");
-      demoversion = LEGACY_VERSION;
-      Z_Free (demobuffer);
-no_demo:
-      return;
+        CONS_Printf("\2ERROR: '%s' is not a Doom Legacy demo (or it is truncated).\n", defdemoname);
+        Z_Free(buf);
+        return;
+    }
+    if (h.demo_version < 120 || h.demo_version > LEGACY_VERSION)
+    {
+        CONS_Printf("\2ERROR: demo version %d is not supported.\n", int(h.demo_version));
+        Z_Free(buf);
+        return;
+    }
+    if (h.demo_version < LEGACY_VERSION)
+        CONS_Printf("\2Demo is from an older game version\n");
+
+    demobuffer = buf;
+    demo_len = len;
+    demo_p = buf + hn;
+    demo_header = h;
+    demo_old.clear();
+    demo_old.resize(demofmt::MAX_DEMO_PLAYERS);
+
+    // start the game the demo was recorded in
+    if (!SV_SpawnServer(false))
+    {
+        Z_Free(demobuffer);
+        demobuffer = NULL;
+        return;
     }
 
-  if (demoversion < LEGACY_VERSION)
-    CONS_Printf ("\2Demo is from an older game version\n");
+    Downgrade(h.demo_version);
+    ApplyDemoOptions(h.options, h.demo_version);
+    cv_deathmatch.Set(h.deathmatch);
+    cv_respawnmonsters.Set(h.respawn);
+    cv_fastmonsters.Set(h.fast);
+    cv_nomonsters.Set(h.nomonsters);
 
+    demoplayback = true; // before the start, so the first tic is already read from the demo
+    if (!SV_StartGame(skill_t(h.skill), h.map, h.episode))
+    {
+        demoplayback = false;
+        Z_Free(demobuffer);
+        demobuffer = NULL;
+        return;
+    }
 
-  int j = *demo_p++;
-  Players.clear();
-
-  demoplayback = true;
-#endif
+    // the settings above are changed by SV_StartGame for the skill level, restore the recorded ones
+    cv_respawnmonsters.Set(h.respawn);
+    cv_fastmonsters.Set(h.fast);
+    cv_deathmatch.Set(h.deathmatch);
+    cv_nomonsters.Set(h.nomonsters);
 }
 
 //
@@ -409,7 +458,9 @@ void G_TimeDemo(char *name)
 // called from stopdemo command, map command, and g_checkdemoStatus.
 void GameInfo::StopDemo()
 {
-    Z_Free(demobuffer);
+    if (demobuffer)
+        Z_Free(demobuffer);
+    demobuffer = NULL;
     demoplayback = false;
     timingdemo = false;
     singletics = false;
@@ -435,13 +486,14 @@ bool GameInfo::CheckDemoStatus()
         float f1, f2;
         time = I_GetTics() - demostarttime;
         if (!time)
-            return true;
+            time = 1; // avoid dividing by zero for a demo shorter than one real tic
+        int gametics = tic;
         StopDemo();
         timingdemo = false;
         f1 = time;
         f2 = framecount * TICRATE;
         CONS_Printf("timed %i gametics in %i realtics\n%f seconds, %f avg fps\n",
-                    tic,
+                    gametics,
                     time,
                     f1 / TICRATE,
                     f2 / f1);
@@ -452,21 +504,28 @@ bool GameInfo::CheckDemoStatus()
 
     if (demoplayback)
     {
-        if (singledemo)
-            I_Quit();
+        bool quit = singledemo;
         StopDemo();
         pagetic = 0;
+        if (quit)
+            I_Quit();
         return true;
     }
 
     if (demorecording)
     {
-        *demo_p++ = DEMOMARKER;
-        FIL_WriteFile(demoname, demobuffer, demo_p - demobuffer);
-        Z_Free(demobuffer);
         demorecording = false;
-
-        CONS_Printf("\2Demo %s recorded\n", demoname);
+        if (demo_started)
+        {
+            *demo_p++ = demofmt::DEMOMARKER;
+            if (FIL_WriteFile(demoname, demobuffer, demo_p - demobuffer))
+                CONS_Printf("\2Demo %s recorded\n", demoname);
+            else
+                CONS_Printf("\2Could not write demo %s\n", demoname);
+        }
+        Z_Free(demobuffer);
+        demobuffer = NULL;
+        demo_started = false;
         return true;
         // I_Quit ();
     }
