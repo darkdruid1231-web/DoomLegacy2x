@@ -9,6 +9,7 @@ set(UTIL_BASE_SOURCES
     compat_mbf.cpp
     compat_detect.cpp
     compat_deh.cpp
+    demo_format.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

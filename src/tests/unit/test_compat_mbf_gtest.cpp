@@ -25,6 +25,7 @@
 ///  - heights are plain floats in map units (1x: fixed_t, FIXINT(24) == 24.0).
 
 #include "compat.h"
+#include "demo_format.h"
 
 #include <gtest/gtest.h>
 
@@ -1310,6 +1311,136 @@ TEST(DehRemap, SoundNumbersAreDoomDogsExtensionsOrNamed)
     EXPECT_EQ(127, ClassifySfx(DET_DEHEXTRA, 600).priority);
     EXPECT_STREQ("SFX500", ClassifySfx(0, 500).name);
     EXPECT_EQ(DSX_NULL, ClassifySfx(0, -1).kind);
+}
+
+// ---- Demo file format (1x g_game.c:3688-3960, 4395-4530) -------------------------------------
+
+TEST(DemoFormat, HeaderStartsWithTheDlMarkerAndRoundTrips)
+{
+    demofmt::DemoHeader h;
+    h.recorder_version = 148;
+    h.demo_version = 148;
+    h.revision = 18;
+    h.skill = 3;
+    h.episode = 2;
+    h.map = 7;
+    h.consoleplayer = 1;
+    h.player_in_game[0] = h.player_in_game[1] = true;
+    h.options.zerotags = 1;
+    h.options.distfriend = 0x1234;
+    h.options.comp_tic = 0xA1B2C3D4u;
+    h.options.voodoo_mode = 2;
+
+    uint8_t buf[200];
+    size_t n = demofmt::WriteHeader(buf, sizeof(buf), h);
+    ASSERT_EQ(demofmt::HeaderSize(148), n);
+    EXPECT_EQ(144, buf[0]); // g_game.c:3917
+    EXPECT_EQ('D', buf[1]);
+    EXPECT_EQ('L', buf[2]);
+    EXPECT_EQ(1, buf[3]);
+    EXPECT_EQ(3, buf[7]); // skill follows version, demoversion, revision
+
+    demofmt::DemoHeader r;
+    ASSERT_EQ(n, demofmt::ReadHeader(buf, n, r));
+    EXPECT_EQ(7, r.map);
+    EXPECT_TRUE(r.player_in_game[1]);
+    EXPECT_FALSE(r.player_in_game[2]);
+    EXPECT_EQ(1, r.options.zerotags);
+    EXPECT_EQ(0x1234, r.options.distfriend); // big endian pair, g_game.c:3924
+    EXPECT_EQ(0xA1B2C3D4u, r.options.comp_tic);
+    EXPECT_EQ(2, r.options.voodoo_mode); // stored as 0x40 + mode
+}
+
+TEST(DemoFormat, OldHeadersHaveA32ByteOptionArea)
+{
+    // g_game.c:4505: demoversion < 147 reads 32 option bytes
+    EXPECT_EQ(demofmt::HeaderSize(147) - 32, demofmt::HeaderSize(146));
+    demofmt::DemoHeader h;
+    h.demo_version = 146;
+    h.options.comp_tic = 0xFFFFFFFFu; // bytes 30-33 of the area: only the first two fit in 32
+    h.options.dropoff = 1;            // byte 14, fits
+    uint8_t buf[200];
+    size_t n = demofmt::WriteHeader(buf, sizeof(buf), h);
+    ASSERT_EQ(demofmt::HeaderSize(146), n);
+    demofmt::DemoHeader r;
+    ASSERT_EQ(n, demofmt::ReadHeader(buf, n, r));
+    EXPECT_EQ(1, r.options.dropoff);
+    EXPECT_EQ(0xFFFF0000u, r.options.comp_tic);
+}
+
+TEST(DemoFormat, RejectsBadOrShortHeaders)
+{
+    uint8_t buf[200] = {0};
+    demofmt::DemoHeader h;
+    EXPECT_EQ(0u, demofmt::ReadHeader(buf, sizeof(buf), h)); // no marker
+    h.demo_version = 148;
+    size_t n = demofmt::WriteHeader(buf, sizeof(buf), h);
+    EXPECT_EQ(0u, demofmt::ReadHeader(buf, n - 1, h)); // truncated
+    EXPECT_EQ(0u, demofmt::WriteHeader(buf, 10, h));   // no room
+}
+
+TEST(DemoFormat, TicsOnlyStoreWhatChanged)
+{
+    // g_game.c:3762
+    demofmt::DemoCmd old, cmd;
+    uint8_t buf[16];
+    EXPECT_EQ(1u, demofmt::WriteTic(buf, cmd, old)); // nothing changed: just the zip byte
+    EXPECT_EQ(0, buf[0]);
+
+    cmd.forward = 50;
+    cmd.angle = -300;
+    size_t n = demofmt::WriteTic(buf, cmd, old);
+    EXPECT_EQ(1u + 1 + 2, n);
+    EXPECT_EQ(demofmt::ZT_FWD | demofmt::ZT_ANGLE, buf[0]);
+    EXPECT_EQ(50, buf[1]);
+    EXPECT_EQ(uint8_t(-300 & 0xFF), buf[2]); // READ16/WRITE16 are little endian
+    EXPECT_EQ(uint8_t((-300 >> 8) & 0xFF), buf[3]);
+    EXPECT_EQ(cmd, old);
+}
+
+TEST(DemoFormat, TicsRoundTripThroughASequence)
+{
+    demofmt::DemoCmd w_old, r_old;
+    uint8_t stream[256];
+    size_t pos = 0;
+    demofmt::DemoCmd seq[5];
+    seq[1].forward = 25;
+    seq[2].forward = 25; seq[2].side = -40; seq[2].buttons = 3;
+    seq[3].forward = -50; seq[3].aiming = 1200; seq[3].angle = 32000;
+    seq[4] = seq[3];
+    for (const auto &c : seq)
+        pos += demofmt::WriteTic(stream + pos, c, w_old);
+    stream[pos++] = demofmt::DEMOMARKER;
+
+    size_t rp = 0;
+    for (const auto &c : seq)
+    {
+        int n = demofmt::ReadTic(stream + rp, pos - rp, r_old, 148);
+        ASSERT_GT(n, 0);
+        rp += n;
+        EXPECT_EQ(c, r_old);
+    }
+    EXPECT_EQ(0, demofmt::ReadTic(stream + rp, pos - rp, r_old, 148)); // marker ends the demo
+}
+
+TEST(DemoFormat, OldVersionsUseNarrowAngleAndAiming)
+{
+    // g_game.c:3726, 3737: angle is a byte << 8 before 125, aiming a signed byte before 128
+    uint8_t d[] = {demofmt::ZT_ANGLE | demofmt::ZT_AIMING, 0x12, 0xFE};
+    demofmt::DemoCmd c;
+    ASSERT_EQ(3, demofmt::ReadTic(d, sizeof(d), c, 120));
+    EXPECT_EQ(0x1200, c.angle);
+    EXPECT_EQ(-2, c.aiming);
+}
+
+TEST(DemoFormat, TruncatedTicsAreAnErrorNotAnOverrun)
+{
+    uint8_t d[] = {demofmt::ZT_FWD | demofmt::ZT_ANGLE, 5, 1};
+    demofmt::DemoCmd c;
+    EXPECT_EQ(-1, demofmt::ReadTic(d, sizeof(d), c, 148));
+    EXPECT_EQ(-1, demofmt::ReadTic(d, 0, c, 148));
+    uint8_t x[] = {demofmt::ZT_EXTRADATA};
+    EXPECT_EQ(-1, demofmt::ReadTic(x, 1, c, 148));
 }
 
 int main(int argc, char **argv)
