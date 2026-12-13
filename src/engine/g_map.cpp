@@ -994,6 +994,41 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     return p;
 }
 
+// MBF: spawn helper dogs on unused player starts (2, 3, ...), up to dogs_cnt (1x p_mobj.c:3700).
+// Not in deathmatch. Dogs are always friends and are not counted as kills.
+void Map::SpawnExtraDogs()
+{
+    int want = cv_mbf_dogs.value;
+    if (want <= 0 || cv_deathmatch.value || hexen_format || !compat::Get().mbf)
+        return;
+
+    int made = 0;
+    for (int pn = 2; pn <= 32 && made < want; pn++)
+    {
+        multimap<int, mapthing_t *>::iterator it = playerstarts.find(pn);
+        if (it == playerstarts.end())
+            continue;
+
+        mapthing_t mt = *it->second; // do not modify the level's map thing
+        mt.flags |= MTF_FRIEND;
+        mt.flags &= ~(MTF_MULTIPLAYER | MTF_NOT_IN_DM | MTF_NOT_IN_COOP);
+        mt.mobj = NULL;
+
+        const ActorInfo *ai = aid[MT_DOGS];
+        Actor *dog = ai->Spawn(this, &mt, true);
+        if (!dog)
+            continue;
+
+        dog->spawnpoint = NULL; // mt is a temporary
+        if (!(dog->flags3 & MF3_FRIEND))
+        {
+            dog->flags3 |= MF3_FRIEND; // friend_enabled was off: dogs are friends anyway
+            kills--;
+        }
+        made++;
+    }
+}
+
 // try respawning items from the itemrespawnqueue
 void Map::RespawnSpecials()
 {

@@ -2192,6 +2192,8 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
     menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
+    menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
+    menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 110)};
 
 Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);

@@ -260,7 +260,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             {
                 compat::State &cs = compat::Get();
                 compat::DropoffSetup setup =
-                    compat::SetupDropoff(cs, cv_mbf_dropoff.value, 1, 148);
+                    compat::SetupDropoff(cs, cv_mbf_dropoff.value, cv_mbf_dog_jumping.value, 148);
                 compat::DropoffInput in;
                 in.kind = compat::DropoffKind(dropoff_kind);
                 in.floorz = ccc->op.bottom.Float();

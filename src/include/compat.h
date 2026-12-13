@@ -319,6 +319,13 @@ bool HelpFriendStopSearch(int friend_health, int friend_spawnhealth, int roll);
 /// 1x P_HelpFriend: below a third of its own health a monster looks after itself.
 bool HelpFriendSelfPreservation(int health, int spawnhealth);
 
+/// 1x P_SmartMove (p_enemy.c:1563-1580): the dropoff kind a monster moves with.
+/// Dogs may step down small ledges, and with dogjump on, jump down big ones when the
+/// friendly target is near (\p dist < 144) and the roll (P_Random) is below 235.
+/// \p roll is only consulted when 1x consults it.
+DropoffKind MonsterDropoffKind(bool is_dog, int dogjump, bool has_target, bool target_same_friend,
+                               float dist, int roll);
+
 /// 1x P_DamageMobj (p_inter.c:3625): under MBF the "fight back" flag is only given when the
 /// victim is not a friend fighting another friend ("don't attack a friend unless hit by it").
 bool JustHitAllowed(bool mbf, bool victim_has_target, bool victims_target_is_source,

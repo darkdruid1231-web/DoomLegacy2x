@@ -267,6 +267,7 @@ class Map
     void RespawnWeapons();
 
     Actor *SpawnActor(Actor *a, fixed_t spawnheight);
+    void SpawnExtraDogs(); ///< MBF helper dogs at unused player starts (dogs_cnt)
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, const class ActorInfo *ai);
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t);
     inline DActor *SpawnDActor(const vec_t<fixed_t> &r, mobjtype_t t)

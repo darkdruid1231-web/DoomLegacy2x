@@ -79,6 +79,8 @@ extern consvar_t cv_mbf_staylift;
 extern consvar_t cv_mbf_help_friend;
 extern consvar_t cv_mbf_monkeys;
 extern consvar_t cv_mbf_distfriend;
+extern consvar_t cv_mbf_dogs;
+extern consvar_t cv_mbf_dog_jumping;
 
 // client info (server needs to know)
 extern consvar_t cv_splitscreen;

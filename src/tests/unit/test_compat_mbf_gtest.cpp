@@ -643,6 +643,18 @@ TEST(Friend, JustHitAllowed)
     EXPECT_TRUE(JustHitAllowed(true, true, false, false));
 }
 
+TEST(Dogs, DropoffKindForMonsters)
+{
+    EXPECT_EQ(DROPOFF_NONE, MonsterDropoffKind(false, 1, true, true, 10, 0));
+    EXPECT_EQ(DROPOFF_DOG_STEP, MonsterDropoffKind(true, 0, true, true, 10, 0)); // dogjump off
+    EXPECT_EQ(DROPOFF_DOG_JUMPDOWN, MonsterDropoffKind(true, 1, true, true, 143, 234));
+    EXPECT_EQ(DROPOFF_DOG_STEP, MonsterDropoffKind(true, 1, true, true, 144, 0));   // too far
+    EXPECT_EQ(DROPOFF_DOG_STEP, MonsterDropoffKind(true, 1, true, true, 10, 235));  // roll
+    EXPECT_EQ(DROPOFF_DOG_STEP, MonsterDropoffKind(true, 1, false, true, 10, 0));   // no target
+    EXPECT_EQ(DROPOFF_DOG_STEP, MonsterDropoffKind(true, 4, true, false, 10, 0));   // enemy target
+    EXPECT_EQ(DROPOFF_DOG_JUMPDOWN, MonsterDropoffKind(true, 4, true, true, 10, 0)); // extra
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

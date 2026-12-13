@@ -705,6 +705,13 @@ enum sfxenum_t
     SFX_PUPPYBEAT,
     SFX_MYSTICINCANT,
 
+    // MBF helper dog
+    SFX_DOG_SIGHT,
+    SFX_DOG_ATTACK,
+    SFX_DOG_ACTIVE,
+    SFX_DOG_DEATH,
+    SFX_DOG_PAIN,
+
     NUMSFX
 };
 

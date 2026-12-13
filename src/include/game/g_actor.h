@@ -539,7 +539,7 @@ class DActor : public Actor
     bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
     void P_NewChaseDir();
     bool P_TryWalk();
-    bool P_Move();
+    bool P_Move(int dropoff_kind = 0);
     bool P_SmartMove();
     bool P_IsOnLift();
 

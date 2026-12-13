@@ -604,7 +604,8 @@ char orig_sprnames[NUMSPRITES][5] = {"NONE", // no sprite
                                      "RADE",
                                      "WATR",
                                      "KORX",
-                                     "ABAT"};
+                                     "ABAT",
+                                     "DOGS"};
 
 #define WST(spr_num, frame, tics, action, next_num)                                                \
     {                                                                                              \
@@ -5734,7 +5735,34 @@ state_t states[NUMSTATES] = {
     ST(SPR_ABAT, 0, 2, A_BatMove, S_BAT2),                          // S_BAT1
     ST(SPR_ABAT, 1, 2, A_BatMove, S_BAT3),                          // S_BAT2
     ST(SPR_ABAT, 2, 2, A_BatMove, S_BAT1),                          // S_BAT3
-    ST(SPR_ABAT, 0, 2, NULL, S_NULL)                                // S_BAT_DEATH
+    ST(SPR_ABAT, 0, 2, NULL, S_NULL),                               // S_BAT_DEATH
+    ST(SPR_DOGS, 0, 10, A_Look, S_DOGS_STND2), // S_DOGS_STND
+    ST(SPR_DOGS, 1, 10, A_Look, S_DOGS_STND), // S_DOGS_STND2
+    ST(SPR_DOGS, 0, 2, A_Chase, S_DOGS_RUN2), // S_DOGS_RUN1
+    ST(SPR_DOGS, 0, 2, A_Chase, S_DOGS_RUN3), // S_DOGS_RUN2
+    ST(SPR_DOGS, 1, 2, A_Chase, S_DOGS_RUN4), // S_DOGS_RUN3
+    ST(SPR_DOGS, 1, 2, A_Chase, S_DOGS_RUN5), // S_DOGS_RUN4
+    ST(SPR_DOGS, 2, 2, A_Chase, S_DOGS_RUN6), // S_DOGS_RUN5
+    ST(SPR_DOGS, 2, 2, A_Chase, S_DOGS_RUN7), // S_DOGS_RUN6
+    ST(SPR_DOGS, 3, 2, A_Chase, S_DOGS_RUN8), // S_DOGS_RUN7
+    ST(SPR_DOGS, 3, 2, A_Chase, S_DOGS_RUN1), // S_DOGS_RUN8
+    ST(SPR_DOGS, 4, 8, A_FaceTarget, S_DOGS_ATK2), // S_DOGS_ATK1
+    ST(SPR_DOGS, 5, 8, A_FaceTarget, S_DOGS_ATK3), // S_DOGS_ATK2
+    ST(SPR_DOGS, 6, 8, A_SargAttack, S_DOGS_RUN1), // S_DOGS_ATK3
+    ST(SPR_DOGS, 7, 2, NULL, S_DOGS_PAIN2), // S_DOGS_PAIN
+    ST(SPR_DOGS, 7, 2, A_Pain, S_DOGS_RUN1), // S_DOGS_PAIN2
+    ST(SPR_DOGS, 8, 8, NULL, S_DOGS_DIE2), // S_DOGS_DIE1
+    ST(SPR_DOGS, 9, 8, A_Scream, S_DOGS_DIE3), // S_DOGS_DIE2
+    ST(SPR_DOGS, 10, 4, NULL, S_DOGS_DIE4), // S_DOGS_DIE3
+    ST(SPR_DOGS, 11, 4, A_Fall, S_DOGS_DIE5), // S_DOGS_DIE4
+    ST(SPR_DOGS, 12, 4, NULL, S_DOGS_DIE6), // S_DOGS_DIE5
+    ST(SPR_DOGS, 13, -1, NULL, S_NULL), // S_DOGS_DIE6
+    ST(SPR_DOGS, 13, 5, NULL, S_DOGS_RAISE2), // S_DOGS_RAISE1
+    ST(SPR_DOGS, 12, 5, NULL, S_DOGS_RAISE3), // S_DOGS_RAISE2
+    ST(SPR_DOGS, 11, 5, NULL, S_DOGS_RAISE4), // S_DOGS_RAISE3
+    ST(SPR_DOGS, 10, 5, NULL, S_DOGS_RAISE5), // S_DOGS_RAISE4
+    ST(SPR_DOGS, 9, 5, NULL, S_DOGS_RAISE6), // S_DOGS_RAISE5
+    ST(SPR_DOGS, 8, 5, NULL, S_DOGS_RUN1) // S_DOGS_RAISE6
 };
 
 #undef WST

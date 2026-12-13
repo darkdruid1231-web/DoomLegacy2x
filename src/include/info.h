@@ -609,6 +609,8 @@ enum spritenum_t
     SPR_KORX,
     SPR_ABAT,
 
+    SPR_DOGS, // MBF helper dog
+
     NUMSPRITES
 };
 
@@ -5719,6 +5721,35 @@ enum statenum_t
     S_BAT3,
     S_BAT_DEATH,
     S_HEXEN_END = S_BAT_DEATH,
+
+    // MBF helper dog
+    S_DOGS_STND,
+    S_DOGS_STND2,
+    S_DOGS_RUN1,
+    S_DOGS_RUN2,
+    S_DOGS_RUN3,
+    S_DOGS_RUN4,
+    S_DOGS_RUN5,
+    S_DOGS_RUN6,
+    S_DOGS_RUN7,
+    S_DOGS_RUN8,
+    S_DOGS_ATK1,
+    S_DOGS_ATK2,
+    S_DOGS_ATK3,
+    S_DOGS_PAIN,
+    S_DOGS_PAIN2,
+    S_DOGS_DIE1,
+    S_DOGS_DIE2,
+    S_DOGS_DIE3,
+    S_DOGS_DIE4,
+    S_DOGS_DIE5,
+    S_DOGS_DIE6,
+    S_DOGS_RAISE1,
+    S_DOGS_RAISE2,
+    S_DOGS_RAISE3,
+    S_DOGS_RAISE4,
+    S_DOGS_RAISE5,
+    S_DOGS_RAISE6,
 
     NUMSTATES
 };

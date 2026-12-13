@@ -1882,6 +1882,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
 
         PlaceWeapons(); // Heretic mace
+        SpawnExtraDogs();
     }
 
     RemoveAllActiveCeilings(); // TODO unnecessary?

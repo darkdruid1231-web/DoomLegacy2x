@@ -210,6 +210,10 @@ consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_
 consvar_t cv_mbf_help_friend = {
     "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
+consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
+CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
+consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
 consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
 
 CV_PossibleValue_t enable_friend_cons_t[] = {
@@ -815,6 +819,8 @@ void SV_Init()
     cv_mbf_help_friend.Reg();
     cv_mbf_monkeys.Reg();
     cv_mbf_distfriend.Reg();
+    cv_mbf_dogs.Reg();
+    cv_mbf_dog_jumping.Reg();
 
     cv_playdemospeed.Reg();
     cv_netstat.Reg();

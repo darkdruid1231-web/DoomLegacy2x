@@ -4130,7 +4130,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      NULL},
     // SoM: Note that the above is thing type # 138
 
-    // SoM: Dogs, and BetaBFG are NOT implemented! These things are here to hold spaces.
+    // MBF helper dog (1x info.c MT_DOGS). Marine's best friend.
     //  MT_DOGS
     {888,
      500,
@@ -4141,23 +4141,24 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      28,
      100,
      0,
-     MF_NOSECTOR | MF_NOBLOCKMAP,
-     0,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     &states[S_TNT1],
-     &states[S_TNT1],
-     &states[S_TNT1],
+     FLAGS_monster,
+     FLAGS2_monster,
+     SFX_DOG_SIGHT,
+     SFX_DOG_ATTACK,
+     SFX_DOG_PAIN,
+     SFX_DOG_DEATH,
+     SFX_DOG_ACTIVE,
+     &states[S_DOGS_STND],
+     &states[S_DOGS_RUN1],
+     &states[S_DOGS_ATK1],
      NULL,
-     &states[S_TNT1],
+     &states[S_DOGS_PAIN],
+     &states[S_DOGS_DIE1],
      NULL,
      NULL,
+     &states[S_DOGS_RAISE1],
      NULL,
-     NULL,
-     NULL},
+     "Dog"},
 
     // MT_PLASMA1
     {-1,

@@ -378,7 +378,7 @@ static const float fff = 47000.0 / 65536.0; // roughly 1/sqrt(2)
 static const fixed_t xspeed[8] = {1, fff, 0, -fff, -1, -fff, 0, fff};
 static const fixed_t yspeed[8] = {0, fff, 1, fff, 0, -fff, -1, -fff};
 
-bool DActor::P_Move()
+bool DActor::P_Move(int dropoff_kind)
 {
     if (eflags & MFE_BLASTED)
         return true;
@@ -394,7 +394,7 @@ bool DActor::P_Move()
     fixed_t tryx = pos.x + info->speed * xspeed[movedir];
     fixed_t tryy = pos.y + info->speed * yspeed[movedir];
 
-    pair<bool, position_check_t *> ppp = TryMove(tryx, tryy, false);
+    pair<bool, position_check_t *> ppp = TryMove(tryx, tryy, false, dropoff_kind);
     position_check_t *ccc = ppp.second;
 
     if (!ppp.first)
@@ -474,7 +474,17 @@ bool DActor::P_SmartMove()
                                       target && target->subsector->sector->tag == subsector->sector->tag,
                                       cs.mbf_staylift && target && P_IsOnLift());
 
-    if (!P_Move())
+    // MBF dogs: step down small ledges, jump down big ones towards a friendly target
+    const bool is_dog = (type == MT_DOGS);
+    const bool same_side = target && P_IsFriend(target) == P_IsFriend(this);
+    const float tdist = target ? P_XYdist(pos, target->pos).Float() : 0.0f;
+    int roll = 0;
+    if (is_dog && cv_mbf_dog_jumping.value && same_side && tdist < 144.0f)
+        roll = P_Random(); // only consumed when 1x consumes it
+    compat::DropoffKind dk = compat::MonsterDropoffKind(
+        is_dog, cv_mbf_dog_jumping.value, target != NULL, same_side, tdist, roll);
+
+    if (!P_Move(dk))
         return false;
 
     // Stay on the lift (most of the time) rather than walking off it.

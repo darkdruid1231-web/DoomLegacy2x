@@ -722,6 +722,9 @@ int DActor::Marshal(LArchive &a)
         if (spawnpoint && !mp->hexen_format && (spawnpoint->flags & MTF_FRIEND) &&
             compat::Get().friend_enabled)
             flags3 |= MF3_FRIEND;
+        // helper dogs spawned at player starts have no map thing: they are always friends
+        if (!spawnpoint && type == MT_DOGS && compat::Get().friend_enabled)
+            flags3 |= MF3_FRIEND;
 
         if (diff & MD_XY)
             a << pos.x << pos.y << yaw << pitch;
