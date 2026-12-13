@@ -102,6 +102,21 @@ target_link_libraries(test_compat_mbf_gtest PRIVATE
 add_test(NAME compat_mbf_gtest COMMAND test_compat_mbf_gtest)
 
 # ---------------------------------------------------------------------------
+# test_netfile_gtest — network file transfer: real client/server state machines,
+# real files in a temp dir, in-memory network.  1x d_netfil.c.
+# ---------------------------------------------------------------------------
+add_executable(test_netfile_gtest unit/test_netfile_gtest.cpp ../util/md5.cpp)
+target_include_directories(test_netfile_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netfile_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netfile_gtest COMMAND test_netfile_gtest)
+
+# ---------------------------------------------------------------------------
 # test_vector — vec_t<fixed_t> operations.
 # Links against util_base (no interface deps needed).
 # ---------------------------------------------------------------------------

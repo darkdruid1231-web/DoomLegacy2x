@@ -17,6 +17,8 @@
 #define N_NETFIL_H
 
 #include <string>
+#include <vector>
+#include "netfile_core.h"
 #include "doomtype.h"
 
 class LConnection;
@@ -28,17 +30,13 @@ class BitStream;
 extern struct consvar_t cv_download_files;    ///< client: allowed to download (1x download_files)
 extern struct consvar_t cv_sv_download_files; ///< server: serves files (1x sv_download_files)
 
-/// Directory for downloaded files (1x downloaddir).
-#define NETFILE_DOWNLOAD_DIR "DOWNLOAD"
-
 void NetFile_Register();
 
 //--- client ----------------------------------------------------------------
 
 void NetFile_ClientClear();
-/// Called while reading the server info, once per file the server has loaded.
-void NetFile_ClientAddNeed(const char *name, uint32_t size, const uint8_t md5[16],
-                           bool downloadable);
+/// Called when the server info has been read.
+void NetFile_ClientSetNeed(const std::vector<netfile::FileListEntry> &files);
 
 enum netfile_result_e
 {

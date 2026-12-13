@@ -722,18 +722,15 @@ bool FileCache::NetInfo(unsigned i, std::string &path, int *size, unsigned char 
 
 void FileCache::WriteNetInfo(BitStream &s)
 {
-    S32 n = vfiles.size();
-    s.write(n);
-
-    for (int i = 0; i < n; i++)
+    std::vector<netfile::FileListEntry> files;
+    for (unsigned i = 0; i < vfiles.size(); i++)
     {
-        S32 size;
-        byte md5[16];
-
-        // one byte (a bool would be written as a 32 bit int by the overload set)
-        s.write(U8(vfiles[i]->GetNetworkInfo(&size, md5) ? 1 : 0));
-        s.writeString(FIL_StripPath(vfiles[i]->filename.c_str()));
-        s.write(size);
-        s.write(16, md5);
+        netfile::FileListEntry e;
+        int size = 0;
+        e.downloadable = vfiles[i]->GetNetworkInfo(&size, e.md5);
+        e.name = FIL_StripPath(vfiles[i]->filename.c_str());
+        e.size = size;
+        files.push_back(e);
     }
+    netfile::WriteFileList(s, files);
 }

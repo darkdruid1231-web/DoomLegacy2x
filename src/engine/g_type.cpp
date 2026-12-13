@@ -61,28 +61,12 @@ void GameType::ReadServerInfo(BitStream &s)
 {
     consvar_t::LoadNetVars(s);
 
-    // void ReadNetInfo(BitStream &s)
-    S32 n;
-    s.read(&n, sizeof(S32) * 8); // number of files
+    // the server's file list; the client downloads what it lacks
+    std::vector<netfile::FileListEntry> files;
+    netfile::ReadFileList(s, files);
+    NetFile_ClientSetNeed(files);
 
-    U8 dl;
     char name[128];
-    S32 size;
-    byte md5[16];
-
-    NetFile_ClientClear();
-    if (n < 0 || n > 255)
-        n = 0; // the server cannot have that many (MAX_WADFILES); do not trust it
-
-    for (int i = 0; i < n; i++)
-    {
-        s.read(&dl, 8);                   // downloadable?
-        s.readString(name, sizeof(name)); // fixed: add max length
-        s.read(&size, sizeof(S32) * 8);
-        s.read(md5, 16 * 8); // was 16 *bits*
-        NetFile_ClientAddNeed(name, size < 0 ? 0 : size, md5, dl != 0);
-    }
-
     s.readString(name, sizeof(name)); // HACK, mapinfo lump name
     game.mapinfo_lump = name;
 }

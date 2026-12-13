@@ -11,6 +11,7 @@ set(UTIL_BASE_SOURCES
     compat_deh.cpp
     demo_format.cpp
     netfile.cpp
+    netfile_core.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp
