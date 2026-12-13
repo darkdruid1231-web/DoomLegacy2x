@@ -33,11 +33,15 @@ extern FileCache fc;
 
 consvar_t cv_download_files = {"download_files", "1", CV_SAVE, CV_OnOff};
 consvar_t cv_sv_download_files = {"sv_download_files", "1", CV_SAVE, CV_OnOff};
+consvar_t cv_download_savegame = {"download_savegame", "1", CV_SAVE, CV_OnOff};
+consvar_t cv_sv_download_savegame = {"sv_download_savegame", "1", CV_SAVE, CV_OnOff};
 
 void NetFile_Register()
 {
     cv_download_files.Reg();
     cv_sv_download_files.Reg();
+    cv_download_savegame.Reg();
+    cv_sv_download_savegame.Reg();
 }
 
 namespace
@@ -131,3 +135,20 @@ void NetFile_ServerRequest(LConnection *c, lnet::BitStream *s)
 
 void NetFile_ServerTick() { server.Tick(); }
 void NetFile_ServerAbort(LConnection *c) { server.Abort(c); }
+
+void NetFile_ClientBeginSavegame() { client.BeginSavegame(); }
+void NetFile_ClientCancelSavegame() { client.CancelSavegame(); }
+
+std::vector<uint8_t> NetFile_ClientTakeSavegame()
+{
+    std::vector<uint8_t> v;
+    if (client.SavegameReady())
+        v = client.Savegame();
+    client.CancelSavegame();
+    return v;
+}
+
+bool NetFile_ServerSendSavegame(LConnection *c, const std::vector<uint8_t> &data)
+{
+    return server.QueueData(c, netfile::SAVEGAME_FILEID, data);
+}

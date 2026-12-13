@@ -190,6 +190,10 @@ class GameInfo
     int Serialize(class LArchive &a);
     int Unserialize(LArchive &a);
     void LoadGame(int slot);
+    /// Server: serialize the running game into a compressed savegame block for a joining client.
+    bool SV_MakeSavegame(std::vector<unsigned char> &out);
+    /// Client: replace the local game with the server's savegame and start playing it.
+    bool CL_LoadSavegame(const unsigned char *data, size_t length);
     void SaveGame(int slot, const char *description);
 
     int GetFrags(struct fragsort_t **fs, int type);

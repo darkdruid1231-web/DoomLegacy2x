@@ -40,6 +40,9 @@
 #include "g_player.h"
 #include "g_team.h"
 
+#include "g_input.h"
+#include "am_map.h"
+#include "n_connection.h"
 #include "n_interface.h"
 
 #include "p_polyobj.h"
@@ -2317,6 +2320,81 @@ void GameInfo::LoadGame(int slot)
     */
     con.Toggle(true);
     CONS_Printf("...done.\n");
+}
+
+bool GameInfo::SV_MakeSavegame(std::vector<unsigned char> &out)
+{
+    LArchive a;
+    a.Create("netgame");
+    Serialize(a);
+    byte *buffer = NULL;
+    unsigned length = a.Compress(&buffer, 1);
+    if (!buffer || !length)
+        return false;
+    out.assign(buffer, buffer + length);
+    Z_Free(buffer);
+    return true;
+}
+
+bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
+{
+    if (!data || !length)
+        return false;
+
+    // LArchive::Open wants a Z_Malloc'ed buffer it can read from
+    byte *buf = (byte *)Z_Malloc(length, PU_STATIC, NULL);
+    memcpy(buf, data, length);
+    LArchive a;
+    bool ok = a.Open(buf, length);
+    Z_Free(buf);
+    if (!ok)
+        return false;
+
+    // Like LoadGame, but we stay a client: SV_Reset() would drop the connection and make
+    // this machine a server.
+    Downgrade(LEGACY_VERSION);
+    ClearPlayers();
+    Clear_mapinfo_clustermap();
+    SV_ResetScripting();
+    SetState(GS_NULL);
+    ReadResourceLumps();
+
+    if (Unserialize(a))
+    {
+        CONS_Printf("\aSavegame from the server is corrupted!\n");
+        ClearPlayers();
+        Clear_mapinfo_clustermap();
+        SetState(GS_NULL);
+        return false;
+    }
+
+    // the archive holds the server's idea of these
+    server = false;
+    netgame = true;
+    multiplayer = true;
+    paused = false; // the server controls pausing
+
+    // our own players are the ones the server made for us when we connected
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        LocalPlayers[i].info = NULL;
+    for (std::list<LocalPlayerInfo *>::iterator it = LConnection::joining_players.begin();
+         it != LConnection::joining_players.end(); ++it)
+        (*it)->info = FindPlayer((*it)->pnumber);
+
+    SetState(GS_LEVEL);
+
+    ViewPlayers.clear();
+    for (int i = 0; i < NUM_LOCALHUMANS; i++)
+        if (LocalPlayers[i].info)
+            ViewPlayers.push_back(LocalPlayers[i].info);
+    if (ViewPlayers.size())
+        hud.ST_Start();
+
+    G_ReleaseKeys();
+    con.ClearHUD();
+    automap.Close();
+    CONS_Printf("Joined the running game.\n");
+    return true;
 }
 
 void GameInfo::SaveGame(int savegameslot, const char *description)

@@ -53,6 +53,7 @@ enum PacketType
     PKT_FULL_STATE,
     PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
     PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
+    PKT_SAVEGAME_REQUEST_C2S, ///< client, files done, asks for the savegame (1x: server pushes it)
     PKT_TEST = 0xFF
 };
 
@@ -150,6 +151,13 @@ class LConnection : public GhostConnection
     void rpcRequestPOVchange_c2s(S32 pnum);
     void rpcTiccmd_c2s(S32 pnum, const struct ticcmd_t *cmd, uint16_t seq = 0);
 
+    /// Client: files are ready; get the savegame if the server wants us to, else start.
+    void clientFilesReady();
+    /// Server: build and queue the savegame for this client.
+    void SendSavegameToClient();
+    /// Client: start playing from what we have.
+    void clientStartGame();
+
   private:
     LNetInterface *netInterface;
     int connectionState;
@@ -160,10 +168,20 @@ class LConnection : public GhostConnection
   public:
     // Peer index for ENet routing (server only)
     int peerIndex;
+    /// Server: flags the client sent with its join request (JOINFLAG_*).
+    uint8_t join_flags = 0;
+    /// What the server told this client to do (netfile::JoinCommand).  Client: from the accept
+    /// packet; server: what it decided.
+    uint8_t join_command = 0;
+    /// Client: waiting for the savegame after the files are done.
+    bool awaiting_savegame = false;
     /// Server only: the ENet peer of this client.  (The index above shifts when an earlier
     /// client leaves, the pointer does not.)
     struct _ENetPeer *peer = nullptr;
 };
+
+/// Flags in the join request (1x d_clisrv.c:1325 join_flags_e, NF_download_savegame).
+enum { JOINFLAG_DOWNLOAD_SAVEGAME = 0x10 };
 
 // Termination reasons
 enum TerminationReason

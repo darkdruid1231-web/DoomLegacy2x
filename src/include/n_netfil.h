@@ -29,6 +29,8 @@ class BitStream;
 
 extern struct consvar_t cv_download_files;    ///< client: allowed to download (1x download_files)
 extern struct consvar_t cv_sv_download_files; ///< server: serves files (1x sv_download_files)
+extern struct consvar_t cv_download_savegame;    ///< client: accepts a savegame when joining a level
+extern struct consvar_t cv_sv_download_savegame; ///< server: sends savegames to joining clients
 
 void NetFile_Register();
 
@@ -55,12 +57,20 @@ bool NetFile_ClientLoad(std::string &err);
 void NetFile_ClientAbort();
 bool NetFile_ClientDownloading();
 
+/// Expect a savegame from the server (1x CL_Prepare_download_savegame).
+void NetFile_ClientBeginSavegame();
+void NetFile_ClientCancelSavegame();
+/// Copy of the received savegame, empty if there is none.
+std::vector<uint8_t> NetFile_ClientTakeSavegame();
+
 //--- server ----------------------------------------------------------------
 
 /// A PT_REQUESTFILE arrived from this client.
 void NetFile_ServerRequest(LConnection *c, lnet::BitStream *s);
 /// Send some fragments to every client with a queue (call once per network update).
 void NetFile_ServerTick();
+/// Send a savegame (1x SV_Send_SaveGame).  False if refused (too big).
+bool NetFile_ServerSendSavegame(LConnection *c, const std::vector<uint8_t> &data);
 /// The connection went away.
 void NetFile_ServerAbort(LConnection *c);
 

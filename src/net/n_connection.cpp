@@ -29,6 +29,7 @@
 #include "n_connection.h"
 #include "n_interface.h"
 #include "n_netfil.h"
+#include "netfile.h"
 
 #include "g_game.h"
 #include "g_pawn.h"
@@ -108,6 +109,10 @@ void LConnection::writeConnectRequest(lnet::BitStream *stream)
         p->Write(stream);
         joining_players.push_back(p);
     }
+
+    // 1x CL_Send_Join: what this client allows
+    uint8_t flags = cv_download_savegame.value ? JOINFLAG_DOWNLOAD_SAVEGAME : 0;
+    stream->write(flags);
 }
 
 // server
@@ -170,6 +175,7 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         // Waiting for players
     }
 
+    stream->read(&join_flags);
     return true;
 }
 
@@ -184,6 +190,12 @@ void LConnection::writeConnectAccept(lnet::BitStream *stream)
 
     serverinfo_t::Write(*stream);
     game.gtype->WriteServerInfo(*stream);
+
+    // 1x d_clisrv.c:4475: a level is running -> savegame download, or wait for the next game
+    join_command = netfile::ChooseJoinCommand(game.state == GameInfo::GS_LEVEL,
+                                              (join_flags & JOINFLAG_DOWNLOAD_SAVEGAME) != 0,
+                                              cv_sv_download_savegame.value != 0);
+    stream->write(join_command);
 }
 
 // client
@@ -207,6 +219,10 @@ bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorS
 
     // TODO check if we have the correct gametype DLL!
     game.gtype->ReadServerInfo(*stream);
+
+    stream->read(&join_command);
+    if (join_command == netfile::JOIN_WAIT_GAME_START)
+        CONS_Printf("The server is in a level and will not send it: joining without it.\n");
 
     return true;
 }
@@ -233,7 +249,7 @@ void LConnection::onConnectionEstablished()
         switch (NetFile_ClientCheck(this, err))
         {
             case NETFILE_WAIT:
-                return; // the game starts when the last file has arrived
+                return; // continues when the last file has arrived
             case NETFILE_FAILED:
                 CONS_Printf("%s", err.c_str());
                 netInterface->CL_Reset();
@@ -241,15 +257,7 @@ void LConnection::onConnectionEstablished()
             default:
                 break;
         }
-        if (!NetFile_ClientLoad(err))
-        {
-            CONS_Printf("%s", err.c_str());
-            netInterface->CL_Reset();
-            return;
-        }
-
-        game.CL_SpawnClient();
-        game.CL_StartGame();
+        clientFilesReady();
     }
     else
     {
@@ -264,6 +272,54 @@ void LConnection::onConnectionEstablished()
             CONS_Printf("%s entered the game (player %d)\n", player[i]->name.c_str(), player[i]->number);
         }
     }
+}
+
+// server: a client wants the savegame (1x SV_Send_SaveGame, d_clisrv.c:2350)
+void LConnection::SendSavegameToClient()
+{
+    if (!cv_sv_download_savegame.value || game.state != GameInfo::GS_LEVEL)
+    {
+        CONS_Printf("Send savegame not allowed\n");
+        return;
+    }
+    std::vector<uint8_t> data;
+    if (!game.SV_MakeSavegame(data) || !NetFile_ServerSendSavegame(this, data))
+    {
+        CONS_Printf("Send_savegame: cannot make a savegame small enough\n");
+        return;
+    }
+    CONS_Printf("Send savegame (%u bytes)\n", (unsigned)data.size());
+}
+
+void LConnection::clientFilesReady()
+{
+    std::string err;
+    if (!NetFile_ClientLoad(err))
+    {
+        CONS_Printf("%s", err.c_str());
+        netInterface->CL_Reset();
+        return;
+    }
+
+    if (join_command == netfile::JOIN_DOWNLOAD_SAVEGAME && cv_download_savegame.value)
+    {
+        // 1x CLM_download_savegame.  The request goes out only now so that the server's
+        // snapshot is not made while we are still busy with files.
+        NetFile_ClientBeginSavegame();
+        awaiting_savegame = true;
+        uint8_t req = PKT_SAVEGAME_REQUEST_C2S;
+        sendPacket(&req, 1);
+        CONS_Printf("Downloading savegame from the server...\n");
+        return;
+    }
+
+    clientStartGame();
+}
+
+void LConnection::clientStartGame()
+{
+    game.CL_SpawnClient();
+    game.CL_StartGame();
 }
 
 void LConnection::onConnectionTerminated(int reason, const char *error)
@@ -281,6 +337,8 @@ void LConnection::ConnectionTerminated(bool established)
     if (isConnectionToServer())
     {
         NetFile_ClientAbort();
+        NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
+        awaiting_savegame = false;
         netInterface->CL_Reset();
     }
     else
@@ -594,21 +652,34 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 switch (NetFile_ClientFragment(stream, err))
                 {
                     case NETFILE_READY:
-                        if (NetFile_ClientLoad(err))
+                        if (awaiting_savegame)
                         {
-                            game.CL_SpawnClient();
-                            game.CL_StartGame();
-                            break;
+                            // the savegame is complete: become part of the running game
+                            awaiting_savegame = false;
+                            std::vector<uint8_t> sg = NetFile_ClientTakeSavegame();
+                            if (!game.CL_LoadSavegame(&sg[0], sg.size()))
+                            {
+                                CONS_Printf("Cannot load the savegame sent by the server.\n");
+                                netInterface->CL_Reset();
+                            }
                         }
-                        // fall through
+                        else
+                            clientFilesReady();
+                        break;
                     case NETFILE_FAILED:
                         CONS_Printf("%s", err.c_str());
+                        awaiting_savegame = false;
                         netInterface->CL_Reset();
                         break;
                     default:
                         break;
                 }
             }
+            break;
+
+        case PKT_SAVEGAME_REQUEST_C2S:
+            if (!isConnectionToServer())
+                SendSavegameToClient();
             break;
 
         case PKT_DISCONNECT:
