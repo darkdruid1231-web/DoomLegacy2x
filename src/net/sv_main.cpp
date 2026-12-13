@@ -112,6 +112,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
+#include "netserver.h"
 #include "b_bot.h"
 
 #include "m_menu.h"
@@ -136,15 +137,37 @@ Have polymorphed class GameType which creates these into GameInfo containers
 consvar_t cv_playdemospeed = {"playdemospeed", "0", 0, CV_Unsigned};
 
 #define MS_PORT "28910"
-consvar_t cv_masterserver = {"masterserver", "doomlegacy.dhs.org:" MS_PORT, CV_SAVE, NULL};
+consvar_t cv_masterserver = {"masterserver", netserver::DEFAULT_MASTER, CV_SAVE, NULL}; // mserv.c:245
 consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
 
-// server info
-consvar_t cv_publicserver = {"publicserver", "No", CV_SAVE, CV_YesNo};
-consvar_t cv_servername = {"servername", "DooM Legacy server", CV_SAVE, NULL};
-consvar_t cv_allownewplayers = {"allownewplayers", "1", 0, CV_OnOff};
-CV_PossibleValue_t maxplayers_cons_t[] = {{1, "MIN"}, {100, "MAX"}, {0, NULL}};
-consvar_t cv_maxplayers = {"maxplayers", "32", CV_NETVAR, maxplayers_cons_t, NULL};
+// server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
+// used before are kept as commands that set the new variables, so old config files still work
+consvar_t cv_publicserver = {"sv_public", "No", CV_SAVE, CV_YesNo};
+consvar_t cv_servername = {"sv_name", "Doom Legacy server", CV_SAVE, NULL};
+consvar_t cv_allownewplayers = {"sv_allownewplayers", "1", 0, CV_OnOff};
+CV_PossibleValue_t maxplayers_cons_t[] = {
+    {netserver::MIN_MAXPLAYERS, "MIN"}, {netserver::MAX_MAXPLAYERS, "MAX"}, {0, NULL}};
+
+/// The game's own limit follows the cvar.  Players already in the game stay: like in 1x the
+/// limit only decides who may join (d_clisrv.c:4466).
+static void MaxPlayers_OnChange()
+{
+    game.maxplayers = cv_maxplayers.value;
+}
+consvar_t cv_maxplayers = {"sv_maxplayers", "32", CV_NETVAR | CV_CALL, maxplayers_cons_t,
+                           MaxPlayers_OnChange};
+
+static void Legacy_Set(consvar_t &cv)
+{
+    if (COM.Argc() < 2)
+        CONS_Printf("%s is %s (old name of %s)\n", COM.Argv(0), cv.str, cv.name);
+    else
+        cv.Set(COM.Argv(1));
+}
+static void Legacy_servername() { Legacy_Set(cv_servername); }
+static void Legacy_publicserver() { Legacy_Set(cv_publicserver); }
+static void Legacy_allownewplayers() { Legacy_Set(cv_allownewplayers); }
+static void Legacy_maxplayers() { Legacy_Set(cv_maxplayers); }
 
 // game rules
 CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, NULL}};
@@ -824,6 +847,16 @@ void SV_Init()
     NetWait_Register();
     B_Register(); // bot cvars and the addbot command
     cv_maxplayers.Reg();
+    COM.AddCommand("servername", Legacy_servername);
+    COM.AddCommand("publicserver", Legacy_publicserver);
+    COM.AddCommand("allownewplayers", Legacy_allownewplayers);
+    COM.AddCommand("maxplayers", Legacy_maxplayers);
+    // mserv.c:505: a config may still hold the old default master server
+    {
+        std::string ms = netserver::FixMasterServer(cv_masterserver.str);
+        if (ms != cv_masterserver.str)
+            cv_masterserver.Set(ms.c_str());
+    }
 
     cv_deathmatch.Reg();
     cv_teamplay.Reg();

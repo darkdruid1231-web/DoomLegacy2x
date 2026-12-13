@@ -32,6 +32,7 @@
 #include "n_netrepair.h"
 #include "n_netwait.h"
 #include "netstate.h"
+#include "netserver.h"
 #include "netfile.h"
 
 #include "g_game.h"
@@ -138,26 +139,23 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         return false;
     }
 
-    if (!cv_allownewplayers.value)
-    {
-        sprintf(temp, "The server is not accepting new players at the moment.");
-        return false;
-    }
-
     // how many players want to get in?
     unsigned n;
     stream->read(&n);
 
-    if (netInterface->netstate == LNetInterface::SV_Running)
+    // d_clisrv.c:4454-4470: closed, or no room for all of them: the whole request is refused
     {
-        if (game.Players.size() >= unsigned(cv_maxplayers.value))
+        std::string refusal;
+        if (!netserver::CheckJoin(cv_allownewplayers.value != 0, false, int(game.Players.size()),
+                                  int(n > 1000 ? 1000 : n), cv_maxplayers.value, refusal))
         {
-            sprintf(temp, "Maximum number of players reached (%d).", cv_maxplayers.value);
+            snprintf(temp, sizeof(temp), "%s", refusal.c_str());
             return false;
         }
+    }
 
-        n = min(n, cv_maxplayers.value - game.Players.size());
-
+    if (netInterface->netstate == LNetInterface::SV_Running)
+    {
         // read joining players' preferences
         for (unsigned i = 0; i < n; i++)
         {

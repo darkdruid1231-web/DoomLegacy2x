@@ -31,6 +31,7 @@
 #include "n_connection.h"
 #include "n_interface.h"
 #include "netstate.h"
+#include "netserver.h"
 #include "n_netfil.h"
 
 #include "g_game.h"
@@ -81,9 +82,9 @@ void serverinfo_t::Write(BitStream &s)
 {
     s.write(game.demoversion);
     s.writeString(LEGACY_VERSIONSTRING);
-    s.writeString(cv_servername.str);
+    s.writeString(netserver::NameForInfo(cv_servername.str).c_str()); // d_clisrv.c:1383
     s.write(static_cast<unsigned int>(game.Players.size()));
-    s.write(game.maxplayers);
+    s.write(cv_maxplayers.value); // d_clisrv.c:1380
     s.writeString(game.gtype->gt_name.c_str());
     s.write(game.gtype->gt_version);
     // TODO more basic info? current mapname? server load?
