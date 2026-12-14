@@ -1924,8 +1924,10 @@ bool Map::Setup(tic_t start, bool spawnthings)
         if (hexen_format)
             ACS_LoadScripts(lumpnum + LUMP_BEHAVIOR);
 
+        // 1x runs the level script after the players are spawned (p_setup.c:2693), the pawns of
+        // 2x appear in the first tic, so a new game's level script waits for them.
         FS_LoadScripts(
-            FS_data); // load and preprocess FraggleScript scripts (needs already added players)
+            FS_data, spawnthings); // load and preprocess FraggleScript scripts (needs already added players)
     }
 
     if (info->lightning)

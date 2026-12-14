@@ -139,6 +139,7 @@ class Map
     /// \name Scripting
     //@{
     // FS
+    bool FS_levelscript_pending;               ///< the level script waits for the first player pawn
     struct script_t *FS_levelscript;           ///< the mother of all FS scripts in this map
     struct runningscript_t *FS_runningscripts; ///< linked list of currently active FS scripts
 
@@ -483,7 +484,8 @@ class Map
     // FS scripting
     void FS_ClearScripts();
     void FS_ClearRunningScripts();
-    void FS_LoadScripts(char *data);
+    void FS_LoadScripts(char *data, bool defer = false);
+    void FS_RunLevelScript();
     bool FS_RunScript(int n, Actor *trig);
     void FS_DelayedScripts();
     void FS_AddRunningScript(runningscript_t *s);

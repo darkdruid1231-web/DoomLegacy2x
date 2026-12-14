@@ -119,6 +119,19 @@ void Map::Ticker()
         // Apply pending ticcmds from network clients before running thinkers
         ApplyPendingTiccmds();
 
+        // 1x spawns the players, then runs the level script, then ticks (p_setup.c:2640-2693)
+        if (FS_levelscript_pending)
+        {
+            if (!respawnqueue.empty())
+                i = RespawnPlayers();
+            bool pawn = players.empty(); // nobody to wait for
+            for (size_t k = 0; k < players.size(); k++)
+                if (players[k]->pawn)
+                    pawn = true;
+            if (pawn)
+                FS_RunLevelScript();
+        }
+
         RunThinkers();
 
         // after a player is respawned, its input should be built before it is used in RunThinkers.

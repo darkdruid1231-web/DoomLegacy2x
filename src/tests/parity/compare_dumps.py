@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two state dumps (format: include/headless.h) tic by tic.
 
-usage: compare_dumps.py <1x-dump> <2x-dump> [--ignore-rng] [--tol 0.01]
+usage: compare_dumps.py <1x-dump> <2x-dump> [--ignore-rng] [--rng-only] [--tol 0.01]
 Prints the first tic where the RNG index or an actor line differs, with both sides.
 Exit 0 when the dumps agree over their common tics, 1 on divergence.
 """
@@ -32,6 +32,7 @@ def same(a, b, tol):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     ignore_rng = '--ignore-rng' in sys.argv
+    rng_only = '--rng-only' in sys.argv
     tol = 0.01
     if '--tol' in sys.argv:
         tol = float(sys.argv[sys.argv.index('--tol') + 1])
@@ -46,9 +47,9 @@ def main():
         why = None
         if not ignore_rng and ta['rnd'] != tb['rnd']:
             why = "RNG index %d (1x) vs %d (2x)" % (ta['rnd'], tb['rnd'])
-        elif len(ta['m']) != len(tb['m']):
+        elif len(ta['m']) != len(tb['m']):  # actor count
             why = "actor count %d (1x) vs %d (2x)" % (len(ta['m']), len(tb['m']))
-        else:
+        elif not rng_only:
             for x, y in zip(ta['m'], tb['m']):
                 if not same(x, y, tol):
                     why = "actor 1x %s vs 2x %s" % (x, y)
@@ -57,7 +58,7 @@ def main():
             print("DIVERGED at tic %d: %s" % (t, why))
             return 1
     print("dumps agree over %d tics (%d..%d)%s" % (len(common), common[0], common[-1],
-                                                    " [RNG ignored]" if ignore_rng else ""))
+                                                    (" [RNG ignored]" if ignore_rng else "") + (" [RNG only]" if rng_only else "")))
     return 0
 
 

@@ -92,6 +92,7 @@ Map::Map(MapInfo *i)
     skybox_pov = NULL;
 
     FS_levelscript = NULL;
+    FS_levelscript_pending = false;
     FS_runningscripts = NULL;
 
     ACS_base = NULL;

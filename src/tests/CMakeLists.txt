@@ -651,6 +651,14 @@ target_include_directories(test_headless_gtest PRIVATE
 target_link_libraries(test_headless_gtest PRIVATE gtest)
 add_test(NAME headless_gtest COMMAND test_headless_gtest)
 
+# test_lightrules_gtest — sector light timing rules.  1x p_lights.c.
+add_executable(test_lightrules_gtest unit/test_lightrules_gtest.cpp)
+target_include_directories(test_lightrules_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_lightrules_gtest PRIVATE gtest)
+add_test(NAME lightrules_gtest COMMAND test_lightrules_gtest)
+
 # test_turbo_gtest — the turbo console command and allowturbo.  1x g_game.c:1473.
 add_executable(test_turbo_gtest unit/test_turbo_gtest.cpp)
 target_include_directories(test_turbo_gtest PRIVATE

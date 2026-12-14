@@ -336,7 +336,7 @@ void FS_LoadThingScript()
 }
 
 /// Load and preprocess the FS scripts. Called at Map setup.
-void Map::FS_LoadScripts(char *data)
+void Map::FS_LoadScripts(char *data, bool defer)
 {
     FS_levelscript = static_cast<script_t *>(Z_Malloc(sizeof(script_t), PU_LEVEL, NULL));
     memset(FS_levelscript, 0, sizeof(script_t));
@@ -368,11 +368,32 @@ void Map::FS_LoadScripts(char *data)
     if (FS_levelscript->data)
     {
         FS_levelscript->preprocess();
-        FS_levelscript->run();
+        if (defer)
+            FS_levelscript_pending = true; // FS_RunLevelScript, when the first pawn exists
+        else
+            FS_levelscript->run();
     }
 
     // load and run the thing script
     // FS_LoadThingScript();
+}
+
+/// Runs the level script that FS_LoadScripts deferred.
+void Map::FS_RunLevelScript()
+{
+    FS_levelscript_pending = false;
+    if (!FS_levelscript || !FS_levelscript->data)
+        return;
+
+    current_map = this;
+    if (!FS_levelscript->trigger)
+        for (size_t i = 0; i < players.size(); i++)
+            if (players[i]->pawn)
+            {
+                FS_levelscript->trigger = players[i]->pawn;
+                break;
+            }
+    FS_levelscript->run();
 }
 
 bool Map::FS_RunScript(int n, Actor *trig)

@@ -1002,9 +1002,11 @@ static bool hf_found;
 static bool IT_HelpFriend(Thinker *th)
 {
     DActor *mo = th->Inherits<DActor>();
-    if (!mo || mo == hf_actor || mo->health <= 0 || !(mo->flags & MF_SHOOTABLE))
+    // 1x walks the class list of its own side (p_tick.c P_UpdateClassThink: alive COUNTKILL or
+    // MT_SKULL, friend or enemy) and does not skip the searching monster itself.
+    if (!mo || mo->health <= 0 || !(mo->flags & MF_COUNTKILL || mo->type == MT_SKULL))
         return true;
-    if (P_IsFriend(mo) != P_IsFriend(hf_actor))
+    if ((mo->flags3 & MF3_FRIEND) != (hf_actor->flags3 & MF3_FRIEND))
         return true;
 
     if (mo->health * 2 >= mo->info->spawnhealth)
@@ -1220,14 +1222,16 @@ void A_Chase(DActor *actor)
     }
 
 nomissile:
-    // possibly choose another target (1x p_enemy.c:2892: not while walking nodes)
-    if (!actor->threshold && !IsNode(actor->target))
+    // possibly choose another target (1x p_enemy.c:2892)
+    if (!actor->threshold)
     {
         const compat::State &cs = compat::Get();
         if (!P_MbfAI())
         {
             // Doom, Boom: 1x only reconsiders in multiplayer
-            if (game.multiplayer && !actor->mp->CheckSight(actor, actor->target))
+            // (1x p_enemy.c:2901: not while walking nodes)
+            if (game.multiplayer && actor->target && !IsNode(actor->target) &&
+                !actor->mp->CheckSight(actor, actor->target))
             {
                 if (actor->LookForEnemies(true))
                     return; // got a new target

@@ -21,6 +21,7 @@
 /// \file
 /// \brief Sector based lighting effects.
 
+#include "lightrules.h"
 #include "doomdef.h"
 
 #include "g_map.h"
@@ -63,11 +64,9 @@ void lightfx_t::Think()
 {
     int i;
 
-    if (count > 0)
-    {
-        count--;
+    // 1x p_lights.c: `if (--count) return;`
+    if (!lightrules::Due(count))
         return;
-    }
 
     switch (type)
     {
@@ -142,21 +141,18 @@ void lightfx_t::Think()
             if (sector->lightlevel == maxlight)
             {
                 sector->lightlevel = minlight;
-                count = (P_Random() % mintime) + 1;
+                count = lightrules::FlashCount(P_Random(), mintime);
             }
             else
             {
                 sector->lightlevel = maxlight;
-                count = (P_Random() % maxtime) + 1;
+                count = lightrules::FlashCount(P_Random(), maxtime);
             }
             break;
 
         case FireFlicker:
-            i = (P_Random() & 3) * 16;
-            if (maxlight - i < minlight)
-                sector->lightlevel = minlight;
-            else
-                sector->lightlevel = maxlight - i;
+            sector->lightlevel =
+                lightrules::FireFlickerLevel(sector->lightlevel, maxlight, minlight, P_Random());
 
             count = maxtime;
             break;
