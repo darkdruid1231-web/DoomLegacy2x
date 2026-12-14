@@ -38,6 +38,7 @@
 #include "g_player.h"
 
 #include "d_items.h"
+#include "p_enemy.h"
 #include "p_maputl.h"
 #include "r_defs.h"
 
@@ -402,8 +403,21 @@ void ACBot::LookForThings()
         bool enemyFound = false;
         SearchNode_t *node;
 
+        // 1x b_look.c:594: helper dogs and friendly monsters on the bot's own side are not enemies
+        // (bots used to shoot their own dogs)
+        if (da && (actor->flags & MF_MONSTER) && P_IsFriend(actor) == P_IsFriend(pawn))
+            continue;
+
+        // 1x b_look.c:609, 625: a bot that was called (come here) does not hunt monsters or barrels
+        PlayerPawn *caller = mp->ComeHerePlayer();
+        const bool friend_summon = caller && caller != pawn && P_IsFriend(caller) == P_IsFriend(pawn);
+
         if ((actor->flags & MF_MONSTER || type == MT_BARREL) && (actor->flags & MF_SOLID))
+        {
+            if (friend_summon)
+                continue;
             enemyFound = true; // a live monster
+        }
         else if (actor->flags & MF_PLAYER && actor->flags & MF_SOLID && actor != pawn)
         {
             // a playerpawn or equivalent, but not ours
