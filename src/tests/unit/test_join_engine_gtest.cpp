@@ -265,3 +265,38 @@ int main(int argc, char **argv)
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+// Joining a game that is already running: the server puts the new player into the map and tells
+// the owner (there are no ghosts to wait for, 1x had the map already on the other side).
+TEST_F(Talk, ServerTellsTheOwnerWhichMapItsPlayerEntered)
+{
+    std::vector<std::pair<int, int>> got;
+    client->on_enter_map = [&](int p, int m) { got.push_back({p, m}); };
+    game.state = GameInfo::GS_LEVEL; // the client is in the game
+    server->SV_SendEnterMap(game.Players[number], 7);
+    ASSERT_TRUE(Until([&] { return !got.empty(); }));
+    EXPECT_EQ(number, got[0].first);
+    EXPECT_EQ(7, got[0].second);
+}
+
+TEST_F(Talk, ClientNotYetInTheGameIgnoresEnterMap)
+{ // a savegame on its way holds the player in its map already
+    int calls = 0;
+    client->on_enter_map = [&](int, int) { calls++; };
+    game.state = GameInfo::GS_NULL;
+    server->SV_SendEnterMap(game.Players[number], 7);
+    Pump(300);
+    EXPECT_EQ(0, calls);
+}
+
+TEST_F(Talk, EnterMapOnlyGoesToTheOwner)
+{
+    PlayerInfo *other = new PlayerInfo(); // a server side player without a connection
+    game.AddPlayer(other);
+    int calls = 0;
+    client->on_enter_map = [&](int, int) { calls++; };
+    game.state = GameInfo::GS_LEVEL;
+    server->SV_SendEnterMap(other, 7);
+    Pump(300);
+    EXPECT_EQ(0, calls);
+}

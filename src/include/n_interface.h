@@ -171,6 +171,12 @@ class LNetInterface
     void SV_SendGameStart();
     /// Server: tell the clients (one or all) who is in the game.
     void SV_SendRoster(LConnection *only = nullptr);
+    /// Server: tell the owner of `p` that the player has entered the map `mapnumber`.
+    void SV_SendEnterMap(class PlayerInfo *p, int mapnumber);
+    /// Client: the server put a player into a map; we do the same in our copy of the game.
+    void CL_HandleEnterMap(BitStream *stream);
+    /// Client: set instead of the map activation by tests (they have no maps).
+    std::function<void(int player, int mapnumber)> on_enter_map;
     /// Client: the server started a game / told who is playing.
     void CL_HandleGameStart(BitStream *stream);
     void CL_HandleRoster(BitStream *stream);

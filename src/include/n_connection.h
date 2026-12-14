@@ -58,6 +58,7 @@ enum PacketType
     PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
     PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
+    PKT_ENTERMAP_S2C,   ///< the server has put a player into a map (player number, map number)
     PKT_TEST = 0xFF
 };
 
@@ -81,7 +82,6 @@ class LConnection : public GhostConnection
     ~LConnection();
 
     // Stub methods for ghost replication compatibility
-    bool isGhostAvailable(void *p) { return false; }
     void postNetEvent(class NetEvent *e) { (void)e; }
 
     /// Get the network interface

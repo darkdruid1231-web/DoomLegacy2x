@@ -829,6 +829,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 netInterface->CL_HandleRoster(stream);
             break;
 
+        case PKT_ENTERMAP_S2C:
+            if (isConnectionToServer())
+                netInterface->CL_HandleEnterMap(stream);
+            break;
+
         default:
             CONS_Printf("Unknown packet type: %d\n", type);
             break;

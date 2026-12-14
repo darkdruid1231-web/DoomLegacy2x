@@ -35,6 +35,7 @@
 #include "cvars.h"
 
 #include "n_connection.h"
+#include "n_interface.h"
 
 #include "am_map.h"
 #include "f_finale.h"
@@ -313,13 +314,9 @@ void GameInfo::Ticker()
 
         if (p->playerstate == PST_NEEDMAP)
         {
+            // A remote player needs nothing to wait for: the clients keep their own copy of
+            // the game and are told below (there are no ghosts to wait for).
             LConnection *conn = p->connection;
-            if (conn && !conn->isGhostAvailable(p))
-            {
-                // remote player, is it already being ghosted? if not, wait.
-                CONS_Printf(" server waiting for client ghost\n");
-                continue;
-            }
 
             // assign the player to a map
             CONS_Printf("Map request..");
@@ -367,11 +364,9 @@ void GameInfo::Ticker()
 
             if (conn)
             {
-                CONS_Printf(" server sending rpc\n");
-                // nonlocal player enters a new map, notify client
-                // send the EnterMap rpc only to the owning connection
-                NetEvent *e = TNL_RPC_CONSTRUCT_NETEVENT(p, s2cEnterMap, (m->mapnumber));
-                conn->postNetEvent(e);
+                // nonlocal player enters a new map, notify the owning client
+                if (net)
+                    net->SV_SendEnterMap(p, m->mapnumber);
             }
         }
     }

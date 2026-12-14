@@ -27,7 +27,9 @@
 #include "cvars.h"
 #include "doomdef.h"
 
-#include "g_pawn.h"  // For PlayerPawn full definition (before other headers that include info.h)
+#include "g_pawn.h"
+#include "g_map.h"
+#include "g_mapinfo.h"  // For PlayerPawn full definition (before other headers that include info.h)
 
 #include "n_connection.h"
 #include "n_interface.h"
@@ -923,6 +925,50 @@ void LNetInterface::SV_SendRoster(LConnection *only)
     else
         for (size_t k = 0; k < client_con.size(); k++)
             client_con[k]->sendPacket(buf, len);
+}
+
+void LNetInterface::SV_SendEnterMap(PlayerInfo *p, int mapnumber)
+{
+    if (!p || !p->connection)
+        return;
+    uint8_t buf[16];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_ENTERMAP_S2C));
+    bs.write(uint8_t(p->number));
+    bs.write(int32_t(mapnumber));
+    p->connection->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+}
+
+void LNetInterface::CL_HandleEnterMap(BitStream *stream)
+{
+    if (stream->getRemainingBits() < 8 * 5)
+        return;
+    int number = stream->readUInt8();
+    int32_t mapnumber;
+    stream->read(&mapnumber);
+
+    // Before we are in the game it does not concern us: a savegame that is on its way holds
+    // the player already inside its map (it is made after the server has placed the player).
+    if (game.state != GameInfo::GS_LEVEL)
+        return;
+
+    if (on_enter_map)
+    {
+        on_enter_map(number, mapnumber);
+        return;
+    }
+
+    GameInfo::player_iter_t it = game.Players.find(number);
+    MapInfo *m = game.FindMapInfo(mapnumber);
+    if (it == game.Players.end() || !it->second || !m)
+        return; // 1x would not know either; the roster or a repair sets us right
+    PlayerInfo *p = it->second;
+    CONS_Printf("player %d sent to map %d\n", number, mapnumber);
+    if (p->mp)
+        p->mp->RemovePlayer(p);
+    if (!m->Activate(p))
+        I_Error("Cannot enter the map the server sent player %d to!\n", number);
+    game.currentcluster = game.FindCluster(m->cluster);
 }
 
 void LNetInterface::SV_SendGameStart()
