@@ -726,15 +726,17 @@ set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME parity_patrol
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_combat
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 221 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
-# MBF compat scenario, in subsets that agree with 1x (the full set diverges, see README: 1x class-list search)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
+add_test(NAME parity_mbf_all
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_enemies
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_friends
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_mbf_enemies PROPERTIES ENVIRONMENT "MBF_ONLY=2,3")
 set_tests_properties(parity_mbf_friends PROPERTIES ENVIRONMENT "MBF_ONLY=4,5")
-set_tests_properties(parity_patrol parity_combat parity_mbf_enemies parity_mbf_friends PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.
 add_executable(test_bossdeath_gtest unit/test_bossdeath_gtest.cpp)

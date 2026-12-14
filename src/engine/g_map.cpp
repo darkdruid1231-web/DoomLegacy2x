@@ -22,6 +22,7 @@
 
 #include "bossdeath.h"
 #include "g_map.h"
+#include "p_enemy.h"
 #include "compat.h"
 #include "dehacked.h"
 #include "g_actor.h"
@@ -127,6 +128,11 @@ void Map::ApplyPendingTiccmds()
 // destructor
 Map::~Map()
 {
+    // actors that outlive the map (player pawns) must not keep iterators into the lists
+    for (int c = 0; c < CL_COUNT; c++)
+        for (Actor *a : classlist[c])
+            a->cclass = -1;
+
     if (vertexes) // geometry loaded
     {
         Z_Free(vertexes);
@@ -284,12 +290,57 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     else
         a->floorclip = 0;
 
+    // 1x p_tick.c:111: P_AddThinker puts a live monster into its class list
+    ClassUpdate(a);
     return a;
 }
 
 DActor *Map::SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t)
 {
     return SpawnDActor(nx, ny, nz, aid[t]);
+}
+
+// 1x P_UpdateClassThink (p_tick.c:184).  cls: CL_FRIENDS / CL_ENEMIES / -1 (none) / -2 (classify).
+// A thing is classified as a live monster (COUNTKILL or a lost soul), friend or enemy by its flag.
+void Map::ClassUpdate(Actor *a, int cls)
+{
+    if (cls == -2)
+    {
+        cls = -1;
+        DActor *d = a->Inherits<DActor>();
+        if (d && d->health > 0 && ((d->flags & MF_COUNTKILL) || d->type == MT_SKULL))
+            cls = (d->flags3 & MF3_FRIEND) ? CL_FRIENDS : CL_ENEMIES;
+    }
+
+    ClassRemove(a);
+    if (cls < 0 || (a->eflags & MFE_REMOVE))
+        return;
+
+    classlist[cls].push_back(a);
+    a->cclass = cls;
+    a->citer = --classlist[cls].end();
+}
+
+void Map::ClassRemove(Actor *a)
+{
+    if (a->cclass < 0)
+        return;
+    classlist[a->cclass].erase(a->citer);
+    a->cclass = -1;
+}
+
+// 1x P_MoveClassThink (p_tick.c:234): move to the front or back of the list of its side.
+// Like 1x this also puts a thing that was in no list (a hurt player) into its side's list.
+void Map::ClassMove(Actor *a, bool first)
+{
+    if (a->eflags & MFE_REMOVE)
+        return;
+
+    ClassRemove(a);
+    int cls = P_IsFriend(a) ? CL_FRIENDS : CL_ENEMIES;
+    std::list<Actor *> &l = classlist[cls];
+    a->citer = first ? l.insert(l.begin(), a) : l.insert(l.end(), a);
+    a->cclass = cls;
 }
 
 /// Spawns and adds a DActor to a Map.
@@ -1114,7 +1165,10 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     const bool friendly = !m->hexen_format && (mt->flags & MTF_FRIEND) &&
                           compat::Get().friend_enabled;
     if (friendly)
+    {
         p->flags3 |= MF3_FRIEND;
+        m->ClassUpdate(p, Map::CL_FRIENDS); // 1x p_mobj.c:4031: transfer the friendliness flag
+    }
 
     if (m->hexen_format && (mt->flags & MTF_DORMANT))
     {
@@ -1262,6 +1316,7 @@ bool Map::SpawnExtraDog(mapthing_t *spot)
     if (!(dog->flags3 & MF3_FRIEND))
     {
         dog->flags3 |= MF3_FRIEND; // friend_enabled was off: helpers are friends anyway
+        ClassUpdate(dog);
         kills--;
     }
     extra_dog_count++;

@@ -24,6 +24,7 @@
 #ifndef g_actor_h
 #define g_actor_h 1
 
+#include <list>
 #include "core/ISerializer.h"
 #include "g_damage.h" // and damage types
 #include "g_think.h"  // We need the Thinker stuff.
@@ -367,6 +368,10 @@ class Actor : public Thinker, public NetObject
     byte args[5]; ///< special arguments
     //@}
 
+    /// MBF class list membership (1x thinkerclasscap): -1 none, else Map::CL_FRIENDS / CL_ENEMIES
+    int cclass = -1;
+    std::list<Actor *>::iterator citer; ///< position in Map::classlist[cclass], valid when cclass >= 0
+
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
     Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
@@ -564,6 +569,7 @@ class DActor : public Actor
     void SetFightBack(Actor *source);       ///< pain: set MFE_JUSTHIT (MBF aware)
     bool HelpFriend();                      ///< MBF P_HelpFriend
     bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
+    bool BlockSearch(int x, int y);               ///< 1x P_BlockThingsIterator(PIT_FindTarget): false when a target was taken
     void P_NewChaseDir();
     void P_NewChaseDir_P2(fixed_t deltax, fixed_t deltay); ///< 1x P_NewChaseDir_P2
     bool AvoidDropoff(fixed_t &dx, fixed_t &dy);           ///< 1x P_AvoidDropoff

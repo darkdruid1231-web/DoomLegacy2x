@@ -1720,6 +1720,9 @@ int Map::Unserialize(LArchive &a)
     {
         Thinker *th = Thinker::Unserialize(a);
         AddThinker(th);
+        // 1x P_UnArchiveThinkers: P_AddThinker classifies each live monster again
+        if (Actor *ac = th->Inherits<Actor>())
+            ClassUpdate(ac);
     }
 
     if (!a.Marker(MARK_MISC))

@@ -385,9 +385,15 @@ bool DActor::CheckMissileRange()
         if (flags3 & MF3_FRIEND)
         {
             Actor *tg = target;
-            return compat::MissileRangeAfterHit(
-                true, tg->health, P_IsFriend(tg), tg->Inherits<PlayerPawn>() != NULL,
-                (tg->eflags & MFE_JUSTHIT) != 0, monsterinfight::Infighting(monster_infight), P_Random());
+            const bool tg_player = tg->Inherits<PlayerPawn>() != NULL;
+            const bool tg_justhit = (tg->eflags & MFE_JUSTHIT) != 0;
+            const bool infight = monsterinfight::Infighting(monster_infight);
+            // 1x p_enemy.c:898 draws pr_defect only when its && / || chain gets that far
+            int roll = 0;
+            if (tg->health > 0 && P_IsFriend(tg) && (tg_player ? !infight : !tg_justhit))
+                roll = P_Random();
+            return compat::MissileRangeAfterHit(true, tg->health, P_IsFriend(tg), tg_player,
+                                                tg_justhit, infight, roll);
         }
         return true;
     }
@@ -1217,6 +1223,10 @@ bool DActor::AcceptTarget(Actor *mo, bool allaround)
     RememberNode();
     lastenemy = target;
     target = mo;
+
+    // 1x p_enemy.c:2092: move the selected monster to the end of its class list, so that it gets
+    // searched last next time
+    mp->ClassMove(mo, false);
     return true;
 }
 
@@ -1235,13 +1245,6 @@ void DActor::RememberNode()
 
 static DActor *ft_actor;
 static bool ft_allaround;
-static bool IT_AcceptTarget(Thinker *th)
-{
-    Actor *a = th->Inherits<Actor>();
-    if (a && ft_actor->AcceptTarget(a, ft_allaround))
-        return false; // found, stop
-    return true;
-}
 
 // 1x P_LookForMonsters (MBF): friends look for monsters, monsters look for friends.
 bool DActor::LookForMonsters(bool allaround)
@@ -1275,10 +1278,63 @@ bool DActor::LookForMonsters(bool allaround)
         }
     }
 
+    // 1x p_enemy.c:2361: search the class list of the potential targets, bail out when it is empty
+    std::list<Actor *> &cap = mp->classlist[(flags3 & MF3_FRIEND) ? Map::CL_ENEMIES : Map::CL_FRIENDS];
+    if (cap.empty())
+        return false;
+
     ft_actor = this;
     ft_allaround = allaround;
-    // IterateThinkers returns false when the iteration was stopped by a hit
-    return !mp->IterateThinkers(IT_AcceptTarget);
+
+    const int x = mp->blockmap->CellX(pos.x);
+    const int y = mp->blockmap->CellY(pos.y);
+
+    // Search first in the immediate vicinity, then in rings around the actor (1x p_enemy.c:2371)
+    if (!BlockSearch(x, y))
+        return true;
+
+    for (int d = 1; d < 5; d++)
+    {
+        int i = 1 - d;
+        do
+        {
+            if (!BlockSearch(x + i, y - d) || !BlockSearch(x + i, y + d))
+                return true;
+        } while (++i < d);
+
+        do
+        {
+            if (!BlockSearch(x - d, y + i) || !BlockSearch(x + d, y + i))
+                return true;
+        } while (--i + d >= 0);
+    }
+
+    // Random number of monsters, to prevent patterns from forming (1x p_enemy.c:2396)
+    int n = (P_Random() & 31) + 15;
+    for (std::list<Actor *>::iterator it = cap.begin(); it != cap.end(); ++it)
+    {
+        if (--n < 0)
+        {
+            // Only a subset of the monsters were searched. Move all of the ones which were
+            // searched so far to the end of the list.
+            cap.splice(cap.end(), cap, cap.begin(), it);
+            break;
+        }
+
+        if (AcceptTarget(*it, ft_allaround))
+            return true; // target sighted
+    }
+    return false; // no monster found
+}
+
+/// 1x P_BlockThingsIterator with PIT_FindTarget: false when a target was taken
+bool DActor::BlockSearch(int x, int y)
+{
+    // the target is taken (and its class list changed) on a hit, so the cell is not walked on
+    for (Actor *a = mp->blockmap->CellActors(x, y); a; a = a->bnext)
+        if (AcceptTarget(a, ft_allaround))
+            return false;
+    return true;
 }
 
 // 1x P_LookForTargets: friends go after monsters first, others after players first.
@@ -1300,33 +1356,6 @@ bool DActor::HitFriend()
     return hit && hit != target && P_IsFriend(hit) && (hit->flags3 & MF3_FRIEND || hit->Inherits<PlayerPawn>());
 }
 
-static DActor *hf_actor;
-static bool hf_found;
-static bool IT_HelpFriend(Thinker *th)
-{
-    DActor *mo = th->Inherits<DActor>();
-    // 1x walks the class list of its own side (p_tick.c P_UpdateClassThink: alive COUNTKILL or
-    // MT_SKULL, friend or enemy) and does not skip the searching monster itself.
-    if (!mo || mo->health <= 0 || !(mo->flags & MF_COUNTKILL || mo->type == MT_SKULL))
-        return true;
-    if ((mo->flags3 & MF3_FRIEND) != (hf_actor->flags3 & MF3_FRIEND))
-        return true;
-
-    if (mo->health * 2 >= mo->info->spawnhealth)
-    {
-        if (compat::HelpFriendStopSearch(mo->health, mo->info->spawnhealth, P_Random()))
-            return false; // give up, nobody needs help
-    }
-    else if ((mo->eflags & MFE_JUSTHIT) && mo->target && mo->target != hf_actor->target &&
-             hf_actor->AcceptTarget(mo->target, true))
-    {
-        // ignore any attacking monsters while helping the friend
-        hf_actor->threshold = BASETHRESHOLD_ENEMY;
-        hf_found = true;
-        return false;
-    }
-    return true;
-}
 
 // 1x P_HelpFriend: possibly help a friend under 50% health, unless itself in danger.
 bool DActor::HelpFriend()
@@ -1334,10 +1363,29 @@ bool DActor::HelpFriend()
     if (compat::HelpFriendSelfPreservation(health, info->spawnhealth))
         return false;
 
-    hf_actor = this;
-    hf_found = false;
-    mp->IterateThinkers(IT_HelpFriend);
-    return hf_found;
+    // 1x p_enemy.c:2461: walk the class list of its own side (friends or enemies).  The list holds
+    // live monsters, and (a hurt player) things 1x moved into it, and it does not skip this monster.
+    std::list<Actor *> &cap = mp->classlist[(flags3 & MF3_FRIEND) ? Map::CL_FRIENDS : Map::CL_ENEMIES];
+    for (std::list<Actor *>::iterator it = cap.begin(); it != cap.end(); ++it)
+    {
+        Actor *mo = *it;
+        DActor *dm = mo->Inherits<DActor>();
+        const int spawnhealth = dm ? dm->info->spawnhealth : 100; // MT_PLAYER spawnhealth
+
+        if (mo->health * 2 >= spawnhealth)
+        {
+            if (compat::HelpFriendStopSearch(mo->health, spawnhealth, P_Random()))
+                break; // give up, nobody needs help
+        }
+        else if ((mo->eflags & MFE_JUSTHIT) && mo->target && mo->target != target &&
+                 AcceptTarget(mo->target, true))
+        {
+            // ignore any attacking monsters while helping the friend
+            threshold = BASETHRESHOLD_ENEMY;
+            return true;
+        }
+    }
+    return false;
 }
 
 //=========================================
@@ -1487,8 +1535,8 @@ void A_Chase(DActor *actor)
     if (!actor->target ||
         (!(actor->target->flags & MF_SHOOTABLE) && !IsNode(actor->target)))
     {
-        // look for a new target
-        if (actor->LookForEnemies(true))
+        // look for a new target (1x p_enemy.c:2814: MBF looks for monsters too)
+        if (actor->LookForTargets(true))
             return; // got a new target
 
         actor->SetState(actor->info->spawnstate);
@@ -2208,6 +2256,7 @@ static bool P_HealCorpse(DActor *actor, fixed_t healer_radius, fixed_t healer_he
     corpsehit->health = info->spawnhealth;
     corpsehit->target = NULL;
     corpsehit->lastenemy = NULL; // 1x p_enemy.c:3476
+    m->ClassUpdate(corpsehit); // 1x p_enemy.c:3479: back into its class list
     return true;
 }
 
@@ -2473,6 +2522,7 @@ void A_PainShootSkull(DActor *actor, angle_t angle)
 
     // MBF: pain elementals shoot lost souls with the same friendliness
     newmobj->flags3 = (newmobj->flags3 & ~MF3_FRIEND) | (actor->flags3 & MF3_FRIEND);
+    actor->mp->ClassUpdate(newmobj); // 1x p_enemy.c:4079
 
     // Check for movements.
     if (!newmobj->TryMove(newmobj->pos.x, newmobj->pos.y, false).first)
@@ -2741,6 +2791,10 @@ void A_BrainSpit(DActor *mo)
             newmobj->target = targ;
             newmobj->reactiontime =
                 ((targ->pos.y - mo->pos.y) / newmobj->vel.y).floor() / newmobj->state->tics;
+
+            // 1x p_enemy.c:6497, killough 7/18/98: brain friendliness is transferred
+            newmobj->flags3 = (newmobj->flags3 & ~MF3_FRIEND) | (mo->flags3 & MF3_FRIEND);
+            m->ClassUpdate(newmobj);
         }
 
         S_StartAmbSound(NULL, sfx_bospit);
@@ -2799,7 +2853,11 @@ void A_SpawnFly(DActor *mo)
 
     DActor *newmobj = mo->mp->SpawnDActor(targ->pos, type);
 
-    if (newmobj->LookForEnemies(true))
+    // 1x p_enemy.c:6571, killough 7/18/98: brain friendliness is transferred
+    newmobj->flags3 = (newmobj->flags3 & ~MF3_FRIEND) | (mo->flags3 & MF3_FRIEND);
+    mo->mp->ClassUpdate(newmobj);
+
+    if (newmobj->LookForTargets(true))
     {
         newmobj->SetState(newmobj->info->seestate);
         newmobj->pres->SetAnim(presentation_t::Run);
@@ -3465,3 +3523,4 @@ void A_HealChase(DActor *actor)
                       sound))
         A_Chase(actor);
 }
+

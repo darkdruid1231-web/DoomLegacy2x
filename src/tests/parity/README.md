@@ -22,27 +22,23 @@ is identical to 1x over 3000 tics and the zombie follows the same path; position
 truncating fixed point (`--tol 0.1` reports tic 2798; `--rng-only` ignores positions).
 
 Status of the combat scenario (`SCENARIO=combat`, a zombieman and an imp against an idle player):
-RNG index, positions and health agree over tics 1..221 (shooting, melee, fireball, pain, thrust,
-blood, player death). Tic 222 diverges on purpose-less 1x behaviour: 1x leaves the dead player on
-its "friends" class list, so every monster's `P_LookForMonsters` keeps rolling
-`P_Random(pr_friends)`. 2x has no class lists and does not roll. This is a deliberate deviation (decided with the
-project owner): 2x skips the roll, so the combat scenario is only expected to match up to the
-player's death.
+RNG index, positions and health agree over 1200 tics (shooting, melee, fireball, pain, thrust, blood,
+player death, and the monsters' `P_Random(pr_friends)` rolls over the dead player on the friends class
+list, which 2x reproduces since the class lists were ported).
 
 Status of the MBF scenario (`SCENARIO=mbf`: friend zombieman, enemy imp, enemy sergeant, friend imp and a
 helper dog on E1M1, with a damaging sector): `MBF_ONLY=1,2,3` keeps only those monster indices (the player
-is always kept). Agreeing with 1x for 300 tics: `2,3` (enemies only), `4,5` (friend imp + dog), `1,4`.
-Known remaining divergences, all caused by one missing piece: 1x MBF searches for targets among
-*monsters* through blockmap rings and then through a random-length prefix of the friends/enemies class
-list (`P_LookForMonsters`, `P_MoveClasslistRangeLast`, p_enemy.c:2336-2415), and rolls `pr_friends` for it.
-2x iterates all thinkers, so any enemy with a friend on the map draws a different number of random numbers
-(e.g. `MBF_ONLY=3,4` at tic 9).  `1,2` additionally drifts by about 1 unit after 270 tics (player pushed).
+is always kept). The full scenario agrees for 500 tics (first divergence at tic 518, not yet examined),
+as do `2,3`, `4,5`, `3,4`, `1,3`, `1,4`, `1,5`, `2,4`, `2,3,4` and `2,5`. `1,2`, `1,2,3` and `1,2,4`
+diverge because the player's knockback slide differs from 1x (2x multiplies the player's friction in
+floating point; the first hit's thrust differs by ~3% and the slide stops a tic earlier), which makes an imp
+fireball hit one tic early; this is player movement, not target search.
 
 ## Running under ctest
 
 `ctest` has three optional system tests that skip (exit 77) when their inputs are missing:
 
 - `fsflags_system` needs `DOOM1.WAD` and `legacy.wad` in the build directory.
-- `parity_patrol`, `parity_combat`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
+- `parity_patrol`, `parity_combat`, `parity_mbf_all`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
 
 Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.

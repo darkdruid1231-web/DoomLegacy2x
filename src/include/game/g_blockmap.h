@@ -74,6 +74,17 @@ class blockmap_t
     bool ThingsIterator(int x, int y, thing_iterator_t func);
 
   public:
+    /// Block coordinates of a point (1x (x - bmaporgx) >> MAPBLOCKSHIFT), for ring searches.
+    int CellX(fixed_t x) const { return BlockX(x); }
+    int CellY(fixed_t y) const { return BlockY(y); }
+    /// First Actor in the cell (x, y), the list goes on with bnext; NULL outside the blockmap.
+    Actor *CellActors(int x, int y) const
+    {
+        if (x < 0 || y < 0 || x >= width || y >= height)
+            return NULL;
+        return cells[y * width + x].actors;
+    }
+
     class Map *parent_map; ///< TODO unnecessary if we used line_t*'s instead of Uint16 indices in
                            ///< the blocklists...
 

@@ -733,6 +733,12 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         return true;
     }
 
+    // 1x p_inter.c:3494, killough 9/7/98: keep track of targets so that friends can help friends.
+    // A monster under 50% health goes to the front of its list: it slightly increases the chance
+    // that enemies "finish it off", but its main purpose is to alert friends of danger.
+    if (P_MbfAI() && health * 2 < info->spawnhealth)
+        mp->ClassMove(this, true);
+
     // Hurt but not dead. Should we go into painstate?
     if ((P_Random() < info->painchance) && !(eflags & MFE_SKULLFLY || flags & MF_CORPSE))
     {
@@ -777,7 +783,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // targets always retaliate
     const bool heretic_or_hexen = game.mode == gm_heretic || game.mode == gm_hexen;
     if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
-        source != target && !(source->flags3 & MF3_DMGIGNORED) &&
+        source != this && !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
         !monsterai::HereticHexenBossNeverAngers(heretic_or_hexen, (source->flags2 & MF2_BOSS) != 0) &&
         !(source->Inherits<DActor>() &&
           compat::InfightImmune(info->infight_group,
@@ -989,6 +995,16 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if (!Actor::Damage(inflictor, source, damage, dtype))
         return false;
 
+    // 1x p_inter.c:3494: the player's target is set to the attacker, so that a friend can tell who is
+    // hurting the player, and a player under 50% health goes to the front of the friends list
+    // (this is also what puts a player into the list at all)
+    if (health > 0 && P_MbfAI())
+    {
+        target = source;
+        if (health * 2 < 100) // MT_PLAYER spawnhealth
+            mp->ClassMove(this, true);
+    }
+
     // 1x p_inter.c:3512: every hurt-but-alive target rolls its pain chance, the player too.
     // The roll consumes a random number even though the pain animation is shown above.
     if (health > 0 && !(flags & MF_CORPSE))
@@ -1101,6 +1117,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
 {
     bool gib_corpse = flags & MF_CORPSE;
     Actor::Die(inflictor, source, dtype);
+    // 1x p_inter.c:2231: MBF21 takes the dead monster out of its class list (EN_remove_dead_thinker);
+    // before that it stays in, and keeps getting searched
+    if (compat::Get().mbf21)
+        mp->ClassUpdate(this);
 
     // 1x p_inter.c:2180: coop helper dogs are replaced after a while
     if (type == MT_DOGS || type == P_HelperType())
@@ -1161,7 +1181,9 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     attacker = source;
 
     // start playing death anim. sequence
-    if (health < -maxhealth >> 1)
+    const bool doom_family = game.mode != gm_heretic && game.mode != gm_hexen;
+    // 1x p_inter.c:2351: the gib death needs health below -spawnhealth (MT_PLAYER: 100)
+    if (doom_family ? health < -100 : health < -maxhealth >> 1)
         pres->SetAnim(presentation_t::Death2);
     else
         pres->SetAnim(presentation_t::Death1);
@@ -1199,7 +1221,17 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
     // included. The player's death animation is not state driven here, but the roll stays.
     if (!was_corpse)
-        (void)P_Random();
+    {
+        const int roll = P_Random() & 3;
+        if (doom_family)
+        {
+            // 1x A_Fall (p_enemy.c:4231) runs when the death animation reaches its third state:
+            // after (first state tics - roll) + second state tics.  Doom player death states are
+            // 10, 10 (gib 5, 5), the first state's tics at least 1.
+            const int base = (health < -100) ? 5 : 10;
+            falltics = (base - roll < 1 ? 1 : base - roll) + base;
+        }
+    }
 
     // dead guy attributes
     powers[pw_flight] = 0;
@@ -1367,3 +1399,4 @@ void P_UnlinkFloorThing(Actor*   mobj)
 }
 #endif
 */
+

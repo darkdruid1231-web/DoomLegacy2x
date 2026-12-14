@@ -239,6 +239,17 @@ class Map
     /// Apply pending network ticcmds to players before running thinkers
     void ApplyPendingTiccmds();
 
+    /// \name MBF class lists (1x thinkerclasscap, p_tick.c)
+    /// Live friends and live enemies, in the order they were added.  The monster target search
+    /// walks them (P_LookForMonsters, P_HelpFriend), so the order and the rotation are observable.
+    //@{
+    enum { CL_FRIENDS = 0, CL_ENEMIES = 1, CL_COUNT = 2 };
+    std::list<Actor *> classlist[CL_COUNT];
+    void ClassUpdate(Actor *a, int cls = -2); ///< 1x P_UpdateClassThink; -2 = classify (TH_unknown)
+    void ClassMove(Actor *a, bool first);     ///< 1x P_MoveClassThink: first or last of its side's list
+    void ClassRemove(Actor *a);               ///< leave the class list (removal)
+    //@}
+
     void InitThinkers();
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);

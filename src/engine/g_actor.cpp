@@ -122,6 +122,8 @@ IMPLEMENT_CLASS(Actor, Thinker);
 
 Actor::~Actor()
 {
+    if (cclass >= 0 && mp)
+        mp->ClassRemove(this);
     if (pres)
         delete pres; // delete the presentation object too
 }
@@ -439,6 +441,7 @@ void Actor::Detach()
     // stop any playing sound
     S.Stop3DSound(this);
 
+    mp->ClassRemove(this);
     eflags |= MFE_REMOVE; // so that pointers to it will be NULLed
     mp->DetachThinker(this);
 }
@@ -456,6 +459,8 @@ void Actor::Remove()
 
     if (eflags & MFE_REMOVE)
         return; // already marked for removal
+
+    mp->ClassRemove(this); // 1x P_RemoveThinker: out of the class list at once
 
     if (tid)
         mp->RemoveFromTIDmap(this);

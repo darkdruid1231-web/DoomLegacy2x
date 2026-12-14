@@ -176,6 +176,7 @@ Pawn::Pawn() : Actor()
 
 PlayerPawn::PlayerPawn() : Pawn()
 {
+    falltics = 0;
     // CONS_Printf("playerpawn trick-constr. called\n");
     //  FIXME NOW initialize more for ghosting?
 
@@ -282,6 +283,7 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 
 PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, ny, nz, type)
 {
+    falltics = 0;
     // note! here Map *mp is not yet set! This means you can't call functions such as
     // SetPosition that have something to do with a map.
     flags |= (MF_PLAYER | MF_PICKUP | MF_SHOOTABLE | MF_DROPOFF);
@@ -405,6 +407,14 @@ void PlayerPawn::Think()
     if (flags & MF_CORPSE)
     {
         DeathThink();
+        if (falltics > 0 && --falltics == 0)
+        {
+            // 1x A_Fall (p_enemy.c:4231): a corpse not yet gibbed keeps some of the damage
+            if (health >= 0)
+                health = -1;
+            if (health > -100)
+                health = (health - 100) / 2;
+        }
         goto actor_think;
     }
 
