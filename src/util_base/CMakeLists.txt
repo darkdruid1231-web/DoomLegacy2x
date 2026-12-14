@@ -17,6 +17,7 @@ set(UTIL_BASE_SOURCES
     netstate.cpp
     netserver.cpp
     mserv.cpp
+    netchat.cpp
     botcfg.cpp
     m_fixed.cpp
     m_swap.cpp

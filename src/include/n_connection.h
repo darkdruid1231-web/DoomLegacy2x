@@ -177,6 +177,9 @@ class LConnection : public GhostConnection
     /// Server: tell this client the value of every netvar (1x: sent with the join).
     void SendAllNetVars();
 
+    /// Server side: is this one of the players of this connection?
+    bool OwnsPlayer(int pnum) const;
+
     /// Client: files are ready; get the savegame if the server wants us to, else start.
     void clientFilesReady();
     /// Client: give up on the connection (back to the title).

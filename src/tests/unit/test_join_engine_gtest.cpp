@@ -138,6 +138,111 @@ TEST_F(Join, ServerStartingAGameTellsTheClient)
     ASSERT_TRUE(Until([&] { return started == 1; }));
 }
 
+// The tests below run with the joined client's player known to both sides.
+namespace
+{
+class Talk : public Join
+{
+  protected:
+    std::vector<std::string> server_lines, client_lines;
+    int number = 0;
+
+    void SetUp() override
+    {
+        Join::SetUp();
+        server->chat_hook = [this](const std::string &l) { server_lines.push_back(l); };
+        client->chat_hook = [this](const std::string &l) { client_lines.push_back(l); };
+        Connect();
+        ASSERT_TRUE(Until([&] { return joined == 1; }));
+        number = server->client_con[0]->player[0]->number;
+        LocalPlayers[0].info = game.Players[number]; // the client's own player
+    }
+    void TearDown() override
+    {
+        LocalPlayers[0].info = NULL;
+        Join::TearDown();
+    }
+};
+} // namespace
+
+TEST_F(Talk, ChatGoesThroughTheServerAndBackToTheSender)
+{
+    client->SendChat(number, 0, "hello");
+    ASSERT_TRUE(Until([&] { return !client_lines.empty() && !server_lines.empty(); }));
+    EXPECT_EQ("\3Joiner All: hello\n", client_lines[0]);
+    EXPECT_EQ("\3Joiner All: hello\n", server_lines[0]);
+}
+
+TEST_F(Talk, AClientCannotSpeakForSomeoneElse)
+{
+    game.AddPlayer(new PlayerInfo()); // another player, number 2
+    client->SendChat(2, 0, "forged");
+    Pump(300);
+    EXPECT_TRUE(server_lines.empty());
+    EXPECT_TRUE(client_lines.empty());
+}
+
+TEST_F(Talk, ChatTooLongIsCut)
+{
+    client->SendChat(number, 0, std::string(1000, 'x').c_str());
+    ASSERT_TRUE(Until([&] { return !server_lines.empty(); }));
+    EXPECT_LT(server_lines[0].size(), 300u);
+}
+
+TEST_F(Talk, TheServerChatReachesTheClient)
+{
+    server->SendChat(number, 0, "from the host");
+    ASSERT_TRUE(Until([&] { return !client_lines.empty(); }));
+    EXPECT_EQ("\3Joiner All: from the host\n", client_lines[0]);
+}
+
+TEST_F(Talk, OptionsChangeTheNameOnTheServer)
+{
+    LocalPlayers[0].name = "Renamed";
+    client->SendPlayerOptions(number, LocalPlayers[0]);
+    ASSERT_TRUE(Until([&] { return game.Players[number]->name == "Renamed"; }));
+}
+
+TEST_F(Talk, OptionsForSomeoneElsesPlayerAreIgnored)
+{
+    PlayerInfo *other = new PlayerInfo();
+    other->name = "Other";
+    game.AddPlayer(other);
+    LocalPlayers[0].name = "Hijack";
+    client->SendPlayerOptions(other->number, LocalPlayers[0]);
+    Pump(300);
+    EXPECT_EQ("Other", other->name);
+}
+
+TEST_F(Talk, SuicideRequestIsCarriedOutForOwnPlayersOnly)
+{
+    std::vector<int> killed;
+    server->on_suicide = [&](PlayerInfo *p) { killed.push_back(p->number); };
+    client->RequestSuicide(number);
+    client->RequestSuicide(number + 5);
+    ASSERT_TRUE(Until([&] { return !killed.empty(); }));
+    Pump(200);
+    ASSERT_EQ(1u, killed.size());
+    EXPECT_EQ(number, killed[0]);
+}
+
+TEST_F(Talk, KickEndsTheClientsConnection)
+{
+    PlayerInfo *p = server->client_con[0]->player[0];
+    server->Kick(p);
+    ASSERT_TRUE(Until([&] { return client->server_con == nullptr; }));
+    ASSERT_TRUE(Until([&] { return server->client_con.empty(); }));
+    EXPECT_EQ(nullptr, p->connection);
+}
+
+TEST_F(Talk, PovRequestsDoNoHarmWithoutPawns)
+{
+    client->server_con->rpcRequestPOVchange_c2s(-1);
+    client->server_con->rpcRequestPOVchange_c2s(99);
+    Pump(200);
+    EXPECT_EQ(1u, server->client_con.size());
+}
+
 TEST_F(Join, TwoClientsBothGetIn)
 {
     LNetInterface *c2 = new LNetInterface(Address(IPProtocol, Address::Any, 0));

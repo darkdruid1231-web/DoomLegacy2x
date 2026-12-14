@@ -45,6 +45,9 @@ class serverinfo_t;
 /// Handles server pinging, server lists, connections, and basic network housekeeping.
 /// Replaces the TNL-based NetInterface with ENet-based networking.
 ///
+/// Kill a player's pawn as the player's own doing (the console command "kill me").
+void SV_Suicide(class PlayerInfo *p);
+
 class LNetInterface
 {
     friend class LConnection;
@@ -153,6 +156,11 @@ class LNetInterface
     /// Client: the server started a game (default: GameInfo::CL_StartGame).
     std::function<void()> on_game_start;
 
+    /// Every chat line that is shown here goes to this as well (tests listen to it).
+    std::function<void(const std::string &)> chat_hook;
+    /// Server: a client's suicide request is carried out by this when set (tests).
+    std::function<void(class PlayerInfo *)> on_suicide;
+
     bool server_con_established = false; ///< client: the server accepted the connection
     bool request_sent = false;           ///< client: the connect request is on its way
     unsigned connect_started = 0;        ///< client: when the connection attempt began (tics)
@@ -190,6 +198,23 @@ class LNetInterface
     void SendPlayerOptions(int pnum, class LocalPlayerInfo &p);
     void RequestSuicide(int pnum);
     void Kick(class PlayerInfo *p);
+
+    /// True when this interface is the server's (waiting for or running a game).
+    bool isServerSide() const { return netstate == SV_WaitingClients || netstate == SV_Running; }
+
+    /// Show a chat message to the local players it is meant for and, on the server, pass it on
+    /// to the clients it is meant for (1x Got_NetXCmd_Saycmd).
+    void DeliverChat(int from, int to, const std::string &msg);
+    /// Pause or unpause the game here and, on the server, tell the clients (1x Got_NetXCmd_Pause).
+    void ApplyPause(int by, bool on);
+    /// Server: a client changed its player options (name, colour...).
+    void SV_GotOptions(LConnection *c, int pnum, BitStream *stream);
+    /// Server: a client wants its pawn killed.
+    void SV_GotSuicide(LConnection *c, int pnum);
+    /// Server: a client wants to look through another player's eyes.
+    void SV_GotPOVChange(LConnection *c, int pnum);
+    /// Client: the server removed one of our players.
+    void CL_GotKick(int pnum, const char *reason);
 
     // Send packet to all clients (server)
     void broadcastPacket(const void *data, size_t size);

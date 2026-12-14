@@ -199,6 +199,17 @@ target_link_libraries(test_mserv_gtest PRIVATE
 )
 add_test(NAME mserv_gtest COMMAND test_mserv_gtest)
 
+# test_netchat_gtest — who sees a chat message.  1x hu_stuff.c:349.
+add_executable(test_netchat_gtest unit/test_netchat_gtest.cpp)
+target_include_directories(test_netchat_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_netchat_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netchat_gtest COMMAND test_netchat_gtest)
+
 # test_netaddr_gtest — "host[:port]" addresses.
 add_executable(test_netaddr_gtest unit/test_netaddr_gtest.cpp)
 target_include_directories(test_netaddr_gtest PRIVATE

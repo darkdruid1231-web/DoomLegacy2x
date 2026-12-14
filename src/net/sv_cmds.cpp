@@ -227,7 +227,7 @@ void Command_Sayteam_f()
         return;
 
     PasteMsg(buf, 1);
-    game.net->SendChat(com_player->number, -com_player->team, buf);
+    game.net->SendChat(com_player->number, -com_player->number, buf); // the sender's team
 }
 
 //========================================================================
@@ -663,6 +663,12 @@ void Kill_pawn(Actor *v, Actor *k)
         v->flags2 &= ~(MF2_NONSHOOTABLE | MF2_INVULNERABLE);
         v->Damage(k, k, 10000, dt_always);
     }
+}
+
+void SV_Suicide(PlayerInfo *p)
+{
+    if (p && p->pawn)
+        Kill_pawn(p->pawn, p->pawn);
 }
 
 // Kills just about anything

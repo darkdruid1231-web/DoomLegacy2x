@@ -35,6 +35,8 @@
 #include "netserver.h"
 #include "n_netfil.h"
 #include "n_mserv.h"
+#include "netchat.h"
+#include "s_sound.h"
 
 #include "g_game.h"
 #include "g_level.h"
@@ -743,31 +745,121 @@ void LNetInterface::sendPacketTo(LConnection *conn, const void *data, size_t siz
 // RPC stubs - simplified packet-based implementations
 void LNetInterface::SendChat(int from, int to, const char *msg)
 {
+    if (isServerSide() || !server_con)
+    {
+        DeliverChat(from, to, msg);
+        return;
+    }
+
+    // a client asks the server, which sends it back to everybody it concerns
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_CHAT));
-    bs.write(U8(from));
-    bs.write(U8(to));
-    bs.writeString(msg);
+    bs.write(int8_t(from));
+    bs.write(int8_t(to));
+    bs.writeString(netchat::Clean(msg).c_str());
+    server_con->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+}
 
-    if (game.server)
-        broadcastPacket(buf, bs.getNumBytes());
-    else if (server_con)
-        server_con->sendPacket(buf, bs.getNumBytes());
+static int TeamOf(int pnum)
+{
+    GameInfo::player_iter_t i = game.Players.find(pnum);
+    return i != game.Players.end() && i->second ? i->second->team : 0;
+}
+
+void LNetInterface::DeliverChat(int from, int to, const std::string &msg)
+{
+    GameInfo::player_iter_t f = game.Players.find(from);
+    if (f == game.Players.end() || !f->second)
+        return; // 1x hu_stuff.c:359: not a player
+    std::string text = netchat::Clean(msg);
+    int from_team = f->second->team;
+    // a team message names the sender: to == -from (the team is looked up here, 1x did the same)
+    int target = to;
+
+    // the local players
+    bool shown = false;
+    for (int j = 0; j < NUM_LOCALPLAYERS && !shown; j++)
+        if (LocalPlayers[j].info &&
+            netchat::ShouldShow(from, target, LocalPlayers[j].info->number, from_team,
+                                TeamOf(LocalPlayers[j].info->number)))
+        {
+            std::string line = netchat::Format(f->second->name, target, text);
+            CONS_Printf("%s", line.c_str());
+            if (chat_hook)
+                chat_hook(line);
+            shown = true;
+        }
+    if (!shown && game.dedicated && target == 0)
+        CONS_Printf("%s", netchat::Format(f->second->name, target, text).c_str());
+
+    if (!isServerSide())
+        return;
+
+    // the clients: every connection with a player who should see it
+    uint8_t buf[512];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_CHAT));
+    bs.write(int8_t(from));
+    bs.write(int8_t(target));
+    bs.writeString(text.c_str());
+    size_t len = (bs.getBitPosition() + 7) / 8;
+    for (size_t k = 0; k < client_con.size(); k++)
+    {
+        LConnection *c = client_con[k];
+        bool wanted = false;
+        for (size_t i = 0; i < c->player.size(); i++)
+            if (netchat::ShouldShow(from, target, c->player[i]->number, from_team,
+                                    c->player[i]->team))
+                wanted = true;
+        if (wanted)
+            c->sendPacket(buf, len);
+    }
+}
+
+void LNetInterface::ApplyPause(int by, bool on)
+{
+    if (game.paused == on)
+        return;
+    game.Pause(on);
+    if (on)
+        S.PauseMusic();
+    else
+        S.ResumeMusic();
+
+    // d_netcmd.c:841: in a netgame everybody is told who did it
+    if (game.netgame && !demoplayback)
+    {
+        GameInfo::player_iter_t i = game.Players.find(by);
+        const char *name = (i != game.Players.end() && i->second) ? i->second->name.c_str() : "the server";
+        CONS_Printf("Game %s by %s\n", on ? "paused" : "unpaused", name);
+    }
+
+    if (isServerSide())
+    {
+        uint8_t buf[16];
+        lnet::BitStream bs(buf, sizeof(buf));
+        bs.write(U8(PKT_PAUSE));
+        bs.write(U8(by));
+        bs.writeFlag(on);
+        broadcastPacket(buf, (bs.getBitPosition() + 7) / 8);
+    }
 }
 
 void LNetInterface::Pause(int pnum, bool on)
 {
+    if (isServerSide() || !server_con)
+    {
+        ApplyPause(pnum, on);
+        return;
+    }
+
     uint8_t buf[16];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_PAUSE));
     bs.write(U8(pnum));
     bs.writeFlag(on);
-
-    if (game.server)
-        broadcastPacket(buf, bs.getNumBytes());
-    else if (server_con)
-        server_con->sendPacket(buf, bs.getNumBytes());
+    server_con->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
 }
 
 //========================================================
@@ -930,23 +1022,154 @@ void LNetInterface::SendNetVar(U16 netid, const char *str)
 
 void LNetInterface::SendPlayerOptions(int pnum, class LocalPlayerInfo &p)
 {
-    // TODO
+    if (!server_con)
+        return;
+    uint8_t buf[512];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_OPTIONS_C2S));
+    bs.write(U8(pnum));
+    p.Write(&bs);
+    server_con->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+}
+
+// Server: d_netcmd.c Got_NetXCmd_NameAndColor
+void LNetInterface::SV_GotOptions(LConnection *c, int pnum, BitStream *stream)
+{
+    PlayerInfo *p = nullptr;
+    for (size_t i = 0; i < c->player.size(); i++)
+        if (c->player[i]->number == pnum)
+            p = c->player[i];
+    if (!p || stream->getRemainingBits() < 8)
+        return; // not the client's player: ignore
+
+    PlayerOptions o;
+    o.Read(stream);
+    std::string oldname = p->name;
+    p->options = o;
+    p->name = o.name;
+    if (oldname != p->name)
+        CONS_Printf("%s renamed to %s\n", oldname.c_str(), p->name.c_str());
+    SV_SendRoster(); // everybody learns the new name
 }
 
 void LNetInterface::RequestSuicide(int pnum)
 {
+    if (isServerSide() || !server_con)
+    {
+        GameInfo::player_iter_t i = game.Players.find(pnum);
+        if (i != game.Players.end() && i->second)
+            SV_Suicide(i->second);
+        return;
+    }
     uint8_t buf[8];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_SUICIDE_C2S));
     bs.write(U8(pnum));
-
-    if (server_con)
-        server_con->sendPacket(buf, bs.getNumBytes());
+    server_con->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
 }
 
+void LNetInterface::SV_GotSuicide(LConnection *c, int pnum)
+{
+    for (size_t i = 0; i < c->player.size(); i++)
+        if (c->player[i]->number == pnum)
+        {
+            if (on_suicide)
+                on_suicide(c->player[i]);
+            else
+                SV_Suicide(c->player[i]);
+            return;
+        }
+}
+
+// Server: the client picks whose eyes it looks through.  -1 means the next player.  This only
+// records the choice: the client's own view is local, as in 1x (displayplayer).
+void LNetInterface::SV_GotPOVChange(LConnection *c, int pnum)
+{
+    if (c->player.empty())
+        return;
+    PlayerInfo *me = c->player[0];
+    PlayerInfo *target = nullptr;
+    if (pnum >= 0)
+    {
+        GameInfo::player_iter_t i = game.Players.find(pnum);
+        if (i != game.Players.end())
+            target = i->second;
+    }
+    else
+    {
+        // the next one with a pawn after the current point of view
+        GameInfo::player_iter_t i = game.Players.begin();
+        for (; i != game.Players.end(); i++)
+            if (i->second && i->second->pov == me->pov && i->second != me)
+                break;
+        for (int k = 0; k < (int)game.Players.size() && !target; k++)
+        {
+            if (i == game.Players.end())
+                i = game.Players.begin();
+            else
+                ++i;
+            if (i == game.Players.end())
+                i = game.Players.begin();
+            if (i->second && i->second->pawn)
+                target = i->second;
+        }
+    }
+    if (!target || !target->pawn)
+        return;
+    if (target != me && cv_hiddenplayers.value)
+        return; // spying is not allowed
+    me->pov = target->pawn;
+}
+
+// A player is removed by the server.  If it came over a connection, that client is told.
 void LNetInterface::Kick(class PlayerInfo *p)
 {
-    // TODO
+    LConnection *c = p ? p->connection : nullptr;
+    if (!c)
+        return;
+
+    bool known = false;
+    for (size_t i = 0; i < client_con.size(); i++)
+        if (client_con[i] == c)
+            known = true;
+    if (!known)
+    {
+        p->connection = nullptr; // the connection is gone already
+        return;
+    }
+
+    c->rpcKick_s2c(p->number, "Removed from the game by the server");
+    for (size_t i = 0; i < c->player.size(); i++)
+        if (c->player[i] == p)
+        {
+            c->player.erase(c->player.begin() + i);
+            break;
+        }
+    p->connection = nullptr;
+
+    if (c->player.empty()) // nothing left to play: let the client go
+    {
+        adapter->flush();
+        adapter->disconnectPeer(c->peer);
+    }
+}
+
+// Client: 1x Got_KickCmd.  A kick names one player; the connection ends with its last one.
+void LNetInterface::CL_GotKick(int pnum, const char *reason)
+{
+    CONS_Printf("You have been kicked: %s\n", reason);
+    int left = 0;
+    for (int j = 0; j < NUM_LOCALPLAYERS; j++)
+    {
+        if (!LocalPlayers[j].info)
+            continue;
+        if (LocalPlayers[j].info->number == pnum)
+            LocalPlayers[j].info->playerstate = PST_REMOVE;
+        else if (LocalPlayers[j].info->playerstate != PST_REMOVE)
+            left++;
+    }
+    if (left == 0 && server_con)
+        server_con->onConnectionTerminated(ReasonSelfDisconnect, reason);
 }
 
 void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq)

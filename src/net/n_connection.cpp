@@ -286,6 +286,15 @@ void LConnection::SendSavegameToClient()
     CONS_Printf("Send savegame (%u bytes)\n", (unsigned)data.size());
 }
 
+/// Is this player one of the players of this (server side) connection?
+bool LConnection::OwnsPlayer(int pnum) const
+{
+    for (size_t i = 0; i < player.size(); i++)
+        if (player[i]->number == pnum)
+            return true;
+    return false;
+}
+
 void LConnection::SendAllNetVars()
 {
     for (consvar_t *cv = consvar_t::cvar_list; cv; cv = cv->next)
@@ -371,6 +380,7 @@ void LConnection::ConnectionTerminated(bool established)
             {
                 CONS_Printf("Player (%d) dropped.\n", player[i]->number);
                 player[i]->playerstate = PST_REMOVE;
+                player[i]->connection = nullptr; // this connection is about to go
             }
             netInterface->SV_RemoveConnection(this);
             netInterface->SV_SendRoster(); // the others learn who left
@@ -510,8 +520,9 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             S8 to = stream->readInt8();
             char msg[256];
             stream->readString(msg);
-            // TODO: route to proper handler
-            CONS_Printf("Chat from %d to %d: %s\n", from, to, msg);
+            if (!isConnectionToServer() && !OwnsPlayer(from))
+                break; // a client may only speak for its own players
+            netInterface->DeliverChat(from, to, msg);
         }
         break;
 
@@ -519,10 +530,39 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         {
             U8 pnum = stream->readUInt8();
             bool on = stream->readFlag();
-            // TODO: implement
-            CONS_Printf("Pause request: pnum=%d, on=%d\n", pnum, on);
+            if (!isConnectionToServer())
+            {
+                // from a client: the server decides (allowpause)
+                if (!cv_allowpause.value)
+                    break;
+                if (!OwnsPlayer(pnum))
+                    pnum = player.empty() ? 0 : player[0]->number;
+            }
+            netInterface->ApplyPause(pnum, on);
         }
         break;
+
+        case PKT_OPTIONS_C2S:
+            if (!isConnectionToServer())
+            {
+                U8 pnum = stream->readUInt8();
+                netInterface->SV_GotOptions(this, pnum, stream);
+            }
+            break;
+
+        case PKT_SUICIDE_C2S:
+            if (!isConnectionToServer())
+                netInterface->SV_GotSuicide(this, stream->readUInt8());
+            break;
+
+        case PKT_POV_CHANGE_C2S:
+            if (!isConnectionToServer())
+            {
+                S32 pnum;
+                stream->read(&pnum);
+                netInterface->SV_GotPOVChange(this, pnum);
+            }
+            break;
 
         case PKT_TICCMD_C2S:
         {
@@ -761,10 +801,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 stream->readString(msg);
                 S8 priority = stream->readInt8();
                 S8 mtype = stream->readInt8();
-                (void)pnum;
-                (void)priority;
-                (void)mtype;
-                CONS_Printf("%s\n", msg);
+                GameInfo::player_iter_t pi = game.Players.find(pnum);
+                if (pi != game.Players.end() && pi->second && !pi->second->connection)
+                    pi->second->SetMessage(msg, priority, mtype); // a local player's own queue
+                else
+                    CONS_Printf("%s\n", msg);
             }
             break;
 
@@ -774,9 +815,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 U8 pnum = stream->readUInt8();
                 char msg[256];
                 stream->readString(msg);
-                (void)pnum;
-                CONS_Printf("You have been kicked: %s\n", msg);
-                onConnectionTerminated(ReasonConnectionRejected, msg);
+                netInterface->CL_GotKick(pnum, msg);
             }
             break;
 
