@@ -918,6 +918,9 @@ void LNetInterface::SV_SendRoster(LConnection *only)
             continue;
         bs.write(uint8_t(i->second->number));
         bs.writeString(i->second->name.c_str());
+        bs.write(uint8_t(i->second->bot ? ROSTER_BOT : 0));
+        bs.write(int32_t(i->second->options.color));
+        bs.write(int32_t(i->second->options.skin));
     }
     size_t len = (bs.getBitPosition() + 7) / 8;
     if (only)
@@ -1019,6 +1022,12 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         int number = stream->readUInt8();
         char name[64];
         stream->readString(name, sizeof(name));
+        if (stream->getRemainingBits() < 8 * 9)
+            break;
+        uint8_t flags = stream->readUInt8();
+        int32_t color, skin;
+        stream->read(&color);
+        stream->read(&skin);
         listed.insert(number);
 
         bool mine = false;
@@ -1030,13 +1039,23 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         if (it != game.Players.end())
         {
             if (!mine)
+            {
                 it->second->name = name;
+                it->second->bot = (flags & ROSTER_BOT) != 0;
+                it->second->options.color = color;
+                it->second->options.skin = skin;
+            }
         }
         else if (!mine) // our own players are made by CL_StartGame
         {
             PlayerInfo *p = new PlayerInfo();
             p->number = number;
             p->name = name;
+            // A bot is only a player here: the server runs its AI and sends what it does.
+            p->bot = (flags & ROSTER_BOT) != 0;
+            p->options.name = name;
+            p->options.color = color;
+            p->options.skin = skin;
             if (!game.AddPlayer(p))
                 delete p;
         }

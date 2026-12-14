@@ -174,6 +174,7 @@ class PlayerInfo : public NetConnection
 
     playerstate_t playerstate; ///< current state of the player
     bool spectator;            ///< TEST incorporeal, invisible spectator in a map?
+    bool bot;                  ///< a computer player; the server runs its AI, clients only know it exists
 
     int requestmap; ///< the map which we wish to enter
     int entrypoint; ///< which spawning point to use

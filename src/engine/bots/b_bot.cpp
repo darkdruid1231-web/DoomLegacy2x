@@ -34,6 +34,7 @@
 
 #include "m_random.h"
 #include "b_bot.h"
+#include "n_interface.h"
 #include "botcfg.h"
 #include "cvars.h"
 #include <stdlib.h>
@@ -241,6 +242,7 @@ void Command_AddBot_f()
         return;
     }
 
+    p->bot = true;
     lp->info = p;
     lp->pnumber = p->number;
     B_DestroyBot(lp);
@@ -248,6 +250,8 @@ void Command_AddBot_f()
     int bot_skill = botcfg::SkillFor(cv_bot_skill.value, int(game.skill), unsigned(E_Random()));
     lp->ai = new ACBot(bot_skill);
     CONS_Printf("%s joined the game (skill %d).\n", lp->name.c_str(), bot_skill);
+    if (game.server && game.net && game.netgame)
+        game.net->SV_SendRoster(); // the clients learn about the bot
 }
 
 void B_RegulateBots(int req)

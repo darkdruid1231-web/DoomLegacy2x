@@ -62,6 +62,9 @@ enum PacketType
     PKT_TEST = 0xFF
 };
 
+/// Flags of a roster entry.
+enum { ROSTER_BOT = 0x01 };
+
 /// \brief Connection between a server and a client using ENet
 ///
 /// Simplified connection class that replaces the TNL GhostConnection.

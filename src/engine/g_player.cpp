@@ -322,6 +322,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 
     playerstate = PST_NEEDMAP;
     spectator = false;
+    bot = false;
 
     requestmap = entrypoint = 0;
 

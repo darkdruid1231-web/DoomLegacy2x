@@ -300,3 +300,42 @@ TEST_F(Talk, EnterMapOnlyGoesToTheOwner)
     Pump(300);
     EXPECT_EQ(0, calls);
 }
+
+// Bots: the server makes them, the clients only hear about them through the roster.
+TEST_F(Talk, BotsComeToTheClientThroughTheRoster)
+{
+    PlayerInfo *bot = new PlayerInfo();
+    bot->name = "Robo";
+    bot->bot = true;
+    bot->options.color = 5;
+    bot->options.skin = 1;
+    ASSERT_TRUE(game.AddPlayer(bot));
+    int n = bot->number;
+
+    server->SV_SendRoster();
+    game.Players.erase(n); // so that the client has to make its own player for it
+    ASSERT_TRUE(Until([&] { return game.Players.count(n) != 0; }));
+
+    PlayerInfo *seen = game.Players[n];
+    EXPECT_NE(bot, seen);
+    EXPECT_TRUE(seen->bot);
+    EXPECT_EQ("Robo", seen->name);
+    EXPECT_EQ(5, seen->options.color);
+    EXPECT_EQ(1, seen->options.skin);
+    EXPECT_FALSE(game.Players[number]->bot) << "a human is not a bot";
+    delete bot;
+}
+
+TEST_F(Talk, ABotNeedsNoLocalPlayerOnTheClient)
+{
+    PlayerInfo *bot = new PlayerInfo();
+    bot->bot = true;
+    ASSERT_TRUE(game.AddPlayer(bot));
+    int n = bot->number;
+    server->SV_SendRoster();
+    game.Players.erase(n);
+    ASSERT_TRUE(Until([&] { return game.Players.count(n) != 0; }));
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        EXPECT_NE(game.Players[n], LocalPlayers[i].info);
+    delete bot;
+}

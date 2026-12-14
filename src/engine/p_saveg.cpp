@@ -1926,6 +1926,7 @@ int PlayerInfo::Serialize(LArchive &a)
 
     a << (n = playerstate);
     a << spectator;
+    a << bot;
 
     a << requestmap << entrypoint;
 
@@ -1966,6 +1967,7 @@ int PlayerInfo::Unserialize(LArchive &a)
     a << n;
     playerstate = playerstate_t(n);
     a << spectator;
+    a << bot;
 
     a << requestmap << entrypoint;
 
