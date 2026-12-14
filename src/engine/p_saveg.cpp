@@ -2000,7 +2000,7 @@ int PlayerInfo::Unserialize(LArchive &a)
             I_Error("LoadGame: corrupted PlayerInfo\n");
 
         pawn->player = this;
-        pawn->info = pawn_aid[options.ptype];
+        pawn->info = pawn_aid[PawnTypeOrDefault(options.ptype)];
     }
 
     return 0;

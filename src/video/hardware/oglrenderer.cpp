@@ -688,7 +688,18 @@ OGLRenderer::OGLRenderer()
     cached_mv[0]   = cached_mv[5]   = cached_mv[10]  = cached_mv[15]  = 1.0f;
     cached_proj[0] = cached_proj[5] = cached_proj[10] = cached_proj[15] = 1.0f;
 
-    palette = static_cast<RGB_t *>(fc.CacheLumpName("PLAYPAL", PU_STATIC));
+    // Own a copy: the lump's cache entry is shared, and Video::LoadPalette frees it after use, so
+    // a pointer to it dangled (the automap colours read freed memory, and the destructor's
+    // Z_Free() freed it a second time).
+    {
+        int lump = fc.GetNumForName("PLAYPAL");
+        int n = fc.LumpLength(lump) / int(sizeof(RGB_t));
+        if (n > 256)
+            n = 256;
+        palette = static_cast<RGB_t *>(Z_Malloc(256 * sizeof(RGB_t), PU_STATIC, NULL));
+        memset(palette, 0, 256 * sizeof(RGB_t));
+        memcpy(palette, fc.CacheLumpNum(lump, PU_STATIC), n * sizeof(RGB_t));
+    }
 
     mp = NULL;
 

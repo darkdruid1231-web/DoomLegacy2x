@@ -255,4 +255,8 @@ extern soundcache_t soundCache;
 /// Pre-cache a sound by name (safe to call from any translation unit)
 sounditem_t *S_PrecacheSound(const char *name);
 
+/// Called on the way out: the sound items' data lives in the lump cache, which the FileCache
+/// destructor frees before the static sound cache is destroyed.  After this, the items let go.
+void S_MarkSoundCacheDead();
+
 #endif

@@ -76,6 +76,9 @@ class PawnAI : public ActorInfo
 /// All known pawn types.
 extern vector<PawnAI *> pawn_aid;
 
+/// \c type if it is a valid index into pawn_aid, else the default pawn type of the game
+int PawnTypeOrDefault(int type);
+
 /// \brief An Actor that has active AI or human control.
 /*!
   Currently this is an unnecessary layer between Actor and PlayerPawn, but in future

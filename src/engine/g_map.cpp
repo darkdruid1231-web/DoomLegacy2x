@@ -152,8 +152,9 @@ Map::~Map()
         }
         Z_Free(linebuffer);
 
-        // Remove GL nodes if they exist.
-        if (glvertexes)
+        // Remove GL nodes if they exist.  When the nodes were built here (and not read from the
+        // WAD) the renderer's vertexes ARE glvertexes (p_setup.cpp), already freed above.
+        if (glvertexes && glvertexes != vertexes)
             Z_Free(glvertexes);
         if (glvis)
             Z_Free(glvis);

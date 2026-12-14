@@ -217,9 +217,17 @@ sounditem_t::sounditem_t(const char *n) : cacheitem_t(n)
 {
 }
 
+static bool sound_cache_dead = false;
+
+void S_MarkSoundCacheDead()
+{
+    sound_cache_dead = true;
+}
+
 sounditem_t::~sounditem_t()
 {
-    if (data)
+    // at exit the lump cache has been freed already (see S_MarkSoundCacheDead)
+    if (data && !sound_cache_dead)
         Z_Free(data);
 }
 

@@ -217,19 +217,24 @@ void Pawn::CheckPointers()
         attacker = NULL;
 }
 
+/// A player who never went through the setup menu (a remote player on a server, a joined client)
+/// has ptype -1, which must not be used to index pawn_aid.
+int PawnTypeOrDefault(int type)
+{
+    if (type >= 0 && type < int(pawn_aid.size()))
+        return type;
+
+    if (game.mode == gm_hexen)
+        return 37;
+    else if (game.mode == gm_heretic)
+        return 19;
+    return 0;
+}
+
 // creates a pawn based on a Doom/Heretic mobj
 Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 {
-    // TEMP
-    if (type < 0)
-    {
-        if (game.mode == gm_hexen)
-            type = 37;
-        else if (game.mode == gm_heretic)
-            type = 19;
-        else
-            type = 0;
-    }
+    type = PawnTypeOrDefault(type);
 
     info = pawn_aid[type];
     pclass = info->pclass;

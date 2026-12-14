@@ -20,6 +20,7 @@
 /// \file
 /// \brief SDL system interface. Everything that does not fit into the other i_ files.
 
+#include "s_sound.h"
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -812,6 +813,7 @@ void I_Quit()
 
     AsyncCache_Shutdown();
     I_ShutdownSound();
+    S_MarkSoundCacheDead();
     I_ShutdownCD();
     I_ShutdownJoystick();
     I_ShutdownGraphics();

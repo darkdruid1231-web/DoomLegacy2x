@@ -351,7 +351,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         // fclass = (MTF_FIGHTER | MTF_CLERIC | MTF_MAGE);
         fclass = 0;
         for (GameInfo::player_iter_t k = game.Players.begin(); k != game.Players.end(); k++)
-            switch (pawn_aid[k->second->options.ptype]->pclass)
+            switch (pawn_aid[PawnTypeOrDefault(k->second->options.ptype)]->pclass)
             {
                 case PCLASS_FIGHTER:
                     fclass |= MTF_FIGHTER;
