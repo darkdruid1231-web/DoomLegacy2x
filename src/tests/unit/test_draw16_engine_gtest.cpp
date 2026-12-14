@@ -1,0 +1,277 @@
+// The highcolor (16 bit) software drawers, #68.  R_DrawColumn_16 read the 8-bit wall column as
+// 16-bit values and indexed a half-size table with them, which crashed in a plain solo game on
+// the first wall; the sky column drew a constant colour.  1x (r_draw16.c) maps every pixel as
+// color8to16[ colormap[ source[...] ] ]; these tests pin that on a small hand-made framebuffer.
+#include <gtest/gtest.h>
+
+#include <string.h>
+
+#include "r_draw.h"
+#include "r_main.h"
+#include "screen.h"
+#include "v_video.h"
+
+extern short color8to16[256];
+
+namespace
+{
+const int W = 16, H = 16;
+
+class Draw16 : public ::testing::Test
+{
+  protected:
+    short fb[W * H];
+    byte *rows[H];
+    byte **saved_ylookup;
+    int saved_width, saved_bpp, saved_centery;
+    int saved_colofs[W];
+    lighttable_t cmap[256];
+    byte src[512];
+
+    void SetUp() override
+    {
+        saved_ylookup = ylookup;
+        saved_width = vid.width;
+        saved_bpp = vid.BytesPerPixel;
+        saved_centery = centery;
+        memcpy(saved_colofs, columnofs, sizeof(saved_colofs));
+
+        memset(fb, 0x55, sizeof(fb));
+        for (int y = 0; y < H; y++)
+            rows[y] = reinterpret_cast<byte *>(fb + y * W);
+        ylookup = rows;
+        vid.width = W;
+        vid.height = H;
+        vid.BytesPerPixel = 2;
+        centery = 0;
+        for (int x = 0; x < W; x++)
+            columnofs[x] = x * 2;
+
+        // an invertible palette and a "light" map that is not the identity
+        for (int i = 0; i < 256; i++)
+        {
+            color8to16[i] = short(0x1000 + i);
+            cmap[i] = lighttable_t((i + 7) & 255);
+        }
+        for (int i = 0; i < 512; i++)
+            src[i] = byte(i * 3);
+        dc_colormap = cmap;
+        dc_source = src;
+        dc_texheight = 128;
+        ds_colormap = cmap;
+        ds_source = src;
+    }
+    void TearDown() override
+    {
+        ylookup = saved_ylookup;
+        vid.width = saved_width;
+        vid.BytesPerPixel = saved_bpp;
+        centery = saved_centery;
+        memcpy(columnofs, saved_colofs, sizeof(saved_colofs));
+    }
+    short Expected(int srcindex) { return color8to16[cmap[src[srcindex]]]; }
+};
+} // namespace
+
+TEST_F(Draw16, WallColumnMapsSourceThroughColormapToHighcolor)
+{
+    dc_x = 3;
+    dc_yl = 2;
+    dc_yh = 9;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(5);
+    R_DrawColumn_16();
+    for (int y = dc_yl; y <= dc_yh; y++)
+        EXPECT_EQ(Expected(5 + (y - centery)), fb[y * W + 3]) << "row " << y;
+    EXPECT_EQ(0x5555, fb[1 * W + 3]); // nothing outside the column
+    EXPECT_EQ(0x5555, fb[10 * W + 3]);
+    EXPECT_EQ(0x5555, fb[5 * W + 4]);
+}
+
+TEST_F(Draw16, WallColumnWrapsAtTheTextureHeight)
+{
+    dc_x = 0;
+    dc_yl = 0;
+    dc_yh = 15;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(126);
+    dc_texheight = 128;
+    R_DrawColumn_16();
+    EXPECT_EQ(Expected(126), fb[0]);
+    EXPECT_EQ(Expected(127), fb[1 * W]);
+    EXPECT_EQ(Expected(0), fb[2 * W]);
+}
+
+TEST_F(Draw16, WallColumnOfATallTextureIsNotCutAt128)
+{
+    dc_x = 0;
+    dc_yl = 0;
+    dc_yh = 3;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(200);
+    dc_texheight = 256;
+    R_DrawColumn_16();
+    EXPECT_EQ(Expected(200), fb[0]);
+    EXPECT_EQ(Expected(203), fb[3 * W]);
+}
+
+TEST_F(Draw16, SkyColumnDrawsTheSkyNotAConstant)
+{
+    dc_x = 5;
+    dc_yl = 0;
+    dc_yh = 7;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(10);
+    dc_texheight = 128;
+    R_DrawSkyColumn_16();
+    for (int y = 0; y <= 7; y++)
+        EXPECT_EQ(Expected(10 + y), fb[y * W + 5]) << "row " << y;
+}
+
+TEST_F(Draw16, SpanMapsFlatThroughColormapToHighcolor)
+{
+    // a 64x64 flat that is a ramp along its first row
+    static byte flat[64 * 64];
+    for (int i = 0; i < 64 * 64; i++)
+        flat[i] = byte(i);
+    ds_source = flat;
+    ds_xbits = ds_ybits = 6;
+    ds_y = 4;
+    ds_x1 = 2;
+    ds_x2 = 9;
+    ds_xfrac = fixed_t(0);
+    ds_yfrac = fixed_t(0);
+    ds_xstep = fixed_t(1);
+    ds_ystep = fixed_t(0);
+    R_DrawSpan_16();
+    for (int x = ds_x1; x <= ds_x2; x++)
+    {
+        int texel = x - ds_x1; // moving one texel along u per pixel
+        bool found = false;
+        for (int s = 0; s < 64 * 64 && !found; s++)
+            found = (color8to16[cmap[flat[s]]] == fb[4 * W + x]) && (s == texel || s == texel * 64);
+        EXPECT_TRUE(found) << "x " << x;
+    }
+    EXPECT_EQ(0x5555, fb[4 * W + 1]);
+    EXPECT_EQ(0x5555, fb[4 * W + 10]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// DrawPatchData, the software drawer for Doom patches (#68, found by AddressSanitizer on the
+// crosshair of the first frame of a solo game).  The old loop drew as many rows per post as fit
+// in the destination, so it read past the end of each post and finally past the patch.
+namespace
+{
+// 3 wide, 6 tall.  col 0: rows 1-2 = 'A','B' and row 4 = 'C'; col 1: empty; col 2: rows 0-5 = 1..6
+struct TestPatch
+{
+    byte d[128];
+    size_t len;
+    TestPatch()
+    {
+        memset(d, 0, sizeof(d));
+        short hdr[4] = {3, 6, 0, 0};
+        memcpy(d, hdr, 8);
+        size_t pos = 8 + 3 * 4;
+        auto col = [&](int i) {
+            uint32_t o = uint32_t(pos);
+            memcpy(d + 8 + 4 * i, &o, 4);
+        };
+        auto post = [&](int top, const char *px, int n) {
+            d[pos++] = byte(top);
+            d[pos++] = byte(n);
+            d[pos++] = 0;
+            for (int i = 0; i < n; i++)
+                d[pos++] = byte(px[i]);
+            d[pos++] = 0;
+        };
+        col(0);
+        post(1, "AB", 2);
+        post(4, "C", 1);
+        d[pos++] = 0xff;
+        col(1);
+        d[pos++] = 0xff;
+        col(2);
+        post(0, "\1\2\3\4\5\6", 6);
+        d[pos++] = 0xff;
+        len = pos;
+    }
+};
+} // namespace
+
+TEST(PatchDraw, UnscaledPostsLandOnTheirRows)
+{
+    TestPatch p;
+    byte fb[3 * 6];
+    memset(fb, '.', sizeof(fb));
+    vid.width = 3;
+    DrawPatchData(p.d, p.len, fb, fb + 3, fb + 18, fixed_t(0), fixed_t(0), fixed_t(1), fixed_t(1), 0);
+    EXPECT_EQ('.', fb[0 * 3 + 0]);
+    EXPECT_EQ('A', fb[1 * 3 + 0]);
+    EXPECT_EQ('B', fb[2 * 3 + 0]);
+    EXPECT_EQ('.', fb[3 * 3 + 0]);
+    EXPECT_EQ('C', fb[4 * 3 + 0]);
+    EXPECT_EQ('.', fb[5 * 3 + 0]);
+    for (int r = 0; r < 6; r++)
+    {
+        EXPECT_EQ('.', fb[r * 3 + 1]) << "empty column, row " << r;
+        EXPECT_EQ(r + 1, fb[r * 3 + 2]) << "row " << r;
+    }
+}
+
+TEST(PatchDraw, NeverReadsPastThePatchWhenTheDestinationIsTaller)
+{
+    // the destination has 20 rows; the patch only 6.  The patch lives in an exact-size heap
+    // block so AddressSanitizer (and a guard byte check) sees any over-read.
+    TestPatch p;
+    byte *exact = new byte[p.len];
+    memcpy(exact, p.d, p.len);
+    byte fb[3 * 20];
+    memset(fb, '.', sizeof(fb));
+    vid.width = 3;
+    DrawPatchData(exact, p.len, fb, fb + 3, fb + 3 * 20, fixed_t(0), fixed_t(0), fixed_t(1), fixed_t(1), 0);
+    for (int r = 6; r < 20; r++)
+        for (int c = 0; c < 3; c++)
+            EXPECT_EQ('.', fb[r * 3 + c]) << "row " << r;
+    EXPECT_EQ(6, fb[5 * 3 + 2]);
+    delete[] exact;
+}
+
+TEST(PatchDraw, UpscaledTwiceStretchesEachPostRowOverTwoRows)
+{
+    TestPatch p;
+    byte fb[6 * 12];
+    memset(fb, '.', sizeof(fb));
+    vid.width = 6;
+    // 2x: one texel per half a destination pixel
+    DrawPatchData(p.d, p.len, fb, fb + 6, fb + 6 * 12, fixed_t(0), fixed_t(0), fixed_t(0.5), fixed_t(0.5), 0);
+    EXPECT_EQ('.', fb[1 * 6]);
+    EXPECT_EQ('A', fb[2 * 6]);
+    EXPECT_EQ('A', fb[3 * 6]);
+    EXPECT_EQ('B', fb[4 * 6]);
+    EXPECT_EQ('B', fb[5 * 6]);
+    EXPECT_EQ('.', fb[6 * 6]);
+    EXPECT_EQ('C', fb[8 * 6]);
+    EXPECT_EQ('C', fb[9 * 6]);
+    EXPECT_EQ('.', fb[10 * 6]);
+}
+
+TEST(PatchDraw, ClippedAtTheTopStartsInTheMiddleOfAPost)
+{
+    TestPatch p;
+    byte fb[3 * 4];
+    memset(fb, '.', sizeof(fb));
+    vid.width = 3;
+    // the destination starts at texel row 2 (clipped by 2): rows 2..5 of the patch
+    DrawPatchData(p.d, p.len, fb, fb + 3, fb + 12, fixed_t(0), fixed_t(2), fixed_t(1), fixed_t(1), 0);
+    EXPECT_EQ('B', fb[0 * 3]);
+    EXPECT_EQ('.', fb[1 * 3]);
+    EXPECT_EQ('C', fb[2 * 3]);
+    EXPECT_EQ(3, fb[0 * 3 + 2]);
+}
+
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

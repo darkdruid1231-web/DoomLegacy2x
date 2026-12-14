@@ -181,6 +181,7 @@ void ASMCALL R_DrawFuzzColumn_16();
 void ASMCALL R_DrawTranslucentColumn_16();
 void ASMCALL R_DrawTranslatedColumn_16();
 void ASMCALL R_DrawSpan_16();
+void R_DrawSkyColumn_16();
 
 // -----------------------
 // Software renderer profiling counters (reset each frame)

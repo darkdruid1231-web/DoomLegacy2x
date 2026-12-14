@@ -26,6 +26,8 @@
 
 #include "doomdef.h"
 #include "doomtype.h"
+#include "m_fixed.h"
+#include <stddef.h>
 #include <vector>
 
 /// flags for drawing Textures
@@ -135,5 +137,12 @@ void V_DrawTiltView(byte *viewbuffer);
 
 // added:05-04-98: test persp. correction !!
 void V_DrawPerspView(byte *viewbuffer, int aiming);
+
+/// Draw the columns of a Doom patch (patch_t, `len` bytes) into the destination rectangle
+/// [dest_tl, dest_tr) x [dest_tl, dest_bl) of the framebuffer.  col/row are the starting
+/// position in texels, colfrac/rowfrac the texels per destination pixel.  Never reads outside
+/// the patch.
+void DrawPatchData(const byte *patch, size_t len, byte *dest_tl, byte *dest_tr, byte *dest_bl,
+                   fixed_t col, fixed_t row, fixed_t colfrac, fixed_t rowfrac, int flags);
 
 #endif

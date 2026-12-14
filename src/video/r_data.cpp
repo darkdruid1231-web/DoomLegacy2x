@@ -2713,7 +2713,8 @@ static int makecol15(int r, int g, int b)
 void R_Init8to16()
 {
     int i;
-    byte *palette = static_cast<byte *>(fc.CacheLumpName("PLAYPAL", PU_DAVE));
+    byte *playpal = static_cast<byte *>(fc.CacheLumpName("PLAYPAL", PU_DAVE));
+    byte *palette = playpal;
 
     for (i = 0; i < 256; i++)
     {
@@ -2721,7 +2722,7 @@ void R_Init8to16()
         color8to16[i] = makecol15(palette[0], palette[1], palette[2]);
         palette += 3;
     }
-    Z_Free(palette);
+    Z_Free(playpal); // not `palette`: that has walked 768 bytes into the lump
 
     // test a big colormap
     hicolormaps = static_cast<short int *>(Z_Malloc(32768 /**34*/, PU_STATIC, 0));

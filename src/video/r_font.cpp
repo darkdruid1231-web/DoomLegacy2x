@@ -420,11 +420,19 @@ void FTTexture::Draw(byte *dest_tl,
 
     for (; dest_tl < dest_tr; col += colfrac, dest_tl++, dest_bl++)
     {
-        const byte *source = base + (size_t)col.floor() * height * 4;
+        // The sampling position can fall just outside the glyph (rounding at its edges,
+        // or a scaled/clipped draw): such texels are transparent, never read.
+        int c = col.floor();
+        if (c < 0 || c >= width)
+            continue;
+        const byte *source = base + (size_t)c * height * 4;
         fixed_t row = startrow;
         for (byte *dest = dest_tl; dest < dest_bl; row += rowfrac, dest += vid.width)
         {
-            Uint8 alpha = source[(size_t)row.floor() * 4 + 3];
+            int r = row.floor();
+            if (r < 0 || r >= height)
+                continue;
+            Uint8 alpha = source[(size_t)r * 4 + 3];
             if (alpha < 16)
                 continue; // transparent
 

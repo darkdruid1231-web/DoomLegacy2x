@@ -188,6 +188,20 @@ target_link_libraries(test_netticcmd_gtest PRIVATE
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
+# test_tables_gtest — finetangent lookups outside the table (software renderer, #68).
+# ---------------------------------------------------------------------------
+add_executable(test_tables_gtest unit/test_tables_gtest.cpp)
+target_include_directories(test_tables_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_tables_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME tables_gtest COMMAND test_tables_gtest)
+
+# ---------------------------------------------------------------------------
 # test_palettecopy_gtest — the renderer's private copy of PLAYPAL.
 # ---------------------------------------------------------------------------
 add_executable(test_palettecopy_gtest unit/test_palettecopy_gtest.cpp)

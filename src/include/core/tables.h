@@ -104,6 +104,20 @@ inline fixed_t Tan(angle_t a)
     // return finetangent[(2048 + (a>>ANGLETOFINESHIFT)) & FINEMASK];
 }
 
+/// finetangent lookup for a fine angle (angle >> ANGLETOFINESHIFT) that may fall outside the
+/// table.  The wall column code adds rw_centerangle and xtoviewangle; for a wall seen almost
+/// edge-on the sum lands slightly below 0 or above ANG180 (fine index 8190 etc.).  1x indexes
+/// the table anyway (reading past it); the table ends are what tables.h of later 1x returns
+/// for out-of-range slopes (tangent_ANG_NEGLIMIT / POSLIMIT).
+inline fixed_t WallFineTangent(int fine)
+{
+    fine &= FINEMASK;
+    if (fine >= FINEANGLES / 2)
+        // upper half is "negative" angles when it is the top quarter, else just past 180 degrees
+        return (fine >= FINEANGLES * 3 / 4) ? finetangent[0] : finetangent[FINEANGLES / 2 - 1];
+    return finetangent[fine];
+}
+
 // to get a global angle from cartesian coordinates, the coordinates are
 // flipped until they are in the first octant of the coordinate system, then
 // the y (<=x) is scaled and divided by x to get a tangent (slope) value

@@ -32,6 +32,7 @@
 
 #include "screen.h"
 #include "v_video.h"
+#include "w_wad.h"
 
 #include "i_video.h"
 #include "z_zone.h"
@@ -148,42 +149,61 @@ void PatchTexture::Draw(byte *dest_tl,
             return;
     }
 
-    patch_t *p = reinterpret_cast<patch_t *>(patch_data);
+    DrawPatchData(patch_data, size_t(fc.LumpLength(lump)), dest_tl, dest_tr, dest_bl, col, row, colfrac,
+                  rowfrac, flags);
+}
 
-    // The number of destination rows available in this draw call.
-    // (dest_bl - dest_tl) is the total byte span; dividing by vid.width gives row count.
-    int dest_rows = (dest_bl - dest_tl) / vid.width;
+void DrawPatchData(const byte *patch, size_t len, byte *dest_tl, byte *dest_tr, byte *dest_bl,
+                   fixed_t col, fixed_t row, fixed_t colfrac, fixed_t rowfrac, int flags)
+{
+    if (!patch || len < sizeof(patch_t) || vid.width <= 0 || rowfrac <= fixed_t(0))
+        return;
+
+    const patch_t *p = reinterpret_cast<const patch_t *>(patch);
+    const int patchwidth = p->width;
+    if (len < sizeof(patch_t) + size_t(patchwidth) * 4)
+        return;
+
+    // destination rows available in this draw call
+    const int dest_rows = int((dest_bl - dest_tl) / vid.width);
     if (dest_rows <= 0)
         return;
 
+    const byte *end = patch + len;
+
     for (; dest_tl < dest_tr; col += colfrac, dest_tl++)
     {
-        post_t *post = reinterpret_cast<post_t *>(patch_data + p->columnofs[col.floor()]);
+        int c = col.floor();
+        if (c < 0 || c >= patchwidth)
+            continue; // rounding at the edges of a scaled draw
 
-        // step through the posts in a column
-        while (post->topdelta != 0xff)
+        // a column starts at columnofs[c] and is a list of posts ended by 0xff
+        size_t ofs = p->columnofs[c];
+        if (ofs >= len)
+            continue;
+        const post_t *post = reinterpret_cast<const post_t *>(patch + ofs);
+
+        while (reinterpret_cast<const byte *>(post) + 1 <= end && post->topdelta != 0xff)
         {
-            // Calculate the starting destination row offset from topdelta.
-            // topdelta is in texture-pixel units; divide by rowfrac to get
-            // the scaled position within our dest_rows window.
-            int topdelta_scaled = (post->topdelta / rowfrac).floor();
-            byte *dest = dest_tl + topdelta_scaled * vid.width;
-            byte *source = post->data;
+            // a post is topdelta, length, pad, length pixels, pad
+            if (reinterpret_cast<const byte *>(post) + 3 + post->length > end)
+                break;
 
-            // Number of destination rows we need to fill for this post.
-            // This should match dest_rows, not post->length / rowfrac,
-            // because the available destination area is the limiting factor.
-            int count = (dest_rows / rowfrac).floor();
+            const int top = post->topdelta;
+            const int bottom = top + post->length; // one past the last texel row
 
-            fixed_t rowfrac_accum = 0;
-            for (int i = 0; i < count; i++, dest += vid.width)
+            // destination rows whose sampling position row + k*rowfrac falls inside the post
+            fixed_t pos = row;
+            byte *dest = dest_tl;
+            for (int k = 0; k < dest_rows; k++, pos += rowfrac, dest += vid.width)
             {
-                // Skip if destination is past dest_bl (bounds check).
-                // This can happen if topdelta_scaled pushes past dest_rows.
-                if (dest >= dest_bl)
-                    break;
+                int sr = pos.floor();
+                if (sr < top)
+                    continue;
+                if (sr >= bottom)
+                    break; // rows only increase
 
-                byte pixel = source[rowfrac_accum.floor()];
+                byte pixel = post->data[sr - top];
 
                 // the compiler is supposed to optimize the ifs out of the loop
                 if (flags & V_MAP)
@@ -193,9 +213,8 @@ void PatchTexture::Draw(byte *dest_tl,
                     pixel = transtables[0][(pixel << 8) + *dest];
 
                 *dest = pixel;
-                rowfrac_accum += rowfrac;
             }
-            post = reinterpret_cast<post_t *>(&post->data[post->length + 1]); // next post
+            post = reinterpret_cast<const post_t *>(&post->data[post->length + 1]); // next post
         }
     }
 }

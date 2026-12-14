@@ -46,51 +46,67 @@ extern short *hicolormaps;    // remap high colors to high colors..
     0x7bde // kick out the upper bit of each
            // composant (we're in 5:5:5)
 
-//  standard upto 128high posts column drawer
-//
-void R_DrawColumn_16(void)
+// Wall column drawer, 1x r_draw16.c R_DrawColumn_16: every pixel is
+//   color8to16[ dc_colormap[ dc_source[...] ] ]
+// The source column is 8-bit palette data like for the 8-bit drawer, and wraps like it at the
+// texture height (the Tutti-Frutti fix, as in R_DrawColumn_8).
+static void DrawColumn16(int heightmask_base)
 {
-    int count;
-    short *dest;
-    fixed_t frac;
-    fixed_t fracstep;
-
-    count = dc_yh - dc_yl + 1;
+    int count = dc_yh - dc_yl + 1;
 
     // Zero length, column does not exceed a pixel.
     if (count <= 0)
         return;
 
 #ifdef RANGECHECK
-    if ((unsigned)dc_x >= vid.width || dc_yl < 0 || dc_yh >= vid.height)
+    if ((unsigned)dc_x >= (unsigned)vid.width || dc_yl < 0 || dc_yh >= vid.height)
         I_Error("R_DrawColumn: %i to %i at %i", dc_yl, dc_yh, dc_x);
 #endif
 
     // Framebuffer destination address.
-    // Use ylookup LUT to avoid multiply with ScreenWidth.
-    // Use columnofs LUT for subwindows?
-    dest = (short *)(ylookup[dc_yl] + columnofs[dc_x]);
+    short *dest = (short *)(ylookup[dc_yl] + columnofs[dc_x]);
 
-    // Determine scaling,
-    //  which is the only mapping to be done.
-    fracstep = dc_iscale;
-    frac = dc_texturemid + (dc_yl - centery) * fracstep;
+    // Determine scaling, which is the only mapping to be done.
+    fixed_t fracstep = dc_iscale;
+    fixed_t frac = dc_texturemid + (dc_yl - centery) * fracstep;
 
-    // Inner loop that does the actual texture mapping,
-    //  e.g. a DDA-lile scaling.
-    // This is as fast as it gets.
-
-    do
+    const byte *source = dc_source;
+    const lighttable_t *colormap = dc_colormap;
+    int heightmask = heightmask_base;
+    if (heightmask_base & (heightmask_base + 1)) // not a power of two minus one
     {
-        // Re-map color indices from wall texture column
-        //  using a lighting/special effects LUT.
-        //*dest = *( (short *)dc_colormap + dc_source[(frac.floor())&127] );
-        *dest = hicolormaps[((short *)dc_source)[(frac.floor()) & 127] >> 1];
+        heightmask++;
+        fixed_t fheightmask = heightmask;
 
-        dest += vid.width;
-        frac += fracstep;
+        if (frac < 0)
+            while ((frac += fheightmask) < 0)
+                ;
+        else
+            while (frac >= fheightmask)
+                frac -= fheightmask;
 
-    } while (--count);
+        do
+        {
+            *dest = color8to16[colormap[source[frac.floor()]]];
+            dest += vid.width;
+            if ((frac += fracstep) >= fheightmask)
+                frac -= fheightmask;
+        } while (--count);
+    }
+    else
+    {
+        do
+        {
+            *dest = color8to16[colormap[source[frac.floor() & heightmask]]];
+            dest += vid.width;
+            frac += fracstep;
+        } while (--count);
+    }
+}
+
+void R_DrawColumn_16(void)
+{
+    DrawColumn16(dc_texheight - 1);
 }
 
 //  LAME cutnpaste : same as R_DrawColumn_16 but wraps around 256
@@ -98,37 +114,7 @@ void R_DrawColumn_16(void)
 //
 void R_DrawSkyColumn_16(void)
 {
-    int count;
-    short *dest;
-    fixed_t frac;
-    fixed_t fracstep;
-
-    count = dc_yh - dc_yl + 1;
-
-    // Zero length, column does not exceed a pixel.
-    if (count <= 0)
-        return;
-
-#ifdef RANGECHECK
-    if ((unsigned)dc_x >= vid.width || dc_yl < 0 || dc_yh >= vid.height)
-        I_Error("R_DrawColumn: %i to %i at %i", dc_yl, dc_yh, dc_x);
-#endif
-
-    dest = (short *)(ylookup[dc_yl] + columnofs[dc_x]);
-
-    fracstep = dc_iscale;
-    frac = dc_texturemid + (dc_yl - centery) * fracstep;
-
-    do
-    {
-        // DUMMY, just to see it's active
-        *dest = (15 << 10);
-        // hicolormaps[ ((short*)dc_source)[(frac.floor())&255]>>1 ];
-
-        dest += vid.width;
-        frac += fracstep;
-
-    } while (--count);
+    DrawColumn16(255); // sky columns wrap at 256 (1x r_draw16.c)
 }
 
 //
@@ -284,40 +270,27 @@ void R_DrawTranslatedColumn_16(void)
 // #ifndef USEASM
 void R_DrawSpan_16(void)
 {
-    Sint32 xfrac;
-    Sint32 yfrac;
-    short *dest;
-    int count;
-    int spot;
-
 #ifdef RANGECHECK
-    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || (unsigned)ds_y > vid.height)
-    {
+    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || (unsigned)ds_y > (unsigned)vid.height)
         I_Error("R_DrawSpan: %i to %i at %i", ds_x1, ds_x2, ds_y);
-    }
 #endif
 
-    xfrac = ds_xfrac.value();
-    yfrac = ds_yfrac.value();
+    short *dest = (short *)(ylookup[ds_y] + columnofs[ds_x1]);
+    int count = ds_x2 - ds_x1 + 1;
 
-    dest = (short *)(ylookup[ds_y] + columnofs[ds_x1]);
+    // Same sampling as R_DrawSpan_8 (power-of-two flats, spot = xbits:ybits), but the pixel is
+    // color8to16[ ds_colormap[ ds_source[spot] ] ] (1x r_draw16.c R_DrawSpan_16).
+    Uint32 xmask = ((1 << ds_xbits) - 1) << 16;
+    Uint32 ymask = (1 << ds_ybits) - 1;
+    int xshift = 16 - ds_ybits;
 
-    // We do not check for zero spans here?
-    count = ds_x2 - ds_x1;
-
-    do
+    while (count)
     {
-        // Current texture index in u,v.
-        spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
-
-        // Lookup pixel from flat texture tile,
-        //  re-index using light/colormap.
-        *dest++ = hicolormaps[((short *)ds_source)[spot] >> 1];
-
-        // Next step in u,v.
-        xfrac += ds_xstep.value();
-        yfrac += ds_ystep.value();
-
-    } while (count--);
+        int spot = ((ds_xfrac.value() & xmask) >> xshift) | (ds_yfrac.floor() & ymask);
+        *dest++ = color8to16[ds_colormap[ds_source[spot]]];
+        ds_xfrac += ds_xstep;
+        ds_yfrac += ds_ystep;
+        count--;
+    }
 }
 // #endif
