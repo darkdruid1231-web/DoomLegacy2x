@@ -643,6 +643,14 @@ target_include_directories(test_tiredrun_gtest PRIVATE
 target_link_libraries(test_tiredrun_gtest PRIVATE gtest)
 add_test(NAME tiredrun_gtest COMMAND test_tiredrun_gtest)
 
+# test_voodoo_gtest — voodoo doll modes and instadeath.  1x p_map.c:255, p_inter.c:2765.
+add_executable(test_voodoo_gtest unit/test_voodoo_gtest.cpp)
+target_include_directories(test_voodoo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_voodoo_gtest PRIVATE gtest)
+add_test(NAME voodoo_gtest COMMAND test_voodoo_gtest)
+
 # test_fsweapon_gtest — FraggleScript weapon numbers (1x order).  1x d_items.h:217.
 add_executable(test_fsweapon_gtest unit/test_fsweapon_gtest.cpp)
 target_include_directories(test_fsweapon_gtest PRIVATE

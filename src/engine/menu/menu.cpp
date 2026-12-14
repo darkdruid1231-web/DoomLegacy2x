@@ -2212,6 +2212,8 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Tired Run", &cv_tired_run, 0),
     menuitem_t(IT_CVAR, NULL, "Drown", &cv_drown, 0),
     menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
+    menuitem_t(IT_CVAR, NULL, "Voodoo mode", &cv_voodoo_mode, 0),
+    menuitem_t(IT_CVAR, NULL, "Insta-death", &cv_instadeath, 0),
     menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
     menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),
     menuitem_t(IT_CVAR, NULL, "Weapon recoil", &cv_weapon_recoil, 0),

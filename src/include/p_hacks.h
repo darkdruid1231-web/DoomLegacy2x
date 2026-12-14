@@ -34,6 +34,12 @@
 /// In our implementation the doll is attached to a PlayerPawn (its victim).
 /// Basically whatever happens to the doll, happens to the pawn.
 /// Exceptions: recoil, sector damage.
+/// 1x voodoo_mode, the current voodoo_mode_e (Auto becomes Multispawn when a wad has several
+/// starts for a player, so it differs from the cvar).
+extern int voodoo_mode;
+/// 1x spechit_player: the last real player that tripped a switch or line. Not owned.
+extern class PlayerInfo *spechit_player;
+
 class VoodooDoll : public PlayerPawn
 {
     PlayerPawn *victim;

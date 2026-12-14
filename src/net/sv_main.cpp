@@ -99,6 +99,7 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "console.h"
 #include "cvars.h"
 #include "doordelay.h"
+#include "p_hacks.h"
 #include "p_spec.h"
 #include "doomdef.h"
 #include "turbo.h"
@@ -234,6 +235,17 @@ static void InvulSkymap_OnChange()
 consvar_t cv_invul_skymap = {"invul_skymap", "1", CV_SAVE | CV_CALL, invul_skymap_cons_t,
                              InvulSkymap_OnChange};
 // 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
+// 1x p_fab.c:70: voodoo doll insta-death and voodoo mode.
+CV_PossibleValue_t instadeath_cons_t[] = {{0, "Die"}, {1, "Damage"}, {2, "Zap"}, {0, NULL}};
+consvar_t cv_instadeath = {"instadeath", "0", CV_SAVE | CV_NETVAR, instadeath_cons_t};
+CV_PossibleValue_t voodoo_mode_cons_t[] = {
+    {0, "Vanilla"}, {1, "Multispawn"}, {2, "Target"}, {3, "Auto"}, {0, NULL}};
+static void VoodooMode_OnChange()
+{
+    voodoo_mode = cv_voodoo_mode.value;
+}
+consvar_t cv_voodoo_mode = {"voodoo_mode", "3", CV_CALL | CV_SAVE | CV_NETVAR, voodoo_mode_cons_t,
+                            VoodooMode_OnChange};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
@@ -998,6 +1010,8 @@ void SV_Init()
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();
+    cv_instadeath.Reg();
+    cv_voodoo_mode.Reg();
     cv_invul_skymap.Reg();
     cv_tired_run.Reg();
     cv_drown.Reg();

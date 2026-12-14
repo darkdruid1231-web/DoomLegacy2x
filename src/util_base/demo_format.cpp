@@ -137,8 +137,11 @@ size_t ReadHeader(const uint8_t *in, size_t len, DemoHeader &h)
     DemoOptions &o = r.options;
     o.solidcorpse = *p++;
     o.doordelay = *p++;
-    o.voodoo_mode = (*p >= 0x40) ? *p - 0x40 : 0;
-    p++;
+    // 1x g_game.c:4500: an old demo has no voodoo byte, the byte is the next option then
+    if (*p >= 0x40)
+        o.voodoo_mode = *p++ - 0x40;
+    else
+        o.voodoo_mode = 3; // Auto, the default
     o.instadeath = *p++;
     o.monsterfriction = *p++;
     o.friction_model = *p++;

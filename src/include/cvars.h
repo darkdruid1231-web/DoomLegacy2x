@@ -51,6 +51,8 @@ extern consvar_t cv_hiddenplayers;
 extern consvar_t cv_exitmode;
 extern consvar_t cv_allowturbo;
 extern consvar_t cv_allowexitlevel;
+extern consvar_t cv_instadeath;
+extern consvar_t cv_voodoo_mode;
 extern consvar_t cv_invul_skymap;
 extern consvar_t cv_tired_run;
 extern consvar_t cv_drown;

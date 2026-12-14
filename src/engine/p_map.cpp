@@ -73,6 +73,9 @@
 
 #include "compat.h"
 #include "cvars.h"
+#include "g_player.h"
+#include "p_hacks.h"
+#include "voodoo.h"
 #include "monsterinfight.h"
 #include "doomdef.h"
 #include <math.h>
@@ -1782,7 +1785,16 @@ static bool PTR_UseTraverse(intercept_t *in)
     }
 
     if (act == SPAC_USE || line->flags & ML_BOOM_GENERALIZED)
-        usething->mp->ActivateLine(line, usething, side, SPAC_USE);
+    {
+        if (usething->mp->ActivateLine(line, usething, side, SPAC_USE) &&
+            voodoo::Retargets(voodoo_mode))
+        {
+            // 1x p_map.c:3946 a real player pushed a switch
+            PlayerPawn *up = usething->Inherits<PlayerPawn>();
+            if (up && up->player && up->player->pawn == up)
+                spechit_player = up->player;
+        }
+    }
 
     return false;
 }
@@ -2338,8 +2350,30 @@ bool Actor::TeleportMove(const vec_t<fixed_t> &p)
     for (int i = ccc->thingshit.size() - 1; i >= 0; i--)
     {
         Actor *a = ccc->thingshit[i];
-        if (a)
-            a->Damage(this, this, 10000, dt_telefrag | dt_always); // 'frag it
+        if (!a)
+            continue;
+
+        int dmg = 10000;
+        Actor *victim_a = a;
+        if (Inherits<VoodooDoll>() && a->Inherits<VoodooDoll>())
+        {
+            // 1x p_map.c:255 insta-death by teleporting a voodoo doll onto another one, used by
+            // some wads. Redirect and tame it according to voodoo_mode and instadeath.
+            if (voodoo_mode != voodoo::VANILLA)
+            {
+                if (voodoo::Retargets(voodoo_mode) && spechit_player && spechit_player->pawn)
+                    victim_a = spechit_player->pawn;
+                // knock the player back
+                victim_a->vel.x = victim_a->vel.x * -32;
+                victim_a->vel.y = victim_a->vel.y * -32;
+                victim_a->vel.z = victim_a->vel.z - 8;
+            }
+            voodoo::Telefrag t = voodoo::TelefragEffect(cv_instadeath.value, cv_deathmatch.value);
+            dmg = t.damage;
+            if (t.stun)
+                victim_a->reactiontime = t.stun;
+        }
+        victim_a->Damage(this, this, dmg, dt_telefrag | (dmg >= 10000 ? dt_always : 0)); // 'frag it
     }
 
     // the move is ok, so link the thing into its new position
