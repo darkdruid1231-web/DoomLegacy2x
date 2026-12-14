@@ -23,6 +23,8 @@
 #include "command.h"
 #include "restartlevel.h"
 #include "exitlevel.h"
+#include "fragtable.h"
+#include "g_team.h"
 #include "turbo.h"
 void G_SetTurbo(int scale); // engine/g_input.cpp
 #include "console.h"
@@ -105,33 +107,55 @@ void Command_Players_f()
     }
 }
 
-// prints scoreboard
-void Command_Frags_f() // TODO
+// The players' frag data in the form of fragtable.h
+static std::vector<fragtable::Player> FragPlayers()
 {
-    if (COM.Argc() > 2)
+    std::vector<fragtable::Player> v;
+    for (GameInfo::player_iter_t t = game.Players.begin(); t != game.Players.end(); t++)
     {
-        CONS_Printf("Usage: frags [team]\n");
+        PlayerInfo *p = t->second;
+        fragtable::Player f;
+        f.number = p->number;
+        f.name = p->name;
+        f.team = p->team;
+        f.frags = p->Frags;
+        v.push_back(f);
+    }
+    return v;
+}
+
+// prints the frag table (1x d_netcmd.c:883 Command_Frags_f, hu_stuff.c:1215)
+void Command_Frags_f()
+{
+    if (!fragtable::FragsAllowed(cv_deathmatch.value))
+    {
+        CONS_Printf("Frags : show the frag table\n");
+        CONS_Printf("Only for deathmatch games\n");
         return;
     }
-    bool team = (COM.Argc() == 2);
 
-    // int n = GI::GetFrags(&table, team);
-    /*
-      for (int i=0; i<n; i++)
-        {
-        CONS_Printf("%-16s", game.FindPlayer(i)->name.c_str());
-        for(j=0;j<NETMAXPLAYERS;j++)
-          if(game.FindPlayer(j))
-            CONS_Printf(" %3d",game.FindPlayer(i)->Frags[j]);
-        CONS_Printf("\n");
-      }
-        CONS_Printf("%-8s",game.teams[i]->name.c_str());
-        for(j=0;j<11;j++)
-          if(teamingame(j))
-            CONS_Printf(" %3d",fragtbl[i][j]);
-        CONS_Printf("\n");
-          }
-      */
+    std::vector<std::string> lines = fragtable::PlayerLines(FragPlayers());
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
+}
+
+// prints the frag table of the teams (1x d_netcmd.c:895 Command_TeamFrags_f, hu_stuff.c:1184)
+void Command_TeamFrags_f()
+{
+    if (!fragtable::TeamFragsAllowed(cv_deathmatch.value, cv_teamplay.value))
+    {
+        CONS_Printf("teamfrags : show the frag table for teams\n");
+        CONS_Printf("Only for deathmatch teamplay games\n");
+        return;
+    }
+
+    std::vector<std::string> names;
+    for (size_t i = 0; i < game.teams.size(); i++)
+        names.push_back(game.teams[i] ? game.teams[i]->name : std::string());
+
+    std::vector<std::string> lines = fragtable::TeamLines(FragPlayers(), names);
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
 }
 
 //========================================================================

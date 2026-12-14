@@ -853,6 +853,7 @@ void SV_Init()
     COM.AddCommand("restartlevel", Command_RestartLevel_f);
     COM.AddCommand("exitlevel", Command_ExitLevel_f);
     COM.AddCommand("turbo", Command_Turbo_f);
+    COM.AddCommand("teamfrags", Command_TeamFrags_f);
 
     // game management (server only)
     COM.AddCommand("save", Command_Save_f);

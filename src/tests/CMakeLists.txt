@@ -634,3 +634,11 @@ target_include_directories(test_turbo_gtest PRIVATE
 )
 target_link_libraries(test_turbo_gtest PRIVATE gtest)
 add_test(NAME turbo_gtest COMMAND test_turbo_gtest)
+
+# test_fragtable_gtest — the frag tables of frags/teamfrags.  1x hu_stuff.c:1184.
+add_executable(test_fragtable_gtest unit/test_fragtable_gtest.cpp)
+target_include_directories(test_fragtable_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_fragtable_gtest PRIVATE gtest)
+add_test(NAME fragtable_gtest COMMAND test_fragtable_gtest)
