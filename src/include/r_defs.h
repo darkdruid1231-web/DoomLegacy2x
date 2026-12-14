@@ -587,6 +587,10 @@ struct divline_t
     /// if parallel.
     float InterceptVector(const divline_t *other) const;
 
+    /// 1x P_InterceptVector(this, other): the lossy fixed-point version (operands >> 8,
+    /// FixedDiv), returned as a fraction. Used where bit-exact parity with 1x matters.
+    float InterceptVector1x(const divline_t *other) const;
+
     /// Returns true if the line segments represented by the divlines cross each other.
     bool LinesegsCross(const divline_t *other) const;
 };

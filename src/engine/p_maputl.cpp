@@ -201,6 +201,28 @@ float divline_t::InterceptVector(const divline_t *other) const
     */
 }
 
+float divline_t::InterceptVector1x(const divline_t *other) const
+{
+    // 1x p_maputl.c P_InterceptVector (v2 = this, v1 = other), all in 32-bit fixed point.
+    auto mul = [](int a, int b) { return int((int64_t(a) * int64_t(b)) >> 16); };
+    const int v2x = x.value(), v2y = y.value(), v2dx = dx.value(), v2dy = dy.value();
+    const int v1x = other->x.value(), v1y = other->y.value();
+    const int v1dx = other->dx.value(), v1dy = other->dy.value();
+
+    int den = mul(v1dy >> 8, v2dx) - mul(v1dx >> 8, v2dy);
+    if (den == 0)
+        return 0;
+
+    int num = mul((v1x - v2x) >> 8, v1dy) + mul((v2y - v1y) >> 8, v1dx);
+
+    int r; // FixedDiv(num, den)
+    if ((abs(num) >> 14) >= abs(den))
+        r = ((num ^ den) < 0) ? INT32_MIN : INT32_MAX;
+    else
+        r = int(double(num) / double(den) * 65536.0);
+    return r / 65536.0f;
+}
+
 divline_t::divline_t(const line_t *li)
 {
     x = li->v1->x;
@@ -775,7 +797,7 @@ static bool PIT_AddLineIntercepts(line_t *ld)
 
     // hit the line
     divline_t dl(ld);
-    float frac = trace.dl.InterceptVector(&dl);
+    float frac = trace.dl.InterceptVector1x(&dl);
 
     if (frac < 0)
         return true; // behind source
@@ -836,7 +858,7 @@ static bool PIT_AddThingIntercepts(Actor *thing)
     dl.dx = x2 - x1;
     dl.dy = y2 - y1;
 
-    float frac = trace.dl.InterceptVector(&dl);
+    float frac = trace.dl.InterceptVector1x(&dl);
 
     if (frac < 0)
         return true; // behind source

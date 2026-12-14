@@ -202,6 +202,17 @@ void PlayerPawn::Killed(PlayerPawn *victim, Actor *inflictor)
 // Called when two actors touch one another
 // Returns true if any interaction takes place.
 
+/// The tail of 1x PIT_CheckThing (p_map.c:1209-1230): a solid thing blocks. Under Boom rules a
+/// non-solid mover (e.g. a corpse) is not blocked by it, and a NOCLIPTHING thing is skipped earlier.
+bool Actor::TouchSolid(Actor *p) const
+{
+    if (!(p->flags & MF_SOLID))
+        return false;
+    if (!compat::Get().boom)
+        return true;
+    return (flags & MF_SOLID) != 0; // (NOCLIPTHING things were already skipped)
+}
+
 bool Actor::Touch(Actor *p)
 {
 
@@ -457,7 +468,7 @@ bool DActor::Touch(Actor *p)
         return p->flags & MF_SOLID; // most specials are not solid...
     }
 
-    return (p->flags & MF_SOLID);
+    return TouchSolid(p);
 }
 
 bool PlayerPawn::Touch(Actor *p)
@@ -483,7 +494,7 @@ bool PlayerPawn::Touch(Actor *p)
         }
     }
 
-    return (p->flags & MF_SOLID);
+    return TouchSolid(p);
 }
 
 //======================================================

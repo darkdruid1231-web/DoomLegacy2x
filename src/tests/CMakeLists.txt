@@ -729,14 +729,21 @@ add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_enemies
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_friends
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# 1,2,3 and 1,2,4: the player slides along a wall, a corpse is pushed past a living monster
+add_test(NAME parity_mbf_slide
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_mbf_slide PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,3")
+add_test(NAME parity_mbf_corpse
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_mbf_corpse PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,4")
 set_tests_properties(parity_mbf_enemies PROPERTIES ENVIRONMENT "MBF_ONLY=2,3")
 set_tests_properties(parity_mbf_friends PROPERTIES ENVIRONMENT "MBF_ONLY=4,5")
-set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.
 add_executable(test_bossdeath_gtest unit/test_bossdeath_gtest.cpp)

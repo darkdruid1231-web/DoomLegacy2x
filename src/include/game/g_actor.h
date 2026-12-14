@@ -425,6 +425,7 @@ class Actor : public Thinker, public NetObject
 
     // in p_inter.cpp
     virtual bool Touch(Actor *a); ///< Actor touches another Actor
+    bool TouchSolid(Actor *p) const; ///< 1x PIT_CheckThing tail: does solid p block this?
     virtual void Die(Actor *inflictor, Actor *source, int dtype);
     virtual void Killed(class PlayerPawn *victim, Actor *inflictor);
     virtual bool Morph(mobjtype_t form);

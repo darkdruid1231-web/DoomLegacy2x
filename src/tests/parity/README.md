@@ -28,11 +28,10 @@ list, which 2x reproduces since the class lists were ported).
 
 Status of the MBF scenario (`SCENARIO=mbf`: friend zombieman, enemy imp, enemy sergeant, friend imp and a
 helper dog on E1M1, with a damaging sector): `MBF_ONLY=1,2,3` keeps only those monster indices (the player
-is always kept). The full scenario agrees for 500 tics (first divergence at tic 518, not yet examined),
-as do `2,3`, `4,5`, `3,4`, `1,3`, `1,4`, `1,5`, `2,4` and `2,3,4`. `1,2` agrees to tic 497, `1,2,3` to 407
-and `1,2,4` to 299. Player wall sliding is now a fixed-point port of 1x `P_SlideMove`, and short path
-traces test against the infinite line like 1x `PIT_AddLineIntercepts`. Still unexamined: the `1,2,3` tic 408
-player drift, a corpse sliding off a ledge (`1,2,4`) and tic 498/518 RNG differences.
+is always kept). The full scenario and every subset tried agree for 1000 tics. Behaviours ported for this: player wall
+sliding (fixed-point `P_SlideMove`), 1x's lossy fixed-point `P_InterceptVector` and its infinite-line test
+for short traces in `PIT_AddLineIntercepts`, non-solid movers (corpses) passing living things under Boom
+rules, `pursuecount` reset in `A_Look`, and the MBF `MF_JUSTHIT` memory of a melee attack.
 
 ## Running under ctest
 

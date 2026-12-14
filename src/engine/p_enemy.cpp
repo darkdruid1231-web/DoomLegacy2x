@@ -1407,6 +1407,7 @@ void A_Look(DActor *actor)
     }
 
     actor->threshold = 0; // any shot will wake up
+    actor->pursuecount = 0; // 1x p_enemy.c:2516 (MBF)
     Actor *targ = actor->subsector->sector->soundtarget;
 
     // MBF: friendly monsters go after monsters first (1x A_Look)
@@ -1565,6 +1566,11 @@ void A_Chase(DActor *actor)
 
         actor->SetState(actor->info->meleestate);
         actor->pres->SetAnim(presentation_t::Melee);
+
+        // MBF: remember an attack, a missile-less friend keeps fighting (1x p_enemy.c:2860)
+        if (P_MbfAI() && !actor->info->missilestate)
+            actor->eflags |= MFE_JUSTHIT;
+
         return;
     }
 
