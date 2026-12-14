@@ -335,6 +335,11 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // set color translations for player sprites
 
     p->yaw = ANG45 * (mthing->angle / 45);
+    // The pawn takes its yaw from the player's ticcmd every tic (PlayerPawn::Move), and the view
+    // of a player the server does not control builds that from the pawn.  Start both from the
+    // spawn angle, as 1x does with localangle, or a remote player would face 0 until it turns.
+    pi->cmd.yaw = p->yaw >> 16;
+    pi->cmd.pitch = 0;
 
     // setup gun psprite
     p->SetupPsprites();

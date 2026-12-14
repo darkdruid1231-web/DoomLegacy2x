@@ -155,6 +155,26 @@ TEST(NetState, BotsAreNotSpecial)
     EXPECT_EQ(6u + 5u * 20u, n);
 }
 
+
+// A coordinate has to come out of the packet as it went in: the client once rebuilt it with the
+// shifting fixed_t(int) constructor and the pawn of a joined player ended up far from the server's.
+TEST(NetState, CoordinatesSurviveTheWire)
+{
+    const fixed_t xs[] = {fixed_t(1056), fixed_t(-3616), fixed_t(0), fixed_t(1056) + fixed_t(0.5)};
+    for (size_t i = 0; i < sizeof(xs) / sizeof(xs[0]); i++)
+    {
+        PlayerSnap p = Snap(1, true);
+        p.x = FixedToWire(xs[i]);
+        uint8_t buf[256];
+        size_t n = Encode(TYPE, 1, {p}, buf, sizeof(buf));
+        uint32_t tic;
+        std::vector<PlayerSnap> out;
+        ASSERT_TRUE(Receive(buf, n, tic, out));
+        ASSERT_EQ(1u, out.size());
+        EXPECT_TRUE(FixedFromWire(out[0].x) == xs[i]);
+    }
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

@@ -1304,9 +1304,9 @@ void LNetInterface::BroadcastGameState()
         if (p->pawn)
         {
             sn.has_mobj = true;
-            sn.x = p->pawn->pos.x.value();
-            sn.y = p->pawn->pos.y.value();
-            sn.z = p->pawn->pos.z.value();
+            sn.x = netstate::FixedToWire(p->pawn->pos.x);
+            sn.y = netstate::FixedToWire(p->pawn->pos.y);
+            sn.z = netstate::FixedToWire(p->pawn->pos.z);
             sn.yaw = p->pawn->yaw;
             sn.state = 0; // state index not available for PlayerPawn
         }

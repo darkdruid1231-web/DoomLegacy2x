@@ -15,6 +15,7 @@ set(UTIL_BASE_SOURCES
     netrepair.cpp
     netwait.cpp
     netstate.cpp
+    netticcmd.cpp
     netserver.cpp
     mserv.cpp
     netchat.cpp

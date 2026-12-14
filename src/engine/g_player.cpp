@@ -340,6 +340,12 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 
     cmd.Clear();
     invTics = invSlot = invPos = 0;
+    // not interpolating: these were left uninitialised, so a joined client's own pawn was snapped
+    // to a target of 0 (yaw 0, position 0,0) once the garbage interp_tics ran out
+    interp_x = interp_y = interp_z = target_x = target_y = target_z = 0;
+    interp_angle = target_angle = 0;
+    interp_frac = 0;
+    interp_tics = interp_elapsed = 0;
     hasPendingCmd = false;
     last_seq = 0;
 
@@ -680,9 +686,9 @@ void PlayerInfo::AdvanceInterpolation()
     if (interp_elapsed >= interp_tics)
     {
         // Interpolation complete - snap to target
-        pawn->pos.x = target_x;
-        pawn->pos.y = target_y;
-        pawn->pos.z = target_z;
+        pawn->apos.x = target_x;
+        pawn->apos.y = target_y;
+        pawn->apos.z = target_z;
         pawn->yaw = target_angle;
         interp_tics = 0; // Disable further interpolation
     }
@@ -690,9 +696,9 @@ void PlayerInfo::AdvanceInterpolation()
     {
         // Linear interpolation
         fixed_t f = (fixed_t::UNIT * interp_elapsed) / interp_tics;
-        pawn->pos.x = interp_x + (target_x - interp_x) * f;
-        pawn->pos.y = interp_y + (target_y - interp_y) * f;
-        pawn->pos.z = interp_z + (target_z - interp_z) * f;
+        pawn->apos.x = interp_x + (target_x - interp_x) * f;
+        pawn->apos.y = interp_y + (target_y - interp_y) * f;
+        pawn->apos.z = interp_z + (target_z - interp_z) * f;
         // Angle interpolation needs special handling for wrapping
         angle_t delta = target_angle - interp_angle;
         if (delta > ANG180)

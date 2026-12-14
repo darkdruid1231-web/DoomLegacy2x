@@ -27,6 +27,7 @@
 #include "doomdef.h"
 
 #include "n_connection.h"
+#include "netticcmd.h"
 #include "n_interface.h"
 #include "n_netfil.h"
 #include "n_netrepair.h"
@@ -488,19 +489,17 @@ void LConnection::rpcRequestPOVchange_c2s(S32 pnum)
 
 void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
 {
+    netticcmd::Packet p;
+    p.pnum = pnum;
+    p.seq = seq;
+    p.tic = uint32_t(game.tic); // for the consistency check (1x clientpak.consistency)
+    p.checksum = uint16_t(NetRepair_Checksum());
+    p.cmd = *cmd;
+
     uint8_t buf[48];
-    lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(PKT_TICCMD_C2S));
-    bs.write(pnum);  // player number
-    bs.write(seq);    // sequence number for reliable delivery
-    bs.write(uint32_t(game.tic));                  // for the consistency check (1x clientpak.consistency)
-    bs.write(uint16_t(NetRepair_Checksum()));
-    // Send only the essential movement fields
-    bs.write(cmd->forward);   // forward/backward movement
-    bs.write(cmd->side);      // strafe left/right
-    bs.write(cmd->yaw);       // turn angle
-    bs.write(cmd->buttons);   // buttons and weapon changes
-    sendPacket(buf, bs.getNumBytes());
+    size_t n = netticcmd::Encode(PKT_TICCMD_C2S, p, buf, sizeof(buf));
+    if (n)
+        sendPacket(buf, n);
 }
 
 void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
@@ -567,26 +566,14 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         case PKT_TICCMD_C2S:
         {
             // Read ticcmd from client (with player number and sequence)
-            S32 pnum;
-            uint16_t seq;
-            stream->read(&pnum);
-            stream->read(&seq);
-            uint32_t ctic;
-            uint16_t ccs;
-            stream->read(&ctic);
-            stream->read(&ccs);
-            NetRepair_ServerCheck(this, ctic, (int16_t)ccs);
-            ticcmd_t cmd;
-            cmd.forward = stream->readInt8();
-            cmd.side = stream->readInt8();
-            cmd.yaw = stream->readInt16();
-            cmd.buttons = stream->readUInt16();
-            cmd.item = 0;
-            cmd.pitch = 0;
+            netticcmd::Packet pk;
+            if (!netticcmd::Decode(*stream, pk))
+                break; // truncated packet
+            NetRepair_ServerCheck(this, pk.tic, (int16_t)pk.checksum);
 
             // Forward to server for processing (includes player number and sequence)
             if (netInterface)
-                netInterface->OnReceiveTiccmd(this, pnum, &cmd, seq);
+                netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq);
         }
         break;
 
@@ -604,7 +591,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 uint8_t pnum = sn.number;
                 bool hasMobj = sn.has_mobj;
                 // the snapshot holds raw 16.16 values (fixed_t(int) would shift them again)
-                fixed_t server_x(sn.x, true), server_y(sn.y, true), server_z(sn.z, true);
+                fixed_t server_x = netstate::FixedFromWire(sn.x), server_y = netstate::FixedFromWire(sn.y),
+                        server_z = netstate::FixedFromWire(sn.z);
                 uint32_t server_angle = sn.yaw;
                 uint16_t stateIndex = sn.state;
 
@@ -676,9 +664,9 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                     {
                         // Set up interpolation from current position to server position
                         // Save current position as start of interpolation
-                        remotePlayer->interp_x = remotePlayer->pawn->pos.x;
-                        remotePlayer->interp_y = remotePlayer->pawn->pos.y;
-                        remotePlayer->interp_z = remotePlayer->pawn->pos.z;
+                        remotePlayer->interp_x = remotePlayer->pawn->apos.x;
+                        remotePlayer->interp_y = remotePlayer->pawn->apos.y;
+                        remotePlayer->interp_z = remotePlayer->pawn->apos.z;
                         remotePlayer->interp_angle = remotePlayer->pawn->yaw;
 
                         // Set target position

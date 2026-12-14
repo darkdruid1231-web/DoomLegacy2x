@@ -174,6 +174,20 @@ target_link_libraries(test_netstate_gtest PRIVATE
 add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
 
 # ---------------------------------------------------------------------------
+# test_netticcmd_gtest — the client's per-tic input packet.
+# ---------------------------------------------------------------------------
+add_executable(test_netticcmd_gtest unit/test_netticcmd_gtest.cpp)
+target_include_directories(test_netticcmd_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netticcmd_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
+
+# ---------------------------------------------------------------------------
 # test_netserver_gtest — server settings rules (sv_name, sv_maxplayers, join checks).
 # ---------------------------------------------------------------------------
 add_executable(test_netserver_gtest unit/test_netserver_gtest.cpp)

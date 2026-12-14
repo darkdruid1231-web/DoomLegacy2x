@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <vector>
+#include "m_fixed.h"
 
 namespace lnet
 {
@@ -36,6 +37,11 @@ struct PlayerSnap
     uint32_t yaw = 0;
     uint16_t state = 0;
 };
+
+/// The packet carries a coordinate as the raw 16.16 value.  fixed_t(int) would shift it again,
+/// which put a joined client'"'"'s pawn in the wrong place (and so in the wrong blockmap cell).
+inline int32_t FixedToWire(fixed_t f) { return int32_t(f.value()); }
+inline fixed_t FixedFromWire(int32_t raw) { return fixed_t(raw, true); }
 
 /// Largest number of players one packet can carry in `cap` bytes.
 size_t MaxPlayers(size_t cap);
