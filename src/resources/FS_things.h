@@ -215,6 +215,7 @@ const MF_MISSILE = 25;
 const MF_CORPSE = 26;
 const MF_MONSTER = 27;
 const MF_PLAYER = 28;
+const MF_ICECORPSE = 29; // Hexen: frozen corpse
 
 // Heretic thing flags (objflag2)
 const MF2_LOGRAV = 0;      // Alternate gravity setting
@@ -227,6 +228,8 @@ const MF2_CANNOTPUSH = 6; // Cannot push other pushable mobjs
 const MF2_FLOORHUGGER = 7;
 const MF2_CEILINGHUGGER = 8;
 const MF2_NONBLASTABLE = 9;
+const MF2_QUICKTORETALIATE = 10; // Switches targets and retaliates when attacked
+const MF2_NOTARGET = 11;         // Not targeted by monsters of the same team
 
 const MF2_FLOATBOB = 12;   // Use float bobbing z movement
 const MF2_THRUGHOST = 13;  // Missile will pass through ghosts

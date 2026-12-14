@@ -1013,7 +1013,7 @@ void SF_ObjFlag()
         mo = MobjForSvalue(t_argv[0]);
         f = intvalue(t_argv[1]);
 
-        if (mo)
+        if (mo && f >= 0 && f < 32)
         {
             int newflag;
             // remove old bit
@@ -1026,7 +1026,7 @@ void SF_ObjFlag()
     }
 
     // nullptr check:
-    t_return.value.i = mo ? !!(mo->flags & (1 << f)) : 0;
+    t_return.value.i = (mo && f >= 0 && f < 32) ? !!(mo->flags & (1u << f)) : 0;
 }
 
 // apply momentum to a thing
@@ -3215,43 +3215,55 @@ void SF_Resurrect()
     }
 }
 
+/// Shared body of objflag2/objeflag (1x t_func.c:1749, 1795): test or set bit "flag" of a flag word.
+/// With one argument the flag is tested on the trigger object.
+static void ObjFlagWord(const char *name, bool extra)
+{
+    t_return.type = svt_int;
+    t_return.value.i = 0;
+
+    if (t_argc == 0)
+    {
+        script_error("%s: no arguments for function\n", name);
+        return;
+    }
+
+    Actor *mo;
+    int f;
+    if (t_argc == 1)
+    {
+        mo = current_script->trigger;
+        f = intvalue(t_argv[0]);
+    }
+    else
+    {
+        mo = MobjForSvalue(t_argv[0]);
+        f = intvalue(t_argv[1]);
+    }
+
+    if (!mo || f < 0 || f >= 32)
+        return;
+
+    Uint32 mask = 1u << f;
+    Uint32 &word = extra ? mo->eflags : mo->flags2;
+    if (t_argc == 3)
+    {
+        if (intvalue(t_argv[2]))
+            word |= mask;
+        else
+            word &= ~mask;
+    }
+    t_return.value.i = (word & mask) ? 1 : 0;
+}
+
 void SF_ObjFlag2()
 {
-    // objflag2(mobj, flag, {value}) - Extended flag
-    t_return.type = svt_int;
-    
-    if (t_argc < 2)
-    {
-        script_error("objflag2: requires mobj and flag arguments\n");
-        t_return.value.i = 0;
-        return;
-    }
-    
-    Actor *mo = MobjForSvalue(t_argv[0]);
-    if (!mo)
-    {
-        t_return.value.i = 0;
-        return;
-    }
-    
-    int f = intvalue(t_argv[1]);
-    
-    if (t_argc >= 3)
-    {
-        int val = intvalue(t_argv[2]);
-        if (val)
-            mo->eflags |= (1 << f);
-        else
-            mo->eflags &= ~(1 << f);
-    }
-    
-    t_return.value.i = (mo->eflags & (1 << f)) ? 1 : 0;
+    ObjFlagWord("objflag2", false);
 }
 
 void SF_ObjEFlag()
 {
-    // Same as objflag2
-    SF_ObjFlag2();
+    ObjFlagWord("objeflag", true);
 }
 
 void SF_ObjType()
