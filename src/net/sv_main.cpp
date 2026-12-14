@@ -205,7 +205,6 @@ consvar_t cv_teamplay = {"teamplay", "0", CV_NETVAR | CV_CALL, teamplay_cons_t, 
 consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
-// 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
 // 1x p_fab.c:54: door and platform delay control.
 CV_PossibleValue_t doordelay_cons_t[] = {{0, "0.9x Fast"}, {1, "Normal"},   {2, "1.2x Slow"},
                                          {3, "1.6x Slow"}, {4, "2x Slow"}, {5, "3x Slow"},
@@ -226,6 +225,15 @@ CV_PossibleValue_t tired_cons_t[] = {{0, "Off"}, {1, "easy"}, {2, "half"}, {3, "
 CV_PossibleValue_t drown_cons_t[] = {{0, "Off"}, {1, "Legacy"}, {2, "Boom"}, {0, NULL}};
 consvar_t cv_tired_run = {"tiredrun", "0", CV_SAVE | CV_NETVAR, tired_cons_t};
 consvar_t cv_drown = {"drown", "0", CV_SAVE | CV_NETVAR, drown_cons_t};
+// 1x r_main.c:300: invulnerability colormap on the sky, Vanilla keeps the sky unchanged.
+CV_PossibleValue_t invul_skymap_cons_t[] = {{0, "Vanilla"}, {1, "Boom"}, {0, NULL}};
+static void InvulSkymap_OnChange()
+{
+    compat::Get().invul_skymap = cv_invul_skymap.value;
+}
+consvar_t cv_invul_skymap = {"invul_skymap", "1", CV_SAVE | CV_CALL, invul_skymap_cons_t,
+                             InvulSkymap_OnChange};
+// 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
@@ -990,6 +998,7 @@ void SV_Init()
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();
+    cv_invul_skymap.Reg();
     cv_tired_run.Reg();
     cv_drown.Reg();
     cv_pickupflash.Reg();

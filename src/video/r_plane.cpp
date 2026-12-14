@@ -23,6 +23,7 @@
 /// while maintaining a per column clipping list only.
 /// Moreover, the sky areas have to be determined.
 
+#include "compat.h"
 #include "console.h"
 #include "doomdef.h"
 
@@ -676,12 +677,10 @@ void Rend::R_DrawPlanes()
                 //  i.e. colormaps[0] is used.
                 // Because of this hack, sky is not affected
                 //  by INVUL inverse mapping.
-#if 0
-            // BP: this fix sky not inversed in invuln but it is a original doom2 feature (bug?)
-            if(fixedcolormap)
-	      dc_colormap = fixedcolormap + base_colormap;
+            // 1x r_plane.c:766, invul sky bug fix from PrBoom
+            if (compat::Get().invul_skymap && fixedcolormap)
+                dc_colormap = fixedcolormap + base_colormap;
             else
-#endif
                 dc_colormap = base_colormap;
                 dc_texturemid = skytexturemid;
                 dc_texheight = skytex->tex[0].t->height;

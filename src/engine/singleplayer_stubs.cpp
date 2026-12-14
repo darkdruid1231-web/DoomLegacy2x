@@ -46,6 +46,7 @@ consvar_t cv_respawnmonsters = {"respawnmonsters", "0", 0};
 consvar_t cv_allowmlook = {"allowfreelook", "1", 0};
 consvar_t cv_exitmode = {"exitmode", "0", 0};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", 0};
+consvar_t cv_invul_skymap = {"invul_skymap", "1", 0};
 consvar_t cv_tired_run = {"tiredrun", "0", 0};
 consvar_t cv_drown = {"drown", "0", 0};
 consvar_t cv_pickupflash = {"pickupflash", "1", 0};
