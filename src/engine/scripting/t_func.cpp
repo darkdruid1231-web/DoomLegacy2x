@@ -59,6 +59,7 @@
 #include "command.h"
 #include "cvars.h"
 #include "doomtype.h"
+#include "fsmobjtype.h"
 
 #include "g_actor.h"
 #include "g_decorate.h"
@@ -727,7 +728,7 @@ void SF_Spawn()
         return;
     }
 
-    mobjtype_t objtype = mobjtype_t(intvalue(t_argv[0]));
+    mobjtype_t objtype = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[0])));
 
     fixed_t x, y, z;
     x = intvalue(t_argv[1]);
@@ -773,7 +774,7 @@ void SF_SpawnExplosion()
         return;
     }
 
-    mobjtype_t type = mobjtype_t(intvalue(t_argv[0]));
+    mobjtype_t type = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[0])));
     if (type < 0 || type >= NUMMOBJTYPES)
     {
         script_error("SpawnExplosion: Invalud type number\n");
@@ -2798,7 +2799,7 @@ void SF_SpawnMissile()
     
     Actor *source = MobjForSvalue(t_argv[0]);
     Actor *target = MobjForSvalue(t_argv[1]);
-    mobjtype_t type = mobjtype_t(intvalue(t_argv[2]));
+    mobjtype_t type = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[2])));
     
     if (!source || !target)
     {
@@ -3251,10 +3252,12 @@ void SF_ObjEFlag()
 
 void SF_ObjType()
 {
-    // objtype - simplified (type member may not exist)
+    // 1x t_func.c:2123: type of the given mobj, the trigger when none is given, 0 when absent
+    Actor *mo = t_argc ? MobjForSvalue(t_argv[0]) : trigger_obj;
+    DActor *d = mo ? mo->Inherits<DActor>() : NULL;
+
     t_return.type = svt_int;
-    t_return.value.i = -1;
-    script_error("objtype: not available in this version\n");
+    t_return.value.i = d ? fsmobjtype::ToScript(d->type) : 0;
 }
 
 void SF_SetObjProperty()
@@ -3496,11 +3499,24 @@ void SF_WaitTic()
 // extern int fov; // r_main.c
 int fov;
 
+// 1x t_func.c:4575: script variables holding the console/display player numbers (0-based,
+// the players[] index in 1x; 2x player numbers are 1-based, FindPlayer(n + 1)).
+static int fs_consoleplayer = 0;
+static int fs_displayplayer = 0;
+
+/// Refresh consoleplayer/displayplayer before a script runs.
+void FS_UpdatePlayerVars()
+{
+    PlayerInfo *c = LocalPlayers[0].info;
+    fs_consoleplayer = c ? c->number - 1 : 0;
+    fs_displayplayer = ViewPlayers.size() ? ViewPlayers[0]->number - 1 : fs_consoleplayer;
+}
+
 void FS_init_functions()
 {
     // add all the functions
-    // add_game_int("consoleplayer", &consoleplayer);
-    // add_game_int("displayplayer", &displayplayer);
+    add_game_int("consoleplayer", &fs_consoleplayer);
+    add_game_int("displayplayer", &fs_displayplayer);
     add_game_int("fov", &fov);
     add_game_int("zoom", &fov); // SoM: BAKWARDS COMPATABILITY!
     add_game_mobj("trigger", &trigger_obj);
