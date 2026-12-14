@@ -202,6 +202,16 @@ target_link_libraries(test_tables_gtest PRIVATE
 add_test(NAME tables_gtest COMMAND test_tables_gtest)
 
 # ---------------------------------------------------------------------------
+# test_swdepth_gtest — software renderer framebuffer depth for scr_depth (#68).
+# ---------------------------------------------------------------------------
+add_executable(test_swdepth_gtest unit/test_swdepth_gtest.cpp)
+target_include_directories(test_swdepth_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_swdepth_gtest PRIVATE gtest)
+add_test(NAME swdepth_gtest COMMAND test_swdepth_gtest)
+
+# ---------------------------------------------------------------------------
 # test_palettecopy_gtest — the renderer's private copy of PLAYPAL.
 # ---------------------------------------------------------------------------
 add_executable(test_palettecopy_gtest unit/test_palettecopy_gtest.cpp)

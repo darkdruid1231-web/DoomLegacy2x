@@ -51,6 +51,7 @@ static SDL_DisplayMode* vidInfo_ptr = NULL;
 
 #include "i_system.h"
 #include "i_video.h"
+#include "swdepth.h"
 
 #include "m_argv.h"
 #include "screen.h"
@@ -348,17 +349,9 @@ static void BuildDisplayModeLists()
 
 static void ApplySoftwareBpp()
 {
-    if (cv_scr_depth.value <= 8)
-    {
-        vid.BitsPerPixel = 8;
-        vid.BytesPerPixel = 1;
-    }
-    else
-    {
-        // Software renderer only supports 8-bit and 16-bit paths.
-        vid.BitsPerPixel = 16;
-        vid.BytesPerPixel = 2;
-    }
+    // 8 bits unless highcolor is asked for, see swdepth.h
+    vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+    vid.BytesPerPixel = vid.BitsPerPixel / 8;
 }
 #endif
 
@@ -780,16 +773,8 @@ int I_SetVideoMode(int modeNum)
     // Original SDL1 code (fullscreen/windowed only; borderless not supported on SDL1)
     if (rendermode == render_soft)
     {
-        if (cv_scr_depth.value <= 8)
-        {
-            vid.BitsPerPixel = 8;
-            vid.BytesPerPixel = 1;
-        }
-        else
-        {
-            vid.BitsPerPixel = 16;
-            vid.BytesPerPixel = 2;
-        }
+        vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+        vid.BytesPerPixel = vid.BitsPerPixel / 8;
     }
     vid.width  = windowedModes[modeNum].w;
     vid.height = windowedModes[modeNum].h;
@@ -981,16 +966,8 @@ bool I_StartupGraphics()
         vid.BitsPerPixel = 8;
     }
 #else
-    if (cv_scr_depth.value <= 8)
-    {
-        vid.BytesPerPixel = 1;
-        vid.BitsPerPixel = 8;
-    }
-    else
-    {
-        vid.BytesPerPixel = 2;
-        vid.BitsPerPixel = 16;
-    }
+    vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+    vid.BytesPerPixel = vid.BitsPerPixel / 8;
 #endif
 
     // default resolution
