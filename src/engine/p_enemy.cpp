@@ -22,6 +22,7 @@
 /// \brief Enemy thinking, AI.
 /// Action Functions that are associated with states/frames.
 
+#include "nodepatrol.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -804,6 +805,7 @@ bool DActor::LookForEnemies(bool allaround)
                     continue;
                 if (anyone || IsVisible(this, k->pawn, allaround))
                 {
+                    RememberNode();
                     target = k->pawn;
                     // get out of the refiring loop, to avoid hitting the player accidentally
                     if (info->missilestate)
@@ -867,6 +869,7 @@ bool DActor::LookForEnemies(bool allaround)
                 continue; // Player isn't sneaking, but still didn't detect
         }
 
+        RememberNode();
         target = p;
         // MBF pursuit: stick to a newly found player for a while (1x p_enemy.c:2251)
         int th = compat::PursuitThresholdOnPlayerTarget(compat::Get());
@@ -920,9 +923,23 @@ bool DActor::AcceptTarget(Actor *mo, bool allaround)
         return false;
 
     // 1x: remember the previous target, then take the new one
+    RememberNode();
     lastenemy = target;
     target = mo;
     return true;
+}
+
+// 1x p_enemy.c:2240: remember the old target node for later
+static bool IsNode(Actor *a)
+{
+    DActor *d = a ? a->Inherits<DActor>() : NULL;
+    return d && d->type == MT_NODE;
+}
+
+void DActor::RememberNode()
+{
+    if (target && IsNode(target))
+        targetnode = target->Inherits<DActor>();
 }
 
 static DActor *ft_actor;
@@ -1028,6 +1045,14 @@ bool DActor::HelpFriend()
 //
 void A_Look(DActor *actor)
 {
+    // Is there a node we must follow? (1x p_enemy.c:2503)
+    if (actor->targetnode)
+    {
+        actor->target = actor->targetnode;
+        actor->SetState(actor->info->seestate);
+        return;
+    }
+
     actor->threshold = 0; // any shot will wake up
     Actor *targ = actor->subsector->sector->soundtarget;
 
@@ -1099,7 +1124,16 @@ void A_Chase(DActor *actor)
     int delta;
 
     if (actor->reactiontime)
+    {
         actor->reactiontime--;
+
+        // We are pausing at a node, just look for players (1x p_enemy.c:2703)
+        if (actor->target && IsNode(actor->target))
+        {
+            actor->LookForEnemies(false);
+            return;
+        }
+    }
 
     // modify target threshold
     if (actor->threshold)
@@ -1133,7 +1167,9 @@ void A_Chase(DActor *actor)
             actor->yaw += ANG90 / 2;
     }
 
-    if (!actor->target || !(actor->target->flags & MF_SHOOTABLE))
+    // do not mess with walking nodes (1x p_enemy.c:2765)
+    if (!actor->target ||
+        (!(actor->target->flags & MF_SHOOTABLE) && !IsNode(actor->target)))
     {
         // look for a new target
         if (actor->LookForEnemies(true))
@@ -1152,6 +1188,10 @@ void A_Chase(DActor *actor)
             actor->P_NewChaseDir();
         return;
     }
+
+    // a node is not attackable (1x p_enemy.c:2841)
+    if (IsNode(actor->target))
+        goto nomissile;
 
     // check for melee attack
     if (actor->info->meleestate && actor->CheckMeleeRange())
@@ -1180,8 +1220,8 @@ void A_Chase(DActor *actor)
     }
 
 nomissile:
-    // possibly choose another target
-    if (!actor->threshold)
+    // possibly choose another target (1x p_enemy.c:2892: not while walking nodes)
+    if (!actor->threshold && !IsNode(actor->target))
     {
         const compat::State &cs = compat::Get();
         if (!P_MbfAI())
@@ -1222,6 +1262,42 @@ nomissile:
                 else if (actor->LookForEnemies(true))
                     return;
             }
+        }
+    }
+
+    // Patrolling nodes (1x p_enemy.c:2967)
+    if (actor->target && IsNode(actor->target))
+    {
+        // Check if a player is near
+        if (actor->LookForEnemies(false))
+        {
+            // We found one, let him know we saw him!
+            S_StartScreamSound(actor, actor->info->seesound);
+            return;
+        }
+
+        // Did we touch a node as target?
+        DActor *node = actor->target->Inherits<DActor>();
+        if (node &&
+            nodepatrol::Reached(P_XYdist(actor->pos, node->pos), node->info->radius))
+        {
+            nodepatrol::Result r = nodepatrol::OnTouch(node->nodescript, node->nodewait,
+                                                       node->nextnode != NULL);
+            if (r.run_script >= 0)
+                actor->mp->FS_RunScript(r.run_script, actor);
+            if (r.wait)
+                actor->reactiontime = r.wait;
+            if (r.advance)
+            {
+                actor->target = node->nextnode;
+                actor->targetnode = node->nextnode;
+            }
+            else
+            {
+                actor->target = NULL;
+                actor->targetnode = NULL;
+            }
+            return;
         }
     }
 

@@ -1374,6 +1374,8 @@ DActor::DActor() : Actor()
     tics = movedir = movecount = threshold = 0;
     lastlook = -1;
     pursuecount = 0;
+    nextnode = targetnode = NULL;
+    nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;
 }
 
@@ -1406,6 +1408,8 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
     movedir = movecount = threshold = 0;
     lastlook = -1;
     pursuecount = 0;
+    nextnode = targetnode = NULL;
+    nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;
 
     // do not set the state with SetState,
@@ -1882,4 +1886,14 @@ void DActor::FloorBounceMissile()
 
     if (info->painsound)
         S_StartSound(this, info->painsound); // for missiles, this is the wall/floor bounce sound
+}
+
+// NULLs pointers to objects that will be deleted soon
+void DActor::CheckPointers()
+{
+    Actor::CheckPointers();
+    if (nextnode && (nextnode->eflags & MFE_REMOVE))
+        nextnode = NULL;
+    if (targetnode && (targetnode->eflags & MFE_REMOVE))
+        targetnode = NULL;
 }

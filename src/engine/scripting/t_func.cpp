@@ -88,6 +88,7 @@
 
 #include "i_video.h"
 
+#include "nodepatrol.h"
 #include "t_func.h"
 #include "t_parse.h"
 #include "t_script.h"
@@ -1095,6 +1096,10 @@ void SF_MobjTarget()
         else
         {
             mo->target = MobjForSvalue(t_argv[1]);
+            // Also remember node here (1x t_func.c:1926)
+            DActor *tn = mo->target ? mo->target->Inherits<DActor>() : NULL;
+            if (dmo && tn && tn->type == MT_NODE)
+                dmo->targetnode = tn;
             if (dmo && dmo->info->seestate)
                 dmo->SetState(dmo->info->seestate);
         }
@@ -2366,6 +2371,70 @@ int String2Hex(const char *s)
 #undef HEX2INT
 }
 
+// Path nodes (1x t_func.c:2520-2610)
+static DActor *NodeForSvalue(svalue_t v, const char *fname)
+{
+    Actor *a = MobjForSvalue(v);
+    if (!a)
+        return NULL;
+    DActor *d = a->Inherits<DActor>();
+    if (!d || d->type != MT_NODE)
+    {
+        script_error("%s: mobj is not a node\n", fname);
+        return NULL;
+    }
+    return d;
+}
+
+// SetNodeNext( mobj, next_mobj )
+void SF_SetNodeNext()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodenext: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodeNext");
+    DActor *next = mo ? NodeForSvalue(t_argv[1], "SetNodeNext") : NULL;
+    if (mo && next)
+        mo->nextnode = next;
+}
+
+// SetNodePause( mobj, waittime )
+void SF_SetNodePause()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodewait: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodePause");
+    if (mo)
+        mo->nodewait = intvalue(t_argv[1]);
+}
+
+// SetNodeScript( mobj, scriptnum )
+void SF_SetNodeScript()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodescript: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodeScript");
+    if (!mo)
+        return;
+
+    int sn = intvalue(t_argv[1]);
+    // Check if the script is defined
+    if (sn < 0 || sn >= MAXSCRIPTS || !current_map->FS_levelscript->children[sn])
+    {
+        script_error("SetNodeScript: script not defined\n");
+        return;
+    }
+    mo->nodescript = nodepatrol::StoredScript(sn);
+}
+
 void SF_SetCorona()
 {
 #warning setcorona: Hurdler, must be uncommented once the new dynamic light code is OK
@@ -3554,6 +3623,11 @@ void FS_init_functions()
     new_function("playeraddfrag", SF_PlayerAddFrag);
     new_function("skincolor", SF_SkinColor);
     new_function("playerkeysbyte", SF_PlayerKeysByte);
+    new_function("playerkeysb", SF_PlayerKeysByte); // 1x name
+    new_function("playerselwep", SF_PlayerSelectedWeapon); // 1x name
+    new_function("setnodenext", SF_SetNodeNext);
+    new_function("setnodewait", SF_SetNodePause);
+    new_function("setnodescript", SF_SetNodeScript);
     new_function("playerarmor", SF_PlayerArmor);
     new_function("playerweapon", SF_PlayerWeapon);
     new_function("playerselectedweapon", SF_PlayerSelectedWeapon);

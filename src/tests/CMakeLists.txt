@@ -627,6 +627,14 @@ target_include_directories(test_exitlevel_gtest PRIVATE
 target_link_libraries(test_exitlevel_gtest PRIVATE gtest)
 add_test(NAME exitlevel_gtest COMMAND test_exitlevel_gtest)
 
+# test_nodepatrol_gtest — path node patrolling rules.  1x p_enemy.c:2967.
+add_executable(test_nodepatrol_gtest unit/test_nodepatrol_gtest.cpp)
+target_include_directories(test_nodepatrol_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_nodepatrol_gtest PRIVATE gtest)
+add_test(NAME nodepatrol_gtest COMMAND test_nodepatrol_gtest)
+
 # test_turbo_gtest — the turbo console command and allowturbo.  1x g_game.c:1473.
 add_executable(test_turbo_gtest unit/test_turbo_gtest.cpp)
 target_include_directories(test_turbo_gtest PRIVATE

@@ -506,6 +506,12 @@ class DActor : public Actor
     Sint16 lastlook;  ///< Player number last looked for.
     Sint16 pursuecount; ///< MBF: tics until the monster reconsiders its target
 
+    // path nodes (1x p_mobj.h:553): used by MT_NODE things and the monsters patrolling them
+    DActor *nextnode;   ///< node to chase after touching this one (MT_NODE only)
+    DActor *targetnode; ///< node to return to after dealing with a player
+    int nodescript;     ///< script to run when this node is touched, +1 (0 = none)
+    int nodewait;       ///< tics a patrolling monster waits at this node
+
     Sint32 special1, special2, special3; ///< mobjtype dependent general storage
 
   public:
@@ -545,6 +551,8 @@ class DActor : public Actor
     bool CheckMeleeRangeAt(fixed_t req_range);
     fixed_t MeleeRange() const;
     bool CheckMissileRange();
+    virtual void CheckPointers();
+    void RememberNode();                    ///< 1x: keep a node target for later
     bool LookForEnemies(bool allaround);
     bool LookForMonsters(bool allaround);   ///< MBF P_LookForMonsters
     bool LookForTargets(bool allaround);    ///< MBF P_LookForTargets
