@@ -88,6 +88,7 @@
 
 #include "i_video.h"
 
+#include "fsweapon.h"
 #include "nodepatrol.h"
 #include "t_func.h"
 #include "t_parse.h"
@@ -3082,20 +3083,69 @@ void SF_PlayerArmor()
     script_error("playerarmor: not available in this version\n");
 }
 
+// Test or Set (1x t_func.c:1055)
+// PlayerWeapon(player, weaponnum, [give])
+// weaponnum is 1x's script numbering, see fsweapon.h
 void SF_PlayerWeapon()
 {
-    // playerweapon - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("playerweapon: not available in this version\n");
+
+    if (t_argc < 2)
+    {
+        script_error("playerweapon: missing arguments (2 or 3 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    int fsnum = intvalue(t_argv[1]);
+    int weaponnum = fsweapon::ToEngine(fsnum, game.mode == gm_heretic);
+    if (weaponnum < 0)
+    {
+        script_error("playerweapon: invalid weaponnum %i\n", fsnum);
+        return;
+    }
+
+    if (t_argc == 3)
+        p->weaponowned[weaponnum] = intvalue(t_argv[2]) != 0; // give or take weapon
+
+    t_return.value.i = p->weaponowned[weaponnum];
 }
 
+// Test or Set (1x t_func.c:1098)
+// PlayerSelectedWeapon( player, {selected_weapon} )
 void SF_PlayerSelectedWeapon()
 {
-    // playerselectedweapon - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("playerselectedweapon: not available in this version\n");
+
+    if (!t_argc)
+    {
+        script_error("playerselectedweapon: missing arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    const bool heretic = game.mode == gm_heretic;
+    if (t_argc == 2)
+    {
+        int fsnum = intvalue(t_argv[1]);
+        int weaponnum = fsweapon::ToEngine(fsnum, heretic);
+        if (weaponnum < 0)
+        {
+            script_error("playerselectedweapon: invalid weaponnum %i\n", fsnum);
+            return;
+        }
+        p->pendingweapon = (weapontype_t)weaponnum;
+    }
+
+    t_return.value.i = fsweapon::ToScript(p->readyweapon, heretic);
 }
 
 void SF_PlayerPitch()

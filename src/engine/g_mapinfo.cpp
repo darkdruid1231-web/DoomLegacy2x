@@ -390,6 +390,7 @@ char *MapInfo::Read(int lump)
                     case PS_SCRIPT:
                         scriptblock +=
                             p.Pointer(); // add the new (NUL-terminated!) line to the current data
+                        scriptblock += '\n'; // 1x p_info.c:394, lines must stay separate
                         break;
 
                     case PS_INTERTEXT: // TODO
