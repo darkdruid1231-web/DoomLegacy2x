@@ -22,6 +22,7 @@
 /// \brief Startup and initialization (D_DoomMain),
 /// game loop (D_DoomLoop), event system.
 
+#include "headless.h"
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -280,7 +281,7 @@ void D_DoomLoop()
         // run tickers, advance game state
         game.TryRunTics(elapsed);
 
-        if (!game.dedicated)
+        if (!game.dedicated && !headless::Active())
         {
             if (singletics || game.tic > rendertic)
             {

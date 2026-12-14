@@ -21,6 +21,7 @@
 /// \file
 /// \brief Part of Map class implementation. Thinkers, Map::Ticker().
 
+#include "headless.h"
 #include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -152,6 +153,9 @@ void Map::Ticker()
 
     // for par times etc.
     maptic++;
+
+    if (game.server)
+        headless::OnTic(this);
 
     // CONS_Printf("tick done\n");
 }

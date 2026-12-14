@@ -91,6 +91,8 @@ polymorph Map, PlayerInfo? (and Actor descendants, of course)
 Have polymorphed class GameType which creates these into GameInfo containers
  */
 
+#include "headless.h"
+#include "m_random.h"
 #include <vector>
 
 #include "command.h"
@@ -613,6 +615,10 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     cv_fraglimit.Set(0);
 
     SV_ResetScripting();
+
+    // 1x g_game.c:3181 G_InitNew: every new game starts the RNG at index 0
+    M_ClearRandom();
+    headless::OnGameStart();
 
     // 1x D_WaitPlayer_Setup: a netgame waits for its players before it starts
     if (NetWait_Begin())

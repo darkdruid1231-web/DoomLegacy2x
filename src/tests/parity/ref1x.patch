@@ -1,0 +1,68 @@
+--- a/src/p_tick.c
++++ b/src/p_tick.c
+@@ -445,6 +445,48 @@
+ 
+ 
+ 
++
++// ---- parity reference patch: headless state dump (tests/parity/ref1x.patch) ----
++// DL_STATEDUMP=file  write state lines, DL_MAXTICS=N quit after N tics.
++// Line format is the one of 2x include/headless.h.
++#include <stdlib.h>
++#include <stdio.h>
++extern byte P_Rand_GetIndex(void);
++static void DL_StateDump(void)
++{
++    static FILE * out = NULL;
++    static int init = 0, maxtics = 0, ntics = 0;
++    thinker_t * th;
++    if( ! init )
++    {
++        char * f = getenv("DL_STATEDUMP");
++        char * m = getenv("DL_MAXTICS");
++        init = 1;
++        if( f ) out = fopen(f, "w");
++        if( m ) maxtics = atoi(m);
++    }
++    if( ! out ) return;
++    fprintf(out, "T %u %u\n", (unsigned)leveltime, (unsigned)P_Rand_GetIndex());
++    for( th = thinkercap.next; th != &thinkercap; th = th->next )
++    {
++        mobj_t * mo;
++        int num;
++        if( th->function != TFI_MobjThinker ) continue;
++        mo = (mobj_t *) th;
++        if( mo->player )  num = 1;
++        else if( mo->flags & MF_COUNTKILL )  num = mo->info->doomednum;
++        else continue;
++        fprintf(out, "M %d %.2f %.2f %.2f %d\n", num,
++                mo->x / 65536.0, mo->y / 65536.0, mo->z / 65536.0, mo->health);
++    }
++    fflush(out);
++    if( maxtics && ++ntics >= maxtics )
++    {
++        fclose(out);
++        exit(0);
++    }
++}
++
+ //
+ // P_Ticker
+ //
+@@ -508,4 +550,5 @@
+ # endif
+     }
+ #endif
++    DL_StateDump();
+ }
+--- a/src/console.c
++++ b/src/console.c
+@@ -1210,6 +1210,8 @@
+     }
+ #endif
+     DEBFILE(txt);
++    // REFERENCE BUILD PATCH: echo everything to stdout for headless comparison
++    fputs(txt, stdout); fflush(stdout);
+ 
+ #ifndef  DEBUG_MESSAGES_ON
+     // Hide debug messages for release version

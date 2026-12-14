@@ -17,6 +17,7 @@ g_actor.cpp
 g_pawn.cpp
 g_decorate.cpp
 p_tick.cpp
+headless.cpp
 p_setup.cpp
 p_saveg.cpp
 p_effects.cpp

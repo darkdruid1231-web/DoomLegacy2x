@@ -20,6 +20,7 @@
 /// \file
 /// \brief SDL video interface
 
+#include "headless.h"
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
@@ -719,7 +720,7 @@ int I_SetVideoMode(int modeNum)
             I_Error("Could not set vidmode: %s\n", SDL_GetError());
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
             I_Error("Could not create renderer: %s\n", SDL_GetError());
 
@@ -874,7 +875,7 @@ bool I_StartupGraphics()
         }
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
         {
             CONS_Printf("Could not create renderer: %s\n", SDL_GetError());

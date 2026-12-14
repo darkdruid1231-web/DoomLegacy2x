@@ -1,0 +1,121 @@
+// Headless scenario mode, see include/headless.h.
+//
+//   -headless            SDL dummy video/audio, virtual clock, no rendering
+//   -maxtics N           quit after N map tics (default: run forever)
+//   -statedump FILE      write the per-tic state lines (default: stdout)
+//   -rndindex N          start the play RNG at index N when the game starts
+#include "headless.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <tuple>
+#include <vector>
+
+#include "command.h"
+#include "g_actor.h"
+#include "g_map.h"
+#include "g_player.h"
+#include "g_pawn.h"
+#include "i_system.h"
+#include "info.h"
+#include "m_argv.h"
+#include "m_random.h"
+
+namespace headless
+{
+
+static bool active = false;
+static int maxtics = 0;
+static unsigned tics_run = 0;
+static FILE *out = NULL;
+
+bool Active()
+{
+    return active;
+}
+
+void Init()
+{
+    if (!M_CheckParm("-headless"))
+        return;
+    active = true;
+
+    if (M_CheckParm("-maxtics") && M_IsNextParm())
+        maxtics = atoi(M_GetNextParm());
+
+    out = stdout;
+    if (M_CheckParm("-statedump") && M_IsNextParm())
+    {
+        FILE *f = fopen(M_GetNextParm(), "w");
+        if (f)
+            out = f;
+    }
+}
+
+struct Line
+{
+    int doomednum;
+    double x, y, z;
+    int health;
+    bool operator<(const Line &o) const
+    {
+        return std::tie(doomednum, x, y, z, health) < std::tie(o.doomednum, o.x, o.y, o.z, o.health);
+    }
+};
+
+static std::vector<Line> lines;
+
+static bool Collect(Thinker *t)
+{
+    Actor *a = t->Inherits<Actor>();
+    if (!a)
+        return true;
+
+    int num;
+    if (PlayerPawn *p = a->Inherits<PlayerPawn>())
+        num = 1; // player 1 start; 1x dumps mobj->info->doomednum, which is 1 for MT_PLAYER
+    else if (DActor *d = a->Inherits<DActor>())
+    {
+        if (!(d->flags & MF_COUNTKILL))
+            return true;
+        num = d->info->doomednum;
+    }
+    else
+        return true;
+
+    Line l = {num, a->pos.x.Float(), a->pos.y.Float(), a->pos.z.Float(), a->health};
+    lines.push_back(l);
+    return true;
+}
+
+void OnGameStart()
+{
+    if (M_CheckParm("-rndindex") && M_IsNextParm())
+        P_SetRandIndex(byte(atoi(M_GetNextParm())));
+}
+
+void OnTic(Map *m)
+{
+    if (!active)
+        return;
+
+    lines.clear();
+    m->IterateThinkers(Collect);
+    std::sort(lines.begin(), lines.end());
+
+    fprintf(out, "%s\n", FormatTicLine(m->maptic, P_GetRandIndex()).c_str());
+    for (size_t i = 0; i < lines.size(); i++)
+        fprintf(out, "%s\n",
+                FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+
+    if (ShouldQuit(maxtics, ++tics_run))
+    {
+        fflush(out);
+        if (out != stdout)
+            fclose(out);
+        I_Quit();
+    }
+}
+
+} // namespace headless
