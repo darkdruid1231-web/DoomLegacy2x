@@ -260,7 +260,7 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
     if (ControlDown(gc[gc_use]))
         buttons |= BT_USE;
 
-    if (ControlDown(gc[gc_jump]))
+    if (cv_allowjump.value && ControlDown(gc[gc_jump])) // 1x g_game.c:1274
         buttons |= BT_JUMP;
 
     if (ControlDown(gc[gc_flydown]))

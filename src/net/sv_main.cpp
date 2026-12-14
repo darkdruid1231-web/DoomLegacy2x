@@ -216,6 +216,8 @@ static void DoorDelay_OnChange()
 }
 consvar_t cv_doordelay = {"doordelay", "1", CV_NETVAR | CV_CALL | CV_SAVE, doordelay_cons_t,
                           DoorDelay_OnChange};
+// 1x g_game.c:583: jumping is allowed, default on.
+consvar_t cv_allowjump = {"allowjump", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
@@ -980,6 +982,7 @@ void SV_Init()
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();
+    cv_allowjump.Reg();
     cv_doordelay.Reg();
     cv_fraglimit.Reg();
     cv_timelimit.Reg();

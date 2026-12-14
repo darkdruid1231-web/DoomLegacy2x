@@ -2205,6 +2205,7 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Fast monsters", &cv_fastmonsters, 0),
     // TODO cv_nomonsters?
     menuitem_t(IT_CVAR, NULL, "Gravity", &cv_gravity, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow Jump", &cv_allowjump, 0),
     menuitem_t(IT_CVAR, NULL, "Jumpspeed", &cv_jumpspeed, 0),
     menuitem_t(IT_CVAR, NULL, "Allow rocket jump", &cv_allowrocketjump, 0),
     menuitem_t(IT_CVAR, NULL, "Solid corpses", &cv_solidcorpse, 0),

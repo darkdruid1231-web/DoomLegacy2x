@@ -1030,7 +1030,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
                 botspeed = 0;
             TurnTowardsPoint(bItem.a->pos.x, bItem.a->pos.y);
             forwardmove = botforwardmove[botspeed];
-            if ((bItem.a->floorz - pawn->Feet()).floor() > MAXSTEP && dist <= 100)
+            if (cv_allowjump.value && (bItem.a->floorz - pawn->Feet()).floor() > MAXSTEP &&
+                dist <= 100) // 1x b_game.c:2123
                 cmd->buttons |= ticcmd_t::BT_JUMP;
         }
         else if (cEnemy.a)
@@ -1199,7 +1200,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
                                         (ccc->block_thing && (ccc->block_thing->flags & MF_SOLID))))
                 avoidtimer = 20;
 
-            if (ccc->op.bottom - pawn->Feet() > MAXSTEP &&
+            if (cv_allowjump.value && // 1x b_game.c:2695
+                ccc->op.bottom - pawn->Feet() > MAXSTEP &&
                 (ccc->op.bottom - pawn->Feet() <= MAXWATERSTEP ||
                  (ccc->op.bottom - pawn->Feet() <= 45 &&
                   pawn->subsector->sector->floortype != FLOOR_WATER))) // FIXME cv_jumpspeed
