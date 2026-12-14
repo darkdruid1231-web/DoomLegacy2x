@@ -505,6 +505,7 @@ class DActor : public Actor
     Sint16 threshold; ///< If >0, the current target will be chased no matter what (even if shot)
     Sint16 lastlook;  ///< Player number last looked for.
     Sint16 pursuecount; ///< MBF: tics until the monster reconsiders its target
+    bool exploded;      ///< ExplodeMissile ran during this Think (1x explodes exactly once)
 
     // path nodes (1x p_mobj.h:553): used by MT_NODE things and the monsters patrolling them
     DActor *nextnode;   ///< node to chase after touching this one (MT_NODE only)

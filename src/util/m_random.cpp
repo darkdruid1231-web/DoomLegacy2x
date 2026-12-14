@@ -58,6 +58,7 @@ byte rndtable[256] = {
 
 static byte rndindex = 0;
 static byte prndindex = 0;
+static byte nrndindex = 0; // cosmetic 'new legacy' stream (1x m_random.c:68)
 static byte brndindex = 0; // bots and other automation (1x m_random.c:60)
 
 #ifndef DEBUGRANDOM
@@ -95,6 +96,11 @@ int P_SignedRandom2(char *a, int b)
 
 #endif
 
+byte N_Random()
+{
+    return rndtable[++nrndindex];
+}
+
 byte M_Random()
 {
     return rndtable[++rndindex];
@@ -104,6 +110,7 @@ void M_ClearRandom()
 {
     rndindex = prndindex = 0;
     brndindex = 0;
+    nrndindex = 0;
 }
 
 // for savegame and join in game

@@ -82,8 +82,10 @@ int P_PointOnLineSide(const fixed_t x, const fixed_t y, const line_t *line)
     fixed_t right = dy * (line->dx >> 16);
     */
 
-    Sint64 left = line->dy.value() * dx.value();
-    Sint64 right = line->dx.value() * dy.value();
+    // 1x p_maputl.c:123: FixedMul( dy, line->dx>>FRACBITS ) >= FixedMul( line->dy>>FRACBITS, dx ).
+    // The rounding matters when a thing touches a diagonal wall (collision and demo sync).
+    Sint64 left = (Sint64(line->dy.value() >> 16) * dx.value()) >> 16;
+    Sint64 right = (Sint64(dy.value()) * (line->dx.value() >> 16)) >> 16;
 
     return (right >= left); // backside?
 }

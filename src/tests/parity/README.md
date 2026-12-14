@@ -12,7 +12,7 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 * `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
   diverging tic (RNG index or actor state).
 * `run_patrol_compare.sh` – script-output comparison of the same map.
-* `mk_patrol_wad.py` – builds the scenario PWAD.
+* `mk_patrol_wad.py`, `mk_combat_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat`).
 
 Dump format: see `include/headless.h`.
 
@@ -20,3 +20,9 @@ Status of the patrol scenario (`run_state_compare.sh <DOOM1.WAD> <1x> <2x> 3000 
 is identical to 1x over 3000 tics and the zombie follows the same path; positions drift by about
 0.1 map units over 2800 tics because 2x multiplies the friction in floating point where 1x uses
 truncating fixed point (`--tol 0.1` reports tic 2798; `--rng-only` ignores positions).
+
+Status of the combat scenario (`SCENARIO=combat`, a zombieman and an imp against an idle player):
+RNG index, positions and health agree over tics 1..221 (shooting, melee, fireball, pain, thrust,
+blood, player death). Tic 222 diverges on purpose-less 1x behaviour: 1x leaves the dead player on
+its "friends" class list, so every monster's `P_LookForMonsters` keeps rolling
+`P_Random(pr_friends)`. 2x has no class lists and does not roll.

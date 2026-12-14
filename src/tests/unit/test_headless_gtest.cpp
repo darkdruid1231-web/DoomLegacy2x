@@ -9,8 +9,8 @@ TEST(Headless, TicLine)
 
 TEST(Headless, ActorLine)
 {
-    EXPECT_EQ(headless::FormatActorLine(3004, 3056.0, -3584.5, 0.0, 20), "M 3004 3056.00 -3584.50 0.00 20");
-    EXPECT_EQ(headless::FormatActorLine(1, 1056.125, -3616, 0, 100), "M 1 1056.12 -3616.00 0.00 100");
+    EXPECT_EQ(headless::FormatActorLine(3004, 3056.0, -3584.5, 0.0, 20), "M 3004 3056.0000 -3584.5000 0.0000 20");
+    EXPECT_EQ(headless::FormatActorLine(1, 1056.125, -3616, 0, 100), "M 1 1056.1250 -3616.0000 0.0000 100");
 }
 
 TEST(Headless, ShouldQuit)

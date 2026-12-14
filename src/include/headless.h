@@ -32,7 +32,7 @@ inline std::string FormatTicLine(unsigned maptic, unsigned rndindex)
 inline std::string FormatActorLine(int doomednum, double x, double y, double z, int health)
 {
     char buf[128];
-    snprintf(buf, sizeof(buf), "M %d %.2f %.2f %.2f %d", doomednum, x, y, z, health);
+    snprintf(buf, sizeof(buf), "M %d %.4f %.4f %.4f %d", doomednum, x, y, z, health);
     return buf;
 }
 

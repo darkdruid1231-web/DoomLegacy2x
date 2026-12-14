@@ -66,9 +66,15 @@ DActor *Map::SpawnSplash(const vec_t<fixed_t> &pos,
 */
 DActor *Map::SpawnBlood(const vec_t<fixed_t> &r, int damage)
 {
-    DActor *th = SpawnDActor(r.x, r.y, r.z + 4 * RandomS(), MT_BLOOD);
+    // 1x p_mobj.c:4412: the exact P_Random sequence matters for sync with 1x
+    // (z offset, then xy momentum with EV_legacy >= 128, then the tic count).
+    DActor *th = SpawnDActor(r.x, r.y, r.z + fixed_t(P_SignedRandom() << 10, true), MT_BLOOD);
 
-    th->vel.Set(16 * RandomS(), 16 * RandomS(), 2.0f);
+    {
+        fixed_t mx(P_SignedRandom() << 12, true);
+        fixed_t my(P_SignedRandom() << 12, true);
+        th->vel.Set(mx, my, fixed_t(2));
+    }
     th->tics -= P_Random() & 3;
 
     if (th->tics < 1)

@@ -35,7 +35,7 @@
 +        if( mo->player )  num = 1;
 +        else if( mo->flags & MF_COUNTKILL )  num = mo->info->doomednum;
 +        else continue;
-+        fprintf(out, "M %d %.2f %.2f %.2f %d\n", num,
++        fprintf(out, "M %d %.4f %.4f %.4f %d\n", num,
 +                mo->x / 65536.0, mo->y / 65536.0, mo->z / 65536.0, mo->health);
 +    }
 +    fflush(out);

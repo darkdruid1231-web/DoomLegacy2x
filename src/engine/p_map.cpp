@@ -1514,7 +1514,8 @@ static bool PTR_BloodTraverse(intercept_t *in)
     if (in->isaline)
     {
         line_t *li = in->line;
-        fixed_t z = bloodthing->pos.z + RandomS() * 32;
+        // 1x p_mobj.c:4261: N_Random keeps the play RNG untouched
+        fixed_t z = bloodthing->pos.z + fixed_t(int(N_Random()) << 13, true);
         if (li->flags & ML_TWOSIDED)
         {
             line_opening_t *open = line_opening_t::Get(li, bloodthing);
@@ -1579,7 +1580,7 @@ void Map::SpawnBloodSplats(const vec_t<fixed_t> &r, int damage, fixed_t px, fixe
     for (int i = 0; i < numsplats; i++)
     {
         // find random angle between 0-180deg centered on damage angle
-        angle_t anglesplat = angle + (P_Random() - 128) * (ANG90 / 128 * anglemul);
+        angle_t anglesplat = angle + (N_Random() - 128) * (ANG90 / 128 * anglemul);
 
         vec_t<fixed_t> delta(distance * Cos(anglesplat), distance * Sin(anglesplat), 0);
 

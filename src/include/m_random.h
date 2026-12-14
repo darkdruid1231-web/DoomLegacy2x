@@ -52,6 +52,9 @@ byte M_Random();
 byte P_Random();
 int P_SignedRandom();
 
+/// Cosmetic stream (1x m_random.c:68): blood splat placement. Not part of the play simulation.
+byte N_Random();
+
 // Fix randoms for demos.
 void M_ClearRandom();
 

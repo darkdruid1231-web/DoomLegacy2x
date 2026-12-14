@@ -506,10 +506,12 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
         angle_t ang = R_PointToAngle2(inflictor->pos, pos);
 
-        if (game.mode >= gm_heretic)
-            thrust = damage * 18.75f / (mass + 1);
-        else
-            thrust = damage * 12.5f / (mass + 1);
+        // 1x p_inter.c:3130: integer thrust, (100<<16>>3) * damage / mass (150 for Heretic)
+        {
+            const unsigned int factor = ((game.mode >= gm_heretic) ? (150u << 16) : (100u << 16)) >> 3;
+            const unsigned int m = (mass >= 1.0f) ? (unsigned int)mass : 1u;
+            thrust = fixed_t(int(factor * (unsigned int)damage / m), true);
+        }
 
         // sometimes a target shot down might fall off a ledge forwards
         if (damage < 40 && damage > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
@@ -965,7 +967,15 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         pres->SetAnim(presentation_t::Pain);
     }
 
-    return Actor::Damage(inflictor, source, damage, dtype);
+    if (!Actor::Damage(inflictor, source, damage, dtype))
+        return false;
+
+    // 1x p_inter.c:3512: every hurt-but-alive target rolls its pain chance, the player too.
+    // The roll consumes a random number even though the pain animation is shown above.
+    if (health > 0 && !(flags & MF_CORPSE))
+        (void)P_Random();
+
+    return true;
 }
 
 bool Actor::FallingDamage(float v)
@@ -1164,7 +1174,13 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     else if (!(flags & MF_CORPSE))
         source->Killed(this, inflictor); // you can kill 'em only once!
 
+    const bool was_corpse = flags & MF_CORPSE;
     Actor::Die(inflictor, source, dtype);
+
+    // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
+    // included. The player's death animation is not state driven here, but the roll stays.
+    if (!was_corpse)
+        (void)P_Random();
 
     // dead guy attributes
     powers[pw_flight] = 0;

@@ -820,8 +820,10 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         }
     }
 
-    vel.x *= fri;
-    vel.y *= fri;
+    // 1x p_mobj.c:730 FixedMul(momx, friction): exact 64 bit product, shifted down (rounds toward -inf)
+    const Sint64 fr = Sint64(fri * 65536.0f + 0.5f);
+    vel.x = fixed_t(Sint32((Sint64(vel.x.value()) * fr) >> 16), true);
+    vel.y = fixed_t(Sint32((Sint64(vel.y.value()) * fr) >> 16), true);
 }
 
 void Actor::LandOnThing(Actor *onmobj)
@@ -1374,6 +1376,7 @@ DActor::DActor() : Actor()
     tics = movedir = movecount = threshold = 0;
     lastlook = -1;
     pursuecount = 0;
+    exploded = false;
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;
@@ -1460,6 +1463,7 @@ void DActor::Think()
      */
     int oldflags = flags;
     int oldeflags = eflags;
+    exploded = false;
 
     Actor::Think();
 
@@ -1473,7 +1477,8 @@ void DActor::Think()
                      : info->spawnstate); // TODO depends on monster, not gametype
 
     // must have exploded
-    if ((oldflags & MF_MISSILE) && !(flags & MF_MISSILE))
+    // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)
+    if ((oldflags & MF_MISSILE) && !(flags & MF_MISSILE) && !exploded)
         ExplodeMissile();
 
     // missiles hitting the floor
@@ -1810,6 +1815,7 @@ void DActor::ExplodeMissile()
         if (++special2 < 60)
             return;
 
+    exploded = true;
     vel.Set(0, 0, 0);
     SetState(info->deathstate);
 
