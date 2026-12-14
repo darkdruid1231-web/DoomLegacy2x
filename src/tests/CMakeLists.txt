@@ -760,3 +760,11 @@ target_include_directories(test_monsterinfight_gtest PRIVATE
 )
 target_link_libraries(test_monsterinfight_gtest PRIVATE gtest)
 add_test(NAME monsterinfight_gtest COMMAND test_monsterinfight_gtest)
+
+# test_dehthing_gtest — DeHackEd thing number translation.  1x dehacked.c:1160-1262.
+add_executable(test_dehthing_gtest unit/test_dehthing_gtest.cpp)
+target_include_directories(test_dehthing_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_dehthing_gtest PRIVATE gtest)
+add_test(NAME dehthing_gtest COMMAND test_dehthing_gtest)

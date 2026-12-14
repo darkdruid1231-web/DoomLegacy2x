@@ -40,7 +40,7 @@ class dehacked_t
     int FindState();
     bool ReadFlags(struct mobjinfo_t *m);
 
-    void Read_Thing(const char *str);
+    void Read_Thing(const char *str, const char *desc = NULL);
     void Read_Frame(const char *str);
     void Read_Sound(int num);
     void Read_Text(int len1, int len2);

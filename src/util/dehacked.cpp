@@ -27,6 +27,7 @@
 #include "compat.h"
 #include "mnemonics.h"
 #include "monsterinfight.h"
+#include "dehthing.h"
 #include "parser.h"
 #include "m_argv.h"
 #include <map>
@@ -832,9 +833,51 @@ Bits = 3232              MF_SOLID|MF_SHOOTABLE|MF_DROPOFF|MF_PICKUP|MF_NOTDMATCH
 Respawn frame = 32       S_NULL          // raisestate
 */
 
-void dehacked_t::Read_Thing(const char *str)
+/// 1x -dehthingcode (dehacked.c:1193): the port the patches' thing numbers are for.
+static dehthing::Code DehThingCode()
 {
-    int t = ThingMap(str);
+    static int code = -1;
+    if (code < 0)
+    {
+        code = dehthing::TTC_UNK;
+        if (M_CheckParm("-dehthingcode") && M_IsNextParm())
+        {
+            static const char *names[] = {"legacy", "boom", "prboom", "ee", "mbf", "heretic"};
+            const char *arg = M_GetNextParm();
+            for (int i = 0; i < 6; i++)
+                if (!strcasecmp(names[i], arg))
+                {
+                    code = dehthing::TTC_LEGACY + i;
+                    // 1x all_detect |= ttc_name_to_bdtc[]
+                    static const unsigned bits[] = {compat::DET_LEGACY, compat::DET_BOOM, compat::DET_PRBOOM,
+                                                    compat::DET_EE,     compat::DET_MBF,  compat::DET_HERETIC};
+                    deh_key_detect |= bits[i];
+                    break;
+                }
+        }
+    }
+    return dehthing::Code(code);
+}
+
+void dehacked_t::Read_Thing(const char *str, const char *desc)
+{
+    int t = -1;
+    if (str && isdigit((unsigned char)str[0]))
+    {
+        // 1x lookup_thing_type: the number is translated for the port the patch was written for
+        const unsigned det = compat::Get().all_detect | compat::Get().deh_detect | deh_key_detect;
+        bool dog = false, leg = false;
+        int mt = dehthing::Lookup(DehThingCode(), (det & compat::DET_LEGACY) != 0,
+                                  (det & compat::DET_BOOM) != 0, atoi(str), desc, &dog, &leg);
+        if (dog)
+            deh_key_detect |= compat::DET_MBF;
+        if (leg)
+            deh_key_detect |= compat::DET_LEGACY;
+        if (mt >= 0)
+            t = mt;
+    }
+    if (t < 0)
+        t = ThingMap(str);
 
     while (p.NewLine(false))
     {
@@ -1993,7 +2036,11 @@ bool dehacked_t::LoadDehackedLump(int lump)
             switch (P_MatchString(word1, DEH_cmds))
             {
                 case DEH_Thing:
-                    Read_Thing(word2);
+                {
+                    // the rest of the header line, "(Cyberdemon)", names the thing (1x dehacked.c:1219)
+                    char *desc = word2 ? p.GetToken("\r\n") : NULL;
+                    Read_Thing(word2, desc);
+                }
                     break;
 
                 case DEH_Frame:
