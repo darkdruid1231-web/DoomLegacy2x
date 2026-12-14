@@ -24,6 +24,7 @@
 #include "doomdef.h"
 
 #include "p_spec.h"
+#include "doordelay.h"
 #include "r_defs.h"
 
 #include "g_game.h"
@@ -35,6 +36,8 @@
 //=========================================================================
 //                           VERTICAL DOORS
 //=========================================================================
+
+int delay_ticks_per_sec = doordelay::NORMAL;
 
 IMPLEMENT_CLASS(vdoor_t, sectoreffect_t);
 vdoor_t::vdoor_t()
@@ -150,7 +153,7 @@ void vdoor_t::Think()
 
                     case CwO:
                         direction = 0;
-                        topcount = topwait;
+                        topcount = doordelay::Scale(topwait, delay_ticks_per_sec); // 1x p_doors.c:213
                         break;
 
                     default:
@@ -182,7 +185,7 @@ void vdoor_t::Think()
                 {
                     case OwC:
                         direction = 0; // wait at top
-                        topcount = topwait;
+                        topcount = doordelay::Scale(topwait, delay_ticks_per_sec); // 1x p_doors.c:307
                         break;
 
                     case Open:
@@ -374,7 +377,7 @@ void Map::SpawnDoorCloseIn30(sector_t *sec)
 {
     vdoor_t *door =
         new vdoor_t(this, vdoor_t::Close | vdoor_t::Delayed, sec, VDOORSPEED, VDOORWAIT);
-    door->topcount = 30 * 35;
+    door->topcount = 30 * delay_ticks_per_sec; // 1x p_doors.c:784
     sec->special = 0;
 }
 
@@ -382,7 +385,7 @@ void Map::SpawnDoorCloseIn30(sector_t *sec)
 void Map::SpawnDoorRaiseIn5Mins(sector_t *sec)
 {
     vdoor_t *door = new vdoor_t(this, vdoor_t::Open | vdoor_t::Delayed, sec, VDOORSPEED, VDOORWAIT);
-    door->topcount = 5 * 60 * 35;
+    door->topcount = 5 * 60 * delay_ticks_per_sec; // 1x p_doors.c:812
     sec->special = 0;
 }
 

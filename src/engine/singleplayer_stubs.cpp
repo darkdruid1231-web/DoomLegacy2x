@@ -46,6 +46,7 @@ consvar_t cv_respawnmonsters = {"respawnmonsters", "0", 0};
 consvar_t cv_allowmlook = {"allowfreelook", "1", 0};
 consvar_t cv_exitmode = {"exitmode", "0", 0};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", 0};
+consvar_t cv_doordelay = {"doordelay", "1", 0};
 consvar_t cv_itemrespawntime = {"itemrespawntime", "0", 0};
 consvar_t cv_bodyqueue_size = {"bodyqueue_size", "8", 0};
 consvar_t cv_intermission = {"intermission", "0", 0};

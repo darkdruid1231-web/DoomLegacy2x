@@ -288,6 +288,9 @@ class plat_t : public sectoreffect_t
 };
 
 const int PLATWAIT = 3;
+
+/// 1x p_doors.c:74 delay_ticks_per_sec: door and platform delay control (cvar doordelay).
+extern int delay_ticks_per_sec;
 const float PLATSPEED = 1;
 
 //======================================

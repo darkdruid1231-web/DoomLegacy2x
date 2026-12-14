@@ -24,6 +24,8 @@
 #include "demo_format.h"
 #include "command.h"
 #include "cvars.h"
+#include "doordelay.h"
+#include "p_spec.h"
 #include "d_ticcmd.h"
 #include "doomdef.h"
 #include "g_actor.h"
@@ -179,6 +181,7 @@ static void FromDemoCmd(const demofmt::DemoCmd &d, ticcmd_t &c)
 static void FillDemoOptions(demofmt::DemoOptions &o)
 {
     o.solidcorpse = cv_solidcorpse.value;
+    o.doordelay = delay_ticks_per_sec; // 1x g_game.c:3899 stores the tics per second
     o.monbehavior = cv_monbehavior.value;
     o.monstergravity = cv_monstergravity.value;
     o.weapon_recoil = cv_weapon_recoil.value;
@@ -208,6 +211,7 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
 static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bool apply_comp = true)
 {
     cv_solidcorpse.Set(o.solidcorpse);
+    delay_ticks_per_sec = doordelay::FromDemo(o.doordelay); // 1x g_game.c:4495
     cv_monbehavior.Set(o.monbehavior);
     cv_monstergravity.Set(o.monstergravity);
     cv_weapon_recoil.Set(o.weapon_recoil);

@@ -627,6 +627,14 @@ target_include_directories(test_exitlevel_gtest PRIVATE
 target_link_libraries(test_exitlevel_gtest PRIVATE gtest)
 add_test(NAME exitlevel_gtest COMMAND test_exitlevel_gtest)
 
+# test_doordelay_gtest — door/platform delay control.  1x p_fab.c:49-68.
+add_executable(test_doordelay_gtest unit/test_doordelay_gtest.cpp)
+target_include_directories(test_doordelay_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_doordelay_gtest PRIVATE gtest)
+add_test(NAME doordelay_gtest COMMAND test_doordelay_gtest)
+
 # test_fsweapon_gtest — FraggleScript weapon numbers (1x order).  1x d_items.h:217.
 add_executable(test_fsweapon_gtest unit/test_fsweapon_gtest.cpp)
 target_include_directories(test_fsweapon_gtest PRIVATE

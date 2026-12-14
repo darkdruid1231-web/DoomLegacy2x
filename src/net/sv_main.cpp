@@ -98,6 +98,8 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "doordelay.h"
+#include "p_spec.h"
 #include "doomdef.h"
 #include "turbo.h"
 void G_SetTurbo(int scale); // engine/g_input.cpp
@@ -204,6 +206,16 @@ consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
 // 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
+// 1x p_fab.c:54: door and platform delay control.
+CV_PossibleValue_t doordelay_cons_t[] = {{0, "0.9x Fast"}, {1, "Normal"},   {2, "1.2x Slow"},
+                                         {3, "1.6x Slow"}, {4, "2x Slow"}, {5, "3x Slow"},
+                                         {0, NULL}};
+static void DoorDelay_OnChange()
+{
+    delay_ticks_per_sec = doordelay::TicksPerSec(cv_doordelay.value);
+}
+consvar_t cv_doordelay = {"doordelay", "1", CV_NETVAR | CV_CALL | CV_SAVE, doordelay_cons_t,
+                          DoorDelay_OnChange};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
@@ -968,6 +980,7 @@ void SV_Init()
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();
+    cv_doordelay.Reg();
     cv_fraglimit.Reg();
     cv_timelimit.Reg();
 
