@@ -109,6 +109,21 @@ TEST(MonsterAi, ShadowTestsOnlyInHereticHexen)
     EXPECT_FALSE(ShadowTestsApply(true, false));
 }
 
+// p_inter.c:3568-3590
+TEST(MonsterAi, DamageAngerExceptions)
+{
+    EXPECT_TRUE(HereticHexenBossNeverAngers(true, true));
+    EXPECT_FALSE(HereticHexenBossNeverAngers(true, false));
+    EXPECT_FALSE(HereticHexenBossNeverAngers(false, true)); // Doom bosses do make monsters angry
+
+    EXPECT_TRUE(HexenNeverRetaliates(true, true, false, false, false));  // bishop
+    EXPECT_TRUE(HexenNeverRetaliates(true, false, true, false, false));  // minotaur
+    EXPECT_TRUE(HexenNeverRetaliates(true, false, false, true, false));  // centaur hit by a leader
+    EXPECT_TRUE(HexenNeverRetaliates(true, false, false, false, true));  // leader hit by a centaur
+    EXPECT_FALSE(HexenNeverRetaliates(true, false, false, false, false));
+    EXPECT_FALSE(HexenNeverRetaliates(false, true, true, true, true));   // not in Heretic or Doom
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

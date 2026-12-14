@@ -102,6 +102,21 @@ inline bool ShadowTestsApply(bool heretic_or_hexen, bool player_has_shadow)
     return heretic_or_hexen && player_has_shadow;
 }
 
+/// 1x p_inter.c:3568: in Heretic and Hexen a boss as attacker never makes its victim angry.
+inline bool HereticHexenBossNeverAngers(bool heretic_or_hexen, bool source_is_boss)
+{
+    return heretic_or_hexen && source_is_boss;
+}
+
+/// 1x p_inter.c:3585: Hexen creatures that never retaliate against particular attackers: bishops
+/// and minotaurs against anyone, centaurs and their leaders against each other.
+inline bool HexenNeverRetaliates(bool hexen, bool target_bishop, bool target_minotaur,
+                                 bool centaur_hit_by_leader, bool leader_hit_by_centaur)
+{
+    return hexen && (target_bishop || target_minotaur || centaur_hit_by_leader ||
+                     leader_hit_by_centaur);
+}
+
 } // namespace monsterai
 
 #endif

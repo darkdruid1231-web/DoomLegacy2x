@@ -21,6 +21,7 @@
 /// \file
 /// \brief Actor interactions (collisions, damage, death).
 
+#include "monsterai.h"
 #include <math.h>
 
 #include "command.h"
@@ -763,8 +764,10 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // get angry
     // 1x p_inter.c:3566: MBF21 DMGIGNORED (MT_VILE) attackers never anger, NOTHRESHOLD (MT_VILE)
     // targets always retaliate
+    const bool heretic_or_hexen = game.mode == gm_heretic || game.mode == gm_hexen;
     if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
         source != target && !(source->flags3 & MF3_DMGIGNORED) &&
+        !monsterai::HereticHexenBossNeverAngers(heretic_or_hexen, (source->flags2 & MF2_BOSS) != 0) &&
         !(source->Inherits<DActor>() &&
           compat::InfightImmune(info->infight_group,
                                 source->Inherits<DActor>()->info->infight_group)) &&
@@ -775,6 +778,11 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             return true;
 
         DActor *ds = source->Inherits<DActor>();
+        if (ds && monsterai::HexenNeverRetaliates(game.mode == gm_hexen, type == MT_BISHOP,
+                                                  type == MT_XMINOTAUR,
+                                                  type == MT_CENTAUR && ds->type == MT_CENTAURLEADER,
+                                                  type == MT_CENTAURLEADER && ds->type == MT_CENTAUR))
+            return true;
         if (ds)
         {
             // let's not get angry, after all
