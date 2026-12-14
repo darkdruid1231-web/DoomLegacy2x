@@ -493,8 +493,12 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
                 if (mo->health > 0 && !(mo->flags & MF_CORPSE))
                 {
                     // Activator must be alive
-                    ExitMap(mo, args[0], args[1]);
-                    success = true;
+                    // 1x p_spec.c:1902 etc: exit lines need allowexitlevel
+                    if (cv_allowexitlevel.value)
+                    {
+                        ExitMap(mo, args[0], args[1]);
+                        success = true;
+                    }
                 }
             }
             break;
@@ -503,12 +507,15 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             { // Only teleport when crossing the front side of a line
                 if (mo->health > 0 && !(mo->flags & MF_CORPSE))
                 {
-                    if (cv_deathmatch.value)
-                        ExitMap(mo, 1, 0); // Winning in deathmatch just goes back to map 1
-                    else
-                        ExitMap(mo, -1, 0);
+                    if (cv_allowexitlevel.value)
+                    {
+                        if (cv_deathmatch.value)
+                            ExitMap(mo, 1, 0); // Winning in deathmatch just goes back to map 1
+                        else
+                            ExitMap(mo, -1, 0);
 
-                    success = true;
+                        success = true;
+                    }
                 }
             }
             break;

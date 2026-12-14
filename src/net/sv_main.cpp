@@ -203,6 +203,8 @@ consvar_t cv_teamplay = {"teamplay", "0", CV_NETVAR | CV_CALL, teamplay_cons_t, 
 consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
+// 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
+consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_fraglimit = {
@@ -965,6 +967,7 @@ void SV_Init()
     cv_intermission.Reg();
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
+    cv_allowexitlevel.Reg();
     cv_fraglimit.Reg();
     cv_timelimit.Reg();
 

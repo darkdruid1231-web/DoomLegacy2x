@@ -2170,6 +2170,7 @@ static menuitem_t NetOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Team damage", &cv_teamdamage, 0),
     menuitem_t(IT_CVAR, NULL, "Hidden players", &cv_hiddenplayers, 0),
     menuitem_t(IT_CVAR, NULL, "Level exit mode", &cv_exitmode, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow exitlevel", &cv_allowexitlevel, 0),
     menuitem_t(IT_CVAR, NULL, "Fraglimit", &cv_fraglimit, 0),
     menuitem_t(IT_CVAR, NULL, "Timelimit", &cv_timelimit, 0),
     menuitem_t(IT_CVAR, NULL, "Allow autoaim", &cv_allowautoaim, 0),

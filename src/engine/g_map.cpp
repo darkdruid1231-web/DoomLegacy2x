@@ -938,7 +938,8 @@ void Map::DoomBossDeath(const DActor *mo, bool keen)
         default:
             break;
     }
-    ExitMap(NULL, 0); // to the next level
+    if (cv_allowexitlevel.value) // 1x p_enemy.c:6259
+        ExitMap(NULL, 0); // to the next level
 }
 
 void Map::BossDeath(const DActor *mo, bool keen)
@@ -1105,7 +1106,8 @@ void Map::BossDeath(const DActor *mo, bool keen)
             return;
     }
 
-    ExitMap(NULL, 0); // to the next level
+    if (cv_allowexitlevel.value) // 1x p_heretic.c:765
+        ExitMap(NULL, 0); // to the next level
 }
 
 // The fields of the mapthing are already in host byte order.

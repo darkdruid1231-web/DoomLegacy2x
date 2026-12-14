@@ -1182,7 +1182,7 @@ void PlayerPawn::ProcessSpecialSector(sector_t *sector)
             // EXIT SUPER DAMAGE! (for E1M8 finale)
             cheats &= ~CF_GODMODE;
             Damage(NULL, NULL, 20);
-            if (health <= 10)
+            if (health <= 10 && cv_allowexitlevel.value) // 1x p_spec.c:2998
             {
                 mp->ExitMap(this, 0);
                 return;
