@@ -166,6 +166,7 @@ void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
     killer->Frags[victim->number]++;
 
     // scoring rule
+    e.game->AssignTeams();
     if (killer->team == 0)
         if (killer != victim)
             killer->score++;

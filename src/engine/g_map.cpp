@@ -363,6 +363,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
 
     PlayerPawn *p;
 
+    game.AssignTeams();
+
     // the player may have his old pawn from the previous level
     if (!pi->pawn)
     {

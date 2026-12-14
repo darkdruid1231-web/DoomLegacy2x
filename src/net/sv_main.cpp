@@ -368,33 +368,8 @@ static void MBF_OnChange()
 
 void TeamPlay_OnChange()
 {
-    /*
-    int value = cv_teamplay.value;
-
-    // Change the name of the teams
-    game.teams.resize(game.maxteams);
-
-    if (cv_teamplay.value == 1)
-      {
-        // color
-        for (i=0; i<game.maxteams; i++)
-      {
-        game.teams[i] = new TeamInfo;
-        game.teams[i]->name = Color_Names[i];
-        game.teams[i]->color = i;
-          }
-      }
-    else if (cv_teamplay.value == 2)
-      {
-        // skins
-        for(i=0; i<game.maxteams; i++)
-          {
-        game.teams[i] = new TeamInfo;
-        game.teams[i]->name = skins[i].name;
-        game.teams[i]->color = i; // kinda irrelevant
-          }
-      }
-    */
+    // 1x d_netcmd.c TeamPlay_OnChange: the team names follow the mode (color or skin).
+    game.AssignTeams();
 }
 
 void Deathmatch_OnChange()

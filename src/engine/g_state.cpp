@@ -42,6 +42,42 @@
 #include "hud.h"
 #include "wi_stuff.h"
 
+void GameInfo::AssignTeams()
+{
+    int mode = cv_teamplay.value;
+    size_t n = mode ? TeamInfo::NUM_COLORS + 1 : 0;
+
+    if (teams.size() != n)
+    {
+        for (size_t i = 0; i < teams.size(); i++)
+            delete teams[i];
+        teams.clear();
+        for (size_t i = 0; i < n; i++)
+            teams.push_back(new TeamInfo);
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        if (!teams[i])
+            teams[i] = new TeamInfo;
+        teams[i]->color = (i > 0) ? int(i) - 1 : 0;
+        teams[i]->name = (i == 0) ? "Unteamed" : TeamInfo::ColorName(int(i) - 1);
+    }
+
+    for (player_iter_t it = Players.begin(); it != Players.end(); it++)
+    {
+        PlayerInfo *p = it->second;
+        if (!mode)
+        {
+            p->team = 0;
+            continue;
+        }
+        int id = (mode == 1) ? p->options.color : p->options.skin;
+        if (id < 0)
+            id = 0;
+        p->team = 1 + id % TeamInfo::NUM_COLORS;
+    }
+}
+
 // WARNING : check cv_fraglimit>0 before call this function !
 bool GameInfo::CheckScoreLimit()
 {
@@ -49,6 +85,7 @@ bool GameInfo::CheckScoreLimit()
     // updated in real time
     if (cv_teamplay.value)
     {
+        AssignTeams();
         int i, n = teams.size();
         for (i = 0; i < n; i++)
             if (teams[i]->score >= cv_fraglimit.value)
@@ -83,6 +120,7 @@ int GameInfo::GetFrags(fragsort_t **fragtab, int type)
 
     if (cv_teamplay.value)
     {
+        AssignTeams();
         int m = teams.size();
         ft = new fragsort_t[m];
 

@@ -200,6 +200,9 @@ class GameInfo
 
     int GetFrags(struct fragsort_t **fs, int type);
     bool CheckScoreLimit();
+    /// Builds the team table for the teamplay mode and puts each player in his team (team 0 =
+    /// unteamed). 1x derives the team from the player color (teamplay 1) or skin (2).
+    void AssignTeams();
 
     // in g_mapinfo.cpp
     int Read_MAPINFO();
