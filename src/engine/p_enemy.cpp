@@ -1433,6 +1433,17 @@ void A_Look(DActor *actor)
 
     // go into chase state
 seeyou:
+    if (cv_slow_react.value)
+    {
+        // 1x p_enemy.c:2553 ENABLE_SLOW_REACT
+        int roll = (actor->reactiontime <= (unsigned)actor->info->reactiontime) ? P_Random() : 0;
+        monsterai::SlowReact sr = monsterai::SlowReactDelay(
+            cv_slow_react.value, actor->reactiontime, actor->info->reactiontime, roll);
+        actor->reactiontime = sr.reactiontime;
+        if (sr.delay)
+            return;
+    }
+
     if (actor->info->seesound)
     {
         int sound;

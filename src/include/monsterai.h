@@ -117,6 +117,33 @@ inline bool HexenNeverRetaliates(bool hexen, bool target_bishop, bool target_min
                      leader_hit_by_centaur);
 }
 
+/// Result of the slow_react delay at A_Look "seeyou" (1x p_enemy.c:2553-2572).
+struct SlowReact
+{
+    bool delay;           ///< true: stay in the look state this tic
+    unsigned reactiontime; ///< new reactiontime
+};
+
+/// 1x ENABLE_SLOW_REACT.  \p level is cv_slow_react (0..15), \p roll a P_Random() byte.
+/// The first sighting adds a random delay to reactiontime; later calls count it down.
+inline SlowReact SlowReactDelay(int level, unsigned reactiontime, unsigned info_reactiontime,
+                                int roll)
+{
+    SlowReact r = {false, reactiontime};
+    if (!level)
+        return r;
+    if (reactiontime <= info_reactiontime)
+    {
+        unsigned srt = level * 5; // 5/16 sec each unit, approx.
+        r.reactiontime += (srt + ((roll * srt * 3) >> 8)) >> 4;
+        r.delay = true;
+        return r;
+    }
+    r.reactiontime = reactiontime - 1;
+    r.delay = r.reactiontime > info_reactiontime;
+    return r;
+}
+
 } // namespace monsterai
 
 #endif

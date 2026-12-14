@@ -281,6 +281,9 @@ consvar_t cv_mbf_help_friend = {
     "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
+CV_PossibleValue_t slow_react_cons_t[] = {{0, "MIN"}, {15, "MAX"}, {0, NULL}};
+// 1x p_enemy.c:164: slow_react, idle monster reaction delay.
+consvar_t cv_slow_react = {"slow_react", "0", CV_NETVAR | CV_SAVE, slow_react_cons_t};
 consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
 CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
 consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
@@ -989,6 +992,7 @@ void SV_Init()
     cv_monster_remember.Reg();
     cv_weapon_recoil.Reg();
     cv_tele_control.Reg();
+    cv_slow_react.Reg();
     cv_zerotag.Reg();
     cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();

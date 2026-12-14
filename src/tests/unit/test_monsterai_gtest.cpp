@@ -124,6 +124,41 @@ TEST(MonsterAi, DamageAngerExceptions)
     EXPECT_FALSE(HexenNeverRetaliates(false, true, true, true, true));   // not in Heretic or Doom
 }
 
+// 1x p_enemy.c:2553-2572 slow_react.
+TEST(SlowReact, OffDoesNothing)
+{
+    monsterai::SlowReact r = monsterai::SlowReactDelay(0, 8, 8, 255);
+    EXPECT_FALSE(r.delay);
+    EXPECT_EQ(8u, r.reactiontime);
+}
+
+TEST(SlowReact, FirstSightingAddsRandomDelay)
+{
+    // level 3: srt = 15; roll 0 -> 15>>4 = 0; roll 255 -> (15 + 255*45/256)>>4 = (15+44)>>4 = 3
+    monsterai::SlowReact r = monsterai::SlowReactDelay(3, 8, 8, 0);
+    EXPECT_TRUE(r.delay);
+    EXPECT_EQ(8u, r.reactiontime);
+    r = monsterai::SlowReactDelay(3, 8, 8, 255);
+    EXPECT_TRUE(r.delay);
+    EXPECT_EQ(11u, r.reactiontime);
+    // level 15: srt = 75; roll 255 -> (75 + (255*225>>8)) >> 4 = (75+224)>>4 = 18
+    r = monsterai::SlowReactDelay(15, 8, 8, 255);
+    EXPECT_EQ(26u, r.reactiontime);
+}
+
+TEST(SlowReact, CountsDownThenReleases)
+{
+    monsterai::SlowReact r = monsterai::SlowReactDelay(3, 11, 8, 0);
+    EXPECT_TRUE(r.delay);
+    EXPECT_EQ(10u, r.reactiontime);
+    r = monsterai::SlowReactDelay(3, 10, 8, 0);
+    EXPECT_TRUE(r.delay);
+    EXPECT_EQ(9u, r.reactiontime);
+    r = monsterai::SlowReactDelay(3, 9, 8, 0);
+    EXPECT_FALSE(r.delay); // reached info reactiontime: proceed to chase
+    EXPECT_EQ(8u, r.reactiontime);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

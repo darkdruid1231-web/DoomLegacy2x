@@ -2212,6 +2212,7 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),
     menuitem_t(IT_CVAR, NULL, "Weapon recoil", &cv_weapon_recoil, 0),
     menuitem_t(IT_CVAR, NULL, "Teleport mons", &cv_tele_control, 0),
+    menuitem_t(IT_CVAR, NULL, "Slow react", &cv_slow_react, 0),
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
     menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
     menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
