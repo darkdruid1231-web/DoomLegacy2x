@@ -111,6 +111,7 @@ int G_KeyStringtoNum(const char *keystr);
 // detach any keys associated to the given game control
 void G_ClearControlKeys(short (*setupcontrols)[2], int control);
 void Command_Setcontrol_f();
+void Command_Setcontrol2_f();
 void G_Controldefault();
 void G_CheckDoubleUsage(int keynum);
 

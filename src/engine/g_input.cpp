@@ -857,20 +857,12 @@ void G_CheckDoubleUsage(int keynum)
                         gamecontrol[i][j][k] = KEY_NULL;
 }
 
-void Command_Setcontrol_f()
+// Binds a control of local player `p`; `first` is the index of the control name argument.
+static void SetControl(int p, int first)
 {
-    int na = COM.Argc();
-
-    if (na < 4 || na > 5)
-    {
-        CONS_Printf("setcontrol <playernum> <controlname> <keyname> [2nd keyname]\n");
-        return;
-    }
-
-    int p = max(0, min(atoi(COM.Argv(1)), NUM_LOCALHUMANS - 1));
     short(*gc)[2] = gamecontrol[p];
 
-    const char *cname = COM.Argv(2);
+    const char *cname = COM.Argv(first);
 
     int i;
     for (i = 0; i < num_gamecontrols && strcasecmp(cname, gamecontrolname[i]); i++)
@@ -882,14 +874,42 @@ void Command_Setcontrol_f()
         return;
     }
 
-    int keynum = G_KeyStringtoNum(COM.Argv(3));
+    int keynum = G_KeyStringtoNum(COM.Argv(first + 1));
     G_CheckDoubleUsage(keynum);
     gc[i][0] = keynum;
 
-    if (na == 5)
-        gc[i][1] = G_KeyStringtoNum(COM.Argv(4));
+    if (COM.Argc() == first + 3)
+        gc[i][1] = G_KeyStringtoNum(COM.Argv(first + 2));
     else
         gc[i][1] = 0;
+}
+
+void Command_Setcontrol_f()
+{
+    int na = COM.Argc();
+
+    if (na < 4 || na > 5)
+    {
+        CONS_Printf("setcontrol <playernum> <controlname> <keyname> [2nd keyname]\n");
+        return;
+    }
+
+    SetControl(max(0, min(atoi(COM.Argv(1)), NUM_LOCALHUMANS - 1)), 2);
+}
+
+// 1x g_input.c:797: setcontrol for the second player, without the player number; the
+// 1x config files have these lines.
+void Command_Setcontrol2_f()
+{
+    int na = COM.Argc();
+
+    if (na != 3 && na != 4)
+    {
+        CONS_Printf("setcontrol2 <controlname> <keyname> [<2nd keyname>]\n");
+        return;
+    }
+
+    SetControl(1, 1);
 }
 
 //! Magically converts a console command to a joystick axis binding.

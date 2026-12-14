@@ -373,6 +373,38 @@ target_compile_definitions(test_draw16_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME draw16_engine_gtest COMMAND test_draw16_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_setcontrol_engine_gtest — the setcontrol2 console command (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_setcontrol_engine_gtest tests/unit/test_setcontrol_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_setcontrol_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_setcontrol_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_setcontrol_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_setcontrol_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME setcontrol_engine_gtest COMMAND test_setcontrol_engine_gtest)
+
+# ---------------------------------------------------------------------------
 # test_discovery_engine_gtest — server discovery between two LNetInterface on loopback.
 # ---------------------------------------------------------------------------
 add_executable(test_discovery_engine_gtest tests/unit/test_discovery_engine_gtest.cpp ${INTERFACE_SOURCES})

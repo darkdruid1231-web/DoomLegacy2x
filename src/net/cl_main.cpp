@@ -182,6 +182,7 @@ void CL_Init()
 
     COM.AddCommand("player", Command_Player_f);
     COM.AddCommand("setcontrol", Command_Setcontrol_f);
+    COM.AddCommand("setcontrol2", Command_Setcontrol2_f);
     COM.AddCommand("bindjoyaxis", Command_BindJoyaxis_f);
     COM.AddCommand("unbindjoyaxis", Command_UnbindJoyaxis_f);
 
