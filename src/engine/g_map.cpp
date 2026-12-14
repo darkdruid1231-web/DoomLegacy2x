@@ -1238,9 +1238,15 @@ bool Map::SpawnExtraDog(mapthing_t *spot)
 
     // haleyjd 9/22/99: deh, bex substitution
     const ActorInfo *ai = aid[mobjtype_t(P_HelperType())];
+    // 1x tests the spot before spawning, so a refused spot draws no random numbers; spawning
+    // first does, so put the generator back when the dog is refused
+    const byte rnd_before = P_GetRandIndex();
     Actor *dog = ai->Spawn(this, &mt, true);
     if (!dog)
+    {
+        P_SetRandIndex(rnd_before);
         return false;
+    }
 
     // 1x tests the spot first (test_spot_unoccupied); a spawn that landed inside something solid
     // is refused here and removed again
@@ -1248,6 +1254,7 @@ bool Map::SpawnExtraDog(mapthing_t *spot)
     if (!ccc->xy_move_ok)
     {
         dog->Remove();
+        P_SetRandIndex(rnd_before);
         return false;
     }
 
