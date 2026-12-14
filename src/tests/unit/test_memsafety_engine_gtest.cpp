@@ -5,6 +5,8 @@
 #include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
+#include "g_pawn.h"
+#include "g_player.h"
 #include "s_sound.h"
 #include "z_zone.h"
 
@@ -95,6 +97,82 @@ TEST(SoundItem, DoesNotFreeDataTheFileCacheAlreadyFreedAtExit)
 
     delete t; // glibc aborts here on a double free without the flag
     SUCCEED();
+}
+
+// Players who never went through the setup menu (remote players on a server, a joined client)
+// keep ptype -1.  PlayerInfo::Unserialize did pawn_aid[ptype] and gave the pawn a garbage
+// pointer as its info; the Hexen class scan in p_setup.cpp did the same.
+namespace
+{
+class PawnType : public ::testing::Test
+{
+  protected:
+    void SetUp() override
+    {
+        saved_mode = game.mode;
+        saved_aid = pawn_aid;
+        pawn_aid.assign(41, static_cast<PawnAI *>(NULL)); // as many as MakePawnAIs() makes
+    }
+    void TearDown() override
+    {
+        pawn_aid = saved_aid;
+        game.mode = saved_mode;
+    }
+    gamemode_t saved_mode;
+    std::vector<PawnAI *> saved_aid;
+};
+} // namespace
+
+TEST(PawnTypeSetup, APlayerWhoNeverUsedTheMenuHasNoPawnType)
+{ // the premise of the bug
+    PlayerOptions o;
+    EXPECT_EQ(-1, o.ptype);
+}
+
+TEST_F(PawnType, ValidTypesPassThrough)
+{
+    game.mode = gm_doom2;
+    EXPECT_EQ(0, PawnTypeOrDefault(0));
+    EXPECT_EQ(7, PawnTypeOrDefault(7));
+    EXPECT_EQ(40, PawnTypeOrDefault(40));
+}
+
+TEST_F(PawnType, NoTypeGivesTheGamesDefault)
+{
+    game.mode = gm_doom1;
+    EXPECT_EQ(0, PawnTypeOrDefault(-1));
+    game.mode = gm_doom2;
+    EXPECT_EQ(0, PawnTypeOrDefault(-1));
+    game.mode = gm_heretic;
+    EXPECT_EQ(19, PawnTypeOrDefault(-1));
+    game.mode = gm_hexen;
+    EXPECT_EQ(37, PawnTypeOrDefault(-1));
+}
+
+TEST_F(PawnType, OutOfRangeIsNotAnIndex)
+{
+    game.mode = gm_doom2;
+    EXPECT_EQ(0, PawnTypeOrDefault(41));
+    EXPECT_EQ(0, PawnTypeOrDefault(1000));
+    EXPECT_EQ(0, PawnTypeOrDefault(-2));
+    game.mode = gm_hexen;
+    EXPECT_EQ(37, PawnTypeOrDefault(41));
+}
+
+TEST_F(PawnType, TheResultIsAlwaysAnIndexOfPawnAid)
+{
+    const int inputs[] = {-100, -1, 0, 5, 40, 41, 99999};
+    const gamemode_t modes[] = {gm_none, gm_doom1, gm_doom2, gm_heretic, gm_hexen};
+    for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++)
+    {
+        game.mode = modes[m];
+        for (size_t i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++)
+        {
+            int r = PawnTypeOrDefault(inputs[i]);
+            EXPECT_GE(r, 0);
+            EXPECT_LT(r, int(pawn_aid.size())) << "mode " << modes[m] << " input " << inputs[i];
+        }
+    }
 }
 
 int main(int argc, char **argv)
