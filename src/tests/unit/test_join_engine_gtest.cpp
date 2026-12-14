@@ -246,6 +246,23 @@ TEST_F(Talk, KickEndsTheClientsConnection)
     EXPECT_EQ(nullptr, p->connection);
 }
 
+// The rpc encoders must send what they wrote, not the whole scratch buffer
+// (BitStream::getNumBytes() counts the buffer's capacity).
+TEST_F(Talk, RpcPacketsAreAsLongAsTheirContent)
+{
+    LConnection *c = server->client_con[0];
+    c->rpcKick_s2c(1, "Go away");
+    EXPECT_EQ(1u + 1u + 8u, c->last_sent_size); // type, pnum, string with its terminator
+    c->rpcChat(0, 1, "hi");
+    EXPECT_LT(c->last_sent_size, 16u);
+    c->rpcMessage_s2c(0, "hello", 0, 0);
+    EXPECT_LT(c->last_sent_size, 24u);
+    c->rpcSendNetVar_s2c(3, "1");
+    EXPECT_LT(c->last_sent_size, 16u);
+    c->rpcPause(0, true);
+    EXPECT_LE(c->last_sent_size, 3u);
+}
+
 // 1x Command_Kick sends KICK_MSG_GO_AWAY ("Go away", d_clisrv.c:3569, 3600): the kicked
 // client must be told the reason the server gives.
 TEST_F(Talk, KickTellsTheClientTheReason)

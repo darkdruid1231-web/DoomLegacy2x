@@ -1093,7 +1093,7 @@ void LNetInterface::SendNetVar(U16 netid, const char *str)
     bs.writeString(str);
 
     if (game.server)
-        broadcastPacket(buf, bs.getNumBytes());
+        broadcastPacket(buf, (bs.getBitPosition() + 7) / 8);
 }
 
 void LNetInterface::SendPlayerOptions(int pnum, class LocalPlayerInfo &p)

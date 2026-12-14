@@ -130,6 +130,7 @@ class LConnection : public GhostConnection
 
     /// Send a packet to this connection
     void sendPacket(const void *data, size_t size);
+    size_t last_sent_size = 0; ///< bytes of the last packet handed to sendPacket (diagnostics, tests)
 
     /// Handle incoming packet
     void handlePacket(PacketType type, lnet::BitStream *stream);

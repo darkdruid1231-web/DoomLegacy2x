@@ -79,6 +79,7 @@ Address LConnection::getNetAddress() const
 
 void LConnection::sendPacket(const void *data, size_t size)
 {
+    last_sent_size = size;
     if (netInterface && netInterface->adapter)
     {
         // Send to specific connection
@@ -409,7 +410,7 @@ void LConnection::rpcTest(U8 num)
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_TEST));
     bs.write(num);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcChat(S8 from, S8 to, const char *msg)
@@ -420,7 +421,7 @@ void LConnection::rpcChat(S8 from, S8 to, const char *msg)
     bs.write(from);
     bs.write(to);
     bs.writeString(msg);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcPause(U8 pnum, bool on)
@@ -430,7 +431,7 @@ void LConnection::rpcPause(U8 pnum, bool on)
     bs.write(U8(PKT_PAUSE));
     bs.write(pnum);
     bs.writeFlag(on);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcMessage_s2c(S8 pnum, const char *msg, S8 priority, S8 type)
@@ -442,7 +443,7 @@ void LConnection::rpcMessage_s2c(S8 pnum, const char *msg, S8 priority, S8 type)
     bs.writeString(msg);
     bs.write(priority);
     bs.write(type);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcSendNetVar_s2c(U16 netid, const char *str)
@@ -452,7 +453,7 @@ void LConnection::rpcSendNetVar_s2c(U16 netid, const char *str)
     bs.write(U8(PKT_NETVAR_S2C));
     bs.write(netid);
     bs.writeString(str);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcKick_s2c(U8 pnum, const char *str)
@@ -462,7 +463,7 @@ void LConnection::rpcKick_s2c(U8 pnum, const char *str)
     bs.write(U8(PKT_KICK_S2C));
     bs.write(pnum);
     bs.writeString(str);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcSendOptions_c2s(U8 pnum, lnet::BitStream *buf)
@@ -478,7 +479,7 @@ void LConnection::rpcSuicide_c2s(U8 pnum)
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_SUICIDE_C2S));
     bs.write(pnum);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcRequestPOVchange_c2s(S32 pnum)
@@ -487,7 +488,7 @@ void LConnection::rpcRequestPOVchange_c2s(S32 pnum)
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_POV_CHANGE_C2S));
     bs.write(pnum);
-    sendPacket(buf, bs.getNumBytes());
+    sendPacket(buf, (bs.getBitPosition() + 7) / 8); // getNumBytes() is the whole buffer
 }
 
 void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
