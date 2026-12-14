@@ -1198,7 +1198,7 @@ void LNetInterface::SV_GotPOVChange(LConnection *c, int pnum)
 }
 
 // A player is removed by the server.  If it came over a connection, that client is told.
-void LNetInterface::Kick(class PlayerInfo *p)
+void LNetInterface::Kick(class PlayerInfo *p, const char *reason)
 {
     LConnection *c = p ? p->connection : nullptr;
     if (!c)
@@ -1214,7 +1214,7 @@ void LNetInterface::Kick(class PlayerInfo *p)
         return;
     }
 
-    c->rpcKick_s2c(p->number, "Removed from the game by the server");
+    c->rpcKick_s2c(p->number, reason);
     for (size_t i = 0; i < c->player.size(); i++)
         if (c->player[i] == p)
         {
@@ -1233,6 +1233,7 @@ void LNetInterface::Kick(class PlayerInfo *p)
 // Client: 1x Got_KickCmd.  A kick names one player; the connection ends with its last one.
 void LNetInterface::CL_GotKick(int pnum, const char *reason)
 {
+    last_kick_reason = reason;
     CONS_Printf("You have been kicked: %s\n", reason);
     int left = 0;
     for (int j = 0; j < NUM_LOCALPLAYERS; j++)

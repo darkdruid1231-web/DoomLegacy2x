@@ -663,7 +663,12 @@ void Command_Kick_f()
         if (!p)
             CONS_Printf("there is no player with that name/number\n");
         else
+        {
+            // 1x Command_Kick: KICK_MSG_GO_AWAY.  Tell the client before the player goes.
+            if (p->connection && game.net)
+                game.net->Kick(p, "Go away");
             p->playerstate = PST_REMOVE;
+        }
     }
     else
         CONS_Printf("You are not the server.\n");

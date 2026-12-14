@@ -204,7 +204,9 @@ class LNetInterface
     void SendNetVar(U16 netid, const char *str);
     void SendPlayerOptions(int pnum, class LocalPlayerInfo &p);
     void RequestSuicide(int pnum);
-    void Kick(class PlayerInfo *p);
+    /// Tell the player's client why it is removed (1x: "Go away" for the kick command).
+    void Kick(class PlayerInfo *p, const char *reason = "Removed from the game by the server");
+    std::string last_kick_reason; ///< client: what the server said when it kicked us
 
     /// True when this interface is the server's (waiting for or running a game).
     bool isServerSide() const { return netstate == SV_WaitingClients || netstate == SV_Running; }

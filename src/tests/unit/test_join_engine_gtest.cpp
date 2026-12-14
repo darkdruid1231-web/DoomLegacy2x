@@ -246,6 +246,24 @@ TEST_F(Talk, KickEndsTheClientsConnection)
     EXPECT_EQ(nullptr, p->connection);
 }
 
+// 1x Command_Kick sends KICK_MSG_GO_AWAY ("Go away", d_clisrv.c:3569, 3600): the kicked
+// client must be told the reason the server gives.
+TEST_F(Talk, KickTellsTheClientTheReason)
+{
+    PlayerInfo *p = server->client_con[0]->player[0];
+    server->Kick(p, "Go away");
+    ASSERT_TRUE(Until([&] { return client->server_con == nullptr; }));
+    EXPECT_EQ("Go away", client->last_kick_reason);
+}
+
+TEST_F(Talk, KickWithoutReasonStillExplains)
+{
+    PlayerInfo *p = server->client_con[0]->player[0];
+    server->Kick(p);
+    ASSERT_TRUE(Until([&] { return client->server_con == nullptr; }));
+    EXPECT_FALSE(client->last_kick_reason.empty());
+}
+
 TEST_F(Talk, PovRequestsDoNoHarmWithoutPawns)
 {
     client->server_con->rpcRequestPOVchange_c2s(-1);
