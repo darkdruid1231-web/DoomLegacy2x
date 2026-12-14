@@ -626,3 +626,11 @@ target_include_directories(test_exitlevel_gtest PRIVATE
 )
 target_link_libraries(test_exitlevel_gtest PRIVATE gtest)
 add_test(NAME exitlevel_gtest COMMAND test_exitlevel_gtest)
+
+# test_turbo_gtest — the turbo console command and allowturbo.  1x g_game.c:1473.
+add_executable(test_turbo_gtest unit/test_turbo_gtest.cpp)
+target_include_directories(test_turbo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_turbo_gtest PRIVATE gtest)
+add_test(NAME turbo_gtest COMMAND test_turbo_gtest)

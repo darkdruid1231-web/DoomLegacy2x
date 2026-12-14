@@ -114,4 +114,7 @@ void Command_Setcontrol_f();
 void G_Controldefault();
 void G_CheckDoubleUsage(int keynum);
 
+/// Scale the player move speeds to scale percent (10-255), the `turbo` command.
+void G_SetTurbo(int scale);
+
 #endif

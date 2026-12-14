@@ -23,6 +23,8 @@
 #include "command.h"
 #include "restartlevel.h"
 #include "exitlevel.h"
+#include "turbo.h"
+void G_SetTurbo(int scale); // engine/g_input.cpp
 #include "console.h"
 #include "cvars.h"
 #include "parser.h"
@@ -674,6 +676,26 @@ void Command_ExitLevel_f()
                 map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
             return;
         }
+}
+
+// turbo <10-255> : scale the player's speed (1x g_game.c:1490 Command_Turbo_f)
+void Command_Turbo_f()
+{
+    switch (turbo::Check(cv_allowturbo.value, game.netgame, COM.Argc()))
+    {
+    case turbo::REFUSED:
+        CONS_Printf("This server don't allow turbo\n");
+        return;
+    case turbo::USAGE:
+        CONS_Printf("turbo <10-255> : set turbo");
+        return;
+    default:
+        break;
+    }
+
+    int scale = turbo::ClampScale(atoi(COM.Argv(1)));
+    CONS_Printf("turbo scale: %i%%\n", scale);
+    G_SetTurbo(scale);
 }
 
 // throws out a remote client

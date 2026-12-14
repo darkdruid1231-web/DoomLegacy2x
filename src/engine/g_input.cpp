@@ -41,6 +41,7 @@
 #include "i_video.h"
 
 #include "tables.h"
+#include "turbo.h"
 
 extern vector<SDL_Joystick *> joysticks;
 vector<joybinding_t> joybindings;
@@ -100,6 +101,17 @@ short commoncontrols[num_commoncontrols][2];
 
 static char forwardspeed[2] = {50, 100};
 static char sidespeed[2] = {48, 80};
+
+// turbo <10-255>: scale the speeds above (1x g_game.c:1515 Command_Turbo_f)
+void G_SetTurbo(int scale)
+{
+    turbo::Speeds s = turbo::Scaled(turbo::ClampScale(scale));
+    for (int i = 0; i < 2; i++)
+    {
+        forwardspeed[i] = s.forward[i];
+        sidespeed[i] = s.side[i];
+    }
+}
 
 #define MAXPLMOVE (forwardspeed[1])
 // Stored in a signed char, but min = -100, max = 100, mmmkay?

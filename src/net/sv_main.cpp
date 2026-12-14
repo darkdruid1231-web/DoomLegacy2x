@@ -97,6 +97,8 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "console.h"
 #include "cvars.h"
 #include "doomdef.h"
+#include "turbo.h"
+void G_SetTurbo(int scale); // engine/g_input.cpp
 
 #include "d_event.h"
 
@@ -186,6 +188,7 @@ void FragLimit_OnChange();
 void TimeLimit_OnChange();
 void FastMonster_OnChange();
 void ExitMode_OnChange();
+static void AllowTurbo_OnChange();
 static void ZeroTag_OnChange();
 static void MBF_OnChange();
 static void Friend_OnChange();
@@ -196,6 +199,7 @@ consvar_t cv_teamplay = {"teamplay", "0", CV_NETVAR | CV_CALL, teamplay_cons_t, 
 consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
+consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_fraglimit = {
     "fraglimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, fraglimit_cons_t, FragLimit_OnChange};
@@ -367,6 +371,13 @@ void TimeLimit_OnChange()
         CONS_Printf("Levels will end after %d minute(s).\n", cv_timelimit.value);
     else
         CONS_Printf("Time limit disabled\n");
+}
+
+// 1x g_game.c:1476: turbo off in a netgame means turbo 100 again
+static void AllowTurbo_OnChange()
+{
+    if (turbo::ResetOnAllowChange(cv_allowturbo.value, game.netgame))
+        G_SetTurbo(100);
 }
 
 void ExitMode_OnChange()
@@ -745,6 +756,7 @@ void Command_Reset_f();
 void Command_ExitGame_f();
 void Command_RestartLevel_f();
 void Command_ExitLevel_f();
+void Command_Turbo_f();
 
 void Command_Kick_f();
 void Command_Kill_f();
@@ -840,6 +852,7 @@ void SV_Init()
     COM.AddCommand("exitgame", Command_ExitGame_f);
     COM.AddCommand("restartlevel", Command_RestartLevel_f);
     COM.AddCommand("exitlevel", Command_ExitLevel_f);
+    COM.AddCommand("turbo", Command_Turbo_f);
 
     // game management (server only)
     COM.AddCommand("save", Command_Save_f);
@@ -906,6 +919,7 @@ void SV_Init()
     cv_hiddenplayers.Reg();
     cv_intermission.Reg();
     cv_exitmode.Reg();
+    cv_allowturbo.Reg();
     cv_fraglimit.Reg();
     cv_timelimit.Reg();
 
