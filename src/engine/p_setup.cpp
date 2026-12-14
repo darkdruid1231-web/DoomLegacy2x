@@ -1866,10 +1866,6 @@ bool Map::Setup(tic_t start, bool spawnthings)
     if (nullCount > 0)
         CONS_Printf(" WARNING: %d subsectors have NULL sector!\n", nullCount);
 
-    // lights, scrollers, sectordamage...
-    for (int i = 0; i < numsectors; i++)
-        SpawnSectorSpecial(sectors[i].special, &sectors[i]);
-
     R_SetFadetable(info->fadetablelump.c_str());
 
     // fix renderer to this map TODO why?
@@ -1897,6 +1893,10 @@ bool Map::Setup(tic_t start, bool spawnthings)
     RemoveAllActiveCeilings(); // TODO unnecessary?
     RemoveAllActivePlats();    // TODO unnecessary?
     InitTagLists();            // Create hash tables for tags and lineid's
+    // lights, scrollers, sectordamage...  1x P_SpawnSpecials runs after P_LoadThings, so the things
+    // draw their random numbers (and get their thinkers) first
+    for (int i = 0; i < numsectors; i++)
+        SpawnSectorSpecial(sectors[i].special, &sectors[i]);
     SpawnLineSpecials(); // spawn Thinkers created by linedefs, confer properties given by linedefs
 
     if (testmode)

@@ -180,6 +180,7 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
 {
     o.solidcorpse = cv_solidcorpse.value;
     o.monbehavior = cv_monbehavior.value;
+    o.monstergravity = cv_monstergravity.value;
     o.weapon_recoil = cv_weapon_recoil.value;
     o.monster_remember = cv_monster_remember.value;
     o.zerotags = cv_zerotag.value;
@@ -207,6 +208,7 @@ static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bo
 {
     cv_solidcorpse.Set(o.solidcorpse);
     cv_monbehavior.Set(o.monbehavior);
+    cv_monstergravity.Set(o.monstergravity);
     cv_weapon_recoil.Set(o.weapon_recoil);
     cv_monster_remember.Set(o.monster_remember);
     cv_zerotag.Set(o.zerotags);

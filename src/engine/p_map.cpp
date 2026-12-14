@@ -290,6 +290,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                 in.scrolling = false;
                 in.demoversion = 0;
                 compat::DropoffResult dr = compat::DecideDropoff(cs, setup, in);
+                ccc->felldown = dr.felldown;
                 if (dr.result == compat::DROPOFF_RESULT_BLOCK)
                     return pair<bool, position_check_t *>(
                         false, ccc); // don't go over a dropoff (unless blasted)
@@ -726,6 +727,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.spechit.clear();
         PC_data.block_line = NULL;
         PC_data.dropoffline = NULL;
+        PC_data.felldown = false;
         PC_data.skyimpact = false;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!

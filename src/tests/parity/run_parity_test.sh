@@ -1,6 +1,6 @@
 #!/bin/bash
 # ctest wrapper: run one parity scenario and pass only when the 1x and 2x dumps agree.
-# usage: run_parity_test.sh <scenario: patrol|combat> <tics> <DOOM1.WAD> <2x dir>
+# usage: run_parity_test.sh <scenario: patrol|combat|mbf> <tics> <DOOM1.WAD> <2x dir>
 # Needs a 1x reference build (see README.md) in $DL_1X_DIR and an X server for it ($DISPLAY, or Xvfb :77).
 # Exit 77 (ctest SKIP) when any of these is missing.
 SC=$1; N=$2; IWAD=$3; D2=$4

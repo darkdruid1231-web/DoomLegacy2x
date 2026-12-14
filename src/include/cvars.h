@@ -86,6 +86,7 @@ extern consvar_t cv_enable_friend;
 extern consvar_t cv_mbf_dropoff;
 extern consvar_t cv_mbf_pursuit;
 extern consvar_t cv_mbf_staylift;
+extern consvar_t cv_monstergravity;         ///< 1x monstergravity (0 Off, 1 MBF, 2 On)
 extern consvar_t cv_mbf_monster_avoid_hazard; ///< 1x mon_avoidhazard
 extern consvar_t cv_mbf_monster_backing;      ///< 1x mon_backing
 extern consvar_t cv_mbf_help_friend;

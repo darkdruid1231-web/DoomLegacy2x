@@ -12,7 +12,7 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 * `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
   diverging tic (RNG index or actor state).
 * `run_patrol_compare.sh` – script-output comparison of the same map.
-* `mk_patrol_wad.py`, `mk_combat_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat`).
+* `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 
 Dump format: see `include/headless.h`.
 
@@ -29,11 +29,20 @@ its "friends" class list, so every monster's `P_LookForMonsters` keeps rolling
 project owner): 2x skips the roll, so the combat scenario is only expected to match up to the
 player's death.
 
+Status of the MBF scenario (`SCENARIO=mbf`: friend zombieman, enemy imp, enemy sergeant, friend imp and a
+helper dog on E1M1, with a damaging sector): `MBF_ONLY=1,2,3` keeps only those monster indices (the player
+is always kept). Agreeing with 1x for 300 tics: `2,3` (enemies only), `4,5` (friend imp + dog), `1,4`.
+Known remaining divergences, all caused by one missing piece: 1x MBF searches for targets among
+*monsters* through blockmap rings and then through a random-length prefix of the friends/enemies class
+list (`P_LookForMonsters`, `P_MoveClasslistRangeLast`, p_enemy.c:2336-2415), and rolls `pr_friends` for it.
+2x iterates all thinkers, so any enemy with a friend on the map draws a different number of random numbers
+(e.g. `MBF_ONLY=3,4` at tic 9).  `1,2` additionally drifts by about 1 unit after 270 tics (player pushed).
+
 ## Running under ctest
 
 `ctest` has three optional system tests that skip (exit 77) when their inputs are missing:
 
 - `fsflags_system` needs `DOOM1.WAD` and `legacy.wad` in the build directory.
-- `parity_patrol` and `parity_combat` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
+- `parity_patrol`, `parity_combat`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
 
 Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.

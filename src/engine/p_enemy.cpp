@@ -591,9 +591,13 @@ bool DActor::P_Move(int dropoff_kind)
 
     if (!(flags & MF_FLOAT))
     {
-        if (pos.z > floorz)
-            HitFloor();
-        pos.z = floorz;
+        // 1x p_enemy.c:1510: with monstergravity On the fall is left to ZMovement
+        if (!(cv_monstergravity.value == 2 || (cv_monstergravity.value == 1 && ccc->felldown)))
+        {
+            if (pos.z > floorz)
+                HitFloor();
+            pos.z = floorz;
+        }
     }
     return true;
 }
@@ -1666,7 +1670,11 @@ void A_Pain(DActor *actor)
 
 static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, bool onfloor = false)
 {
-    if (P_Random() > chance)
+    // a chance of 255 always succeeds; 1x draws no random number for the Doom drops
+    // (p_inter.c:2447-2475)
+    // a chance of 255 always succeeds; 1x draws no random number for the Doom drops
+    // (p_inter.c:2447-2475)
+    if (chance < 255 && P_Random() > chance)
         return;
 
     fixed_t z = source->pos.z;
@@ -1767,7 +1775,12 @@ void A_Fall(DActor *actor)
     actor->flags |= MF_DROPOFF;
     actor->height *= 0.25;
     actor->radius *= 0.9375; // TODO huh?
-    actor->health = actor->info->spawnhealth >> 1;
+    // 1x p_enemy.c:4231: corpse health must be < 0 (too many health checks all over the place);
+    // a corpse that is not gibbed yet keeps some of the damage
+    if (actor->health >= 0)
+        actor->health = -1;
+    if (actor->health > -actor->info->spawnhealth)
+        actor->health = (actor->health - actor->info->spawnhealth) / 2;
 
     if (cv_bodyqueue_monsters.value)
         actor->mp->QueueBody(actor);

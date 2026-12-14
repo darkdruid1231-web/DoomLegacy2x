@@ -105,7 +105,8 @@ void Map::SpawnSmoke(const vec_t<fixed_t> &r)
 void Map::SpawnPuff(const vec_t<fixed_t> &r, mobjtype_t pufftype, bool hit_thing)
 {
     vec_t<fixed_t> p = r;
-    p.z += 4 * RandomS();
+    // 1x p_mobj.c:4173: z += PP_SignedRandom(pr_spawnpuff) << 10 (play RNG, +-4 units)
+    p.z += P_SignedRandom() / 64.0f;
 
     DActor *puff = SpawnDActor(p, pufftype);
 
