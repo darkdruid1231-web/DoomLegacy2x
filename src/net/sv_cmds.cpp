@@ -21,6 +21,7 @@
 /// \brief Server/client console commands
 
 #include "command.h"
+#include "restartlevel.h"
 #include "console.h"
 #include "cvars.h"
 #include "parser.h"
@@ -621,16 +622,30 @@ void Command_Map_f()
 
 void Command_RestartLevel_f()
 {
-    if (!game.server)
+    // 1x d_netcmd.c:806 Command_Restart_f
+    switch (restartlevel::Check(game.netgame, game.state == GameInfo::GS_LEVEL))
     {
-        CONS_Printf("Only the server can restart the level.\n");
+    case restartlevel::NOT_IN_NET:
+        CONS_Printf("Restartlevel don't work in network\n");
         return;
+    case restartlevel::NOT_IN_LEVEL:
+        CONS_Printf("You should be in a level to restart it !\n");
+        return;
+    default:
+        break;
     }
 
-    if (game.state == GameInfo::GS_LEVEL)
-        ; // game.StartLevel(true, true); FIXME
-    else
-        CONS_Printf("You should be in a level to restart it!\n");
+    // G_DoLoadLevel(true): leave the running map for itself, players reborn with everything reset
+    // (a forced close resets the players, as 1x resetplayer does).
+    if (!game.currentcluster)
+        return;
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            game.currentcluster->Finish(m->mapnumber, 0);
+            return;
+        }
+    CONS_Printf("No level is running.\n");
 }
 
 // throws out a remote client

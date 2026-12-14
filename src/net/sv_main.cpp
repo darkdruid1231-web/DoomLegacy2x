@@ -743,6 +743,7 @@ void Command_Quit_f();
 void Command_Connect_f();
 void Command_Reset_f();
 void Command_ExitGame_f();
+void Command_RestartLevel_f();
 
 void Command_Kick_f();
 void Command_Kill_f();
@@ -836,6 +837,7 @@ void SV_Init()
     COM.AddCommand("connect", Command_Connect_f);
     COM.AddCommand("reset", Command_Reset_f);
     COM.AddCommand("exitgame", Command_ExitGame_f);
+    COM.AddCommand("restartlevel", Command_RestartLevel_f);
 
     // game management (server only)
     COM.AddCommand("save", Command_Save_f);

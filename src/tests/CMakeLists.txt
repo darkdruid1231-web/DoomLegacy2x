@@ -558,3 +558,11 @@ target_link_libraries(test_renderer_gtest PRIVATE
 )
 target_compile_definitions(test_renderer_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME renderer_gtest COMMAND test_renderer_gtest)
+
+# test_restartlevel_gtest — when restartlevel is allowed.  1x d_netcmd.c:806.
+add_executable(test_restartlevel_gtest unit/test_restartlevel_gtest.cpp)
+target_include_directories(test_restartlevel_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_restartlevel_gtest PRIVATE gtest)
+add_test(NAME restartlevel_gtest COMMAND test_restartlevel_gtest)
