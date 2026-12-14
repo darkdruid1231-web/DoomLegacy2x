@@ -38,6 +38,7 @@
 #include "dstrings.h"
 
 #include "hud.h"
+#include "tiredrun.h"
 #include "sounds.h"
 #include "tables.h"
 
@@ -177,6 +178,7 @@ Pawn::Pawn() : Actor()
 PlayerPawn::PlayerPawn() : Pawn()
 {
     falltics = 0;
+    tired = drown = 0;
     // CONS_Printf("playerpawn trick-constr. called\n");
     //  FIXME NOW initialize more for ghosting?
 
@@ -284,6 +286,7 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, ny, nz, type)
 {
     falltics = 0;
+    tired = drown = 0;
     // note! here Map *mp is not yet set! This means you can't call functions such as
     // SetPosition that have something to do with a map.
     flags |= (MF_PLAYER | MF_PICKUP | MF_SHOOTABLE | MF_DROPOFF);
@@ -424,6 +427,12 @@ void PlayerPawn::Think()
 
     // CheckWater is also called at Actor::Think later...
     CheckWater();
+
+    // 1x p_user.c:1189 drown: the effect is to be tired and a darkening view
+    if (cv_drown.value)
+    {
+        drown = tiredrun::DrownStep(drown, is_drowning, &tired);
+    }
 
     // Move around.
     // Reactiontime is used to prevent movement
@@ -765,6 +774,13 @@ void PlayerPawn::Move()
     // Hence t_max = 2 * (1-f_norm)/f_norm * s
     float magic = (2 * (1 - F_NORM) / F_NORM) * speed * mf;
 
+    if (cv_tired_run.value)
+    {
+        // 1x p_user.c:403 ENABLE_TIRED_RUN.  1x run speed is 50, 2x uses 100.
+        magic = magic * tiredrun::Factor(tired, cv_tired_run.value) / 1024.0f; // the bob follows
+        tired = tiredrun::Add(tired, cmd->forward / 2, cmd->side / 2);
+    }
+
     // lim v on ice:  v = f/n * 2*s
     // lim v on mud:  v = f/n * (f-xxx)/(1-f) * 2*s
     // a on ice = (1-f)*(f/n * 2*s - v)
@@ -792,6 +808,9 @@ void PlayerPawn::Move()
         movepushside = magic * cmd->side / 100.0f;
         Thrust(yaw - ANG90, movepushside);
     }
+
+    if (tired) // 1x p_user.c:562
+        tired--;
 
     // mouselook swim when waist underwater
     eflags &= ~MFE_SWIMMING;

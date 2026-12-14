@@ -905,7 +905,7 @@ int PlayerPawn::Marshal(LArchive &a)
     for (i = 0; i < NUMPOWERS; i++)
         a << powers[i];
 
-    a << poisoncount << cheats << falltics;
+    a << poisoncount << cheats << falltics << tired << drown;
     a << specialsector << extralight << fixedcolormap;
 
     if (a.IsStoring())

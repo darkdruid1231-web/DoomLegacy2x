@@ -79,7 +79,8 @@ struct savegame_header_t
 /// Bump it whenever a Marshal/Serialize changes what it writes.
 ///   1: PlayerPawn saves falltics.
 ///   2: Actors save tipcount (MBF torque).
-#define SAVE_FORMAT 2
+///   3: PlayerPawn saves tired and drown.
+#define SAVE_FORMAT 3
 
 class LArchive
 {

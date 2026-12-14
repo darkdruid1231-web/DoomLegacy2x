@@ -635,6 +635,14 @@ target_include_directories(test_doordelay_gtest PRIVATE
 target_link_libraries(test_doordelay_gtest PRIVATE gtest)
 add_test(NAME doordelay_gtest COMMAND test_doordelay_gtest)
 
+# test_tiredrun_gtest — tired run and drowning.  1x p_user.c:403, 1189, r_main.c:1356.
+add_executable(test_tiredrun_gtest unit/test_tiredrun_gtest.cpp)
+target_include_directories(test_tiredrun_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_tiredrun_gtest PRIVATE gtest)
+add_test(NAME tiredrun_gtest COMMAND test_tiredrun_gtest)
+
 # test_fsweapon_gtest — FraggleScript weapon numbers (1x order).  1x d_items.h:217.
 add_executable(test_fsweapon_gtest unit/test_fsweapon_gtest.cpp)
 target_include_directories(test_fsweapon_gtest PRIVATE

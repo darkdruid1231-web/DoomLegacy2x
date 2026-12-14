@@ -2209,6 +2209,8 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Jumpspeed", &cv_jumpspeed, 0),
     menuitem_t(IT_CVAR, NULL, "Allow rocket jump", &cv_allowrocketjump, 0),
     menuitem_t(IT_CVAR, NULL, "Solid corpses", &cv_solidcorpse, 0),
+    menuitem_t(IT_CVAR, NULL, "Tired Run", &cv_tired_run, 0),
+    menuitem_t(IT_CVAR, NULL, "Drown", &cv_drown, 0),
     menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
     menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
     menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),

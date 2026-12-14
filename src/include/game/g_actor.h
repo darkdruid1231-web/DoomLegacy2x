@@ -340,7 +340,9 @@ class Actor : public Thinker, public NetObject
     float mass;
     fixed_t radius;
     fixed_t height;
-    Sint16 tipcount;    ///< MBF: torque simulation, grows while an object tips over a ledge
+    Sint16 tipcount;
+    /// 1x checkwater_is_drowning: set by CheckWater when the whole body is under deep water.
+    bool is_drowning;    ///< MBF: torque simulation, grows while an object tips over a ledge
 
 
     /// quick z positions

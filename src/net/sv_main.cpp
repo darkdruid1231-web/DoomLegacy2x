@@ -221,6 +221,11 @@ consvar_t cv_allowjump = {"allowjump", "1", CV_NETVAR, CV_YesNo};
 // 1x g_game.c:554: pickup flash of the screen palette.
 CV_PossibleValue_t pickupflash_cons_t[] = {{0, "Off"}, {1, "Status"}, {2, "Half"}, {3, "Vanilla"}, {0, NULL}};
 consvar_t cv_pickupflash = {"pickupflash", "1", CV_SAVE, pickupflash_cons_t};
+// 1x g_game.c:619: tired run and drown (ENABLE_TIRED_RUN).
+CV_PossibleValue_t tired_cons_t[] = {{0, "Off"}, {1, "easy"}, {2, "half"}, {3, "med"}, {4, "heavy"}, {0, NULL}};
+CV_PossibleValue_t drown_cons_t[] = {{0, "Off"}, {1, "Legacy"}, {2, "Boom"}, {0, NULL}};
+consvar_t cv_tired_run = {"tiredrun", "0", CV_SAVE | CV_NETVAR, tired_cons_t};
+consvar_t cv_drown = {"drown", "0", CV_SAVE | CV_NETVAR, drown_cons_t};
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
@@ -985,6 +990,8 @@ void SV_Init()
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();
+    cv_tired_run.Reg();
+    cv_drown.Reg();
     cv_pickupflash.Reg();
     cv_allowjump.Reg();
     cv_doordelay.Reg();

@@ -140,6 +140,7 @@ Actor::Actor()
 
     floorz = ceilingz = dropoffz = 0;
     tipcount = 0;
+    is_drowning = false;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -169,6 +170,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     subsector = NULL;
     floorz = ceilingz = dropoffz = 0;
     tipcount = 0;
+    is_drowning = false;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -1213,12 +1215,24 @@ void Actor::CheckWater()
     fixed_t fz = sector->floorheight;
     int oldeflags = eflags;
 
+    is_drowning = false;
+
+    // 1x p_mobj.c:1960 detect_water_model: with drown set to Boom, deep water Boom sectors count
+    // as water too.
+    bool legacy_water = sector->heightsec > -1 && sector->heightsec_type == sector_t::CS_water;
+    bool boom_water = cv_drown.value == 2 && sector->heightsec > -1 &&
+                      sector->heightsec_type == sector_t::CS_boom &&
+                      (sector->floortype == FLOOR_WATER || sector->floortype == FLOOR_SLUDGE);
+
     // SoM: 3/28/2000: Only use 280 water type of water. Some boom levels get messed up.
-    if ((sector->heightsec > -1 && sector->heightsec_type == sector_t::CS_water) ||
-        (sector->heightsec == -1 && sector->floortype == FLOOR_WATER))
+    if (legacy_water || boom_water || (sector->heightsec == -1 && sector->floortype == FLOOR_WATER))
     {
         if (sector->heightsec > -1) // swimmable Boom water
+        {
             fz = mp->sectors[sector->heightsec].floorheight;
+            if (Top() < fz)
+                is_drowning = true; // 1x p_mobj.c:2042
+        }
         else
             fz = sector->floorheight + 0.25f; // water texture
 
@@ -1240,7 +1254,8 @@ void Actor::CheckWater()
         {
             if (!(rover->flags & FF_SWIMMABLE) || rover->flags & FF_SOLID)
                 continue;
-            if (*rover->topheight <= Feet() || *rover->bottomheight > Center())
+            // 1x p_mobj.c:2064 (ENABLE_TIRED_RUN): a little more careful, the whole body counts
+            if (*rover->topheight <= Feet() || *rover->bottomheight > Top())
                 continue;
 
             if (Top() > *rover->topheight)
@@ -1249,7 +1264,11 @@ void Actor::CheckWater()
                 eflags &= ~MFE_TOUCHWATER;
 
             if (Center() < *rover->topheight)
+            {
                 eflags |= MFE_UNDERWATER;
+                if (Top() < *rover->topheight)
+                    is_drowning = true; // 1x p_mobj.c:2082
+            }
             else
                 eflags &= ~MFE_UNDERWATER;
 
@@ -1414,6 +1433,7 @@ DActor::DActor() : Actor()
     pursuecount = 0;
     strafecount = 0;
     tipcount = 0;
+    is_drowning = false;
     exploded = false;
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;

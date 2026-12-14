@@ -21,6 +21,7 @@
 /// \file
 /// \brief Rendering main loop and setup, utility functions (BSP, geometry, trigonometry).
 
+#include "tiredrun.h"
 #include "doomdef.h"
 
 #include "command.h"
@@ -655,6 +656,8 @@ void R_Init()
 void Rend::R_SetupFrame(PlayerInfo *player)
 {
     extralight = player->pawn->extralight;
+
+    extralight -= tiredrun::DrownDarkness(player->pawn->drown); // 1x r_main.c:1356
 
     viewplayer = player->pawn; // for colormap effects due to IR visor etc.
     viewactor = player->pov; // the point of view for this player (usually same as pawn, but may be

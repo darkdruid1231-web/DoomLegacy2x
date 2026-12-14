@@ -192,6 +192,9 @@ class PlayerPawn : public Pawn
     /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
     /// (saved in savegames).
     int falltics;
+    /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under
+    /// deep water (cvar drown), both in tics and saved in savegames.
+    int tired, drown;
     void MorphThink();
 
     void Move();
