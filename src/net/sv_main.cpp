@@ -748,6 +748,7 @@ void Command_MapInfo_f();
 void Command_Players_f();
 void Command_Frags_f();
 void Command_TeamFrags_f();
+void Command_PlayerInfo_f();
 
 void Command_Pause_f();
 void Command_Quit_f();
@@ -854,6 +855,7 @@ void SV_Init()
     COM.AddCommand("exitlevel", Command_ExitLevel_f);
     COM.AddCommand("turbo", Command_Turbo_f);
     COM.AddCommand("teamfrags", Command_TeamFrags_f);
+    COM.AddCommand("playerinfo", Command_PlayerInfo_f);
 
     // game management (server only)
     COM.AddCommand("save", Command_Save_f);

@@ -642,3 +642,11 @@ target_include_directories(test_fragtable_gtest PRIVATE
 )
 target_link_libraries(test_fragtable_gtest PRIVATE gtest)
 add_test(NAME fragtable_gtest COMMAND test_fragtable_gtest)
+
+# test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
+add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)
+target_include_directories(test_playerinfo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_playerinfo_gtest PRIVATE gtest)
+add_test(NAME playerinfo_gtest COMMAND test_playerinfo_gtest)

@@ -24,6 +24,7 @@
 #include "restartlevel.h"
 #include "exitlevel.h"
 #include "fragtable.h"
+#include "playerinfo.h"
 #include "g_team.h"
 #include "turbo.h"
 void G_SetTurbo(int scale); // engine/g_input.cpp
@@ -122,6 +123,24 @@ static std::vector<fragtable::Player> FragPlayers()
         v.push_back(f);
     }
     return v;
+}
+
+// prints the players with their network node (1x d_clisrv.c:3514 Command_PlayerInfo).  The
+// server's own players are node 0 and marked white; clients are nodes 1.. in connection order.
+// (A client does not know the nodes of the others: they all show as 0.)
+void Command_PlayerInfo_f()
+{
+    for (GameInfo::player_iter_t t = game.Players.begin(); t != game.Players.end(); t++)
+    {
+        PlayerInfo *p = t->second;
+        int node = 0;
+        if (game.net && p->connection)
+            for (size_t i = 0; i < game.net->client_con.size(); i++)
+                if (game.net->client_con[i] == p->connection)
+                    node = int(i) + 1;
+        bool serverplayer = (game.server || !game.netgame) && !p->connection && !p->bot;
+        CONS_Printf("%s\n", playerinfo::Line(serverplayer, p->number, node, p->name).c_str());
+    }
 }
 
 // prints the frag table (1x d_netcmd.c:883 Command_Frags_f, hu_stuff.c:1215)
