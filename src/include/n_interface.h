@@ -164,6 +164,7 @@ class LNetInterface
     bool server_con_established = false; ///< client: the server accepted the connection
     bool request_sent = false;           ///< client: the connect request is on its way
     unsigned connect_started = 0;        ///< client: when the connection attempt began (tics)
+    unsigned last_update = 0;            ///< when Update last ran (tics)
 
     /// Server: a datagram from a peer without a connection asked to join.
     void SV_HandleConnectRequest(struct _ENetPeer *peer, BitStream *stream);

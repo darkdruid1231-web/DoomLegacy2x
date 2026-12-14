@@ -577,6 +577,8 @@ void LNetInterface::SV_Reset()
 void LNetInterface::Update()
 {
     nowtime = I_GetTime();
+    unsigned prev_update = last_update;
+    last_update = nowtime;
 
     NetFile_ServerTick(); // no-op unless a client asked for files
 
@@ -594,6 +596,10 @@ void LNetInterface::Update()
             break;
 
         case CL_Connecting:
+            // The program may have been busy (video, WADs) since the last call; that is not the
+            // server's silence.
+            if (!prev_update || nowtime - prev_update > TICRATE)
+                connect_started = nowtime;
             // ENet link is up: now ask the server to let us in (1x CL_Send_Join).  The state
             // becomes CL_Connected when the server accepts (PKT_CONNECT_ACCEPT).
             if (server_con && adapter && adapter->isConnected() && !request_sent)
@@ -604,6 +610,9 @@ void LNetInterface::Update()
                 server_con->writeConnectRequest(&bs);
                 adapter->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
                 request_sent = true;
+                // The wait for the answer starts now: a client that was busy starting up (video,
+                // WADs) has already used up the time it had to bring the link up.
+                connect_started = nowtime;
             }
             else if (nowtime - connect_started > 20 * TICRATE)
             {

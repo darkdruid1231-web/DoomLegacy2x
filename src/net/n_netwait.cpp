@@ -38,7 +38,7 @@
 void M_DrawTextBox(int x, int y, int width, int height); // engine/menu/menu_helpers.h
 
 static CV_PossibleValue_t wait_players_cons_t[] = {{0, "MIN"}, {32, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t wait_timeout_cons_t[] = {{0, "MIN"}, {5, "INC"}, {244, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t wait_timeout_cons_t[] = {{0, "MIN"}, {244, "MAX"}, {0, NULL}};
 
 // 1x m_menu.c:1349-1352; CV_HIDEN there means "not saved with the other cvars' menus"
 consvar_t cv_wait_players = {"wait_players", "2", CV_SAVE, wait_players_cons_t};

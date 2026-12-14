@@ -13,6 +13,7 @@
 #include "g_game.h"
 #include "g_player.h"
 #include "n_connection.h"
+#include "i_system.h"
 #include "n_interface.h"
 
 void Command_ExitGame_f();
@@ -93,6 +94,16 @@ TEST_F(Join, ClientIsAcceptedAndGetsItsPlayerNumber)
     EXPECT_GT(c->player[0]->number, 0);
     EXPECT_EQ(c->player[0]->number, LocalPlayers[0].pnumber) << "the client learned its number";
     EXPECT_EQ(c, c->player[0]->connection);
+}
+
+TEST_F(Join, ABusyStartupIsNotTheServersSilence)
+{ // found with a real client: video and WAD start-up took longer than the 20 s connect timeout,
+  // so the first Update gave up before it had serviced the link at all
+    Connect();
+    client->connect_started = unsigned(I_GetTime() - 30 * TICRATE); // began 30 s ago
+    client->last_update = 0; // and Update was not called since
+    ASSERT_TRUE(Until([&] { return joined == 1; }));
+    EXPECT_EQ(LNetInterface::CL_Connected, client->netstate);
 }
 
 TEST_F(Join, ClosedServerRefusesAndTheClientIsSentHome)

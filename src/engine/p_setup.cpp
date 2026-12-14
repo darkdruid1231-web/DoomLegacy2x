@@ -1917,7 +1917,9 @@ bool Map::Setup(tic_t start, bool spawnthings)
         I_Quit();
     }
 
-    if (game.server)
+    // A client does not run the scripts, but a savegame (spawnthings == false) holds their state
+    // and cannot be read without them (found with a real client joining a running level).
+    if (game.server || !spawnthings)
     {
         if (hexen_format)
             ACS_LoadScripts(lumpnum + LUMP_BEHAVIOR);

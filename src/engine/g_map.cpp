@@ -198,6 +198,23 @@ Map::~Map()
 //             GAME SPAWN FUNCTIONS
 //===================================================
 
+/// Sets floorz, dropoffz and ceilingz of every actor from the map geometry, as SpawnActor does
+/// (a loaded savegame has them at 0 until the physics run).
+void Map::RecomputeActorHeights()
+{
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (!a->subsector)
+                continue;
+            position_check_t *ccc = a->CheckPosition(a->pos, Actor::PC_LINES);
+            a->floorz = ccc->op.bottom;
+            a->dropoffz = ccc->op.lowfloor;
+            a->ceilingz = ccc->op.top;
+        }
+}
+
 Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
 {
     AddThinker(a);    // AddThinker sets Map *mp
