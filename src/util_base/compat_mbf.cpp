@@ -235,11 +235,11 @@ bool HelpFriendSelfPreservation(int health, int spawnhealth)
 }
 
 DropoffKind MonsterDropoffKind(bool is_dog, int dogjump, bool has_target, bool target_same_friend,
-                               float dist, int roll)
+                               float dist, int roll, float range)
 {
     if (!is_dog)
         return DROPOFF_NONE;
-    if (dogjump && has_target && target_same_friend && dist < 144.0f && roll < 235)
+    if (dogjump && has_target && target_same_friend && dist < range && roll < 235)
         return DROPOFF_DOG_JUMPDOWN;
     return DROPOFF_DOG_STEP;
 }

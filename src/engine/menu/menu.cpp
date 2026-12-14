@@ -2529,6 +2529,7 @@ static bool M_QuitControlsMenu()
 static menuitem_t Control_MI[] = {menuitem_t(IT_CONTROLSTR, NULL, "Fire", gc_fire),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Use/Open", gc_use),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Jump", gc_jump),
+                                  menuitem_t(IT_CONTROLSTR, NULL, "Come Here", gc_comehere),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Forward", gc_forward),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Backpedal", gc_backward),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Turn Left", gc_turnleft),

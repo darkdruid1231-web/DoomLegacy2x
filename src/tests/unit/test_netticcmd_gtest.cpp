@@ -32,9 +32,11 @@ TEST(NetTiccmd, EveryFieldSurvives)
     in.cmd.side = -40;
     in.cmd.yaw = 16384; // facing north
     in.cmd.buttons = 0x1234;
+    in.cmd.ticflags = ticcmd_t::TC_COMEHERE;
 
     Packet out;
     ASSERT_TRUE(RoundTrip(in, out));
+    EXPECT_EQ(ticcmd_t::TC_COMEHERE, out.cmd.ticflags); // 1x TC_comehere
     EXPECT_EQ(3, out.pnum);
     EXPECT_EQ(4242, out.seq);
     EXPECT_EQ(123456u, out.tic);

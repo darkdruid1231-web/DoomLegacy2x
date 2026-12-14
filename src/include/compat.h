@@ -488,8 +488,9 @@ DehMbfBits ConvertDehNumericMbfBits(unsigned bits);
 /// Dogs may step down small ledges, and with dogjump on, jump down big ones when the
 /// friendly target is near (\p dist < 144) and the roll (P_Random) is below 235.
 /// \p roll is only consulted when 1x consults it.
+/// \p range: the jump distance, 144 (250 while a "come here" is active, 1x p_enemy.c:1572).
 DropoffKind MonsterDropoffKind(bool is_dog, int dogjump, bool has_target, bool target_same_friend,
-                               float dist, int roll);
+                               float dist, int roll, float range = 144.0f);
 
 /// 1x P_DamageMobj (p_inter.c:3625): under MBF the "fight back" flag is only given when the
 /// victim is not a friend fighting another friend ("don't attack a friend unless hit by it").

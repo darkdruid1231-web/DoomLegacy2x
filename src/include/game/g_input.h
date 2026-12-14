@@ -45,6 +45,7 @@ enum gamecontrols_e
     gc_use,
     gc_jump,
     gc_flydown, // flyup is jump
+    gc_comehere, // 1x ENABLE_COME_HERE: dogs and bots come to the player
     gc_impulse, // controls after this need not be held down continuously
     gc_weapon1 = gc_impulse,
     gc_weapon2,

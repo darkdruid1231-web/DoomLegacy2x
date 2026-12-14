@@ -143,6 +143,8 @@ void Map::Ticker()
         ExtraDogTicker();
         if (teleport_delay)
             teleport_delay--;
+        if (come_here)
+            come_here--; // 1x p_tick.c:502
         UpdateSoundSequences();
         FS_DelayedScripts();
         HandlePlayers();

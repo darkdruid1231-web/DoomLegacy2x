@@ -729,6 +729,14 @@ void PlayerPawn::Move()
     yaw = cmd->yaw << 16;
     pitch = cmd->pitch << 16;
 
+    // 1x p_user.c:569: "come here" (dogs and bots), lasts 3 seconds
+    if (cmd->ticflags & ticcmd_t::TC_COMEHERE)
+    {
+        mp->come_here = 3 * TICRATE;
+        mp->come_here_pnum = player->number;
+        CONS_Printf("Come here\n");
+    }
+
     fixed_t movepushforward = 0, movepushside = 0;
 
     // CONS_Printf("p = (%d, %d), v = %f / tic\n", px, py, sqrt(px*px+py*py)/FRACUNIT);

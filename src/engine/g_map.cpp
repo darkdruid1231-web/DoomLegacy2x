@@ -745,6 +745,14 @@ int Map::HandlePlayers()
 }
 
 // returns player 'number' if he is in the map, otherwise NULL
+PlayerPawn *Map::ComeHerePlayer()
+{
+    if (!come_here || come_here_pnum < 0)
+        return NULL;
+    PlayerInfo *p = FindPlayer(come_here_pnum);
+    return (p && p->pawn && p->pawn->health > 0) ? p->pawn : NULL;
+}
+
 PlayerInfo *Map::FindPlayer(int num)
 {
     int i, n = players.size();

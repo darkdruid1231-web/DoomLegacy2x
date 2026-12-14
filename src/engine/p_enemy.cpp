@@ -655,10 +655,12 @@ bool DActor::P_SmartMove()
     const bool same_side = target && P_IsFriend(target) == P_IsFriend(this);
     const float tdist = target ? P_XYdist(pos, target->pos).Float() : 0.0f;
     int roll = 0;
-    if (is_dog && cv_mbf_dog_jumping.value && same_side && tdist < 144.0f)
+    // 1x p_enemy.c:1572: dogs jump further while the player called them
+    const float jump_range = mp->come_here ? 250.0f : 144.0f;
+    if (is_dog && cv_mbf_dog_jumping.value && same_side && tdist < jump_range)
         roll = P_Random(); // only consumed when 1x consumes it
     compat::DropoffKind dk = compat::MonsterDropoffKind(
-        is_dog, cv_mbf_dog_jumping.value, target != NULL, same_side, tdist, roll);
+        is_dog, cv_mbf_dog_jumping.value, target != NULL, same_side, tdist, roll, jump_range);
 
     if (!P_Move(dk))
         return false;
@@ -1257,6 +1259,18 @@ bool DActor::LookForMonsters(bool allaround)
     if (!P_MbfAI())
         return false;
 
+    // 1x p_enemy.c:2336: dogs and bots answer a "come here" of a player on their side
+    if (mp->come_here && (flags3 & MF3_FRIEND))
+    {
+        PlayerPawn *cp = mp->ComeHerePlayer();
+        if (cp && P_IsFriend(cp) == P_IsFriend(this))
+        {
+            target = cp;
+            lastenemy = NULL;
+            return true;
+        }
+    }
+
     ft_actor = this;
     ft_allaround = allaround;
     // IterateThinkers returns false when the iteration was stopped by a hit
@@ -1409,6 +1423,14 @@ seeyou:
 void A_Chase(DActor *actor)
 {
     int delta;
+
+    // 1x p_enemy.c:2671: while called, a friend looks for monsters unless already going to the caller
+    if (actor->mp->come_here && (actor->flags3 & MF3_FRIEND))
+    {
+        PlayerPawn *cp = actor->mp->ComeHerePlayer();
+        if (cp && P_IsFriend(cp) == P_IsFriend(actor) && actor->target != cp)
+            actor->LookForMonsters(false);
+    }
 
     if (actor->reactiontime)
     {

@@ -163,6 +163,7 @@ static byte NextWeapon(PlayerPawn *p, int step)
 void ticcmd_t::Clear()
 {
     buttons = 0;
+    ticflags = 0;
     item = 0;
     forward = side = 0;
     yaw = pitch = 0;
@@ -264,6 +265,9 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
 
     if (ControlDown(gc[gc_flydown]))
         buttons |= BT_FLYDOWN;
+
+    if (ControlDown(gc[gc_comehere]))
+        ticflags |= ticcmd_t::TC_COMEHERE;
 
     if (pawn)
     {
@@ -688,7 +692,7 @@ const char *gamecontrolname[num_gamecontrols] = {
     "nothing", // a key/button mapped to gc_null has no effect
     "forward",    "backward",   "strafe",     "straferight",   "strafeleft",    "speed",
     "turnleft",   "turnright",  "lookup",     "lookdown",      "centerview",    "mouseaiming",
-    "fire",       "use",        "jump",       "flydown",       "weapon1",       "weapon2",
+    "fire",       "use",        "jump",       "flydown",       "comehere",   "weapon1",       "weapon2",
     "weapon3",    "weapon4",    "weapon5",    "weapon6",       "weapon7",       "weapon8",
     "nextweapon", "prevweapon", "bestweapon", "inventorynext", "inventoryprev", "inventoryuse"};
 
@@ -775,6 +779,7 @@ void G_Controldefault()
     gc[gc_weapon7][0] = '7';
     gc[gc_weapon8][0] = '8';
     gc[gc_jump][0] = '/';
+    gc[gc_comehere][0] = 'c'; // 1x g_input.c:687
     // gc[gc_nextweapon ][1]=KEY_JOY0BUT4;
     // gc[gc_prevweapon ][1]=KEY_JOY0BUT5;
     gc[gc_invnext][0] = ']';

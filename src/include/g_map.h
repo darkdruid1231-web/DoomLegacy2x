@@ -275,6 +275,11 @@ class Map
     void ExtraDogTicker();                       ///< coop respawn countdown
     int extra_dog_count = 0;                     ///< helper dogs alive (1x extra_dog_count)
     int extra_dog_respawn = 0;
+    /// 1x come_here (ENABLE_COME_HERE): tics left of a player's "come here"; dogs and bots of the
+    /// player's side then walk to the player.  \p come_here_pnum is who called.
+    int come_here = 0;
+    int come_here_pnum = -1;
+    class PlayerPawn *ComeHerePlayer(); ///< the caller's pawn while the call lasts, else NULL
     int teleport_delay = 0; ///< 1x teleport_delay: telecontrol rate limit, counts down per tic
     /// 1x adjust_monster_teleport (telecontrol): 0 = normal teleport, 1 = adjusted (destination
     /// and/or delay changed), 9 = do not teleport now. \p dest may be NULL for line-to-line.

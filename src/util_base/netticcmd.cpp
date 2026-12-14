@@ -19,8 +19,8 @@
 namespace netticcmd
 {
 
-// type, pnum, seq, tic, checksum, forward, side, yaw, buttons
-static const size_t SIZE = 1 + 4 + 2 + 4 + 2 + 1 + 1 + 2 + 2;
+// type, pnum, seq, tic, checksum, forward, side, yaw, buttons, ticflags
+static const size_t SIZE = 1 + 4 + 2 + 4 + 2 + 1 + 1 + 2 + 2 + 1;
 
 size_t Encode(uint8_t packet_type, const Packet &p, uint8_t *buf, size_t cap)
 {
@@ -39,6 +39,7 @@ size_t Encode(uint8_t packet_type, const Packet &p, uint8_t *buf, size_t cap)
     bs.write(int8_t(p.cmd.side));
     bs.write(int16_t(p.cmd.yaw));
     bs.write(uint16_t(p.cmd.buttons));
+    bs.write(uint8_t(p.cmd.ticflags));
     // BitStream(buf, cap) counts the whole buffer as written, so the length is the position
     return (bs.getBitPosition() + 7) / 8;
 }
@@ -56,6 +57,7 @@ bool Decode(lnet::BitStream &s, Packet &p)
     p.cmd.side = s.readInt8();
     p.cmd.yaw = s.readInt16();
     p.cmd.buttons = static_cast<short>(s.readUInt16());
+    p.cmd.ticflags = s.readUInt8();
     p.cmd.item = 0;
     p.cmd.pitch = 0;
     return true;
