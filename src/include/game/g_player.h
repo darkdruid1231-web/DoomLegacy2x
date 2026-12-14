@@ -137,6 +137,9 @@ class LocalPlayerInfo : public PlayerOptions
   Created when a player joins the game, deleted when he leaves.
   Ghosted over the network.
 */
+/// 1x p_inter.c:104: duration of the status bar flash of a pickup.
+const int PICKUP_FLASH_TICS = 10;
+
 class PlayerInfo : public NetConnection
 {
     friend class GameInfo;
@@ -224,6 +227,8 @@ class PlayerInfo : public NetConnection
     int palette;
     int damagecount;
     int bonuscount;
+    /// 1x d_player.h:216: status bar pickup flash timers (cvar pickupflash), counted down in Ticker.
+    Uint8 key_pickup, health_pickup, armor_pickup, ammo_pickup, weapon_pickup;
     int itemuse;
     //@}
 

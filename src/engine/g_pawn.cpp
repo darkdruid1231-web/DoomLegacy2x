@@ -1441,6 +1441,19 @@ bool PlayerPawn::GiveAmmo(ammotype_t at, int count)
     if (ammo[at] > maxammo[at])
         ammo[at] = maxammo[at];
 
+    if (ammo[at] > oldammo && player)
+    {
+        // 1x p_inter.c:463 ammo pickup screen indication
+        if (at == wpnlev1info[readyweapon].ammo)
+            player->ammo_pickup = PICKUP_FLASH_TICS; // ammo for current weapon
+        else
+        {
+            player->ammo_pickup += PICKUP_FLASH_TICS / 2; // some other ammo
+            if (player->ammo_pickup > 35)
+                player->ammo_pickup = 35;
+        }
+    }
+
     if (compat::Get().mbf21)
     {
         // 1x P_GiveAmmo_autoswitch (p_inter.c:370, after DSDA-Doom): the weapon flags decide
@@ -1548,6 +1561,7 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
             return false;
 
         weaponowned[wt] = true;
+        player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:605
 
         if (cv_deathmatch.value == 1)
             ammocontent = int(ammocontent * 5 / 2);
@@ -1573,6 +1587,7 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
     {
         gaveweapon = true;
         weaponowned[wt] = true;
+        player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:648
         if (player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // Doom2 original stuff
@@ -1599,6 +1614,7 @@ bool PlayerPawn::GiveArmor(armortype_t type, float factor, int points)
 
         armorfactor[type] = factor;
         armorpoints[type] = points;
+        player->armor_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:710
     }
     else
     {
@@ -1613,6 +1629,8 @@ bool PlayerPawn::GiveArmor(armortype_t type, float factor, int points)
         if (armorfactor[type] < -factor)
             armorfactor[type] = -factor;
         armorpoints[type] += points;
+        if (points > 0 && player->armor_pickup < 35) // 1x p_inter.c:1095
+            player->armor_pickup += PICKUP_FLASH_TICS / 2;
     }
 
     return true;
@@ -1624,6 +1642,7 @@ bool PlayerPawn::GiveKey(keycard_t k)
         return false;
 
     keycards |= k;
+    player->key_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:728
 
     int i, j = k;
     for (i = -1; j; i++)

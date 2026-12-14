@@ -334,6 +334,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
     viewz = viewheight = deltaviewheight = 0;
     palette = -1;
     damagecount = bonuscount = 0;
+    key_pickup = health_pickup = armor_pickup = ammo_pickup = weapon_pickup = 0;
     itemuse = 0;
 
     Reset(false, true); // clear score, frags...
@@ -659,6 +660,18 @@ void PlayerInfo::Ticker()
 {
     if (bonuscount > 0)
         bonuscount--;
+
+    // 1x p_user.c:1436
+    if (key_pickup)
+        key_pickup--;
+    if (health_pickup)
+        health_pickup--;
+    if (armor_pickup)
+        armor_pickup--;
+    if (ammo_pickup)
+        ammo_pickup--;
+    if (weapon_pickup)
+        weapon_pickup--;
 
     if (damagecount > 100)
         damagecount = 100; // teleport stomp does 10k points...

@@ -622,10 +622,15 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
                 break;
 
             case MT_HEALTHBONUS:  // health bonus
+            {
+                int oldhealth = health;
                 health += amount; // can go over 100%
                 if (health > 2 * maxhealth)
                     health = 2 * maxhealth;
+                if (health > oldhealth && player->health_pickup < 35) // 1x p_inter.c:1084
+                    player->health_pickup += PICKUP_FLASH_TICS / 2;
                 player->SetMessage(GOTHTHBONUS, 2);
+            }
                 break;
 
             case MT_ARMORBONUS: // spirit armor
@@ -634,9 +639,14 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
                 break;
 
             case MT_SOULSPHERE:
+            {
+                int oldhealth = health;
                 health += amount;
                 if (health > 2 * maxhealth)
                     health = 2 * maxhealth;
+                if (health > oldhealth && player->health_pickup < 35) // 1x p_inter.c:1113
+                    player->health_pickup += PICKUP_FLASH_TICS;
+            }
                 player->SetMessage(GOTSUPER);
                 p_sound = sfx_powerup;
                 break;
@@ -645,6 +655,8 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
                 health += amount;
                 if (health > 2 * maxhealth)
                     health = 2 * maxhealth;
+                if (player->health_pickup < 35) // 1x p_inter.c:1144
+                    player->health_pickup += PICKUP_FLASH_TICS;
                 GiveArmor(armor_field, quality, amount);
                 player->SetMessage(GOTMSPHERE);
                 p_sound = sfx_powerup;
@@ -704,6 +716,7 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
             case MT_STIM:
                 if (!GiveBody(amount))
                     return;
+                player->health_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:683
                 player->SetMessage(GOTSTIM, 1);
                 break;
 
@@ -711,12 +724,14 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
             case MT_HEALINGBOTTLE:
                 if (!GiveBody(amount))
                     return;
+                player->health_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:683
                 player->SetMessage(text[TXT_ITEMHEALTH], 1);
                 break;
 
             case MT_MEDI:
                 if (!GiveBody(amount))
                     return;
+                player->health_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:683
                 if (health < 25)
                     player->SetMessage(GOTMEDINEED, 1);
                 else

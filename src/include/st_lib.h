@@ -118,6 +118,23 @@ class HudBinIcon : public HudWidget
     virtual void Update(bool force);
 };
 
+/// \brief Pickup flash widget (Heretic status bar and overlay, 1x sb_bar.c:937-1110).
+///
+/// Fills a rectangle while a pickup timer runs and the pickupflash cvar is "Status".
+/// It has to be updated before the widget it highlights, so that it is drawn underneath.
+class HudFlash : public HudWidget
+{
+  private:
+    int w, h, color;
+    const int *timer; ///< pointer to the pickup timer
+
+    virtual void Draw();
+
+  public:
+    HudFlash(int x, int y, int w, int h, int color, const int *timer);
+    virtual void Update(bool force);
+};
+
 #define ST_NUMPAINFACES 5
 #define ST_NUMSTRAIGHTFACES 3
 #define ST_NUMTURNFACES 2
