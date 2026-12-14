@@ -20032,6 +20032,14 @@ static struct Mbf21DefaultThingFlags
 {
     Mbf21DefaultThingFlags()
     {
+        // 1x info.c: the things with MF_TRANSLUCENT, which select the translucent state ranges
+        const mobjtype_t translucent[] = {MT_FIRE,      MT_TRACER,  MT_SMOKE,     MT_FATSHOT,
+                                          MT_BRUISERSHOT, MT_SKULL, MT_SPAWNFIRE, MT_TROOPSHOT,
+                                          MT_HEADSHOT,  MT_PLASMA,  MT_BFG,       MT_ARACHPLAZ,
+                                          MT_PUFF,      MT_TFOG,    MT_IFOG,      MT_SOULSPHERE,
+                                          MT_INV,       MT_INS,     MT_MEGA};
+        for (size_t i = 0; i < sizeof(translucent) / sizeof(translucent[0]); i++)
+            mobjinfo[translucent[i]].flags3 |= MF3_TRANSLUCENT;
         mobjinfo[MT_VILE].flags3 |= MF3_DMGIGNORED | MF3_NOTHRESHOLD | MF3_SHORTMRANGE;
         mobjinfo[MT_UNDEAD].flags3 |= MF3_LONGMELEE | MF3_RANGEHALF;
         mobjinfo[MT_FATSO].flags3 |= MF3_MAP07_BOSS1;

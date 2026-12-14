@@ -22,6 +22,7 @@
 /// \brief Startup and initialization (D_DoomMain),
 /// game loop (D_DoomLoop), event system.
 
+#include "p_fab.h"
 #include "headless.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -817,6 +818,10 @@ bool D_DoomMain()
     // Convert old static game data structures into dynamic ones.
     // DEHACKED patches etc. must be applied before this.
     PrepareGameData();
+
+    // 1x Translucency_OnChange: the translucent state ranges depend on the thing flags, which
+    // DeHackEd may have changed.
+    P_SetTranslucencies();
 
     if (!game.dedicated)
     {

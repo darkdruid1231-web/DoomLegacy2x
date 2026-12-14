@@ -744,3 +744,11 @@ target_include_directories(test_friction_gtest PRIVATE
 )
 target_link_libraries(test_friction_gtest PRIVATE gtest)
 add_test(NAME friction_gtest COMMAND test_friction_gtest)
+
+# test_translucency_gtest — translucent state ranges.  1x p_fab.c:230-300.
+add_executable(test_translucency_gtest unit/test_translucency_gtest.cpp)
+target_include_directories(test_translucency_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_translucency_gtest PRIVATE gtest)
+add_test(NAME translucency_gtest COMMAND test_translucency_gtest)

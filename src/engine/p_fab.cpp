@@ -22,6 +22,7 @@
 ///
 /// Separated from the other code, so that you can include it or remove it easily.
 
+#include "translucency.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -122,122 +123,134 @@ static void R_SetTrans(statenum_t state1, statenum_t state2, transnum_t transmap
 //
 void P_SetTranslucencies()
 {
+    if (cv_fuzzymode.value != 0)
+        return;
+
+    // 1x translucent_state_table (p_fab.c:149): the range is translucent when its thing type has
+    // MF3_TRANSLUCENT (Boom), unless it has no type (NOFLAG), and the Legacy extensions (EXT)
+    // are left out in Boom mode.
+    const int NOFLAG = -1;
     struct
     {
         statenum_t first, last;
         transnum_t table;
+        int type;
+        bool ext;
     } xxx[] = {
         // revenant fireball
-        {S_TRACER, S_TRACER2, tr_transfir},
-        {S_TRACEEXP1, S_TRACEEXP3, tr_transmed},
+        {S_TRACER, S_TRACER2, tr_transfir, MT_TRACER, true},
+        {S_TRACEEXP1, S_TRACEEXP3, tr_transmed, MT_TRACER, true},
 
         // rev. fireball. smoke trail
-        {S_SMOKE1, S_SMOKE5, tr_transmed},
+        {S_SMOKE1, S_SMOKE5, tr_transmed, MT_SMOKE, false},
 
         // imp fireball
-        {S_TBALL1, S_TBALL2, tr_transfir},
-        {S_TBALLX1, S_TBALLX3, tr_transmed},
+        {S_TBALL1, S_TBALL2, tr_transfir, MT_TROOPSHOT, false},
+        {S_TBALLX1, S_TBALLX3, tr_transmed, MT_TROOPSHOT, false},
 
         // archvile attack
-        {S_FIRE1, S_FIRE30, tr_transfir},
+        {S_FIRE1, S_FIRE30, tr_transfir, MT_FIRE, false},
 
         // bfg ball
-        {S_BFGSHOT, S_BFGSHOT2, tr_transfir},
-        {S_BFGLAND, S_BFGLAND3, tr_transmed},
-        {S_BFGLAND4, S_BFGLAND6, tr_transmor},
-        {S_BFGEXP, S_NULL, tr_transmed},
-        {S_BFGEXP2, S_BFGEXP4, tr_transmor},
+        {S_BFGSHOT, S_BFGSHOT2, tr_transfir, MT_BFG, false},
+        {S_BFGLAND, S_BFGLAND3, tr_transmed, MT_BFG, false},
+        {S_BFGLAND4, S_BFGLAND6, tr_transmor, MT_BFG, false},
+        {S_BFGEXP, S_NULL, tr_transmed, MT_BFG, false},
+        {S_BFGEXP2, S_BFGEXP4, tr_transmor, MT_BFG, false},
 
         // plasma bullet
-        {S_PLASBALL, S_PLASBALL2, tr_transfir},
-        {S_PLASEXP, S_PLASEXP2, tr_transmed},
-        {S_PLASEXP3, S_PLASEXP5, tr_transmor},
+        {S_PLASBALL, S_PLASBALL2, tr_transfir, MT_PLASMA, false},
+        {S_PLASEXP, S_PLASEXP2, tr_transmed, MT_PLASMA, false},
+        {S_PLASEXP3, S_PLASEXP5, tr_transmor, MT_PLASMA, false},
 
         // bullet puff
-        {S_PUFF1, S_PUFF4, tr_transmor},
+        {S_PUFF1, S_PUFF4, tr_transmor, MT_PUFF, false},
 
         // teleport fog
-        {S_TFOG, S_TFOG5, tr_transmed},
-        {S_TFOG6, S_TFOG10, tr_transmor},
+        {S_TFOG, S_TFOG5, tr_transmed, MT_TFOG, false},
+        {S_TFOG6, S_TFOG10, tr_transmor, MT_TFOG, false},
 
         // respawn item fog
-        {S_IFOG, S_IFOG5, tr_transmed},
+        {S_IFOG, S_IFOG5, tr_transmed, MT_IFOG, false},
 
         // soulsphere
-        {S_SOUL, S_SOUL6, tr_transmed},
+        {S_SOUL, S_SOUL6, tr_transmed, MT_SOULSPHERE, false},
         // invulnerability
-        {S_PINV, S_PINV4, tr_transmed},
+        {S_PINV, S_PINV4, tr_transmed, MT_INV, false},
         // blur artifact
-        {S_PINS, S_PINS4, tr_transmed},
+        {S_PINS, S_PINS4, tr_transmed, MT_INS, false},
         // megasphere
-        {S_MEGA, S_MEGA4, tr_transmed},
+        {S_MEGA, S_MEGA4, tr_transmed, MT_MEGA, false},
 
-        {S_GREENTORCH, S_REDTORCH4, tr_transfx1},   // blue torch
-        {S_GTORCHSHRT, S_RTORCHSHRT4, tr_transfx1}, // short blue torch
+        {S_GREENTORCH, S_REDTORCH4, tr_transfx1, NOFLAG, false},   // blue torch
+        {S_GTORCHSHRT, S_RTORCHSHRT4, tr_transfx1, NOFLAG, false}, // short blue torch
 
         // flaming barrel !!
-        {S_BBAR1, S_BBAR3, tr_transfx1},
+        {S_BBAR1, S_BBAR3, tr_transfx1, NOFLAG, false},
 
         // lost soul
-        {S_SKULL_STND, S_SKULL_DIE6, tr_transfx1},
+        {S_SKULL_STND, S_SKULL_DIE6, tr_transfx1, MT_SKULL, true},
         // baron shot
-        {S_BRBALL1, S_BRBALL2, tr_transfir},
-        {S_BRBALLX1, S_BRBALLX3, tr_transmed},
+        {S_BRBALL1, S_BRBALL2, tr_transfir, MT_BRUISERSHOT, false},
+        {S_BRBALLX1, S_BRBALLX3, tr_transmed, MT_BRUISERSHOT, false},
         // demon spawnfire
-        {S_SPAWNFIRE1, S_SPAWNFIRE3, tr_transfir},
-        {S_SPAWNFIRE4, S_SPAWNFIRE8, tr_transmed},
+        {S_SPAWNFIRE1, S_SPAWNFIRE3, tr_transfir, MT_SPAWNFIRE, false},
+        {S_SPAWNFIRE4, S_SPAWNFIRE8, tr_transmed, MT_SPAWNFIRE, false},
         // caco fireball
-        {S_RBALL1, S_RBALL2, tr_transfir},
-        {S_RBALLX1, S_RBALLX3, tr_transmed},
+        {S_RBALL1, S_RBALL2, tr_transfir, MT_HEADSHOT, false},
+        {S_RBALLX1, S_RBALLX3, tr_transmed, MT_HEADSHOT, false},
 
         // arachno shot
-        {S_ARACH_PLAZ, S_ARACH_PLAZ2, tr_transfir},
-        {S_ARACH_PLEX, S_ARACH_PLEX2, tr_transmed},
-        {S_ARACH_PLEX3, S_ARACH_PLEX4, tr_transmor},
-        {S_ARACH_PLEX5, S_NULL, tr_transhi},
+        {S_ARACH_PLAZ, S_ARACH_PLAZ2, tr_transfir, MT_ARACHPLAZ, false},
+        {S_ARACH_PLEX, S_ARACH_PLEX2, tr_transmed, MT_ARACHPLAZ, false},
+        {S_ARACH_PLEX3, S_ARACH_PLEX4, tr_transmor, MT_ARACHPLAZ, false},
+        {S_ARACH_PLEX5, S_NULL, tr_transhi, MT_ARACHPLAZ, false},
 
         // blood puffs!
         //{S_BLOOD1   ,            0, tr_transmed},
         //{S_BLOOD2   , S_BLOOD3    , tr_transmor},
 
         // eye in symbol
-        {S_EVILEYE, S_EVILEYE4, tr_transmed},
+        {S_EVILEYE, S_EVILEYE4, tr_transmed, NOFLAG, false},
 
         // mancubus fireball
-        {S_FATSHOT1, S_FATSHOT2, tr_transfir},
-        {S_FATSHOTX1, S_FATSHOTX3, tr_transmed},
+        {S_FATSHOT1, S_FATSHOT2, tr_transfir, MT_FATSHOT, false},
+        {S_FATSHOTX1, S_FATSHOTX3, tr_transmed, MT_FATSHOT, false},
 
         // rockets explosion
-        {S_EXPLODE1, S_EXPLODE2, tr_transfir},
-        {S_EXPLODE3, S_NULL, tr_transmed},
+        {S_EXPLODE1, S_EXPLODE2, tr_transfir, NOFLAG, false},
+        {S_EXPLODE3, S_NULL, tr_transmed, NOFLAG, false},
 
         // Fab: lava/slime damage smoke test
-        {S_SMOK1, S_SMOK5, tr_transmed},
-        {S_SPLASH1, S_SPLASH3, tr_transmor},
+        {S_SMOK1, S_SMOK5, tr_transmed, NOFLAG, false},
+        {S_SPLASH1, S_SPLASH3, tr_transmor, NOFLAG, false},
 
         // Heretic TODO rest
-        {S_BLASTERFX1_1, S_BLASTERFXI1_7, tr_transmed},
-        {S_BLASTERPUFF1_1, S_BLASTERPUFF2_7, tr_transmed},
-        {S_HRODFX1_1, S_HRODFXI2_8, tr_transmed},
+        {S_BLASTERFX1_1, S_BLASTERFXI1_7, tr_transmed, NOFLAG, false},
+        {S_BLASTERPUFF1_1, S_BLASTERPUFF2_7, tr_transmed, NOFLAG, false},
+        {S_HRODFX1_1, S_HRODFXI2_8, tr_transmed, NOFLAG, false},
 
         // Hexen TODO rest
-        {S_AXEPUFF_GLOW1, S_AXEPUFF_GLOW7, tr_transmed},
-        {S_FSWORD_MISSILE1, S_FSWORD_FLAME10, tr_transmed},
+        {S_AXEPUFF_GLOW1, S_AXEPUFF_GLOW7, tr_transmed, NOFLAG, false},
+        {S_FSWORD_MISSILE1, S_FSWORD_FLAME10, tr_transmed, NOFLAG, false},
 
-        {S_NULL, S_NULL, tr_transmed} // terminator
+        {S_NULL, S_NULL, tr_transmed, NOFLAG, false} // terminator
     };
 
+    translucency::Enable en = translucency::EnableFor(cv_translucency.value);
     for (int k = 0; xxx[k].first != S_NULL; k++)
+    {
+        bool flagged = xxx[k].type != NOFLAG && (mobjinfo[xxx[k].type].flags3 & MF3_TRANSLUCENT);
+        resettrans = !translucency::RangeTranslucent(en, xxx[k].ext, xxx[k].type == NOFLAG, flagged);
         R_SetTrans(xxx[k].first, xxx[k].last, xxx[k].table);
+    }
+    resettrans = false;
 }
 
 void Translucency_OnChange()
 {
-    if (cv_translucency.value == 0)
-        resettrans = true;
     if (cv_fuzzymode.value == 0)
         P_SetTranslucencies();
-    resettrans = false;
 }
 
 // =======================================================================
