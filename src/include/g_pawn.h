@@ -190,7 +190,7 @@ class PlayerPawn : public Pawn
     virtual void Think();
     void DeathThink();
     /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
-    /// (not saved in savegames).
+    /// (saved in savegames).
     int falltics;
     void MorphThink();
 
