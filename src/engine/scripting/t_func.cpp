@@ -718,6 +718,10 @@ void SF_Player()
 }
 
 // spawn an object: type, x, y, [angle], [z]
+// 1x scripts only exist for the Doom family; Heretic/Hexen scripts use 2x's own numbering.
+static int FS_TypeToEngine(int fs) { return game.mode < gm_heretic ? fsmobjtype::ToEngine(fs) : fs; }
+static int FS_TypeToScript(int e) { return game.mode < gm_heretic ? fsmobjtype::ToScript(e) : e; }
+
 void SF_Spawn()
 {
     t_return.type = svt_actor;
@@ -728,7 +732,7 @@ void SF_Spawn()
         return;
     }
 
-    mobjtype_t objtype = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[0])));
+    mobjtype_t objtype = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[0])));
 
     fixed_t x, y, z;
     x = intvalue(t_argv[1]);
@@ -774,7 +778,7 @@ void SF_SpawnExplosion()
         return;
     }
 
-    mobjtype_t type = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[0])));
+    mobjtype_t type = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[0])));
     if (type < 0 || type >= NUMMOBJTYPES)
     {
         script_error("SpawnExplosion: Invalud type number\n");
@@ -2799,7 +2803,7 @@ void SF_SpawnMissile()
     
     Actor *source = MobjForSvalue(t_argv[0]);
     Actor *target = MobjForSvalue(t_argv[1]);
-    mobjtype_t type = mobjtype_t(fsmobjtype::ToEngine(intvalue(t_argv[2])));
+    mobjtype_t type = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[2])));
     
     if (!source || !target)
     {
@@ -3257,7 +3261,7 @@ void SF_ObjType()
     DActor *d = mo ? mo->Inherits<DActor>() : NULL;
 
     t_return.type = svt_int;
-    t_return.value.i = d ? fsmobjtype::ToScript(d->type) : 0;
+    t_return.value.i = d ? FS_TypeToScript(d->type) : 0;
 }
 
 void SF_SetObjProperty()

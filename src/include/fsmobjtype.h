@@ -3,8 +3,8 @@
 // MT_LEGACY placeholder (the default thing) after MT_DOOM_END, so every Legacy type from
 // MT_CHASECAM up is one higher than in 1x. Translate at the script boundary.
 //
-// Only the Doom/Legacy range is mapped. Heretic/Hexen numbers differ irregularly between the
-// engines and no 1x script is known to use them.
+// 1x had no Heretic or Hexen support, so only Doom-family games translate; Heretic/Hexen scripts
+// use 2x's numbering directly (the caller skips the translation there).
 #ifndef FSMOBJTYPE_H
 #define FSMOBJTYPE_H
 
