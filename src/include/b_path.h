@@ -52,15 +52,19 @@ class SearchNode_t
   protected:
     // used only during pathfinding
     bool visited;
-    fixed_t cost;            ///< cumulative cost based on path length and difficulty
-    fixed_t heuristic;       ///< "distance to destination"
-    fixed_t f;               ///< cost + heuristic
+    // Plain ints, as in 1x: fixed_t(int) shifts by 16 bits, so costs of 10000 and more
+    // overflowed, went negative and made the search loop forever.
+    int cost;                ///< cumulative cost based on path length and difficulty
+    int heuristic;           ///< "distance to destination"
+    int f;                   ///< cost + heuristic
     SearchNode_t *pprevious; ///< previous node in the path
 
     SearchNode_t *dir[NUMBOTDIRS]; ///< neighbor nodes
-    fixed_t costDir[NUMBOTDIRS];   ///< the cost of going from this node to a neighboring one
+    int costDir[NUMBOTDIRS];        ///< the cost of going from this node to a neighboring one
 
   public:
+    int F() const { return f; }
+
     /// grid coordinates of the node
     int gx, gy;
 

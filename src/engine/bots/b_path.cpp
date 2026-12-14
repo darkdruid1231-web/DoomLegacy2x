@@ -79,6 +79,14 @@ SearchNode_t::~SearchNode_t()
 }
 
 /// Bot pathing: Continue the path from a node to its neighbours.
+/// 1x P_AproxDistance on grid coordinates, times the heuristic weight.
+static int GridHeuristic(int dx, int dy)
+{
+    dx = dx < 0 ? -dx : dx;
+    dy = dy < 0 ? -dy : dy;
+    return (dx + dy - (dx < dy ? dx : dy) / 2) * 10000;
+}
+
 void SearchNode_t::PushSuccessors(priorityQ_t *q, int destgx, int destgy)
 {
     for (int angle = 0; angle < NUMBOTDIRS; angle++)
@@ -86,10 +94,10 @@ void SearchNode_t::PushSuccessors(priorityQ_t *q, int destgx, int destgy)
         if (dir[angle])
         {
             SearchNode_t *node = dir[angle];
-            fixed_t n_cost = costDir[angle] + cost;
-            fixed_t n_heuristic = P_AproxDistance(destgx - node->gx, destgy - node->gy) * 10000;
+            int n_cost = costDir[angle] + cost;
+            int n_heuristic = GridHeuristic(destgx - node->gx, destgy - node->gy);
             // CONS_Printf("got heuristic of %d\n", node->heuristic);
-            fixed_t n_f = n_cost + n_heuristic;
+            int n_f = n_cost + n_heuristic;
 
             if (node->visited && (node->f <= n_f))
                 continue; // if already been looked at before, and before look was better
@@ -120,11 +128,17 @@ void SearchNode_t::PushSuccessors(priorityQ_t *q, int destgx, int destgy)
 //   Priority queue
 //=======================================================
 
+// heap order: the node with the lowest f is on top
+static bool LowerF(const SearchNode_t *a, const SearchNode_t *b)
+{
+    return a->F() > b->F();
+}
+
 // inserts the given node into the queue
 void priorityQ_t::Push(SearchNode_t *node)
 {
     pq.push_back(node);
-    push_heap(pq.begin(), pq.end());
+    push_heap(pq.begin(), pq.end(), LowerF);
 }
 
 // removes and returns the highest-priority node from the queue
@@ -134,7 +148,7 @@ SearchNode_t *priorityQ_t::Pop()
         return NULL;
 
     SearchNode_t *root = pq[0];
-    pop_heap(pq.begin(), pq.end());
+    pop_heap(pq.begin(), pq.end(), LowerF);
     pq.pop_back();
 
     return root;
@@ -160,7 +174,7 @@ SearchNode_t *priorityQ_t::RemoveNode(SearchNode_t *node)
         {
             pq[i] = pq[n - 1];
             pq.pop_back();
-            make_heap(pq.begin(), pq.end());
+            make_heap(pq.begin(), pq.end(), LowerF);
             return node;
         }
 
@@ -479,8 +493,7 @@ bool BotNodes::FindPath(list<SearchNode_t *> &path, SearchNode_t *start, SearchN
         // start->y>>FRACBITS);
         start->pprevious = NULL;
         start->cost = 0;
-        start->f = start->heuristic =
-            P_AproxDistance(start->gx - dest->gx, start->gy - dest->gy) * 10000;
+        start->f = start->heuristic = GridHeuristic(start->gx - dest->gx, start->gy - dest->gy);
 
         pq.Push(start);
 

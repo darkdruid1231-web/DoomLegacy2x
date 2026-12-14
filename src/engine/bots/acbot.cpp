@@ -568,7 +568,7 @@ void ACBot::LookForThings()
                 // TODO prefer player enemies to monster enemies
                 //
                 if (dist < cEnemy.dist ||
-                    (actor->flags & MF_PLAYER && !(cEnemy.a->flags & MF_PLAYER)))
+                    (actor->flags & MF_PLAYER && (!cEnemy.a || !(cEnemy.a->flags & MF_PLAYER))))
                 {
                     cEnemy.dist = dist;
                     cEnemy.a = actor;
@@ -577,8 +577,11 @@ void ACBot::LookForThings()
             else
             {
                 node = mp->botnodes->GetNodeAt(actor->pos);
+                // prefer a player over a monster among the unseen enemies (cEnemy.a is NULL here
+                // while no enemy is in sight, so the comparison must use the unseen one)
                 if (node && (dist < cUnseenEnemy.dist ||
-                             (actor->flags & MF_PLAYER && !(cEnemy.a->flags & MF_PLAYER))))
+                             (actor->flags & MF_PLAYER &&
+                              (!cUnseenEnemy.a || !(cUnseenEnemy.a->flags & MF_PLAYER)))))
                 {
                     cUnseenEnemy.dist = dist;
                     cUnseenEnemy.a = actor;
@@ -970,6 +973,11 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     pawn = p->pawn;
     mp = p->mp;
     cmd = &p->cmd;
+
+    // 1x builds the bot nodes at level setup (p_setup.c B_Init_Nodes); 2x builds them when the
+    // first bot of the map thinks. Nothing else creates them.
+    if (mp && !mp->botnodes)
+        mp->botnodes = new BotNodes(mp);
 
     bool use_down = (cmd->buttons & ticcmd_t::BT_USE);
     // needed so bot doesn't hold down use before reaching a switch
