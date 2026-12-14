@@ -28,3 +28,12 @@ its "friends" class list, so every monster's `P_LookForMonsters` keeps rolling
 `P_Random(pr_friends)`. 2x has no class lists and does not roll. This is a deliberate deviation (decided with the
 project owner): 2x skips the roll, so the combat scenario is only expected to match up to the
 player's death.
+
+## Running under ctest
+
+`ctest` has three optional system tests that skip (exit 77) when their inputs are missing:
+
+- `fsflags_system` needs `DOOM1.WAD` and `legacy.wad` in the build directory.
+- `parity_patrol` and `parity_combat` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
+
+Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.

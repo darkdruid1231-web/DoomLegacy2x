@@ -720,3 +720,11 @@ add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
 add_test(NAME fsflags_system
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
+
+# parity_patrol / parity_combat — 1x vs 2x state dumps must agree (see tests/parity/README.md).
+# Skipped unless DL_1X_DIR points at a 1x reference build and DOOM1.WAD is in the build dir.
+add_test(NAME parity_patrol
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+add_test(NAME parity_combat
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 221 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_patrol parity_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
