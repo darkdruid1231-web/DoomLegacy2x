@@ -21,6 +21,7 @@
 /// \file
 /// \brief Actor class implementation.
 
+#include "friction.h"
 #include "g_actor.h"
 
 #include "command.h"
@@ -519,29 +520,58 @@ void Actor::Think()
     }
 }
 
-/// 1x P_GetFriction (p_map.c:316) for MBF: the stickiest friction of the sectors whose floor the
-/// thing is on; a high value means ice. Water sectors (heightsec) and 3D floors are not considered.
-float Actor::SectorFriction() const
+/// 1x P_GetFriction (p_map.c:316): the stickiest friction of the sectors and 3D floors whose floor
+/// the thing is on (high value = ice) and the move factor of that sector.  \p mf gets the factor.
+float Actor::GetSectorFriction(float &mf) const
 {
     extern int variable_friction;
     extern float normal_friction;
-    float fri = normal_friction;
-    if (!compat::Get().boom || !variable_friction || (flags & (MF_NOCLIPLINE | MF_NOGRAVITY)))
-        return fri;
+    mf = 1.0f;
 
-    bool found = false;
-    float best = 0;
+    if (!friction::VariesWithSector(variable_friction != 0, compat::Get().mbf, compat::Get().boom,
+                                    const_cast<Actor *>(this)->Inherits<PlayerPawn>() != NULL,
+                                    (flags & (MF_NOCLIPLINE | MF_NOGRAVITY)) != 0))
+        return normal_friction;
+
+    const float NONE = 1e30f;
+    float best = NONE;
+    fixed_t top = pos.z + height;
+
     for (msecnode_t *node = touching_sectorlist; node; node = node->m_tnext)
     {
         sector_t *sec = node->m_sector;
-        if ((sec->special & SS_friction) && pos.z <= sec->floorheight)
-            if (!found || sec->friction < best)
+        bool water = sec->heightsec >= 0;
+        fixed_t modelfloor = water ? mp->sectors[sec->heightsec].floorheight : fixed_t(0);
+
+        if (friction::OnSectorFloor(pos.z.value(), sec->floorheight.value(), compat::Get().mbf,
+                                    water, modelfloor.value()) &&
+            sec->friction < best)
+        {
+            best = sec->friction;
+            mf = sec->movefactor;
+        }
+
+        // also check if any 3D floor has friction
+        for (ffloor_t *ff = sec->ffloors; ff; ff = ff->next)
+            if (friction::OnFFloor(pos.z.value(), ff->topheight->value(), top.value(),
+                                   ff->bottomheight->value()))
             {
-                best = sec->friction;
-                found = true;
+                sector_t *fs = &mp->sectors[ff->secnum];
+                if (fs->friction < best)
+                {
+                    best = fs->friction;
+                    mf = fs->movefactor;
+                }
             }
     }
-    return found ? best : fri;
+
+    return best == NONE ? friction::AIR_FRICTION : best; // not touching a floor: air friction
+}
+
+float Actor::SectorFriction() const
+{
+    float mf;
+    return GetSectorFriction(mf);
 }
 
 // returns the value by which the x,y
@@ -558,22 +588,7 @@ float Actor::GetMoveFactor()
 
     if (compat::Get().boom && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
     {
-        float frict = normal_friction;
-        msecnode_t *node = touching_sectorlist;
-        sector_t *sec;
-        while (node)
-        {
-            sec = node->m_sector;
-            if ((sec->special & SS_friction) && (pos.z <= sec->floorheight))
-                if (frict == normal_friction || frict > sec->friction)
-                {
-                    // with friction, more is less:)
-                    // find the stickiest mud and least slippery ice, mud overrules ice
-                    frict = sec->friction;
-                    mf = sec->movefactor;
-                }
-            node = node->m_tnext;
-        }
+        float frict = GetSectorFriction(mf);
 
         // If the floor is icy or muddy, it's harder to get moving. This is where
         // the different friction factors are applied to 'trying to move'. In
@@ -726,7 +741,7 @@ void Actor::XYMovement()
             }
             else if (P_MbfAI() && !ccc->block_thing &&
                      compat::BouncesOffWall(true, (flags3 & MF3_BOUNCES) != 0, variable_friction != 0,
-                                            ccc->block_line != NULL, Inherits<PlayerPawn>() != NULL,
+                                            ccc->block_line != NULL, const_cast<Actor *>(this)->Inherits<PlayerPawn>() != NULL,
                                             pos.z <= floorz, SectorFriction(), normal_friction) &&
                      ccc->block_line)
             {

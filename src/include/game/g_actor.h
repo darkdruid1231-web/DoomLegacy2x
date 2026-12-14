@@ -404,6 +404,7 @@ class Actor : public Thinker, public NetObject
     void CheckWater(); ///< set some eflags if sector contains water
 
     float GetMoveFactor();
+    float GetSectorFriction(float &movefactor) const; ///< friction and move factor of the floor
     float SectorFriction() const; ///< 1x P_GetFriction: lowest floor friction of touched sectors
     virtual void XYMovement();
     virtual void ZMovement();

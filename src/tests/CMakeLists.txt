@@ -736,3 +736,11 @@ target_include_directories(test_bossdeath_gtest PRIVATE
 )
 target_link_libraries(test_bossdeath_gtest PRIVATE gtest)
 add_test(NAME bossdeath_gtest COMMAND test_bossdeath_gtest)
+
+# test_friction_gtest — which sectors and 3D floors give a thing its floor friction.  1x p_map.c:316-400.
+add_executable(test_friction_gtest unit/test_friction_gtest.cpp)
+target_include_directories(test_friction_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_friction_gtest PRIVATE gtest)
+add_test(NAME friction_gtest COMMAND test_friction_gtest)
