@@ -57,7 +57,9 @@ consvar_t cv_jumpspeed = {"jumpspeed", "0", 0};
 consvar_t cv_bodyqueue_monsters = {"bodyqueue_monsters", "3", 0};
 consvar_t cv_solidcorpse = {"solidcorpse", "1", 0};
 consvar_t cv_teamdamage = {"teamdamage", "0", 0};
-consvar_t cv_infighting = {"infighting", "1", 0};
+consvar_t cv_monbehavior = {"monsterbehavior", "0", 0};
+unsigned char monster_infight = 1;
+unsigned char monster_infight_deh = 0;
 consvar_t cv_splitscreen = {"splitscreen", "0", 0};
 
 // Stub implementations for networking functions

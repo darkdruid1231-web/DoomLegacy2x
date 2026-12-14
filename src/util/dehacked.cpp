@@ -26,6 +26,7 @@
 #include "dehacked.h"
 #include "compat.h"
 #include "mnemonics.h"
+#include "monsterinfight.h"
 #include "parser.h"
 #include "m_argv.h"
 #include <map>
@@ -1525,12 +1526,17 @@ void dehacked_t::Read_Misc()
             wpnlev1info[wp_bfg].ammopershoot = value;
         else if (!strcasecmp(word1, "Monsters"))
         {
-            // Boom/PrBoom/MBF values: 0=off, 1=on, 3=coop, 221=full infight
-            // Map to cv_infighting: 0=off, 1=on
-            if (value == 1 || value == 3 || value == 221)
-                cv_infighting.Set(1);
-            else
-                cv_infighting.Set(0);
+            // 1x dehacked.c:3810-3832.  Boom/PrBoom/MBF values: 0 and 1 on, 3 coop, 221 full
+            // infight (prboom), anything else (202) off.
+            switch (value)
+            {
+                case 0:
+                case 1: monster_infight_deh = monsterinfight::INFT_infight; break;
+                case 3: monster_infight_deh = monsterinfight::INFT_coop; break;
+                case 221: monster_infight_deh = monsterinfight::INFT_full_infight; break;
+                default: monster_infight_deh = monsterinfight::INFT_none & monsterinfight::INFT_force; break;
+            }
+            MonBehavior_OnChange();
         }
         else
             error("Misc : unknown command '%s'\n", word1);

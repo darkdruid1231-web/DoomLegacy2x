@@ -129,6 +129,7 @@ void G_SetTurbo(int scale); // engine/g_input.cpp
 
 #include "w_wad.h"
 #include "compat.h"
+#include "monsterinfight.h"
 #include "z_zone.h"
 
 // using namespace TNL;  // Removed to avoid std conflicts
@@ -189,6 +190,7 @@ void Deathmatch_OnChange();
 void FragLimit_OnChange();
 void TimeLimit_OnChange();
 void FastMonster_OnChange();
+void MonBehavior_OnChange();
 void ExitMode_OnChange();
 static void AllowTurbo_OnChange();
 static void ZeroTag_OnChange();
@@ -229,7 +231,22 @@ consvar_t cv_fastmonsters = {
     "fastmonsters", "0", CV_NETVAR | CV_CALL, CV_OnOff, FastMonster_OnChange};
 consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
-consvar_t cv_infighting = {"infighting", "1", CV_NETVAR, CV_OnOff};
+// DarkWolf95: Monster Behavior (1x p_enemy.c:205-232).  Values are saved in demos, do not renumber.
+CV_PossibleValue_t monbehavior_cons_t[] = {
+    {0, "Normal"},      {1, "Coop"},        {8, "No Infight"},         {2, "Infight"},
+    {6, "Full Infight"}, {3, "Force Coop"}, {5, "Force No Infight"}, {4, "Force Infight"},
+    {7, "Force Full Infight"}, {0, NULL}};
+consvar_t cv_monbehavior = {
+    "monsterbehavior", "0", CV_NETVAR | CV_SAVE | CV_CALL, monbehavior_cons_t, MonBehavior_OnChange};
+// Infight settings as monsterinfight::Infight values; the DeHackEd input is kept apart.
+unsigned char monster_infight = monsterinfight::INFT_infight;
+unsigned char monster_infight_deh = monsterinfight::INFT_none;
+
+/// 1x CV_monster_OnChange (p_enemy.c:588): resolve the cvar and DeHackEd settings.
+void MonBehavior_OnChange()
+{
+    monster_infight = monsterinfight::Resolve(cv_monbehavior.value, monster_infight_deh);
+}
 // 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
 // 1x g_game.c:625: DoomLegacy telecontrol, monster behaviour at teleporters.
 CV_PossibleValue_t tele_control_cons_t[] = {
@@ -964,7 +981,7 @@ void SV_Init()
     cv_fastmonsters.Reg();
     cv_solidcorpse.Reg();
     cv_voodoodolls.Reg();
-    cv_infighting.Reg();
+    cv_monbehavior.Reg();
     cv_monster_remember.Reg();
     cv_weapon_recoil.Reg();
     cv_tele_control.Reg();

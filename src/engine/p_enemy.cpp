@@ -23,6 +23,7 @@
 /// Action Functions that are associated with states/frames.
 
 #include "monsterai.h"
+#include "monsterinfight.h"
 #include "monsterfriction.h"
 #include "nodepatrol.h"
 #include "command.h"
@@ -386,7 +387,7 @@ bool DActor::CheckMissileRange()
             Actor *tg = target;
             return compat::MissileRangeAfterHit(
                 true, tg->health, P_IsFriend(tg), tg->Inherits<PlayerPawn>() != NULL,
-                (tg->eflags & MFE_JUSTHIT) != 0, cv_infighting.value != 0, P_Random());
+                (tg->eflags & MFE_JUSTHIT) != 0, monsterinfight::Infighting(monster_infight), P_Random());
         }
         return true;
     }
@@ -1537,7 +1538,7 @@ nomissile:
             const bool actor_friend = P_IsFriend(actor);
             if (compat::ReconsiderTarget(cs, game.multiplayer, t != NULL, t && t->health > 0,
                                          t && P_IsFriend(t) == actor_friend, actor_friend,
-                                         cv_infighting.value != 0,
+                                         monsterinfight::Infighting(monster_infight),
                                          t && actor->mp->CheckSight(actor, t)))
             {
                 if (actor->LookForTargets(true))

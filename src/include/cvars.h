@@ -74,7 +74,10 @@ extern consvar_t cv_nomonsters;
 extern consvar_t cv_fastmonsters;
 extern consvar_t cv_solidcorpse;
 extern consvar_t cv_voodoodolls;
-extern consvar_t cv_infighting;
+extern consvar_t cv_monbehavior; ///< 1x monsterbehavior
+extern unsigned char monster_infight;     ///< monsterinfight::Infight, resolved from cv_monbehavior and DeHackEd
+extern unsigned char monster_infight_deh; ///< DeHackEd "Monsters" input (INFT_none when unset)
+void MonBehavior_OnChange();
 extern consvar_t cv_monster_remember;
 extern consvar_t cv_weapon_recoil;
 extern consvar_t cv_tele_control;

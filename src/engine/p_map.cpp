@@ -73,6 +73,7 @@
 
 #include "compat.h"
 #include "cvars.h"
+#include "monsterinfight.h"
 #include "doomdef.h"
 #include <math.h>
 
@@ -1180,6 +1181,11 @@ static bool PTR_AimTraverse(intercept_t *in)
     if (th == shootthing)
         return true; // can't shoot self
 
+    // 1x p_map.c:3181: DarkWolf95, coop monsters do not shoot at each other
+    if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
+                                     th->Inherits<PlayerPawn>() != NULL))
+        return true;
+
     if (!(th->flags & MF_VALIDTARGET) || !(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE))
         return true; // corpse or something
 
@@ -1357,6 +1363,11 @@ static bool PTR_LineTrace(intercept_t *in)
 
         if (!(th->flags & MF_SHOOTABLE))
             return true; // nonshootable
+
+        // 1x p_map.c:3511: coop monsters do not damage other monsters
+        if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
+                                         th->Inherits<PlayerPawn>() != NULL))
+            return true;
 
         // an Actor can be in several sectors at once, so we need the exact impact point and its
         // sector

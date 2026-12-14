@@ -179,6 +179,7 @@ static void FromDemoCmd(const demofmt::DemoCmd &d, ticcmd_t &c)
 static void FillDemoOptions(demofmt::DemoOptions &o)
 {
     o.solidcorpse = cv_solidcorpse.value;
+    o.monbehavior = cv_monbehavior.value;
     o.weapon_recoil = cv_weapon_recoil.value;
     o.monster_remember = cv_monster_remember.value;
     o.zerotags = cv_zerotag.value;
@@ -205,6 +206,7 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
 static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bool apply_comp = true)
 {
     cv_solidcorpse.Set(o.solidcorpse);
+    cv_monbehavior.Set(o.monbehavior);
     cv_weapon_recoil.Set(o.weapon_recoil);
     cv_monster_remember.Set(o.monster_remember);
     cv_zerotag.Set(o.zerotags);

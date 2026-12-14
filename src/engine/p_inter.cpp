@@ -22,6 +22,7 @@
 /// \brief Actor interactions (collisions, damage, death).
 
 #include "monsterai.h"
+#include "monsterinfight.h"
 #include <math.h>
 
 #include "command.h"
@@ -369,11 +370,21 @@ bool DActor::Touch(Actor *p)
             if (ow && t)
                 // 1x mbf21_projectile_immune: vanilla same species and Baron/Knight, by group
                 if (compat::ProjectileImmune(t->info->projectile_group, ow->info->projectile_group,
-                                             ow->type == t->type, ow == t))
+                                             ow->type == t->type, ow == t) &&
+                    monsterinfight::SameSpeciesMissileBlocked(monster_infight, false))
                 {
+                    // 1x p_map.c:1007: with full infight (PrBoom, Legacy) the missile does damage
                     ExplodeMissile();
                     return true; // Explode, but do no damage.
                 }
+        }
+
+        // 1x p_map.c:1013: DarkWolf95, coop monsters do not damage other monsters
+        if (owner && monsterinfight::CoopProtects(monster_infight, owner->Inherits<PlayerPawn>() != NULL,
+                                                  p->Inherits<PlayerPawn>() != NULL))
+        {
+            ExplodeMissile();
+            return true;
         }
 
         if (!(p->flags & MF_SHOOTABLE))
@@ -771,10 +782,10 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         !(source->Inherits<DActor>() &&
           compat::InfightImmune(info->infight_group,
                                 source->Inherits<DActor>()->info->infight_group)) &&
-        compat::InfightingAllowsRetaliation(cv_infighting.value != 0, P_MbfAI(),
+        compat::InfightingAllowsRetaliation(monsterinfight::Infighting(monster_infight), P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {
-        if (source->team == team && (cv_infighting.value == 0 || source->flags2 & MF2_NOTARGET))
+        if (source->team == team && (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
             return true;
 
         DActor *ds = source->Inherits<DActor>();
