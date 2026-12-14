@@ -2370,12 +2370,11 @@ bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
         return false;
     }
 
-    // Unserialize leaves floorz/ceilingz at 0, which the server's physics put right on the first
-    // tick.  A client runs no physics, so it is done here (otherwise the view sits at z=-4 and
-    // sees nothing).
+    // The server's physics put the actors' floorz/ceilingz right on the first tick and the server
+    // is the source of apos/avel.  A client runs no physics, so it is done here.
     for (mapinfo_iter_t mi = mapinfo.begin(); mi != mapinfo.end(); ++mi)
         if (mi->second && mi->second->me)
-            mi->second->me->RecomputeActorHeights();
+            mi->second->me->SyncActorsAfterLoad();
 
     // the archive holds the server's idea of these
     server = false;

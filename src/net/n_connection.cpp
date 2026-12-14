@@ -603,7 +603,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 const netstate::PlayerSnap &sn = snaps[si];
                 uint8_t pnum = sn.number;
                 bool hasMobj = sn.has_mobj;
-                int32_t server_x = sn.x, server_y = sn.y, server_z = sn.z;
+                // the snapshot holds raw 16.16 values (fixed_t(int) would shift them again)
+                fixed_t server_x(sn.x, true), server_y(sn.y, true), server_z(sn.z, true);
                 uint32_t server_angle = sn.yaw;
                 uint16_t stateIndex = sn.state;
 
@@ -632,26 +633,26 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                         if (dx < ERROR_THRESHOLD && dy < ERROR_THRESHOLD && dz < ERROR_THRESHOLD)
                         {
                             // Prediction was good - use predicted position
-                            lp->info->pawn->pos.x = lp->predicted_x;
-                            lp->info->pawn->pos.y = lp->predicted_y;
-                            lp->info->pawn->pos.z = lp->predicted_z;
+                            lp->info->pawn->apos.x = lp->predicted_x;
+                            lp->info->pawn->apos.y = lp->predicted_y;
+                            lp->info->pawn->apos.z = lp->predicted_z;
                             lp->info->pawn->yaw = lp->predicted_angle;
                         }
                         else
                         {
                             // Prediction was wrong - snap to server
-                            lp->info->pawn->pos.x = server_x;
-                            lp->info->pawn->pos.y = server_y;
-                            lp->info->pawn->pos.z = server_z;
+                            lp->info->pawn->apos.x = server_x;
+                            lp->info->pawn->apos.y = server_y;
+                            lp->info->pawn->apos.z = server_z;
                             lp->info->pawn->yaw = server_angle;
                         }
                     }
                     else if (hasMobj)
                     {
                         // No prediction yet: snap to server
-                        lp->info->pawn->pos.x = server_x;
-                        lp->info->pawn->pos.y = server_y;
-                        lp->info->pawn->pos.z = server_z;
+                        lp->info->pawn->apos.x = server_x;
+                        lp->info->pawn->apos.y = server_y;
+                        lp->info->pawn->apos.z = server_z;
                         lp->info->pawn->yaw = server_angle;
                     }
                     // Update predicted state from server for next prediction

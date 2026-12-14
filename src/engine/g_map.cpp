@@ -198,20 +198,53 @@ Map::~Map()
 //             GAME SPAWN FUNCTIONS
 //===================================================
 
-/// Sets floorz, dropoffz and ceilingz of every actor from the map geometry, as SpawnActor does
-/// (a loaded savegame has them at 0 until the physics run).
-void Map::RecomputeActorHeights()
+/// Prepares the actors of a map loaded from a savegame for a client, which runs no physics:
+/// they are linked afresh into the blockmap and sectors,
+/// floorz, dropoffz and ceilingz come from the geometry as in SpawnActor (the archive leaves them
+/// at 0), and the authoritative position/velocity apos/avel that ClientThink copies into pos/vel
+/// every tick are set from the loaded ones (otherwise every actor is moved to the origin).
+void Map::SyncActorsAfterLoad()
 {
+    // Link the actors afresh.  Unserialize links each actor as it is read; a server's physics
+    // unlink and link them again on the first tick, which hides any mistake, but a client has
+    // none, and a circular blockmap chain made the first trace through it run out of memory.
+    int broken = 0;
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (a->bnext == a || a->snext == a)
+                broken++;
+        }
+    if (broken)
+        CONS_Printf("Savegame: %d actors had circular links, relinking all\n", broken);
+
+    // pass 1: empty the lists the actors are in
     for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
         if (th->Inherits<Actor>())
         {
             Actor *a = static_cast<Actor *>(th);
             if (!a->subsector)
                 continue;
+            blockmap->Replace(a->pos.x, a->pos.y, NULL);
+            a->subsector->sector->thinglist = NULL;
+            a->bprev = a->bnext = a->sprev = a->snext = NULL;
+        }
+
+    // pass 2: link them, then the heights and authoritative state
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (!a->subsector)
+                continue;
+            a->SetPosition();
             position_check_t *ccc = a->CheckPosition(a->pos, Actor::PC_LINES);
             a->floorz = ccc->op.bottom;
             a->dropoffz = ccc->op.lowfloor;
             a->ceilingz = ccc->op.top;
+            a->apos = a->pos;
+            a->avel = a->vel;
         }
 }
 

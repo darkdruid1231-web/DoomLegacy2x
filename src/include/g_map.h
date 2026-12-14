@@ -308,8 +308,8 @@ class Map
 
     // in p_setup.cpp
     bool Setup(tic_t start, bool spawnthings = true);
-    /// floorz/dropoffz/ceilingz of all actors from the geometry (after loading a savegame)
-    void RecomputeActorHeights();
+    /// make the actors of a loaded savegame ready for a client (heights, apos/avel)
+    void SyncActorsAfterLoad();
     void LoadVertexes(int lump);
     void LoadSegs(int lump);
     void LoadSubsectors(int lump);
