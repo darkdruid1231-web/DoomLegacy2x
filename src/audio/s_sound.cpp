@@ -215,6 +215,9 @@ struct WAV_t
 
 sounditem_t::sounditem_t(const char *n) : cacheitem_t(n)
 {
+    lumpnum = -1;
+    rate = depth = length = 0;
+    data = sdata = NULL;
 }
 
 static bool sound_cache_dead = false;
