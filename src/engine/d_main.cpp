@@ -111,6 +111,12 @@ enum gamemission_t
 
 static gamemission_t mission = gmi_doom2;
 
+/// 1x A_Bosstype_Death uses the old rules in shareware and registered Doom.
+bool D_OldDoomBossRules()
+{
+    return mission == gmi_shareware || mission == gmi_doom1;
+}
+
 // Autoload functionality
 #define MAX_AUTOLOAD_FILES 32
 static char *autoload_files[MAX_AUTOLOAD_FILES];

@@ -2614,7 +2614,7 @@ void A_KeenDie(DActor *mo)
 {
     A_Fall(mo);
 
-    mo->mp->BossDeath(mo);
+    mo->mp->BossDeath(mo, true); // 1x p_enemy.c:6275: always the Keen rules
 }
 
 void A_Hoof(DActor *mo)

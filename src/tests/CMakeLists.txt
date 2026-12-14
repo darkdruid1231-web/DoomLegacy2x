@@ -728,3 +728,11 @@ add_test(NAME parity_patrol
 add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 221 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_patrol parity_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
+# test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.
+add_executable(test_bossdeath_gtest unit/test_bossdeath_gtest.cpp)
+target_include_directories(test_bossdeath_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_bossdeath_gtest PRIVATE gtest)
+add_test(NAME bossdeath_gtest COMMAND test_bossdeath_gtest)

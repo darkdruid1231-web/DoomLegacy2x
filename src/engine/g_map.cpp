@@ -20,6 +20,7 @@
 /// \file
 /// \brief Map class implementation
 
+#include "bossdeath.h"
 #include "g_map.h"
 #include "compat.h"
 #include "dehacked.h"
@@ -798,8 +799,99 @@ static const state_t *P_FinalState(const state_t *state)
     return state;
 }
 
-void Map::BossDeath(const DActor *mo)
+/// Episode and map numbers of a Doom map lump name ("E2M8", "MAP07"); episode is 1 for Doom 2.
+static void P_DoomMapNumbers(const string &lump, int &episode, int &map)
 {
+    episode = 1;
+    map = 0;
+    if (sscanf(lump.c_str(), "E%dM%d", &episode, &map) == 2)
+        return;
+    episode = 1;
+    if (sscanf(lump.c_str(), "MAP%d", &map) != 1)
+        map = 0;
+}
+
+extern bool D_OldDoomBossRules(); // d_main.cpp: shareware or registered Doom
+
+/// The Doom games: 1x A_Bosstype_Death (p_enemy.c:5992), decided by the MBF21 boss flags of the
+/// monster, the game mode, episode and map. \p keen is set by A_KeenDie.
+void Map::DoomBossDeath(const DActor *mo, bool keen)
+{
+    using namespace bossdeath;
+
+    int episode, map;
+    P_DoomMapNumbers(info->lumpname, episode, map);
+
+    Kind kind = OTHER;
+    if (keen)
+        kind = KEEN;
+    else if (mo->type == MT_FATSO)
+        kind = FATSO;
+    else if (mo->type == MT_BABY)
+        kind = BABY;
+    else if (mo->type == MT_KEEN)
+        kind = KEEN;
+
+    Action act = Decide(game.mode == gm_doom2, D_OldDoomBossRules(), episode, map, mo->flags3, kind);
+    if (act == NONE)
+        return;
+
+    int i, n = players.size();
+
+    // make sure there is a player alive for victory
+    for (i = 0; i < n; i++)
+        if ((players[i]->playerstate == PST_INMAP || players[i]->playerstate == PST_FINISHEDMAP) &&
+            players[i]->pawn && !(players[i]->pawn->flags & MF_CORPSE))
+            break;
+
+    if (i == n)
+        return; // no one left alive, so do not end game
+
+    // scan the remaining thinkers to see if all bosses of this type are dead
+    mobjtype_t boss_type = (kind == KEEN) ? MT_KEEN : mo->type;
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        DActor *a = th->Inherits<DActor>();
+        if (!a || a == mo || a->type != boss_type)
+            continue;
+
+        // a thing becomes MF_CORPSE while still falling down, we want to see the deaths completely
+        if (OtherBossStillAlive(a->health, (a->flags & MF_CORPSE) != 0,
+                                a->state == P_FinalState(a->info->deathstate)))
+            return; // other boss not dead
+    }
+
+    // victory!
+    switch (act)
+    {
+        case LOWER_FLOOR_666:
+            EV_DoFloor(666, NULL, floor_t::LnF, -FLOORSPEED, 0, 0);
+            return;
+        case RAISE_FLOOR_667:
+            EV_DoFloor(667, NULL, floor_t::UpSLT, FLOORSPEED, 0, 0);
+            return;
+        case OPEN_DOOR_666:
+            EV_DoDoor(666, NULL, NULL, vdoor_t::Open, VDOORSPEED, VDOORWAIT);
+            return;
+        case BLAZE_DOOR_666:
+            EV_DoDoor(666, NULL, NULL, vdoor_t::Open | vdoor_t::Blazing, 4 * VDOORSPEED, VDOORWAIT);
+            return;
+        default:
+            break;
+    }
+    ExitMap(NULL, 0); // to the next level
+}
+
+void Map::BossDeath(const DActor *mo, bool keen)
+{
+    if (game.mode == gm_doom1 || game.mode == gm_doom2)
+    {
+        DoomBossDeath(mo, keen);
+        return;
+    }
+
+    // Heretic and Hexen: the bosses are chosen by the "bossdeath" key of the MAPINFO
+
     // TODO! This is how it is supposed to work:
     // A map knows what it should do when, say, the last monster of type X dies.
 

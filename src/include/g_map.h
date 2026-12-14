@@ -260,7 +260,8 @@ class Map
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
     void QueueBody(Actor *p);
 
-    void BossDeath(const class DActor *mo);
+    void BossDeath(const class DActor *mo, bool keen = false);
+    void DoomBossDeath(const class DActor *mo, bool keen);
     int Massacre();
     void ExitMap(Actor *activator, int exit, int entrypoint = 0);
 
