@@ -249,22 +249,24 @@ const MF2_PUSHWALL = 29;    // Can activate SPAC_PUSH
 const MF2_MCROSS = 30;      // Can activate SPAC_MCROSS
 const MF2_PCROSS = 31;      // Can activate SPAC_PCROSS
 
-// Extra flags
+// Extra flags: the numbers are bit positions in Actor::eflags (MFE_xxx in g_actor.h)
 const MFE_ONGROUND = 0; // The mobj stands on solid floor (not on another mobj or in air)
 const MFE_ONMOBJ = 1;   // Mobj is resting on top of another mobj
 const MFE_JUSTHITFLOOR =
     2; // The mobj just hit the floor while falling, this is cleared on next frame
-const MFE_TOUCHWATER = 3; // The mobj stands in a sector with water, and touches the surface
+const MFE_JUSTHITCEILING = 3; // Same for the ceiling
+const MFE_TOUCHWATER = 4; // The mobj stands in a sector with water, and touches the surface
 const MFE_UNDERWATER =
-    4; // The mobj stands in a sector with water, and his waist is BELOW the water surface
-const MFE_SWIMMING = 5; // Set by P_MovePlayer() to disable gravity add in P_MobjThinker()
-const MFE_FLY = 6;      // Fly mode is active
-const MFE_INFLOAT = 7;
-const MFE_SKULLFLY = 8;
-const MFE_BLASTED = 9;
-const MFE_JUSTHIT = 10;
-const MFE_JUSTATTACKED = 11;
-const MFE_IGNOREPLAYER = 12; // TODO "Friendly"; the mobj ignores players
+    5; // The mobj stands in a sector with water, and his waist is BELOW the water surface
+const MFE_SWIMMING = 6; // Set by P_MovePlayer() to disable gravity add in P_MobjThinker()
+const MFE_FLY = 7;      // Fly mode is active
+const MFE_INFLOAT = 8;
+const MFE_SKULLFLY = 9;
+const MFE_BLASTED = 10;
+const MFE_ARMED = 11; // MBF: a TOUCHY thing at rest is armed
+const MFE_JUSTHIT = 12;
+const MFE_JUSTATTACKED = 13;
+const MFE_IGNOREPLAYER = 14; // "Friendly"; the mobj ignores players
 
 // Player property types
 const PROP_SPEED = 0;
