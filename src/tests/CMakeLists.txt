@@ -715,3 +715,8 @@ target_include_directories(test_fsconstants_gtest PRIVATE
 target_compile_definitions(test_fsconstants_gtest PRIVATE FS_THINGS_PATH="${CMAKE_SOURCE_DIR}/resources/FS_things.h")
 target_link_libraries(test_fsconstants_gtest PRIVATE gtest gtest_main)
 add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
+
+# fsflags_system — objflag2/objeflag/lineflag in a real map (needs DOOM1.WAD in the build dir; skipped otherwise).
+add_test(NAME fsflags_system
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
