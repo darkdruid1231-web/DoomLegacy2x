@@ -779,12 +779,23 @@ bool Actor::TestLocation(const vec_t<fixed_t> &p)
 static float bestslidefrac;
 static line_t *bestslideline;
 static Actor *slidemo;
-static vec_t<fixed_t> tmmove;
+
+/// 1x FixedMul on raw fixed point values.
+static inline int SlideFixedMul(int a, int b)
+{
+    return int((Sint64(a) * Sint64(b)) >> 16);
+}
+
+// 1x tsm_* (p_map.c:2690): the slide works on the raw fixed point momentum, as 1x does.
+static int tsm_bestslidefrac; // fixed point, FRACUNIT+1 = nothing hit
+static line_t *tsm_bestslideline;
+static int tsm_xmove, tsm_ymove; // raw fixed point, the slide's remaining move
 
 /// \brief Tries sliding along the intercept_t
 /// \ingroup g_ptr
 /*!
-  When a move is blocked by an unpassable line, try sliding along it.
+  1x PTR_SlideTraverse (p_map.c:2833).  When a move is blocked by an unpassable line, try
+  sliding along it.
 */
 static bool PTR_SlideTraverse(intercept_t *in)
 {
@@ -798,7 +809,7 @@ static bool PTR_SlideTraverse(intercept_t *in)
             return true;
         }
     }
-    else if (!(li->flags & ML_BLOCKING))
+    else
     {
         line_opening_t *open = line_opening_t::Get(li, slidemo);
 
@@ -809,168 +820,205 @@ static bool PTR_SlideTraverse(intercept_t *in)
 
     // the line does block movement,
     // see if it is closer than best so far
-
-    if (in->frac < bestslidefrac)
+    const int frac = int(in->frac * 65536.0f);
+    if (frac < tsm_bestslidefrac)
     {
-        bestslidefrac = in->frac;
-        bestslideline = li;
+        tsm_bestslidefrac = frac;
+        tsm_bestslideline = li;
     }
 
     return false; // stop
 }
 
-// Adjusts the xmove / ymove
-// so that the next move will slide along the wall.
+/// 1x P_HitSlideLine (p_map.c:2709): adjusts tsm_xmove / tsm_ymove so that the next move will
+/// slide along the wall.  On an icy floor a hard hit bounces and loses half the momentum.
 static void P_HitSlideLine(line_t *ld)
 {
+    extern int variable_friction;
+    extern float normal_friction;
+    const compat::State &cs = compat::Get();
+
+    bool icyfloor = false;
+    if (variable_friction)
+    {
+        if (cs.mbf)
+        {
+            icyfloor = compat::ApproxDistance(tsm_xmove, tsm_ymove) > (4 << 16) &&
+                       slidemo->pos.z <= slidemo->floorz && slidemo->SectorFriction() > normal_friction;
+        }
+        else if (cs.boom)
+        {
+            icyfloor = slidemo->pos.z <= slidemo->floorz && slidemo->Inherits<PlayerPawn>() &&
+                       slidemo->SectorFriction() > normal_friction;
+        }
+    }
+
     if (ld->slopetype == ST_HORIZONTAL)
     {
-        tmmove.y = 0;
-        slidemo->vel.y = 0;
+        if (icyfloor && (abs(tsm_ymove) > abs(tsm_xmove)))
+        {
+            // bounce, and absorb half the momentum
+            tsm_xmove /= 2;
+            tsm_ymove = -tsm_ymove / 2;
+            S_StartSound(slidemo, sfx_grunt); // 1x sfx_oof
+            return;
+        }
+
+        tsm_ymove = 0;
         return;
     }
 
     if (ld->slopetype == ST_VERTICAL)
     {
-        tmmove.x = 0;
-        slidemo->vel.x = 0;
+        if (icyfloor && (abs(tsm_xmove) > abs(tsm_ymove)))
+        {
+            tsm_xmove = -tsm_xmove / 2;
+            tsm_ymove /= 2;
+            S_StartSound(slidemo, sfx_grunt);
+            return;
+        }
+
+        tsm_xmove = 0;
         return;
     }
 
-    vec_t<float> line_normal(
-        ld->dy.Float(), -ld->dx.Float(), 0); // line rotated 90 degrees clockwise
-    // vec_t<fixed_t> line_normal(ld->dy, -ld->dx, 0); // line rotated 90 degrees clockwise
-
-    tmmove -= tmmove.Project(line_normal);
-    slidemo->vel -= slidemo->vel.Project(line_normal);
-
-    /*
+    // The wall is angled.  Bounce if the angle of approach is less than 45 degrees.
     int side = P_PointOnLineSide(slidemo->pos.x, slidemo->pos.y, ld);
 
     angle_t lineangle = R_PointToAngle2(0, 0, ld->dx, ld->dy);
-
     if (side == 1)
-      lineangle += ANG180;
+        lineangle += ANG180;
 
-    angle_t moveangle = R_PointToAngle2(0, 0, tmxmove, tmymove);
-    angle_t deltaangle = moveangle-lineangle;
+    int movelen = compat::ApproxDistance(tsm_xmove, tsm_ymove);
+    angle_t moveangle = R_PointToAngle2(0, 0, fixed_t(tsm_xmove, true), fixed_t(tsm_ymove, true));
 
+    // prevents sudden path reversal due to rounding error
+    if (cs.boom)
+        moveangle += 10;
+
+    angle_t deltaangle = moveangle - lineangle;
+    if (icyfloor && (deltaangle > ANG45) && (deltaangle < (ANG90 + ANG45)))
+    {
+        // Icy bounce
+        moveangle = lineangle - deltaangle;
+        movelen /= 2;
+        tsm_xmove = SlideFixedMul(movelen, Cos(moveangle).value());
+        tsm_ymove = SlideFixedMul(movelen, Sin(moveangle).value());
+        S_StartSound(slidemo, sfx_grunt);
+        return;
+    }
+
+    // Original slide
     if (deltaangle > ANG180)
-      deltaangle += ANG180;
-    //  I_Error ("SlideLine: ang>ANG180");
+        deltaangle += ANG180;
 
-    lineangle >>= ANGLETOFINESHIFT;
-    deltaangle >>= ANGLETOFINESHIFT;
-
-    fixed_t newlen = P_AproxDistance(tmxmove, tmymove) * finecosine[deltaangle];
-
-    tmxmove = newlen * finecosine[lineangle];
-    tmymove = newlen * finesine[lineangle];
-    */
+    int newlen = SlideFixedMul(movelen, Cos(deltaangle).value());
+    tsm_xmove = SlideFixedMul(newlen, Cos(lineangle).value());
+    tsm_ymove = SlideFixedMul(newlen, Sin(lineangle).value());
 }
 
-// The px / py move is bad, so try to slide along a wall.
-// Find the first line hit, move flush to it, and slide along it
+// The momentum move is bad, so try to slide along a wall.
+// Find the first line hit, move flush to it, and slide along it.
+// 1x P_SlideMove (p_map.c:2895), raw fixed point and on the momentum like 1x: the part of the
+// momentum that is left after hitting the wall becomes the new momentum.
 //
 // This is a kludgy mess.
-void Actor::SlideMove(fixed_t nx, fixed_t ny)
+void Actor::SlideMove()
 {
-    vec_t<fixed_t> delta(nx - pos.x, ny - pos.y, 0);
-    vec_t<fixed_t> corner;
-
-    fixed_t leadx, leady;
-    fixed_t trailx, traily;
-
     slidemo = this;
     int hitcount = 0;
-
-    const float fudge = 1.0 / 32; // TODO find a better way
 
 retry:
     if (++hitcount == 3)
         goto stairstep; // don't loop forever
 
-    // trace along the three leading corners
-    if (delta.x > 0)
     {
-        leadx = pos.x + radius;
-        trailx = pos.x - radius;
-    }
-    else
-    {
-        leadx = pos.x - radius;
-        trailx = pos.x + radius;
-    }
+        const int momx = vel.x.value(), momy = vel.y.value();
+        fixed_t leadx, leady, trailx, traily;
 
-    if (delta.y > 0)
-    {
-        leady = pos.y + radius;
-        traily = pos.y - radius;
-    }
-    else
-    {
-        leady = pos.y - radius;
-        traily = pos.y + radius;
-    }
+        // trace along the three leading corners
+        if (momx > 0)
+        {
+            leadx = pos.x + radius;
+            trailx = pos.x - radius;
+        }
+        else
+        {
+            leadx = pos.x - radius;
+            trailx = pos.x + radius;
+        }
 
-    bestslidefrac = 2;
+        if (momy > 0)
+        {
+            leady = pos.y + radius;
+            traily = pos.y - radius;
+        }
+        else
+        {
+            leady = pos.y - radius;
+            traily = pos.y + radius;
+        }
 
-    // find bestslideline and -frac
-    corner.x = leadx;
-    corner.y = leady;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        vec_t<fixed_t> delta(fixed_t(momx, true), fixed_t(momy, true), 0);
+        vec_t<fixed_t> corner;
 
-    corner.x = trailx;
-    corner.y = leady;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        tsm_bestslidefrac = 65536 + 1;
 
-    corner.x = leadx;
-    corner.y = traily;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        corner.x = leadx;
+        corner.y = leady;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
 
-    // move up to the wall
-    if (bestslidefrac == 2)
-    {
-        // the move must have hit the middle, so stairstep
-    stairstep:
-        if (!TryMove(pos.x, pos.y + delta.y, true).first) // SoM: 4/10/2000
-            TryMove(pos.x + delta.x, pos.y, true);        // Allow things to drop off.
+        corner.x = trailx;
+        corner.y = leady;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+
+        corner.x = leadx;
+        corner.y = traily;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+
+        // move up to the wall
+        if (tsm_bestslidefrac == 65536 + 1)
+            goto stairstep; // the move must have hit the middle, so stairstep
+
+        // fudge a bit to make sure it doesn't hit
+        tsm_bestslidefrac -= 0x800;
+        if (tsm_bestslidefrac > 0)
+        {
+            const int newx = SlideFixedMul(momx, tsm_bestslidefrac);
+            const int newy = SlideFixedMul(momy, tsm_bestslidefrac);
+
+            if (!TryMove(pos.x + fixed_t(newx, true), pos.y + fixed_t(newy, true), true).first)
+                goto stairstep;
+        }
+
+        // Now continue along the wall.  First calculate the remainder.
+        tsm_bestslidefrac = 65536 - (tsm_bestslidefrac + 0x800);
+
+        if (tsm_bestslidefrac > 65536)
+            tsm_bestslidefrac = 65536;
+
+        if (tsm_bestslidefrac <= 0)
+            return;
+
+        tsm_xmove = SlideFixedMul(momx, tsm_bestslidefrac);
+        tsm_ymove = SlideFixedMul(momy, tsm_bestslidefrac);
+
+        P_HitSlideLine(tsm_bestslideline); // clip the moves
+
+        vel.x = fixed_t(tsm_xmove, true);
+        vel.y = fixed_t(tsm_ymove, true);
+
+        // (1x also limits the player's bob momentum here; 2x has none)
+
+        if (!TryMove(pos.x + vel.x, pos.y + vel.y, true).first)
+            goto retry;
         return;
     }
 
-    // fudge a bit to make sure it doesn't hit
-    bestslidefrac -= fudge;
-    if (bestslidefrac > 0)
-    {
-        fixed_t newx = bestslidefrac * delta.x;
-        fixed_t newy = bestslidefrac * delta.y;
-
-        if (!TryMove(pos.x + newx, pos.y + newy, true).first)
-            goto stairstep;
-    }
-
-    // Now continue along the wall.
-    // First calculate remainder.
-    bestslidefrac = 1 - (bestslidefrac + fudge);
-
-    if (bestslidefrac > 1)
-        bestslidefrac = 1;
-
-    if (bestslidefrac <= 0)
-        return;
-
-    tmmove.x = bestslidefrac * delta.x;
-    tmmove.y = bestslidefrac * delta.y;
-
-    P_HitSlideLine(bestslideline); // clip the moves
-
-    delta.x = tmmove.x;
-    delta.y = tmmove.y;
-
-    if (!TryMove(pos.x + delta.x, pos.y + delta.y, true).first)
-    {
-        goto retry;
-    }
+stairstep:
+    // Allow things to drop off.
+    if (!TryMove(pos.x, pos.y + vel.y, true).first)
+        TryMove(pos.x + vel.x, pos.y, true);
 }
 
 //============================================================================

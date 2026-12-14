@@ -687,7 +687,7 @@ void Actor::XYMovement()
                 // try to slide along whatever blocked us
                 if (!ccc->block_thing)
                 {
-                    SlideMove(ptryx, ptryy); // Slide against wall
+                    SlideMove(); // Slide against wall (alters vel, calls TryMove)
                 }
                 else
                 {

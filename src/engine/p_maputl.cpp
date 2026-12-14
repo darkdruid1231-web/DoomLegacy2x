@@ -752,8 +752,23 @@ static bool earlyout;
 */
 static bool PIT_AddLineIntercepts(line_t *ld)
 {
-    int s1 = trace.dl.PointOnSide(ld->v1->x, ld->v1->y);
-    int s2 = trace.dl.PointOnSide(ld->v2->x, ld->v2->y);
+    int s1, s2;
+    const int lim = 16 << 16; // 16 map units in raw fixed point
+    const int dx = trace.delta.x.value(), dy = trace.delta.y.value();
+    if (dx > lim || dy > lim || dx < -lim || dy < -lim)
+    {
+        s1 = trace.dl.PointOnSide(ld->v1->x, ld->v1->y);
+        s2 = trace.dl.PointOnSide(ld->v2->x, ld->v2->y);
+    }
+    else
+    {
+        // 1x (p_maputl.c PIT_AddLineIntercepts) tests short traces against the
+        // infinite extension of the line, so a short trace can "cross" a line
+        // that lies beside it. Kept for parity.
+        divline_t ldl(ld);
+        s1 = ldl.PointOnSide(trace.start.x, trace.start.y);
+        s2 = ldl.PointOnSide(trace.start.x + trace.delta.x, trace.start.y + trace.delta.y);
+    }
 
     if (s1 == s2)
         return true; // line isn't crossed
