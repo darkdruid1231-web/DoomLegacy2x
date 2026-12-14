@@ -25,4 +25,6 @@ Status of the combat scenario (`SCENARIO=combat`, a zombieman and an imp against
 RNG index, positions and health agree over tics 1..221 (shooting, melee, fireball, pain, thrust,
 blood, player death). Tic 222 diverges on purpose-less 1x behaviour: 1x leaves the dead player on
 its "friends" class list, so every monster's `P_LookForMonsters` keeps rolling
-`P_Random(pr_friends)`. 2x has no class lists and does not roll.
+`P_Random(pr_friends)`. 2x has no class lists and does not roll. This is a deliberate deviation (decided with the
+project owner): 2x skips the roll, so the combat scenario is only expected to match up to the
+player's death.
