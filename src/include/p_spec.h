@@ -384,6 +384,9 @@ class ceiling_t : public sectoreffect_t
     ceiling_t(Map *m, int type, sector_t *sec, fixed_t speed, int crush, fixed_t height);
 
     virtual void Think();
+
+    /// 1x ceiling_t direction: 1 up, -1 down, 0 in stasis (used by P_IsUnderDamage)
+    int Direction() const { return (type & InStasis) ? 0 : (speed >= 0 ? 1 : -1); }
 };
 
 const float CEILSPEED = 1;

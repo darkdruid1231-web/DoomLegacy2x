@@ -185,6 +185,8 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
     o.dropoff = cv_mbf_dropoff.value;
     o.pursuit = cv_mbf_pursuit.value;
     o.staylift = cv_mbf_staylift.value;
+    o.avoid_hazard = cv_mbf_monster_avoid_hazard.value;
+    o.backing = cv_mbf_monster_backing.value;
     o.help_friend = cv_mbf_help_friend.value;
     o.distfriend = cv_mbf_distfriend.value & 0xFFFF;
     o.monkeys = cv_mbf_monkeys.value;
@@ -209,6 +211,8 @@ static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bo
     cv_mbf_dropoff.Set(o.dropoff);
     cv_mbf_pursuit.Set(o.pursuit);
     cv_mbf_staylift.Set(o.staylift);
+    cv_mbf_monster_avoid_hazard.Set(o.avoid_hazard);
+    cv_mbf_monster_backing.Set(o.backing);
     cv_mbf_help_friend.Set(o.help_friend);
     cv_mbf_distfriend.Set(o.distfriend);
     cv_mbf_monkeys.Set(o.monkeys);

@@ -527,6 +527,7 @@ int DActor::Marshal(LArchive &a)
         MD_FLAGS3 = 0x10000000,
         MD_LASTENEMY = 0x20000000,
         MD_TRACER = 0x40000000,
+        MD_MBFCOUNT = 0x80000000, // pursuecount and strafecount (1x p_saveg.c:2092)
     };
 
     int temp = 0;
@@ -618,6 +619,8 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_LASTENEMY;
         if (tracer)
             diff |= MD_TRACER;
+        if (pursuecount || strafecount)
+            diff |= MD_MBFCOUNT;
 
         a << diff; // store the bit field
 
@@ -686,6 +689,11 @@ int DActor::Marshal(LArchive &a)
             a << threshold;
         if (diff & MD_LASTLOOK)
             a << lastlook;
+        if (diff & MD_MBFCOUNT)
+        {
+            a << pursuecount;
+            a << strafecount;
+        }
 
         if (diff & MD_SPECIAL1)
             a << special1;
@@ -803,6 +811,11 @@ int DActor::Marshal(LArchive &a)
             a << threshold;
         if (diff & MD_LASTLOOK)
             a << lastlook;
+        if (diff & MD_MBFCOUNT)
+        {
+            a << pursuecount;
+            a << strafecount;
+        }
 
         if (diff & MD_SPECIAL1)
             a << special1;

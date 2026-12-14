@@ -1,0 +1,81 @@
+// Pure rules of the MBF chase direction logic of 1x (p_enemy.c: P_NewChaseDir 1914-2018,
+// P_AvoidDropoff 1651-1706, P_SmartMove 1536-1604).  Distances are 16.16 fixed point integers.
+#ifndef monsterai_h
+#define monsterai_h
+
+namespace monsterai
+{
+
+const int FRACUNIT = 0x10000;
+const int MELEERANGE = 64 * FRACUNIT;
+
+/// 1x p_enemy.c:1945: a friend keeps its distance from a friendly target (not on a lift, not under a
+/// crusher) so that it does not get in the way.
+inline bool KeepsDistanceFromFriend(bool both_friend, int dist, int distfriend, bool target_on_lift,
+                                    bool actor_under_damage)
+{
+    return both_friend && dist < distfriend && !target_on_lift && !actor_under_damage;
+}
+
+/// Inputs of the backing away rule, 1x p_enemy.c:1972.
+struct BackingInput
+{
+    bool backing_on;         ///< cv_mbf_monster_backing
+    bool actor_has_missile;  ///< the monster has a missile attack
+    bool actor_is_skull;     ///< MT_SKULL (lost soul)
+    bool target_has_missile; ///< the target has a missile attack
+    int dist;                ///< distance to the target
+    int target_melee_range;  ///< the target's melee range (MBF21 info->melee_range, else MELEERANGE)
+    bool target_is_player;
+    bool weapon_flees;       ///< the player's readied weapon has WPF_FLEE_MELEE (fist, chainsaw)
+};
+
+/// A monster with a missile attack backs away from a live enemy that has no missile attack and is
+/// close, or from a player that holds a melee weapon.
+inline bool BacksAway(const BackingInput &i)
+{
+    if (!i.backing_on || !i.actor_has_missile || i.actor_is_skull)
+        return false;
+    if (!i.target_has_missile && i.dist < i.target_melee_range * 2)
+        return true;
+    return i.target_is_player && i.dist < i.target_melee_range * 3 && i.weapon_flees;
+}
+
+/// 1x p_enemy.c:2003: how long (tics) the monster backs away, P_Random() & 15.
+inline int StrafeCount(int random)
+{
+    return random & 0x0F;
+}
+
+/// 1x p_enemy.c:2013: while strafing, the old Doom movecount logic uses strafecount instead.
+inline int MoveCountWhileStrafing(int movecount, int strafecount)
+{
+    return strafecount ? strafecount : movecount;
+}
+
+/// 1x p_enemy.c:1938: dropoff avoidance applies to a monster standing on a floor above its dropoff.
+inline bool WantsDropoffAvoidance(bool dropoff_on, int floorz, int dropoffz, int z, bool ignores_dropoff)
+{
+    return dropoff_on && floorz - dropoffz > 24 * FRACUNIT && z <= floorz && !ignores_dropoff;
+}
+
+/// 1x p_enemy.c:1680: which side of a line is a drop. Returns +1 front side drop, -1 back side drop, 0 none.
+/// \p z is the floor the monster stands on.
+inline int DropSide(int front_floor, int back_floor, int z)
+{
+    if (back_floor == z && front_floor < z - 24 * FRACUNIT)
+        return 1;
+    if (front_floor == z && back_floor < z - 24 * FRACUNIT)
+        return -1;
+    return 0;
+}
+
+/// 1x p_enemy.c:1496: reduced momentum when the last move sensed a dropoff (friction 0x6000).
+const int FRICTION_DROPOFF = 0x6000;
+
+/// 1x p_enemy.c:1869 backpedal speed constant of the stuck-at-ledge push.
+const int BACKPEDAL_CONSTANT = 0x87BB;
+
+} // namespace monsterai
+
+#endif

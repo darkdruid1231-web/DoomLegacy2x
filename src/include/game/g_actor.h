@@ -505,6 +505,7 @@ class DActor : public Actor
     Sint16 threshold; ///< If >0, the current target will be chased no matter what (even if shot)
     Sint16 lastlook;  ///< Player number last looked for.
     Sint16 pursuecount; ///< MBF: tics until the monster reconsiders its target
+    Sint16 strafecount; ///< MBF: tics a monster keeps facing its target while backing away or strafing
     bool exploded;      ///< ExplodeMissile ran during this Think (1x explodes exactly once)
 
     // path nodes (1x p_mobj.h:553): used by MT_NODE things and the monsters patrolling them
@@ -562,6 +563,8 @@ class DActor : public Actor
     bool HelpFriend();                      ///< MBF P_HelpFriend
     bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
     void P_NewChaseDir();
+    void P_NewChaseDir_P2(fixed_t deltax, fixed_t deltay); ///< 1x P_NewChaseDir_P2
+    bool AvoidDropoff(fixed_t &dx, fixed_t &dy);           ///< 1x P_AvoidDropoff
     bool P_TryWalk();
     bool P_Move(int dropoff_kind = 0);
     bool P_SmartMove();

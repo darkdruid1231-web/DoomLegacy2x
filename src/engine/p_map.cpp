@@ -260,6 +260,11 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                                        P_ActorSentient(this), (ccc->op.bottom - pos.z).Float()))
             return pair<bool, position_check_t *>(false, ccc);
 
+        // 1x p_map.c:2210-2337: the dropoff line only stays noted for a move over a real dropoff
+        if (ccc->dropoffline &&
+            ((flags & (MF_DROPOFF | MF_FLOAT)) || ccc->op.Drop() <= MAXSTEP))
+            ccc->dropoffline = NULL;
+
         // are we afraid of the dropoff?
         // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
         if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
@@ -653,6 +658,7 @@ static bool PIT_CheckLine(line_t *ld)
     // We need just one check per sector, but a sector can be bordered by
     // several line_t's and hence can appear here more than once.
 
+    const fixed_t old_lowfloor = PC_data.op.lowfloor;
     sector_t *s = ld->frontsector;
     if (s->validcount != validcount)
     {
@@ -666,6 +672,10 @@ static bool PIT_CheckLine(line_t *ld)
         s->validcount = validcount;
         PC_data.op.SubtractFromOpening(tmthing, s);
     }
+
+    // 1x p_map.c:1699: remember the line that lowers the dropoff
+    if (PC_data.op.lowfloor < old_lowfloor)
+        PC_data.dropoffline = ld;
 
     /*
       // No early out, checked at Actor::TryMove
@@ -714,6 +724,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
         PC_data.spechit.clear();
         PC_data.block_line = NULL;
+        PC_data.dropoffline = NULL;
         PC_data.skyimpact = false;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!

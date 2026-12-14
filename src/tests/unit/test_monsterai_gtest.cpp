@@ -1,0 +1,87 @@
+// Characterises 1x's MBF chase direction rules (p_enemy.c:1651-2018).
+#include <gtest/gtest.h>
+
+#include "monsterai.h"
+
+using namespace monsterai;
+
+// p_enemy.c:1945
+TEST(MonsterAi, FriendKeepsDistance)
+{
+    EXPECT_TRUE(KeepsDistanceFromFriend(true, 100 * FRACUNIT, 128 * FRACUNIT, false, false));
+    EXPECT_FALSE(KeepsDistanceFromFriend(true, 128 * FRACUNIT, 128 * FRACUNIT, false, false));
+    EXPECT_FALSE(KeepsDistanceFromFriend(false, 10 * FRACUNIT, 128 * FRACUNIT, false, false));
+    EXPECT_FALSE(KeepsDistanceFromFriend(true, 10 * FRACUNIT, 128 * FRACUNIT, true, false)); // crowded lift
+    EXPECT_FALSE(KeepsDistanceFromFriend(true, 10 * FRACUNIT, 128 * FRACUNIT, false, true)); // crusher
+}
+
+// p_enemy.c:1972
+TEST(MonsterAi, BacksAwayFromMelee)
+{
+    BackingInput i = {true, true, false, false, 100 * FRACUNIT, MELEERANGE, false, false};
+    EXPECT_TRUE(BacksAway(i)); // 100 < 128: target without missile, close
+    i.dist = 128 * FRACUNIT;
+    EXPECT_FALSE(BacksAway(i)); // exactly 2 * melee range
+    i.target_has_missile = true;
+    i.dist = 10 * FRACUNIT;
+    EXPECT_FALSE(BacksAway(i)); // a shooter is not feared
+}
+
+TEST(MonsterAi, BacksAwayFromFistOrChainsaw)
+{
+    BackingInput i = {true, true, false, true, 150 * FRACUNIT, MELEERANGE, true, true};
+    EXPECT_TRUE(BacksAway(i)); // 150 < 192
+    i.weapon_flees = false;
+    EXPECT_FALSE(BacksAway(i));
+    i.weapon_flees = true;
+    i.dist = 192 * FRACUNIT;
+    EXPECT_FALSE(BacksAway(i));
+}
+
+TEST(MonsterAi, BackingNeedsOptionMissileAndNotSkull)
+{
+    BackingInput i = {true, true, false, false, 10 * FRACUNIT, MELEERANGE, false, false};
+    i.backing_on = false;
+    EXPECT_FALSE(BacksAway(i));
+    i.backing_on = true;
+    i.actor_has_missile = false;
+    EXPECT_FALSE(BacksAway(i));
+    i.actor_has_missile = true;
+    i.actor_is_skull = true;
+    EXPECT_FALSE(BacksAway(i));
+}
+
+TEST(MonsterAi, StrafeCountAndMoveCount)
+{
+    EXPECT_EQ(5, StrafeCount(0x35));
+    EXPECT_EQ(0, StrafeCount(0xF0));
+    EXPECT_EQ(7, MoveCountWhileStrafing(3, 7));
+    EXPECT_EQ(3, MoveCountWhileStrafing(3, 0));
+}
+
+// p_enemy.c:1938
+TEST(MonsterAi, DropoffAvoidance)
+{
+    const int h = FRACUNIT;
+    EXPECT_TRUE(WantsDropoffAvoidance(true, 100 * h, 50 * h, 100 * h, false));
+    EXPECT_FALSE(WantsDropoffAvoidance(true, 100 * h, 76 * h, 100 * h, false)); // only 24 high
+    EXPECT_FALSE(WantsDropoffAvoidance(true, 100 * h, 50 * h, 101 * h, false)); // in the air
+    EXPECT_FALSE(WantsDropoffAvoidance(true, 100 * h, 50 * h, 100 * h, true));  // flyer
+    EXPECT_FALSE(WantsDropoffAvoidance(false, 100 * h, 50 * h, 100 * h, false));
+}
+
+// p_enemy.c:1680
+TEST(MonsterAi, DropSide)
+{
+    const int h = FRACUNIT;
+    EXPECT_EQ(1, DropSide(0, 100 * h, 100 * h));   // front lower, monster on the back floor
+    EXPECT_EQ(-1, DropSide(100 * h, 0, 100 * h));  // back lower
+    EXPECT_EQ(0, DropSide(80 * h, 100 * h, 100 * h)); // step of 20, not a dropoff
+    EXPECT_EQ(0, DropSide(0, 50 * h, 100 * h));    // monster touches neither floor
+}
+
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}

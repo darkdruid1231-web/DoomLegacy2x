@@ -643,6 +643,14 @@ target_include_directories(test_fsmobjtype_gtest PRIVATE
 target_link_libraries(test_fsmobjtype_gtest PRIVATE gtest)
 add_test(NAME fsmobjtype_gtest COMMAND test_fsmobjtype_gtest)
 
+# test_monsterai_gtest — MBF chase direction rules.  1x p_enemy.c:1651-2018.
+add_executable(test_monsterai_gtest unit/test_monsterai_gtest.cpp)
+target_include_directories(test_monsterai_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_monsterai_gtest PRIVATE gtest)
+add_test(NAME monsterai_gtest COMMAND test_monsterai_gtest)
+
 # test_nodepatrol_gtest — path node patrolling rules.  1x p_enemy.c:2967.
 add_executable(test_nodepatrol_gtest unit/test_nodepatrol_gtest.cpp)
 target_include_directories(test_nodepatrol_gtest PRIVATE

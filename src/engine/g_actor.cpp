@@ -1376,6 +1376,7 @@ DActor::DActor() : Actor()
     tics = movedir = movecount = threshold = 0;
     lastlook = -1;
     pursuecount = 0;
+    strafecount = 0;
     exploded = false;
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;
@@ -1411,6 +1412,7 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
     movedir = movecount = threshold = 0;
     lastlook = -1;
     pursuecount = 0;
+    strafecount = 0; // 1x p_enemy.c:4890 (respawn)
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;

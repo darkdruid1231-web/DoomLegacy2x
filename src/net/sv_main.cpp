@@ -255,6 +255,8 @@ consvar_t cv_mbf_dropoff = {
     "dropoff", "1", CV_NETVAR | CV_SAVE | CV_CALL, dropoff_cons_t, MBF_OnChange};
 consvar_t cv_mbf_pursuit = {"pursuit", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_monster_avoid_hazard = {"mon_avoidhazard", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
+consvar_t cv_mbf_monster_backing = {"mon_backing", "0", CV_NETVAR | CV_SAVE, CV_OnOff};
 consvar_t cv_mbf_help_friend = {
     "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
@@ -971,6 +973,8 @@ void SV_Init()
     cv_mbf_dropoff.Reg();
     cv_mbf_pursuit.Reg();
     cv_mbf_staylift.Reg();
+    cv_mbf_monster_avoid_hazard.Reg();
+    cv_mbf_monster_backing.Reg();
     cv_mbf_help_friend.Reg();
     cv_mbf_monkeys.Reg();
     cv_mbf_distfriend.Reg();

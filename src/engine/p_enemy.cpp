@@ -22,6 +22,7 @@
 /// \brief Enemy thinking, AI.
 /// Action Functions that are associated with states/frames.
 
+#include "monsterai.h"
 #include "monsterfriction.h"
 #include "nodepatrol.h"
 #include "command.h"
@@ -448,6 +449,11 @@ static const fixed_t yspeed[8] = {0, fff, 1, fff, 0, -fff, -1, -fff};
 
 extern float normal_friction;
 
+/// 1x tmr_dropoffline: the dropoff edge line of the last monster move, read by P_TryWalk.
+static line_t *tmr_dropoffline = NULL;
+/// 1x trywalk_dropoffline: the dropoff line of a failed walk during the current P_NewChaseDir.
+static line_t *trywalk_dropoffline = NULL;
+
 bool DActor::P_Move(int dropoff_kind)
 {
     if (eflags & MFE_BLASTED)
@@ -518,6 +524,7 @@ bool DActor::P_Move(int dropoff_kind)
 
     pair<bool, position_check_t *> ppp = TryMove(tryx, tryy, false, dropoff_kind);
     position_check_t *ccc = ppp.second;
+    tmr_dropoffline = ccc->dropoffline; // 1x tmr_dropoffline, read by P_TryWalk
 
     if (!ppp.first)
     {
@@ -571,6 +578,13 @@ bool DActor::P_Move(int dropoff_kind)
     }
     else
     {
+        // 1x p_enemy.c:1496: the last move sensed a dropoff, reduce the momentum (friction 0x6000).
+        // 1x scales momy by the already reduced momx, a typo kept for the same behaviour.
+        if (fmode.momentum && tmr_dropoffline)
+        {
+            vel.x = fixed_t(Sint32((Sint64(vel.x.value()) * monsterai::FRICTION_DROPOFF) >> 16), true);
+            vel.y = fixed_t(Sint32((Sint64(vel.x.value()) * monsterai::FRICTION_DROPOFF) >> 16), true);
+        }
         eflags &= ~MFE_INFLOAT;
     }
 
@@ -584,9 +598,9 @@ bool DActor::P_Move(int dropoff_kind)
 }
 
 // 1x P_IsOnLift (MBF): is the actor on an active lift, or in a sector a line can start as a lift?
-bool DActor::P_IsOnLift()
+static bool IsOnLift(Actor *a)
 {
-    sector_t *sec = subsector->sector;
+    sector_t *sec = a->subsector->sector;
 
     if (sec->floordata && sec->floordata->Inherits<plat_t>())
         return true;
@@ -594,13 +608,32 @@ bool DActor::P_IsOnLift()
     if (!sec->tag)
         return false;
 
-    for (int i = 0; i < mp->numlines; i++)
+    for (int i = 0; i < a->mp->numlines; i++)
     {
-        const line_t &l = mp->lines[i];
+        const line_t &l = a->mp->lines[i];
         if (l.tag == sec->tag && compat::IsLiftSpecial(l.doomspecial))
             return true;
     }
     return false;
+}
+
+bool DActor::P_IsOnLift()
+{
+    return IsOnLift(this);
+}
+
+/// 1x P_IsUnderDamage (MBF): 1 when a ceiling above moves up, -1 when it crushes, 0 otherwise.
+static int IsUnderDamage(Actor *a)
+{
+    int dir = 0;
+    for (msecnode_t *ts = a->touching_sectorlist; ts; ts = ts->m_tnext)
+    {
+        Thinker *cl = ts->m_sector->ceilingdata;
+        ceiling_t *c = cl ? cl->Inherits<ceiling_t>() : NULL;
+        if (c)
+            dir |= c->Direction();
+    }
+    return dir;
 }
 
 // 1x P_SmartMove (MBF): P_Move, but stay on a lift when the target is on one too.
@@ -610,6 +643,11 @@ bool DActor::P_SmartMove()
     bool on_lift = compat::StayOnLift(cs, target != NULL, target ? target->health : 0,
                                       target && target->subsector->sector->tag == subsector->sector->tag,
                                       cs.mbf_staylift && target && P_IsOnLift());
+    // 1x p_enemy.c:1552
+    int under_damage = 0;
+    const bool avoid_hazard = P_MbfAI() && cv_mbf_monster_avoid_hazard.value;
+    if (avoid_hazard)
+        under_damage = IsUnderDamage(this);
 
     // MBF dogs: step down small ledges, jump down big ones towards a friendly target
     const bool is_dog = P_IsDogType(type, (flags3 & MF3_FRIEND) != 0);
@@ -626,7 +664,18 @@ bool DActor::P_SmartMove()
 
     // Stay on the lift (most of the time) rather than walking off it.
     if (on_lift && compat::StayOnLiftVeto(P_Random()) && !P_IsOnLift())
+    {
         movedir = DI_NODIR;
+        return true;
+    }
+
+    // 1x p_enemy.c:1593: get away from damaging areas (crushers), the avoid roll only when under one
+    if (avoid_hazard && under_damage == 0)
+    {
+        under_damage = IsUnderDamage(this);
+        if (under_damage && (under_damage < 0 || P_Random() < 200))
+            movedir = DI_NODIR;
+    }
     return true;
 }
 
@@ -643,26 +692,137 @@ bool DActor::P_SmartMove()
 bool DActor::P_TryWalk()
 {
     if (!P_SmartMove())
+    {
+        // record if failing due to dropoff (1x p_enemy.c:1630)
+        if (tmr_dropoffline)
+            trywalk_dropoffline = tmr_dropoffline;
         return false;
+    }
 
     movecount = P_Random() & 15;
     return true;
 }
 
+// 1x P_AvoidDropoff (p_enemy.c:1651-1706): monsters try to move away from tall dropoffs.
+static bbox_t ad_bbox;
+static fixed_t ad_floorz, ad_dx, ad_dy;
+
+static bool PIT_AvoidDropoff(line_t *line)
+{
+    if (line->backsector && ad_bbox.BoxTouchBox(line->bbox) && ad_bbox.BoxOnLineSide(line) == -1)
+    {
+        // touching the line, the monster must contact one of the two floors and the other must
+        // be a tall dropoff
+        angle_t angle;
+        int side = monsterai::DropSide(line->frontsector->floorheight.value(),
+                                       line->backsector->floorheight.value(), ad_floorz.value());
+        if (side > 0)
+            angle = R_PointToAngle2(0, 0, line->dx, line->dy); // front side dropoff
+        else if (side < 0)
+            angle = R_PointToAngle2(line->dx, line->dy, 0, 0); // back side dropoff
+        else
+            return true; // not a dropoff
+
+        // move away from the dropoff at a standard speed, contacted lines are cumulative
+        ad_dx = fixed_t(ad_dx.value() - finesine[angle >> ANGLETOFINESHIFT].value() * 32, true);
+        ad_dy = fixed_t(ad_dy.value() + finecosine[angle >> ANGLETOFINESHIFT].value() * 32, true);
+    }
+    return true;
+}
+
+/// Returns true (and the delta) when movement away from a dropoff is prescribed.
+bool DActor::AvoidDropoff(fixed_t &dx, fixed_t &dy)
+{
+    ad_bbox.Set(pos.x, pos.y, radius);
+    ad_floorz = pos.z; // remember floor height
+    ad_dx = ad_dy = fixed_t(0);
+
+    mp->blockmap->IterateLinesRadius(pos.x, pos.y, radius, PIT_AvoidDropoff);
+
+    dx = ad_dx;
+    dy = ad_dy;
+    return ad_dx.value() | ad_dy.value();
+}
+
+/// 1x P_NewChaseDir (p_enemy.c:1914): the MBF additions before the old Doom logic.
 void DActor::P_NewChaseDir()
 {
-    fixed_t deltax, deltay;
-    dirtype_t d[3];
-
     if (!target)
         I_Error("P_NewChaseDir: called with no target");
 
+    // cppcheck-suppress nullPointerRedundantCheck -- I_Error does not return
+    fixed_t deltax = target->pos.x - pos.x;
+    fixed_t deltay = target->pos.y - pos.y;
+
+    // killough 8/8/98: sometimes move away from the target, keeping distance
+    strafecount = 0;
+
+    if (P_MbfAI())
+    {
+        fixed_t dx, dy;
+        if (monsterai::WantsDropoffAvoidance(cv_mbf_dropoff.value != 0, floorz.value(), dropoffz.value(),
+                                             pos.z.value(), (flags & (MF_DROPOFF | MF_FLOAT)) != 0) &&
+            AvoidDropoff(dx, dy))
+        {
+            P_NewChaseDir_P2(dx, dy);
+
+            // if moving away from a dropoff, small steps get the monster away from it
+            movecount = 1;
+            return;
+        }
+
+        const int dist = P_AproxDistance(deltax, deltay).value();
+
+        // move away from friends when too close, except in certain situations (a crowded lift)
+        const bool both_friend = P_IsFriend(this) && P_IsFriend(target);
+        if (monsterai::KeepsDistanceFromFriend(both_friend, dist, cv_mbf_distfriend.value * 0x10000,
+                                               both_friend && IsOnLift(target),
+                                               both_friend && IsUnderDamage(this) != 0))
+        {
+            deltax = -deltax;
+            deltay = -deltay;
+        }
+        else if (target->health > 0 && P_IsFriend(target) != P_IsFriend(this))
+        {
+            // live enemy target
+            monsterai::BackingInput bi;
+            bi.backing_on = cv_mbf_monster_backing.value != 0;
+            bi.actor_has_missile = info->missilestate != NULL;
+            bi.actor_is_skull = type == MT_SKULL;
+            DActor *td = target->Inherits<DActor>();
+            PlayerPawn *tp = target->Inherits<PlayerPawn>();
+            bi.target_has_missile = td ? td->info->missilestate != NULL
+                                       : (tp && tp->info->missilestate != NULL);
+            bi.dist = dist;
+            bi.target_melee_range = td ? td->MeleeRange().value() : monsterai::MELEERANGE;
+            bi.target_is_player = tp != NULL;
+            bi.weapon_flees =
+                tp && (tp->weaponinfo[tp->readyweapon].flags & WPF_FLEE_MELEE) != 0;
+            if (monsterai::BacksAway(bi))
+            {
+                // back away from a melee attacker
+                strafecount = monsterai::StrafeCount(P_Random());
+                deltax = -deltax;
+                deltay = -deltay;
+            }
+        }
+    }
+
+    P_NewChaseDir_P2(deltax, deltay);
+
+    // if strafing, set movecount to strafecount so that old Doom logic still works the same
+    movecount = monsterai::MoveCountWhileStrafing(movecount, strafecount);
+}
+
+/// 1x P_NewChaseDir_P2 (p_enemy.c:1745): the old Doom chase direction logic towards a delta.
+void DActor::P_NewChaseDir_P2(fixed_t deltax, fixed_t deltay)
+{
+    dirtype_t d[3];
+
+    trywalk_dropoffline = NULL; // clear the dropoff record
+
     int olddir = movedir;
     dirtype_t turnaround = opposite[olddir];
-
-    // cppcheck-suppress nullPointerRedundantCheck -- I_Error does not return
-    deltax = target->pos.x - pos.x;
-    deltay = target->pos.y - pos.y;
 
     if (deltax > 10)
         d[1] = DI_EAST;
@@ -760,6 +920,52 @@ void DActor::P_NewChaseDir()
         movedir = turnaround;
         if (P_TryWalk())
             return;
+        movedir = DI_NODIR;
+    }
+
+    // 1x p_enemy.c:1852: do not glide off ledges. Momentum got the monster stuck on an edge, so move
+    // perpendicular to the dropoff line to get unstuck.
+    if (monsterfriction::ModeFor(cv_monsterfriction.value, compat::Get().mbf && compat::Get().variable_friction)
+            .momentum &&
+        trywalk_dropoffline)
+    {
+        line_t *dl = trywalk_dropoffline;
+        bool stuck = true;
+        fixed_t dax, day;
+        if (subsector->sector == dl->frontsector)
+        {
+            dax = dl->dy; // vector to the front sector
+            day = -dl->dx;
+        }
+        else if (subsector->sector == dl->backsector)
+        {
+            dax = -dl->dy; // vector to the back sector
+            day = dl->dx;
+        }
+        else
+        {
+            vel.x = vel.y = fixed_t(0);
+            stuck = false;
+        }
+
+        if (stuck)
+        {
+            // observe monsters on a ledge, tuned backpedal speed constant
+            Sint64 backpedal = Sint64(info->speed) * monsterai::BACKPEDAL_CONSTANT;
+            Sint64 dal = Sint64(P_AproxDistance(dax, day).value()) * 65536 / (backpedal ? backpedal : 1);
+            if (dal > 1)
+            {
+                dax = fixed_t(Sint32(Sint64(dax.value()) * 65536 / dal), true);
+                day = fixed_t(Sint32(Sint64(day.value()) * 65536 / dal), true);
+            }
+            if (TryMove(pos.x + dax, pos.y + day, true).first)
+                return; // moved, movedir stays DI_NODIR as in 1x accept_move
+        }
+
+        // must fall off the conveyor end, but not off high ledges; 1x scales momy by the
+        // reduced momx (typo, same behaviour)
+        vel.x = fixed_t(Sint32((Sint64(vel.x.value()) * 0xA000) >> 16), true);
+        vel.y = fixed_t(Sint32((Sint64(vel.x.value()) * 0xA000) >> 16), true);
     }
 
     movedir = DI_NODIR; // can not move
@@ -1228,7 +1434,10 @@ void A_Chase(DActor *actor)
     }
 
     // turn towards movement direction if not there yet
-    if (actor->movedir < 8)
+    // killough 9/7/98: keep facing towards the target if strafing or backing out
+    if (actor->strafecount)
+        A_FaceTarget(actor);
+    else if (actor->movedir < 8)
     {
         actor->yaw &= (7 << 29);
         delta = actor->yaw - (actor->movedir << 29);
@@ -1338,6 +1547,9 @@ nomissile:
             }
         }
     }
+
+    if (actor->strafecount)
+        actor->strafecount--; // 1x p_enemy.c:2963
 
     // Patrolling nodes (1x p_enemy.c:2967)
     if (actor->target && IsNode(actor->target))
@@ -2747,7 +2959,8 @@ void A_KeepChasing(DActor *actor)
     if (compat::KeepChasingMoves(actor->movecount))
     {
         actor->movecount--;
-        // 1x also decrements strafecount; 2x has no strafing monsters
+        if (actor->strafecount)
+            actor->strafecount--;
         actor->P_SmartMove();
     }
 }
