@@ -542,18 +542,17 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         // pz (do it better for explosions)
         if (!cv_allowrocketjump.value)
         {
-            fixed_t dist, sx, sy, sz;
+            // 1x p_inter.c:3171: vertical thrust from the angle between the source (the inflictor for
+            // a suicide) and the target; with no source there is none.  finesine[0] is not zero.
+            if (source)
+            {
+                Actor *from = (source == this) ? inflictor : source;
+                const fixed_t dist = R_PointToDist2(from->pos.x, from->pos.y, pos.x, pos.y);
 
-            sx = inflictor->pos.x;
-            sy = inflictor->pos.y;
-            sz = inflictor->pos.z;
-
-            dist = R_PointToDist2(sx, sy, pos.x, pos.y);
-
-            ang = R_PointToAngle2(0, sz, dist, pos.z);
-
-            ang >>= ANGLETOFINESHIFT;
-            apz = thrust * finesine[ang];
+                ang = R_PointToAngle2(0, from->pos.z, dist, pos.z);
+                ang >>= ANGLETOFINESHIFT;
+                apz = thrust * finesine[ang];
+            }
         }
         else
         {

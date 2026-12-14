@@ -29,10 +29,10 @@ list, which 2x reproduces since the class lists were ported).
 Status of the MBF scenario (`SCENARIO=mbf`: friend zombieman, enemy imp, enemy sergeant, friend imp and a
 helper dog on E1M1, with a damaging sector): `MBF_ONLY=1,2,3` keeps only those monster indices (the player
 is always kept). The full scenario agrees for 500 tics (first divergence at tic 518, not yet examined),
-as do `2,3`, `4,5`, `3,4`, `1,3`, `1,4`, `1,5`, `2,4`, `2,3,4` and `2,5`. `1,2`, `1,2,3` and `1,2,4`
-diverge because the player's knockback slide differs from 1x (2x multiplies the player's friction in
-floating point; the first hit's thrust differs by ~3% and the slide stops a tic earlier), which makes an imp
-fireball hit one tic early; this is player movement, not target search.
+as do `2,3`, `4,5`, `3,4`, `1,3`, `1,4`, `1,5`, `2,4` and `2,3,4`. `1,2` agrees to tic 499, `1,2,3` to 243
+and `1,2,4` to 299. The remaining differences are player wall sliding (2x `Actor::SlideMove` slides along the
+attempted move with float projection where 1x `P_SlideMove` clips the momentum in fixed point) and a corpse
+sliding off a ledge (`1,2,4`); neither is target search.
 
 ## Running under ctest
 
