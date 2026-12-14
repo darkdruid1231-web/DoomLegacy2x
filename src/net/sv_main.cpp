@@ -489,7 +489,9 @@ bool GameInfo::Playing()
 /// After this you are not Playing().
 void GameInfo::SV_Reset(bool clear_mapinfo)
 {
-    net->SV_Reset(); // disconnect clients etc.
+    // net does not exist yet when I_Quit runs because SDL failed to start
+    if (net)
+        net->SV_Reset(); // disconnect clients etc.
 
     ClearPlayers();
 

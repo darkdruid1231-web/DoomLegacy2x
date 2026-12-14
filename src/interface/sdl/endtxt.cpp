@@ -22,8 +22,11 @@ void ShowEndTxt()
         return;
 
     /* get the lump with the text */
-    unsigned short *base =
-        static_cast<unsigned short *>(fc.CacheLumpNum(fc.GetNumForName("ENDOOM"), PU_DAVE));
+    // quitting before any WAD was loaded (for example SDL failed to start) has no ENDOOM lump
+    int endoom = fc.FindNumForName("ENDOOM");
+    if (endoom < 0)
+        return;
+    unsigned short *base = static_cast<unsigned short *>(fc.CacheLumpNum(endoom, PU_DAVE));
     unsigned short *text = base;
 
     /* if the xterm has more then 80 columns we need to add nl's */

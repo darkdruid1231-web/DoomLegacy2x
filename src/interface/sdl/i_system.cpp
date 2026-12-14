@@ -707,7 +707,8 @@ void I_SysInit()
     // Initialize Audio as well, otherwise DirectX can not use audio
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0)
     {
-        CONS_Printf(" Couldn't initialize SDL: %s\n", SDL_GetError());
+        // the console is not up yet, so CONS_Printf would print nothing
+        fprintf(stderr, "Couldn't initialize SDL: %s\n", SDL_GetError());
         I_Quit();
     }
 
