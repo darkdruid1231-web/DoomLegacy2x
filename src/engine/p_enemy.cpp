@@ -1096,7 +1096,7 @@ bool DActor::LookForEnemies(bool allaround)
     }
 
     // 1x p_enemy.c:2153: a monster told to ignore players does not look for them
-    if (eflags & MFE_IGNOREPLAYER)
+    if (!monsterai::LooksForPlayers(eflags & MFE_IGNOREPLAYER))
         return false;
 
     // BP: first time init, this allow minimum lastlook changes
@@ -1140,13 +1140,16 @@ bool DActor::LookForEnemies(bool allaround)
         }
 
         // 1x p_enemy.c:2231: only Heretic/Hexen have the sneaking test (Doom spectres are not special)
-        if ((p->flags & MF_SHADOW) && (game.mode == gm_heretic || game.mode == gm_hexen))
+        if (monsterai::ShadowTestsApply(game.mode == gm_heretic || game.mode == gm_hexen,
+                                        p->flags & MF_SHADOW))
         {
             // Player is invisible
-            if (P_XYdist(p->pos, pos) > 2 * MELEERANGE && P_AproxDistance(p->vel.x, p->vel.y) < 5)
+            if (monsterai::ShadowPlayerSneaking(P_XYdist(p->pos, pos).value(),
+                                                P_AproxDistance(p->vel.x, p->vel.y).value(),
+                                                fixed_t(MELEERANGE).value()))
                 continue; // Player is sneaking - can't detect
 
-            if (P_Random() < 225)
+            if (monsterai::ShadowPlayerUnnoticed(P_Random()))
                 continue; // Player isn't sneaking, but still didn't detect
         }
 

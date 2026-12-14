@@ -80,6 +80,35 @@ TEST(MonsterAi, DropSide)
     EXPECT_EQ(0, DropSide(0, 50 * h, 100 * h));    // monster touches neither floor
 }
 
+// p_enemy.c:2153
+TEST(MonsterAi, IgnorePlayerStopsTheSearch)
+{
+    EXPECT_FALSE(LooksForPlayers(true));
+    EXPECT_TRUE(LooksForPlayers(false));
+}
+
+// p_enemy.c:2231-2240
+TEST(MonsterAi, ShadowSneaking)
+{
+    const int melee = 64 * FRACUNIT;
+    EXPECT_TRUE(ShadowPlayerSneaking(2 * melee + 1, 4 * FRACUNIT, melee));
+    EXPECT_FALSE(ShadowPlayerSneaking(2 * melee, 4 * FRACUNIT, melee));      // not farther than 2 melee ranges
+    EXPECT_FALSE(ShadowPlayerSneaking(3 * melee, 5 * FRACUNIT, melee));      // fast enough to be noticed
+}
+
+TEST(MonsterAi, ShadowRoll)
+{
+    EXPECT_TRUE(ShadowPlayerUnnoticed(224));
+    EXPECT_FALSE(ShadowPlayerUnnoticed(225));
+}
+
+TEST(MonsterAi, ShadowTestsOnlyInHereticHexen)
+{
+    EXPECT_FALSE(ShadowTestsApply(false, true)); // Doom spectre/partial invisibility is not special
+    EXPECT_TRUE(ShadowTestsApply(true, true));
+    EXPECT_FALSE(ShadowTestsApply(true, false));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

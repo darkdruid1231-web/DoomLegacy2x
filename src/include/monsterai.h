@@ -76,6 +76,32 @@ const int FRICTION_DROPOFF = 0x6000;
 /// 1x p_enemy.c:1869 backpedal speed constant of the stuck-at-ledge push.
 const int BACKPEDAL_CONSTANT = 0x87BB;
 
+/// 1x p_enemy.c:2153: a monster with MFE_IGNOREPLAYER does not look for players at all.
+inline bool LooksForPlayers(bool ignore_player)
+{
+    return !ignore_player;
+}
+
+/// 1x p_enemy.c:2231 (Heretic/Hexen only): an invisible (MF_SHADOW) player who is farther than
+/// two melee ranges and slower than 5 units per tic is "sneaking" and cannot be detected.
+/// \p meleerange is MELEERANGE in fixed point; distance and speed are fixed point too.
+inline bool ShadowPlayerSneaking(int xydist, int speed, int meleerange)
+{
+    return xydist > 2 * meleerange && speed < 5 * FRACUNIT;
+}
+
+/// 1x p_enemy.c:2238: otherwise the player is only noticed when the roll is 225 or more.
+inline bool ShadowPlayerUnnoticed(int roll)
+{
+    return roll < 225;
+}
+
+/// 1x p_enemy.c:2231: the shadow tests exist only in Heretic and Hexen.
+inline bool ShadowTestsApply(bool heretic_or_hexen, bool player_has_shadow)
+{
+    return heretic_or_hexen && player_has_shadow;
+}
+
 } // namespace monsterai
 
 #endif
