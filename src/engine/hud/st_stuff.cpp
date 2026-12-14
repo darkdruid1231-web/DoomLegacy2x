@@ -815,9 +815,11 @@ void HUD::PaletteFlash(PlayerInfo *p)
 
             palette += STARTREDPALS;
         }
-        else if (p->bonuscount)
+        else if (p->bonuscount && cv_pickupflash.value >= 2)
         {
-            palette = (p->bonuscount + 7) >> 3;
+            // 1x st_stuff.c:881, pickupflash_table = { 6, 5, 4, 3 }, Vanilla is 3
+            static const int pickupflash_table[4] = {6, 5, 4, 3};
+            palette = (p->bonuscount + 7) >> pickupflash_table[cv_pickupflash.value & 3];
 
             if (palette >= NUMBONUSPALS)
                 palette = NUMBONUSPALS - 1;

@@ -2271,6 +2271,7 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Translucency", &cv_translucency, 0),
     menuitem_t(IT_CVAR, NULL, "Splats", &cv_splats, 0),
     menuitem_t(IT_CVAR, NULL, "Bloodtime", &cv_bloodtime, 0),
+    menuitem_t(IT_CVAR, NULL, "Pickup Flash", &cv_pickupflash, 0),
     menuitem_t(IT_CVAR, NULL, "Screenslink effect", &cv_screenslink, 0),
     menuitem_t(IT_LINK | IT_DY, NULL, "Quality Settings...", &QualitySettingsDef, 10),
     menuitem_t(IT_CALL | IT_WHITE | IT_DY, NULL, "Advanced GL...", M_OpenGLOption, 10),

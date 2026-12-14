@@ -51,6 +51,7 @@ extern consvar_t cv_hiddenplayers;
 extern consvar_t cv_exitmode;
 extern consvar_t cv_allowturbo;
 extern consvar_t cv_allowexitlevel;
+extern consvar_t cv_pickupflash;
 extern consvar_t cv_allowjump;
 extern consvar_t cv_doordelay;
 extern consvar_t cv_intermission;
