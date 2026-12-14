@@ -97,6 +97,7 @@
 
 #include "sounds.h"
 #include "tables.h"
+#include "torque.h"
 #include "z_zone.h"
 
 
@@ -106,6 +107,13 @@
 
 static Actor *tmthing; // initiator for iteration, used by some PIT_* functions
 static bbox_t tmb;     // bounding box, used by line PIT_* functions
+
+/// 1x FixedMul on raw fixed point values.
+static inline int SlideFixedMul(int a, int b)
+{
+    return int((Sint64(a) * Sint64(b)) >> 16);
+}
+
 
 // iterates lines around (x,y) using func
 bool blockmap_t::IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_iterator_t func)
@@ -259,6 +267,12 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             compat::BouncerStepTooHigh((flags3 & MF3_BOUNCES) != 0,
                                        (flags & (MF_MISSILE | MF_NOGRAVITY)) != 0,
                                        P_ActorSentient(this), (ccc->op.bottom - pos.z).Float()))
+            return pair<bool, position_check_t *>(false, ccc);
+
+        // MBF: falling objects do not go up too many steps (1x p_map.c:2349)
+        if (P_MbfAI() && (eflags & MFE_FALLING) &&
+            (ccc->op.bottom - pos.z).value() >
+                SlideFixedMul(vel.x.value(), vel.x.value()) + SlideFixedMul(vel.y.value(), vel.y.value()))
             return pair<bool, position_check_t *>(false, ccc);
 
         // 1x p_map.c:2210-2337: the dropoff line only stays noted for a move over a real dropoff
@@ -772,6 +786,63 @@ bool Actor::TestLocation(const vec_t<fixed_t> &p)
 }
 
 //==========================================================================
+// MBF torque: things hanging over a ledge slide off it
+//==========================================================================
+
+/// 1x PIT_ApplyTorque (p_map.c:2468): torque from one two-sided line the thing straddles.
+static bool PIT_ApplyTorque(line_t *ld)
+{
+    if (!ld->backsector || !tmb.BoxTouchBox(ld->bbox) || tmb.BoxOnLineSide(ld) != -1)
+        return true;
+
+    Actor *mo = tmthing;
+    torque::Input in;
+    in.ldx = ld->dx.value();
+    in.ldy = ld->dy.value();
+    in.v1x = ld->v1->x.value();
+    in.v1y = ld->v1->y.value();
+    in.mox = mo->pos.x.value();
+    in.moy = mo->pos.y.value();
+    in.moz = mo->pos.z.value();
+    in.front_floor = ld->frontsector->floorheight.value();
+    in.back_floor = ld->backsector->floorheight.value();
+    in.tipcount = mo->tipcount;
+
+    extern angle_t tantoangle[SLOPERANGE + 1];
+    torque::Result r = torque::Apply(in, [](int index) {
+        return finesine[(tantoangle[index] + ANG90) >> ANGLETOFINESHIFT].value();
+    });
+    if (r.applies)
+    {
+        mo->tipcount = r.tipcount;
+        mo->vel.x = fixed_t(mo->vel.x.value() + r.dmomx, true);
+        mo->vel.y = fixed_t(mo->vel.y.value() + r.dmomy, true);
+    }
+    return true;
+}
+
+/// 1x P_ApplyTorque (p_map.c:2557): torque from every contacted line; marks the thing as falling.
+void Actor::ApplyTorque()
+{
+    const uint32_t oldeflags = eflags;
+
+    tmthing = this;
+    mp->blockmap->IterateLinesRadius(pos.x, pos.y, radius, PIT_ApplyTorque);
+
+    // any momentum marks the object as falling
+    if (vel.x.value() | vel.y.value())
+        eflags |= MFE_FALLING;
+    else
+        eflags &= ~MFE_FALLING;
+
+    // a thing that has been moving steps up its tipcount to reach equilibrium
+    if (!((eflags | oldeflags) & MFE_FALLING))
+        tipcount = 0;
+    else if (tipcount < torque::MAX_TIPCOUNT)
+        tipcount++;
+}
+
+//==========================================================================
 // Sliding moves
 // Allows the player to slide along any angled walls.
 //==========================================================================
@@ -779,12 +850,6 @@ bool Actor::TestLocation(const vec_t<fixed_t> &p)
 static float bestslidefrac;
 static line_t *bestslideline;
 static Actor *slidemo;
-
-/// 1x FixedMul on raw fixed point values.
-static inline int SlideFixedMul(int a, int b)
-{
-    return int((Sint64(a) * Sint64(b)) >> 16);
-}
 
 // 1x tsm_* (p_map.c:2690): the slide works on the raw fixed point momentum, as 1x does.
 static int tsm_bestslidefrac; // fixed point, FRACUNIT+1 = nothing hit

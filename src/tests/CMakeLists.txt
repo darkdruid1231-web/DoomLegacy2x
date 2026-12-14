@@ -651,6 +651,15 @@ target_include_directories(test_monsterai_gtest PRIVATE
 target_link_libraries(test_monsterai_gtest PRIVATE gtest)
 add_test(NAME monsterai_gtest COMMAND test_monsterai_gtest)
 
+# test_torque_gtest — MBF torque (objects hanging over a ledge).  1x p_map.c:2468-2550.
+add_executable(test_torque_gtest unit/test_torque_gtest.cpp ${CMAKE_SOURCE_DIR}/util_base/tables.cpp)
+target_include_directories(test_torque_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_torque_gtest PRIVATE gtest)
+add_test(NAME torque_gtest COMMAND test_torque_gtest)
+
 # test_nodepatrol_gtest — path node patrolling rules.  1x p_enemy.c:2967.
 add_executable(test_nodepatrol_gtest unit/test_nodepatrol_gtest.cpp)
 target_include_directories(test_nodepatrol_gtest PRIVATE

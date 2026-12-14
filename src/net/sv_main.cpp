@@ -270,6 +270,7 @@ static void ZeroTag_OnChange()
 CV_PossibleValue_t dropoff_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
 consvar_t cv_mbf_dropoff = {
     "dropoff", "1", CV_NETVAR | CV_SAVE | CV_CALL, dropoff_cons_t, MBF_OnChange};
+consvar_t cv_mbf_falloff = {"falloff", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_pursuit = {"pursuit", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 CV_PossibleValue_t mongravity_cons_t[] = {{0, "Off"}, {1, "MBF"}, {2, "On"}, {0, NULL}};
@@ -311,6 +312,7 @@ static void Friend_OnChange()
 static void MBF_OnChange()
 {
     compat::State &s = compat::Get();
+    s.mbf_falloff = cv_mbf_falloff.value;
     s.mbf_pursuit = cv_mbf_pursuit.value;
     s.mbf_staylift = cv_mbf_staylift.value;
     s.mbf_help_friend = cv_mbf_help_friend.value;
@@ -990,6 +992,7 @@ void SV_Init()
     cv_zerotag.Reg();
     cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();
+    cv_mbf_falloff.Reg();
     cv_mbf_pursuit.Reg();
     cv_mbf_staylift.Reg();
     cv_monstergravity.Reg();

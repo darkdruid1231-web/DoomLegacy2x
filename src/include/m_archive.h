@@ -78,7 +78,8 @@ struct savegame_header_t
 /// Revision of the archived data layout (stored above the game version in the header).
 /// Bump it whenever a Marshal/Serialize changes what it writes.
 ///   1: PlayerPawn saves falltics.
-#define SAVE_FORMAT 1
+///   2: Actors save tipcount (MBF torque).
+#define SAVE_FORMAT 2
 
 class LArchive
 {

@@ -42,6 +42,7 @@
 #include "g_type.h"
 
 #include "compat.h"
+#include "torque.h"
 #include "p_enemy.h"
 #include "p_maputl.h"
 #include "p_spec.h"
@@ -576,6 +577,10 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 apz = -apz;
         }
         vel.z += apz;
+
+        // MBF: thrust objects hanging off ledges (1x p_inter.c:3220)
+        if ((eflags & MFE_FALLING) && tipcount >= torque::MAX_TIPCOUNT)
+            tipcount = 0;
     }
 
     // do the damage

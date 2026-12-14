@@ -139,6 +139,7 @@ Actor::Actor()
     subsector = NULL;
 
     floorz = ceilingz = dropoffz = 0;
+    tipcount = 0;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -167,6 +168,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     snext = sprev = bnext = bprev = NULL;
     subsector = NULL;
     floorz = ceilingz = dropoffz = 0;
+    tipcount = 0;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
@@ -523,6 +525,20 @@ void Actor::Think()
         // time to fall...
         ZMovement();
     }
+
+    // MBF: objects at rest hanging halfway off a ledge slide off it (1x p_mobj.c:2556-2578).
+    // 1x does this only when the thing needs no z movement (z == floorz, no z momentum).
+    if (P_MbfAI() && !(flags2 & MF2_FLOATBOB) && pos.z == floorz && vel.z == 0 && vel.x == 0 &&
+        vel.y == 0 && !P_ActorSentient(this))
+    {
+        if (cv_mbf_falloff.value && pos.z > dropoffz && !(flags & MF_NOGRAVITY))
+            ApplyTorque();
+        else
+        {
+            eflags &= ~MFE_FALLING;
+            tipcount = 0;
+        }
+    }
 }
 
 /// 1x P_GetFriction (p_map.c:316): the stickiest friction of the sectors and 3D floors whose floor
@@ -795,7 +811,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
         return;
 
-    if ((flags & MF_CORPSE) ||
+    if ((flags & MF_CORPSE) || (P_MbfAI() && (eflags & MFE_FALLING)) ||
         (P_MbfAI() && compat::HangingBouncer((flags3 & MF3_BOUNCES) != 0, pos.z.Float(),
                                              dropoffz.Float()))) // 1x p_mobj.c:1092
     {
@@ -1397,6 +1413,7 @@ DActor::DActor() : Actor()
     lastlook = -1;
     pursuecount = 0;
     strafecount = 0;
+    tipcount = 0;
     exploded = false;
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;
@@ -1433,6 +1450,7 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
     lastlook = -1;
     pursuecount = 0;
     strafecount = 0; // 1x p_enemy.c:4890 (respawn)
+    tipcount = 0;
     nextnode = targetnode = NULL;
     nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;

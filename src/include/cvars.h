@@ -84,6 +84,7 @@ extern consvar_t cv_tele_control;
 extern consvar_t cv_zerotag;
 extern consvar_t cv_enable_friend;
 extern consvar_t cv_mbf_dropoff;
+extern consvar_t cv_mbf_falloff; ///< 1x falloff (MBF torque)
 extern consvar_t cv_mbf_pursuit;
 extern consvar_t cv_mbf_staylift;
 extern consvar_t cv_monstergravity;         ///< 1x monstergravity (0 Off, 1 MBF, 2 On)

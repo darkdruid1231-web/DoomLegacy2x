@@ -214,6 +214,7 @@ enum mobjeflag_t
     MFE_JUSTHIT = 0x1000,      ///< Got hit, will try to attack right back.
     MFE_JUSTATTACKED = 0x2000, ///< Will take at least one step before attacking again.
     MFE_IGNOREPLAYER = 0x4000, ///< 1x MFE_IGNOREPLAYER: monster does not look for players.
+    MFE_FALLING = 0x8000,      ///< MBF: pushed off a ledge by torque, keeps sliding (1x MFE_FALLING)
 
     MFE_REMOVE = 0x80000000 ///< Actor will be deleted after the tic
 };
@@ -339,6 +340,8 @@ class Actor : public Thinker, public NetObject
     float mass;
     fixed_t radius;
     fixed_t height;
+    Sint16 tipcount;    ///< MBF: torque simulation, grows while an object tips over a ledge
+
 
     /// quick z positions
     inline fixed_t Top() const
@@ -424,6 +427,7 @@ class Actor : public Thinker, public NetObject
     int HitFloor();
 
     // in p_inter.cpp
+    void ApplyTorque(); ///< MBF: push an object hanging over a ledge off it (1x P_ApplyTorque)
     virtual bool Touch(Actor *a); ///< Actor touches another Actor
     bool TouchSolid(Actor *p) const; ///< 1x PIT_CheckThing tail: does solid p block this?
     virtual void Die(Actor *inflictor, Actor *source, int dtype);
