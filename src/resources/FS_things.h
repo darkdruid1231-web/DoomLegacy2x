@@ -287,8 +287,18 @@ const ML_SOUNDBLOCK = 6;     // Blocks sound
 const ML_DONTDRAW = 7;       // Don't draw on the automap at all.
 const ML_MAPPED = 8;         // Set if already seen, thus drawn in automap.
 const ML_REPEAT_SPECIAL = 9; // Special is repeatable
-// TODO SPAC takes 3 bits here
-const ML_ALLTRIGGER = 13; // If flag is set, anything can trigger the line.
+// The special activation type (SPAC_xxx) is a 3-bit field at bits 10..12 (value = SPAC << 10).
+// Doom linedefs are converted to Hexen format at load, so these are Hexen-style bits.
+const ML_SPAC_SHIFT = 10;
+const SPAC_CROSS = 0;   // player crosses the line
+const SPAC_USE = 1;     // player uses the line
+const SPAC_MCROSS = 2;  // monster crosses the line
+const SPAC_IMPACT = 3;  // projectile hits the line
+const SPAC_PUSH = 4;    // player/monster pushes the line
+const SPAC_PCROSS = 5;  // projectile crosses the line
+const SPAC_PASSUSE = 6; // converted Boom pass-use
+// Doom's ML_ALLTRIGGER becomes "monsters can activate" after the conversion at load
+const ML_ALLTRIGGER = 13; // anything can trigger the line
 
 // Corona or dynamic light numbers for use with setcorona
 const PLASMA_L = 1;

@@ -2047,7 +2047,7 @@ void SF_LineFlag()
 
     int linenum = intvalue(t_argv[0]);
 
-    if (linenum < 0 || linenum > current_map->numlines)
+    if (linenum < 0 || linenum >= current_map->numlines)
     {
         script_error("LineFlag: Invalid line number.\n");
         return;
