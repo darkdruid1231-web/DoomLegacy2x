@@ -268,6 +268,7 @@ class Map
 
     bool DeathMatchRespawn(PlayerInfo *p);
     bool CoopRespawn(PlayerInfo *p);
+    void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
     void QueueBody(Actor *p);
 

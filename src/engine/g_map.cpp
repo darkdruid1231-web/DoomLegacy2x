@@ -40,6 +40,7 @@
 
 #include "p_effects.h"
 #include "p_hacks.h"
+#include "voodoo.h"
 #include "p_maputl.h"
 #include "p_polyobj.h"
 #include "p_spec.h"
@@ -484,6 +485,30 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
     return false;
 }
 
+// Voodoo dolls for the extra starts of every player number that has no player in this map
+// (voodoo_mode Target), attached to \p p. The last start of a number is the player's own.
+void Map::SpawnTargetVoodoos(PlayerInfo *p)
+{
+    multimap<int, mapthing_t *>::iterator s = playerstarts.begin();
+    while (s != playerstarts.end())
+    {
+        int n = s->first;
+        multimap<int, mapthing_t *>::iterator e = playerstarts.upper_bound(n);
+        if (n != p->number && !FindPlayer(n))
+        {
+            multimap<int, mapthing_t *>::iterator last = e;
+            --last; // the start the player would spawn at
+            for (; s != last; ++s)
+            {
+                mapthing_t *m = s->second;
+                if (!m->mobj && CheckRespawnSpot(p, m))
+                    VoodooDoll::Spawn(p, m);
+            }
+        }
+        s = e;
+    }
+}
+
 bool Map::CoopRespawn(PlayerInfo *p)
 {
     int i = p->number;
@@ -501,14 +526,23 @@ bool Map::CoopRespawn(PlayerInfo *p)
             SpawnPlayer(p, m);
 
             // spawn voodoo dolls in all other playerstarts
-            if (cv_voodoodolls.value)
+            // (1x p_mobj.c:247: vanilla Doom has none in deathmatch)
+            if (cv_voodoodolls.value && !(voodoo_mode == voodoo::VANILLA && cv_deathmatch.value))
             {
                 for (; s != t; s++)
                 {
                     m = s->second;
+                    // 1x p_mobj.c:3563: only the spots that have no doll yet
+                    if (m->mobj && !(m->mobj->eflags & MFE_REMOVE) && m->mobj->Inherits<VoodooDoll>())
+                        continue;
                     if (CheckRespawnSpot(p, m))
                         VoodooDoll::Spawn(p, m);
                 }
+
+                // 1x p_mobj.c:257: in Target mode the starts of players that are not in the game
+                // get dolls too, attached to the first player, who then takes their effects
+                if (voodoo_mode == voodoo::TARGET && i == 0)
+                    SpawnTargetVoodoos(p);
             }
 
             return true;

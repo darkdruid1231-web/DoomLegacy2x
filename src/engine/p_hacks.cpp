@@ -88,6 +88,10 @@ void VoodooDoll::Spawn(PlayerInfo *p, mapthing_t *mthing)
     // set player, team?
     d->victim = p->pawn;
 
+    // 1x p_mobj.c:280 default picker in single player
+    if (!game.multiplayer)
+        spechit_player = p;
+
     Map *m = p->mp;
     m->SpawnActor(d, mthing->height);
 
