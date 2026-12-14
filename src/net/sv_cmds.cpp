@@ -22,6 +22,7 @@
 
 #include "command.h"
 #include "restartlevel.h"
+#include "exitlevel.h"
 #include "console.h"
 #include "cvars.h"
 #include "parser.h"
@@ -646,6 +647,33 @@ void Command_RestartLevel_f()
             return;
         }
     CONS_Printf("No level is running.\n");
+}
+
+void Command_ExitLevel_f()
+{
+    // 1x d_netcmd.c:922 Command_ExitLevel_f
+    exitlevel::Verdict v = exitlevel::Check(game.server, game.state == GameInfo::GS_LEVEL, demoplayback);
+    if (v.only_server)
+    {
+        CONS_Printf("Only the server can exit the level\n");
+        return;
+    }
+    if (v.warn)
+        CONS_Printf("You should be in a level to exit it !\n");
+
+    // G_ExitLevel: a normal exit for everybody, only in a level.  The console command is not
+    // subject to allowexitlevel (exitmode), which guards the exit lines and bosses in 1x.
+    if (!v.send || !exitlevel::Acts(game.state == GameInfo::GS_LEVEL) || !game.currentcluster)
+        return;
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            Map *map = m->me;
+            size_t n = map->players.size();
+            for (size_t i = 0; i < n; i++)
+                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
+            return;
+        }
 }
 
 // throws out a remote client

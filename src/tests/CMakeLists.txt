@@ -618,3 +618,11 @@ target_include_directories(test_restartlevel_gtest PRIVATE
 )
 target_link_libraries(test_restartlevel_gtest PRIVATE gtest)
 add_test(NAME restartlevel_gtest COMMAND test_restartlevel_gtest)
+
+# test_exitlevel_gtest — when exitlevel is allowed.  1x d_netcmd.c:922.
+add_executable(test_exitlevel_gtest unit/test_exitlevel_gtest.cpp)
+target_include_directories(test_exitlevel_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_exitlevel_gtest PRIVATE gtest)
+add_test(NAME exitlevel_gtest COMMAND test_exitlevel_gtest)
