@@ -22,6 +22,7 @@
 /// \brief Enemy thinking, AI.
 /// Action Functions that are associated with states/frames.
 
+#include "monsterfriction.h"
 #include "nodepatrol.h"
 #include "command.h"
 #include "cvars.h"
@@ -445,6 +446,8 @@ static const float fff = 47000.0 / 65536.0; // roughly 1/sqrt(2)
 static const fixed_t xspeed[8] = {1, fff, 0, -fff, -1, -fff, 0, fff};
 static const fixed_t yspeed[8] = {0, fff, 1, fff, 0, -fff, -1, -fff};
 
+extern float normal_friction;
+
 bool DActor::P_Move(int dropoff_kind)
 {
     if (eflags & MFE_BLASTED)
@@ -457,15 +460,70 @@ bool DActor::P_Move(int dropoff_kind)
         I_Error("Weird movedir!");
 #endif
 
+    int speed = info->speed;
+    const vec_t<fixed_t> old_vel = vel;
+
+    // 1x p_enemy.c:1262-1380: monsters keep momentum, and are slowed by mud and sped by ice
+    const monsterfriction::Mode fmode =
+        monsterfriction::ModeFor(cv_monsterfriction.value, compat::Get().mbf && compat::Get().variable_friction);
+    if (fmode.friction && pos.z <= floorz && !(eflags & MFE_FLY))
+    {
+        // 1x P_GetFriction / P_GetMoveFactor (p_map.c:316,399) for monsters: MBF only
+        float friction = normal_friction;
+        float mf = 1.0f;
+        if (compat::Get().mbf && compat::Get().variable_friction && !(flags & (MF_NOCLIPLINE | MF_NOGRAVITY)))
+        {
+            bool found = false;
+            for (msecnode_t *node = touching_sectorlist; node; node = node->m_tnext)
+            {
+                sector_t *sec = node->m_sector;
+                if (pos.z <= sec->floorheight && (!found || sec->friction < friction))
+                {
+                    friction = sec->friction;
+                    mf = sec->movefactor;
+                    found = true;
+                }
+            }
+            if (friction < normal_friction && mf < 0.25f)
+            {   // phares 3/11/98: you start off slowly, then increase as you get better footing
+                const float M = 15000.0f / 65536.0f;
+                float momentum = P_AproxDistance(vel.x, vel.y).Float();
+                if (momentum > M * 4)
+                    mf *= 8;
+                else if (momentum > M * 2)
+                    mf *= 4;
+                else if (momentum > M)
+                    mf *= 2;
+            }
+        }
+
+        const fixed_t dirx = xspeed[movedir], diry = yspeed[movedir];
+        bool ice_ok = true;
+        if (friction > normal_friction)
+        {
+            vec_t<fixed_t> np(pos.x + speed * dirx, pos.y + speed * diry, pos.z);
+            ice_ok = CheckPosition(np, PC_FIT)->xy_move_ok;
+        }
+
+        monsterfriction::Step st = monsterfriction::Walk(
+            fmode, speed, dirx.value(), diry.value(), friction, mf, vel.x == 0 && vel.y == 0, ice_ok);
+        speed = st.speed;
+        vel.x += fixed_t(st.addx, true);
+        vel.y += fixed_t(st.addy, true);
+    }
+
     // cppcheck-suppress arrayIndexOutOfBoundsCond -- movedir == DI_NODIR(8) already returned above
-    fixed_t tryx = pos.x + info->speed * xspeed[movedir];
-    fixed_t tryy = pos.y + info->speed * yspeed[movedir];
+    fixed_t tryx = pos.x + speed * xspeed[movedir];
+    fixed_t tryy = pos.y + speed * yspeed[movedir];
 
     pair<bool, position_check_t *> ppp = TryMove(tryx, tryy, false, dropoff_kind);
     position_check_t *ccc = ppp.second;
 
     if (!ppp.first)
     {
+        vel.x = old_vel.x; // cancel any momentum changes for the next try
+        vel.y = old_vel.y;
+
         // open any specials
         if (flags & MF_FLOAT && ccc->floatok)
         {
@@ -485,6 +543,7 @@ bool DActor::P_Move(int dropoff_kind)
         movedir = DI_NODIR;
 
         bool good = false;
+        line_t *hit_block_line = NULL;
         while (ccc->spechit.size())
         {
             line_t *ld = ccc->spechit.back();
@@ -492,10 +551,21 @@ bool DActor::P_Move(int dropoff_kind)
             // that can be opened,
             // return false
             if (mp->ActivateLine(ld, this, 0, SPAC_USE))
+            {
                 good = true;
+                if (ld == ccc->block_line)
+                    hit_block_line = ld; // 1x hit_block
+            }
             // Old version before use/cross/impact specials were combined
             // if (mp->UseSpecialLine(this, ld, 0))
             ccc->spechit.pop_back();
+        }
+
+        // 1x p_enemy.c:1458-1475: a little randomness to get unstuck from a door frame
+        if (monsterfriction::DoorStuckRolls(cv_doorstuck.value, good))
+        {
+            const bool hit_block = cv_doorstuck.value == 1 && ccc->block_line && hit_block_line == ccc->block_line;
+            good = monsterfriction::DoorStuckGood(cv_doorstuck.value, P_Random(), hit_block);
         }
         return good;
     }
@@ -1283,7 +1353,8 @@ nomissile:
         // Did we touch a node as target?
         DActor *node = actor->target->Inherits<DActor>();
         if (node &&
-            nodepatrol::Reached(P_XYdist(actor->pos, node->pos), node->info->radius))
+            nodepatrol::Reached(R_PointToDist2(actor->pos.x, actor->pos.y, node->pos.x, node->pos.y),
+                                node->info->radius)) // 1x: R_PointToDist2, not the approximation
         {
             nodepatrol::Result r = nodepatrol::OnTouch(node->nodescript, node->nodewait,
                                                        node->nextnode != NULL);

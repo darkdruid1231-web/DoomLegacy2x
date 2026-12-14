@@ -4253,7 +4253,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      8,
      0,
      0,
-     8,
+     16, // radius (1x info.c:8318; the patrol 'touch' distance)
      8,
      10,
      0,

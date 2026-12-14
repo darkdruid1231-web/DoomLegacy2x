@@ -190,6 +190,8 @@ static void FillDemoOptions(demofmt::DemoOptions &o)
     o.monkeys = cv_mbf_monkeys.value;
     o.dogs = cv_mbf_dogs.value;
     o.dog_jumping = cv_mbf_dog_jumping.value;
+    o.monsterfriction = cv_monsterfriction.value;
+    o.doorstuck = cv_doorstuck.value;
     o.respawnmonsterstime = cv_respawnmonsterstime.value & 0xFFFF;
     o.itemrespawntime = cv_itemrespawntime.value & 0xFFFF;
 
@@ -212,6 +214,8 @@ static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bo
     cv_mbf_monkeys.Set(o.monkeys);
     cv_mbf_dogs.Set(o.dogs);
     cv_mbf_dog_jumping.Set(o.dog_jumping);
+    cv_monsterfriction.Set(o.monsterfriction);
+    cv_doorstuck.Set(o.doorstuck);
     cv_respawnmonsterstime.Set(o.respawnmonsterstime);
     cv_itemrespawntime.Set(o.itemrespawntime);
 

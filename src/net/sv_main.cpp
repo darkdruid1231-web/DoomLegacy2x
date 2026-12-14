@@ -262,6 +262,11 @@ CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
 consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
 CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
 consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
+CV_PossibleValue_t monsterfriction_cons_t[] = {
+    {0, "None"}, {1, "MBF"}, {2, "Momentum"}, {3, "Heretic"}, {20, "Normal"}, {0, NULL}};
+consvar_t cv_monsterfriction = {"monsterfriction", "2", CV_NETVAR | CV_SAVE, monsterfriction_cons_t};
+CV_PossibleValue_t doorstuck_cons_t[] = {{0, "None"}, {1, "MBF"}, {2, "Boom"}, {0, NULL}};
+consvar_t cv_doorstuck = {"doorstuck", "2", CV_NETVAR | CV_SAVE, doorstuck_cons_t};
 consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
 
 CV_PossibleValue_t enable_friend_cons_t[] = {
@@ -969,6 +974,8 @@ void SV_Init()
     cv_mbf_distfriend.Reg();
     cv_mbf_dogs.Reg();
     cv_mbf_dog_jumping.Reg();
+    cv_monsterfriction.Reg();
+    cv_doorstuck.Reg();
 
     cv_playdemospeed.Reg();
     cv_netstat.Reg();

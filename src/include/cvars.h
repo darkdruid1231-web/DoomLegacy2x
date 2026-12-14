@@ -88,6 +88,8 @@ extern consvar_t cv_mbf_monkeys;
 extern consvar_t cv_mbf_distfriend;
 extern consvar_t cv_mbf_dogs;
 extern consvar_t cv_mbf_dog_jumping;
+extern consvar_t cv_monsterfriction; ///< 1x p_enemy.c:242
+extern consvar_t cv_doorstuck;       ///< 1x p_enemy.c:251
 
 // client info (server needs to know)
 extern consvar_t cv_splitscreen;
