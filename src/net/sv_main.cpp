@@ -878,6 +878,9 @@ void SV_Init()
     COM.AddCommand("fs_dumpscript", COM_FS_DumpScript_f);
     COM.AddCommand("fs_runscript", COM_FS_RunScript_f);
     COM.AddCommand("fs_running", COM_FS_Running_f);
+    // for old wads with bind keys (1x t_script.c:784, e.g. Chex newmaps)
+    COM.AddCommand("t_runscript", COM_FS_RunScript_f);
+    COM.AddCommand("t_running", COM_FS_Running_f);
 
     // bots
 
