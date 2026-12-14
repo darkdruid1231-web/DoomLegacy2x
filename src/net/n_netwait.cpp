@@ -127,6 +127,16 @@ bool NetWait_Begin()
     return true;
 }
 
+void NetWait_BeginJoiner()
+{
+    wait_state = netwait::BeginJoinerWait();
+}
+
+void NetWait_EndJoiner()
+{
+    wait_state = netwait::State();
+}
+
 void NetWait_Ticker()
 {
     int nodes, players;
@@ -197,6 +207,11 @@ void NetWait_ClientPacket(lnet::BitStream *s)
     int prand;
     if (!netwait::Decode(buf, sizeof(buf), st, prand))
         return;
+    if (wait_state.joiner)
+    {
+        P_SetRandIndex(prand);
+        return; // keeps waiting for the game start, whatever the server's timer says
+    }
     wait_state.num_netplayer = st.num_netplayer;
     wait_state.wait_netplayer = st.wait_netplayer;
     wait_state.wait_tics = st.wait_tics;

@@ -214,6 +214,40 @@ TEST(NetWaitPacket, ShortPacketsAreRejected)
     EXPECT_EQ(0u, Encode(d, 0, buf, PACKET_SIZE - 1));
 }
 
+
+// A joiner that gets no savegame waits for the server's PKT_GAME_START (1x CLM_wait_game_start,
+// d_clisrv.c, box "Wait Game Start"); it must never start by itself.
+TEST(NetWaitJoiner, NeverStartsByItself)
+{
+    State s = BeginJoinerWait();
+    for (int i = 0; i < 1000; i++)
+        EXPECT_FALSE(Tick(s, false, 0, 0).start);
+}
+
+TEST(NetWaitJoiner, DefaultClientStateWouldStartAtOnce)
+{
+    // documents why the joiner state is needed: an untouched State starts on the first tic
+    State s;
+    EXPECT_TRUE(Tick(s, false, 0, 0).start);
+}
+
+TEST(NetWaitJoiner, ShowsAVisibleMessageAndCanBeEscaped)
+{
+    State s = BeginJoinerWait();
+    Text t = Message(s, false, 35);
+    EXPECT_NE(std::string::npos, t.line1.find("WAIT"));
+    EXPECT_NE(std::string::npos, t.line1.find("GAME"));
+    EXPECT_EQ(RESP_QUIT, HandleKey(s, 27, false, false, false));
+}
+
+TEST(NetWaitJoiner, ServerUpdatesDoNotMakeItStart)
+{
+    State s = BeginJoinerWait();
+    s.wait_netplayer = 0; // a PKT_NETWAIT from a server that already stopped waiting
+    s.wait_tics = 0;
+    EXPECT_FALSE(Tick(s, false, 0, 0).start);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

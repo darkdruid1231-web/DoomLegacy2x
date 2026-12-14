@@ -36,11 +36,16 @@ struct State
     int wait_netplayer = 0; ///< players to wait for; 0 = wait only for the timeout
     int wait_tics = 0;      ///< tics left; counts down to 1, 0 = no timeout
     int update_cnt = 0;     ///< d_clisrv.c:2829 net_update_cnt
+    bool joiner = false;    ///< joined a running level without a savegame (1x CLM_wait_game_start)
 };
 
 /// D_WaitPlayer_Setup (d_clisrv.c:2776).  Single player: nothing to wait for.
 /// A client waits "indefinitely" (99 players) until the server's updates say otherwise.
 State Begin(bool netgame, bool server, int cvar_players, int cvar_timeout, int ticrate);
+
+/// A client that joined a level in progress and got no savegame: it waits for the server's
+/// game start (PKT_GAME_START_S2C) and never starts by itself.
+State BeginJoinerWait();
 
 /// What one D_WaitPlayer_Ticker call decided.
 struct TickResult

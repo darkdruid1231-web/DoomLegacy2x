@@ -37,6 +37,11 @@ void NetWait_ParseCommandLine();
 /// GS_WAIT, the caller must not start the level; NetWait_Ticker starts it later).
 bool NetWait_Begin();
 
+/// Client joined a running level without a savegame: wait (visibly) for the game start.
+void NetWait_BeginJoiner();
+/// The server started the game: leave the joiner wait.
+void NetWait_EndJoiner();
+
 /// Called every tic while the state is GS_WAIT.
 void NetWait_Ticker();
 

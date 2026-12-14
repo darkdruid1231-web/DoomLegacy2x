@@ -346,7 +346,10 @@ void LConnection::clientStartGame()
     }
     game.CL_SpawnClient();
     if (!game.currentcluster)
+    {
+        NetWait_BeginJoiner(); // visible "Wait Game Start" until PKT_GAME_START_S2C
         game.SetState(GameInfo::GS_WAIT);
+    }
 }
 
 void LConnection::onConnectionTerminated(int reason, const char *error)

@@ -48,9 +48,19 @@ State Begin(bool netgame, bool server, int cvar_players, int cvar_timeout, int t
     return s;
 }
 
+State BeginJoinerWait()
+{
+    State s;
+    s.joiner = true;
+    s.wait_netplayer = 99;
+    return s;
+}
+
 TickResult Tick(State &s, bool server, int nodes, int players)
 {
     TickResult r;
+    if (!server && s.joiner)
+        return r; // only PKT_GAME_START_S2C ends this wait
     if (server)
     {
         s.num_netnodes = nodes;
@@ -116,7 +126,14 @@ Text Message(const State &s, bool server, int ticrate)
     Text t;
     char buf[96];
     t.lines = 1;
-    if (s.wait_netplayer)
+    if (s.joiner)
+    {
+        snprintf(buf, sizeof(buf), "WAIT GAME START");
+        t.length = 18;
+        t.lines = 2;
+        t.line2 = " q = escape";
+    }
+    else if (s.wait_netplayer)
     {
         snprintf(buf, sizeof(buf), "WAIT PLAYERS %2d/%2d : NODES %2d : TIMEOUT %4d",
                  s.num_netplayer, s.wait_netplayer, s.num_netnodes, s.wait_tics / ticrate);

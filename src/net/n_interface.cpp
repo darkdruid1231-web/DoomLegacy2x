@@ -33,6 +33,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netwait.h"
 #include "netstate.h"
 #include "netserver.h"
 #include "n_netfil.h"
@@ -1014,6 +1015,7 @@ void LNetInterface::CL_HandleGameStart(BitStream *stream)
     game.currentcluster = game.initial_map ? game.FindCluster(game.initial_map->cluster) : NULL;
     CONS_Printf("The server starts a game (skill %d, map %d)\n", skill, mapnumber);
 
+    NetWait_EndJoiner();
     if (on_game_start)
         on_game_start();
     else
