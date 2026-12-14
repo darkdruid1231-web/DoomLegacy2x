@@ -212,6 +212,7 @@ enum mobjeflag_t
     // combat
     MFE_JUSTHIT = 0x1000,      ///< Got hit, will try to attack right back.
     MFE_JUSTATTACKED = 0x2000, ///< Will take at least one step before attacking again.
+    MFE_IGNOREPLAYER = 0x4000, ///< 1x MFE_IGNOREPLAYER: monster does not look for players.
 
     MFE_REMOVE = 0x80000000 ///< Actor will be deleted after the tic
 };

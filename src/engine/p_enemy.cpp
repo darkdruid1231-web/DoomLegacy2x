@@ -1095,6 +1095,10 @@ bool DActor::LookForEnemies(bool allaround)
         return false;
     }
 
+    // 1x p_enemy.c:2153: a monster told to ignore players does not look for them
+    if (eflags & MFE_IGNOREPLAYER)
+        return false;
+
     // BP: first time init, this allow minimum lastlook changes
     if (lastlook < 0)
         lastlook = P_Random() % n;
@@ -1135,7 +1139,8 @@ bool DActor::LookForEnemies(bool allaround)
             }
         }
 
-        if (p->flags & MF_SHADOW)
+        // 1x p_enemy.c:2231: only Heretic/Hexen have the sneaking test (Doom spectres are not special)
+        if ((p->flags & MF_SHADOW) && (game.mode == gm_heretic || game.mode == gm_hexen))
         {
             // Player is invisible
             if (P_XYdist(p->pos, pos) > 2 * MELEERANGE && P_AproxDistance(p->vel.x, p->vel.y) < 5)
