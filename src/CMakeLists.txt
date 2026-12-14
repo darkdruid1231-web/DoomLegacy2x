@@ -341,6 +341,38 @@ target_compile_definitions(test_memsafety_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME memsafety_engine_gtest COMMAND test_memsafety_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_mbfsave_engine_gtest — MBF monster counters survive a save/load round trip (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_mbfsave_engine_gtest tests/unit/test_mbfsave_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_mbfsave_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_mbfsave_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_mbfsave_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_mbfsave_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME mbfsave_engine_gtest COMMAND test_mbfsave_engine_gtest)
+
+# ---------------------------------------------------------------------------
 # test_draw16_engine_gtest — highcolor software drawers (#68, no WAD needed).
 # ---------------------------------------------------------------------------
 add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp ${INTERFACE_SOURCES})
