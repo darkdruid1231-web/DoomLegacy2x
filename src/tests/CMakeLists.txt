@@ -706,3 +706,12 @@ target_include_directories(test_playerinfo_gtest PRIVATE
 )
 target_link_libraries(test_playerinfo_gtest PRIVATE gtest)
 add_test(NAME playerinfo_gtest COMMAND test_playerinfo_gtest)
+
+# test_fsconstants_gtest — FS_things.h flag numbers are bit positions of the engine's flag enums.
+add_executable(test_fsconstants_gtest unit/test_fsconstants_gtest.cpp)
+target_include_directories(test_fsconstants_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_compile_definitions(test_fsconstants_gtest PRIVATE FS_THINGS_PATH="${CMAKE_SOURCE_DIR}/resources/FS_things.h")
+target_link_libraries(test_fsconstants_gtest PRIVATE gtest gtest_main)
+add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
