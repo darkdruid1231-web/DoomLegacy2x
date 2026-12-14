@@ -27,6 +27,7 @@
 #endif
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
 #define GLEW_NO_GDL
+#include "palettecopy.h"
 #include <GL/glew.h>
 #endif
 #ifdef SDL2
@@ -693,12 +694,10 @@ OGLRenderer::OGLRenderer()
     // Z_Free() freed it a second time).
     {
         int lump = fc.GetNumForName("PLAYPAL");
-        int n = fc.LumpLength(lump) / int(sizeof(RGB_t));
-        if (n > 256)
-            n = 256;
-        palette = static_cast<RGB_t *>(Z_Malloc(256 * sizeof(RGB_t), PU_STATIC, NULL));
-        memset(palette, 0, 256 * sizeof(RGB_t));
-        memcpy(palette, fc.CacheLumpNum(lump, PU_STATIC), n * sizeof(RGB_t));
+        std::vector<uint8_t> copy =
+            palettecopy::Copy(fc.CacheLumpNum(lump, PU_STATIC), fc.LumpLength(lump));
+        palette = static_cast<RGB_t *>(Z_Malloc(palettecopy::BYTES, PU_STATIC, NULL));
+        memcpy(palette, &copy[0], palettecopy::BYTES);
     }
 
     mp = NULL;

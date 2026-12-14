@@ -16,6 +16,7 @@ set(UTIL_BASE_SOURCES
     netwait.cpp
     netstate.cpp
     netticcmd.cpp
+    palettecopy.cpp
     netserver.cpp
     mserv.cpp
     netchat.cpp
