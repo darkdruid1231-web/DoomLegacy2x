@@ -365,6 +365,7 @@ class Actor : public Thinker, public NetObject
     Uint32 flags2;
     Uint32 flags3;  ///< MBF21/Hexen extended flags.
     Uint32 eflags;
+    int bot_holds;  ///< bots that still point at this Actor after it was removed (1x ref count)
 
     /// \name Hexen fields
     //@{

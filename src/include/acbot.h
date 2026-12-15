@@ -128,6 +128,7 @@ class ACBot : public BotAI
     /// Forget the Actors that are about to be deleted.
     virtual void CheckPointers();
     void ClearTargets();
+    void ReleaseHeldItem();
     /// Parity dump of the look result (tests/parity, -lookdump)
     void DumpLook();
 
@@ -143,6 +144,7 @@ class ACBot : public BotAI
     int Skill() const { return skill; }         ///< the AI's skill 0..4
     int BotSkill() const { return bot_skill; }  ///< 1x bot skill 0..5
     virtual ~ACBot(){}; // shut up compiler
+    class Actor *held_item;           ///< removed best_item that is still referenced (1x keeps it alive)
 
     virtual void BuildInput(PlayerInfo *p, int elapsed_tics);
     void ClearPath();

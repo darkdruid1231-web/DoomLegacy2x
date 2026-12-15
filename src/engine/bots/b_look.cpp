@@ -197,9 +197,18 @@ static const SlotMap heretic_slots = {am_goldwand, am_crossbow, am_blaster,   am
 
 void ACBot::ClearTargets()
 {
+    ReleaseHeldItem();
     best_item = closest_enemy = closest_missile = teammate = NULL;
     best_other_item = closest_other_enemy = closest_other_teammate = NULL;
     lastMobj = NULL;
+}
+
+/// Let go of the removed item that the bot still pointed at
+void ACBot::ReleaseHeldItem()
+{
+    if (held_item)
+        held_item->bot_holds--;
+    held_item = NULL;
 }
 
 /// Pointers to Actors that are about to be deleted
@@ -208,9 +217,20 @@ void ACBot::CheckPointers()
     Actor **refs[] = {&best_item,       &closest_enemy,         &closest_missile, &teammate,
                       &best_other_item, &closest_other_enemy,   &closest_other_teammate,
                       &lastMobj,        &lastTarget};
+    // 1x keeps a removed item alive for as long as best_item points at it (reference count), and
+    // the bot then sees it with health < 1 ("picked up by someone", b_game.c:2112)
+    if (best_item && (best_item->eflags & MFE_REMOVE) && (best_item != held_item))
+    {
+        ReleaseHeldItem();
+        held_item = best_item;
+        held_item->bot_holds++;
+        held_item->health = -1;
+    }
     for (unsigned i = 0; i < sizeof(refs) / sizeof(refs[0]); i++)
-        if (*refs[i] && ((*refs[i])->eflags & MFE_REMOVE))
+        if (*refs[i] && ((*refs[i])->eflags & MFE_REMOVE) && (*refs[i] != held_item))
             *refs[i] = NULL;
+    if (held_item && (best_item != held_item))
+        ReleaseHeldItem();
 }
 
 void ACBot::B_LookForThings(byte attn)

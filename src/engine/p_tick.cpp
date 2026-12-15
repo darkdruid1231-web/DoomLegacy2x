@@ -94,6 +94,19 @@ void Map::RunThinkers()
 
 void Map::PointerCleanup()
 {
+    // Removed Actors that a bot pointed at: free them once the bot lets go
+    for (size_t i = 0; i < HeldList.size();)
+    {
+        Actor *a = static_cast<Actor *>(HeldList[i]);
+        if (a->bot_holds > 0)
+            i++;
+        else
+        {
+            delete a;
+            HeldList.erase(HeldList.begin() + i);
+        }
+    }
+
     int n = DeletionList.size();
     if (n == 0 && !force_pointercheck)
         return;
@@ -109,7 +122,13 @@ void Map::PointerCleanup()
     force_pointercheck = false;
 
     for (int i = 0; i < n; i++)
-        delete DeletionList[i];
+    {
+        Actor *a = dynamic_cast<Actor *>(DeletionList[i]);
+        if (a && a->bot_holds > 0)
+            HeldList.push_back(a);
+        else
+            delete DeletionList[i];
+    }
 
     DeletionList.clear();
 }

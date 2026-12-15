@@ -178,6 +178,7 @@ class Map
 
     bool force_pointercheck;        ///< force a Thinker pointer cleanup
     vector<Thinker *> DeletionList; ///< Thinkers to be deleted are stored here
+    vector<Thinker *> HeldList;     ///< removed Actors that a bot still points at (1x keeps them alive by reference count)
 
     deque<mapthing_t *> itemrespawnqueue; ///< for respawning items
     deque<tic_t> itemrespawntime;         ///< this could be combined to the previous one, but...

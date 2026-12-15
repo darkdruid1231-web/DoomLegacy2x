@@ -195,6 +195,8 @@ Map::~Map()
     int n = DeletionList.size();
     for (int i = 0; i < n; i++)
         delete DeletionList[i];
+    for (size_t i = 0; i < HeldList.size(); i++)
+        delete HeldList[i];
 
     // TODO sound sequences?
 

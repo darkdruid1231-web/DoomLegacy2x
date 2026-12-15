@@ -52,7 +52,7 @@ extern consvar_t cv_mbf_distfriend;
 #define FIXINT(x) ((x) << 16)
 // x in percent of full speed
 #define BOTSPEEDPER(x) ((int)((x)*128 / 100))
-#define ANG(d) ((angle_t)((d) * (ANG45 / 45)))
+#define ANG(d) ((angle_t)((d) * 11930464.71L)) // as 1x tables.h (fractional degree, not ANG45/45)
 
 static inline int R(fixed_t f) { return int(f.value()); }
 static inline fixed_t Fx(int v) { return fixed_t(v, true); }
@@ -601,6 +601,9 @@ bool ACBot::FindNextNode()
 void ACBot::BuildTiccmd(PlayerInfo *p)
 {
     PlayerPawn *pmo = pawn;
+
+    if (held_item && (best_item != held_item))
+        ReleaseHeldItem();
 
     Actor *avoid_mobj = NULL;
     Actor *goto_mobj = NULL;

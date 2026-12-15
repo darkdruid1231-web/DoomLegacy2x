@@ -147,6 +147,7 @@ Actor::Actor()
     yaw = pitch = 0;
 
     flags = flags2 = flags3 = eflags = 0;
+    bot_holds = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
@@ -178,6 +179,7 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
 
     // NOTE some attributes left uninitialized here!
     flags = flags2 = flags3 = eflags = 0;
+    bot_holds = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
@@ -827,7 +829,10 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         }
     }
 
-    if (vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
+    // 1x p_mobj.c:658: a player that is still giving commands is not stopped here, it is slowed by
+    // the friction like any other moving thing (PlayerPawn::XYFriction did the stop test already)
+    const bool cmd_player = (game.mode < gm_heretic) && Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
+    if (!cmd_player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
     {
         vel.x = vel.y = 0;
         return;

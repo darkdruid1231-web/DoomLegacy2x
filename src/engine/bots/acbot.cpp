@@ -184,6 +184,7 @@ ACBot::ACBot(int sk)
 {
     // 1x has bot skills 0..5, the AI's tables here have five levels: the top one is shared
     bot_skill = sk;
+    held_item = NULL;
     skill = sk > 4 ? 4 : (sk < 0 ? 0 : sk);
 
     num_weapons = 0;
