@@ -11,7 +11,7 @@
      // Hide debug messages for release version
 --- a/src/p_tick.c
 +++ b/src/p_tick.c
-@@ -445,6 +445,129 @@
+@@ -445,6 +445,158 @@
  
  
  
@@ -100,9 +100,38 @@
 +    }
 +    fclose(out);
 +}
++
++// DL_CMDDUMP=file: per tic and bot: "C tic player forward side angleturn aiming buttons ticflags angle>>16"
++static void DL_CmdDump(void)
++{
++    static FILE * out = NULL;
++    static int init = 0;
++    int i;
++    if( ! init )
++    {
++        char * f = getenv("DL_CMDDUMP");
++        init = 1;
++        if( f ) out = fopen(f, "w");
++    }
++    if( ! out ) return;
++    for( i = 0; i < MAX_PLAYERS; i++ )
++    {
++        if( getenv("DL_CMDALL") && playeringame[i] ) fprintf(out, "P %u %d bot=%d mo=%d\n", (unsigned)leveltime, i, players[i].bot != NULL, players[i].mo != NULL);
++        if( ! playeringame[i] || ! players[i].bot ) continue;
++        fprintf(out, "C %u %d %d %d %d %d %d %d %d\n", (unsigned)leveltime, i, (int)players[i].cmd.forwardmove,
++                (int)players[i].cmd.sidemove, (int)players[i].cmd.angleturn, (int)players[i].cmd.aiming,
++                (int)players[i].cmd.buttons, (int)players[i].cmd.ticflags, players[i].mo ? (int)(players[i].mo->angle >> 16) : -1);
++    }
++    fflush(out);
++}
++#include "command.h"
 +static void DL_StateDump(void)
 +{
++    { static int ab = -2; char * e;
++      if( ab == -2 ) { e = getenv("DL_ADDBOT_TIC"); ab = e ? atoi(e) : -1; }
++      if( ab >= 0 && (int)leveltime == ab ) COM_BufAddText("addbot\n"); }
 +    DL_BotNodeDump();
++    DL_CmdDump();
 +    DL_BotPathDump();
 +    static FILE * out = NULL;
 +    static int init = 0, maxtics = 0, ntics = 0;
@@ -141,7 +170,7 @@
  //
  // P_Ticker
  //
-@@ -508,4 +631,5 @@
+@@ -508,4 +660,5 @@
  # endif
      }
  #endif

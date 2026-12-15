@@ -19,6 +19,9 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
   qSX,SY,DX,DY;...`) on seeded node pairs and compares the returned node lists. The 1x hook clears every
   node's `total_cost` between queries (1x never does, so a repeated search of the same route fails there;
   set `DL_BOTPATH_STALE=1` to see that); 2x always clears them.
+* `run_botcmd_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [tics]` – E1M1 with pickups and no monsters
+  (`mk_bot_wad.py`), a bot added at tic 5 (1x `DL_ADDBOT_TIC`, 2x `-addbottic`) and the ticcmd it builds each
+  tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 

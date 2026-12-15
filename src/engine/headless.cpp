@@ -155,10 +155,51 @@ static void DumpBotPaths(Map *m)
     fclose(f);
 }
 
+// -cmddump FILE: the ticcmd of every bot each tic, as the 1x reference patch does (DL_CMDDUMP):
+// "C tic player forward side yaw pitch buttons ticflags angle"
+static void DumpBotCmds(Map *m)
+{
+    static FILE *f = NULL;
+    static bool init = false;
+    if (!init)
+    {
+        init = true;
+        if (M_CheckParm("-cmddump") && M_IsNextParm())
+            f = fopen(M_GetNextParm(), "w");
+    }
+    if (!f)
+        return;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+    {
+        LocalPlayerInfo &lp = LocalPlayers[i];
+        if (!lp.ai || !lp.info)
+            continue;
+        const ticcmd_t &c = lp.info->cmd;
+        fprintf(f, "C %u %d %d %d %d %d %d %d %d\n", unsigned(m->maptic), lp.info->number, int(c.forward),
+                int(c.side), int(c.yaw), int(c.pitch), int(c.buttons), int(c.ticflags),
+                lp.info->pawn ? int(lp.info->pawn->yaw >> 16) : -1);
+    }
+    fflush(f);
+}
+
+// -addbottic N: "addbot" at map tic N, once the human player has its slot (as DL_ADDBOT_TIC in 1x)
+static void AddBotAtTic(Map *m)
+{
+    static int when = -2;
+    if (when == -2)
+        when = (M_CheckParm("-addbottic") && M_IsNextParm()) ? atoi(M_GetNextParm()) : -1;
+    if (when >= 0 && int(m->maptic) == when)
+        COM.AppendText("addbot\n");
+}
+
 void OnTic(Map *m)
 {
     if (!active)
         return;
+
+    AddBotAtTic(m);
+
+    DumpBotCmds(m);
 
     DumpBotNodes(m);
     DumpBotPaths(m);
