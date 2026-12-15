@@ -23,6 +23,7 @@
 
 #include <ctype.h>
 
+#include "chex.h"
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
@@ -503,6 +504,15 @@ class HudPic
             return;
         if ((xpos + data->worldwidth) < 0 || (ypos + data->worldheight) < 0)
             return;
+
+        if (D_IsChexQuest() && ypos == -1)
+        {
+            // 1x v_video.c:1696: Chex Quest newmaps black bars and crosshairs
+            // (FraggleScript pics drawn at y == -1) are drawn from (0,0),
+            // stretched across the full screen width.
+            data->DrawStretched(0, 0, vid.width, data->worldheight * vid.fdupy);
+            return;
+        }
 
         data->Draw(xpos, ypos, V_SCALE);
     };
