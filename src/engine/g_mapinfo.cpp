@@ -512,8 +512,12 @@ static int UMI_MapNumber(const string &name)
 }
 
 /// Loads every UMAPINFO lump of every open file, in load order.
-static void LoadAllUMAPINFO()
+void UMI_LoadAll()
 {
+    umapinfo.Clear();
+    if (game.mode >= gm_heretic)
+        return; // UMAPINFO is for Doom
+
     for (unsigned f = 0; f < fc.Size(); f++)
     {
         int lump = -1;
@@ -539,11 +543,7 @@ static void LoadAllUMAPINFO()
 /// here the MapInfo of each map is changed once.
 static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
 {
-    umapinfo.Clear();
-    if (game.mode >= gm_heretic)
-        return; // UMAPINFO is for Doom
-
-    LoadAllUMAPINFO();
+    UMI_LoadAll();
     if (umapinfo.Empty())
         return;
 
@@ -595,8 +595,11 @@ static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episo
             info->sky1 = e.skytexture.s;
         if (e.exitpic.set)
             info->interpic = e.exitpic.s;
+        // 1x draws the levelpic, else the level name as text, else the usual picture of the name
         if (e.levelpic.set)
             info->namepic = e.levelpic.s;
+        else if (e.levelname.set)
+            info->namepic.clear();
         if (e.partime)
             info->partime = e.partime > 24 * 60 * 60 ? 24 * 60 * 60 : e.partime; // 1x limit
 

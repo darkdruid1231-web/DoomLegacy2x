@@ -36,6 +36,7 @@
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
+#include "g_umapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
@@ -2221,6 +2222,9 @@ int GameInfo::Unserialize(LArchive &a)
         if (episodes[i]->Unserialize(a))
             return -666;
     }
+
+    // the UMAPINFO data is not saved, it comes from the loaded files
+    UMI_LoadAll();
 
     if (!a.Marker(MARK_GROUP))
         return -1;

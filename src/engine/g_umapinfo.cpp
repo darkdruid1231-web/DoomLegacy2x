@@ -309,3 +309,11 @@ bool UMI_ParseMapname(const char *name, int *episode, int *map)
     }
     return ok;
 }
+
+const umi_map_t *UMI_ForMap(const std::string &lumpname)
+{
+    int e, m;
+    if (!UMI_ParseMapname(lumpname.c_str(), &e, &m))
+        return NULL;
+    return umapinfo.Find(e, m);
+}

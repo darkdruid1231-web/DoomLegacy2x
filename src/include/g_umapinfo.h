@@ -79,6 +79,11 @@ class UMAPINFO
 
 extern UMAPINFO umapinfo;
 
+/// (Re)loads the UMAPINFO lumps of all open files into umapinfo. Defined in g_mapinfo.cpp.
+void UMI_LoadAll();
+/// The UMAPINFO entry of a map by its lump name ("E1M3", "MAP07"), or NULL.
+const umi_map_t *UMI_ForMap(const std::string &lumpname);
+
 /// "MAP07" gives episode 0 and map 7, "E2M3" episode 2 and map 3. Returns false for other names.
 bool UMI_ParseMapname(const char *name, int *episode, int *map);
 #endif

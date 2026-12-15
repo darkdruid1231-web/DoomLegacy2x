@@ -30,6 +30,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
+#include "g_umapinfo.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -377,6 +378,25 @@ void GameInfo::Ticker()
             else if (!m->found)
                 m = currentcluster->maps[0]; // TODO or give an error?
 
+            // UMAPINFO: the text after the map is shown, also when the cluster stays the same
+            if (umi_exit_pending && cv_deathmatch.value == 0)
+            {
+                umi_exit_pending = false;
+                const umi_map_t *u = exit_map ? UMI_ForMap(exit_map->lumpname) : NULL;
+                const umi_str_t *text = u ? (exit_secret ? &u->intertextsecret : &u->intertext) : NULL;
+                if (text && text->set)
+                {
+                    // the text replaces the finale of the cluster, an empty text skips it (1x)
+                    if (currentcluster->number != m->cluster)
+                        umi_skip_cluster_finale = true;
+                    if (F_StartUMAPINFOFinale(currentcluster, u, exit_secret, false))
+                    {
+                        SetState(GS_FINALE);
+                        break;
+                    }
+                }
+            }
+
             // cluster change?
             if (currentcluster->number != m->cluster)
             {
@@ -443,7 +463,21 @@ void GameInfo::StartFinale(MapCluster *next)
         if (!next)
         {
             SetState(GS_FINALE);
-            F_StartFinale(currentcluster, false, true); // final piece of story is exittext
+            const umi_map_t *u = (umi_exit_pending && exit_map) ? UMI_ForMap(exit_map->lumpname) : NULL;
+            umi_exit_pending = false;
+            if (u)
+            {
+                if (!F_StartUMAPINFOFinale(currentcluster, u, exit_secret, true))
+                    EndFinale();
+            }
+            else
+                F_StartFinale(currentcluster, false, true); // final piece of story is exittext
+            return;
+        }
+
+        if (umi_skip_cluster_finale)
+        {
+            umi_skip_cluster_finale = false; // UMAPINFO has handled the text of this exit
             return;
         }
 

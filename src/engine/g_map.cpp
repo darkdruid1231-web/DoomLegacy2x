@@ -30,6 +30,7 @@
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_mapinfo.h"
+#include "g_umapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 
@@ -916,6 +917,44 @@ static void P_DoomMapNumbers(const string &lump, int &episode, int &map)
         map = 0;
 }
 
+void ConvertLineDef(line_t *ld); // p_setup.cpp
+
+/// The thing numbers of UMAPINFO are the mobjtype numbers of 1x. The monsters, which are the only
+/// bosses, come first in the enum and have the same order in 2x (the later types are shifted).
+static_assert(MT_FATSO == MT_DOOM + 8 && MT_BRUISER == MT_DOOM + 15 && MT_SPIDER == MT_DOOM + 19 &&
+                  MT_BABY == MT_DOOM + 20 && MT_CYBORG == MT_DOOM + 21 && MT_KEEN == MT_DOOM + 24,
+              "the monsters must keep the order of the UMAPINFO thing list");
+
+static bool UMI_ThingIs(unsigned thing, mobjtype_t type)
+{
+    return thing < 50 && type == mobjtype_t(MT_DOOM + thing);
+}
+
+/// 1x runs the line special of each matching bossaction as a line crossed or used by a player.
+static void RunUMAPINFOBossActions(Map *m, DActor *boss, mobjtype_t boss_type,
+                                   const std::vector<umi_bossaction_t> &actions)
+{
+    static line_t fake; // 1x keeps it static too
+
+    for (const umi_bossaction_t &a : actions)
+    {
+        if (!UMI_ThingIs(a.thing, boss_type))
+            continue;
+        if (a.special > unsigned(SHRT_MAX) || a.tag > 65535u)
+            continue; // 1x skips values that do not fit
+
+        fake = m->lines[0];
+        fake.special = a.special;
+        ConvertLineDef(&fake);
+        fake.tag = a.tag;
+
+        // 1x calls both the use and the cross handler, the line reacts to the one it is made for
+        int act = GET_SPAC(fake.flags);
+        if (act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_CROSS || act == SPAC_MCROSS)
+            m->ActivateLine(&fake, boss, 0, act, true);
+    }
+}
+
 extern bool D_OldDoomBossRules(); // d_main.cpp: shareware or registered Doom
 
 /// The Doom games: 1x A_Bosstype_Death (p_enemy.c:5992), decided by the MBF21 boss flags of the
@@ -937,9 +976,19 @@ void Map::DoomBossDeath(const DActor *mo, bool keen)
     else if (mo->type == MT_KEEN)
         kind = KEEN;
 
-    Action act = Decide(game.mode == gm_doom2, D_OldDoomBossRules(), episode, map, mo->flags3, kind);
-    if (act == NONE)
-        return;
+    // UMAPINFO bossactions replace the rules of the game (1x p_enemy.c A_Bosstype_Death)
+    const umi_map_t *umi = UMI_ForMap(info->lumpname);
+    const bool umi_actions = umi && !umi->bossactions.empty();
+    if (umi && !umi_actions && (umi->flags & UMA_bossactions_clear))
+        return; // the default is blocked by UMAPINFO
+
+    Action act = NONE;
+    if (!umi_actions)
+    {
+        act = Decide(game.mode == gm_doom2, D_OldDoomBossRules(), episode, map, mo->flags3, kind);
+        if (act == NONE)
+            return;
+    }
 
     int i, n = players.size();
 
@@ -964,6 +1013,12 @@ void Map::DoomBossDeath(const DActor *mo, bool keen)
         if (OtherBossStillAlive(a->health, (a->flags & MF_CORPSE) != 0,
                                 a->state == P_FinalState(a->info->deathstate)))
             return; // other boss not dead
+    }
+
+    if (umi_actions)
+    {
+        RunUMAPINFOBossActions(this, const_cast<DActor *>(mo), boss_type, umi->bossactions);
+        return;
     }
 
     // victory!
@@ -1558,6 +1613,11 @@ void Map::ExitMap(Actor *activator, int next, int ep)
 
     if (!game.server || !cv_exitmode.value)
         return; // exit not allowed
+
+    // UMAPINFO texts and the end of the game depend on the exit that was used
+    game.exit_map = info;
+    game.exit_secret = (next == 100);
+    game.umi_exit_pending = true;
 
     if (next == 0)
         next = info->nextlevel; // zero means "normal exit"

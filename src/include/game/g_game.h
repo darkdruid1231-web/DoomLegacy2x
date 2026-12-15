@@ -218,6 +218,14 @@ class GameInfo
     void StartIntermission();
     void EndIntermission();
     void StartFinale(MapCluster *next);
+
+    /// \name UMAPINFO: the map that was left and how, for the text and the end of the game
+    //@{
+    MapInfo *exit_map = NULL; ///< the map that was left (set by Map::ExitMap)
+    bool exit_secret = false; ///< through the secret exit
+    bool umi_exit_pending = false; ///< the exit is not yet handled by StartFinale
+    bool umi_skip_cluster_finale = false; ///< UMAPINFO has decided what to show
+    //@}
     void EndFinale();
 
     // in g_demo.cpp

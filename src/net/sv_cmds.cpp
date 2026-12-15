@@ -714,6 +714,9 @@ void Command_ExitLevel_f()
         if (m->me)
         {
             Map *map = m->me;
+            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
+            game.exit_secret = false;
+            game.umi_exit_pending = true;
             size_t n = map->players.size();
             for (size_t i = 0; i < n; i++)
                 map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
