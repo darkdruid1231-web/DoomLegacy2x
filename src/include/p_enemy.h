@@ -30,6 +30,10 @@ const int MELEERANGE = 64;
 /// MBF: is the Actor on the player side (MF3_FRIEND, or a player when friends are enabled)?
 bool P_IsFriend(const class Actor *a);
 
+/// 1x P_IsOnLift / P_IsUnderDamage for any Actor (the bots use them)
+bool P_ActorIsOnLift(class Actor *a);
+int P_ActorUnderDamage(class Actor *a);
+
 /// MBF AI rules apply (Doom-family games with MBF behaviour on).
 bool P_MbfAI();
 

@@ -202,6 +202,13 @@ ACBot::ACBot(int sk)
     best_other_item = closest_other_enemy = closest_other_teammate = lastMobj = NULL;
     cannot_reach_sector = 0xFFFF;
     cannot_reach_timer = 0;
+    last_x = last_y = 0;
+    flags = 0;
+    weapon_mask = 0;
+    avoid_timer = weapon_change_timer = run_timer = task_timer = 0;
+    blocked_count = turn_timer = strafe_timer = turn_angle = come_here_count = 0;
+    prime_task = tic_task = BB_idle;
+    speed_mom = 0;
     look_timer = 0;
     prev_attn = 0;
     item_weight = enemy_weight = teammate_weight = 0;
@@ -838,6 +845,13 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
             lastTarget = NULL;
             return;
         }
+    }
+
+    if (game.mode != gm_hexen)
+    {
+        // 1x never had Hexen: its bot AI (b_game.c) runs Doom and Heretic
+        BuildTiccmd(p);
+        return;
     }
 
     int botspeed = 1;

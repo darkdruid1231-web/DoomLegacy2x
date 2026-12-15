@@ -647,6 +647,16 @@ static int IsUnderDamage(Actor *a)
     return dir;
 }
 
+bool P_ActorIsOnLift(Actor *a)
+{
+    return IsOnLift(a);
+}
+
+int P_ActorUnderDamage(Actor *a)
+{
+    return IsUnderDamage(a);
+}
+
 // 1x P_SmartMove (MBF): P_Move, but stay on a lift when the target is on one too.
 bool DActor::P_SmartMove()
 {

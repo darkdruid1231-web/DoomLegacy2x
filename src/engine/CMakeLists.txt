@@ -56,6 +56,7 @@ d_main.cpp
 dstrings.cpp
 bots/acbot.cpp
 bots/b_look.cpp
+    bots/b_game.cpp
 bots/b_bot.cpp
 bots/b_path.cpp
 scripting/acs.cpp

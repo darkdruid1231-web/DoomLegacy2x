@@ -1213,7 +1213,7 @@ void ACBot::DumpLook()
     }
     if (!f)
         return;
-    fprintf(f, "K %u", unsigned(mp->maptic));
+    fprintf(f, "K %u", unsigned(mp->maptic) + 1);
     DumpActor(f, best_item, item_weight);
     DumpActor(f, best_other_item, other_item_weight);
     DumpActor(f, closest_enemy, enemy_weight);

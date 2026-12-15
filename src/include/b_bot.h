@@ -70,6 +70,8 @@ void B_DestroyBot(class LocalPlayerInfo *lp);
 
 /// How fast a bot of the given skill 0..5 moves, 128 = full speed (1x bot_speed_frac).
 int B_SpeedFrac(int bot_skill);
+/// Tics a bot runs before it gets tired (1x bot_run_tics).
+int B_RunTics(int bot_skill);
 /// Seconds a dead bot waits before it respawns (1x cv_bot_respawn_time).
 int B_RespawnTics();
 /// 1x botgrab: does a bot take everything it sees?

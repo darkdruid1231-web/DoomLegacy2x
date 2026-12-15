@@ -147,6 +147,14 @@ int B_SpeedFrac(int bot_skill)
     return botcfg::SpeedFrac(bot_speed_index);
 }
 
+int B_RunTics(int bot_skill)
+{
+    // 1x b_game.c:141 bot_run_tics: the walking time before a bot gets tired of running
+    if (cv_bot_speed.value == botcfg::SPEED_BOTSKILL)
+        return botcfg::RunTics(botcfg::SpeedIndexForSkill(bot_skill), TICRATE);
+    return botcfg::RunTics(bot_speed_index, TICRATE);
+}
+
 int B_RespawnTics()
 {
     return cv_bot_respawn_time.value * TICRATE; // b_game.c:3003

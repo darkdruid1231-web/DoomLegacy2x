@@ -145,7 +145,8 @@ float RandomGauss()
 // Bots and other automation: does not disturb the play simulation.
 byte B_Random()
 {
-    return rndtable[++brndindex];
+    brndindex += 11; // 1x m_random.c: B_Random steps by 11
+    return rndtable[brndindex];
 }
 
 byte B_GetRandIndex()

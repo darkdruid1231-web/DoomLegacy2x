@@ -12,13 +12,20 @@ def load(path):
     for l in open(path):
         p = l.split()
         if p and p[0] == 'C':
-            rows.setdefault(int(p[1]), []).append(tuple(int(x) for x in p[3:]))
+            rows.setdefault(int(p[1]) + (shift if path == sys.argv[2] else 0), []).append(tuple(int(x) for x in p[3:]))
     return rows
+
+# --shift N: add N to the tic numbers of the 2x dump (a bot may start a tic later in one engine)
+shift = 0
+if '--shift' in sys.argv:
+    i = sys.argv.index('--shift')
+    shift = int(sys.argv[i + 1])
+    del sys.argv[i:i + 2]
 
 if sys.argv[1] == '--look':
     # "K tic best_item other_item enemy other_enemy teammate other_teammate missile": x,y,weight or -
     def loadk(path):
-        return {int(l.split()[1]): l.split()[2:] for l in open(path) if l.startswith('K ')}
+        return {int(l.split()[1]) + (shift if path == sys.argv[3] else 0): l.split()[2:] for l in open(path) if l.startswith('K ')}
     ka, kb = loadk(sys.argv[2]), loadk(sys.argv[3])
     common = sorted(set(ka) & set(kb))
     if not common:
@@ -34,6 +41,10 @@ if sys.argv[1] == '--look':
     sys.exit(0)
 
 a, b = load(sys.argv[1]), load(sys.argv[2])
+# 2x forward/side are twice the 1x ones (100 = full run, 1x 50); 1x chars wrap, so compare 2x/2
+def scale(r):
+    return {t: [(max(-128, min(127, v[0] * 2)), max(-128, min(127, v[1] * 2))) + v[2:] for v in vs] for t, vs in r.items()}
+a = scale(a)
 common = sorted(set(a) & set(b))
 bad = 0
 for t in common:

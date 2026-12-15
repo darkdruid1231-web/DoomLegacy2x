@@ -228,3 +228,42 @@ bool Map::CheckSight(Actor *t1, Actor *t2)
     // the head node is the last node output
     return CrossBSPNode(numnodes - 1);
 }
+
+// 1x P_CheckSight2 (added by AC for the bots' missile prediction): is the straight line from t1
+// to where t2 is predicted to be, (nx, ny, nz), unobstructed? Uses REJECT.
+bool Map::CheckSight2(Actor *t1, Actor *t2, fixed_t nx, fixed_t ny, fixed_t nz)
+{
+    if (!t1 || !t2)
+        return false;
+
+    if (t1->mp != this || t2->mp != this)
+        return false;
+
+    int s1 = (t1->subsector->sector - sectors);
+    int s2 = (t2->subsector->sector - sectors);
+    int pnum = s1 * numsectors + s2;
+    int bytenum = pnum >> 3;
+    int bitnum = 1 << (pnum & 7);
+
+    if (rejectmatrix[bytenum] & bitnum)
+    {
+        sightcounts[0]++;
+        return false;
+    }
+
+    sightcounts[1]++;
+    validcount++;
+
+    sightzstart = t1->Top() - (t1->height >> 2);
+    bottomslope = nz - sightzstart;       // feet of the target
+    topslope = bottomslope + t2->height; // head of the target
+
+    strace.x = t1->pos.x;
+    strace.y = t1->pos.y;
+    t2x = nx;
+    t2y = ny;
+    strace.dx = nx - t1->pos.x;
+    strace.dy = ny - t1->pos.y;
+
+    return CrossBSPNode(numnodes - 1);
+}
