@@ -34,10 +34,8 @@
 #include "g_player.h"
 #include "g_type.h"
 
-#ifndef SINGLEPLAYER
 #include "n_connection.h"
 #include "n_interface.h"
-#endif
 
 #include "d_event.h"
 #include "d_items.h"
@@ -793,11 +791,9 @@ bool GameInfo::RemovePlayer(int num)
 
     // NOTE the player has already been removed from any Maps
 
-#ifndef SINGLEPLAYER
     if (p->connection)
         net->Kick(p);
     else
-#endif
     {
         // must be local
         vector<PlayerInfo *>::iterator j;
