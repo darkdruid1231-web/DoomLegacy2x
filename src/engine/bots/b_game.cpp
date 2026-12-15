@@ -48,7 +48,6 @@
 
 extern consvar_t cv_mbf_distfriend;
 
-#define DL_LBL(n) do{ if(getenv("DL_DBGCMD")){FILE*df=fopen(getenv("DL_DBGCMD"),"a");fprintf(df,"L%s\n",n);fclose(df);} }while(0)
 #define TICTIME(x) (int((x)*TICRATE))
 #define FIXINT(x) ((x) << 16)
 // x in percent of full speed
@@ -958,7 +957,7 @@ void ACBot::BuildTiccmd(PlayerInfo *p)
         }
     }
 
-do_prime_task: DL_LBL("do_prime_task");
+do_prime_task:
     switch (prime_task_)
     {
     case BB_track:
@@ -1031,7 +1030,7 @@ do_prime_task: DL_LBL("do_prime_task");
     }
 
     // General search chain.
-bot_search: DL_LBL("bot_search");
+bot_search:
 
     attempts++;
     if (attempts > 3)
@@ -1057,7 +1056,7 @@ bot_search: DL_LBL("bot_search");
     RANDOMIZER_STIR(89);
     if (RANDOMIZER_PER(60)) // not every time, so it does not obsess
     {
-    bot_find_door: DL_LBL("bot_find_door");
+    bot_find_door:
         {
             fixed_t sx, sy;
             if (LookForSpecialLine1x(&sx, &sy) && ReachablePoint(sx, sy))
@@ -1091,15 +1090,15 @@ bot_search: DL_LBL("bot_search");
 
 // ---- Actions
 
-bot_end_task: DL_LBL("bot_end_task");
+bot_end_task:
     tic_task_ = BB_idle;
     goto bot_search;
 
-bot_rest: DL_LBL("bot_rest");
+bot_rest:
     forwspeed = 0;
     goto bot_try_move;
 
-bot_guard: DL_LBL("bot_guard");
+bot_guard:
     // On guard, but do not engage
     {
         if ((task_timer_ & 0x03) == 1)
@@ -1131,7 +1130,7 @@ bot_guard: DL_LBL("bot_guard");
     }
     goto bot_rest;
 
-bot_fight_enemy: DL_LBL("bot_fight_enemy");
+bot_fight_enemy:
     {
         attempts++;
         if (attempts > 3)
@@ -1260,7 +1259,7 @@ bot_fight_enemy: DL_LBL("bot_fight_enemy");
         }
         goto bot_nothing_else;
 
-    lost_sight: DL_LBL("lost_sight");
+    lost_sight:
     {
         // Lost sight
         prime_task_ = BB_track;
@@ -1273,7 +1272,7 @@ bot_fight_enemy: DL_LBL("bot_fight_enemy");
     }
         goto bot_try_move;
 
-    detach_from_enemy: DL_LBL("detach_from_enemy");
+    detach_from_enemy:
     {
         closest_enemy = NULL;
         prime_task_ = BB_search;
@@ -1285,7 +1284,7 @@ bot_fight_enemy: DL_LBL("bot_fight_enemy");
 
     } // fight enemy
 
-bot_get_item: DL_LBL("bot_get_item");
+bot_get_item:
     // Look for an item
     if (best_item)
     {
@@ -1320,12 +1319,12 @@ bot_get_item: DL_LBL("bot_get_item");
     } // Best item
     goto bot_nothing_else;
 
-bot_spec_line_act: DL_LBL("bot_spec_line_act");
+bot_spec_line_act:
     x = R(last_x); // where the door was seen
     y = R(last_y);
     flags &= ~(BF_avoid_mobj | BF_avoid_point);
 
-bot_spec_line_act2: DL_LBL("bot_spec_line_act2");
+bot_spec_line_act2:
     // Enter with the door x,y.
     {
         if (AproxDist(R(pmo->pos.x) - x, R(pmo->pos.y) - y) <= R(fixed_t(USERANGE)))
@@ -1356,19 +1355,19 @@ bot_spec_line_act2: DL_LBL("bot_spec_line_act2");
         goto bot_try_move;
     } // switch/door
 
-bot_follow_long: DL_LBL("bot_follow_long");
+bot_follow_long:
     prime_task_ = BB_follow;
     task_timer_ = TICTIME(8.0);
     turn_timer = TICTIME(0.85);
     goto bot_follow;
 
-bot_follow_short: DL_LBL("bot_follow_short");
+bot_follow_short:
     prime_task_ = BB_follow;
     task_timer_ = TICTIME(3.0);
     turn_timer = TICTIME(0.60);
     goto bot_follow;
 
-bot_follow: DL_LBL("bot_follow");
+bot_follow:
     // no commitment
     if (teammate)
     {
@@ -1437,7 +1436,7 @@ bot_follow: DL_LBL("bot_follow");
     } // teammate
     goto bot_nothing_else;
 
-bot_nothing_else: DL_LBL("bot_nothing_else");
+bot_nothing_else:
     {
         attempts++;
         if (attempts > 3)
@@ -1523,7 +1522,7 @@ bot_nothing_else: DL_LBL("bot_nothing_else");
     } // nothing else
 
     // attn : set attn to the needed item
-bot_look_attn: DL_LBL("bot_look_attn");
+bot_look_attn:
 {
     if ((prev_attn != attn) || (look_timer > (unsigned)TICTIME(1)))
     {
@@ -1540,7 +1539,7 @@ bot_look_attn: DL_LBL("bot_look_attn");
     goto bot_find_attn;
 
     // Random actions
-bot_find_attn: DL_LBL("bot_find_attn");
+bot_find_attn:
 {
     byte med_weight = (enemy_weight + teammate_weight + item_weight + 2) / 4;
     lastMobj = NULL;
@@ -1582,7 +1581,7 @@ bot_find_attn: DL_LBL("bot_find_attn");
 }
 
     // goto_mobj : dest of the walk path
-start_node_walk: DL_LBL("start_node_walk");
+start_node_walk:
 {
     {
         // The dest location.
@@ -1611,7 +1610,7 @@ start_node_walk: DL_LBL("start_node_walk");
 }
 
     // continue BB_path
-continue_node_walk: DL_LBL("continue_node_walk");
+continue_node_walk:
 {
     // Node walk
     if (!destination)
@@ -1656,7 +1655,7 @@ continue_node_walk: DL_LBL("continue_node_walk");
         // not reachable
     }
 
-next_path: DL_LBL("next_path");
+next_path:
     if (prime_task_ == BB_find_friend)
     {
         // As close as we need to get.
@@ -1667,7 +1666,7 @@ next_path: DL_LBL("next_path");
     if (FindNextNode()) // search for the next node
         goto bot_try_move; // use it next tic
 
-exit_path: DL_LBL("exit_path");
+exit_path:
     destination = NULL; // can't get to it
     ClearPath();
 
@@ -1701,7 +1700,7 @@ exit_path: DL_LBL("exit_path");
 } // random actions
     goto bot_try_move;
 
-bot_try_move: DL_LBL("bot_try_move");
+bot_try_move:
 {
     // Turn until the timer is canceled, or runs out.
     if (turn_timer)
@@ -1765,7 +1764,6 @@ bot_try_move: DL_LBL("bot_try_move");
     Actor *tmr_blocking_mobj = compat::Get().boom ? NULL : ccc->block_thing;
     bool blocked = !ccc->xy_move_ok || ((tmr_ceilingz - tmr_floorz) < R(pmo->height));
 
-    if (getenv("DL_DBGCMD")) { FILE *df = fopen(getenv("DL_DBGCMD"), "a"); fprintf(df, "B%d fm=%d sm=%d px=%d py=%d x=%d y=%d xyok=%d fl=%d ce=%d h=%d blk=%p\n", mp->maptic, forwardmove, sidemove, px>>16, py>>16, R(pmo->pos.x)>>16, R(pmo->pos.y)>>16, int(ccc->xy_move_ok), tmr_floorz>>16, tmr_ceilingz>>16, R(pmo->height)>>16, (void*)tmr_blocking_mobj); fclose(df); }
     // It must be one of (MF_SOLID|MF_SPECIAL|MF_SHOOTABLE|MF_TOUCHY).
     if (tmr_blocking_mobj && !(tmr_blocking_mobj->flags & MF_SOLID))
         tmr_blocking_mobj = NULL;
@@ -1986,7 +1984,6 @@ cmd_move:
 {
     // bot_speed_frac is the bot's speed capability, which limits the forward and side speed.
     const int speed_frac = B_SpeedFrac(bot_skill);
-    if (getenv("DL_DBGCMD")) { FILE *df = fopen(getenv("DL_DBGCMD"), "a"); fprintf(df, "R%d\nT%d fm=%d sm=%d fs=%d mom=%d move_angle=%d prime=%d tic=%d blocked=%d frac=%d\n", int(B_GetRandIndex()), mp->maptic, forwardmove, sidemove, forwspeed, speed_mom, move_angle, prime_task_, tic_task_, blocked_count, speed_frac); fclose(df); }
     int fwd = (forwardmove * speed_frac) >> 7;
     int sid = (sidemove * speed_frac) >> 7;
     cmd->forward = char(2 * fwd); // 2x scale is twice that of 1x

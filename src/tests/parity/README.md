@@ -22,6 +22,8 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 * `run_botcmd_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [tics]` – E1M1 with pickups and no monsters
   (`mk_bot_wad.py`), a bot added at tic 5 (1x `DL_ADDBOT_TIC`, 2x `-addbottic`) and the ticcmd it builds each
   tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
+  1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.sh` is the ctest wrapper
+  (`parity_botcmd`). This needs the Doom-family fixed-point player thrust in `PlayerPawn::Move`.
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 

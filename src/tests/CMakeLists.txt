@@ -792,6 +792,10 @@ foreach(m 1 3 8)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botpath_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
     set_tests_properties(parity_botpath_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
+# parity_botcmd — the ticcmd stream of a bot (B_BuildTiccmd) in an E1M1 pickup scenario must match 1x.
+add_test(NAME parity_botcmd
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
+set_tests_properties(parity_botcmd PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.

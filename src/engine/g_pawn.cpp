@@ -779,11 +779,13 @@ void PlayerPawn::Move()
     // On a normal surface, the max limit speed should be equal to 2*PlayerPawn::speed.
     // Hence t_max = 2 * (1-f_norm)/f_norm * s
     float magic = (2 * (1 - F_NORM) / F_NORM) * speed * mf;
+    int tired_before = tired;
 
     if (cv_tired_run.value)
     {
         // 1x p_user.c:403 ENABLE_TIRED_RUN.  1x run speed is 50, 2x uses 100.
         magic = magic * tiredrun::Factor(tired, cv_tired_run.value) / 1024.0f; // the bob follows
+        tired_before = tired;
         tired = tiredrun::Add(tired, cmd->forward / 2, cmd->side / 2);
     }
 
@@ -802,17 +804,40 @@ void PlayerPawn::Move()
     // a on ice = (1-f) * (2*s - v)
     // a on mud = -(1-f)*v + (f-2*n+1)* 2*s
 
-    if (cmd->forward)
+    if (game.mode != gm_heretic && game.mode != gm_hexen)
     {
-        // CONS_Printf("::m %d, %f, magic = %f\n", cmd->forwardmove, mf, magic);
-        movepushforward = magic * cmd->forward / 100.0f;
-        Thrust(yaw, movepushforward);
+        // 1x p_user.c:428-466 P_MovePlayer + P_Thrust_Bob: Doom-family thrust in fixed point.
+        // 2x commands are twice the 1x values; 1x movefactor is 2048 on normal ground.
+        int movefactor = int(2048.0f * mf);
+        if (cv_tired_run.value)
+            movefactor = (movefactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        auto thrust = [&](int cmdval, angle_t ang)
+        {
+            int push = (cmdval * movefactor) / 2; // cmd1x * movefactor
+            unsigned angf = ang >> ANGLETOFINESHIFT;
+            int c = int(finecosine[angf].value()), sn = int(finesine[angf].value());
+            vel.x += fixed_t((int)(((long long)push * c) >> 16), true);
+            vel.y += fixed_t((int)(((long long)push * sn) >> 16), true);
+            return fixed_t(push, true);
+        };
+        if (cmd->forward)
+            movepushforward = thrust(cmd->forward, yaw);
+        if (cmd->side)
+            movepushside = thrust(cmd->side, yaw - ANG90);
     }
-
-    if (cmd->side)
+    else
     {
-        movepushside = magic * cmd->side / 100.0f;
-        Thrust(yaw - ANG90, movepushside);
+        if (cmd->forward)
+        {
+            movepushforward = magic * cmd->forward / 100.0f;
+            Thrust(yaw, movepushforward);
+        }
+
+        if (cmd->side)
+        {
+            movepushside = magic * cmd->side / 100.0f;
+            Thrust(yaw - ANG90, movepushside);
+        }
     }
 
     if (tired) // 1x p_user.c:562
