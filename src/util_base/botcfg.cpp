@@ -179,6 +179,7 @@ bool Respawn::Step(bool has_pawn, bool corpse, int wait_tics, bool *just_died)
         timer_ = wait_tics;
         if (just_died)
             *just_died = true;
+        return false; // 1x b_game.c:3011: the tic that notices the death only sets the timer
     }
     if (timer_ > 0)
     {

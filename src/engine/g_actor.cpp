@@ -527,7 +527,30 @@ void Actor::Think()
     else if (!(eflags & MFE_ONGROUND) || (pos.z != floorz) || vel.z != 0)
     {
         // time to fall...
-        ZMovement();
+        // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
+        Actor *onmo = (game.mode < gm_heretic && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
+        if (onmo)
+        {
+            fixed_t head = onmo->Top();
+            if (head - pos.z <= fixed_t(24))
+            {
+                PlayerPawn *pp = Inherits<PlayerPawn>();
+                if (pp->player)
+                {
+                    pp->player->viewheight -= head - pos.z;
+                    pp->player->deltaviewheight =
+                        (cv_viewheight.value - pp->player->viewheight) >> 3;
+                }
+                pos.z = head;
+                eflags |= MFE_ONMOBJ;
+            }
+            vel.z = 0;
+        }
+        else
+        {
+            eflags &= ~MFE_ONMOBJ;
+            ZMovement();
+        }
     }
 
     // MBF: objects at rest hanging halfway off a ledge slide off it (1x p_mobj.c:2556-2578).
@@ -679,10 +702,47 @@ void Actor::XYMovement()
 
     fixed_t ptryx, ptryy;
 
+    // 1x p_mobj.c:831-868 (EV_legacy >= 145), Doom family: the momentum is cut into equal steps, a fast
+    // thing (info->speed over twice its radius, the fireballs) into twice as many; the first step takes
+    // the remainder of an odd momentum.
+    const bool steps_1x = (game.mode < gm_heretic);
+    int numsteps = 1;
+    fixed_t xmove_rep = xmove, ymove_rep = ymove;
+    if (steps_1x)
+    {
+        if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        {
+            xmove >>= 1;
+            ymove >>= 1;
+            numsteps = 2;
+        }
+        DActor *dthis = Inherits<DActor>();
+        if (dthis && dthis->info->speed > (radius * 2).Float())
+        {
+            xmove >>= 1;
+            ymove >>= 1;
+            numsteps *= 2;
+        }
+        xmove_rep = xmove;
+        ymove_rep = ymove;
+        if (numsteps > 1)
+        {
+            xmove = vel.x - xmove_rep * (numsteps - 1);
+            ymove = vel.y - ymove_rep * (numsteps - 1);
+        }
+    }
+
     do
     {
+        if (steps_1x)
+        {
+            ptryx = pos.x + xmove;
+            ptryy = pos.y + ymove;
+            xmove = xmove_rep;
+            ymove = ymove_rep;
+        }
         // TODO try size should depend on mobj radius
-        if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        else if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
         {
             ptryx = pos.x + xmove / 2;
             ptryy = pos.y + ymove / 2;
@@ -781,9 +841,13 @@ void Actor::XYMovement()
                 // like 1x ("continue"), the remaining steps of this tic use the old step vector
             }
             else
+            {
                 vel.x = vel.y = 0;
+                if (steps_1x)
+                    break; // 1x zero_mom: the remaining steps are not taken
+            }
         }
-    } while (xmove != 0 || ymove != 0);
+    } while (steps_1x ? (--numsteps > 0) : (xmove != 0 || ymove != 0));
 
     // here some code was moved to PlayerPawn::XYMovement
 
@@ -815,7 +879,9 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
 
     // no friction when airborne
     if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
+    {
         return;
+    }
 
     if ((flags & MF_CORPSE) || (P_MbfAI() && (eflags & MFE_FALLING)) ||
         (P_MbfAI() && compat::HangingBouncer((flags3 & MF3_BOUNCES) != 0, pos.z.Float(),

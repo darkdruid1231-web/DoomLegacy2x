@@ -52,10 +52,14 @@ def buttons2x(v):
 def scale(r):
     return {t: [(max(-128, min(127, v[0] * 2)), max(-128, min(127, v[1] * 2))) + v[2:4] + (buttons2x(v[4]),) + v[5:] for v in vs] for t, vs in r.items()}
 a = scale(a)
+# The last field is the pawn angle when the dump is written. A bot that presses "use" to respawn has its new
+# pawn at that point in 2x (the respawn is done in the same tic) but not in 1x, so it is not compared then.
+def same(x, y):
+    return x == y or (len(x) == len(y) and all(p[:-1] == q[:-1] and p[4] & 2 for p, q in zip(x, y)))
 common = sorted(set(a) & set(b))
 bad = 0
 for t in common:
-    if a[t] != b[t]:
+    if not same(a[t], b[t]):
         bad += 1
         if bad <= 8:
             print("tic %d: 1x %s  2x %s" % (t, a[t], b[t]))
@@ -63,6 +67,6 @@ if not common:
     print("no common tics")
     sys.exit(1)
 if bad:
-    print("%d of %d tics differ (first at tic %d)" % (bad, len(common), next(t for t in common if a[t] != b[t])))
+    print("%d of %d tics differ (first at tic %d)" % (bad, len(common), next(t for t in common if not same(a[t], b[t]))))
     sys.exit(1)
 print("bot ticcmds agree over %d tics" % len(common))

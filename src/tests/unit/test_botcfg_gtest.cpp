@@ -267,7 +267,7 @@ TEST(BotRespawn, CorpseWaitsTheConfiguredTime)
         EXPECT_FALSE(died);
         ASSERT_LT(++waited, 100);
     }
-    EXPECT_EQ(5, waited) << "5 tics of waiting, then use";
+    EXPECT_EQ(6, waited) << "the tic that notices the death, 5 tics of waiting, then use";
     EXPECT_TRUE(r.Step(true, true, 5)) << "and it keeps pressing until it is respawned";
 }
 
@@ -288,7 +288,7 @@ TEST(BotRespawn, TimeIsTheCvarSecondsTimesTicrate)
     int n = 0;
     while (!r.Step(true, true, 8 * 35))
         ASSERT_LT(++n, 1000);
-    EXPECT_EQ(8 * 35, n) << "280 tics of waiting, then use";
+    EXPECT_EQ(8 * 35 + 1, n) << "the tic that notices the death, 280 tics of waiting, then use";
 }
 
 TEST(BotMove, ScaledByTheSpeedFraction)

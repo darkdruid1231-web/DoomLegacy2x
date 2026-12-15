@@ -365,6 +365,7 @@ class Actor : public Thinker, public NetObject
     Uint32 flags2;
     Uint32 flags3;  ///< MBF21/Hexen extended flags.
     Uint32 eflags;
+    int thrust_damage = -1; ///< damage the knockback is computed from; -1: the damage itself (1x thrusts before armor)
     int bot_holds;  ///< bots that still point at this Actor after it was removed (1x ref count)
 
     /// \name Hexen fields
@@ -465,6 +466,8 @@ class Actor : public Thinker, public NetObject
     };
 
     struct position_check_t *CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode);
+    /// 1x P_CheckOnmobj: solid thing this actor would stand on / be blocked by after its z step.
+    Actor *CheckOnMobj();
     pair<bool, position_check_t *> TryMove(fixed_t nx, fixed_t ny, bool allowdropoff,
                                               int dropoff_kind = 0);
     bool TeleportMove(const vec_t<fixed_t> &p);

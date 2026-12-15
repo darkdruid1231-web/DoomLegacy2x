@@ -148,6 +148,8 @@ class ACBot : public BotAI
 
     virtual void BuildInput(PlayerInfo *p, int elapsed_tics);
     void ClearPath();
+    void ResetState();      // 1x B_SpawnBot memset
+    bool was_dead;          // the bot has had no live pawn since its last reset
 
     void AvoidMissile(const Actor *missile);
     void ChangeWeapon();

@@ -253,8 +253,9 @@ bool DActor::Touch(Actor *p)
                 return temp;
         }
 
-        // Slamming monsters shouldn't move non-creatures
-        if (!(p->flags & MF_SHOOTABLE))
+        // Slamming monsters shouldn't move non-creatures (Heretic/Hexen). 1x p_map.c:768 (Doom): a skull
+        // slamming into an item or other non-shootable thing still rolls the damage and stops.
+        if (game.mode >= gm_heretic && !(p->flags & MF_SHOOTABLE))
             return true;
 
         damage = ((P_Random() % 8) + 1) * damage;
@@ -517,6 +518,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if ((dtype & dt_TYPEMASK) >= dt_LIVING && (flags & MF_NOBLOOD))
         return false; // only damage living things with poison
 
+    const int tdmg = (thrust_damage >= 0) ? thrust_damage : damage;
+    thrust_damage = -1;
+
     // old recoil code
     // Some close combat weapons do not inflict thrust and push the victim out of reach
     // 1x p_inter.c:3103: a weapon with WPF_NO_THRUST (the chainsaw) does not thrust either
@@ -530,15 +534,16 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
         angle_t ang = R_PointToAngle2(inflictor->pos, pos);
 
-        // 1x p_inter.c:3130: integer thrust, (100<<16>>3) * damage / mass (150 for Heretic)
+        // 1x p_inter.c:3130: integer thrust, (100<<16>>3) * damage / mass (150 for Heretic). 1x thrusts before
+        // the armor takes its share, so a player passes the damage it got.
         {
             const unsigned int factor = ((game.mode >= gm_heretic) ? (150u << 16) : (100u << 16)) >> 3;
             const unsigned int m = (mass >= 1.0f) ? (unsigned int)mass : 1u;
-            thrust = fixed_t(int(factor * (unsigned int)damage / m), true);
+            thrust = fixed_t(int(factor * (unsigned int)tdmg / m), true);
         }
 
         // sometimes a target shot down might fall off a ledge forwards
-        if (damage < 40 && damage > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
+        if (tdmg < 40 && tdmg > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
         {
             ang += ANG180;
             thrust *= 4;
@@ -934,6 +939,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     if (game.skill == sk_baby)
         damage >>= 1; // take half damage in trainer mode
+
+    thrust_damage = damage; // 1x: the thrust is computed here, before the armor
 
     int i, temp;
     // player specific

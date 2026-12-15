@@ -2,7 +2,8 @@
 """Build a PWAD with E1M1's geometry and a bot scenario: player 1 start, player 2 start (the bot, added at
 run time), and a set of pickups in the first rooms. No monsters.
 
-env BOT_SCENARIO=combat adds monsters, =missile imps, a cacodemon, a demon and a barrel.
+env BOT_SCENARIO=combat adds monsters, =missile imps, a cacodemon, a demon and a barrel,
+=weapons the whole arsenal and ammo plus a chaingunner, sergeant, baron and lost soul.
 
 usage: mk_bot_wad.py <DOOM1.WAD> <out.wad>
 """
@@ -38,6 +39,15 @@ if os.environ.get('BOT_SCENARIO') == 'combat':
 if os.environ.get('BOT_SCENARIO') == 'missile':
     things += [(1200, -3600, 180, 3001, 7), (1260, -3560, 180, 3001, 7), (1150, -3560, 0, 2035, 7),
                (1300, -3500, 180, 3002, 7), (1280, -3620, 180, 3005, 7)]
+
+# BOT_SCENARIO=weapons: the whole arsenal and ammo around the bot's start, a chaingunner, a sergeant, a
+# baron and a lost soul to fight with it (weapon choice by range and ammo, chainsaw, rockets, plasma, BFG)
+if os.environ.get('BOT_SCENARIO') == 'weapons':
+    things += [(1000, -3560, 0, 2002, 7), (1100, -3600, 0, 2003, 7), (1000, -3640, 0, 2004, 7),
+               (1100, -3520, 0, 2005, 7), (1000, -3480, 0, 2006, 7), (1150, -3640, 0, 2048, 7),
+               (1150, -3480, 0, 2046, 7), (1050, -3680, 0, 2047, 7), (1200, -3640, 0, 2049, 7),
+               (1250, -3560, 180, 65, 7), (1300, -3600, 180, 3002, 7), (1330, -3500, 180, 3003, 7),
+               (1280, -3440, 180, 3006, 7)]
 
 lumps = [('E1M1', b'')]
 for k in range(1, 11):

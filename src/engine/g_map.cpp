@@ -397,8 +397,16 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // The pawn takes its yaw from the player's ticcmd every tic (PlayerPawn::Move), and the view
     // of a player the server does not control builds that from the pawn.  Start both from the
     // spawn angle, as 1x does with localangle, or a remote player would face 0 until it turns.
-    pi->cmd.yaw = p->yaw >> 16;
-    pi->cmd.pitch = 0;
+    // (A bot builds its ticcmd from the pawn each tic and, as in 1x, its last ticcmd is left alone.)
+    bool is_bot = false;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == pi && LocalPlayers[i].ai)
+            is_bot = true;
+    if (!is_bot)
+    {
+        pi->cmd.yaw = p->yaw >> 16;
+        pi->cmd.pitch = 0;
+    }
 
     // setup gun psprite
     p->SetupPsprites();

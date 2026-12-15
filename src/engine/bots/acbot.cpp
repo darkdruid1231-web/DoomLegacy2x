@@ -196,9 +196,28 @@ ACBot::ACBot(int sk)
     strafetimer = 0;
     weaponchangetimer = 0;
 
+    was_dead = false;
     lastTarget = NULL;
     destination = NULL;
+    ResetState();
 
+    // how high can we jump?
+    fixed_t g = cv_gravity.Get();
+    if (g < 0.1)
+    {
+        JumpHeight = 0;
+        return;
+    }
+    fixed_t vz = cv_jumpspeed.Get();
+    fixed_t temp = (vz / g).floor();
+    JumpHeight = -8 + vz * (temp + 1) - 0.5 * g * temp * (temp + 1); // some margin
+}
+
+/// 1x B_SpawnBot (b_game.c:3087): "heavy handed reset" of the bot's memory, done every time its
+/// pawn is (re)spawned.  The bot's skill is kept.
+void ACBot::ResetState()
+{
+    ClearPath();
     best_item = closest_enemy = closest_missile = teammate = NULL;
     best_other_item = closest_other_enemy = closest_other_teammate = lastMobj = NULL;
     cannot_reach_sector = 0xFFFF;
@@ -214,17 +233,6 @@ ACBot::ACBot(int sk)
     prev_attn = 0;
     item_weight = enemy_weight = teammate_weight = 0;
     other_item_weight = other_enemy_weight = other_teammate_weight = 0;
-
-    // how high can we jump?
-    fixed_t g = cv_gravity.Get();
-    if (g < 0.1)
-    {
-        JumpHeight = 0;
-        return;
-    }
-    fixed_t vz = cv_jumpspeed.Get();
-    fixed_t temp = (vz / g).floor();
-    JumpHeight = -8 + vz * (temp + 1) - 0.5 * g * temp * (temp + 1); // some margin
 }
 
 /// Clears the current path
@@ -842,8 +850,14 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
             ClearPath(); // the dead bot forgets where it was going
         if (use)
             cmd->buttons |= ticcmd_t::BT_USE; // I want to (re)spawn
+        if (subject->pawn && !corpse && was_dead)
+        {
+            was_dead = false;
+            ResetState(); // 1x p_mobj.c:3485 B_SpawnBot on every (re)spawn
+        }
         if (!subject->pawn || corpse)
         {
+            was_dead = true;
             ClearTargets(); // the Actors may be gone before the bot respawns
             lastTarget = NULL;
             return;

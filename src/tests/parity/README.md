@@ -69,3 +69,22 @@ Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with 1x for the w
 - `Actor::CheckPosition` checks things before lines like 1x `P_CheckPosition`, so a missile blocked by both a
   wall and a thing hits the thing.
 - A dead bot keeps `angleturn = pmo->angle >> 16` in its ticcmd.
+
+### Weapons scenario (`BOT_SCENARIO=weapons`)
+
+An arsenal and ammo beside the bot's start and a baron, an arachnotron, a cacodemon and a lost soul. The bot
+fights, dies under the baron and respawns; ticcmds agree with 1x for all 693 tics (`parity_botcmd_weapons`).
+What it needed:
+
+- A Doom skull that slams a non-shootable thing (an item) still rolls `P_Random` and damages it
+  (1x `p_map.c:768`); 2x returned early. Heretic/Hexen keep the early return.
+- The z-reach test in `PIT_CheckThing` and the climb onto a thing in `Actor::TryMove` apply only to players,
+  missiles and non-solid bouncers for the Doom family (1x gives `MF2_PASSMOBJ` to `MT_PLAYER` only).
+- `Actor::XYMovement` splits a fast move into two steps (and fireballs into four) like 1x for the Doom family.
+- A player's knockback uses the damage before the armor takes its share (`thrust_damage`).
+- A Doom player runs 1x `P_CheckOnmobj` (`Actor::CheckOnMobj`) before its z movement, so a corpse under a monster
+  stays on the floor instead of being thrown up by a thrust.
+- `Respawn::Step`: the tic that notices the death only sets the timer, so the bot presses "use" one tic later.
+- `ACBot::ResetState` is 1x `B_SpawnBot`: the bot's memory (look timer, targets, tasks) is cleared at every spawn.
+- 2x does not overwrite a bot's last ticcmd yaw when it spawns, and `compare_cmds.py` does not compare the
+  dumped pawn angle on a tic with "use" (2x respawns the pawn in that tic, 1x one tic later).

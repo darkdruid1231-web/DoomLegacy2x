@@ -196,7 +196,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         if (ccc->block_thing)
         {
             // try to climb on top of it
-            if (ccc->block_thing->Top() - Feet() <= MAXSTEP &&
+            // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
+            if ((game.mode >= gm_heretic || Inherits<PlayerPawn>()) && ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
                 // height &&
                 ccc->op.top - ccc->block_thing->Top() >= height)
@@ -567,8 +568,13 @@ static bool PIT_CheckThing(Actor *thing)
         return true;
     }
 
-    // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other
-    if (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+    // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other.
+    // 1x p_map.c:1344-1392 (Doom): only players (they have MF2_PASSMOBJ), missiles and non-solid bouncers
+    // test the height of another thing. A skull or monster collides with a thing at any height.
+    const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+                               : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
+                                  ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
+    if (z_reach_check)
     {
         // outside Z reach?
         if (tmthing->Feet() >= thing->Top())
@@ -783,6 +789,50 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
     PC_data.xy_move_ok = ret;
     return &PC_data;
+}
+
+static Actor *onmo_self, *onmo_found;
+static fixed_t onmo_x, onmo_y, onmo_z;
+
+/// 1x PIT_CheckOnmobjZ (p_map.c:4794): finds a solid thing overlapping onmo_self at the fake z.
+static bool PIT_CheckOnmobjZ(Actor *thing)
+{
+    if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)))
+        return true;
+    fixed_t blockdist = thing->radius + onmo_self->radius;
+    if (abs((thing->pos.x - onmo_x).value()) >= blockdist.value() ||
+        abs((thing->pos.y - onmo_y).value()) >= blockdist.value())
+        return true;
+    if (thing == onmo_self)
+        return true;
+    if (onmo_z > thing->Top())
+        return true;
+    if (onmo_z + onmo_self->height < thing->pos.z)
+        return true;
+    if (thing->flags & MF_SOLID)
+        onmo_found = thing;
+    return !(thing->flags & MF_SOLID);
+}
+
+/// 1x P_CheckOnmobj (p_map.c:4913): fake the z movement of this actor and return the solid
+/// thing it would overlap there, if any.
+Actor *Actor::CheckOnMobj()
+{
+    fixed_t z = pos.z + vel.z;
+    if (z <= floorz)
+        z = floorz;
+    if (z + height > ceilingz)
+        z = ceilingz - height;
+
+    onmo_self = this;
+    onmo_found = NULL;
+    onmo_x = pos.x;
+    onmo_y = pos.y;
+    onmo_z = z;
+    if (flags & MF_NOCLIPLINE && flags & MF_NOCLIPTHING)
+        return NULL;
+    mp->blockmap->IterateThingsRadius(pos.x, pos.y, radius + MAXRADIUS, PIT_CheckOnmobjZ);
+    return onmo_found;
 }
 
 // Returns true if the mobj is not blocked by anything at p, otherwise returns false.
