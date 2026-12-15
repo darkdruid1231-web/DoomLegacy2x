@@ -377,6 +377,15 @@ add_test(NAME umapinfo_smoke
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # ---------------------------------------------------------------------------
+# test_qmus2mid — MUS to MIDI options midi_compress / midi_create_program.
+# ---------------------------------------------------------------------------
+add_executable(test_qmus2mid unit/test_qmus2mid.cpp ${CMAKE_SOURCE_DIR}/audio/qmus2mid.cpp)
+target_include_directories(test_qmus2mid PRIVATE ${SDL2_INCLUDE_DIRS})
+target_compile_definitions(test_qmus2mid PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME qmus2mid COMMAND test_qmus2mid ${CMAKE_BINARY_DIR}/DOOM1.WAD)
+set_tests_properties(qmus2mid PROPERTIES SKIP_RETURN_CODE 77)
+
+# ---------------------------------------------------------------------------
 # test_acs — ACS script VM type and operation checks.
 # ---------------------------------------------------------------------------
 add_executable(test_acs unit/test_acs.cpp)

@@ -166,6 +166,11 @@ extern consvar_t cv_numChannels;
 extern consvar_t cv_stereoreverse;
 extern consvar_t cv_surround;
 extern consvar_t cv_precachesound;
+extern consvar_t cv_rndsoundpitch;
+extern consvar_t cv_midi_compress;
+extern consvar_t cv_midi_create_program;
+extern consvar_t cv_music_source;
+extern consvar_t cv_soundfont;
 
 // client renderer
 extern consvar_t cv_viewheight;

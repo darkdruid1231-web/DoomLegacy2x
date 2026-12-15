@@ -68,6 +68,11 @@ struct Track
     char *data; /* Primary data */
 };
 
+/// 1x EN_midi_compress: leave out a MIDI event byte that repeats the previous one (default on)
+extern bool qmus_midi_compress;
+/// 1x EN_create_program: write the old "create program" meta event into the first track (default off)
+extern bool qmus_create_program;
+
 int qmus2mid(byte *mus,
              byte *mid, // buffers in memory
              Uint16 division,

@@ -219,6 +219,8 @@ class SoundSystem
     bool StartMusic(const char *name, bool looping = false);
     /// Stops the music fer sure.
     void StopMusic();
+    /// Starts the music that plays again, to apply a changed music option.
+    void RestartMusic();
     /// Returns the lumpname of the currently playing piece of music (or NULL if none).
     const char *GetMusic() const
     {

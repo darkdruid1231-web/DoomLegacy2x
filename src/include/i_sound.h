@@ -63,6 +63,9 @@ void I_ShutdownMusic();
 
 void I_SetMusicVolume(int volume);
 
+/// Sets the SDL_mixer soundfont(s) of the MIDI music, "" is the default of SDL_mixer.
+void I_SetSoundFont(const char *paths);
+
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);

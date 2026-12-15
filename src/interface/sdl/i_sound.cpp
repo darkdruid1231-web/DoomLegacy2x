@@ -1205,6 +1205,34 @@ int I_RegisterSong(void *data, int len)
 
     byte *bdata = static_cast<byte *>(data);
 
+    // 1x music_source: 0 MUS (MUS and MIDI), 1 Auto (all), 2 MP3 only, 3 OGG only
+    {
+        bool is_mus = memcmp(data, MUSMAGIC, 4) == 0;
+        bool is_midi = memcmp(data, "MThd", 4) == 0;
+        bool is_ogg = memcmp(data, "OggS", 4) == 0;
+        bool is_mp3 = len > 3 && (memcmp(data, "ID3", 3) == 0 || (bdata[0] == 0xFF && (bdata[1] & 0xE0) == 0xE0));
+        bool ok = true;
+        switch (cv_music_source.value)
+        {
+            case 0:
+                ok = is_mus || is_midi;
+                break;
+            case 2:
+                ok = is_mp3;
+                break;
+            case 3:
+                ok = is_ogg;
+                break;
+            default:
+                break;
+        }
+        if (!ok)
+        {
+            CONS_Printf("Music not played: music_source %s does not take this music format.\n", cv_music_source.str);
+            return 0;
+        }
+    }
+
     if (memcmp(data, MUSMAGIC, 4) == 0)
     {
         int err;
@@ -1237,6 +1265,15 @@ int I_RegisterSong(void *data, int len)
 #endif
 
     return 0;
+}
+
+void I_SetSoundFont(const char *paths)
+{
+#ifndef NO_MIXER
+    // SDL_mixer reads the soundfont when it loads MIDI music, an empty string is its default
+    if (!Mix_SetSoundFonts(paths && paths[0] ? paths : NULL))
+        CONS_Printf("Soundfont not set: %s\n", Mix_GetError());
+#endif
 }
 
 void I_SetMusicVolume(int volume)
