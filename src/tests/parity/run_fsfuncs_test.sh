@@ -17,6 +17,7 @@ T frag2=2
 T frag absent=0
 T color set=3
 T color get=3
+T clocktic running=1
 T things=1
 T cvar none=[]
 T testloc=1

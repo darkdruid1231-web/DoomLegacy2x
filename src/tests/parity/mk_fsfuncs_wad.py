@@ -28,6 +28,7 @@ print("T frag2=", playeraddfrag(0), "\\n");
 print("T frag absent=", playeraddfrag(5), "\\n");
 print("T color set=", skincolor(0, 3), "\\n");
 print("T color get=", skincolor(0), "\\n");
+print("T clocktic running=", clocktic() > 0, "\\n");
 print("T things=", mapthings(), "\\n");
 print("T cvar none=[", checkcvar("nosuchcvar"), "]\\n");
 print("T testloc=", testlocation(playerobj(0)), "\\n");

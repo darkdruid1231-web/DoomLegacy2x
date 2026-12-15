@@ -295,7 +295,7 @@ void SF_Beep()
 void SF_Clock()
 {
     t_return.type = svt_int;
-    t_return.value.i = (current_map->maptic * 100) / 35;
+    t_return.value.i = (game.tic * 100) / 35; // 1x: gametic
 }
 
 // script function
@@ -2939,10 +2939,9 @@ void SF_CheckSight()
 
 void SF_ClockTic()
 {
-    // clocktic()
-    // Returns the current tic counter
+    // clocktic() (1x t_func.c:3637): the game's tic counter, which keeps counting across levels
     t_return.type = svt_int;
-    t_return.value.i = current_map->maptic;
+    t_return.value.i = game.tic;
 }
 
 // Exl: Modified by Tox to take a pitch parameter

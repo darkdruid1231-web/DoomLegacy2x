@@ -119,4 +119,4 @@ the expected lines are what 1x prints for the same script. Notes:
   with an unknown tag is an error in both engines (aborts the script, so it comes last).
 - `objstate`/`get/setobjproperty` state selectors are indices of the 2x state table. `playdemo` is deferred through
   the console like every 2x demo start. `setfade` is drawn by `V_DrawFSFade` (software: palette blend, GL: tinted
-  quad) and cleared with the level, like 1x `fs_fadealpha`. `clocktic` stays on `maptic`, 2x has no `gametic`.
+  quad) and cleared with the level, like 1x `fs_fadealpha`. `clock`/`clocktic` use `game.tic`, the 2x `gametic` (counts across levels like 1x); the first level starts one tic later than in 1x (2x loads the level after incrementing the tic), so only `> 0` is compared.
