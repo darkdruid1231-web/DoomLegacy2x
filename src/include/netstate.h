@@ -28,6 +28,9 @@ class BitStream;
 namespace netstate
 {
 
+/// Sizes of the arrays in a snapshot; n_interface.cpp checks them against NUMAMMO / NUMARMOR.
+enum { NET_AMMO = 12, NET_ARMOR = 5 };
+
 /// One player in the packet.  Human and bot players look the same on the wire.
 struct PlayerSnap
 {
@@ -36,6 +39,14 @@ struct PlayerSnap
     int32_t x = 0, y = 0, z = 0;
     uint32_t yaw = 0;
     uint16_t state = 0;
+    // Pawn state the HUD and the weapon code read.  2x joined clients run no player thinkers,
+    // so nothing else updates it after the join savegame.
+    int16_t health = 0;
+    int16_t armor[NET_ARMOR] = {};
+    int16_t ammo[NET_AMMO] = {};
+    uint32_t keycards = 0;
+    uint8_t readyweapon = 0;
+    uint64_t weaponowned = 0; ///< bit n set: weapon n is owned
 };
 
 /// The packet carries a coordinate as the raw 16.16 value.  fixed_t(int) would shift it again,

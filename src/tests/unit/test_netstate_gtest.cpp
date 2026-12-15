@@ -60,6 +60,30 @@ TEST(NetState, HumansAndBotsRoundTrip)
     }
 }
 
+TEST(NetState, PawnStateRoundTrips)
+{
+    PlayerSnap p = Snap(1, true, 5);
+    p.health = -37;
+    p.armor[1] = 200;
+    p.ammo[0] = 50;
+    p.ammo[NET_AMMO - 1] = 999;
+    p.keycards = 0x1ffff;
+    p.readyweapon = 7;
+    p.weaponowned = (uint64_t(1) << 40) | 0x5;
+    uint8_t buf[256];
+    size_t n = Encode(TYPE, 0, {p}, buf, sizeof(buf));
+    uint32_t tic;
+    std::vector<PlayerSnap> out;
+    ASSERT_TRUE(Receive(buf, n, tic, out));
+    EXPECT_EQ(-37, out[0].health);
+    EXPECT_EQ(200, out[0].armor[1]);
+    EXPECT_EQ(50, out[0].ammo[0]);
+    EXPECT_EQ(999, out[0].ammo[NET_AMMO - 1]);
+    EXPECT_EQ(0x1ffffu, out[0].keycards);
+    EXPECT_EQ(7, out[0].readyweapon);
+    EXPECT_EQ(p.weaponowned, out[0].weaponowned);
+}
+
 TEST(NetState, SparsePlayerNumbersAreKept)
 { // a map keyed by number has gaps when players leave; the packet must carry the numbers, not
   // the positions (the old code indexed the map by position and dereferenced null entries)
@@ -107,7 +131,7 @@ TEST(NetState, LengthIsWhatWasWrittenNotTheBuffer)
     uint8_t buf[2048];
     memset(buf, 0xAA, sizeof(buf));
     size_t n = Encode(TYPE, 1, {Snap(1, true, 1)}, buf, sizeof(buf));
-    EXPECT_EQ(6u + 20u, n);
+    EXPECT_EQ(6u + 20u + 2u + 2u * NET_ARMOR + 2u * NET_AMMO + 4u + 1u + 8u, n);
 }
 
 TEST(NetState, PlayersThatDoNotFitAreDroppedAndCounted)
@@ -115,7 +139,8 @@ TEST(NetState, PlayersThatDoNotFitAreDroppedAndCounted)
     std::vector<PlayerSnap> in;
     for (int i = 1; i <= 10; i++)
         in.push_back(Snap(i, true, i));
-    uint8_t buf[6 + 3 * 20 + 5]; // room for three players with pawns
+    const size_t PER = 20 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8;
+    uint8_t buf[6 + 3 * PER + 5]; // room for three players with pawns
     size_t n = Encode(TYPE, 1, in, buf, sizeof(buf));
     uint32_t tic;
     std::vector<PlayerSnap> out;
@@ -152,7 +177,7 @@ TEST(NetState, BotsAreNotSpecial)
         in.push_back(Snap(i, true, i));
     uint8_t buf[2048];
     size_t n = Encode(TYPE, 1, in, buf, sizeof(buf));
-    EXPECT_EQ(6u + 5u * 20u, n);
+    EXPECT_EQ(6u + 5u * (20u + 2u + 2u * NET_ARMOR + 2u * NET_AMMO + 4u + 1u + 8u), n);
 }
 
 

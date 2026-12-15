@@ -685,6 +685,24 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                         remotePlayer->interp_elapsed = 0;
                     }
                 }
+                // Pawn state (no player thinkers run on a client, so this is the only update).
+                {
+                    GameInfo::player_iter_t pi = game.Players.find(pnum);
+                    PlayerPawn *pw = (pi != game.Players.end() && pi->second) ? pi->second->pawn : nullptr;
+                    if (pw && hasMobj)
+                    {
+                        pw->health = sn.health;
+                        for (int k = 0; k < NUMARMOR; k++)
+                            pw->armorpoints[k] = sn.armor[k];
+                        for (int k = 0; k < NUMAMMO; k++)
+                            pw->ammo[k] = sn.ammo[k];
+                        pw->keycards = (int)sn.keycards;
+                        if (sn.readyweapon < NUMWEAPONS)
+                            pw->readyweapon = (weapontype_t)sn.readyweapon;
+                        for (int k = 0; k < NUMWEAPONS; k++)
+                            pw->weaponowned[k] = (sn.weaponowned >> k) & 1;
+                    }
+                }
                 (void)stateIndex; // State lookup would be needed for full implementation
             }
         }

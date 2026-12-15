@@ -21,7 +21,7 @@ namespace netstate
 
 static const size_t HEADER = 1 + 4 + 1;      // type, tic, count
 static const size_t PLAYER_NOMOBJ = 1 + 1;   // number, has_mobj
-static const size_t PLAYER_MOBJ = 1 + 1 + 4 + 4 + 4 + 4 + 2;
+static const size_t PLAYER_MOBJ = 1 + 1 + 4 + 4 + 4 + 4 + 2 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8;
 
 size_t MaxPlayers(size_t cap)
 {
@@ -64,6 +64,15 @@ size_t Encode(uint8_t packet_type, uint32_t tic, const std::vector<PlayerSnap> &
             bs.write(p.z);
             bs.write(p.yaw);
             bs.write(p.state);
+            bs.write(uint16_t(p.health));
+            for (int k = 0; k < NET_ARMOR; k++)
+                bs.write(uint16_t(p.armor[k]));
+            for (int k = 0; k < NET_AMMO; k++)
+                bs.write(uint16_t(p.ammo[k]));
+            bs.write(p.keycards);
+            bs.write(p.readyweapon);
+            bs.write(uint32_t(p.weaponowned & 0xffffffffu));
+            bs.write(uint32_t(p.weaponowned >> 32));
         }
     }
     // BitStream(buf, cap) counts the whole buffer as written, so the length is the position
@@ -100,6 +109,15 @@ bool Decode(lnet::BitStream &s, uint32_t &tic, std::vector<PlayerSnap> &players)
             p.z = s.readInt32();
             p.yaw = s.readUInt32();
             p.state = s.readUInt16();
+            p.health = int16_t(s.readUInt16());
+            for (int k = 0; k < NET_ARMOR; k++)
+                p.armor[k] = int16_t(s.readUInt16());
+            for (int k = 0; k < NET_AMMO; k++)
+                p.ammo[k] = int16_t(s.readUInt16());
+            p.keycards = s.readUInt32();
+            p.readyweapon = s.readUInt8();
+            uint32_t lo = s.readUInt32(), hi = s.readUInt32();
+            p.weaponowned = (uint64_t(hi) << 32) | lo;
         }
         players.push_back(p);
     }

@@ -1312,6 +1312,19 @@ void LNetInterface::BroadcastGameState()
             sn.z = netstate::FixedToWire(p->pawn->pos.z);
             sn.yaw = p->pawn->yaw;
             sn.state = 0; // state index not available for PlayerPawn
+            static_assert(netstate::NET_AMMO >= NUMAMMO && netstate::NET_ARMOR >= NUMARMOR,
+                          "netstate arrays too small");
+            static_assert(NUMWEAPONS <= 64, "weaponowned does not fit the snapshot");
+            sn.health = static_cast<int16_t>(p->pawn->health);
+            for (int k = 0; k < NUMARMOR; k++)
+                sn.armor[k] = static_cast<int16_t>(p->pawn->armorpoints[k]);
+            for (int k = 0; k < NUMAMMO; k++)
+                sn.ammo[k] = static_cast<int16_t>(p->pawn->ammo[k]);
+            sn.keycards = static_cast<uint32_t>(p->pawn->keycards);
+            sn.readyweapon = static_cast<uint8_t>(p->pawn->readyweapon);
+            for (int k = 0; k < NUMWEAPONS; k++)
+                if (p->pawn->weaponowned[k])
+                    sn.weaponowned |= uint64_t(1) << k;
         }
         snaps.push_back(sn);
     }
