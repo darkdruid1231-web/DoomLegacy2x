@@ -20,6 +20,7 @@ T color get=3
 T clocktic running=1
 T things=1
 T cvar none=[]
+T setcorona ok
 T testloc=1
 T prop get=20
 T prop set=50

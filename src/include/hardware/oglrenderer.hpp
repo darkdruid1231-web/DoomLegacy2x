@@ -133,6 +133,12 @@ struct FrameLight {
   float r, g, b;        ///< Light color (0-1)
   float radius;         ///< Attenuation radius in world units
   bool  isProjectile;   ///< True for missile/explosion sprites — enables corona flicker
+  // Script-edited sprite light (FS setcorona): own corona colour/size.
+  bool  custom;         ///< True if the corona fields below apply
+  float cr, cg, cb, ca; ///< Corona colour and alpha (0-1)
+  float csize;          ///< Corona size in world units
+  FrameLight() : x(0), y(0), z(0), r(0), g(0), b(0), radius(0), isProjectile(false),
+                 custom(false), cr(0), cg(0), cb(0), ca(0), csize(0) {}
 };
 
 /// \brief OpenGL renderer.
@@ -188,6 +194,7 @@ private:
 
   // Dynamic lights collected at the start of each 3D frame.
   std::vector<FrameLight> framelights;
+  std::vector<FrameLight> extracoronas; ///< Corona-only lights (no dynamic light), from setcorona.
   void CollectDynamicLights(class Actor *pov);
   void AccumDynLight(float px, float py, float pz, float &r, float &g, float &b) const;
   /// Transform framelights to eye-space and upload as shader uniforms.

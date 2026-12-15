@@ -31,6 +31,8 @@ print("T color get=", skincolor(0), "\\n");
 print("T clocktic running=", clocktic() > 0, "\\n");
 print("T things=", mapthings(), "\\n");
 print("T cvar none=[", checkcvar("nosuchcvar"), "]\\n");
+setcorona(3, 3, "ff00ff00"); setcorona(3, 0, 3); setcorona(999, 3, 1);
+print("T setcorona ok\\n");
 print("T testloc=", testlocation(playerobj(0)), "\\n");
 mobj mon;
 mon = spawn(1, 3056, -3584, 0);

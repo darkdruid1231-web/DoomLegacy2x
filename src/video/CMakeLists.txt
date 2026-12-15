@@ -25,6 +25,7 @@ hardware/oglhelpers.cpp
 hardware/hw_gbuffer.cpp
 hardware/hw_postfx.cpp
 hardware/hw_lightdefs.cpp
+hardware/hw_spritelight.cpp
 hardware/hw_quadbatch.cpp
 hardware/hw_shadowmap.cpp
 )

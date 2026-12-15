@@ -80,6 +80,7 @@
 #include "p_spec.h"
 #include "g_type.h"
 #include "fsmove.h"
+#include "hardware/hw_spritelight.h"
 #include "v_video.h"
 
 #include "r_data.h"
@@ -2447,70 +2448,42 @@ void SF_SetNodeScript()
     mo->nodescript = nodepatrol::StoredScript(sn);
 }
 
+// SetCorona( id, attribute, value )
+// SetCorona( id, type, xoffset, yoffset, color, radius, dynamic_color, dynamic_radius )
+// 1x t_func.c:4386.  Edits the sprite light table (hw_spritelight.cpp); only the
+// hardware renderer draws it.  1x checks for 7 arguments but reads 8 (the
+// documented form): here 8 is accepted, and 7 leaves dynamic_radius unchanged.
 void SF_SetCorona()
 {
-#warning setcorona: Hurdler, must be uncommented once the new dynamic light code is OK
-#if 0
-
-    if (rendermode == render_soft)
-        return; // do nothing in software mode
-    if (t_argc != 3 && t_argc != 7)
+    if (t_argc != 3 && t_argc != 7 && t_argc != 8)
     {
-        script_error("Incorrect parameters.\n");
+        script_error("SetCorona: needs 3 or 8 arguments\n");
         return;
     }
-    //this function accept 2 kinds of parameters
+    int num = intvalue(t_argv[0]);
+    if (num < 0 || num >= NUM_LIGHTS)
+        return; // 1x: silently ignored
+
     if (t_argc == 3)
     {
-        int    num  = t_argv[0].value.i; // which corona we want to modify
-        int    what = t_argv[1].value.i; // what we want to modify (type, color, offset,...)
-        int    ival = t_argv[2].value.i; // the value of what we modify
-        double fval = ((double)t_argv[3].value.f / FRACUNIT);
+        int what = intvalue(t_argv[1]);
+        bool str = t_argv[2].type == svt_string;
+        if (!SpriteLight_SetField(num, what, str ? 0 : intvalue(t_argv[2]),
+                                  (what >= 1 && what <= 2) || what == 4 || what == 6 ? fixedvalue(t_argv[2]).Float() : 0.0,
+                                  str, str ? t_argv[2].value.s : NULL))
+            CONS_Printf("SetCorona: what %d\n", what);
+        return;
+    }
 
-        switch (what)
-        {
-        case 0: lspr[num].type = ival; break;
-        case 1: lspr[num].light_xoffset = fval; break;
-        case 2: lspr[num].light_yoffset = fval; break;
-        case 3:
-            if (t_argv[2].type == svt_string)
-                lspr[num].corona_color = String2Hex(t_argv[2].value.s);
-            else
-                memcpy(&lspr[num].corona_color, &ival, sizeof(int));
-            break;
-        case 4: lspr[num].corona_radius = fval; break;
-        case 5:
-            if (t_argv[2].type == svt_string)
-                lspr[num].dynamic_color = String2Hex(t_argv[2].value.s);
-            else
-                memcpy(&lspr[num].dynamic_color, &ival, sizeof(int));
-            break;
-        case 6:
-            lspr[num].dynamic_radius = fval;
-            lspr[num].dynamic_sqrradius = sqrt(lspr[num].dynamic_radius);
-            break;
-        default: CONS_Printf("Error in setcorona\n"); break;
-        }
-    }
-    else
-    {
-        int num = t_argv[0].value.i; // which corona we want to modify
-        lspr[num].type          = t_argv[1].value.i;
-        lspr[num].light_xoffset = t_argv[2].value.f;
-        lspr[num].light_yoffset = t_argv[3].value.f;
-        if (t_argv[4].type == svt_string)
-            lspr[num].corona_color = String2Hex(t_argv[4].value.s);
-        else
-            memcpy(&lspr[num].corona_color, &t_argv[4].value.i, sizeof(int));
-        lspr[num].corona_radius = t_argv[5].value.f;
-        if (t_argv[6].type == svt_string)
-            lspr[num].dynamic_color = String2Hex(t_argv[6].value.s);
-        else
-            memcpy(&lspr[num].dynamic_color, &t_argv[6].value.i, sizeof(int));
-        lspr[num].dynamic_radius = t_argv[7].value.f;
-        lspr[num].dynamic_sqrradius = sqrt(lspr[num].dynamic_radius);
-    }
-#endif // if 0
+    bool cs = t_argv[4].type == svt_string;
+    bool ds = t_argv[6].type == svt_string;
+    spr_light_t old = sprite_light[num];
+    SpriteLight_SetAll(num, intvalue(t_argv[1]), fixedvalue(t_argv[2]).Float(),
+                       fixedvalue(t_argv[3]).Float(),
+                       cs ? SpriteLight_ParseColor(t_argv[4].value.s) : (uint32_t)intvalue(t_argv[4]),
+                       fixedvalue(t_argv[5]).Float(),
+                       ds ? SpriteLight_ParseColor(t_argv[6].value.s) : (uint32_t)intvalue(t_argv[6]),
+                       t_argc == 8 ? fixedvalue(t_argv[7]).Float() : old.dynamic_radius);
 }
 
 //////////////////////////////////////////////////////////////////////////

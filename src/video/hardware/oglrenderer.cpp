@@ -73,6 +73,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/hw_gbuffer.h"
 #include "hardware/hw_shadowmap.h"
 #include "hardware/hw_lightdefs.h"
+#include "hardware/hw_spritelight.h"
 #include "hardware/hw_quadbatch.h"
 
 #include "am_map.h"
@@ -160,6 +161,7 @@ static const int NUM_SPRITE_LIGHTS = sizeof(spriteLightTable) / sizeof(spriteLig
 void OGLRenderer::CollectDynamicLights(Actor *pov)
 {
     framelights.clear();
+    extracoronas.clear();
     if (!mp)
         return;
 
@@ -184,6 +186,43 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
             DActor *da = dynamic_cast<DActor *>(th);
             if (!da)
                 continue;
+
+            // --- Script-edited sprite lights (FS setcorona, 1x sprite_light[]) ---
+            if (da->state && cv_monball_light.value)
+            {
+                int lt = SpriteLight_ForSprite(da->state->sprite);
+                const spr_light_t &sl = sprite_light[lt];
+                if (lt != LT_NOLIGHT && (sl.impl_flags & SLI_changed))
+                {
+                    FrameLight cl;
+                    cl.x = da->pos.x.Float();
+                    cl.y = da->pos.y.Float();
+                    cl.z = da->pos.z.Float() + sl.light_yoffset;
+                    if (sl.light_yoffset == 0.0f)
+                        cl.z = (da->pos.z + (da->height >> 1)).Float();
+                    cl.r = sl.dynamic_color.red / 255.0f;
+                    cl.g = sl.dynamic_color.green / 255.0f;
+                    cl.b = sl.dynamic_color.blue / 255.0f;
+                    cl.radius = sl.dynamic_radius;
+                    cl.isProjectile = (sl.splgt_flags & 0xF0) == SPLT_rocket;
+                    cl.custom = true;
+                    cl.cr = sl.corona_color.red / 255.0f;
+                    cl.cg = sl.corona_color.green / 255.0f;
+                    cl.cb = sl.corona_color.blue / 255.0f;
+                    cl.ca = sl.corona_color.alpha / 255.0f;
+                    cl.csize = (sl.splgt_flags & SPLGT_corona) ? sl.corona_radius : 0.0f;
+                    if (sl.splgt_flags & SPLGT_dynamic)
+                    {
+                        if (cl.radius > 0.0f)
+                            framelights.push_back(cl);
+                        else if (cl.csize > 0.0f)
+                            extracoronas.push_back(cl);
+                    }
+                    else if (cl.csize > 0.0f)
+                        extracoronas.push_back(cl);
+                    continue;
+                }
+            }
 
             // --- Static decorative emitters (data-driven via hw_lightdefs) ---
             FrameLight fl;
@@ -523,7 +562,7 @@ void OGLRenderer::DrawAllBlobShadows() const
 /// Camera-aligned billboard quads are built from the modelview matrix.
 void OGLRenderer::DrawAllCoronas() const
 {
-    if (framelights.empty() || !coronaTex)
+    if ((framelights.empty() && extracoronas.empty()) || !coronaTex)
         return;
 
     // Extract camera right and up vectors from the current modelview matrix.
@@ -562,9 +601,12 @@ void OGLRenderer::DrawAllCoronas() const
     const float FADE_START = 512.0f;
     const float FADE_END   = 2048.0f;
 
-    for (size_t i = 0; i < framelights.size(); i++)
+    for (size_t i = 0; i < framelights.size() + extracoronas.size(); i++)
     {
-        const FrameLight &fl = framelights[i];
+        const FrameLight &fl = i < framelights.size() ? framelights[i]
+                                                       : extracoronas[i - framelights.size()];
+        if (fl.custom && fl.csize <= 0.0f)
+            continue; // dynamic light only, no corona
 
         // World-space distance from camera to light.
         float dx = fl.x - x, dy = fl.y - y, dz = fl.z - z;
@@ -589,11 +631,19 @@ void OGLRenderer::DrawAllCoronas() const
 
         // Corona size: proportional to light radius, scaled by the CVar.
         float size = fl.radius * 0.15f * coronaScale;
+        float cr = fl.r, cg = fl.g, cb = fl.b;
+        if (fl.custom)
+        {
+            // setcorona: own colour, alpha and size (alpha scales the distance fade).
+            size = fl.csize * 0.25f * coronaScale;
+            cr = fl.cr; cg = fl.cg; cb = fl.cb;
+            alpha *= fl.ca;
+        }
 
         float lx = fl.x, ly = fl.y, lz = fl.z;
 
         // Build a camera-facing quad centered at the light position.
-        glColor4f(fl.r, fl.g, fl.b, alpha);
+        glColor4f(cr, cg, cb, alpha);
         glBegin(GL_QUADS);
         glTexCoord2f(0,0); glVertex3f(lx - rx*size - ux*size, ly - ry*size - uy*size, lz - rz*size - uz*size);
         glTexCoord2f(1,0); glVertex3f(lx + rx*size - ux*size, ly + ry*size - uy*size, lz + rz*size - uz*size);
