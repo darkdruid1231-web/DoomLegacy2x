@@ -174,6 +174,36 @@ divline_t::lineside_e divline_t::PointOnSide(const fixed_t px, const fixed_t py)
     return LS_BACK; // backside
 }
 
+/// 1x P_PointOnDivlineSide (p_maputl.c:180), for the trace intercept tests
+divline_t::lineside_e divline_t::PointOnSide1x(const fixed_t px, const fixed_t py) const
+{
+    const int32_t ldx = dx.value(), ldy = dy.value();
+
+    if (!ldx)
+    {
+        if (px <= x)
+            return ldy > 0 ? LS_BACK : LS_FRONT;
+        return ldy < 0 ? LS_BACK : LS_FRONT;
+    }
+    if (!ldy)
+    {
+        if (py <= y)
+            return ldx < 0 ? LS_BACK : LS_FRONT;
+        return ldx > 0 ? LS_BACK : LS_FRONT;
+    }
+
+    const int32_t rx = (px - x).value();
+    const int32_t ry = (py - y).value();
+
+    // try to quickly decide by looking at sign bits
+    if ((ldy ^ ldx ^ rx ^ ry) < 0)
+        return ((ldy ^ rx) < 0) ? LS_BACK : LS_FRONT; // (left is negative)
+
+    const int32_t left = int32_t((int64_t(ldy >> 8) * (rx >> 8)) >> 16);
+    const int32_t right = int32_t((int64_t(ry >> 8) * (ldx >> 8)) >> 16);
+    return (right >= left) ? LS_BACK : LS_FRONT; // 0 = front side, 1 = back side
+}
+
 /// \brief Finds the intercept point of two 2D line segments
 /// \ingroup g_geoutils
 /*!
@@ -305,6 +335,31 @@ int bbox_t::BoxOnLineSide(const line_t *ld) const
 
 /// Returns the subsector_t corresponding to the BSP leaf to which the point (x,y) belongs.
 /// NOTE that (x,y) may be outside the actual subsector_t, yet inside the leaf node.
+/// 1x R_PointOnSide (r_main.c:369): the side of a BSP node a point is on. Its fixed-point
+/// truncation matters for points on or very near a partition line, where it can pick the
+/// other side than the exact test of divline_t::PointOnSide (bot nodes sit on lines).
+static int PointOnNodeSide(const node_t *node, fixed_t x, fixed_t y)
+{
+    int32_t ndx = node->dx.value(), ndy = node->dy.value();
+
+    if (ndx == 0)
+        return ((x <= node->x) ? (ndy > 0) : (ndy < 0)) ? 1 : 0;
+    if (ndy == 0)
+        return ((y <= node->y) ? (ndx < 0) : (ndx > 0)) ? 1 : 0;
+
+    int32_t dx = (x - node->x).value();
+    int32_t dy = (y - node->y).value();
+
+    // decide quickly by looking at the sign bits
+    if ((ndy ^ ndx ^ dx ^ dy) < 0)
+        return ((ndy ^ dx) < 0) ? 1 : 0;
+
+    // reduction shift to prevent overflow
+    int32_t left = int32_t((int64_t(ndy >> 16) * dx) >> 16);
+    int32_t right = int32_t((int64_t(dy) * (ndx >> 16)) >> 16);
+    return (right < left) ? 0 : 1;
+}
+
 subsector_t *Map::GetSubsector(fixed_t x, fixed_t y)
 {
     // single subsector is a special case
@@ -316,7 +371,7 @@ subsector_t *Map::GetSubsector(fixed_t x, fixed_t y)
     while (!(nodenum & NF_SUBSECTOR))
     {
         node_t *node = &nodes[nodenum];
-        int side = node->PointOnSide(x, y);
+        int side = PointOnNodeSide(node, x, y);
         nodenum = node->children[side];
     }
 
@@ -779,8 +834,8 @@ static bool PIT_AddLineIntercepts(line_t *ld)
     const int dx = trace.delta.x.value(), dy = trace.delta.y.value();
     if (dx > lim || dy > lim || dx < -lim || dy < -lim)
     {
-        s1 = trace.dl.PointOnSide(ld->v1->x, ld->v1->y);
-        s2 = trace.dl.PointOnSide(ld->v2->x, ld->v2->y);
+        s1 = trace.dl.PointOnSide1x(ld->v1->x, ld->v1->y);
+        s2 = trace.dl.PointOnSide1x(ld->v2->x, ld->v2->y);
     }
     else
     {
@@ -846,8 +901,8 @@ static bool PIT_AddThingIntercepts(Actor *thing)
         y2 = thing->pos.y + thing->radius;
     }
 
-    int s1 = trace.dl.PointOnSide(x1, y1);
-    int s2 = trace.dl.PointOnSide(x2, y2);
+    int s1 = trace.dl.PointOnSide1x(x1, y1);
+    int s2 = trace.dl.PointOnSide1x(x2, y2);
 
     if (s1 == s2)
         return true; // line isn't crossed

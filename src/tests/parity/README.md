@@ -11,6 +11,9 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 
 * `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
   diverging tic (RNG index or actor state).
+* `run_botnodes_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
+  of a stock map in both engines (1x `DL_BOTNODES=file`, 2x `-botnodes file`) and `compare_botnodes.py`
+  compares node positions, links and costs.
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 

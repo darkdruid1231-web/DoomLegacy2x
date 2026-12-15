@@ -582,6 +582,9 @@ struct divline_t
 
     /// Returns the side of the divline the given point is on.
     lineside_e PointOnSide(const fixed_t px, const fixed_t py) const;
+    /// 1x P_PointOnDivlineSide (p_maputl.c:180): the lossy fixed-point side test the 1x traces use.
+    /// A point on the line (also the start of the divline) is decided by the sign bits.
+    lineside_e PointOnSide1x(const fixed_t px, const fixed_t py) const;
 
     /// Returns the fractional length along the divline where the other divline intercepts it, or 0
     /// if parallel.

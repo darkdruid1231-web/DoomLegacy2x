@@ -25,6 +25,7 @@
 
 #include "m_fixed.h"
 #include "vect.h"
+#include <cstdio>
 #include <list>
 #include <vector>
 
@@ -90,8 +91,9 @@ class BotNodes
 {
     class Map *mp;
 
-    // node grid
-    fixed_t xOrigin, yOrigin;
+    // node grid, as in 1x b_node.c: nodes lie on the multiples of GRIDSIZE map units, the array
+    // starts at the grid column/row (offsetX, offsetY) of the lowest vertex
+    int offsetX, offsetY;
     int xSize, ySize;
     int numbotnodes;
 
@@ -106,7 +108,12 @@ class BotNodes
 
     BotNodes(Map *m);
 
+    /// Parity dump of the node graph (tests/parity): "C count", "N x y" per node and
+    /// "L x y dir tx ty cost" per link, positions in map units.
+    void Dump(FILE *out);
+
     void BuildNodes(SearchNode_t *node);
+    void CreateMapNode(int mx, int my);
 
     bool DirectlyReachable(class Actor *a, fixed_t x, fixed_t y, fixed_t destx, fixed_t desty);
 
@@ -116,26 +123,26 @@ class BotNodes
 
     bool FindPath(std::list<SearchNode_t *> &path, SearchNode_t *start, SearchNode_t *dest);
 
-    // nodes lie at the middle of their grid cell
-    // map coordinates into grid coordinates
-    inline int x2PosX(fixed_t x)
-    {
-        return (x - xOrigin).floor() >> GRIDBITS;
-    };
-    inline int y2PosY(fixed_t y)
-    {
-        return (y - yOrigin).floor() >> GRIDBITS;
-    };
+    // 1x b_node.c x2PosX: truncate a map coordinate to the grid (float arithmetic, as in 1x)
+    inline int x2PosX(fixed_t x) { return int(x.Float() / float(GRIDSIZE)) - offsetX; }
+    inline int y2PosY(fixed_t y) { return int(y.Float() / float(GRIDSIZE)) - offsetY; }
+    // 1x x2ClosestPosX: round a map coordinate to the grid
+    inline int x2ClosestPosX(fixed_t x) { return int(double(x.Float() / float(GRIDSIZE)) + 0.5) - offsetX; }
+    inline int y2ClosestPosY(fixed_t y) { return int(double(y.Float() / float(GRIDSIZE)) + 0.5) - offsetY; }
+    // 1x Mapx2PosX: map thing coordinate (integer units) to the grid
+    inline int Mapx2PosX(int x) { return x / GRIDSIZE - offsetX; }
+    inline int Mapy2PosY(int y) { return y / GRIDSIZE - offsetY; }
 
     // grid coordinates into map coordinates
-    inline fixed_t posX2x(int nx)
-    {
-        return fixed_t((nx << GRIDBITS) + GRIDSIZE / 2) + xOrigin;
-    };
-    inline fixed_t posY2y(int ny)
-    {
-        return fixed_t((ny << GRIDBITS) + GRIDSIZE / 2) + yOrigin;
-    };
+    inline fixed_t posX2x(int nx) { return fixed_t((nx + offsetX) * GRIDSIZE); }
+    inline fixed_t posY2y(int ny) { return fixed_t((ny + offsetY) * GRIDSIZE); }
+
+    /// 1x B_GetNodeCost: the cost of entering the node, by the floor type under it
+    int GetNodeCost(SearchNode_t *node);
+    /// 1x B_SetNode_TeleDest: link the node a teleporter line leads to
+    void SetNodeTeleDest(SearchNode_t *src_node);
+    /// 1x B_CheckNodePosition: does a thing of this radius fit at the position
+    bool CheckNodePosition(class Actor *mo, fixed_t x, fixed_t y);
 };
 
 /// \brief Heap-based priority queue for SearchNodes.

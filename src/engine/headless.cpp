@@ -3,6 +3,7 @@
 //   -headless            SDL dummy video/audio, virtual clock, no rendering
 //   -maxtics N           quit after N map tics (default: run forever)
 //   -statedump FILE      write the per-tic state lines (default: stdout)
+//   -botnodes FILE       write the bot node graph on the first tic
 //   -rndindex N          start the play RNG at index N when the game starts
 #include "headless.h"
 
@@ -16,6 +17,7 @@
 #include "g_actor.h"
 #include "g_map.h"
 #include "g_player.h"
+#include "b_path.h"
 #include "g_pawn.h"
 #include "i_system.h"
 #include "info.h"
@@ -95,10 +97,28 @@ void OnGameStart()
         P_SetRandIndex(byte(atoi(M_GetNextParm())));
 }
 
+// -botnodes FILE: write the bot node graph once, as the 1x reference patch does (DL_BOTNODES)
+static void DumpBotNodes(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-botnodes") || !M_IsNextParm())
+        return;
+    done = true;
+    if (!m->botnodes)
+        m->botnodes = new BotNodes(m);
+    if (FILE *f = fopen(M_GetNextParm(), "w"))
+    {
+        m->botnodes->Dump(f);
+        fclose(f);
+    }
+}
+
 void OnTic(Map *m)
 {
     if (!active)
         return;
+
+    DumpBotNodes(m);
 
     lines.clear();
     m->IterateThinkers(Collect);
