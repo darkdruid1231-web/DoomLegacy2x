@@ -830,6 +830,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     // needed so bot doesn't hold down use before reaching a switch
 
     cmd->Clear();
+    if (pawn)
+        cmd->yaw = short(pawn->yaw >> 16); // 1x b_game.c: angleturn is set before bot_dead
 
     {
         // 1x b_game.c:3003: a bot waits botrespawntime seconds after dying before it respawns

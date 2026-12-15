@@ -803,6 +803,12 @@ add_test(NAME parity_botcmd_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 369)
 set_tests_properties(parity_botcmd_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=combat;DL_TRIES=3")
+# parity_botcmd_missile — two imps, a demon, a cacodemon and a barrel: missile avoidance, weapon change, death
+# (a dead bot keeps its yaw in the ticcmd). All 493 tics agree.
+add_test(NAME parity_botcmd_missile
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 490)
+set_tests_properties(parity_botcmd_missile PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=missile;DL_TRIES=3")
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.

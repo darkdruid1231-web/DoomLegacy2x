@@ -735,6 +735,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
     bool ret = true;
 
+    // 1x P_CheckPosition (p_map.c:1907-1943) checks the things first and the lines after that: a missile
+    // that is blocked by both a thing and a wall hits the thing, and it is never blocked by a line
+    // before the things have been touched.
     if (mode & Actor::PC_LINES)
     {
         // The base floor / ceiling is from the subsector that contains the point.
@@ -749,11 +752,6 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
         PC_data.op.lowfloor = PC_data.op.bottom; // necessary if no lines are encountered...
-
-        // check lines
-        if (!(flags & MF_NOCLIPLINE) &&
-            !mp->blockmap->IterateLinesRadius(p.x, p.y, radius, PIT_CheckLine))
-            ret = false;
     }
 
     if (mode & Actor::PC_THINGS)
@@ -768,9 +766,16 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // The bounding box is extended by MAXRADIUS because Actors are grouped into mapblocks
         // based on their origin point, and can overlap into adjacent blocks by up to MAXRADIUS
         // units.
-        if (ret && // early out
-            !(flags & MF_NOCLIPTHING) &&
+        if (!(flags & MF_NOCLIPTHING) &&
             !mp->blockmap->IterateThingsRadius(p.x, p.y, radius + MAXRADIUS, PIT_CheckThing))
+            ret = false;
+    }
+
+    if ((mode & Actor::PC_LINES) && ret)
+    {
+        // check lines
+        if (!(flags & MF_NOCLIPLINE) &&
+            !mp->blockmap->IterateLinesRadius(p.x, p.y, radius, PIT_CheckLine))
             ret = false;
     }
 

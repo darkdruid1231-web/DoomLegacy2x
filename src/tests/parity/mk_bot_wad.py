@@ -2,7 +2,7 @@
 """Build a PWAD with E1M1's geometry and a bot scenario: player 1 start, player 2 start (the bot, added at
 run time), and a set of pickups in the first rooms. No monsters.
 
-env BOT_SCENARIO=combat adds monsters.
+env BOT_SCENARIO=combat adds monsters, =missile imps, a cacodemon, a demon and a barrel.
 
 usage: mk_bot_wad.py <DOOM1.WAD> <out.wad>
 """
@@ -33,6 +33,11 @@ things += [(x, y, 0, t, 7) for x, y, t in ITEMS]
 # BOT_SCENARIO=combat adds monsters on the bot's way: zombieman, shotgun guy and imp (all ambush off, skill-any)
 if os.environ.get('BOT_SCENARIO') == 'combat':
     things += [(1220, -3500, 180, 3004, 7), (1260, -3440, 180, 9, 7), (1300, -3560, 180, 3001, 7)]
+# BOT_SCENARIO=missile: fireball throwers (imps, cacodemon), a barrel and a demon, to test missile avoidance,
+# barrel handling and weapon choice
+if os.environ.get('BOT_SCENARIO') == 'missile':
+    things += [(1200, -3600, 180, 3001, 7), (1260, -3560, 180, 3001, 7), (1150, -3560, 0, 2035, 7),
+               (1300, -3500, 180, 3002, 7), (1280, -3620, 180, 3005, 7)]
 
 lumps = [('E1M1', b'')]
 for k in range(1, 11):

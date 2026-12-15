@@ -187,6 +187,17 @@
  #include "b_bot.h"
  #include "b_game.h"
  #include "b_look.h"
+@@ -259,7 +261,9 @@
+ byte regulate( mobj_t * mo, int id, int on_time, int period_time )
+ {
+     // Periodic, individualized for each id and mo.
+-    int mobjid = (intptr_t) mo;
++    // parity reference patch: the address of the mobj differs between runs, use the player index
++    // (2x uses the player number, which is the same for a bot)
++    int mobjid = mo->player ? (int)(mo->player - players) + 1 : 0;
+     int pr = (gametic + id + (mobjid>>1)) % period_time;  // periodic ramp
+     
+     if( mo->health < 5 ) // more desperate
 @@ -1411,4 +1413,29 @@
      {
          SET_TARGET_REF(pbot->closest_missile, closest_missile);

@@ -58,3 +58,14 @@ rules, `pursuecount` reset in `A_Look`, and the MBF `MF_JUSTHIT` memory of a mel
 - `parity_patrol`, `parity_combat`, `parity_mbf_all`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
 
 Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.
+
+### Missile scenario (`BOT_SCENARIO=missile`)
+
+Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with 1x for the whole run
+(`parity_botcmd_missile`). Notes:
+
+- `ref1x.patch` makes 1x's `regulate()` use the player number instead of the mobj address (ASLR made the
+  1x reference non-deterministic). 2x's `Regulate` does the same.
+- `Actor::CheckPosition` checks things before lines like 1x `P_CheckPosition`, so a missile blocked by both a
+  wall and a thing hits the thing.
+- A dead bot keeps `angleturn = pmo->angle >> 16` in its ticcmd.
