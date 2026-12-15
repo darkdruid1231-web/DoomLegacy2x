@@ -234,6 +234,10 @@ static void InvulSkymap_OnChange()
 }
 consvar_t cv_invul_skymap = {"invul_skymap", "1", CV_SAVE | CV_CALL, invul_skymap_cons_t,
                              InvulSkymap_OnChange};
+// 1x r_main.c:271 boomcolormap: how the colormaps of Boom deep water (linedef 242) are shown.
+CV_PossibleValue_t boom_colormap_cons_t[] = {{0, "Sector visible"}, {1, "Boom visible"},
+                                             {2, "Boom normal"}, {3, "Boom detect"}, {0, NULL}};
+consvar_t cv_boom_colormap = {"boomcolormap", "1", CV_SAVE, boom_colormap_cons_t};
 // 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
 // 1x p_fab.c:70: voodoo doll insta-death and voodoo mode.
 CV_PossibleValue_t instadeath_cons_t[] = {{0, "Die"}, {1, "Damage"}, {2, "Zap"}, {0, NULL}};
@@ -994,6 +998,7 @@ void SV_Init()
     cv_instadeath.Reg();
     cv_voodoo_mode.Reg();
     cv_invul_skymap.Reg();
+    cv_boom_colormap.Reg();
     cv_tired_run.Reg();
     cv_drown.Reg();
     cv_pickupflash.Reg();

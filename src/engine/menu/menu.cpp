@@ -2279,6 +2279,7 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Bloodtime", &cv_bloodtime, 0),
     menuitem_t(IT_CVAR, NULL, "Pickup Flash", &cv_pickupflash, 0),
     menuitem_t(IT_CVAR, NULL, "Invul skymap", &cv_invul_skymap, 0),
+    menuitem_t(IT_CVAR, NULL, "Boom colormap", &cv_boom_colormap, 0),
     menuitem_t(IT_CVAR, NULL, "Screenslink effect", &cv_screenslink, 0),
     menuitem_t(IT_LINK | IT_DY, NULL, "Quality Settings...", &QualitySettingsDef, 10),
     menuitem_t(IT_CALL | IT_WHITE | IT_DY, NULL, "Advanced GL...", M_OpenGLOption, 10),

@@ -28,6 +28,8 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "cvars.h"
+#include "compat.h"
 #include "g_pawn.h"
 #include "g_player.h"
 
@@ -270,6 +272,20 @@ int R_DoorClosed()
 //
 //
 
+/// 1x BoomColormap_detect (r_main.c:283): EN_boom_colormap, 0 = Legacy sector colormap rules,
+/// 1 = Boom colormaps, visible, 2 = Boom colormaps only in the sector the viewer is in.
+/// "Boom detect" decides from the standards the loaded content uses (1x all_detect).
+static int BoomColormapMode()
+{
+    int mode = cv_boom_colormap.value;
+    if (mode == 3)
+    {
+        const unsigned det = compat::Get().all_detect;
+        mode = (det & compat::DET_BOOM) ? ((det & compat::DET_LEGACY) ? 1 : 2) : 0;
+    }
+    return mode;
+}
+
 sector_t *Rend::R_FakeFlat(
     sector_t *sec, sector_t *tempsec, int *floorlightlevel, int *ceilinglightlevel, bool back)
 {
@@ -291,6 +307,12 @@ sector_t *Rend::R_FakeFlat(
         const sector_t *s = &sectors[sec->heightsec];
         int heightsec = viewactor->subsector->sector->heightsec;
         int underwater = heightsec != -1 && viewz <= sectors[heightsec].floorheight;
+
+        // 1x EN_boom_colormap: the colormaps of the Boom control sector apply to all sectors, to the
+        // sector the viewer is in only, or not at all (the sector's own colormap stays).
+        const int cmmode = BoomColormapMode();
+        const bool boomcm = cmmode == 1 || (cmmode == 2 && sec == viewactor->subsector->sector);
+        fadetable_t *own = f;
 
         // Replace sector being drawn, with a copy to be hacked
         *tempsec = *sec;
@@ -370,6 +392,8 @@ sector_t *Rend::R_FakeFlat(
                                          ? s->lightlevel
                                          : sectors[s->ceilinglightsec].lightlevel;
         }
+        if (!boomcm)
+            f = own;
         sec = tempsec;
     }
     else if (sec->heightsec != -1 && sec->heightsec_type == sector_t::CS_water) // SoM: 3/20/2000

@@ -91,6 +91,7 @@ extern consvar_t cv_monster_remember;
 extern consvar_t cv_weapon_recoil;
 extern consvar_t cv_tele_control;
 extern consvar_t cv_slow_react;
+extern consvar_t cv_boom_colormap;
 extern consvar_t cv_add_hostage;
 extern consvar_t cv_hostage_action;
 extern consvar_t cv_zerotag;
