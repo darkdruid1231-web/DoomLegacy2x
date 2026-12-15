@@ -823,6 +823,11 @@ add_test(NAME hostage_smoke
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hostage_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(hostage_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# extnodes_smoke — XNOD, ZNOD, XGLN and ZGLN versions of E1M1 (built with the bundled ZDBSP) play like the stock map.
+add_test(NAME extnodes_smoke
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_extnodes_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR})
+set_tests_properties(extnodes_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
 # parity_botpath_* — BotNodes::FindPath must return the same node list as 1x B_FindNextNode for the
 # same start/destination pairs (a seeded set per map, one repeated, one start == destination).
 foreach(m 1 3 8)

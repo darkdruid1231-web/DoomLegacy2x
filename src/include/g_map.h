@@ -337,6 +337,9 @@ class Map
     void LoadSectors1(int lump);
     void LoadSectors2(int lump);
     void LoadNodes(int lump);
+    /// ZDoom extended and DeepBSP nodes (p_extnodes.cpp), see the enum for the result
+    enum ext_nodes_e { EXT_NODES_NONE, EXT_NODES_BSP, EXT_NODES_GL };
+    ext_nodes_e LoadExtendedNodes(int nodes_lump);
     void LoadThings(int lump, bool heed_spawnflags);
     void LoadLineDefs(int lump);
     void LoadLineDefs2();
@@ -349,6 +352,7 @@ class Map
 
     int LoadGLVertexes(const int lump);
     void LoadGLSegs(const int lump, const int glversion);
+    void LoadGLSegsData(byte *data, int len, const int glversion);
     void LoadGLSubsectors(const int lump, const int glversion);
     void LoadGLNodes(const int lump, const int glversion);
     void LoadGLVis(const int lump);
