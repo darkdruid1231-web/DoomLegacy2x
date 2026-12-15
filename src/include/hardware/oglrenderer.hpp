@@ -103,6 +103,8 @@
 
 #include"vect.h"
 #include"r_defs.h"
+#include "hardware/hw_occlude.h"
+#include <vector>
 
 class PlayerInfo;
 class Material;
@@ -235,6 +237,8 @@ private:
   void DrawAllCoronas() const;  ///< Draw additive corona halos at dynamic light positions.
 
   void RenderBSPNode(int nodenum); ///< Render level using BSP.
+  void OccludeBSPNode(int nodenum);   ///< Front-to-back pass: marks glsubsectors not hidden by solid walls.
+  void OccludeSubsector(int num);
   void RenderGLSubsector(int num);
   void RenderShadowBSPNode(int nodenum);
   void RenderShadowSubsector(int num);
@@ -265,6 +269,12 @@ public:
   mutable int frame_flushes;
   mutable int frame_texture_binds;
   mutable int frame_sprite_draws;
+  hwocclude::Occluder occ;          ///< Angular solidsegs of the current frame.
+  std::vector<char> ssvisible;      ///< Per glsubsector: reached by the occlusion pass.
+  bool occ_active;                  ///< Occlusion pass ran this frame.
+  bool occ_first;                   ///< Next leaf is the one holding the viewpoint.
+  double occ_view, occ_half;        ///< View direction and half field of view, radians.
+  int frame_ss_total, frame_ss_culled; ///< Subsectors seen / skipped by occlusion.
   mutable int frame_sprite_batches;
   // Sprite state tracking for batching
   Material *last_sprite_mat;

@@ -103,6 +103,7 @@ static void Command_GrDrawStats_f();
 // CVar definitions (declared extern in cvars.h; hwr_render.cpp is not compiled).
 // Initialize value=1 so features are active before Reg() is called.
 consvar_t cv_grstaticlighting = {"gr_staticlighting", "On", CV_SAVE, CV_OnOff, NULL, 1};
+consvar_t cv_groccludebsp    = {"gr_occlusion",      "On", CV_SAVE, CV_OnOff, NULL, 1};
 consvar_t cv_grshadows        = {"gr_shadows",        "On", CV_SAVE, CV_OnOff, NULL, 1};
 // cv_grcoronas / cv_grcoronasize defined in oglhelpers.cpp
 consvar_t cv_grdebugwall      = {"gr_debugwall",     "0",   CV_SAVE, NULL, NULL, 1};
@@ -738,6 +739,10 @@ OGLRenderer::OGLRenderer()
     frame_texture_binds = 0;
     frame_sprite_draws = 0;
     frame_sprite_batches = 0;
+    occ_active = false;
+    occ_first = false;
+    occ_view = occ_half = 0;
+    frame_ss_total = frame_ss_culled = 0;
     last_sprite_mat = nullptr;
     last_sprite_alpha = -1.0f;
     last_sprite_flags = 0;
@@ -840,6 +845,7 @@ void OGLRenderer::InitGLState()
     // Register lighting/shadow CVars so they can be toggled via the console.
     // value=1 is already set in the definitions, so features work even before this.
     cv_grstaticlighting.Reg();
+    cv_groccludebsp.Reg();
     cv_grshadows.Reg();
     cv_grcoronas.Reg();
     cv_grcoronasize.Reg();
@@ -1974,6 +1980,15 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     // Build frustum and we are ready to render.
     CalculateFrustum();
+    frame_ss_total = frame_ss_culled = 0;
+    occ_active = cv_groccludebsp.value && mp->glsubsectors && mp->numglsubsectors > 0;
+    if (occ_active)
+    {
+        ssvisible.assign(mp->numglsubsectors, 0);
+        occ.Reset(occ_half);
+        occ_first = true;
+        OccludeBSPNode(mp->numnodes - 1);
+    }
     RenderBSPNode(mp->numnodes - 1);
 
     // Draw all actors via thinker list. This is more reliable than
@@ -2200,6 +2215,8 @@ void OGLRenderer::CalculateFrustum()
     // Using fovY = fov * hudar / viewportar and aspect = viewportar:
     float fovy_deg = fov * hudar / viewportar;
     float half_h_fov = (float)(atan(tan(fovy_deg * (M_PI / 360.0)) * viewportar) * (180.0 / M_PI));
+    occ_view = phi * (M_PI / 180.0);
+    occ_half = half_h_fov * (M_PI / 180.0) + 0.02; // small margin
     fr_lx = x + fsize * cos((phi + half_h_fov) * (M_PI / 180.0));
     fr_ly = y + fsize * sin((phi + half_h_fov) * (M_PI / 180.0));
 
@@ -2254,6 +2271,15 @@ void OGLRenderer::RenderBSPNode(int nodenum)
     if (nodenum & NF_SUBSECTOR)
     {
         int nt = nodenum & ~NF_SUBSECTOR;
+        if (occ_active && nt >= 0 && nt < mp->numglsubsectors)
+        {
+            frame_ss_total++;
+            if (!ssvisible[nt])
+            {
+                frame_ss_culled++;
+                return;
+            }
+        }
         if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
             RenderGLSubsector(nt);
         return;
@@ -2273,6 +2299,84 @@ void OGLRenderer::RenderBSPNode(int nodenum)
 
     // Now we draw the front side.
     RenderBSPNode(node->children[side]);
+}
+
+/// Front-to-back walk of the BSP tree that only does the occlusion bookkeeping: the GL
+/// counterpart of the software renderer's R_RenderBSPNode / solidsegs clipping.  Drawing stays
+/// back-to-front (translucency); subsectors this pass never reaches are skipped there.
+void OGLRenderer::OccludeBSPNode(int nodenum)
+{
+    if (nodenum & NF_SUBSECTOR)
+    {
+        OccludeSubsector(nodenum & ~NF_SUBSECTOR);
+        return;
+    }
+
+    node_t *node = &mp->nodes[nodenum];
+    int side = node->PointOnSide(x, y);
+
+    OccludeBSPNode(node->children[side]);
+
+    if (occ.Full())
+        return;
+    if (BBoxIntersectsFrustum(node->bbox[side ^ 1]))
+        OccludeBSPNode(node->children[side ^ 1]);
+}
+
+/// A glsubsector is visible if one of its segs (or its floor, for the one the viewer stands in)
+/// has an angular range that is not already covered by nearer solid walls.  Solid segs are
+/// added to the covered set after the whole subsector was tested.
+void OGLRenderer::OccludeSubsector(int num)
+{
+    if (num < 0 || num >= mp->numglsubsectors)
+        return;
+
+    subsector_t *ss = &mp->glsubsectors[num];
+    bool visible = occ_first; // the first leaf front to back holds the viewpoint
+    occ_first = false;
+
+    hwocclude::Interval solid[64];
+    int nsolid = 0;
+
+    for (int i = ss->first_seg; i < ss->first_seg + ss->num_segs; i++)
+    {
+        seg_t *s = &mp->segs[i];
+        hwocclude::SegSpan sp = hwocclude::ClipSegToView(
+            s->v1->x.Float(), s->v1->y.Float(), s->v2->x.Float(), s->v2->y.Float(), x, y, occ_view, occ_half);
+        if (!sp.facing)
+            continue;
+
+        for (int k = 0; k < sp.n; k++)
+            if (!visible && occ.IsVisible(sp.iv[k].lo, sp.iv[k].hi))
+                visible = true;
+
+        // does this seg block the view completely?
+        line_t *ld = s->linedef;
+        if (!ld)
+            continue; // miniseg
+        bool isolid = false;
+        side_t *fs = ld->sideptr[s->side];
+        side_t *bs = ld->sideptr[s->side ^ 1];
+        if (!fs)
+            continue;
+        if (!bs)
+            isolid = true;
+        else
+        {
+            sector_t *f = fs->sector, *b = bs->sector;
+            isolid = b->ceilingheight <= f->floorheight || b->floorheight >= f->ceilingheight;
+        }
+        if (isolid)
+            for (int k = 0; k < sp.n && nsolid < 64; k++)
+                solid[nsolid++] = sp.iv[k];
+    }
+
+    if (visible)
+    {
+        ssvisible[num] = 1;
+        for (int k = 0; k < nsolid; k++)
+            occ.AddSolid(solid[k].lo, solid[k].hi);
+    }
 }
 
 /// Draws one single GL subsector polygon that is either a floor or a ceiling.
@@ -3031,6 +3135,8 @@ static void Command_GrDrawStats_f()
     CONS_Printf("  Texture binds:    %d\n", oglrenderer->frame_texture_binds);
     CONS_Printf("  Sprite draws:     %d\n", oglrenderer->frame_sprite_draws);
     CONS_Printf("  Sprite batches:   %d\n", oglrenderer->frame_sprite_batches);
+    CONS_Printf("  Subsectors:       %d seen, %d hidden by occlusion\n", oglrenderer->frame_ss_total,
+                oglrenderer->frame_ss_culled);
 }
 
 // Draws the specified item (weapon, monster, flying rocket etc) in

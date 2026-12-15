@@ -193,6 +193,7 @@ extern consvar_t cv_grrounddown;
 extern consvar_t cv_grcrappymlook;
 extern consvar_t cv_grdynamiclighting;
 extern consvar_t cv_grstaticlighting;
+extern consvar_t cv_groccludebsp;
 extern consvar_t cv_grshadows;
 extern consvar_t cv_grmblighting;
 extern consvar_t cv_grcoronas;

@@ -678,6 +678,15 @@ target_include_directories(test_spritelight_gtest PRIVATE
 target_link_libraries(test_spritelight_gtest PRIVATE gtest gtest_main)
 add_test(NAME spritelight_gtest COMMAND test_spritelight_gtest)
 
+# test_occlude_gtest — GL renderer angular occlusion (#60), mirrors r_bsp.cpp solidsegs.
+add_executable(test_occlude_gtest unit/test_occlude_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/video/hardware/hw_occlude.cpp)
+target_include_directories(test_occlude_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_occlude_gtest PRIVATE gtest gtest_main)
+add_test(NAME occlude_gtest COMMAND test_occlude_gtest)
+
 # test_fsmobjtype_gtest — FraggleScript mobj type numbers (1x order).  1x info.h:3022.
 add_executable(test_fsmobjtype_gtest unit/test_fsmobjtype_gtest.cpp)
 target_include_directories(test_fsmobjtype_gtest PRIVATE
