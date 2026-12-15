@@ -153,6 +153,13 @@ static const SpriteLightDef spriteLightTable[] = {
     { SPR_PLSE, 0.13f, 0.31f, 1.00f, 100.0f },  // Plasma impact: blue
     { SPR_APBX, 0.13f, 0.31f, 1.00f, 100.0f },  // Arachnotron impact: blue
     { SPR_FBXP, 1.00f, 0.60f, 0.10f, 200.0f },  // Fireball explosion: orange
+    // Heretic projectiles (colours and radii from legacy_one sprite_light[] LT_FX*)
+    { SPR_FX17, 0.38f, 0.47f, 0.97f,  80.0f },  // Blaster/Ethereal arrow: blue
+    { SPR_FX03, 0.38f, 0.97f, 0.47f,  80.0f },  // Elven wand / crossbow: green
+    { SPR_FX00, 0.97f, 0.13f, 0.13f,  80.0f },  // Red projectile
+    { SPR_FX02, 0.97f, 0.97f, 0.13f, 120.0f },  // Yellow rocket-like
+    { SPR_FX04, 0.97f, 0.75f, 0.13f, 120.0f },  // Orange
+    { SPR_FX08, 0.97f, 0.75f, 0.13f, 120.0f },  // Orange
 };
 static const int NUM_SPRITE_LIGHTS = sizeof(spriteLightTable) / sizeof(spriteLightTable[0]);
 

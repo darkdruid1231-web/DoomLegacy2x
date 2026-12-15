@@ -21,6 +21,8 @@ TEST_F(SpriteLight, SpriteMap)
   EXPECT_EQ(LT_ROCKET, SpriteLight_ForSprite(SPR_MISL));
   EXPECT_EQ(LT_GREENBALL, SpriteLight_ForSprite(SPR_TFOG));
   EXPECT_EQ(LT_CANDLEABRE, SpriteLight_ForSprite(SPR_CBRA));
+  EXPECT_EQ(LT_FX17, SpriteLight_ForSprite(SPR_FX17));
+  EXPECT_EQ(LT_KFR1, SpriteLight_ForSprite(SPR_KFR1));
   EXPECT_EQ(LT_NOLIGHT, SpriteLight_ForSprite(SPR_PLAY));
 }
 

@@ -121,6 +121,17 @@ int SpriteLight_ForSprite(int sprite)
     case SPR_SMRT: return LT_REDSMALL;
     case SPR_TLMP: return LT_TECHLAMP;
     case SPR_TLP2: return LT_TECHLAMP2;
+    // Heretic (1x sprite_light_ind)
+    case SPR_CHDL: return LT_CHDL;
+    case SPR_SRTC: return LT_SRTC;
+    case SPR_KFR1: return LT_KFR1;
+    case SPR_WTRH: return LT_WTRH;
+    case SPR_FX17: return LT_FX17;
+    case SPR_FX02: return LT_FX02;
+    case SPR_FX00: return LT_FX00;
+    case SPR_FX04: return LT_FX04;
+    case SPR_FX08: return LT_FX08;
+    case SPR_FX03: return LT_FX03;
   default: return LT_NOLIGHT;
   }
 }
