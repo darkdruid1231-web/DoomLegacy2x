@@ -188,6 +188,8 @@ class PlayerPawn : public Pawn
     virtual fixed_t GetViewZ() const;
 
     virtual void Think();
+    void PlayerThink();     ///< the 1x P_PlayerThink part, run for all players before the thinker list
+    bool player_thought;    ///< PlayerThink already ran this tic
     void DeathThink();
     /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
     /// (saved in savegames).

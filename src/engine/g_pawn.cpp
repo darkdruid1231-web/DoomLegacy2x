@@ -179,6 +179,7 @@ Pawn::Pawn() : Actor()
 PlayerPawn::PlayerPawn() : Pawn()
 {
     falltics = 0;
+    player_thought = false;
     tired = drown = 0;
     // CONS_Printf("playerpawn trick-constr. called\n");
     //  FIXME NOW initialize more for ghosting?
@@ -292,6 +293,7 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, ny, nz, type)
 {
     falltics = 0;
+    player_thought = false;
     tired = drown = 0;
     // note! here Map *mp is not yet set! This means you can't call functions such as
     // SetPosition that have something to do with a map.
@@ -397,6 +399,22 @@ void PlayerPawn::Think()
         return;
     }
 
+    if (!player_thought)
+        PlayerThink();
+    player_thought = false;
+
+    // this is where the "actor part" of the thinking begins
+    // we call Actor::Think(), because a playerpawn is an actor too
+    Actor::Think();
+}
+
+// 1x P_PlayerThink: 1x runs it for every player before the thinker list (p_tick.c:478)
+void PlayerPawn::PlayerThink()
+{
+    if (!player)
+        return;
+    player_thought = true;
+
     ticcmd_t *cmd = &player->cmd;
 
     // Turn on required cheats
@@ -424,7 +442,7 @@ void PlayerPawn::Think()
             if (health > -100)
                 health = (health - 100) / 2;
         }
-        goto actor_think;
+        return;
     }
 
     // morphed state?
@@ -639,11 +657,6 @@ void PlayerPawn::Think()
                 pres->SetAnim(presentation_t::Idle);
         }
     }
-
-actor_think:
-    // this is where the "actor part" of the thinking begins
-    // we call Actor::Think(), because a playerpawn is an actor too
-    Actor::Think();
 }
 
 // Fall on your face when dying.

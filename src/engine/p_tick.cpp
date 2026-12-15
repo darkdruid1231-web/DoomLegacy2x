@@ -77,6 +77,12 @@ void Map::RunThinkers()
 {
     Thinker *t, *next;
 
+    // 1x p_tick.c:478: every player thinks before the thinker list runs
+    if (game.server)
+        for (size_t i = 0; i < players.size(); i++)
+            if (players[i]->pawn && players[i]->pawn->mp == this)
+                players[i]->pawn->PlayerThink();
+
     for (t = thinkercap.next; t != &thinkercap; t = next)
     {
         next =

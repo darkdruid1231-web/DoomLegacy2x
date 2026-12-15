@@ -21,6 +21,10 @@
 /// \file
 /// \brief LineOfSight/Visibility checks, uses REJECT and BSP
 
+#include <climits>
+#include <cstdlib>
+
+#include "compat.h"
 #include "doomdef.h"
 
 #include "g_actor.h"
@@ -31,14 +35,73 @@
 //
 // P_CheckSight
 //
-static fixed_t sightzstart;           // eye z of looker
-static fixed_t topslope, bottomslope; // slopes to top and bottom of target
+// A port of 1x p_sight.c on raw 16.16 integers: the sight trace is a fixed-point computation in 1x, and a
+// monster's decision to wake up depends on its borderline results.  (Not ported: fake floors and
+// 3D floors, 1x p_sight.c:256, 476-510.)
+//
+static int see_startz;                    // eye z of looker
+static int see_topslope, see_bottomslope; // slopes to top and bottom of target
 
-static divline_t strace; // from t1 to t2
-static fixed_t t2x, t2y;
+struct sight_div_t
+{
+    int x, y, dx, dy;
+};
+static sight_div_t cs_trace; // from t1 to t2
+static int cs_t2x, cs_t2y;
 static int sightcounts[2];
 
-// Returns true if strace crosses the given subsector successfully.
+static inline int SFMul(int a, int b) { return int((long long)a * b >> 16); }
+static inline int SFDiv(int a, int b)
+{
+    if ((abs(a) >> 14) >= abs(b))
+        return (a ^ b) < 0 ? INT_MIN : INT_MAX;
+    return int(((long long)a << 16) / b);
+}
+static inline int RV(fixed_t f) { return int(f.value()); }
+
+/// 1x P_DivlineSide: returns side 0 (front), 1 (back), or 2 (on).
+static int SightDivlineSide(int x, int y, const sight_div_t &node)
+{
+    if (!node.dx)
+    {
+        if (x == node.x)
+            return 2;
+        if (x <= node.x)
+            return node.dy > 0;
+        return node.dy < 0;
+    }
+
+    if (!node.dy)
+    {
+        // 1x fixes the "Sleeping Sargeant" bug unless a demo asks for it
+        if ((compat::Get().sleeping_sarg_bug ? x : y) == node.y)
+            return 2;
+        if (y <= node.y)
+            return node.dx < 0;
+        return node.dx > 0;
+    }
+
+    int left = (node.dy >> 16) * ((x - node.x) >> 16);
+    int right = ((y - node.y) >> 16) * (node.dx >> 16);
+
+    if (right < left)
+        return 0; // front side
+    if (left == right)
+        return 2;
+    return 1; // back side
+}
+
+/// 1x P_InterceptVector2: the fractional intercept point along the first divline.
+static int SightInterceptVector2(const sight_div_t &v2, const sight_div_t &v1)
+{
+    int den = SFMul(v1.dy >> 8, v2.dx) - SFMul(v1.dx >> 8, v2.dy);
+    if (den == 0)
+        return 0; // parallel
+    int num = SFMul((v1.x - v2.x) >> 8, v1.dy) + SFMul((v2.y - v1.y) >> 8, v1.dx);
+    return SFDiv(num, den);
+}
+
+// Returns true if cs_trace crosses the given subsector successfully.
 bool Map::CrossSubsector(int num)
 {
 #ifdef RANGECHECK
@@ -58,7 +121,7 @@ bool Map::CrossSubsector(int num)
         if (!line)
             continue; // miniseg
 
-        // allready checked other side?
+        // already checked other side?
         if (line->validcount == validcount)
             continue;
 
@@ -66,114 +129,117 @@ bool Map::CrossSubsector(int num)
 
         vertex_t *v1 = line->v1;
         vertex_t *v2 = line->v2;
-        int s1 = strace.PointOnSide(v1->x, v1->y);
-        int s2 = strace.PointOnSide(v2->x, v2->y);
+        int s1 = SightDivlineSide(RV(v1->x), RV(v1->y), cs_trace);
+        int s2 = SightDivlineSide(RV(v2->x), RV(v2->y), cs_trace);
 
         // line isn't crossed?
         if (s1 == s2)
             continue;
 
-        divline_t divl;
-
-        divl.x = v1->x;
-        divl.y = v1->y;
-        divl.dx = v2->x - v1->x;
-        divl.dy = v2->y - v1->y;
-        s1 = divl.PointOnSide(strace.x, strace.y);
-        s2 = divl.PointOnSide(t2x, t2y);
+        sight_div_t divl;
+        divl.x = RV(v1->x);
+        divl.y = RV(v1->y);
+        divl.dx = RV(v2->x) - RV(v1->x);
+        divl.dy = RV(v2->y) - RV(v1->y);
+        s1 = SightDivlineSide(cs_trace.x, cs_trace.y, divl);
+        s2 = SightDivlineSide(cs_t2x, cs_t2y, divl);
 
         // line isn't crossed?
         if (s1 == s2)
             continue;
 
         // stop because it is not two sided anyway
-        // might do this after updating validcount?
         if (!(line->flags & ML_TWOSIDED))
             return false;
 
         // crosses a two sided line
         sector_t *front = seg->frontsector;
         sector_t *back = seg->backsector;
+        const int ffh = RV(front->floorheight), bfh = RV(back->floorheight);
+        const int fch = RV(front->ceilingheight), bch = RV(back->ceilingheight);
 
         // no wall to block sight with?
-        if (front->floorheight == back->floorheight && front->ceilingheight == back->ceilingheight)
+        if (ffh == bfh && fch == bch)
             continue;
 
-        fixed_t opentop, openbottom;
-
-        // possible occluder
-        // because of ceiling height differences
-        if (front->ceilingheight < back->ceilingheight)
-            opentop = front->ceilingheight;
-        else
-            opentop = back->ceilingheight;
-
-        // because of ceiling height differences
-        if (front->floorheight > back->floorheight)
-            openbottom = front->floorheight;
-        else
-            openbottom = back->floorheight;
+        // possible occluder: ceiling and floor height differences
+        int opentop = fch < bch ? fch : bch;
+        int openbottom = ffh > bfh ? ffh : bfh;
 
         // quick test for totally closed doors
         if (openbottom >= opentop)
             return false; // stop
 
-        float frac = strace.InterceptVector(&divl);
+        // fraction of the sight trace covered
+        int frac = SightInterceptVector2(cs_trace, divl);
 
-        if (front->floorheight != back->floorheight)
+        if (ffh != bfh)
         {
-            fixed_t slope = (openbottom - sightzstart) / frac;
-            if (slope > bottomslope)
-                bottomslope = slope;
+            int slope = SFDiv(openbottom - see_startz, frac);
+            if (slope > see_bottomslope)
+                see_bottomslope = slope;
         }
 
-        if (front->ceilingheight != back->ceilingheight)
+        if (fch != bch)
         {
-            fixed_t slope = (opentop - sightzstart) / frac;
-            if (slope < topslope)
-                topslope = slope;
+            int slope = SFDiv(opentop - see_startz, frac);
+            if (slope < see_topslope)
+                see_topslope = slope;
         }
 
-        if (topslope <= bottomslope)
+        if (see_topslope <= see_bottomslope)
             return false; // stop
     }
     // passed the subsector ok
     return true;
 }
 
-// Returns true if strace crosses the given node successfully.
+// Returns true if cs_trace crosses the given node successfully.
 bool Map::CrossBSPNode(int bspnum)
 {
-    if (bspnum & NF_SUBSECTOR)
+    while (!(bspnum & NF_SUBSECTOR))
     {
-        if (bspnum == -1)
-            return CrossSubsector(0);
+        node_t *bsp = &nodes[bspnum];
+        sight_div_t nd = {RV(bsp->x), RV(bsp->y), RV(bsp->dx), RV(bsp->dy)};
+
+        // decide which side the start point is on; an "on" (2) crosses both sides
+        int side = SightDivlineSide(cs_trace.x, cs_trace.y, nd) & 1;
+
+        if (side == SightDivlineSide(cs_t2x, cs_t2y, nd))
+        {
+            // the line doesn't touch the other side
+            bspnum = bsp->children[side];
+        }
         else
-            return CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        {
+            // the partition plane is crossed here: cross the starting side, then the ending side
+            if (!CrossBSPNode(bsp->children[side]))
+                return false;
+            bspnum = bsp->children[side ^ 1];
+        }
     }
 
-    node_t *bsp = &nodes[bspnum];
+    if (bspnum == -1)
+        return CrossSubsector(0);
+    return CrossSubsector(bspnum & (~NF_SUBSECTOR));
+}
 
-    // decide which side the start point is on
-    int side = bsp->PointOnSide(strace.x, strace.y);
-    /*
-    if (side == divline_t::LS_ON)
-      side = divline_t::LS_FRONT; // an "on" should cross both sides
-    */
-
-    // cross the starting side
-    if (!CrossBSPNode(bsp->children[side]))
-        return false;
-
-    // the partition plane is crossed here
-    if (side == bsp->PointOnSide(t2x, t2y))
+/// 1x P_CheckSight's REJECT test: true if the two sectors can't possibly be connected.
+static bool Rejected(Map *m, Actor *t1, Actor *t2)
+{
+    unsigned s1 = unsigned(t1->subsector->sector - m->sectors);
+    unsigned s2 = unsigned(t2->subsector->sector - m->sectors);
+    if (!m->rejectmatrix || ((s1 | s2) & 0xFFFF0000u) != 0)
+        return false; // no REJECT, or unreasonable sector indexes
+    unsigned long long pnum = (unsigned long long)s1 * (unsigned long long)m->numsectors + s2;
+    unsigned bytenum = unsigned(pnum >> 3);
+    unsigned bitnum = 1u << (pnum & 7);
+    if (m->rejectmatrix[bytenum] & bitnum)
     {
-        // the line doesn't touch the other side
+        sightcounts[0]++;
         return true;
     }
-
-    // cross the ending side
-    return CrossBSPNode(bsp->children[side ^ 1]);
+    return false;
 }
 
 // Returns true if a straight line between t1 and t2 is unobstructed.
@@ -187,43 +253,28 @@ bool Map::CheckSight(Actor *t1, Actor *t2)
         return false;
 
     // First check for trivial rejection.
-
-    // Determine sector entries in REJECT table.
-    int s1 = (t1->subsector->sector - sectors);
-    int s2 = (t2->subsector->sector - sectors);
-    int pnum = s1 * numsectors + s2;
-    int bytenum = pnum >> 3;
-    int bitnum = 1 << (pnum & 7);
-
-    // Check in REJECT table.
-    if (rejectmatrix[bytenum] & bitnum)
-    {
-        sightcounts[0]++;
-
-        // can't possibly be connected
+    if (Rejected(this, t1, t2))
         return false;
-    }
+
+    // 1x (EN_mbf), killough 11/98: shortcut for melee situations, same subsector: obviously visible
+    if (compat::Get().mbf && t1->subsector == t2->subsector)
+        return true;
 
     // An unobstructed LOS is possible.
     // Now look from eyes of t1 to any part of t2.
     sightcounts[1]++;
     validcount++;
 
-    sightzstart = t1->Top() - (t1->height >> 2);
-    topslope = t2->Top() - sightzstart;
-    bottomslope = t2->Feet() - sightzstart;
+    see_startz = RV(t1->pos.z) + RV(t1->height) - (RV(t1->height) >> 2); // eyes at 3/4
+    see_bottomslope = RV(t2->pos.z) - see_startz;                      // feet of target
+    see_topslope = see_bottomslope + RV(t2->height);                   // head of target
 
-    /*
-    if (gamemode == gm_heretic)
-      return P_SightPathTraverse(t1->x, t1->y, t2->x, t2->y);
-    */
-
-    strace.x = t1->pos.x;
-    strace.y = t1->pos.y;
-    t2x = t2->pos.x;
-    t2y = t2->pos.y;
-    strace.dx = t2->pos.x - t1->pos.x;
-    strace.dy = t2->pos.y - t1->pos.y;
+    cs_trace.x = RV(t1->pos.x);
+    cs_trace.y = RV(t1->pos.y);
+    cs_t2x = RV(t2->pos.x);
+    cs_t2y = RV(t2->pos.y);
+    cs_trace.dx = cs_t2x - cs_trace.x;
+    cs_trace.dy = cs_t2y - cs_trace.y;
 
     // the head node is the last node output
     return CrossBSPNode(numnodes - 1);
@@ -239,31 +290,25 @@ bool Map::CheckSight2(Actor *t1, Actor *t2, fixed_t nx, fixed_t ny, fixed_t nz)
     if (t1->mp != this || t2->mp != this)
         return false;
 
-    int s1 = (t1->subsector->sector - sectors);
-    int s2 = (t2->subsector->sector - sectors);
-    int pnum = s1 * numsectors + s2;
-    int bytenum = pnum >> 3;
-    int bitnum = 1 << (pnum & 7);
-
-    if (rejectmatrix[bytenum] & bitnum)
-    {
-        sightcounts[0]++;
+    if (Rejected(this, t1, t2))
         return false;
-    }
+
+    if (compat::Get().mbf && t1->subsector == t2->subsector)
+        return true;
 
     sightcounts[1]++;
     validcount++;
 
-    sightzstart = t1->Top() - (t1->height >> 2);
-    bottomslope = nz - sightzstart;       // feet of the target
-    topslope = bottomslope + t2->height; // head of the target
+    see_startz = RV(t1->pos.z) + RV(t1->height) - (RV(t1->height) >> 2);
+    see_bottomslope = RV(nz) - see_startz;                // feet of the target
+    see_topslope = see_bottomslope + RV(t2->height);      // head of the target
 
-    strace.x = t1->pos.x;
-    strace.y = t1->pos.y;
-    t2x = nx;
-    t2y = ny;
-    strace.dx = nx - t1->pos.x;
-    strace.dy = ny - t1->pos.y;
+    cs_trace.x = RV(t1->pos.x);
+    cs_trace.y = RV(t1->pos.y);
+    cs_t2x = RV(nx);
+    cs_t2y = RV(ny);
+    cs_trace.dx = cs_t2x - cs_trace.x;
+    cs_trace.dy = cs_t2y - cs_trace.y;
 
     return CrossBSPNode(numnodes - 1);
 }

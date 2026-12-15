@@ -1122,24 +1122,31 @@ bool DActor::LookForEnemies(bool allaround)
     if (!monsterai::LooksForPlayers(eflags & MFE_IGNOREPLAYER))
         return false;
 
-    // BP: first time init, this allow minimum lastlook changes
+    // 1x p_enemy.c:2171-2211: lastlook is a player slot 0..MAX_PLAYERS-1, initialised with a P_Random
+    // roll; the walk ends at the slot before the start, or after two players in the game (all of them for
+    // Boom monsters that remember).
+    static const int MAX_SLOTS = 32; // 1x MAX_PLAYERS
     if (lastlook < 0)
-        lastlook = P_Random() % n;
+        lastlook = P_Random() % MAX_SLOTS;
 
-    for (int c = 0; c < n; c++, lastlook++)
     {
-        if (lastlook >= n)
-            lastlook = 0;
+        int stop = (lastlook - 1) & (MAX_SLOTS - 1);
+        int stopc = (!P_MbfAI() && P_BoomAI() && cv_monster_remember.value != 0) ? MAX_SLOTS : 2;
 
-        // check max. 2 players/turn (all of them for Boom monsters that remember, 1x p_enemy.c:2187)
-        if (c >= compat::PlayerSearchLimit(compat::Get().mbf && P_MbfAI(), P_BoomAI(),
-                                           cv_monster_remember.value != 0, n))
-            break;
+        for (;; lastlook = (lastlook + 1) & (MAX_SLOTS - 1))
+        {
+            if (lastlook == stop)
+                goto noplayerfound; // done looking
 
-        PlayerInfo *k = mp->players[lastlook];
+            PlayerInfo *k = mp->FindPlayer(lastlook + 1);
+            if (!k)
+                continue; // not in the game
 
-        if (!k->pawn || (k->pawn->flags & MF_CORPSE) || k->spectator)
-            continue;
+            if (--stopc < 0)
+                goto noplayerfound;
+
+            if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
+                continue; // dead
 
         PlayerPawn *p = k->pawn;
 
@@ -1183,6 +1190,7 @@ bool DActor::LookForEnemies(bool allaround)
         if (th > 0)
             threshold = th;
         return true;
+        }
     }
 
 noplayerfound:
