@@ -125,6 +125,12 @@ void V_DrawFill(int x, int y, int w, int h, int c);
 
 // added:10-02-98: fade down the screen buffer before drawing the menu over
 void V_DrawFadeScreen();
+
+/// FraggleScript setfade(): a translucent colour laid over the whole view (1x fs_fadecolor/alpha).
+/// color is 0xRRGGBB, alpha 0..255 (0 = off). Reset at the end of every level.
+extern unsigned fs_fadecolor;
+extern int fs_fadealpha;
+void V_DrawFSFade();
 // added:20-03-98: test console
 void V_DrawFadeConsBack(float x1, float y1, float x2, float y2);
 

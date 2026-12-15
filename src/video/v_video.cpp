@@ -579,6 +579,47 @@ void V_DrawFadeScreen()
 #endif
 }
 
+unsigned fs_fadecolor = 0;
+int fs_fadealpha = 0;
+
+void V_DrawFSFade()
+{
+    if (fs_fadealpha <= 0)
+        return;
+
+    int a = fs_fadealpha > 255 ? 255 : fs_fadealpha;
+    int r = (fs_fadecolor >> 16) & 255, g = (fs_fadecolor >> 8) & 255, b = fs_fadecolor & 255;
+
+    if (rendermode != render_soft)
+    {
+        if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+        {
+            V_SetupConsoleDraw();
+            oglrenderer->DrawTint(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+            V_RestoreHUDDraw();
+        }
+        return;
+    }
+
+    // software: every palette entry is blended towards the fade colour and quantized back
+    if (!vid.screens[0] || !vid.palette || vid.BytesPerPixel != 1)
+        return;
+
+    byte table[256];
+    for (int i = 0; i < 256; i++)
+    {
+        const RGB_t &c = vid.palette[i];
+        table[i] = NearestColor((c.r * (255 - a) + r * a) / 255,
+                                (c.g * (255 - a) + g * a) / 255,
+                                (c.b * (255 - a) + b * a) / 255);
+    }
+
+    byte *p = vid.screens[0];
+    byte *end = p + vid.width * vid.height;
+    for (; p < end; p++)
+        *p = table[*p];
+}
+
 // Switch to full-screen 2D mode (no HUD aspect-ratio pillarboxing) for console rendering.
 // Call before drawing the console background and text.
 void V_SetupConsoleDraw()

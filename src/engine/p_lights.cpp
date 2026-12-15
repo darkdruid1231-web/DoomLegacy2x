@@ -181,6 +181,29 @@ void Map::SpawnStrobeLight(sector_t *sec, short brighttime, short darktime, bool
 //
 // Start strobing lights (usually from a trigger)
 //
+void Map::SpawnFlickerLight(sector_t *sec)
+{
+    int i = sec->FindMinSurroundingLight(sec->lightlevel);
+    lightfx_t *lfx = new lightfx_t(this, sec, lightfx_t::Flicker, sec->lightlevel, i, 64, 7);
+    lfx->count = (P_Random() & lfx->maxtime) + 1;
+}
+
+void Map::SpawnGlowLight(sector_t *sec)
+{
+    const short glowspeed = 8;
+    int i = sec->FindMinSurroundingLight(sec->lightlevel);
+    if (i < sec->lightlevel)
+        new lightfx_t(this, sec, lightfx_t::Glow, sec->lightlevel, i, -(glowspeed << 6), -1);
+}
+
+void Map::SpawnFireFlickerLight(sector_t *sec)
+{
+    const short ff_tics = 4;
+    int i = sec->FindMinSurroundingLight(sec->lightlevel) + 16;
+    lightfx_t *lfx = new lightfx_t(this, sec, lightfx_t::FireFlicker, sec->lightlevel, i, ff_tics);
+    lfx->count = ff_tics;
+}
+
 int Map::EV_StartLightStrobing(unsigned tag, short brighttime, short darktime)
 {
     int rtn = 0;

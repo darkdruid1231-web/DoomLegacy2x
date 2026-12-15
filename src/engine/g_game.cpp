@@ -474,6 +474,8 @@ void GameInfo::Display()
             break;
     }
 
+    if (state == GS_LEVEL)
+        V_DrawFSFade(); // FraggleScript setfade, under the menu
     Menu::Drawer(); // menu (or console) is drawn on top of everything else
     if (devparm && rendermode == render_opengl) {
         GLenum err;

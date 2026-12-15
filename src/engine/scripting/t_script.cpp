@@ -42,6 +42,7 @@
 #include "t_func.h"
 #include "t_parse.h"
 #include "t_script.h"
+#include "v_video.h"
 #include "t_vari.h"
 
 //                  script tree:
@@ -282,6 +283,7 @@ void FS_Init()
 /// Called at level end, frees all FS data in the Map.
 void Map::FS_ClearScripts()
 {
+    fs_fadealpha = 0; // 1x g_game.c:1540: setfade lasts for one level
     FS_ClearRunningScripts();
 
     if (FS_levelscript)

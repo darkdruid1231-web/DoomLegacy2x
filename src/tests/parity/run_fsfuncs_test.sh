@@ -1,5 +1,5 @@
 #!/bin/bash
-# System test: an FS script in a real map calls playerarmor/playeraddfrag/skincolor; the printed results
+# System test: an FS script in a real map calls player and object functions (armor, frags, colour, mapthings, checkcvar, testlocation, get/setobjproperty, healobj, objstate); the printed results
 # must equal what 1x prints for the same script (1x t_func.c:698, 790, 940).
 # usage: run_fsfuncs_test.sh <DOOM1.WAD> <2x dir with doomlegacy and legacy.wad>
 # Exit 77 (ctest SKIP) when the WAD or the binary is missing.
@@ -17,6 +17,14 @@ T frag2=2
 T frag absent=0
 T color set=3
 T color get=3
+T things=1
+T cvar none=[]
+T testloc=1
+T prop get=20
+T prop set=50
+T heal=50
+T heal arg=7
+T state=1
 T end
 X
 grep -h "^T [a-z]" "$W"/stdout.txt "$W"/stderr.txt 2>/dev/null > "$W/got.txt"

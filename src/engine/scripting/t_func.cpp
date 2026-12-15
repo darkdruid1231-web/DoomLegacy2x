@@ -78,6 +78,7 @@
 
 #include "p_maputl.h"
 #include "p_spec.h"
+#include "v_video.h"
 
 #include "r_data.h"
 #include "r_main.h"
@@ -2903,32 +2904,13 @@ void SF_SetObjPosition()
 
 void SF_TestLocation()
 {
-    // testlocation(x, y, z) - simplified version using TryMove
+    // TestLocation({mobj}) (1x t_func.c:1494): can the object stand where it is?
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
-    if (t_argc < 2)
-    {
-        script_error("testlocation: requires x, y and optionally z\n");
-        return;
-    }
-    
-    fixed_t x = fixedvalue(t_argv[0]);
-    fixed_t y = fixedvalue(t_argv[1]);
-    
-    // Create a minimal actor on stack for testing position validity
-    // We'll use TryMove to test if the position is valid
-    // This is a simplified test - we create a temp Actor
-    Actor tempActor;
-    tempActor.pos.x = x;
-    tempActor.pos.y = y;
-    tempActor.pos.z = (t_argc >= 3) ? fixedvalue(t_argv[2]) : fixed_t(0);
-    tempActor.subsector = current_map->GetSubsector(x, y);
-    
-    if (tempActor.TryMove(x, y, true).first)
-    {
+
+    Actor *mo = t_argc ? MobjForSvalue(t_argv[0]) : current_script->trigger;
+    if (mo && mo->TestLocation())
         t_return.value.i = 1;
-    }
 }
 
 void SF_CheckSight()
@@ -3597,107 +3579,160 @@ void SF_MapthingNumExist()
 
 void SF_Mapthings()
 {
-    // mapthings() - Return array of mapthings
+    // 1x t_func.c: the number of things in the map
     t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    // Would need to return array of mapthings - complex
-    script_error("mapthings: not fully implemented\n");
+    t_return.value.i = current_map->nummapthings;
 }
 
 void SF_PlayDemo()
 {
-    // playdemo(lumpname)
-    if (t_argc < 1)
+    // PlayDemo(lumpname) (1x t_func.c:3679)
+    if (t_argc != 1)
     {
-        script_error("playdemo: requires demo name\n");
+        script_error("playdemo: wrong number of arguments (1 expected)\n");
         return;
     }
-    
+
     if (t_argv[0].type != svt_string)
     {
-        script_error("playdemo: argument must be string\n");
+        script_error("PlayDemo: not a lump name\n");
         return;
     }
-    
-    // Would need demo playback system
-    CONS_Printf("playdemo: %s\n", t_argv[0].value.s);
+
+    // 2x starts demos through the "playdemo" console command, which runs after the script
+    G_DeferedPlayDemo(t_argv[0].value.s);
 }
 
 void SF_CheckCVar()
 {
-    // checkcvar(cvarname)
+    // CheckCVar(cvarname) (1x t_func.c:3712): the value of a console variable as a string
     t_return.type = svt_string;
-    t_return.value.s = NULL;
-    
-    if (t_argc < 1)
+    t_return.value.s = "";
+
+    if (t_argc != 1)
     {
-        script_error("checkcvar: requires cvar name\n");
+        script_error("checkcvar: wrong number of arguments (1 expected)\n");
         return;
     }
-    
-    // Would need cvar lookup
-    const char *cvarName = stringvalue(t_argv[0]);
-    // Simplified: return empty string
-    t_return.value.s = "";
+
+    consvar_t *cvar = consvar_t::FindVar(stringvalue(t_argv[0]));
+    if (cvar)
+        t_return.value.s = cvar->str;
 }
 
 void SF_SetLineTexture()
 {
-    // setlinetexture(side, position, texturename)
-    // position: 1=top, 2=mid, 3=bottom
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    if (t_argc < 3)
+    // SetLineTexture(tag, texturename, side, sections) (1x t_func.c:3742)
+    // sections: bit 1 top, bit 2 middle, bit 4 bottom texture
+    if (t_argc != 4)
     {
-        script_error("setlinetexture: requires side, position and texture\n");
+        script_error("setlinetexture: wrong number of arguments (4 expected)\n");
         return;
     }
-    
-    // Would need linedef/side access
-    script_error("setlinetexture: not fully implemented\n");
+
+    unsigned tagnum = intvalue(t_argv[0]) & 0xFFFF;
+
+    bool found = false;
+    for (int i = 0; i < current_map->numlines; i++)
+        if (current_map->lines[i].tag == tagnum)
+        {
+            found = true;
+            break;
+        }
+    if (!found)
+    {
+        script_error("line not found with tagnum %i\n", tagnum);
+        return;
+    }
+
+    unsigned side = intvalue(t_argv[2]);
+    if (side > 1)
+        side = 1; // easier than an error
+    int sections = intvalue(t_argv[3]);
+
+    Material *pic = materials.Get(t_argv[1].value.s, TEX_wall);
+
+    for (int i = 0; i < current_map->numlines; i++)
+    {
+        line_t *l = &current_map->lines[i];
+        if (l->tag != tagnum || !l->sideptr[side])
+            continue;
+
+        side_t *sd = l->sideptr[side];
+        if (sections & 1)
+            sd->toptexture = pic;
+        if (sections & 2)
+            sd->midtexture = pic;
+        if (sections & 4)
+            sd->bottomtexture = pic;
+    }
 }
 
 void SF_SectorEffect()
 {
-    // sectoreffect(tagnum, effect)
-    if (t_argc < 2)
+    // SectorEffect(tag, effect) (1x t_func.c:3043): start a Doom sector light/door special
+    if (t_argc != 2)
     {
-        script_error("sectoreffect: requires tag and effect\n");
+        script_error("sectoreffect: wrong number of arguments (2 expected)\n");
         return;
     }
-    
-    int tagnum = intvalue(t_argv[0]);
-    int effect = intvalue(t_argv[1]);
-    
-    // Various sector effects (light, etc.)
-    switch (effect)
+
+    int tagnum = intvalue(t_argv[0]) & 0xFFFF;
+    int select = intvalue(t_argv[1]);
+    Map *m = current_map;
+
+    int secnum = -1;
+    while ((secnum = m->FindSectorFromTag(tagnum, secnum)) >= 0)
     {
-        case 1: // Light flicker
-        case 2: // Light strobe
-        case 3: // Light glow
-            // Would need thinker system
-            break;
-        default:
-            break;
+        sector_t *sec = &m->sectors[secnum];
+
+        switch (select)
+        {
+            case 1: // flickering lights
+                m->SpawnFlickerLight(sec);
+                break;
+            case 2: // strobe fast
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, false);
+                break;
+            case 3: // strobe slow
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, SLOWDARK, false);
+                break;
+            case 8: // glowing light
+                m->SpawnGlowLight(sec);
+                break;
+            case 10: // door close in 30 seconds
+                m->SpawnDoorCloseIn30(sec);
+                break;
+            case 12: // sync strobe slow
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, SLOWDARK, true);
+                break;
+            case 13: // sync strobe fast
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, true);
+                break;
+            case 14: // door raise in 5 minutes
+                m->SpawnDoorRaiseIn5Mins(sec);
+                break;
+            case 17: // light flickers randomly
+                m->SpawnFireFlickerLight(sec);
+                break;
+            default: // 9 (secret sector) and unknown effects do nothing
+                break;
+        }
     }
 }
 
 void SF_SetFade()
 {
-    // setfade(red, green, blue, alpha)
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    if (t_argc < 4)
+    // SetFade(r, g, b, alpha) (1x t_func.c:4546): colour (0..255 each) and strength of the fade
+    if (t_argc != 4)
     {
-        script_error("setfade: requires r, g, b, a\n");
+        script_error("setfade: wrong number of arguments (4 expected)\n");
         return;
     }
-    
-    // Would need global fade setting
-    script_error("setfade: not fully implemented\n");
+
+    fs_fadecolor = ((intvalue(t_argv[0]) & 255) << 16) | ((intvalue(t_argv[1]) & 255) << 8) |
+                   (intvalue(t_argv[2]) & 255);
+    fs_fadealpha = intvalue(t_argv[3]);
 }
 
 void SF_WaitTic()

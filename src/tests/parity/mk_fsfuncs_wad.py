@@ -28,7 +28,23 @@ print("T frag2=", playeraddfrag(0), "\\n");
 print("T frag absent=", playeraddfrag(5), "\\n");
 print("T color set=", skincolor(0, 3), "\\n");
 print("T color get=", skincolor(0), "\\n");
+print("T things=", mapthings(), "\\n");
+print("T cvar none=[", checkcvar("nosuchcvar"), "]\\n");
+print("T testloc=", testlocation(playerobj(0)), "\\n");
+mobj mon;
+mon = spawn(1, 3056, -3584, 0);
+print("T prop get=", getobjproperty(mon, 3), "\\n");
+setobjproperty(3, 50, mon);
+print("T prop set=", getobjproperty(mon, 3), "\\n");
+healobj(mon);
+print("T heal=", objhealth(mon), "\\n");
+healobj(mon, 7);
+print("T heal arg=", objhealth(mon), "\\n");
+print("T state=", objstate(mon, 13), "\\n");
+setfade(1, 2, 3, 0);
+sectoreffect(99, 1);
 print("T end\\n");
+setlinetexture(99, "STARTAN1", 0, 7);
 """
 lumps = [('E1M1', info.encode())]
 for k in range(1, 11):

@@ -315,6 +315,9 @@ public:
   /// height_frac: fraction of screen height covered (0.0 = none, 1.0 = full screen).
   /// alpha: opacity 0.0 (invisible) to 1.0 (opaque).
   void DrawConsoleBackground(float height_frac, float alpha);
+
+  /// Lay a translucent colour over the whole screen (FraggleScript setfade). Needs 2D mode.
+  void DrawTint(float r, float g, float b, float alpha);
 };
 
 extern OGLRenderer *oglrenderer;

@@ -417,6 +417,9 @@ class Map
     // in p_lights.cpp
     void SpawnPhasedLightSequence(sector_t *sec, int indexStep);
     void SpawnStrobeLight(sector_t *sec, short brighttime, short darktime, bool inSync);
+    void SpawnFlickerLight(sector_t *sec);   ///< Doom special 1: random flicker
+    void SpawnGlowLight(sector_t *sec);      ///< Doom special 8: glowing light
+    void SpawnFireFlickerLight(sector_t *sec); ///< Doom special 17: fire flicker
     int EV_StartLightStrobing(unsigned tag, short brighttime, short darktime);
     int EV_FadeLight(unsigned tag, int destvalue, int speed);
     int EV_SpawnLight(

@@ -112,3 +112,9 @@ the expected lines are what 1x prints for the same script. Notes:
   shares the counter with `playeraddfrag(p,p)`); `playerpitch` set applies to the pawn at once (1x sets
   `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, bot lock) are
   checked but not applied, 2x has no such variables; `warp` with reset 0 leaves the map via `ExitMap`.
+- Also covered: `mapthings`, `checkcvar` (unknown variable), `testlocation`, `get/setobjproperty`, `healobj`,
+  `objstate`. `sectoreffect`, `setfade`, `setlinetexture` and `playdemo` have no printed result; `setlinetexture`
+  with an unknown tag is an error in both engines (aborts the script, so it comes last).
+- `objstate`/`get/setobjproperty` state selectors are indices of the 2x state table. `playdemo` is deferred through
+  the console like every 2x demo start. `setfade` is drawn by `V_DrawFSFade` (software: palette blend, GL: tinted
+  quad) and cleared with the level, like 1x `fs_fadealpha`. `clocktic` stays on `maptic`, 2x has no `gametic`.

@@ -1540,6 +1540,26 @@ void OGLRenderer::DrawConsoleBackground(float height_frac, float alpha)
     glEnable(GL_TEXTURE_2D);
 }
 
+void OGLRenderer::DrawTint(float r, float g, float b, float alpha)
+{
+    if (!workinggl || !consolemode)
+        return;
+
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(r, g, b, alpha);
+    glBegin(GL_QUADS);
+    glVertex2f(0.0f, 0.0f);
+    glVertex2f(1.0f, 0.0f);
+    glVertex2f(1.0f, 1.0f);
+    glVertex2f(0.0f, 1.0f);
+    glEnd();
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+}
+
 void OGLRenderer::Draw2DGraphicFill_Doom(
     GLfloat x, GLfloat y, GLfloat width, GLfloat height, Material *mat)
 {

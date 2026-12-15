@@ -693,11 +693,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
     temp = sp & BOOM_LIGHTMASK;
     sp &= ~SS_SPECIALMASK; // zero low byte
 
-    int i, dam = 0;
-    lightfx_t *lfx = NULL;
-
-    const short ff_tics = 4;
-    const short glowspeed = 8;
+    int dam = 0;
 
     switch (temp)
     {
@@ -729,9 +725,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Flicker:
-            i = sec->FindMinSurroundingLight(sec->lightlevel);
-            lfx = new lightfx_t(this, sec, lightfx_t::Flicker, sec->lightlevel, i, 64, 7);
-            lfx->count = (P_Random() & lfx->maxtime) + 1;
+            SpawnFlickerLight(sec);
             break;
 
         case DOOM_Light_BlinkFast:
@@ -743,10 +737,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Glow:
-            i = sec->FindMinSurroundingLight(sec->lightlevel);
-            if (i < sec->lightlevel)
-                lfx = new lightfx_t(
-                    this, sec, lightfx_t::Glow, sec->lightlevel, i, -(glowspeed << 6), -1);
+            SpawnGlowLight(sec);
             break;
 
         case DOOM_Light_SyncFast:
@@ -758,9 +749,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Fireflicker:
-            i = sec->FindMinSurroundingLight(sec->lightlevel) + 16;
-            lfx = new lightfx_t(this, sec, lightfx_t::FireFlicker, sec->lightlevel, i, ff_tics);
-            lfx->count = ff_tics;
+            SpawnFireFlickerLight(sec);
             break;
 
         default:
