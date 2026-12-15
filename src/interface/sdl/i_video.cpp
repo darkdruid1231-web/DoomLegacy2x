@@ -438,9 +438,9 @@ void I_FinishUpdate()
                     }
                 }
             }
-            else if (vidSurface->format->BitsPerPixel == 16)
+            else if (vidSurface->format->BytesPerPixel == 2) // RGB555: BitsPerPixel is 15
             {
-                // Convert RGB565 to ARGB8888
+                // Convert RGB555 (5:5:5, the highcolor drawers' format) to ARGB8888
                 for (int y = 0; y < height; y++)
                 {
                     Uint16 *srcRow = (Uint16 *)(srcPixels + y * pitch);
@@ -448,12 +448,12 @@ void I_FinishUpdate()
                     for (int x = 0; x < width; x++)
                     {
                         Uint16 p = srcRow[x];
-                        Uint8 r = (Uint8)((p >> 11) & 0x1F);
-                        Uint8 g = (Uint8)((p >> 5) & 0x3F);
+                        Uint8 r = (Uint8)((p >> 10) & 0x1F);
+                        Uint8 g = (Uint8)((p >> 5) & 0x1F);
                         Uint8 b = (Uint8)(p & 0x1F);
                         // Expand to 8-bit
                         r = (r << 3) | (r >> 2);
-                        g = (g << 2) | (g >> 4);
+                        g = (g << 3) | (g >> 2);
                         b = (b << 3) | (b >> 2);
                         dstRow[x] = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
@@ -488,6 +488,8 @@ void I_FinishUpdate()
 //
 // I_SetPalette
 //
+void R_Set8to16(const RGB_t *palette); // r_data.cpp
+
 void I_SetPalette(RGB_t *palette)
 {
     for (int i = 0; i < 256; i++)
@@ -499,6 +501,11 @@ void I_SetPalette(RGB_t *palette)
     }
 
     SDL_SetColors(vidSurface, localPalette, 0, 256);
+
+    // highcolor: the 3D and 2D drawers write color8to16[index], so a palette change (pain and
+    // pickup flashes, gamma) must be reflected there.  5:5:5, as I_FinishUpdate expects.
+    if (vid.BytesPerPixel == 2)
+        R_Set8to16(palette);
 }
 
 void I_SetGamma(float r, float g, float b)
@@ -742,7 +749,7 @@ int I_SetVideoMode(int modeNum)
         else
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 16,
-                SDL_PIXELFORMAT_RGB565);
+                SDL_PIXELFORMAT_RGB555);
         }
 
         if (vidSurface == NULL)
@@ -894,7 +901,7 @@ bool I_StartupGraphics()
         }
 
         // Create surface for software rendering (for direct pixel access).
-        // Use paletted 8-bit for classic mode; RGB565 for highcolor (16-bit).
+        // Use paletted 8-bit for classic mode; RGB555 (5:5:5, what the highcolor drawers write) for highcolor (16-bit).
         if (vid.BitsPerPixel <= 8)
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 8,
@@ -903,7 +910,7 @@ bool I_StartupGraphics()
         else
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 16,
-                SDL_PIXELFORMAT_RGB565);
+                SDL_PIXELFORMAT_RGB555);
         }
 
         if (vidSurface == NULL)

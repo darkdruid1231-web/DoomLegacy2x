@@ -52,6 +52,7 @@
 #include "i_system.h"
 #include "i_video.h"
 #include "tables.h"
+#include "swpixel.h"
 
 #include "hardware/oglrenderer.hpp"
 
@@ -773,7 +774,7 @@ void AutoMap::clearFB(int color)
         if (rendermode == render_opengl)
             oglrenderer->ClearAutomap();
         else
-            memset(fb, color, f_w * f_h * vid.BytesPerPixel);
+            swpixel::Fill(fb, f_w * f_h, byte(color));
     }
     else
     {
@@ -1002,7 +1003,7 @@ static void AM_drawFline_soft(fline_t *fl, int color)
     }
 #endif
 
-#define PUTDOT(xx, yy, cc) fb[(yy) * f_w + (xx)] = (cc)
+#define PUTDOT(xx, yy, cc) swpixel::Put(fb + size_t((yy) * f_w + (xx)) * swpixel::Bpp(), (cc))
 
     dx = fl->b.x - fl->a.x;
     ax = 2 * (dx < 0 ? -dx : dx);
@@ -1329,7 +1330,7 @@ void AM_drawCrosshair(int color)
     if (vid.BytesPerPixel == 1)
         fb[(f_w * (f_h + 1)) / 2] = color; // single point for now
     else
-        *((short *)fb + (f_w * (f_h + 1)) / 2) = color;
+        *((short *)fb + (f_w * (f_h + 1)) / 2) = color8to16[color & 255];
 }
 
 // draws the Automap

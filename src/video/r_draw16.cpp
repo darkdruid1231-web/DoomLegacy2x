@@ -160,7 +160,11 @@ void R_DrawFuzzColumn_16()
         //  a pixel that is either one column
         //  left or right of the current one.
         // Add index from colormap to index.
-        *dest = color8to16[R.base_colormap[6 * 256 + dest[fuzzoffset[fuzzpos]]]];
+        // 1x: dim the neighbouring pixel by 8% (alpha 235/256) per 5:5:5 component.
+        uint32_t dc = (unsigned short)dest[fuzzoffset[fuzzpos]];
+        *dest = (short)(((((dc & 0x7C00) * 235) >> 8) & 0x7C00)
+                        | ((((dc & 0x03E0) * 235) >> 8) & 0x03E0)
+                        | ((((dc & 0x001F) * 235) >> 8) & 0x001F));
 
         // Clamp table lookup index.
         if (++fuzzpos == FUZZTABLE)
@@ -212,15 +216,42 @@ void R_DrawTranslucentColumn_16(void)
     // Here we do an additional index re-mapping.
     do
     {
-        *dest =
-            (((color8to16[dc_source[frac.floor()]] >> 1) & 0x39ce) + (*dest & HIMASK1)) /*>> 1*/ &
-            0x7fff;
+        // 50/50 blend in 5:5:5
+        *dest = (short)((((color8to16[dc_source[frac.floor()]] >> 1) & 0x3def) +
+                         ((*dest >> 1) & 0x3def)) & 0x7fff);
 
         dest += vid.width;
         frac += fracstep;
     } while (count--);
 }
 // #endif
+
+//
+// Smoke shade: 1x R_DrawShadeColumn_16, a 50/50 blend of the existing pixel with a white
+// whose brightness comes from the source value through the light table.
+void R_DrawShadeColumn_16(void)
+{
+    if ((dc_yl < 0) || (dc_x >= vid.width))
+        return;
+
+    int count = dc_yh - dc_yl;
+    if (count < 0)
+        return;
+
+    short *dest = (short *)(ylookup[dc_yl] + columnofs[dc_x]);
+    fixed_t fracstep = dc_iscale;
+    fixed_t frac = dc_texturemid + (dc_yl - centery) * fracstep;
+
+    do
+    {
+        // 8-bit path: R.base_colormap[(src << 8) + *dest]; here the light table picks a
+        // grey from the source value and it is blended 50/50 with the destination.
+        byte sc = R.base_colormap[(dc_source[frac.floor()] << 8) + 4];
+        *dest = (short)((((color8to16[sc] >> 1) & 0x3def) + ((*dest >> 1) & 0x3def)) & 0x7fff);
+        dest += vid.width;
+        frac += fracstep;
+    } while (count--);
+}
 
 //
 //

@@ -419,7 +419,8 @@ void R_VideoErase(unsigned ofs, int count)
     //  is not optiomal, e.g. byte by byte on
     //  a 32bit CPU, as GNU GCC/Linux libc did
     //  at one point.
-    memcpy(vid.screens[0] + ofs, vid.screens[1] + ofs, count);
+    const int bpp = vid.BytesPerPixel > 1 ? 2 : 1; // ofs and count are in pixels
+    memcpy(vid.screens[0] + size_t(ofs) * bpp, vid.screens[1] + size_t(ofs) * bpp, size_t(count) * bpp);
 }
 
 //

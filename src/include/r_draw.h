@@ -161,6 +161,7 @@ extern void (*basespanfunc)();
 
 void ASMCALL R_DrawColumn_8();
 void ASMCALL R_DrawShadeColumn_8(); // smokie test..
+void R_DrawShadeColumn_16();
 void ASMCALL R_DrawFuzzColumn_8();
 void ASMCALL R_DrawTranslucentColumn_8();
 void ASMCALL R_DrawTranslatedColumn_8();

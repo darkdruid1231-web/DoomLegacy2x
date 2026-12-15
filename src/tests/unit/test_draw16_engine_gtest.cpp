@@ -9,6 +9,7 @@
 #include "r_draw.h"
 #include "r_main.h"
 #include "screen.h"
+#include "swpixel.h"
 #include "v_video.h"
 
 extern short color8to16[256];
@@ -268,6 +269,58 @@ TEST(PatchDraw, ClippedAtTheTopStartsInTheMiddleOfAPost)
     EXPECT_EQ('.', fb[1 * 3]);
     EXPECT_EQ('C', fb[2 * 3]);
     EXPECT_EQ(3, fb[0 * 3 + 2]);
+}
+
+TEST_F(Draw16, TranslucentColumnIsAnEvenBlend555)
+{
+    color8to16[src[8]] = 0x7fff; // white over black
+    fb[3 * W + 2] = 0x0000;
+    dc_x = 2;
+    dc_yl = 3;
+    dc_yh = 3;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(8);
+    centery = 3; // row 3 samples texel 8
+    R_DrawTranslucentColumn_16();
+    EXPECT_EQ(0x3def, fb[3 * W + 2]);
+}
+
+TEST_F(Draw16, FuzzDimsTheNeighbourBy8Percent)
+{
+    extern int fuzzpos;
+    extern int fuzzoffset[];
+    extern int viewheight;
+    int sv = viewheight;
+    viewheight = H;
+    fuzzpos = 0;
+    int off = fuzzoffset[0];
+    short px = short((20 << 10) | (10 << 5) | 31);
+    fb[5 * W + 4 + off] = px;
+    dc_x = 4;
+    dc_yl = 5;
+    dc_yh = 5;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(0);
+    R_DrawFuzzColumn_16();
+    viewheight = sv;
+    unsigned dc = (unsigned short)px;
+    short want = short(((((dc & 0x7C00) * 235) >> 8) & 0x7C00) | ((((dc & 0x03E0) * 235) >> 8) & 0x03E0) |
+                       ((((dc & 0x001F) * 235) >> 8) & 0x001F));
+    EXPECT_EQ(want, fb[5 * W + 4]);
+}
+
+TEST_F(Draw16, SwPixelPutFillAndBlend)
+{
+    EXPECT_EQ(2, swpixel::Bpp());
+    EXPECT_EQ(W * 2, swpixel::RowBytes());
+    byte *d = reinterpret_cast<byte *>(&fb[0]);
+    swpixel::Put(d, 7);
+    EXPECT_EQ(color8to16[7], fb[0]);
+    swpixel::Fill(d + 2, 3, 9);
+    EXPECT_EQ(color8to16[9], fb[1]);
+    EXPECT_EQ(color8to16[9], fb[3]);
+    EXPECT_EQ(0x5555, fb[4]);
+    EXPECT_EQ(0x3def, swpixel::Blend555(0x7fff, 0));
 }
 
 int main(int argc, char **argv)
