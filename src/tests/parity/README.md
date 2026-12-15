@@ -24,6 +24,10 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
   tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
   1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.sh` is the ctest wrapper
   (`parity_botcmd`). This needs the Doom-family fixed-point player thrust in `PlayerPawn::Move`.
+  `BOT_SCENARIO=combat` adds a zombieman, shotgun guy and imp (`parity_botcmd_combat`, tics 1-369 agree). From
+  tic 370 the runs differ on purpose: the bot searches the same route twice and 1x fails the second time on its
+  stale `total_cost` (a 1x bug that 2x does not reproduce). The 1x reference is occasionally non-deterministic,
+  so the test allows 3 tries (`DL_TRIES`).
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 

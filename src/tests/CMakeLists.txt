@@ -796,6 +796,13 @@ endforeach()
 add_test(NAME parity_botcmd
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
 set_tests_properties(parity_botcmd PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+# parity_botcmd_combat — the same with a zombieman, shotgun guy and imp on the bot's way (aim, weapon change,
+# drops, item pickup by another player). Checked up to tic 369: at tic 370 the bot searches the same route
+# again and 1x fails on its stale total_cost (deliberately not reproduced, see README.md).
+add_test(NAME parity_botcmd_combat
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 369)
+set_tests_properties(parity_botcmd_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=combat;DL_TRIES=3")
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.
