@@ -198,6 +198,15 @@ ACBot::ACBot(int sk)
     lastTarget = NULL;
     destination = NULL;
 
+    best_item = closest_enemy = closest_missile = teammate = NULL;
+    best_other_item = closest_other_enemy = closest_other_teammate = lastMobj = NULL;
+    cannot_reach_sector = 0xFFFF;
+    cannot_reach_timer = 0;
+    look_timer = 0;
+    prev_attn = 0;
+    item_weight = enemy_weight = teammate_weight = 0;
+    other_item_weight = other_enemy_weight = other_teammate_weight = 0;
+
     // how high can we jump?
     fixed_t g = cv_gravity.Get();
     if (g < 0.1)
@@ -367,21 +376,30 @@ static ai_item_t item_ai[] = {
 
     {MT_NONE}};
 
+/// 1x B_BuildTiccmd: look every 1.5 s. The result is kept in the 1x fields and mapped to the
+/// AI's per-tic variables.
 void ACBot::LookForThings()
 {
+    if (look_timer)
+        look_timer--;
+    else
+    {
+        look_timer = int(1.5 * TICRATE);
+        B_LookForThings(ATTN_item | ATTN_team | ATTN_enemy);
+        prev_attn = ATTN_item | ATTN_team | ATTN_enemy;
+        DumpLook();
+    }
+
     cMissile.a = NULL;
     cMissile.dist = fixed_t::FMAX;
-
     cEnemy.a = NULL;
     cEnemy.dist = fixed_t::FMAX;
     cUnseenEnemy.a = NULL;
     cUnseenEnemy.dist = fixed_t::FMAX;
-
     fTeammate.a = NULL;
     fTeammate.dist = 0;
     cUnseenTeammate.a = NULL;
     cUnseenTeammate.dist = fixed_t::FMAX;
-
     bItem.a = NULL;
     bItem.dist = fixed_t::FMAX;
     bItemWeight = 0.0;
@@ -389,205 +407,26 @@ void ACBot::LookForThings()
     bUnseenItem.dist = fixed_t::FMAX;
     bUnseenItemWeight = 0.0;
 
-    // search through the list of all thinkers
-
-    for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
+    // things may have died since the look
+    if (closest_missile)
+        cMissile.a = closest_missile;
+    if (closest_enemy && closest_enemy->health > 0)
+        cEnemy.a = closest_enemy;
+    if (closest_other_enemy && closest_other_enemy->health > 0)
+        cUnseenEnemy.a = closest_other_enemy;
+    if (teammate && teammate->health > 0)
+        fTeammate.a = teammate;
+    if (closest_other_teammate && closest_other_teammate->health > 0)
+        cUnseenTeammate.a = closest_other_teammate;
+    if (best_item && (best_item->flags & MF_SPECIAL))
     {
-        Actor *actor = th->Inherits<Actor>();
-        if (!actor)
-            continue; // keep looking
-
-        DActor *da = actor->Inherits<DActor>();
-        mobjtype_t type = da ? da->type : MT_NONE;
-        fixed_t dist = P_XYdist(pawn->pos, actor->pos);
-        bool enemyFound = false;
-        SearchNode_t *node;
-
-        // 1x b_look.c:594: helper dogs and friendly monsters on the bot's own side are not enemies
-        // (bots used to shoot their own dogs)
-        if (da && (actor->flags & MF_MONSTER) && P_IsFriend(actor) == P_IsFriend(pawn))
-            continue;
-
-        // 1x b_look.c:609, 625: a bot that was called (come here) does not hunt monsters or barrels
-        PlayerPawn *caller = mp->ComeHerePlayer();
-        const bool friend_summon = caller && caller != pawn && P_IsFriend(caller) == P_IsFriend(pawn);
-
-        if ((actor->flags & MF_MONSTER || type == MT_BARREL) && (actor->flags & MF_SOLID))
-        {
-            if (friend_summon)
-                continue;
-            enemyFound = true; // a live monster
-        }
-        else if (actor->flags & MF_PLAYER && actor->flags & MF_SOLID && actor != pawn)
-        {
-            // a playerpawn or equivalent, but not ours
-            if (actor->team != subject->team)
-                enemyFound = true;
-            else
-            {
-                // a teammate (TODO prefer "unseen" humans to "seen" bots)
-                if (QuickReachable(actor)) // is there a direct route to the teammate?
-                {
-                    if ((dist > fTeammate.dist))
-                    {
-                        fTeammate.dist = dist;
-                        fTeammate.a = actor;
-                    }
-                }
-                else
-                {
-                    node = mp->botnodes->GetNodeAt(actor->pos);
-                    if (node && dist < cUnseenTeammate.dist)
-                    {
-                        cUnseenTeammate.dist = dist;
-                        cUnseenTeammate.a = actor;
-                    }
-                }
-            }
-        }
-        else if ((actor->flags & MF_MISSILE) && actor->owner != pawn) // a threatening missile
-        {
-            // see if the missile is heading my way
-            vec_t<fixed_t> dpos = actor->pos - pawn->pos;
-            vec_t<fixed_t> dv = actor->vel - pawn->vel;
-            if (dot(dpos, dv) < 0)
-            {
-                // if its the closest missile and its reasonably close I should try and avoid it
-                if (dist != 0 && (dist < cMissile.dist) && (dist <= 300))
-                {
-                    cMissile.dist = dist;
-                    cMissile.a = actor;
-                }
-            }
-        }
-        else if (actor->flags & MF_SPECIAL) // most likely a pickup
-        {
-            float weight = 0.0;
-            bool selfish = cv_deathmatch.value || B_Selfish(); // botgrab "selfish"
-            for (ai_item_t *t = item_ai; t->mtype != MT_NONE; t++)
-                if (t->mtype == type)
-                {
-                    switch (t->type)
-                    {
-                        case F_WEAPON:
-                            if (!pawn->weaponowned[t->misc])
-                            {
-                                weight = t->weight;
-                                if (bWeaponValue >= 50)
-                                    weight -= 2;
-                            }
-                            else if (selfish || (actor->flags & MF_DROPPED))
-                            {
-                                int atype = wpnlev1info[t->misc].ammo;
-                                if (pawn->ammo[atype] < pawn->maxammo[atype])
-                                    weight = 3;
-                            }
-                            break;
-
-                        case F_AMMO:
-                            if (!pawn->ammo[t->misc] && HaveWeaponFor[t->misc] &&
-                                bWeaponValue < 10) // fist, chainsaw
-                                weight = t->weight;
-                            else if (pawn->ammo[t->misc] < pawn->maxammo[t->misc])
-                                weight = t->weight - 3;
-                            break;
-
-                        case F_HEAL:
-                            if (selfish)
-                                weight = t->weight;
-                            else if (pawn->health < t->misc)
-                            {
-                                weight = t->weight +
-                                         (skill -
-                                          sk_nightmare); // harder skill => health is valued higher
-                                if (pawn->health >= 80)
-                                    weight -= 3;
-                                else if (pawn->health >= 60)
-                                    weight -= 2;
-                                else if (pawn->health >= 50)
-                                    weight -= 1;
-
-                                if (weight < 1)
-                                    weight = 1;
-                            }
-                            break;
-
-                        case F_ARMOR:
-                            if (selfish || (pawn->armorpoints[0] < t->misc))
-                                weight = t->weight;
-                            break;
-
-                        case F_KEY:
-                            if (!(pawn->keycards & t->misc))
-                                weight = t->weight;
-                            break;
-
-                        case F_POWERUP:
-                            if (selfish || !pawn->powers[t->misc])
-                                weight = t->weight;
-                            break;
-                    }
-                    break;
-                }
-
-            if (mp->CheckSight(pawn, actor) && QuickReachable(actor))
-            {
-                if (weight > bItemWeight || (weight == bItemWeight && dist < bItem.dist))
-                {
-                    bItem.a = actor;
-                    bItem.dist = dist;
-                    bItemWeight = weight;
-                }
-            }
-            else
-            {
-                // item is not gettable atm, may use a search later to find a path to it
-                node = mp->botnodes->GetNodeAt(actor->pos);
-                if (node //&& P_AproxDistance(posX2x(node->x) - actor->x, posY2y(node->y) -
-                         //actor->y) < (BOTNODEGRIDSIZE << 1)
-                    && (weight > bUnseenItemWeight ||
-                        (weight == bUnseenItemWeight && dist < bUnseenItem.dist)))
-                {
-                    bUnseenItem.a = actor;
-                    bUnseenItem.dist = dist;
-                    bUnseenItemWeight = weight;
-                    // CONS_Printf("best item set to x:%d y:%d for type:%d\n", actor->pos.x.floor(),
-                    // actor->pos.y.floor(), actor->type);
-                }
-
-                // if (!node)
-                //  CONS_Printf("could not find a node here x:%d y:%d for type:%d\n",
-                //  actor->pos.x.floor(), actor->pos.y.floor(), actor->type);
-            }
-        }
-
-        if (enemyFound)
-        {
-            if (mp->CheckSight(pawn, actor))
-            {
-                // TODO prefer player enemies to monster enemies
-                //
-                if (dist < cEnemy.dist ||
-                    (actor->flags & MF_PLAYER && (!cEnemy.a || !(cEnemy.a->flags & MF_PLAYER))))
-                {
-                    cEnemy.dist = dist;
-                    cEnemy.a = actor;
-                }
-            }
-            else
-            {
-                node = mp->botnodes->GetNodeAt(actor->pos);
-                // prefer a player over a monster among the unseen enemies (cEnemy.a is NULL here
-                // while no enemy is in sight, so the comparison must use the unseen one)
-                if (node && (dist < cUnseenEnemy.dist ||
-                             (actor->flags & MF_PLAYER &&
-                              (!cUnseenEnemy.a || !(cUnseenEnemy.a->flags & MF_PLAYER)))))
-                {
-                    cUnseenEnemy.dist = dist;
-                    cUnseenEnemy.a = actor;
-                }
-            }
-        }
+        bItem.a = best_item;
+        bItemWeight = item_weight;
+    }
+    if (best_other_item && (best_other_item->flags & MF_SPECIAL))
+    {
+        bUnseenItem.a = best_other_item;
+        bUnseenItemWeight = other_item_weight;
     }
 }
 
@@ -994,7 +833,11 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
         if (use)
             cmd->buttons |= ticcmd_t::BT_USE; // I want to (re)spawn
         if (!subject->pawn || corpse)
+        {
+            ClearTargets(); // the Actors may be gone before the bot respawns
+            lastTarget = NULL;
             return;
+        }
     }
 
     int botspeed = 1;

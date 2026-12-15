@@ -15,6 +15,24 @@ def load(path):
             rows.setdefault(int(p[1]), []).append(tuple(int(x) for x in p[3:]))
     return rows
 
+if sys.argv[1] == '--look':
+    # "K tic best_item other_item enemy other_enemy teammate other_teammate missile": x,y,weight or -
+    def loadk(path):
+        return {int(l.split()[1]): l.split()[2:] for l in open(path) if l.startswith('K ')}
+    ka, kb = loadk(sys.argv[2]), loadk(sys.argv[3])
+    common = sorted(set(ka) & set(kb))
+    if not common:
+        print("look: no common looks")
+        sys.exit(1)
+    bad = [t for t in common if ka[t] != kb[t]]
+    for t in bad[:8]:
+        print("look tic %d: 1x %s  2x %s" % (t, ka[t], kb[t]))
+    if bad:
+        print("look: %d of %d looks differ" % (len(bad), len(common)))
+        sys.exit(1)
+    print("bot looks agree over %d looks" % len(common))
+    sys.exit(0)
+
 a, b = load(sys.argv[1]), load(sys.argv[2])
 common = sorted(set(a) & set(b))
 bad = 0

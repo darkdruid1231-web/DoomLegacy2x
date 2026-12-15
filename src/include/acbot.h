@@ -48,6 +48,49 @@ class ACBot : public BotAI
     int strafetimer;
     int weaponchangetimer;
 
+    // ---- 1x bot_t (b_bot.h): what the bot has found and its timers ----
+    // The Actor pointers are cleared by CheckPointers when the Actor is removed.
+  public:
+    enum
+    {
+        ATTN_none = 0,
+        ATTN_item = 0x01,
+        ATTN_heal = 0x02,
+        ATTN_weapon = 0x04,
+        ATTN_armor = 0x08,
+        ATTN_team = 0x10,
+        ATTN_enemy = 0x20
+    };
+
+    class Actor *best_item;           ///< best item seen
+    class Actor *closest_enemy;       ///< best enemy seen
+    class Actor *closest_missile;     ///< a missile to dodge
+    class Actor *teammate;            ///< best reachable teammate
+    class Actor *best_other_item;     ///< best item on the map, not necessarily seen
+    class Actor *closest_other_enemy; ///< goes towards this enemy if there is nothing else to do
+    class Actor *closest_other_teammate;
+    class Actor *lastMobj;            ///< last enemy, item
+
+    unsigned cannot_reach_sector; ///< sector number, or 0xFFFF
+    unsigned cannot_reach_timer;
+    unsigned look_timer;
+    byte prev_attn;
+    byte item_weight, enemy_weight, teammate_weight;
+    byte other_item_weight, other_enemy_weight, other_teammate_weight;
+
+    /// 1x B_LookForThings: choose item, enemy, teammate and missile of interest.
+    void B_LookForThings(byte attn);
+    /// 1x B_Reachable
+    bool Reachable(class Actor *a);
+    /// 1x B_ReachablePoint
+    bool ReachablePoint(fixed_t x, fixed_t y);
+    /// Forget the Actors that are about to be deleted.
+    virtual void CheckPointers();
+    void ClearTargets();
+    /// Parity dump of the look result (tests/parity, -lookdump)
+    void DumpLook();
+
+  protected:
     class Actor *lastTarget;          // last moving target, either enemy or teammate
     fixed_t lastTargetX, lastTargetY; // where the last target was last seen
 

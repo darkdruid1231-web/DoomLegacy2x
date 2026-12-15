@@ -176,3 +176,44 @@
  #endif
 +    DL_StateDump();
  }
+--- a/src/b_look.c
++++ b/src/b_look.c
+@@ -31,6 +31,8 @@
+ //
+ //-----------------------------------------------------------------------------
+ 
++#include <stdio.h>
++#include <stdlib.h>
+ #include "b_bot.h"
+ #include "b_game.h"
+ #include "b_look.h"
+@@ -1411,4 +1413,29 @@
+     {
+         SET_TARGET_REF(pbot->closest_missile, closest_missile);
+     }
++
++    {   // parity reference patch: DL_LOOKDUMP=file, one line per look (tests/parity/ref1x.patch)
++        static FILE * dl_out = NULL;
++        static int dl_init = 0;
++        if( ! dl_init )
++        {
++            char * f = getenv("DL_LOOKDUMP");
++            dl_init = 1;
++            if( f ) dl_out = fopen(f, "w");
++        }
++        if( dl_out )
++        {
++#define DL_ACT(m,w) if(m) fprintf(dl_out, " %d,%d,%d", (int)((m)->x >> 16), (int)((m)->y >> 16), (int)(w)); else fprintf(dl_out, " -");
++            fprintf(dl_out, "K %u", (unsigned)leveltime+1);
++            DL_ACT(pbot->best_item, pbot->item_weight);
++            DL_ACT(pbot->best_other_item, pbot->other_item_weight);
++            DL_ACT(pbot->closest_enemy, pbot->enemy_weight);
++            DL_ACT(pbot->closest_other_enemy, pbot->other_enemy_weight);
++            DL_ACT(pbot->teammate, pbot->teammate_weight);
++            DL_ACT(pbot->closest_other_teammate, pbot->other_teammate_weight);
++            DL_ACT(pbot->closest_missile, 0);
++            fprintf(dl_out, "\n");
++            fflush(dl_out);
++        }
++    }
+ }

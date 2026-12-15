@@ -25,6 +25,7 @@
 #include "g_game.h"
 #include "g_map.h"
 #include "g_player.h"
+#include "b_bot.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -218,6 +219,11 @@ void Pawn::CheckPointers()
 
     if (attacker && (attacker->eflags & MFE_REMOVE))
         attacker = NULL;
+
+    // a bot that remembers what it has seen
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].ai)
+            LocalPlayers[i].ai->CheckPointers();
 }
 
 /// A player who never went through the setup menu (a remote player on a server, a joined client)

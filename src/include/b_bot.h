@@ -39,6 +39,9 @@ class BotAI
     }
 
     virtual void BuildInput(PlayerInfo *p, int elapsed_tics) = 0;
+
+    /// Called when Actors are about to be deleted: forget pointers to them.
+    virtual void CheckPointers() {}
 };
 
 extern unsigned num_bots;
