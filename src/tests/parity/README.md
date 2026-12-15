@@ -101,3 +101,14 @@ through the nukage room and on. Tics 1-376 agree (`parity_botcmd_doors`). Notes:
   char of twice the units. The command is the 1x char doubled and clamped to 2x's range, so a 1x speed above 63
   (first at tic 349 here) moves the 1x bot more than the 2x one and the runs drift apart from there.
 - `compare_cmds.py` maps the 1x jump button (64) to the 2x one (4).
+
+## FS player functions (fsfuncs_system)
+
+`mk_fsfuncs_wad.py` + `run_fsfuncs_test.sh` run `playerarmor`, `playeraddfrag` and `skincolor` in E1M1;
+the expected lines are what 1x prints for the same script. Notes:
+- 1x prints every fixed-point value as `array` (`playerpitch`, `objangle`, `0.0`), so fixed results are not compared.
+- `script_error` aborts the running script in both engines, so error paths are not in the sequence.
+- Deliberate differences: `playeraddfrag(p)` counts into `Frags[p]` (2x has no separate script frag counter, so it
+  shares the counter with `playeraddfrag(p,p)`); `playerpitch` set applies to the pawn at once (1x sets
+  `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, bot lock) are
+  checked but not applied, 2x has no such variables; `warp` with reset 0 leaves the map via `ExitMap`.

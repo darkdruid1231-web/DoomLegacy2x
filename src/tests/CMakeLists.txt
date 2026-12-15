@@ -754,6 +754,11 @@ add_test(NAME fsflags_system
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
 
+# fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
+add_test(NAME fsfuncs_system
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(fsfuncs_system PROPERTIES SKIP_RETURN_CODE 77)
+
 # parity_patrol / parity_combat — 1x vs 2x state dumps must agree (see tests/parity/README.md).
 # Skipped unless DL_1X_DIR points at a 1x reference build and DOOM1.WAD is in the build dir.
 add_test(NAME parity_patrol
