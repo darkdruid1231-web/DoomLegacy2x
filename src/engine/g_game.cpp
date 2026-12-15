@@ -530,6 +530,12 @@ void GameInfo::Display()
                 Menu::Drawer();   // menu is drawn even on top of wipes
                 I_FinishUpdate(); // page flip or blit buffer
             } while (!done);
+            // A wipe that ran out of time stops half way, and the screen then holds the melt's
+            // intermediate columns.  The 3D view is redrawn every frame but the status bar and
+            // border only when asked, so ask.
+            R_FillBackScreen();
+            refresh_viewborder = true;
+            hud.RefreshStatusbar();
             screenwipe = 0;
             break;
     }
