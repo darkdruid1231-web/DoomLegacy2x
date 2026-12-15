@@ -73,6 +73,8 @@ class GameType : public NetObject
 
     /// Called when a player frags another. Usually a scoring rule.
     virtual void Frag(class PlayerInfo *killer, PlayerInfo *victim);
+    /// A frag awarded by a script (1x addfrags): scores for the player and his team, no victim.
+    void ScriptFrag(PlayerInfo *p);
 
     /// GameType is the scope object for _all_ the client connections
     virtual void performScopeQuery(GhostConnection *c);

@@ -184,6 +184,14 @@ void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
     }
 }
 
+void GameType::ScriptFrag(PlayerInfo *p)
+{
+    e.game->AssignTeams();
+    if (p->team != 0)
+        e.game->teams[p->team]->score++;
+    p->score++;
+}
+
 /*
   // subclass Map, give Map class virtual methods: Setup...
 

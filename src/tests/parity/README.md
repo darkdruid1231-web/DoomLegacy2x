@@ -108,8 +108,9 @@ through the nukage room and on. Tics 1-376 agree (`parity_botcmd_doors`). Notes:
 the expected lines are what 1x prints for the same script. Notes:
 - 1x prints every fixed-point value as `array` (`playerpitch`, `objangle`, `0.0`), so fixed results are not compared.
 - `script_error` aborts the running script in both engines, so error paths are not in the sequence.
-- Deliberate differences: `playeraddfrag(p)` counts into `Frags[p]` (2x has no separate script frag counter, so it
-  shares the counter with `playeraddfrag(p,p)`); `playerpitch` set applies to the pawn at once (1x sets
+- Deliberate differences: `playeraddfrag(p)` awards a normal frag to the score (player and team) instead of 1x's separate
+  `addfrags` counter (not kept across levels or in savegames, not carried over when a player leaves), and `playeraddfrag(p,q)`
+  runs the normal `Frag(p,q)`; `playerpitch` set applies to the pawn at once (1x sets
   `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, control lock) live in `fsmove.h`:
   extra move factor is added to the Doom-family movefactor, the jump speed replaces `jumpspeed` (Doom family),
   the lock empties the primary human player's ticcmd (bots are not locked); all reset at level end; no printed

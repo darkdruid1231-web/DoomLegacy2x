@@ -78,6 +78,7 @@
 
 #include "p_maputl.h"
 #include "p_spec.h"
+#include "g_type.h"
 #include "fsmove.h"
 #include "v_video.h"
 
@@ -3032,8 +3033,9 @@ void SF_GameSkill()
 }
 
 // PlayerAddFrag(player1, {player2}) (1x t_func.c:698)
-// one argument: player1 fragged (a frag counted against himself, 2x has no separate
-// script frag counter); two arguments: player1 fragged by player2
+// one argument: player1 gets a frag from the script (1x addfrags); two arguments: player1 fragged
+// player2. 2x counts both in the score, with the team rules, and returns the new score for the
+// first form and the player1->player2 frag count for the second (2x has no separate addfrags).
 void SF_PlayerAddFrag()
 {
     t_return.type = svt_int;
@@ -3049,16 +3051,19 @@ void SF_PlayerAddFrag()
     if (!p1)
         return; // 1x: only for players in the game
 
-    int victim = p1->number;
-    if (t_argc > 1)
+    if (t_argc == 1)
     {
-        PlayerInfo *p2 = current_map->FindPlayer(intvalue(t_argv[1]) + 1);
-        if (!p2)
-            return;
-        victim = p2->number;
+        game.gtype->ScriptFrag(p1);
+        t_return.value.i = p1->score;
+        return;
     }
 
-    t_return.value.i = ++p1->Frags[victim];
+    PlayerInfo *p2 = current_map->FindPlayer(intvalue(t_argv[1]) + 1);
+    if (!p2)
+        return;
+
+    game.gtype->Frag(p1, p2);
+    t_return.value.i = p1->Frags[p2->number];
 }
 
 // SkinColor(player, {colour}) (1x t_func.c:790)
