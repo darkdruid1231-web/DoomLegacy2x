@@ -71,6 +71,7 @@
   Return false to stop traversal, true to continue.
  */
 
+#include "chex.h"
 #include "compat.h"
 #include "cvars.h"
 #include "g_player.h"
@@ -1773,6 +1774,9 @@ void Map::SpawnBloodSplats(const vec_t<fixed_t> &r, int damage, fixed_t px, fixe
 
     if (numsplats > 20)
         numsplats = 20; // BFG is funy without this check
+
+    if (D_IsChexQuest())
+        distance /= 8; // 1x p_mobj.c:4385 less violence to splats
 
     // CONS_Printf ("spawning %d bloodsplats at distance of %d\n", numsplats, distance);
     // CONS_Printf ("damage %d\n", damage);
