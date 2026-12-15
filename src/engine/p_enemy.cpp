@@ -22,6 +22,7 @@
 /// \brief Enemy thinking, AI.
 /// Action Functions that are associated with states/frames.
 
+#include "chex.h"
 #include "monsterai.h"
 #include "monsterinfight.h"
 #include "monsterfriction.h"
@@ -1777,6 +1778,10 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 /// death position, not later when the corpse has slid on (A_NoBlocking).
 void DropDoomItems(DActor *actor)
 {
+    // 1x p_inter.c:2447: no monster drops in Chex Quest
+    if (D_IsChexQuest())
+        return;
+
     // DEHEXTRA "Dropped item" (1x p_inter.c:2453): replaces the built-in Doom drops.
     if (actor->info->dropitem && game.mode < gm_heretic)
     {

@@ -24,6 +24,7 @@
 /// Numbers, icons, face/direction indicator animation.
 /// Does palette flashes as well (red pain/berserk, bright pickup...)
 
+#include "chex.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -657,7 +658,8 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
     statusbar_on = (cv_viewsize.value < 11) || automap.active;
 
     // status bar overlay at viewsize 11
-    overlay_on = (cv_viewsize.value == 11);
+    // 1x r_main.c: no overlay status bar in Chex Quest
+    overlay_on = (cv_viewsize.value == 11) && !D_IsChexQuest();
     if (overlay_on)
         fgbuffer |= V_TL;
     else

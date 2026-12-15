@@ -35,6 +35,7 @@
 
 #include "g_level.h"
 #include "g_mapinfo.h"
+#include "chex.h"
 #include "g_umapinfo.h"
 
 #include "g_game.h"
@@ -541,6 +542,61 @@ void UMI_LoadAll()
 /// Puts the UMAPINFO lumps of the loaded files over the maps and episodes of MAPINFO.
 /// 1x reads the same data for the current map when it starts a level (UMI_Load_LevelInfo),
 /// here the MapInfo of each map is changed once.
+// Chex Quest (1x Chex1_PatchEngine HUSTR_E1M*, E1TEXT, finale, m_menu.c GM_chexquest1,
+// g_game.c: the original game ends at E1M5)
+static void ApplyChexQuest(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap,
+                           vector<Episode *> &episodes)
+{
+    if (!D_IsChexQuest())
+        return;
+
+    static const char *levelnames[5] = {"E1M1: Landing Zone", "E1M2: Storage Facility",
+                                        "E1M3: Experimental Lab", "E1M4: Arboretum",
+                                        "E1M5: Caverns of Bazoik"};
+    for (int i = 0; i < 5; i++)
+    {
+        map<int, MapInfo *>::iterator it = mapinfo.find(11 + i);
+        if (it != mapinfo.end())
+            it->second->nicename = levelnames[i];
+    }
+
+    // the end text and the backdrop of the finale
+    map<int, MapCluster *>::iterator c = clustermap.find(1);
+    if (c != clustermap.end())
+    {
+        c->second->exittext = "mission accomplished.\n\nare you prepared for the next mission?\n\n\n\n\n\n\npress "
+                              "the escape key to continue...\n";
+        c->second->finalepic = "FLOOR0_6";
+        c->second->finalemusic = "D_VICTOR";
+    }
+
+    // the Doom titles of the episodes are in chex.wad, use text instead
+    if (!Chex_SafePicture("M_EPI1"))
+    {
+        static const char *epnames[4] = {"Rescue on Baziok", "Terror in Chex-City", "Invasion",
+                                         "Episode 4"};
+        for (size_t i = 0; i < episodes.size() && i < 4; i++)
+        {
+            episodes[i]->name = epnames[i];
+            episodes[i]->namepic.clear();
+        }
+    }
+
+    // the original Chex Quest is one episode of 5 maps
+    if (!D_ModifiedGame())
+    {
+        if (episodes.size() > 1)
+            episodes.resize(1);
+
+        map<int, MapInfo *>::iterator it = mapinfo.find(15);
+        if (it != mapinfo.end())
+        {
+            it->second->nextlevel = -1;
+            it->second->secretlevel = -1;
+        }
+    }
+}
+
 static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
 {
     UMI_LoadAll();
@@ -825,6 +881,7 @@ int GameInfo::Read_MAPINFO()
         mapinfo[j] = info;
     }
 
+    ApplyChexQuest(mapinfo, clustermap, episodes);
     ApplyUMAPINFO(mapinfo, episodes);
 
     mapinfo_iter_t r;

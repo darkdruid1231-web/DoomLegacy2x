@@ -376,6 +376,11 @@ add_test(NAME umapinfo_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+add_test(NAME chex_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
+        ${CMAKE_BINARY_DIR}/chex.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(chex_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
 # ---------------------------------------------------------------------------
 # test_qmus2mid — MUS to MIDI options midi_compress / midi_create_program.
 # ---------------------------------------------------------------------------

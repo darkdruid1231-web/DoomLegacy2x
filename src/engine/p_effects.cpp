@@ -20,6 +20,7 @@
 /// \file
 /// \brief Map environmental effects.
 
+#include "chex.h"
 #include "p_effects.h"
 #include "g_actor.h"
 #include "g_decorate.h"
@@ -74,6 +75,9 @@ DActor *Map::SpawnBlood(const vec_t<fixed_t> &r, int damage)
         fixed_t mx(P_SignedRandom() << 12, true);
         fixed_t my(P_SignedRandom() << 12, true);
         th->vel.Set(mx, my, fixed_t(2));
+        // 1x P_SpawnBlood: less violence in Chex Quest
+        if (D_IsChexQuest())
+            th->vel.Set(mx / 8, my / 8, fixed_t(2) / 4);
     }
     th->tics -= P_Random() & 3;
 

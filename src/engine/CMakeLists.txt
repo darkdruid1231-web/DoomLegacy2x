@@ -19,6 +19,7 @@ p_tick.cpp
 headless.cpp
 p_setup.cpp
 g_umapinfo.cpp
+chex.cpp
 p_extnodes.cpp
 p_saveg.cpp
 p_effects.cpp
