@@ -20019,7 +20019,37 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      NULL,
      NULL,
      NULL,
-     "Bat"}};
+     "Bat"},
+    //  MT_WORKERM (1x info.c hostage)
+    {5341, 100, 32, 160, 11, 20, 56, 100, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_WORKM_STND], &states[S_WORKM_RUN1], &states[S_WORKM_PANIC1], NULL, &states[S_WORKM_PAIN1],
+     &states[S_WORKM_DIE1], &states[S_WORKM_XDIE1], NULL, NULL, NULL,
+     "Workerm"},
+    //  MT_WORKERF (1x info.c hostage)
+    {5342, 100, 32, 160, 11, 20, 56, 100, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_WORKF_STND], &states[S_WORKF_RUN1], &states[S_WORKF_PANIC1], NULL, &states[S_WORKF_PAIN1],
+     &states[S_WORKF_DIE1], &states[S_WORKF_XDIE1], NULL, NULL, NULL,
+     "Workerf"},
+    //  MT_HOSTAGEA (1x info.c hostage)
+    {5343, 20, 40, 210, 10, 19, 56, 94, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSA_STND], &states[S_HOSA_RUN1], &states[S_HOSA_PANIC1], NULL, &states[S_HOSA_PAIN1],
+     &states[S_HOSA_DIE1], &states[S_HOSA_XDIE1], NULL, NULL, NULL,
+     "Hostagea"},
+    //  MT_HOSTAGEB (1x info.c hostage)
+    {5344, 100, 50, 250, 9, 18, 52, 80, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSB_STND], &states[S_HOSB_RUN1], &states[S_HOSB_PANIC1], NULL, &states[S_HOSB_PAIN1],
+     &states[S_HOSB_DIE1], &states[S_HOSB_XDIE1], NULL, NULL, NULL,
+     "Hostageb"},
+    //  MT_HOSTAGEV (1x info.c hostage)
+    {5345, 20, 60, 254, 9, 21, 55, 120, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSV_STND], &states[S_HOSV_RUN1], &states[S_HOSV_PANIC1], NULL, &states[S_HOSV_PAIN1],
+     &states[S_HOSV_DIE1], &states[S_HOSV_XDIE1], NULL, NULL, NULL,
+     "Hostagev"}};
 
 
 /// Default MBF21 thing flags of the Doom monsters (1x info.c MBF21FLAGS(), after DSDA-Doom).
@@ -20053,6 +20083,9 @@ static struct Mbf21DefaultThingFlags
         mobjinfo[MT_SPIDER].flags2 |= MF2_BOSS; // already set, listed for the radius attack rule
         mobjinfo[MT_CYBORG].flags2 |= MF2_BOSS;
         mobjinfo[MT_IMP].flags3 |= MF3_RANGEHALF; // Heretic imp
+        // 1x ENABLE_HOSTAGE: hostages are friendly (MF_FRIEND)
+        for (int t = MT_WORKERM; t <= MT_HOSTAGEV; t++)
+            mobjinfo[t].flags3 |= MF3_FRIEND;
 
         // vanilla: Barons and Knights do not hurt each other with projectiles (1x infoext.c:1289)
         mobjinfo[MT_BRUISER].projectile_group = compat::PG_BARON;

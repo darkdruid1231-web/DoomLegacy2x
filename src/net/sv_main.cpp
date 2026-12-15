@@ -328,6 +328,12 @@ CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
 CV_PossibleValue_t slow_react_cons_t[] = {{0, "MIN"}, {15, "MAX"}, {0, NULL}};
 // 1x p_enemy.c:164: slow_react, idle monster reaction delay.
 consvar_t cv_slow_react = {"slow_react", "0", CV_NETVAR | CV_SAVE, slow_react_cons_t};
+// 1x p_enemy.c ENABLE_HOSTAGE: hostages added per map (percent of the monsters) and their behaviour.
+CV_PossibleValue_t add_hostage_cons_t[] = {{0, "MIN"}, {10, "MAX"}, {0, NULL}};
+consvar_t cv_add_hostage = {"add_hostage", "0", CV_NETVAR | CV_SAVE, add_hostage_cons_t};
+CV_PossibleValue_t hostage_action_cons_t[] = {
+    {0, "Bystander"}, {1, "Work"}, {2, "Escape"}, {3, "Rescue"}, {0, NULL}};
+consvar_t cv_hostage_action = {"hostage_action", "0", CV_NETVAR | CV_SAVE, hostage_action_cons_t};
 consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
 CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
 consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
@@ -1021,6 +1027,8 @@ void SV_Init()
     cv_weapon_recoil.Reg();
     cv_tele_control.Reg();
     cv_slow_react.Reg();
+    cv_add_hostage.Reg();
+    cv_hostage_action.Reg();
     cv_zerotag.Reg();
     cv_enable_friend.Reg();
     cv_mbf_dropoff.Reg();

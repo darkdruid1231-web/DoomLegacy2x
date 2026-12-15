@@ -3570,3 +3570,256 @@ void A_HealChase(DActor *actor)
         A_Chase(actor);
 }
 
+
+//=========================================
+//  HOSTAGES (1x ENABLE_HOSTAGE, p_enemy.c:4260-4650)
+//=========================================
+//
+// Deliberate deviation from 1x: every 1x hostage action starts with a test of actor->tics
+// ("once per state step": A_HostageLook tics != 1, A_HostageFlee (tics & 0x0F) == 1 and
+// (tics & 0x1F) == 2, A_HostageFree (tics & 0x1F) != 1, A_Panic (tics & 0x1F) == 2).  Legacy calls
+// an action only on entering a state, when tics still holds the full state duration (10, 5, 6),
+// so those tests never pass and the 1x hostages never react.  They are left out here, which gives
+// the "once per state step" the tests were written for.
+
+uint16_t hostages_rescued = 0; ///< 1x hostages_rescued (counted, never displayed)
+
+static const int RESCUE_DISTANCE = 8; // 1x, unused by the actions
+static const int FOLLOW_DISTANCE = 6;
+static const int FORGET_DISTANCE = 16;
+static const int SCARE_DISTANCE = 5;
+static const int PANIC_DISTANCE = 3;
+
+/// 1x P_AproxDistance_mobj
+static int HostageDist(const Actor *a, const Actor *b)
+{
+    return compat::ApproxDistance((a->pos.x - b->pos.x).value(), (a->pos.y - b->pos.y).value());
+}
+
+/// 1x close_player_target (p_enemy.c:4264): take a live, visible player closer than within_dist as
+/// the target.  1x walks at most 4 slots; a shadow (invisible) player is only seen from close by
+/// when it moves.
+static bool close_player_target(DActor *actor, int within_dist)
+{
+    if (actor->eflags & MFE_IGNOREPLAYER)
+        return false;
+
+    const int n = actor->mp->players.size();
+    int looked = 0;
+    for (int c = 0; c < n && looked < 3; c++, looked++) // 1x: --look_count == 0 ends at the 4th slot
+    {
+        PlayerInfo *k = actor->mp->players[c];
+        if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
+            continue;
+
+        PlayerPawn *pmo = k->pawn;
+        const int playdist = HostageDist(pmo, actor);
+        if (playdist > within_dist)
+            continue;
+        if (!IsVisible(actor, pmo, false))
+            continue;
+
+        if (pmo->flags & MF_SHADOW)
+        {
+            if (playdist > 2 * monsterai::MELEERANGE)
+                continue;
+            if (P_AproxDistance(pmo->vel.x, pmo->vel.y).value() < 5 * monsterai::FRACUNIT)
+                continue; // sneaking
+            if (P_Random() < 225)
+                continue; // still hard to see
+        }
+
+        actor->RememberNode();
+        if (!(actor->flags3 & MF3_FRIEND))
+        {
+            int th = compat::PursuitThresholdOnPlayerTarget(compat::Get());
+            if (th > 0)
+                actor->threshold = th;
+        }
+        actor->target = pmo;
+        actor->eflags &= ~MFE_JUSTHIT;
+        return true;
+    }
+    return false;
+}
+
+static int look_na_range;
+static bool look_na_allaround;
+static DActor *look_na_actor;
+
+/// 1x PIT_Find_monster_NA (p_enemy.c:4412): a dangerous (damage != 0) visible monster of the
+/// other side, taken without touching the class lists or the last enemy.
+static bool Find_monster_NA(Actor *mo)
+{
+    DActor *dm = mo->Inherits<DActor>();
+    if (!dm || mo->health <= 0 || !((mo->flags & MF_COUNTKILL) || dm->type == MT_SKULL) ||
+        P_IsFriend(mo) == P_IsFriend(look_na_actor))
+        return false;
+    if (!IsVisible(look_na_actor, mo, look_na_allaround))
+        return false;
+    if (dm->info->damage == 0)
+        return false;
+    look_na_actor->target = mo;
+    return true;
+}
+
+static bool BlockFind_NA(DActor *actor, int x, int y)
+{
+    for (Actor *a = actor->mp->blockmap->CellActors(x, y); a; a = a->bnext)
+        if (Find_monster_NA(a))
+            return true;
+    return false;
+}
+
+/// 1x P_LookForMonsters_NA (p_enemy.c:4453): find a monster without attacking it.
+static bool P_LookForMonsters_NA(DActor *actor, int range, bool allaround)
+{
+    Actor *le = actor->lastenemy;
+    if (le && le->health > 0 && !compat::BothFriend(P_IsFriend(le), P_IsFriend(actor)) &&
+        HostageDist(actor, le) < range)
+    {
+        actor->target = le;
+        actor->lastenemy = NULL;
+        return true;
+    }
+
+    // 1x: "come here" is answered by P_LookForMonsters_NA for friends
+    if (actor->mp->come_here && (actor->flags3 & MF3_FRIEND))
+    {
+        PlayerPawn *cp = actor->mp->ComeHerePlayer();
+        if (cp && P_IsFriend(cp) == P_IsFriend(actor))
+        {
+            actor->target = cp;
+            actor->lastenemy = NULL;
+            return true;
+        }
+    }
+
+    look_na_actor = actor;
+    look_na_allaround = allaround;
+    look_na_range = range;
+
+    const int bx = actor->mp->blockmap->CellX(actor->pos.x);
+    const int by = actor->mp->blockmap->CellY(actor->pos.y);
+
+    if (BlockFind_NA(actor, bx, by))
+        return true;
+
+    int brange = range >> (MAPBLOCKBITS + 16);
+    if (brange < 1)
+        brange = 1;
+    for (int d = 1; d < brange; d++)
+    {
+        int i = 1 - d;
+        do
+        {
+            if (BlockFind_NA(actor, bx + i, by - d) || BlockFind_NA(actor, bx + i, by + d))
+                return true;
+        } while (++i < d);
+
+        do
+        {
+            if (BlockFind_NA(actor, bx - d, by + i) || BlockFind_NA(actor, bx + d, by + i))
+                return true;
+        } while (--i + d >= 0);
+    }
+    return false;
+}
+
+/// 1x A_Panic (p_enemy.c:4630): pick a random direction to run in
+static void A_Panic(DActor *actor)
+{
+    actor->movedir = P_Random() & 0x07;
+    actor->movecount = 2;
+}
+
+/// 1x A_HostageLook (p_enemy.c:4542): wait for a rescuer (seestate) or a danger (meleestate).
+void A_HostageLook(DActor *actor)
+{
+    const int action = cv_hostage_action.value;
+    const int r = actor->radius.value();
+
+    if (action >= 2 && close_player_target(actor, r * FOLLOW_DISTANCE))
+    {
+        actor->SetState(actor->info->seestate); // follow
+        return;
+    }
+
+    if (action >= 1 && P_LookForMonsters_NA(actor, r * SCARE_DISTANCE, false))
+    {
+        actor->SetState(actor->info->meleestate); // scared
+        return;
+    }
+
+    if (actor->mp->come_here && close_player_target(actor, r * 2 * FOLLOW_DISTANCE))
+        actor->SetState(actor->info->seestate); // follow
+}
+
+/// 1x A_HostageFlee (p_enemy.c:4580): used in the meleestate (panic)
+void A_HostageFlee(DActor *actor)
+{
+    const int r = actor->radius.value();
+
+    if (cv_hostage_action.value >= 2 && close_player_target(actor, r * FOLLOW_DISTANCE))
+    {
+        actor->SetState(actor->info->seestate); // flee towards the rescuer
+        return;
+    }
+
+    if (P_LookForMonsters_NA(actor, r * SCARE_DISTANCE, false))
+    {
+        if (actor->target && HostageDist(actor, actor->target) < r * PANIC_DISTANCE)
+        {
+            A_Panic(actor);
+            return;
+        }
+        actor->SetState(actor->info->meleestate); // panic
+    }
+}
+
+/// 1x A_HostageFree (p_enemy.c:4610): rescued, the hostage leaves the level (action 2)
+void A_HostageFree(DActor *actor)
+{
+    if (cv_hostage_action.value == 2)
+    {
+        actor->Remove();
+        if (hostages_rescued < 10000)
+            hostages_rescued++;
+    }
+}
+
+/// 1x A_Follow (p_enemy.c:4650): follow the rescuing player, forget it when it is far away
+void A_Follow(DActor *actor)
+{
+    if (cv_hostage_action.value < 2)
+        return;
+
+    Actor *pmo = actor->target;
+    if (!pmo || !pmo->Inherits<PlayerPawn>() || pmo->health <= 0)
+        return;
+
+    const int playdist = HostageDist(pmo, actor);
+    const int forget_mult = actor->mp->come_here ? 6 * FORGET_DISTANCE : FORGET_DISTANCE;
+    if (playdist > actor->radius.value() * forget_mult)
+    {
+        actor->SetState(actor->info->spawnstate); // idle
+        return;
+    }
+
+    A_FaceTarget(actor);
+
+    if (actor->movecount)
+    {
+        if (--actor->movecount == 0 || !actor->P_SmartMove())
+            actor->P_NewChaseDir();
+    }
+
+    const int distfriend = cv_mbf_distfriend.value * 0x10000;
+    if (actor->mp->come_here && playdist > distfriend / 2)
+    {
+        actor->movecount = 2;
+        return;
+    }
+
+    actor->movecount = playdist > distfriend ? 1 : 0;
+}

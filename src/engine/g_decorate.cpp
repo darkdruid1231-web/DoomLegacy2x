@@ -721,6 +721,14 @@ void PrepareGameData()
         aid.InsertDoomEd(ai, game.mode == gm_hexen);
     }
 
+    // 1x hostages (ENABLE_HOSTAGE), available in every game
+    for (i = MT_WORKERM; i <= MT_HOSTAGEV; i++)
+    {
+        ai = new ActorInfo(mobjinfo[i], gm_doom2);
+        aid.Insert(ai);
+        aid.InsertDoomEd(ai, true);
+    }
+
     static ActorInfo *NativeAIs[3] = {
         new SkyboxCameraAI("SkyViewpoint", 9080),
         new ActorInfo("SkyPicker", 9081),

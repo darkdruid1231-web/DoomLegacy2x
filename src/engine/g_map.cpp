@@ -1393,6 +1393,64 @@ void Map::SpawnExtraDogs()
     }
 }
 
+// 1x spawn_in_sector (p_mobj.c:2198, SPW_random): put a hostage on the floor at a random point
+// between two vertices of the sector.  Unlike 1x (which spawns after 10 failed tries anyway, possibly
+// inside a wall) a position that is not free spawns nothing.  The vertex blend is computed in 64 bits.
+static DActor *SpawnInSector(Map *mp, mobjtype_t type, sector_t *sec)
+{
+    const unsigned linecount = sec->linecount;
+    if (linecount == 0)
+        return NULL;
+
+    for (int tries = 10; tries > 0; tries--)
+    {
+        const line_t *l1 = sec->lines[(P_Random() * linecount) >> 8];
+        const line_t *l2 = sec->lines[(P_Random() * linecount) >> 8];
+        const int p1 = (P_Random() & 0x7F) + 32;
+        const int p2 = 255 - p1;
+        const vertex_t *v1 = l1->v1, *v2 = l2->v2;
+        const fixed_t x = fixed_t(int(((long long)v1->x.value() * p1 + (long long)v2->x.value() * p2) >> 8), true);
+        const fixed_t y = fixed_t(int(((long long)v1->y.value() * p1 + (long long)v2->y.value() * p2) >> 8), true);
+
+        DActor *mo = mp->SpawnDActor(x, y, sec->floorheight, aid[type]);
+        if (mo->CheckPosition(mo->pos, Actor::PC_MOVE)->xy_move_ok)
+            return mo;
+        mo->Remove();
+    }
+    return NULL;
+}
+
+// 1x P_Spawn_add_monsters (p_setup.c:2262) with the hostage table: add_hostage percent of the
+// monsters get a hostage in their sector (workers in rooms, other hostages in offices, in turn).
+void Map::SpawnHostages()
+{
+    if (cv_add_hostage.value < 1 || classlist[CL_ENEMIES].empty())
+        return;
+
+    static const mobjtype_t table[] = {MT_WORKERM, MT_WORKERF, MT_HOSTAGEA, MT_HOSTAGEB, MT_HOSTAGEV};
+    const int ntable = sizeof(table) / sizeof(table[0]);
+
+    unsigned num = (cv_add_hostage.value * (500 + P_Random())) >> 8;
+    int index = 0;
+
+    // spawning adds to the friends list only, but work on a copy anyway
+    std::vector<Actor *> monsters(classlist[CL_ENEMIES].begin(), classlist[CL_ENEMIES].end());
+    for (size_t i = 0; i < monsters.size(); i++)
+    {
+        DActor *mo = monsters[i]->Inherits<DActor>();
+        if (!mo || mo->info->speed < 2) // only mobile monsters
+            continue;
+        sector_t *sec = mo->subsector->sector;
+        if (sec->special || sec->floortype != FLOOR_SOLID || sec->ffloors)
+            continue; // not in special sectors, only on solid ground
+
+        SpawnInSector(this, table[index], sec);
+        index = (index + 1) % ntable;
+        if (--num < 1)
+            break;
+    }
+}
+
 // 1x G_KillDog (g_game.c:2063): in coop a dead helper is replaced after a while, unless the
 // monsters respawn anyway.
 void Map::ExtraDogKilled(DActor *dog)

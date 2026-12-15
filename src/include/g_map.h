@@ -283,6 +283,7 @@ class Map
 
     Actor *SpawnActor(Actor *a, fixed_t spawnheight);
     void SpawnExtraDogs(); ///< MBF helper dogs at unused player starts (dogs_cnt)
+    void SpawnHostages();  ///< 1x ENABLE_HOSTAGE map variation (add_hostage)
     bool SpawnExtraDog(struct mapthing_t *spot); ///< 1x G_SpawnExtraDog; NULL spot = scatter near the starts
     void ExtraDogKilled(class DActor *dog);      ///< 1x G_KillDog: coop dogs respawn after a delay
     void ExtraDogTicker();                       ///< coop respawn countdown

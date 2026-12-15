@@ -1888,6 +1888,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
 
         PlaceWeapons(); // Heretic mace
         SpawnExtraDogs();
+        SpawnHostages();
     }
 
     RemoveAllActiveCeilings(); // TODO unnecessary?

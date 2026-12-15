@@ -2219,6 +2219,8 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Weapon recoil", &cv_weapon_recoil, 0),
     menuitem_t(IT_CVAR, NULL, "Teleport mons", &cv_tele_control, 0),
     menuitem_t(IT_CVAR, NULL, "Slow react", &cv_slow_react, 0),
+    menuitem_t(IT_CVAR, NULL, "Add hostage", &cv_add_hostage, 0),
+    menuitem_t(IT_CVAR, NULL, "Hostage action", &cv_hostage_action, 0),
     menuitem_t(IT_CVAR, NULL, "Door Delay", &cv_doordelay, 0),
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
     menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
