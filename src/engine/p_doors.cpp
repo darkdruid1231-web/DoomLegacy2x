@@ -161,7 +161,7 @@ void vdoor_t::Think()
                 }
 
                 // SoM: 3/6/2000: Code to turn lighting off in tagged sectors.
-                if (compat::Get().boom && boomlighttag)
+                if (compat::Get().doorlight && boomlighttag)
                     mp->EV_TurnTagLightsOff(boomlighttag);
             }
             else if (res == res_crushed)
@@ -201,7 +201,7 @@ void vdoor_t::Think()
                 }
 
                 // SoM: 3/6/2000: turn lighting on in tagged sectors of manual doors
-                if (compat::Get().boom && boomlighttag)
+                if (compat::Get().doorlight && boomlighttag)
                     mp->EV_LightTurnOn(boomlighttag, 0);
             }
             break;

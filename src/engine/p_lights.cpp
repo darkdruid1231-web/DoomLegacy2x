@@ -290,7 +290,7 @@ int Map::EV_LightTurnOn(unsigned tag, int bright)
                 }
             }
             sector->lightlevel = tbright;
-            if (!compat::Get().boom)
+            if (!compat::Get().boom_physics)
                 bright = tbright;
         }
     }

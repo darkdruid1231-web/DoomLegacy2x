@@ -267,7 +267,7 @@ fixed_t sector_t::FindNextHighestCeiling(fixed_t currentheight)
 
 fixed_t sector_t::FindShortestLowerAround()
 {
-    float minsize = compat::Get().boom ? 32000 : MAXINT; // texture height!
+    float minsize = compat::Get().boom_physics ? 32000 : MAXINT; // texture height!
 
     for (int i = 0; i < linecount; i++)
     {
@@ -291,7 +291,7 @@ fixed_t sector_t::FindShortestLowerAround()
 
 fixed_t sector_t::FindShortestUpperAround()
 {
-    float minsize = compat::Get().boom ? 32000 : MAXINT; // texture height!
+    float minsize = compat::Get().boom_physics ? 32000 : MAXINT; // texture height!
 
     for (int i = 0; i < linecount; i++)
     {

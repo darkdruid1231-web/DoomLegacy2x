@@ -93,7 +93,7 @@ int Map::T_MovePlane(sector_t *sector, fixed_t speed, fixed_t dest, int crush, i
                 }
                 // keep floor from moving thru ceilings
                 destheight =
-                    (!compat::Get().boom || dest < sector->ceilingheight) ? dest : sector->ceilingheight;
+                    (!compat::Get().boom_floor || dest < sector->ceilingheight) ? dest : sector->ceilingheight;
 
                 if (sector->floorheight + speed > destheight)
                 {
@@ -111,7 +111,7 @@ int Map::T_MovePlane(sector_t *sector, fixed_t speed, fixed_t dest, int crush, i
                     sector->floorheight += speed;
                     if (CheckSector(sector, crush))
                     {
-                        if (!compat::Get().boom)
+                        if (!compat::Get().boom_floor)
                         {
                             if (crush)
                                 return res_crushed;
@@ -140,7 +140,7 @@ int Map::T_MovePlane(sector_t *sector, fixed_t speed, fixed_t dest, int crush, i
 
                 // keep ceiling from moving thru floors
                 destheight =
-                    (!compat::Get().boom || dest > sector->floorheight) ? dest : sector->floorheight;
+                    (!compat::Get().boom_floor || dest > sector->floorheight) ? dest : sector->floorheight;
 
                 if (sector->ceilingheight + speed < destheight)
                 {
@@ -757,7 +757,7 @@ int Map::EV_DoDonut(unsigned tag, fixed_t pspeed, fixed_t sspeed)
         // pillar must be two-sided
 
         // do not start the donut if the pool is already moving
-        if (compat::Get().boom && s2->Active(sector_t::floor_special))
+        if (compat::Get().boom_floor && s2->Active(sector_t::floor_special))
             continue;
 
         // find a two sided line around the pool whose other side isn't the pillar
@@ -765,7 +765,7 @@ int Map::EV_DoDonut(unsigned tag, fixed_t pspeed, fixed_t sspeed)
         {
             // jff 3/29/98 use true two-sidedness, not the flag
             //  killough 4/5/98: changed demo_compatibility to compatibility
-            if (!compat::Get().boom)
+            if (!compat::Get().boom_physics)
             {
                 if ((!s2->lines[i]->flags & ML_TWOSIDED) || (s2->lines[i]->backsector == s1))
                     continue;

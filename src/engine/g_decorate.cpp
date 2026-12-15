@@ -21,6 +21,7 @@
 /// \brief ActorInfo class implementation, ActorInfo dictionary.
 
 #include "g_decorate.h"
+#include "compat.h"
 #include "doomdef.h"
 #include "dstrings.h"
 #include "g_actor.h"
@@ -651,6 +652,11 @@ static void HexenPatchEngine()
 /// conversion.
 void PrepareGameData()
 {
+    // 1x SetGamemode: Heretic/Hexen run without the Boom and MBF enables.
+    compat::SetFamily(game.mode == gm_hexen ? compat::FAMILY_HEXEN
+                      : game.mode == gm_heretic ? compat::FAMILY_HERETIC
+                                                : compat::FAMILY_DOOM);
+
     switch (game.mode)
     {
         case gm_hexen:

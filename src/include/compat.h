@@ -159,6 +159,11 @@ State &Get();
 /// Put the engine-wide state back to the plain Doom defaults.
 void Reset();
 
+/// Make \p family the game family: sets the master enables (1x SetGamemode) on the current
+/// state and on every state Reset() builds later (a demo reset must not turn Heretic into Doom).
+/// MBF21 content found by the WAD scan (all_detect) is applied for Doom.
+void SetFamily(Family family);
+
 /// Result of reading a Boom/MBF/PrBoom demo header.
 struct BoomHeaderResult
 {

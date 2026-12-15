@@ -786,3 +786,43 @@ int main(int argc, char **argv)
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+// SetFamily: the game family sticks across Reset() (a demo reset must not turn Heretic into Doom).
+TEST(CompatFamily, HereticSticksAcrossReset)
+{
+    compat::SetFamily(compat::FAMILY_HERETIC);
+    EXPECT_EQ(0, compat::Get().boom);
+    EXPECT_EQ(1, compat::Get().heretic);
+    EXPECT_EQ(1, compat::Get().boom_floor);
+    EXPECT_EQ(0, compat::Get().boom_physics);
+    EXPECT_EQ(0, compat::Get().doorlight);
+    compat::Reset();
+    EXPECT_EQ(0, compat::Get().boom);
+    EXPECT_EQ(1, compat::Get().heretic_hexen);
+    compat::SetFamily(compat::FAMILY_DOOM);
+    EXPECT_EQ(1, compat::Get().boom);
+    EXPECT_EQ(1, compat::Get().boom_physics);
+}
+
+TEST(CompatFamily, HexenKeepsBoomFloorRules)
+{
+    compat::SetFamily(compat::FAMILY_HEXEN);
+    EXPECT_EQ(1, compat::Get().hexen);
+    EXPECT_EQ(0, compat::Get().boom);
+    EXPECT_EQ(1, compat::Get().boom_floor); // 2x deviation, see compat.cpp
+    compat::Reset();
+    EXPECT_EQ(1, compat::Get().boom_floor);
+    compat::SetFamily(compat::FAMILY_DOOM);
+}
+
+TEST(CompatFamily, Mbf21ContentOnlyAppliesToDoom)
+{
+    compat::SetFamily(compat::FAMILY_DOOM);
+    compat::Get().all_detect |= compat::DET_MBF21;
+    compat::SetFamily(compat::FAMILY_DOOM);
+    EXPECT_EQ(1, compat::Get().mbf21);
+    compat::SetFamily(compat::FAMILY_HERETIC);
+    EXPECT_EQ(0, compat::Get().mbf21);
+    compat::Get().all_detect = 0;
+    compat::SetFamily(compat::FAMILY_DOOM);
+}

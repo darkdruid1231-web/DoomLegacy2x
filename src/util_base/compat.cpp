@@ -36,11 +36,31 @@ State &Get()
     return instance;
 }
 
+static Family current_family = FAMILY_DOOM;
+
+// 2x deviation from 1x (whose Hexen support was unfinished): Hexen keeps the Boom floor/ceiling
+// rules (movers stop at the opposite surface), as 2x's Hexen maps rely on them.
+static void FamilyExtras(State &s)
+{
+    if (s.hexen)
+        s.boom_floor = 1;
+}
+
 void Reset()
 {
     State fresh;
-    SetGamemode(fresh, FAMILY_DOOM, false);
+    SetGamemode(fresh, current_family, false);
+    FamilyExtras(fresh);
     Get() = fresh;
+}
+
+void SetFamily(Family family)
+{
+    current_family = family;
+    State &s = Get();
+    SetGamemode(s, family, (s.all_detect & DET_MBF21) != 0);
+    FamilyExtras(s);
+    ApplyDetect(s);
 }
 
 // G_gamemode_EN_defaults (1x g_game.c:3235-3265): defaults for the current
