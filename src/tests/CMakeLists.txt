@@ -659,6 +659,15 @@ target_include_directories(test_fsweapon_gtest PRIVATE
 target_link_libraries(test_fsweapon_gtest PRIVATE gtest)
 add_test(NAME fsweapon_gtest COMMAND test_fsweapon_gtest)
 
+# test_fsmove_gtest — FraggleScript playerproperty movement state.
+add_executable(test_fsmove_gtest unit/test_fsmove_gtest.cpp)
+target_include_directories(test_fsmove_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_fsmove_gtest PRIVATE gtest gtest_main)
+add_test(NAME fsmove_gtest COMMAND test_fsmove_gtest)
+
 # test_fsmobjtype_gtest — FraggleScript mobj type numbers (1x order).  1x info.h:3022.
 add_executable(test_fsmobjtype_gtest unit/test_fsmobjtype_gtest.cpp)
 target_include_directories(test_fsmobjtype_gtest PRIVATE

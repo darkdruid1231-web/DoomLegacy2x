@@ -110,8 +110,10 @@ the expected lines are what 1x prints for the same script. Notes:
 - `script_error` aborts the running script in both engines, so error paths are not in the sequence.
 - Deliberate differences: `playeraddfrag(p)` counts into `Frags[p]` (2x has no separate script frag counter, so it
   shares the counter with `playeraddfrag(p,p)`); `playerpitch` set applies to the pawn at once (1x sets
-  `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, bot lock) are
-  checked but not applied, 2x has no such variables; `warp` with reset 0 leaves the map via `ExitMap`.
+  `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, control lock) live in `fsmove.h`:
+  extra move factor is added to the Doom-family movefactor, the jump speed replaces `jumpspeed` (Doom family),
+  the lock empties the primary human player's ticcmd (bots are not locked); all reset at level end; no printed
+  result, so only `test_fsmove_gtest` and the script not aborting are checked; `warp` with reset 0 leaves the map via `ExitMap`.
 - Also covered: `mapthings`, `checkcvar` (unknown variable), `testlocation`, `get/setobjproperty`, `healobj`,
   `objstate`. `sectoreffect`, `setfade`, `setlinetexture` and `playdemo` have no printed result; `setlinetexture`
   with an unknown tag is an error in both engines (aborts the script, so it comes last).

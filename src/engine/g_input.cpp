@@ -31,6 +31,7 @@
 #include "doomdef.h"
 
 #include "d_event.h"
+#include "fsmove.h"
 #include "g_input.h"
 
 #include "g_game.h"
@@ -205,6 +206,10 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
         yaw = pawn->yaw >> 16;
         pitch = pawn->pitch >> 16;
     }
+
+    // 1x g_game.c:1214: a locked player can not use the controls (FraggleScript playerproperty(2))
+    if (cks == 0 && fsmove().locked)
+        return;
 
     int fw = 0, sd = 0; // these must not wrap around, so we need bigger ranges than chars
 

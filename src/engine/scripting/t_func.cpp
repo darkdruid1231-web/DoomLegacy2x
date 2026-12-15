@@ -78,6 +78,7 @@
 
 #include "p_maputl.h"
 #include "p_spec.h"
+#include "fsmove.h"
 #include "v_video.h"
 
 #include "r_data.h"
@@ -3235,8 +3236,7 @@ void SF_PlayerPitch()
 }
 
 // PlayerProperty(select, value) (1x t_func.c:1176)
-// 1x selects: 0 extramovefactor, 1 jumpgravity, 2 lock the console player's bot control.
-// 2x has no such movement variables yet, so the values are checked but not applied.
+// 0: extra move factor, 1: jump speed in map units, 2: lock the primary player's controls
 void SF_PlayerProperty()
 {
     if (t_argc != 2)
@@ -3245,11 +3245,18 @@ void SF_PlayerProperty()
         return;
     }
 
+    int value = intvalue(t_argv[1]);
     switch (intvalue(t_argv[0]))
     {
         case 0:
+            fsmove().extramovefactor = value;
+            break;
         case 1:
+            fsmove().jumpgravity = fixed_t(value);
+            fsmove().jump_set = true;
+            break;
         case 2:
+            fsmove().locked = value != 0;
             break;
         default:
             script_error("PlayerProperty, invalid property specified\n");

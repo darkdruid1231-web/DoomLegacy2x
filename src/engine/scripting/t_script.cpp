@@ -39,6 +39,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 
+#include "fsmove.h"
 #include "t_func.h"
 #include "t_parse.h"
 #include "t_script.h"
@@ -284,6 +285,7 @@ void FS_Init()
 void Map::FS_ClearScripts()
 {
     fs_fadealpha = 0; // 1x g_game.c:1540: setfade lasts for one level
+    fsmove().Reset(); // and so do playerproperty's movement settings
     FS_ClearRunningScripts();
 
     if (FS_levelscript)

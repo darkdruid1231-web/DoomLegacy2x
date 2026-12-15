@@ -21,6 +21,7 @@
 /// \brief Pawn and PlayerPawn class implementations
 
 #include "g_pawn.h"
+#include "fsmove.h"
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_map.h"
@@ -828,6 +829,7 @@ void PlayerPawn::Move()
         int movefactor = int(2048.0f * mf);
         if (cv_tired_run.value)
             movefactor = (movefactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        movefactor += fsmove().extramovefactor; // FraggleScript playerproperty(0), 1x p_user.c:430
         // 1x p_user.c:340-362 bobfactor: depends on the effort on sludge, constant on ice;
         // a quarter in the air, half under water
         const bool og = (pos.z <= floorz) || (flags3 & MF3_BOUNCES) ||
@@ -904,7 +906,9 @@ void PlayerPawn::Move()
         else if (onground && !jumpdown &&
                  cv_jumpspeed.value) // can't jump while in air or while jumping
         {
-            vel.z = cv_jumpspeed.Get();
+            // FraggleScript playerproperty(1) replaces the speed (1x jumpgravity), Doom family only
+            vel.z = (fsmove().jump_set && game.mode < gm_heretic) ? fsmove().jumpgravity
+                                                                  : cv_jumpspeed.Get();
             if (!(cheats & CF_FLYAROUND))
             {
                 S_StartScreamSound(this, sfx_jump);
