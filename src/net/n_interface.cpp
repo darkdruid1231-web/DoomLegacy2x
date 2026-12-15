@@ -1325,6 +1325,27 @@ void LNetInterface::BroadcastGameState()
             for (int k = 0; k < NUMWEAPONS; k++)
                 if (p->pawn->weaponowned[k])
                     sn.weaponowned |= uint64_t(1) << k;
+            for (int k = 0; k < NUMAMMO; k++)
+                sn.maxammo[k] = static_cast<int16_t>(p->pawn->maxammo[k]);
+            if (game.mode >= gm_heretic)
+            {
+                static_assert(netstate::NET_POWERS >= NUMPOWERS && netstate::NET_INVSLOTS >= NUMINVENTORYSLOTS,
+                              "netstate arrays too small");
+                sn.has_ext = true;
+                for (int k = 0; k < NUMPOWERS; k++)
+                    sn.powers[k] = static_cast<int16_t>(p->pawn->powers[k]);
+                size_t ni = p->pawn->inventory.size();
+                if (ni > NUMINVENTORYSLOTS)
+                    ni = NUMINVENTORYSLOTS;
+                sn.inv_n = static_cast<uint8_t>(ni);
+                for (size_t k = 0; k < ni; k++)
+                {
+                    sn.inv_type[k] = p->pawn->inventory[k].type;
+                    sn.inv_count[k] = p->pawn->inventory[k].count;
+                }
+                sn.morph_tics = static_cast<int16_t>(p->pawn->morphTics);
+                sn.pclass = p->pawn->pclass;
+            }
         }
         snaps.push_back(sn);
     }

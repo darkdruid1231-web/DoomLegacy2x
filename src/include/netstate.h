@@ -28,8 +28,8 @@ class BitStream;
 namespace netstate
 {
 
-/// Sizes of the arrays in a snapshot; n_interface.cpp checks them against NUMAMMO / NUMARMOR.
-enum { NET_AMMO = 12, NET_ARMOR = 5 };
+/// Sizes of the arrays in a snapshot; n_interface.cpp checks them against NUMAMMO, NUMARMOR, NUMPOWERS and NUMINVENTORYSLOTS.
+enum { NET_AMMO = 12, NET_ARMOR = 5, NET_POWERS = 12, NET_INVSLOTS = 14 };
 
 /// One player in the packet.  Human and bot players look the same on the wire.
 struct PlayerSnap
@@ -47,6 +47,16 @@ struct PlayerSnap
     uint32_t keycards = 0;
     uint8_t readyweapon = 0;
     uint64_t weaponowned = 0; ///< bit n set: weapon n is owned
+    int16_t maxammo[NET_AMMO] = {}; ///< changes with the backpack / bag of holding
+
+    /// Heretic and Hexen state, sent only when has_ext (Doom entries stay small).
+    bool has_ext = false;
+    int16_t powers[NET_POWERS] = {};   ///< power-up tics left
+    uint8_t inv_n = 0;                 ///< artifact inventory slots in use
+    uint8_t inv_type[NET_INVSLOTS] = {};
+    uint8_t inv_count[NET_INVSLOTS] = {};
+    int16_t morph_tics = 0;
+    uint8_t pclass = 0;                ///< Hexen player class
 };
 
 /// The packet carries a coordinate as the raw 16.16 value.  fixed_t(int) would shift it again,

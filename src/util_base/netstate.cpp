@@ -21,7 +21,8 @@ namespace netstate
 
 static const size_t HEADER = 1 + 4 + 1;      // type, tic, count
 static const size_t PLAYER_NOMOBJ = 1 + 1;   // number, has_mobj
-static const size_t PLAYER_MOBJ = 1 + 1 + 4 + 4 + 4 + 4 + 2 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8;
+static const size_t PLAYER_MOBJ = 1 + 1 + 4 + 4 + 4 + 4 + 2 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8 + 2 * NET_AMMO;
+static const size_t PLAYER_EXT = 2 * NET_POWERS + 1 + 2 * NET_INVSLOTS + 2 + 1;
 
 size_t MaxPlayers(size_t cap)
 {
@@ -41,7 +42,7 @@ size_t Encode(uint8_t packet_type, uint32_t tic, const std::vector<PlayerSnap> &
     size_t room = cap - HEADER, count = 0;
     for (size_t i = 0; i < players.size() && count < 255; i++)
     {
-        size_t need = players[i].has_mobj ? PLAYER_MOBJ : PLAYER_NOMOBJ;
+        size_t need = players[i].has_mobj ? PLAYER_MOBJ + (players[i].has_ext ? PLAYER_EXT : 0) : PLAYER_NOMOBJ;
         if (need > room)
             break;
         room -= need;
@@ -56,7 +57,7 @@ size_t Encode(uint8_t packet_type, uint32_t tic, const std::vector<PlayerSnap> &
     {
         const PlayerSnap &p = players[i];
         bs.write(p.number);
-        bs.write(uint8_t(p.has_mobj ? 1 : 0));
+        bs.write(uint8_t(p.has_mobj ? (p.has_ext ? 3 : 1) : 0));
         if (p.has_mobj)
         {
             bs.write(p.x);
@@ -73,6 +74,22 @@ size_t Encode(uint8_t packet_type, uint32_t tic, const std::vector<PlayerSnap> &
             bs.write(p.readyweapon);
             bs.write(uint32_t(p.weaponowned & 0xffffffffu));
             bs.write(uint32_t(p.weaponowned >> 32));
+            for (int k = 0; k < NET_AMMO; k++)
+                bs.write(uint16_t(p.maxammo[k]));
+            if (p.has_ext)
+            {
+                for (int k = 0; k < NET_POWERS; k++)
+                    bs.write(uint16_t(p.powers[k]));
+                uint8_t n = p.inv_n > NET_INVSLOTS ? NET_INVSLOTS : p.inv_n;
+                bs.write(n);
+                for (int k = 0; k < NET_INVSLOTS; k++)
+                {
+                    bs.write(p.inv_type[k]);
+                    bs.write(p.inv_count[k]);
+                }
+                bs.write(uint16_t(p.morph_tics));
+                bs.write(p.pclass);
+            }
         }
     }
     // BitStream(buf, cap) counts the whole buffer as written, so the length is the position
@@ -96,10 +113,12 @@ bool Decode(lnet::BitStream &s, uint32_t &tic, std::vector<PlayerSnap> &players)
         }
         PlayerSnap p;
         p.number = s.readUInt8();
-        p.has_mobj = s.readUInt8() != 0;
+        uint8_t flags = s.readUInt8();
+        p.has_mobj = (flags & 1) != 0;
+        p.has_ext = p.has_mobj && (flags & 2) != 0;
         if (p.has_mobj)
         {
-            if (s.getRemainingBits() < (PLAYER_MOBJ - PLAYER_NOMOBJ) * 8)
+            if (s.getRemainingBits() < (PLAYER_MOBJ - PLAYER_NOMOBJ + (p.has_ext ? PLAYER_EXT : 0)) * 8)
             {
                 players.clear();
                 return false;
@@ -118,6 +137,23 @@ bool Decode(lnet::BitStream &s, uint32_t &tic, std::vector<PlayerSnap> &players)
             p.readyweapon = s.readUInt8();
             uint32_t lo = s.readUInt32(), hi = s.readUInt32();
             p.weaponowned = (uint64_t(hi) << 32) | lo;
+            for (int k = 0; k < NET_AMMO; k++)
+                p.maxammo[k] = int16_t(s.readUInt16());
+            if (p.has_ext)
+            {
+                for (int k = 0; k < NET_POWERS; k++)
+                    p.powers[k] = int16_t(s.readUInt16());
+                p.inv_n = s.readUInt8();
+                if (p.inv_n > NET_INVSLOTS)
+                    p.inv_n = NET_INVSLOTS;
+                for (int k = 0; k < NET_INVSLOTS; k++)
+                {
+                    p.inv_type[k] = s.readUInt8();
+                    p.inv_count[k] = s.readUInt8();
+                }
+                p.morph_tics = int16_t(s.readUInt16());
+                p.pclass = s.readUInt8();
+            }
         }
         players.push_back(p);
     }

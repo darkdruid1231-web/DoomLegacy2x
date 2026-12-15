@@ -8,6 +8,9 @@
 using namespace netstate;
 
 static const uint8_t TYPE = 14;
+/// bytes of one player with a pawn and no Heretic/Hexen block
+static const size_t PER_PLAYER = 20 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8 + 2 * NET_AMMO;
+static const size_t EXT_BYTES = 2 * NET_POWERS + 1 + 2 * NET_INVSLOTS + 2 + 1;
 
 static PlayerSnap Snap(int number, bool mobj, int x = 0)
 {
@@ -84,6 +87,39 @@ TEST(NetState, PawnStateRoundTrips)
     EXPECT_EQ(p.weaponowned, out[0].weaponowned);
 }
 
+TEST(NetState, HereticHexenBlockRoundTrips)
+{
+    PlayerSnap p = Snap(1, true, 5);
+    p.has_ext = true;
+    p.powers[7] = 1050;   // flight
+    p.powers[11] = 400;
+    p.inv_n = 2;
+    p.inv_type[0] = 3; p.inv_count[0] = 16;
+    p.inv_type[1] = 9; p.inv_count[1] = 1;
+    p.morph_tics = 90;
+    p.pclass = 2;
+    p.maxammo[3] = 200;
+    PlayerSnap d = Snap(2, true, 6); // a Doom-style entry next to it stays small
+    uint8_t buf[512];
+    size_t n = Encode(TYPE, 0, {p, d}, buf, sizeof(buf));
+    EXPECT_EQ(6u + 2 * PER_PLAYER + EXT_BYTES, n);
+    uint32_t tic;
+    std::vector<PlayerSnap> out;
+    ASSERT_TRUE(Receive(buf, n, tic, out));
+    ASSERT_EQ(2u, out.size());
+    EXPECT_TRUE(out[0].has_ext);
+    EXPECT_FALSE(out[1].has_ext);
+    EXPECT_EQ(1050, out[0].powers[7]);
+    EXPECT_EQ(400, out[0].powers[11]);
+    EXPECT_EQ(2, out[0].inv_n);
+    EXPECT_EQ(16, out[0].inv_count[0]);
+    EXPECT_EQ(9, out[0].inv_type[1]);
+    EXPECT_EQ(90, out[0].morph_tics);
+    EXPECT_EQ(2, out[0].pclass);
+    EXPECT_EQ(200, out[0].maxammo[3]);
+    EXPECT_EQ(2, out[1].number);
+}
+
 TEST(NetState, SparsePlayerNumbersAreKept)
 { // a map keyed by number has gaps when players leave; the packet must carry the numbers, not
   // the positions (the old code indexed the map by position and dereferenced null entries)
@@ -131,7 +167,7 @@ TEST(NetState, LengthIsWhatWasWrittenNotTheBuffer)
     uint8_t buf[2048];
     memset(buf, 0xAA, sizeof(buf));
     size_t n = Encode(TYPE, 1, {Snap(1, true, 1)}, buf, sizeof(buf));
-    EXPECT_EQ(6u + 20u + 2u + 2u * NET_ARMOR + 2u * NET_AMMO + 4u + 1u + 8u, n);
+    EXPECT_EQ(6u + PER_PLAYER, n);
 }
 
 TEST(NetState, PlayersThatDoNotFitAreDroppedAndCounted)
@@ -139,8 +175,7 @@ TEST(NetState, PlayersThatDoNotFitAreDroppedAndCounted)
     std::vector<PlayerSnap> in;
     for (int i = 1; i <= 10; i++)
         in.push_back(Snap(i, true, i));
-    const size_t PER = 20 + 2 + 2 * NET_ARMOR + 2 * NET_AMMO + 4 + 1 + 8;
-    uint8_t buf[6 + 3 * PER + 5]; // room for three players with pawns
+        uint8_t buf[6 + 3 * PER_PLAYER + 5]; // room for three players with pawns
     size_t n = Encode(TYPE, 1, in, buf, sizeof(buf));
     uint32_t tic;
     std::vector<PlayerSnap> out;
@@ -177,7 +212,7 @@ TEST(NetState, BotsAreNotSpecial)
         in.push_back(Snap(i, true, i));
     uint8_t buf[2048];
     size_t n = Encode(TYPE, 1, in, buf, sizeof(buf));
-    EXPECT_EQ(6u + 5u * (20u + 2u + 2u * NET_ARMOR + 2u * NET_AMMO + 4u + 1u + 8u), n);
+    EXPECT_EQ(6u + 5u * PER_PLAYER, n);
 }
 
 

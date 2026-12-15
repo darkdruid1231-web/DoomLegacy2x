@@ -701,6 +701,20 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             pw->readyweapon = (weapontype_t)sn.readyweapon;
                         for (int k = 0; k < NUMWEAPONS; k++)
                             pw->weaponowned[k] = (sn.weaponowned >> k) & 1;
+                        for (int k = 0; k < NUMAMMO; k++)
+                            pw->maxammo[k] = sn.maxammo[k];
+                        if (sn.has_ext)
+                        {
+                            for (int k = 0; k < NUMPOWERS; k++)
+                                pw->powers[k] = sn.powers[k];
+                            pw->inventory.clear();
+                            for (int k = 0; k < sn.inv_n; k++)
+                                pw->inventory.push_back(inventory_t(sn.inv_type[k], sn.inv_count[k]));
+                            pw->morphTics = sn.morph_tics;
+                            pw->pclass = sn.pclass;
+                            // 1x p_saveg: the level 2 weapon table follows the tome of power
+                            pw->weaponinfo = pw->powers[pw_weaponlevel2] ? wpnlev2info : wpnlev1info;
+                        }
                     }
                 }
                 (void)stateIndex; // State lookup would be needed for full implementation
