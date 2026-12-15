@@ -24,9 +24,10 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
   tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
   1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.sh` is the ctest wrapper
   (`parity_botcmd`). This needs the Doom-family fixed-point player thrust in `PlayerPawn::Move`.
-  `BOT_SCENARIO=combat` adds a zombieman, shotgun guy and imp (`parity_botcmd_combat`, tics 1-369 agree). From
-  tic 370 the runs differ on purpose: the bot searches the same route twice and 1x fails the second time on its
-  stale `total_cost` (a 1x bug that 2x does not reproduce). The 1x reference is occasionally non-deterministic,
+  `BOT_SCENARIO=combat` adds a zombieman, shotgun guy and imp (`parity_botcmd_combat`).
+  The script runs 2x with `-stalecost`, a test hook that keeps 1x's stale `total_cost`: 1x never clears the
+  costs of a path search, so a bot that searches the same route twice fails the second time. The game does not
+  reproduce that bug (it clears the costs); without the hook the combat run differs from tic 370 on. The 1x reference is occasionally non-deterministic,
   so the test allows 3 tries (`DL_TRIES`).
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
@@ -88,3 +89,15 @@ What it needed:
 - `ACBot::ResetState` is 1x `B_SpawnBot`: the bot's memory (look timer, targets, tasks) is cleared at every spawn.
 - 2x does not overwrite a bot's last ticcmd yaw when it spawns, and `compare_cmds.py` does not compare the
   dumped pawn angle on a tic with "use" (2x respawns the pawn in that tic, 1x one tic later).
+
+### Doors scenario (`BOT_SCENARIO=doors`)
+
+No pickups, the bot starts in front of a door of E1M1: it looks for special lines, presses "use" at the door, goes
+through the nukage room and on. Tics 1-376 agree (`parity_botcmd_doors`). Notes:
+
+- `ACBot::SectorDamage` reads `sec->damage`: 2x turns the sector special into flags and a damage amount at load
+  time, so decoding `sec->special` like 1x found no damage and the bot walked into nukage.
+- The 1x move is a signed char that can reach +-127 (and wraps when a backup move is huge), 2x's ticcmd is a
+  char of twice the units. The command is the 1x char doubled and clamped to 2x's range, so a 1x speed above 63
+  (first at tic 349 here) moves the 1x bot more than the 2x one and the runs drift apart from there.
+- `compare_cmds.py` maps the 1x jump button (64) to the 2x one (4).

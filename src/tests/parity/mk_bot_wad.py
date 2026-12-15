@@ -3,7 +3,8 @@
 run time), and a set of pickups in the first rooms. No monsters.
 
 env BOT_SCENARIO=combat adds monsters, =missile imps, a cacodemon, a demon and a barrel,
-=weapons the whole arsenal and ammo plus a chaingunner, sergeant, baron and lost soul.
+=weapons the whole arsenal and ammo plus a chaingunner, sergeant, baron and lost soul,
+=doors items behind E1M1's doors, lift and walk-over lines.
 
 usage: mk_bot_wad.py <DOOM1.WAD> <out.wad>
 """
@@ -48,6 +49,13 @@ if os.environ.get('BOT_SCENARIO') == 'weapons':
                (1150, -3480, 0, 2046, 7), (1050, -3680, 0, 2047, 7), (1200, -3640, 0, 2049, 7),
                (1250, -3560, 180, 65, 7), (1300, -3600, 180, 3002, 7), (1330, -3500, 180, 3003, 7),
                (1280, -3440, 180, 3006, 7)]
+
+# BOT_SCENARIO=doors: pickups behind the doors at (2928,-3840) and (1544,-2500), by the lift at (2752,-3048)
+# and in the rooms past the walk-over lines, so the bot has to open doors, ride lifts and cross special lines
+if os.environ.get('BOT_SCENARIO') == 'doors':
+    things = [t for t in things if t[3] != 2 or True]
+    things[1] = (2850, -3840, 0, 2, 7)  # the bot starts in front of the door at x=2912..2944
+    things = things[:2]  # no pickups at all: the bot looks for special lines instead
 
 lumps = [('E1M1', b'')]
 for k in range(1, 11):

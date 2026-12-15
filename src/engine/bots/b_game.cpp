@@ -221,59 +221,20 @@ int ACBot::RelAngleToMobj(Actor *mo)
 //=================================================================
 //   Sector damage (b_game.c:1157)
 //=================================================================
-struct sector_damage_entry_t
-{
-    byte sector_type;
-    byte sector_damage;
-};
-
-static const sector_damage_entry_t sector_damage_table[] = {
-    // Doom
-    {5, 10}, {7, 5}, {11, 20}, {16, 20},
-    // Heretic
-    {4, 5}, {5, 5}, {7, 4}, {16, 8},
-    // Boom
-    {1, 5}, {2, 10}, {3, 20},
-};
-
-/// 1x bot_sector_damage: possible damage in one tic of entering the sector, 0 to 200
+/// 1x bot_sector_damage: possible damage in one tic of entering the sector, 0 to 200.
+/// 1x decodes the sector special with a table (sector_damage_table); 2x has decoded it already at load
+/// time (p_spec.cpp) into sec->damage, which holds the same amounts (Doom 5/10/20, Boom 5/10/20, Heretic).
 byte ACBot::SectorDamage(sector_t *sec)
 {
-    if (!sec->special)
+    if (!sec->special && !sec->damage)
         return 0;
 
     bool ironfeet = pawn->powers[pw_ironfeet] > 0;
     bool invul = pawn->powers[pw_invulnerability] > 0;
+    if (ironfeet || invul)
+        return 0;
 
-    unsigned spec16 = unsigned(sec->special) & 0xFFFF;
-    int spec = 0, indx = 0, indx_cnt = 4;
-
-    if (!(ironfeet || invul))
-    {
-        if (spec16 < 32)
-        {
-            spec = spec16;
-            indx = (game.mode == gm_heretic) ? 4 : 0;
-            indx_cnt = 4;
-        }
-        else
-        {
-            // Boom generalized sector
-            spec = (spec16 & 0x60) >> 5;
-            if (spec >= 4)
-                return 0;
-            indx = 7;
-            indx_cnt = 3;
-        }
-
-        while (indx_cnt--)
-        {
-            if (sector_damage_table[indx].sector_type == spec)
-                return sector_damage_table[indx].sector_damage;
-            indx++;
-        }
-    }
-    return 0;
+    return byte(sec->damage & dt_DAMAGEMASK);
 }
 
 //=================================================================
@@ -1990,9 +1951,11 @@ cmd_move:
     const int speed_frac = B_SpeedFrac(bot_skill);
     int fwd = (forwardmove * speed_frac) >> 7;
     int sid = (sidemove * speed_frac) >> 7;
-    cmd->forward = char(2 * fwd); // 2x scale is twice that of 1x
+    // 1x stores the move in a signed char (a huge backup value wraps); 2x scale is twice that of 1x
+    auto to2x = [](int v) { return char(std::max(-128, std::min(127, 2 * int(int8_t(v))))); };
+    cmd->forward = to2x(fwd);
     sid = (flags & BF_straferight) ? sid : -sid;
-    cmd->side = char(2 * sid);
+    cmd->side = to2x(sid);
 
     if (closest_missile)
     {

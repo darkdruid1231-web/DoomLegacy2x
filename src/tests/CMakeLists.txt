@@ -797,16 +797,16 @@ add_test(NAME parity_botcmd
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
 set_tests_properties(parity_botcmd PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 # parity_botcmd_combat — the same with a zombieman, shotgun guy and imp on the bot's way (aim, weapon change,
-# drops, item pickup by another player). Checked up to tic 369: at tic 370 the bot searches the same route
-# again and 1x fails on its stale total_cost (deliberately not reproduced, see README.md).
+# drops, item pickup by another player). All 693 tics agree with 2x run with -stalecost (1x fails a repeated
+# path search on its stale total_cost, the game does not reproduce that, see README.md).
 add_test(NAME parity_botcmd_combat
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 369)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=combat;DL_TRIES=3")
 # parity_botcmd_missile — two imps, a demon, a cacodemon and a barrel: missile avoidance, weapon change, death
-# (a dead bot keeps its yaw in the ticcmd). All 493 tics agree.
+# (a dead bot keeps its yaw in the ticcmd). All 693 tics agree.
 add_test(NAME parity_botcmd_missile
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 490)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_missile PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=missile;DL_TRIES=3")
 # parity_botcmd_weapons — an arsenal and ammo next to the bot and a baron, a lost soul, an arachnotron and a
@@ -816,6 +816,13 @@ add_test(NAME parity_botcmd_weapons
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=weapons;DL_TRIES=3")
+# parity_botcmd_doors — no pickups at all: the bot looks for special lines, opens a door (use), walks through the
+# nukage room (sector damage) and keeps going. Checked up to tic 376: at tic 349 1x commands a forward speed
+# beyond what 2x's char ticcmd can hold (see README.md).
+add_test(NAME parity_botcmd_doors
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 376)
+set_tests_properties(parity_botcmd_doors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=doors;DL_TRIES=3")
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.

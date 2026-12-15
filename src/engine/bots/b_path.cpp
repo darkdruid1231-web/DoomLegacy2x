@@ -38,6 +38,7 @@
 #include "info.h"
 #include "tables.h"
 
+#include "m_argv.h"
 #include "m_bbox.h"
 #include "p_maputl.h"
 #include "r_defs.h"
@@ -550,8 +551,12 @@ bool BotNodes::FindPath(list<SearchNode_t *> &path, SearchNode_t *start, SearchN
             temp->PushSuccessors(&pq, dest, touched);
         }
 
-        for (size_t i = 0; i < touched.size(); i++)
-            touched[i]->total_cost = 0;
+        // Test hook (-stalecost): keep 1x's stale costs, so a bot can be compared with 1x beyond its first
+        // repeated search (see tests/parity/README.md). Off in the game.
+        static const bool stale_costs_1x = M_CheckParm("-stalecost") != 0;
+        if (!stale_costs_1x)
+            for (size_t i = 0; i < touched.size(); i++)
+                touched[i]->total_cost = 0;
 
         if (best && (best != start))
         {

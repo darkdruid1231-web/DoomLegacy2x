@@ -42,10 +42,10 @@ if sys.argv[1] == '--look':
 
 a, b = load(sys.argv[1]), load(sys.argv[2])
 # 2x forward/side are twice the 1x ones (100 = full run, 1x 50); 1x chars wrap, so compare 2x/2
-# 1x buttons are vanilla bits (attack 1, use 2, change 4, weapon<<3); 2x uses (2x weapon + 1) << 4
+# 1x buttons are vanilla bits (attack 1, use 2, change 4, weapon<<3, jump 64); 2x uses (2x weapon + 1) << 4
 VANILLA_TO_2X_WEAPON = [0, 2, 3, 5, 6, 7, 8, 1, 4]
 def buttons2x(v):
-    b = v & 3
+    b = (v & 3) | (4 if v & 64 else 0)  # 1x BT_JUMP is 64, 2x BT_JUMP is 4
     if v & 4:
         b |= (VANILLA_TO_2X_WEAPON[(v & 0x38) >> 3] + 1) << 4
     return b
