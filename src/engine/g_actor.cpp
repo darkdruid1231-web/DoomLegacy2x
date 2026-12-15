@@ -703,7 +703,9 @@ void Actor::XYMovement()
             if (flags2 & MF2_SLIDE)
             {
                 // try to slide along whatever blocked us
-                if (!ccc->block_thing)
+                // 1x p_mobj.c:962: only Hexen has the special slide against a thing (EN_hexen);
+                // otherwise P_SlideMove also handles a thing, and keeps the momentum.
+                if (!ccc->block_thing || game.mode != gm_hexen)
                 {
                     SlideMove(); // Slide against wall (alters vel, calls TryMove)
                 }

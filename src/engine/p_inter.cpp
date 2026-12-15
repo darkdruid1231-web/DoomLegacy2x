@@ -1023,7 +1023,18 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // 1x p_inter.c:3512: every hurt-but-alive target rolls its pain chance, the player too.
     // The roll consumes a random number even though the pain animation is shown above.
     if (health > 0 && !(flags & MF_CORPSE))
-        (void)P_Random();
+    {
+        const int PLAYER_PAINCHANCE = 255; // MT_PLAYER
+        const bool pain = P_Random() < PLAYER_PAINCHANCE && !(eflags & MFE_SKULLFLY);
+        // 1x p_inter.c:3536,3625: the "fight back" flag (a bot reads it to reverse its strafe)
+        if (pain)
+        {
+            const bool mbf = P_MbfAI();
+            const bool both_friends = target && P_IsFriend(this) && P_IsFriend(target);
+            if (compat::JustHitAllowed(mbf, target != NULL, target == source, both_friends))
+                eflags |= MFE_JUSTHIT;
+        }
+    }
 
     return true;
 }
