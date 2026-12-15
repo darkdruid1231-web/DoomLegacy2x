@@ -472,16 +472,18 @@ SearchNode_t *BotNodes::GetClosestReachableNode(fixed_t x, fixed_t y)
 
 /// 1x B_GetNodeAt: the node for the position, if reachable from it. Checks the path FROM the
 /// node TO (x,y). Does not call FindClosestNode.
-/// NOTE 1x returns the last examined node when none is reachable (its "reached:" label is
-/// shared); this returns NULL then, as the comment of the function says.
+/// NOTE 1x (b_node.c:184) shares the "reached:" label between success and failure, so when no node
+/// is reachable it returns the LAST node it examined (possibly NULL). Reproduced for parity: bot
+/// target selection depends on it (b_look.c:1189,1276).
 SearchNode_t *BotNodes::GetNodeAt(const vec_t<fixed_t> &r)
 {
     int nx = x2PosX(r.x);
     int ny = y2PosY(r.y);
+    SearchNode_t *t = NULL;
 
     if ((nx >= 0) && (nx < xSize) && (ny >= 0) && (ny < ySize))
     {
-        SearchNode_t *t = botNodeArray[nx][ny];
+        t = botNodeArray[nx][ny];
         if (t && DirectlyReachable(NULL, t->mx, t->my, r.x, r.y))
             return t;
     }
@@ -494,12 +496,14 @@ SearchNode_t *BotNodes::GetNodeAt(const vec_t<fixed_t> &r)
         for (int j = yl; j <= yh; j++)
             if (!(i == nx && j == ny))
             {
-                SearchNode_t *t = botNodeArray[i][j];
-                if (t && DirectlyReachable(NULL, t->mx, t->my, r.x, r.y))
+                t = botNodeArray[i][j];
+                if (!t)
+                    continue;
+                if (DirectlyReachable(NULL, t->mx, t->my, r.x, r.y))
                     return t;
             }
 
-    return NULL;
+    return t; // 1x: the last examined node, reachable or not
 }
 
 /// Main pathfinding routine, 1x B_FindNextNode

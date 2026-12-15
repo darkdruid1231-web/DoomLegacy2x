@@ -42,8 +42,15 @@ if sys.argv[1] == '--look':
 
 a, b = load(sys.argv[1]), load(sys.argv[2])
 # 2x forward/side are twice the 1x ones (100 = full run, 1x 50); 1x chars wrap, so compare 2x/2
+# 1x buttons are vanilla bits (attack 1, use 2, change 4, weapon<<3); 2x uses (2x weapon + 1) << 4
+VANILLA_TO_2X_WEAPON = [0, 2, 3, 5, 6, 7, 8, 1, 4]
+def buttons2x(v):
+    b = v & 3
+    if v & 4:
+        b |= (VANILLA_TO_2X_WEAPON[(v & 0x38) >> 3] + 1) << 4
+    return b
 def scale(r):
-    return {t: [(max(-128, min(127, v[0] * 2)), max(-128, min(127, v[1] * 2))) + v[2:] for v in vs] for t, vs in r.items()}
+    return {t: [(max(-128, min(127, v[0] * 2)), max(-128, min(127, v[1] * 2))) + v[2:4] + (buttons2x(v[4]),) + v[5:] for v in vs] for t, vs in r.items()}
 a = scale(a)
 common = sorted(set(a) & set(b))
 bad = 0
