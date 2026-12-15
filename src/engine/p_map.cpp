@@ -1076,7 +1076,15 @@ retry:
         vel.x = fixed_t(tsm_xmove, true);
         vel.y = fixed_t(tsm_ymove, true);
 
-        // (1x also limits the player's bob momentum here; 2x has none)
+        // 1x p_map.c:2990 (killough): the bob momentum may not exceed the slid world momentum
+        if (PlayerPawn *pp = Inherits<PlayerPawn>())
+            if (pp->player && pp->player->pawn == pp && game.mode != gm_heretic && game.mode != gm_hexen)
+            {
+                if (abs(pp->bob_momx) > abs(tsm_xmove))
+                    pp->bob_momx = tsm_xmove;
+                if (abs(pp->bob_momy) > abs(tsm_ymove))
+                    pp->bob_momy = tsm_ymove;
+            }
 
         if (!TryMove(pos.x + vel.x, pos.y + vel.y, true).first)
             goto retry;

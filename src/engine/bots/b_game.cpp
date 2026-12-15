@@ -724,7 +724,8 @@ void ACBot::BuildTiccmd(PlayerInfo *p)
             task_timer_ = TICTIME(5);
             chc = 4;
         }
-        else if (((mp->maptic & 0x0F) == 1) && chc < 0xFE)
+        // (1x tests gametic, which runs 2 ahead of the level tic count; 2x has no gametic)
+        else if ((((mp->maptic + 2) & 0x0F) == 1) && chc < 0xFE)
         {
             chc += 4; // count up whenever come_here is issued
             {
@@ -740,7 +741,7 @@ void ACBot::BuildTiccmd(PlayerInfo *p)
     }
     else if (come_here_count)
     {
-        if ((mp->maptic & 0x0F) == 2) // 1 of 16 tics
+        if (((mp->maptic + 2) & 0x0F) == 2) // 1 of 16 tics
             come_here_count--;
     }
     else if (prime_task_ == BB_come_here)
@@ -1209,7 +1210,7 @@ bot_fight_enemy:
 
             // Cannot fire if it cannot see them.
             byte seen = 0;
-            if ((mp->maptic & 0x03) == 0x02) // periodic check
+            if (((mp->maptic + 2) & 0x03) == 0x02) // periodic check
             {
                 if (!mp->CheckSight(pmo, enemy_mo))
                     goto lost_sight;

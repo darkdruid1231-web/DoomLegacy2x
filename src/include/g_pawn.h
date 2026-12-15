@@ -197,6 +197,10 @@ class PlayerPawn : public Pawn
     /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under
     /// deep water (cvar drown), both in tics and saved in savegames.
     int tired, drown;
+    /// 1x player->bob_momx/y and bob (MBF player bob momentum, raw fixed_t): the weapon bob that
+    /// drives the psprite sy, which in turn times weapon lowering. Doom family only.
+    int bob_momx, bob_momy, bob;
+    void CalcBob();
     void MorphThink();
 
     void Move();

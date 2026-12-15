@@ -251,6 +251,11 @@ void Command_AddBot_f()
     }
 
     p->bot = true;
+    // 1x bots never get a weapon preference (no favoritweapon[], no GF_original_weapon): they do not
+    // switch to a picked-up weapon, and pick the first usable weapon when the ammo runs out.
+    p->options.originalweaponswitch = false;
+    for (int i = 0; i < NUMWEAPONS; i++)
+        p->options.weaponpref[i] = 0;
     lp->info = p;
     lp->pnumber = p->number;
     B_DestroyBot(lp);

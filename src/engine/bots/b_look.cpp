@@ -499,7 +499,7 @@ void ACBot::B_LookForThings(byte attn)
             // lessen the bot fixation with shooting barrels
             if ((thdist > 80) && !out_of_ammo)
             {
-                if (Regulate(p, mp->maptic, MT_BARREL, TICTIME(4), TICTIME(15)))
+                if (Regulate(p, mp->maptic + 2, MT_BARREL, TICTIME(4), TICTIME(15)))
                 {
                     enemy_weight_ = 25; // fire 1/4 of the time
                     thdist <<= 1;       // thing distance is less important

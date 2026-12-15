@@ -347,10 +347,20 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
             p->attackdown = true;
             p->FireWeapon();
         }
-        return;
     }
     else
         p->attackdown = false;
+
+    if (game.mode != gm_heretic && game.mode != gm_hexen)
+    {
+        // 1x p_pspr.c:655: bob the weapon based on movement speed, in a half arc. The sy decides
+        // when the weapon has been lowered, so this is part of the game state.
+        unsigned angf = (128 * p->mp->maptic) & FINEMASK;
+        auto fm = [](int a, fixed_t b) { return (int)(((long long)a * b.value()) >> 16); };
+        psp->sx = fixed_t(65536 + fm(p->bob, finecosine[angf]), true);
+        angf &= (FINEANGLES / 2) - 1;
+        psp->sy = fixed_t((WEAPONTOP << 16) + fm(p->bob, finesine[angf]), true);
+    }
 }
 
 //

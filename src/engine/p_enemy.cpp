@@ -1755,8 +1755,6 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 {
     // a chance of 255 always succeeds; 1x draws no random number for the Doom drops
     // (p_inter.c:2447-2475)
-    // a chance of 255 always succeeds; 1x draws no random number for the Doom drops
-    // (p_inter.c:2447-2475)
     if (chance < 255 && P_Random() > chance)
         return;
 
@@ -1775,11 +1773,10 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
     item->health = amount;
 }
 
-/// First A_Fall, the drop something.
-void A_NoBlocking(DActor *actor)
+/// 1x P_KillMobj (p_inter.c:2447-2482): the Doom drops are spawned when the monster dies, at its
+/// death position, not later when the corpse has slid on (A_NoBlocking).
+void DropDoomItems(DActor *actor)
 {
-    A_Fall(actor);
-
     // DEHEXTRA "Dropped item" (1x p_inter.c:2453): replaces the built-in Doom drops.
     if (actor->info->dropitem && game.mode < gm_heretic)
     {
@@ -1790,6 +1787,32 @@ void A_NoBlocking(DActor *actor)
         }
         return;
     }
+
+    switch (actor->type)
+    {
+        case MT_WOLFSS:
+        case MT_POSSESSED:
+            P_DropItem(actor, MT_CLIP, mobjinfo[MT_CLIP].spawnhealth / 2, 255, true); // half a clip
+            break;
+        case MT_SHOTGUY:
+            P_DropItem(actor, MT_SHOTGUN, mobjinfo[MT_SHOTGUN].spawnhealth / 2, 255, true);
+            break;
+        case MT_CHAINGUY:
+            P_DropItem(actor, MT_CHAINGUN, mobjinfo[MT_CHAINGUN].spawnhealth / 2, 255, true);
+            break;
+
+        default:
+            return;
+    }
+}
+
+/// First A_Fall, the drop something.
+void A_NoBlocking(DActor *actor)
+{
+    A_Fall(actor);
+
+    if (game.mode < gm_heretic)
+        return; // Doom drops happen when the thing dies (DropDoomItems)
 
     // Check for monsters dropping things.
     // NOTE: hardcoded switch; ZDoom uses a drop_type/drop_chance pair in ActorInfo so DECORATE can
@@ -1827,18 +1850,6 @@ void A_NoBlocking(DActor *actor)
         case MT_MINOTAUR:
             P_DropItem(actor, MT_ARTISUPERHEAL, 0, 51);
             P_DropItem(actor, MT_AMPHRDWIMPY, 10, 84);
-            break;
-
-            // Doom
-        case MT_WOLFSS:
-        case MT_POSSESSED:
-            P_DropItem(actor, MT_CLIP, mobjinfo[MT_CLIP].spawnhealth / 2, 255, true); // half a clip
-            break;
-        case MT_SHOTGUY:
-            P_DropItem(actor, MT_SHOTGUN, mobjinfo[MT_SHOTGUN].spawnhealth / 2, 255, true);
-            break;
-        case MT_CHAINGUY:
-            P_DropItem(actor, MT_CHAINGUN, mobjinfo[MT_CHAINGUN].spawnhealth / 2, 255, true);
             break;
 
         default:

@@ -180,6 +180,7 @@ PlayerPawn::PlayerPawn() : Pawn()
 {
     falltics = 0;
     player_thought = false;
+    bob_momx = bob_momy = bob = 0;
     tired = drown = 0;
     // CONS_Printf("playerpawn trick-constr. called\n");
     //  FIXME NOW initialize more for ghosting?
@@ -294,6 +295,7 @@ PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, 
 {
     falltics = 0;
     player_thought = false;
+    bob_momx = bob_momy = bob = 0;
     tired = drown = 0;
     // note! here Map *mp is not yet set! This means you can't call functions such as
     // SetPosition that have something to do with a map.
@@ -465,6 +467,8 @@ void PlayerPawn::PlayerThink()
         reactiontime--;
     else
         Move();
+
+    CalcBob();
 
     // check special sectors : damage & secrets
     PlayerInSpecialSector();
@@ -824,13 +828,29 @@ void PlayerPawn::Move()
         int movefactor = int(2048.0f * mf);
         if (cv_tired_run.value)
             movefactor = (movefactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        // 1x p_user.c:340-362 bobfactor: depends on the effort on sludge, constant on ice;
+        // a quarter in the air, half under water
+        const bool og = (pos.z <= floorz) || (flags3 & MF3_BOUNCES) ||
+                        (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
+        int bobfactor = 2048;
+        if (og && mf < 1.0f)
+            bobfactor = int(2048.0f * mf);
+        if (cv_tired_run.value)
+            bobfactor = (bobfactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        if (!og)
+            bobfactor >>= 2;
+        else if (eflags & MFE_UNDERWATER)
+            bobfactor >>= 1;
         auto thrust = [&](int cmdval, angle_t ang)
         {
             int push = (cmdval * movefactor) / 2; // cmd1x * movefactor
+            int bpush = (cmdval * bobfactor) / 2;
             unsigned angf = ang >> ANGLETOFINESHIFT;
             int c = int(finecosine[angf].value()), sn = int(finesine[angf].value());
             vel.x += fixed_t((int)(((long long)push * c) >> 16), true);
             vel.y += fixed_t((int)(((long long)push * sn) >> 16), true);
+            bob_momx += (int)(((long long)bpush * c) >> 16);
+            bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
         if (cmd->forward)
@@ -930,6 +950,20 @@ void PlayerPawn::ZMovement()
     Actor::ZMovement();
 }
 
+/// 1x P_CalcHeight (p_user.c:181): the weapon bob from the bob momentum
+void PlayerPawn::CalcBob()
+{
+    const int MAXBOB = 0x100000;
+    if (game.mode == gm_heretic || game.mode == gm_hexen)
+        return;
+    auto fm = [](int a, int b) { return (int)(((long long)a * b) >> 16); };
+    bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
+    if (bob > MAXBOB)
+        bob = MAXBOB;
+    if ((eflags & MFE_FLY) && pos.z > floorz)
+        bob = 0x8000; // 1x heretic fly bob, FRACUNIT/2
+}
+
 void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
 {
     // slow down
@@ -947,6 +981,20 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     const fixed_t STOPSPEED = 0.0625f;
+
+    if (player && game.mode != gm_heretic && game.mode != gm_hexen)
+    {
+        // 1x p_mobj.c:594-635: the bob momentum has its own friction, and stops sooner
+        if (bob_momx > -STOPSPEED.value() && bob_momx < STOPSPEED.value() && bob_momy > -STOPSPEED.value() &&
+            bob_momy < STOPSPEED.value() && player->cmd.forward == 0 && player->cmd.side == 0)
+            bob_momx = bob_momy = 0;
+        else
+        {
+            const int friction_bob = 0xe800 * 15 / 16; // 1x FRICTION_NORM*15/16
+            bob_momx = (int)(((long long)bob_momx * friction_bob) >> 16);
+            bob_momy = (int)(((long long)bob_momy * friction_bob) >> 16);
+        }
+    }
 
     if (player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED &&
         vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0))

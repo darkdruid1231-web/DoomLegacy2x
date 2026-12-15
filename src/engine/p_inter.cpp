@@ -1200,6 +1200,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
 
     if (tics < 1)
         tics = 1;
+
+    // 1x P_KillMobj spawns the Doom drops here, at the death position
+    if (game.mode < gm_heretic)
+        DropDoomItems(this);
 }
 
 void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)

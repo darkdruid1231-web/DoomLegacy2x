@@ -82,6 +82,7 @@ bool P_TouchWhirlwind(Actor *target);
 void A_FaceTarget(class DActor *actor);
 void A_Chase(DActor *actor);
 void A_Fall(DActor *actor);
+void DropDoomItems(DActor *actor); ///< 1x P_KillMobj Doom drops
 void A_Look(DActor *actor);
 void A_Pain(DActor *actor);
 
