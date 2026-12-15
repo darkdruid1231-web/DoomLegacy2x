@@ -36,8 +36,16 @@ expect "episode 1 E1M1 | Rescue on Baziok | "
 
 run 15
 expect "nicename E1M5: Caverns of Bazoik"
-expect "nextlevel -1"   # the original game ends here
+expect "nextlevel 16"
+expect "exitnormal -1"   # the original game ends here
+expect "exitsecret -1"
+
+run 15 +deathmatch 1
+expect "exitnormal 16"   # not in deathmatch: 1x G_DoCompleted goes on to E1M6
 
 run 15 -file "$T/p.wad"
-expect "nextlevel 16"   # with a PWAD the game goes on
+expect "exitnormal 16"   # with a PWAD the game goes on
+
+run 11
+expect "exitnormal 12"
 echo "chex ok"

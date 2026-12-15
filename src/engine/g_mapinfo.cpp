@@ -582,19 +582,9 @@ static void ApplyChexQuest(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> 
         }
     }
 
-    // the original Chex Quest is one episode of 5 maps
-    if (!D_ModifiedGame())
-    {
-        if (episodes.size() > 1)
-            episodes.resize(1);
-
-        map<int, MapInfo *>::iterator it = mapinfo.find(15);
-        if (it != mapinfo.end())
-        {
-            it->second->nextlevel = -1;
-            it->second->secretlevel = -1;
-        }
-    }
+    // the original Chex Quest is one episode of 5 maps, its end is in ResolveExitMap (g_map.cpp)
+    if (!D_ModifiedGame() && episodes.size() > 1)
+        episodes.resize(1);
 }
 
 static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)

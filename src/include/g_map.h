@@ -547,4 +547,8 @@ class Map
     };
 };
 
+/// The map number that an exit leads to (-1: the end of the game). next: 0 normal exit, 100 secret
+/// exit, else the map number. Includes the end of the original Chex Quest after E1M5.
+int ResolveExitMap(const class MapInfo *info, int next);
+
 #endif

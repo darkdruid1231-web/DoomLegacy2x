@@ -135,6 +135,8 @@ static void DumpMapInfo(Map *m)
     fprintf(f, "sky1 %s\nmusic %s\ninterpic %s\nnamepic %s\nnextlevel %d\nsecretlevel %d\n",
             i->sky1.c_str(), i->musiclump.c_str(), i->interpic.c_str(), i->namepic.c_str(),
             i->nextlevel, i->secretlevel);
+    // where the normal and the secret exit lead (-1: the end of the game)
+    fprintf(f, "exitnormal %d\nexitsecret %d\n", ResolveExitMap(i, 0), ResolveExitMap(i, 100));
     for (unsigned n = 0; n < game.episodes.size(); n++)
     {
         const Episode *e = game.episodes[n];

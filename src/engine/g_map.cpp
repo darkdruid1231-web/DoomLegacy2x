@@ -21,6 +21,7 @@
 /// \brief Map class implementation
 
 #include "bossdeath.h"
+#include "chex.h"
 #include "g_map.h"
 #include "p_enemy.h"
 #include "compat.h"
@@ -1607,6 +1608,23 @@ void Map::RespawnWeapons()
 
 // Called when a Map exit method is activated, such as:
 // exit teleporter, endgame teleporter, E1M8 sectordamage, bossdeath, timelimit
+/// The map that an exit leads to. next: 0 normal exit, 100 secret exit, else the map number.
+int ResolveExitMap(const MapInfo *info, int next)
+{
+    if (next == 0)
+        next = info->nextlevel; // zero means "normal exit"
+
+    if (next == 100)
+        next = info->secretlevel; // 100 means "secret exit"
+
+    // 1x g_game.c:2708: the original Chex Quest ends at E1M5, but not in deathmatch (1x sets
+    // lev_next there, and G_DoCompleted overwrites it at once)
+    if (D_IsChexQuest() && !D_ModifiedGame() && info->mapnumber == 15 && !cv_deathmatch.value)
+        next = -1;
+
+    return next;
+}
+
 void Map::ExitMap(Actor *activator, int next, int ep)
 {
     // CONS_Printf("ExitMap => %d, %d\n", next, ep);
@@ -1619,11 +1637,7 @@ void Map::ExitMap(Actor *activator, int next, int ep)
     game.exit_secret = (next == 100);
     game.umi_exit_pending = true;
 
-    if (next == 0)
-        next = info->nextlevel; // zero means "normal exit"
-
-    if (next == 100)
-        next = info->secretlevel; // 100 means "secret exit"
+    next = ResolveExitMap(info, next);
 
     // HACK...
 
