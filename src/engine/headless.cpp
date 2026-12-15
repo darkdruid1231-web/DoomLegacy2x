@@ -4,12 +4,14 @@
 //   -maxtics N           quit after N map tics (default: run forever)
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
+//   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
 //   -rndindex N          start the play RNG at index N when the game starts
 #include "headless.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <list>
 #include <tuple>
 #include <vector>
 
@@ -113,12 +115,53 @@ static void DumpBotNodes(Map *m)
     }
 }
 
+// -botpath FILE -botpathq "qsx,sy,dx,dy;...": FindPath for each query (map units), as the 1x reference
+// patch does (DL_BOTPATH, DL_BOTPATHQ): "Q i found" and one "P x y" per path node
+static void DumpBotPaths(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-botpath") || !M_IsNextParm())
+        return;
+    const char *file = M_GetNextParm();
+    if (!M_CheckParm("-botpathq") || !M_IsNextParm())
+        return;
+    const char *q = M_GetNextParm();
+    if (*q == 'q') // the leading 'q' keeps a negative first number from looking like an option
+        q++;
+    done = true;
+    if (!m->botnodes)
+        m->botnodes = new BotNodes(m);
+    FILE *f = fopen(file, "w");
+    if (!f)
+        return;
+
+    int i = 0, sx, sy, dx, dy, n;
+    while (sscanf(q, "%d,%d,%d,%d%n", &sx, &sy, &dx, &dy, &n) == 4)
+    {
+        SearchNode_t *start =
+            m->botnodes->GetNodeAt(vec_t<fixed_t>(fixed_t(sx), fixed_t(sy), fixed_t(0)));
+        SearchNode_t *dest =
+            m->botnodes->GetNodeAt(vec_t<fixed_t>(fixed_t(dx), fixed_t(dy), fixed_t(0)));
+        std::list<SearchNode_t *> path;
+        int found = dest ? m->botnodes->FindPath(path, start, dest) : -1;
+        fprintf(f, "Q %d %d\n", i++, found);
+        for (std::list<SearchNode_t *>::iterator it = path.begin(); it != path.end(); ++it)
+            fprintf(f, "P %d %d\n", (*it)->mx.floor(), (*it)->my.floor());
+        q += n;
+        if (*q != ';')
+            break;
+        q++;
+    }
+    fclose(f);
+}
+
 void OnTic(Map *m)
 {
     if (!active)
         return;
 
     DumpBotNodes(m);
+    DumpBotPaths(m);
 
     lines.clear();
     m->IterateThinkers(Collect);

@@ -784,6 +784,14 @@ foreach(m 1 3 8)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botnodes_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
     set_tests_properties(parity_botnodes_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
+
+# parity_botpath_* — BotNodes::FindPath must return the same node list as 1x B_FindNextNode for the
+# same start/destination pairs (a seeded set per map, one repeated, one start == destination).
+foreach(m 1 3 8)
+    add_test(NAME parity_botpath_e1m${m}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botpath_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    set_tests_properties(parity_botpath_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.

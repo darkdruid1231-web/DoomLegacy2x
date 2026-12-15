@@ -14,6 +14,11 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 * `run_botnodes_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
   of a stock map in both engines (1x `DL_BOTNODES=file`, 2x `-botnodes file`) and `compare_botnodes.py`
   compares node positions, links and costs.
+* `run_botpath_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [queries]` – runs 1x `B_FindNextNode`
+  (`DL_BOTPATH=file`, `DL_BOTPATHQ="sx,sy,dx,dy;..."`) and 2x `BotNodes::FindPath` (`-botpath file -botpathq
+  qSX,SY,DX,DY;...`) on seeded node pairs and compares the returned node lists. The 1x hook clears every
+  node's `total_cost` between queries (1x never does, so a repeated search of the same route fails there;
+  set `DL_BOTPATH_STALE=1` to see that); 2x always clears them.
 * `run_patrol_compare.sh` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 

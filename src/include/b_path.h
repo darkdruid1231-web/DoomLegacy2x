@@ -49,23 +49,20 @@ enum botdirtype_t
 class SearchNode_t
 {
     friend class BotNodes;
+    friend class priorityQ_t;
 
   protected:
     // used only during pathfinding
-    bool visited;
-    // Plain ints, as in 1x: fixed_t(int) shifts by 16 bits, so costs of 10000 and more
-    // overflowed, went negative and made the search loop forever.
-    int cost;                ///< cumulative cost based on path length and difficulty
-    int heuristic;           ///< "distance to destination"
-    int f;                   ///< cost + heuristic
+    // Plain unsigned ints, as in 1x (fixed_t(int) shifts by 16 bits).
+    unsigned path_cost;      ///< cumulative cost based on path length and difficulty
+    unsigned dest_dist_cost; ///< "distance to destination"
+    unsigned total_cost;     ///< path_cost + dest_dist_cost, 0 = not looked at in this search
     SearchNode_t *pprevious; ///< previous node in the path
 
     SearchNode_t *dir[NUMBOTDIRS]; ///< neighbor nodes
-    int costDir[NUMBOTDIRS];        ///< the cost of going from this node to a neighboring one
+    int costDir[NUMBOTDIRS];        ///< (1x: uint16_t) the cost of going from this node to a neighboring one
 
   public:
-    int F() const { return f; }
-
     /// grid coordinates of the node
     int gx, gy;
 
@@ -80,7 +77,7 @@ class SearchNode_t
     SearchNode_t(int gx, int gy, fixed_t mx, fixed_t my);
     ~SearchNode_t();
 
-    void PushSuccessors(class priorityQ_t *q, int destgx, int destgy);
+    void PushSuccessors(class priorityQ_t *q, SearchNode_t *dest, std::vector<SearchNode_t *> &touched);
 
     void *operator new(size_t size);
     void operator delete(void *mem);
@@ -145,16 +142,18 @@ class BotNodes
     bool CheckNodePosition(class Actor *mo, fixed_t x, fixed_t y);
 };
 
-/// \brief Heap-based priority queue for SearchNodes.
+/// \brief 1x partially sorted priority queue for SearchNodes (best last).
 class priorityQ_t
 {
   private:
     std::vector<SearchNode_t *> pq; // a priority queue
 
+    size_t maxsize; // 1x allocates one slot per node and drops the worst entry when full
+
   public:
+    priorityQ_t(size_t max) : maxsize(max) {}
     void Push(SearchNode_t *node);
     SearchNode_t *Pop();
-    SearchNode_t *FindNode(SearchNode_t *node);
     SearchNode_t *RemoveNode(SearchNode_t *node);
 
     inline bool Empty()

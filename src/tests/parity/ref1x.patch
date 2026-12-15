@@ -1,5 +1,5 @@
---- a/src/console.c	2026-12-14 23:48:10.097584255 +0000
-+++ b/src/console.c	2026-12-14 23:48:10.100113056 +0000
+--- a/src/console.c
++++ b/src/console.c
 @@ -1210,6 +1210,8 @@
      }
  #endif
@@ -9,9 +9,9 @@
  
  #ifndef  DEBUG_MESSAGES_ON
      // Hide debug messages for release version
---- a/src/p_tick.c	2026-12-14 23:48:10.093825392 +0000
-+++ b/src/p_tick.c	2026-12-14 23:48:10.095455609 +0000
-@@ -445,6 +445,81 @@
+--- a/src/p_tick.c
++++ b/src/p_tick.c
+@@ -445,6 +445,129 @@
  
  
  
@@ -53,9 +53,57 @@
 +      }
 +    fclose(out);
 +}
++
++// DL_BOTPATH=file, DL_BOTPATHQ="sx,sy,dx,dy;..." (map units): run B_FindNextNode for each query
++// from a fake player at (sx,sy) to the node at (dx,dy); write "Q i found n" and "P x y" lines.
++#include "b_bot.h"
++#include "b_search.h"
++extern boolean B_FindNextNode(player_t* p);
++static void DL_BotPathDump(void)
++{
++    static int done = 0;
++    char * f = getenv("DL_BOTPATH");
++    char * q = getenv("DL_BOTPATHQ");
++    FILE * out;
++    int i = 0, sx, sy, dx, dy, n;
++    static mobj_t fmo;
++    static player_t fp;
++    static bot_t fb;
++    if( done || ! f || ! q || ! ba_nodes ) return;
++    done = 1;
++    out = fopen(f, "w");
++    if( ! out ) return;
++    fp.mo = &fmo;
++    fp.bot = &fb;
++    B_LLInit(&fb.path);
++    while( sscanf(q, "%d,%d,%d,%d%n", &sx, &sy, &dx, &dy, &n) == 4 )
++    {
++        int found;
++        path_node_t * pn;
++        fmo.x = sx << 16;  fmo.y = sy << 16;
++        if( ! getenv("DL_BOTPATH_STALE") )
++        {   // 1x never clears total_cost (see tests/parity/README): clear it here, so each query is the intended search
++            unsigned ix, iy;
++            for( ix = 0; ix < ba_size_nx; ix++ )
++              for( iy = 0; iy < ba_size_ny; iy++ )
++                if( ba_nodes[ix][iy] ) ba_nodes[ix][iy]->total_cost = 0;
++        }
++        fb.destNode = B_GetNodeAt(dx << 16, dy << 16);
++        found = fb.destNode ? B_FindNextNode(&fp) : -1;
++        fprintf(out, "Q %d %d\n", i, found);
++        for( pn = fb.path.first; pn; pn = pn->path_next )
++            fprintf(out, "P %d %d\n", (int)((pn->s_node->nx + ba_offset_nx) * 32), (int)((pn->s_node->ny + ba_offset_ny) * 32));
++        B_LLClear(&fb.path);
++        i++;
++        q += n;
++        if( *q == ';' ) q++; else break;
++    }
++    fclose(out);
++}
 +static void DL_StateDump(void)
 +{
 +    DL_BotNodeDump();
++    DL_BotPathDump();
 +    static FILE * out = NULL;
 +    static int init = 0, maxtics = 0, ntics = 0;
 +    thinker_t * th;
@@ -93,7 +141,7 @@
  //
  // P_Ticker
  //
-@@ -508,4 +583,5 @@
+@@ -508,4 +631,5 @@
  # endif
      }
  #endif

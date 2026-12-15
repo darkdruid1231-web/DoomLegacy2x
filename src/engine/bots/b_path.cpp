@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <deque>
 
 #include "b_bot.h"
@@ -60,13 +61,11 @@ void SearchNode_t::operator delete(void *mem)
 // create a new search node to the grid coords (nx,ny)
 SearchNode_t::SearchNode_t(int nx, int ny, fixed_t x, fixed_t y)
 {
-    visited = false;
-
     gx = nx;
     gy = ny;
     mx = x;
     my = y;
-    cost = f = heuristic = 0;
+    path_cost = dest_dist_cost = total_cost = 0;
 
     pprevious = NULL;
 
@@ -83,49 +82,47 @@ SearchNode_t::~SearchNode_t()
 #endif
 }
 
-/// Bot pathing: Continue the path from a node to its neighbours.
-/// 1x P_AproxDistance on grid coordinates, times the heuristic weight.
-static int GridHeuristic(int dx, int dy)
+/// 1x P_AproxDistance on grid coordinates.
+static unsigned GridDist(int dx, int dy)
 {
     dx = dx < 0 ? -dx : dx;
     dy = dy < 0 ? -dy : dy;
-    return (dx + dy - (dx < dy ? dx : dy) / 2) * 10000;
+    return dx < dy ? dx + dy - (dx >> 1) : dx + dy - (dy >> 1);
 }
 
-void SearchNode_t::PushSuccessors(priorityQ_t *q, int destgx, int destgy)
+/// 1x B_NodePushSuccessors.
+/// The search state is the 1x one: total_cost != 0 means "already looked at".
+void SearchNode_t::PushSuccessors(priorityQ_t *q, SearchNode_t *dest, std::vector<SearchNode_t *> &touched)
 {
     for (int angle = 0; angle < NUMBOTDIRS; angle++)
     {
-        if (dir[angle])
+        SearchNode_t *node = dir[angle];
+        if (!node)
+            continue;
+
+        // The cost along the path accumulates, the distance to the destination decreases.
+        // Costs are 2..10 per node, the distance is in grid units * 2, so it dominates.
+        unsigned n_path = costDir[angle] + path_cost; // never 0
+        unsigned n_dest = GridDist(dest->gx - node->gx, dest->gy - node->gy) * 2;
+        unsigned n_total = n_path + n_dest;
+
+        if (node->total_cost)
         {
-            SearchNode_t *node = dir[angle];
-            int n_cost = costDir[angle] + cost;
-            int n_heuristic = GridHeuristic(destgx - node->gx, destgy - node->gy);
-            // CONS_Printf("got heuristic of %d\n", node->heuristic);
-            int n_f = n_cost + n_heuristic;
+            // looked at before
+            if (node->total_cost <= n_total)
+                continue; // and the earlier path was better
 
-            if (node->visited && (node->f <= n_f))
-                continue; // if already been looked at before, and before look was better
-
-            if (q->FindNode(node))
-            {
-                // this node has already been pushed on the todo list
-                if (node->f <= n_f)
-                    continue;
-
-                // the path to get here this way is better then the old one's
-                // so use this instead, remove the old
-                // CONS_Printf("found better path\n");
-                q->RemoveNode(node);
-            }
-
-            node->cost = n_cost;
-            node->heuristic = n_heuristic;
-            node->f = n_f;
-            node->pprevious = this;
-            q->Push(node);
-            // CONS_Printf("pushed node at x:%d, y:%d\n", node->x>>FRACBITS, node->y>>FRACBITS);
+            // this way is better: drop the old queue entry (it may be gone already)
+            q->RemoveNode(node);
         }
+        else
+            touched.push_back(node);
+
+        node->path_cost = n_path;
+        node->dest_dist_cost = n_dest;
+        node->total_cost = n_total;
+        node->pprevious = this;
+        q->Push(node);
     }
 }
 
@@ -133,53 +130,61 @@ void SearchNode_t::PushSuccessors(priorityQ_t *q, int destgx, int destgy)
 //   Priority queue
 //=======================================================
 
-// heap order: the node with the lowest f is on top
-static bool LowerF(const SearchNode_t *a, const SearchNode_t *b)
-{
-    return a->F() > b->F();
-}
+// 1x B_PQInsertNode (PQ_KEPT_SHUFFLE_SORTED): the array is kept partially sorted by
+// total_cost, worst first and best last, so removing the best needs no sort. The binary search
+// stops PQ_SHUFFLE_SORT_SLOP entries early, so equal and near costs keep 1x's order.
+static const int PQ_SHUFFLE_SORT_SLOP = 4;
 
-// inserts the given node into the queue
 void priorityQ_t::Push(SearchNode_t *node)
 {
-    pq.push_back(node);
-    push_heap(pq.begin(), pq.end(), LowerF);
+    int tc1 = 0;
+    int tc2 = pq.size();
+    unsigned cost = node->total_cost;
+
+    while (tc2 > tc1 + PQ_SHUFFLE_SORT_SLOP)
+    {
+        int tc3 = (tc1 + tc2) >> 1;
+        if (tc3 <= tc1 + PQ_SHUFFLE_SORT_SLOP)
+            break; // insert at tc1
+
+        if (cost < pq[tc3]->total_cost)
+            tc1 = tc3; // best is at the end
+        else
+            tc2 = tc3;
+    }
+
+    if (pq.size() >= maxsize)
+    {
+        // lose the worst entry, move the array down
+        if (tc1 > 0)
+            memmove(&pq[0], &pq[1], tc1 * sizeof(SearchNode_t *));
+    }
+    else
+    {
+        pq.insert(pq.begin() + tc1, node);
+        return;
+    }
+    pq[tc1] = node;
 }
 
-// removes and returns the highest-priority node from the queue
+// removes and returns the best node, which is the last one
 SearchNode_t *priorityQ_t::Pop()
 {
     if (pq.empty())
         return NULL;
 
-    SearchNode_t *root = pq[0];
-    pop_heap(pq.begin(), pq.end(), LowerF);
+    SearchNode_t *best = pq.back();
     pq.pop_back();
-
-    return root;
-}
-
-// searches the given node from the queue
-SearchNode_t *priorityQ_t::FindNode(SearchNode_t *node)
-{
-    int n = pq.size();
-    for (int i = 0; i < n; i++)
-        if (pq[i] == node)
-            return node;
-
-    return NULL; // not found
+    return best;
 }
 
 // searches and removes the given node from the queue
 SearchNode_t *priorityQ_t::RemoveNode(SearchNode_t *node)
 {
-    int n = pq.size();
-    for (int i = 0; i < n; i++)
+    for (size_t i = 0; i < pq.size(); i++)
         if (pq[i] == node)
         {
-            pq[i] = pq[n - 1];
-            pq.pop_back();
-            make_heap(pq.begin(), pq.end(), LowerF);
+            pq.erase(pq.begin() + i);
             return node;
         }
 
@@ -497,63 +502,52 @@ SearchNode_t *BotNodes::GetNodeAt(const vec_t<fixed_t> &r)
     return NULL;
 }
 
-/// Main pathfinding routine
+/// Main pathfinding routine, 1x B_FindNextNode
 bool BotNodes::FindPath(list<SearchNode_t *> &path, SearchNode_t *start, SearchNode_t *dest)
 {
     bool found = false;
     SearchNode_t *best = NULL; // if can't reach destination, try heading towards this closest point
-    int numNodesSearched = 0;
 
-    if (start) // || P_AproxDistance(pawn->x - start->x, pawn->y - start->y) > (BOTNODEGRIDSIZE<<1))
-               // //no nodes can get here
+    if (start)
     {
         path.clear();
 
-        priorityQ_t pq;
-        deque<SearchNode_t *> visitedList;
+        priorityQ_t pq(numbotnodes);
+        // Every node given a total_cost. 1x only resets popped nodes whose total_cost is still 0
+        // (never true), so its costs go stale and a repeated search of the same route fails;
+        // here all of them are reset after the search.
+        vector<SearchNode_t *> touched;
 
-        // CONS_Printf("closest node found is x:%d, y:%d\n", start->x>>FRACBITS,
-        // start->y>>FRACBITS);
+        start->path_cost = 0;
+        start->total_cost = start->dest_dist_cost =
+            GridDist(start->gx - dest->gx, start->gy - dest->gy) * 2;
         start->pprevious = NULL;
-        start->cost = 0;
-        start->f = start->heuristic = GridHeuristic(start->gx - dest->gx, start->gy - dest->gy);
+        touched.push_back(start);
 
         pq.Push(start);
 
-        while (!pq.Empty() && !found) // while there are nodes left to check
+        for (;;)
         {
-            SearchNode_t *temp = pq.Pop();
+            SearchNode_t *temp = pq.Pop(); // grab the best node
+            if (!temp)
+                break;
 
-            // CONS_Printf("doing node a node at x:%d, y:%d\n", temp->x>>FRACBITS,
-            // temp->y>>FRACBITS);
             if (temp == dest)
             {
                 // I have found the sector where I want to get to
                 best = temp;
                 found = true;
+                break;
             }
-            else
-            {
-                if (!best || (temp->heuristic < best->heuristic))
-                    best = temp;
 
-                temp->PushSuccessors(&pq, dest->gx, dest->gy);
+            if (!best || temp->dest_dist_cost < best->dest_dist_cost)
+                best = temp;
 
-                if (!temp->visited)
-                {
-                    visitedList.push_front(temp); // so later can set this back to not visited
-                    temp->visited = true;
-                }
-            }
-            numNodesSearched++;
+            temp->PushSuccessors(&pq, dest, touched);
         }
 
-        // reset all visited nodes to not visited
-        while (!visitedList.empty())
-        {
-            visitedList.front()->visited = false;
-            visitedList.pop_front();
-        }
+        for (size_t i = 0; i < touched.size(); i++)
+            touched[i]->total_cost = 0;
 
         if (best && (best != start))
         {
@@ -571,8 +565,6 @@ bool BotNodes::FindPath(list<SearchNode_t *> &path, SearchNode_t *start, SearchN
             found = true;
         }
     }
-    // else
-    //  CONS_Printf("Bot is stuck here x:%d y:%d\n", pawn->x>>FRACBITS, pawn->y>>FRACBITS);
 
     return found;
 }
