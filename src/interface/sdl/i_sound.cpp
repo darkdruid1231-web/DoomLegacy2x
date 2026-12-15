@@ -139,17 +139,6 @@ typedef struct al_buffer_s
 static al_buffer_t al_buffers[MAX_OPENAL_BUFFERS];
 static int buffer_count = 0;
 
-// Music streaming
-typedef struct music_stream_s
-{
-    bool playing;
-    ALuint source;
-    ALuint buffers[2]; // Double buffer for streaming
-    int current_buffer;
-    bool loop;
-} music_stream_t;
-
-static music_stream_t music_stream;
 #endif
 
 static bool musicStarted = false;
@@ -177,15 +166,6 @@ static void openaldebug_f()
 // These are used to call OpenAL functions from non-OpenAL code paths
 // When HAVE_OPENAL is defined, these are the actual implementations
 // When not defined, these are stubs that do nothing
-
-// music_stream needs to be accessible for OpenAL music control
-#ifdef HAVE_OPENAL
-extern music_stream_t music_stream;
-#else
-// Stub structure when OpenAL is not available
-struct stub_music_stream_t { bool playing; };
-static stub_music_stream_t music_stream = {false};
-#endif
 
 // Legacy software mixing support
 #ifndef NO_MIXER
@@ -737,55 +717,6 @@ void I_SetListenerPosition(float x, float y, float z,
     alListenerfv(AL_ORIENTATION, orientation);
 }
 
-// OpenAL music streaming (simplified)
-static bool I_OpenALStartMusic(const Uint8 *data, size_t size, bool loop)
-{
-    if (!openal_initialized)
-        return false;
-
-    // Generate source and buffers for streaming
-    alGenSources(1, &music_stream.source);
-    alGenBuffers(2, music_stream.buffers);
-
-    music_stream.playing = true;
-    music_stream.loop = loop;
-    music_stream.current_buffer = 0;
-
-    // This is a placeholder - full implementation would stream decoded audio
-    // For now, just load the entire music into a buffer
-    // A full implementation would use SDL_sound to decode and stream
-
-    // Generate a simple tone or load actual music data
-    // (Implementation depends on music format)
-
-    alSourcei(music_stream.source, AL_LOOPING, loop ? AL_TRUE : AL_FALSE);
-    alSourcePlay(music_stream.source);
-
-    return true;
-}
-
-static void I_OpenALStopMusic()
-{
-    if (!openal_initialized || !music_stream.playing)
-        return;
-
-    alSourceStop(music_stream.source);
-    alDeleteBuffers(2, music_stream.buffers);
-    alDeleteSources(1, &music_stream.source);
-
-    music_stream.playing = false;
-}
-
-static void I_OpenALSetMusicVolume(int volume)
-{
-    if (!openal_initialized || !music_stream.playing)
-        return;
-
-    // volume is 0-127, convert to 0.0-1.0
-    float gain = (volume * 2) / 127.0f;
-    alSourcef(music_stream.source, AL_GAIN, gain);
-}
-
 #else // HAVE_OPENAL not defined - stub functions
 
 // Stub implementations when OpenAL is not available
@@ -809,24 +740,6 @@ static int I_OpenALStartSound(soundchannel_t *c)
 static void I_OpenALStopSound(soundchannel_t *c)
 {
     (void)c;
-}
-
-static bool I_OpenALStartMusic(const Uint8 *data, size_t size, bool loop)
-{
-    (void)data;
-    (void)size;
-    (void)loop;
-    return false;
-}
-
-static void I_OpenALStopMusic()
-{
-    // Nothing to stop
-}
-
-static void I_OpenALSetMusicVolume(int volume)
-{
-    (void)volume;
 }
 
 void I_SetListenerPosition(float x, float y, float z,

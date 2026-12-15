@@ -650,6 +650,13 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
     // if not, cache it:
     int musiclump = fc.FindNumForName(name);
 
+    if (musiclump < 0 && (name[0] == 'D' || name[0] == 'd') && name[1] == '_')
+    {
+        // 1x S_AddMusic( name, "o_" ): MP3 and OGG music lumps are named O_xxxx
+        string alt = string("O_") + (name + 2);
+        musiclump = fc.FindNumForName(alt.c_str());
+    }
+
     if (musiclump < 0)
     {
         CONS_Printf("Music lump '%s' not found!\n", name);
@@ -667,17 +674,7 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
     if (game.dedicated || nomusic)
         return true;
 
-#if defined(__APPLE_CC__) || defined(__MACOS__)
-        // FIXME make Mac interface similar to the other interfaces
-        // m->handle = I_RegisterSong(music_num);
-        // FIXME /Mac OS X/ sound part of Legacy should be taken from version 1.42
-        // but it will take some time to get and rewrite the old code
-        // now playing music is disabled
-#warning Later!
-    return false;
-#else
     m->handle = I_RegisterSong(m->data, m->length);
-#endif
 
     // play it
     I_PlaySong(m->handle, loop);
