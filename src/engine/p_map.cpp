@@ -1650,6 +1650,9 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         if (PuffType == MT_BLASTERPUFF1)
             PuffType = MT_BLASTERPUFF2; // Make blaster big puff
     }
+    else if (game.mode == gm_hexen && PuffType == MT_FLAMEPUFF)
+        // Hexen: a cleric flame that hits no line or thing burns out at the end of its range
+        ipoint = trace.Point(1);
     else
         // hit Z-plane or nothing
         // position a bit closer
@@ -1660,10 +1663,6 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
 
     return target_actor;
 
-    /* TODO missed cleric flame attack:
-       case MT_FLAMEPUFF:
-       mp->SpawnPuff(trace.Point(1), MT_FLAMEPUFF);
-    */
 }
 
 /// \brief Sends a trace from Actor to the direction determined by (yaw, pitch)
@@ -2017,7 +2016,9 @@ static bool PIT_RadiusAttack(Actor *thing)
 
         int damage = (Bomb.damage * ((Bomb.radius - dist) / Bomb.radius)).floor() + 1;
 
-        // TODO Hexen: if(thing->player) damage >>= 2;
+        // Hexen p_map.c PIT_RadiusAttack: players take a quarter of the blast
+        if (game.mode == gm_hexen && thing->Inherits<PlayerPawn>())
+            damage >>= 2;
 
         fixed_t apx = 0, apy = 0;
         if (temp != 0)

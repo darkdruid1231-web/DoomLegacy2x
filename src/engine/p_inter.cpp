@@ -616,45 +616,33 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         return Actor::Damage(inflictor, source, damage, dtype);
 
     if (health <= 0)
+    {
+        // Hexen p_inter.c P_DamageMobj: a dead thing is left alone, except that anything that is
+        // not ice damage (dt_cold stands in for the MF2_ICEDAMAGE flag) shatters a frozen corpse
+        if (game.mode == gm_hexen && (dtype & dt_TYPEMASK) != dt_cold &&
+            (flags & MF_ICECORPSE))
+        {
+            tics = 1;
+            vel.x = vel.y = 0;
+        }
         return false;
+    }
 
-    /* TODO ice corpses
-      if(target->health <= 0)
-      {
-          if (inflictor && inflictor->flags2&MF2_ICEDAMAGE)
-          {
-              return;
-          }
-          else if (target->flags&MF_ICECORPSE) // frozen
-          {
-              target->tics = 1;
-              target->momx = target->momy = 0;
-          }
-          return;
-      }
-
-    if ((target->flags2 & MF2_INVULNERABLE) && damage < 10000)
-      { // mobj is invulnerable
-          if(target->player) return;	// for player, no exceptions
-          if(inflictor)
-          {
-              switch(inflictor->type)
-              {
-                  // These inflictors aren't foiled by invulnerability
-                  case MT_HOLY_FX:
-                  case MT_POISONCLOUD:
-                  case MT_FIREBOMB:
-                      break;
-                  default:
-                      return;
-              }
-          }
-          else
-          {
-              return;
-          }
-      }
-    */
+    if (game.mode == gm_hexen && (flags2 & MF2_INVULNERABLE) && damage < 10000)
+    {
+        // Hexen: an invulnerable mobj takes no damage, except from these inflictors
+        if (!inflictor)
+            return false;
+        switch (inflictor->Inherits<DActor>() ? inflictor->Inherits<DActor>()->type : MT_NONE)
+        {
+            case MT_HOLY_FX:
+            case MT_POISONCLOUD:
+            case MT_FIREBOMB:
+                break;
+            default:
+                return false;
+        }
+    }
 
     if (eflags & MFE_SKULLFLY)
     {
@@ -785,13 +773,13 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             SetState(info->painstate);
             pres->SetAnim(presentation_t::Pain);
 
-            /* TODO poisonhowl
-            if (inflictor && inflictor->type == MT_POISONCLOUD)
-              {
-                if (flags & MF_MONSTER && P_Random() < 128)
-              Howl();
-              }
-            */
+            // Hexen: monsters in a poison cloud sometimes howl
+            if (game.mode == gm_hexen && inflictor && inflictor->Inherits<DActor>() &&
+                inflictor->Inherits<DActor>()->type == MT_POISONCLOUD)
+            {
+                if ((flags & MF_MONSTER) && P_Random() < 128)
+                    Howl();
+            }
         }
     }
 
@@ -907,30 +895,35 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 damage <<= d->special2; // shard damage depends on spermcount
                 break;
 
-                // TODO Hexen damage effects TODO both PPawn and DActor
-                /*
-              case MT_BISH_FX:
-                damage >>= 1; // Bishops are just too nasty TODO fix this elsewhere
+                // Hexen, p_inter.c P_DamageMobj (player targets only: other targets take the
+                // full damage)
+            case MT_BISH_FX:
+                damage >>= 1; // bishops are just too nasty
                 break;
-              case MT_ICEGUY_FX2:
+            case MT_ICEGUY_FX2:
                 damage >>= 1; // same here
                 break;
-              case MT_CSTAFF_MISSILE:
-                // Cleric Serpent Staff does poison damage
-                P_PoisonPlayer(player, source, 20); // only for ppawns (dactors get full damage
-              instead (all poison)) damage >>= 1; break; case MT_POISONDART: P_PoisonPlayer(player,
-              source, 20); damage >>= 1; break; case MT_POISONCLOUD: if (player->poisoncount < 4)
-                  {
-                    P_PoisonDamage(player, source, 15+(P_Random()&15), false); // Don't play
-              painsound P_PoisonPlayer(player, source, 50); S_StartSound(target,
-              SFX_PLAYER_POISONCOUGH);
-                  }
-                return;
-              case MT_FSWORD_MISSILE:
-                if (player)
-                  damage -= damage>>2;
+            case MT_CSTAFF_MISSILE:
+                // the cleric's serpent staff poisons
+                Poison(source, 20);
+                damage >>= 1;
                 break;
-                */
+            case MT_POISONDART:
+                Poison(source, 20);
+                damage >>= 1;
+                break;
+            case MT_POISONCLOUD:
+                if (poisoncount < 4)
+                {
+                    // no pain sound for the damage itself, the cough is the sound
+                    Damage(source, source, 15 + (P_Random() & 15), dt_poison | dt_always);
+                    Poison(source, 50);
+                    S_StartSound(this, SFX_PLAYER_POISONCOUGH);
+                }
+                return false;
+            case MT_FSWORD_MISSILE:
+                damage -= damage >> 2;
+                break;
 
             default:
                 break;

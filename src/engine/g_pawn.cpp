@@ -1800,12 +1800,17 @@ bool PlayerPawn::GiveArtifact(artitype_t arti, DActor *from)
         int j = TXT_ARTIINVULNERABILITY - arti_invulnerability + arti;
 
         player->SetMessage(text[j], false);
-        P_SetDormantArtifact(from);
         p_sound = sfx_artiup;
-        /*
-      if (!game.multiplayer || cv_deathmatch.value)
-      p_remove = true; // TODO remove puzzle items if not cooperative netplay?
-        */
+
+        if (arti >= arti_firstpuzzitem && game.mode == gm_hexen)
+        {
+            // Hexen puzzle items are meant for the whole group: in single player and
+            // deathmatch the pickup is removed, in cooperative netplay it stays for the others
+            if (!game.multiplayer || cv_deathmatch.value)
+                p_remove = true;
+        }
+        else
+            P_SetDormantArtifact(from);
     }
     else
     {
