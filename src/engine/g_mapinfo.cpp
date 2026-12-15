@@ -35,6 +35,7 @@
 
 #include "g_level.h"
 #include "g_mapinfo.h"
+#include "g_umapinfo.h"
 
 #include "g_game.h"
 #include "g_map.h"
@@ -473,6 +474,168 @@ static parsercmd_t MAPINFO_EPISODE_commands[] = {
     {P_ITEM_IGNORE, NULL, 0}};
 #undef EP_offset
 
+//==============================================================
+//   UMAPINFO
+//==============================================================
+
+// 1x P_LevelName: the label (default "MAPnn: " or "ExMy: ") followed by the level name
+static string UMI_LevelName(const umi_map_t &e)
+{
+    char buf[40];
+    string label;
+    if (e.label.set)
+        label = e.label.s;
+    else
+    {
+        if (e.episode)
+            snprintf(buf, sizeof(buf), "E%uM%u: ", e.episode, e.map);
+        else
+            snprintf(buf, sizeof(buf), "MAP%u: ", e.map);
+        label = buf;
+    }
+    if (label.size() > 25) // 1x allows half of its 50 character buffer
+        label.resize(25);
+
+    string name = label + e.levelname.s;
+    if (name.size() > 49)
+        name.resize(49);
+    return name;
+}
+
+// the number a map name has in the MAPINFO tables (E2M3 is 23, MAP07 is 7)
+static int UMI_MapNumber(const string &name)
+{
+    int e, m;
+    if (!UMI_ParseMapname(name.c_str(), &e, &m))
+        return -1;
+    return e ? e * 10 + m : m;
+}
+
+/// Loads every UMAPINFO lump of every open file, in load order.
+static void LoadAllUMAPINFO()
+{
+    for (unsigned f = 0; f < fc.Size(); f++)
+    {
+        int lump = -1;
+        int start = 0;
+        while ((lump = fc.FindNumForNameFile("UMAPINFO", f, start)) != -1)
+        {
+            start = (lump & 0xFFFF) + 1;
+            int len = fc.LumpLength(lump);
+            if (len <= 0)
+                continue;
+            CONS_Printf("Loading UMAPINFO from %s\n", fc.Name(f));
+            byte *buf = new byte[len + 1];
+            fc.ReadLump(lump, buf);
+            buf[len] = 0;
+            umapinfo.Parse(buf, len);
+            delete[] buf; // the strings are copied
+        }
+    }
+}
+
+/// Puts the UMAPINFO lumps of the loaded files over the maps and episodes of MAPINFO.
+/// 1x reads the same data for the current map when it starts a level (UMI_Load_LevelInfo),
+/// here the MapInfo of each map is changed once.
+static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
+{
+    umapinfo.Clear();
+    if (game.mode >= gm_heretic)
+        return; // UMAPINFO is for Doom
+
+    LoadAllUMAPINFO();
+    if (umapinfo.Empty())
+        return;
+
+    const bool doom2 = (game.mode == gm_doom2);
+
+    for (const umi_map_t &e : umapinfo.maps)
+    {
+        // 1x looks up Doom 2 maps with episode 0 and the others with their episode
+        if ((e.episode == 0) != doom2)
+            continue;
+
+        const int number = e.episode ? e.episode * 10 + e.map : e.map;
+        char lump[16];
+        if (e.episode)
+            snprintf(lump, sizeof(lump), "E%dM%d", e.episode, e.map);
+        else
+            snprintf(lump, sizeof(lump), "MAP%02d", e.map);
+
+        MapInfo *info;
+        map<int, MapInfo *>::iterator it = mapinfo.find(number);
+        if (it != mapinfo.end())
+            info = it->second;
+        else
+        {
+            if (fc.FindNumForName(lump) == -1)
+                continue; // a map that is not there
+            info = new MapInfo;
+            info->lumpname = lump;
+            info->mapnumber = number;
+            info->found = true;
+            if (!mapinfo.empty())
+            {
+                // like the others, to get the intermission and the end of the game right
+                MapInfo *t = mapinfo.rbegin()->second;
+                info->interpic = t->interpic;
+                info->intermusic = t->intermusic;
+            }
+            mapinfo[number] = info;
+        }
+
+        // 1x: the key author is the level creator, music, skytexture, partime
+        if (e.author.set)
+            info->author = e.author.s;
+        if (e.levelname.set)
+            info->nicename = UMI_LevelName(e);
+        if (e.music.set)
+            info->musiclump = e.music.s; // 1x cuts the "D_", 2x names the whole lump
+        if (e.skytexture.set)
+            info->sky1 = e.skytexture.s;
+        if (e.exitpic.set)
+            info->interpic = e.exitpic.s;
+        if (e.levelpic.set)
+            info->namepic = e.levelpic.s;
+        if (e.partime)
+            info->partime = e.partime > 24 * 60 * 60 ? 24 * 60 * 60 : e.partime; // 1x limit
+
+        // the exits
+        if (e.nextmap.set)
+        {
+            int n = UMI_MapNumber(e.nextmap.s);
+            if (n >= 0)
+                info->nextlevel = n;
+        }
+        if (e.nextsecret.set)
+        {
+            int n = UMI_MapNumber(e.nextsecret.s);
+            if (n >= 0)
+                info->secretlevel = n;
+        }
+        // 1x gives the end of the game priority over the next map
+        if (e.flags & (UMA_endgame_enabled | UMA_endbunny | UMA_endcast))
+            info->nextlevel = info->secretlevel = -1;
+    }
+
+    // the episode menu
+    if (umapinfo.episodes_clear)
+    {
+        for (unsigned i = 0; i < episodes.size(); i++)
+            delete episodes[i];
+        episodes.clear();
+    }
+    for (const umi_episode_t &e : umapinfo.episodes)
+    {
+        // the episodes start at the first map, 1x has no other way to name it either
+        char first[16];
+        snprintf(first, sizeof(first), doom2 ? "MAP01" : "E%uM1", unsigned(episodes.size()) + 1);
+        Episode *ep = new Episode(first, e.name.c_str());
+        ep->namepic = e.patch;
+        episodes.push_back(ep);
+    }
+}
+
 /// Reads the MAPINFO lump, filling mapinfo and clustermap with data
 int GameInfo::Read_MAPINFO()
 {
@@ -658,6 +821,8 @@ int GameInfo::Read_MAPINFO()
 
         mapinfo[j] = info;
     }
+
+    ApplyUMAPINFO(mapinfo, episodes);
 
     mapinfo_iter_t r;
 

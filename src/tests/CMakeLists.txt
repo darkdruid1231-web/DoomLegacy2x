@@ -364,6 +364,19 @@ target_compile_definitions(test_mapinfo PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME mapinfo COMMAND test_mapinfo)
 
 # ---------------------------------------------------------------------------
+# test_umapinfo — UMAPINFO storage (1x umapinfo.c) on top of the bundled parser.
+# ---------------------------------------------------------------------------
+add_executable(test_umapinfo unit/test_umapinfo.cpp ${CMAKE_SOURCE_DIR}/engine/g_umapinfo.cpp)
+target_link_libraries(test_umapinfo umapinfo)
+target_include_directories(test_umapinfo PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/umapinfo)
+add_test(NAME umapinfo COMMAND test_umapinfo)
+
+add_test(NAME umapinfo_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_umapinfo_test.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# ---------------------------------------------------------------------------
 # test_acs — ACS script VM type and operation checks.
 # ---------------------------------------------------------------------------
 add_executable(test_acs unit/test_acs.cpp)

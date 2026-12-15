@@ -5,6 +5,7 @@
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
+//   -mapinfodump FILE    write what MAPINFO and UMAPINFO say about the first map and the episodes
 //   -rndindex N          start the play RNG at index N when the game starts
 #include "headless.h"
 
@@ -17,6 +18,9 @@
 
 #include "command.h"
 #include "g_actor.h"
+#include "g_game.h"
+#include "g_level.h"
+#include "g_mapinfo.h"
 #include "g_map.h"
 #include "g_player.h"
 #include "b_path.h"
@@ -115,6 +119,31 @@ static void DumpBotNodes(Map *m)
     }
 }
 
+// -mapinfodump FILE: the MapInfo of the first map and the episodes, to check MAPINFO and UMAPINFO
+static void DumpMapInfo(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-mapinfodump") || !M_IsNextParm())
+        return;
+    done = true;
+    FILE *f = fopen(M_GetNextParm(), "w");
+    if (!f)
+        return;
+    const MapInfo *i = m->info;
+    fprintf(f, "lumpname %s\nmapnumber %d\nnicename %s\nauthor %s\npartime %d\n", i->lumpname.c_str(),
+            i->mapnumber, i->nicename.c_str(), i->author.c_str(), i->partime);
+    fprintf(f, "sky1 %s\nmusic %s\ninterpic %s\nnamepic %s\nnextlevel %d\nsecretlevel %d\n",
+            i->sky1.c_str(), i->musiclump.c_str(), i->interpic.c_str(), i->namepic.c_str(),
+            i->nextlevel, i->secretlevel);
+    for (unsigned n = 0; n < game.episodes.size(); n++)
+    {
+        const Episode *e = game.episodes[n];
+        fprintf(f, "episode %u %s | %s | %s\n", n + 1, e->maplump.c_str(), e->name.c_str(),
+                e->namepic.c_str());
+    }
+    fclose(f);
+}
+
 // -botpath FILE -botpathq "qsx,sy,dx,dy;...": FindPath for each query (map units), as the 1x reference
 // patch does (DL_BOTPATH, DL_BOTPATHQ): "Q i found" and one "P x y" per path node
 static void DumpBotPaths(Map *m)
@@ -202,6 +231,7 @@ void OnTic(Map *m)
     DumpBotCmds(m);
 
     DumpBotNodes(m);
+    DumpMapInfo(m);
     DumpBotPaths(m);
 
     lines.clear();

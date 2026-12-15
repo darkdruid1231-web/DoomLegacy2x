@@ -18,6 +18,7 @@ g_decorate.cpp
 p_tick.cpp
 headless.cpp
 p_setup.cpp
+g_umapinfo.cpp
 p_extnodes.cpp
 p_saveg.cpp
 p_effects.cpp
@@ -80,5 +81,5 @@ hud/hu_stuff.cpp
 )
 
 add_library(doomengine STATIC ${SRC_FILES})
-target_include_directories(doomengine PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/zdbsp)
-target_link_libraries(doomengine PRIVATE zdbsp)
+target_include_directories(doomengine PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/zdbsp ${CMAKE_SOURCE_DIR}/thirdparty/umapinfo)
+target_link_libraries(doomengine PRIVATE zdbsp umapinfo)
