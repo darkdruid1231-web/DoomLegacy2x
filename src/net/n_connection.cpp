@@ -62,6 +62,10 @@ LConnection::LConnection()
 
 LConnection::~LConnection()
 {
+    // the players outlive their connection: they must not point to it
+    for (size_t i = 0; i < player.size(); i++)
+        if (player[i] && player[i]->connection == this)
+            player[i]->connection = nullptr;
 }
 
 const char *LConnection::getNetAddressString() const
