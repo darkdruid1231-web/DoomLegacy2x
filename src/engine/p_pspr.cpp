@@ -346,6 +346,8 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
         {
             p->attackdown = true;
             p->FireWeapon();
+            if (game.mode != gm_heretic && game.mode != gm_hexen)
+                return; // 1x p_pspr.c:650: firing skips the weapon bob
         }
     }
     else

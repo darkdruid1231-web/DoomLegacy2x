@@ -437,7 +437,7 @@ void PlayerPawn::PlayerThink()
     if (flags & MF_CORPSE)
     {
         DeathThink();
-        if (falltics > 0 && --falltics == 0)
+        if (falltics > 0 && --falltics == 0 && game.demoversion >= 131) // before 131 A_Fall does not touch the health
         {
             // 1x A_Fall (p_enemy.c:4231): a corpse not yet gibbed keeps some of the damage
             if (health >= 0)
@@ -995,7 +995,7 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
             bob_momx = bob_momy = 0;
         else
         {
-            const int friction_bob = 0xe800 * 15 / 16; // 1x FRICTION_NORM*15/16
+            const int friction_bob = game.demoversion < 145 ? 0xe800 : 0xe800 * 15 / 16; // 1x p_mobj.c:621
             bob_momx = (int)(((long long)bob_momx * friction_bob) >> 16);
             bob_momy = (int)(((long long)bob_momy * friction_bob) >> 16);
         }
