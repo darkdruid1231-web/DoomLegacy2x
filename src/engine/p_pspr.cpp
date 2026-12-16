@@ -674,7 +674,8 @@ static void P_GunShot(PlayerPawn *p, bool accurate)
     if (!accurate)
     {
         angle += P_SignedRandom() << 18;
-        sine += RandomGauss() / 16; // TEST vertical scatter
+        if (game.demoversion >= 129) // 1x has no vertical scatter, so old demos must not have it
+            sine += RandomGauss() / 16; // TEST vertical scatter
     }
 
     PuffType = MT_PUFF;

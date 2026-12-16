@@ -1631,6 +1631,8 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         const bool old_blood = game.demoversion < 125 && !(target_actor->flags & MF_NOBLOOD);
         if (old_blood)
             mp->SpawnBlood(trace.Point(trace.frac - 10.0 / trace.length), damage);
+        else if (game.demoversion < 125 && game.mode < gm_heretic)
+            mp->SpawnPuff(trace.Point(trace.frac - 10.0 / trace.length), PuffType, true); // NOBLOOD target
 
         // hit thing, do damage
         target_actor->Damage(this, this, damage, dtype);
@@ -2006,7 +2008,10 @@ static bool PIT_RadiusAttack(Actor *thing)
     // added:22-02-98: now checks also z dist for rockets exploding
     //                 above yer head...
     fixed_t dz = abs(thing->Center() - Bomb.b->pos.z);
-    fixed_t dist = temp > dz ? temp : dz;
+    // 1x p_map.c:4163: the z distance counts from version 112 on
+    fixed_t dist = temp;
+    if (game.demoversion >= 112 && dz > temp)
+        dist = dz;
 
     if (dist < 0)
         dist = 0;
@@ -2028,7 +2033,12 @@ static bool PIT_RadiusAttack(Actor *thing)
             !(Bomb.b->flags3 & MF3_FORCERADIUSDMG))
             return true;
 
-        int damage = (Bomb.damage * ((Bomb.radius - dist) / Bomb.radius)).floor() + 1;
+        // 1x p_map.c:4071,4162: the distance is truncated to whole units and the old splash
+        // damage is simply damage - distance
+        const int idist = dist.floor();
+        const int irad = Bomb.radius.floor();
+        int damage = (Bomb.damage != irad && irad > 0) ? (Bomb.damage * (Bomb.damage - idist) / irad) + 1 // MBF21
+                                                      : Bomb.damage - idist;
 
         // Hexen p_map.c PIT_RadiusAttack: players take a quarter of the blast
         if (game.mode == gm_hexen && thing->Inherits<PlayerPawn>())
@@ -2042,7 +2052,7 @@ static bool PIT_RadiusAttack(Actor *thing)
         }
         // must be in direct path
         if (thing->Damage(Bomb.b, Bomb.owner, damage, Bomb.dtype) && !(thing->flags & MF_NOBLOOD) &&
-            (Bomb.dtype & dt_TYPEMASK) < dt_LIVING)
+            (Bomb.dtype & dt_TYPEMASK) < dt_LIVING && game.demoversion >= 129) // 1x p_map.c:4205
             thing->mp->SpawnBloodSplats(thing->pos, damage, apx, apy);
     }
 

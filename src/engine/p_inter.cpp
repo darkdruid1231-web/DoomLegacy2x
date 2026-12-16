@@ -437,7 +437,8 @@ bool DActor::Touch(Actor *p)
 
         // damage / explode
         damage = ((P_Random() % 8) + 1) * damage;
-        if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD))
+        if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD) &&
+            game.demoversion >= 129) // 1x p_map.c:1167: older versions spray no blood from missiles
         {
             /* Hexen:
             if (P_Random() < 192)
@@ -955,7 +956,7 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         temp = armorpoints[armor_field];
         if (temp > 0)
         {
-            int saved = int(damage * armorfactor[armor_field]);
+            int saved = int(damage * armorfactor[armor_field] + 0.1f); // 1x: damage/3 and damage/2; the factor 0.333 is a bit short
 
             if (temp <= saved)
             {
