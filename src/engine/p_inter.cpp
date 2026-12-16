@@ -1296,6 +1296,16 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
         health = maxhealth >> 1;
     }
 
+    // 1x p_inter.c P_KillMobj: before v1.31 the corpse is shrunk here, the player
+    // included. Height is quartered; from v1.12 the radius loses a sixteenth too.
+    // A tall corpse is blocked by a two-sided step that the short one slides along.
+    if (!was_corpse && !cv_solidcorpse.value && doom_family && game.demoversion < 131)
+    {
+        height >>= 2;
+        if (game.demoversion >= 112)
+            radius -= (radius >> 4);
+    }
+
     // So change this if corpse objects
     // are meant to be obstacles.
 
