@@ -252,7 +252,7 @@ void F_Ticker()
             finalecount = 0;
             finalewait = finalestage->wait;
             if (finalewait == -1)
-                game.SetState(GS_INTRO); // return to title/main screen instead of staying in level
+                game.SetState(GameInfo::GS_INTRO); // return to title/main screen instead of staying in level
             else if (finalestage->init)
                 (finalestage->init)(finalestage->stage);
 

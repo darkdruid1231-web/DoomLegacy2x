@@ -22,7 +22,7 @@
 #include "t_parse.h"
 
 #define SKY_WIDTH  1024
-#define SKY_HEIGHT 240
+#define SKY_HEIGHT SKYGEN_HEIGHT
 #define SKY_HORIZON_OFFSET 12
 
 // Current generated sky picture (column-offset format). NULL if none.
@@ -168,7 +168,7 @@ byte *R_Generate_Sky(Material *skytex)
 
     for (int c = 0; c < tw; c++)
     {
-        byte *col = skytex->GetColumn(c << FRACBITS);
+        byte *col = skytex->GetColumn(fixed_t(c));
         if (!col)
             continue;
         int copyh = sky_bottom - sky_top;
@@ -280,6 +280,11 @@ void R_SkyGen_Refresh()
     extern class Map *current_map; // may be null outside a level
     if (current_map && current_map->skytexture)
         R_Generate_Sky(current_map->skytexture);
+}
+
+int R_SkyGen_Height()
+{
+    return skygen_pict ? SKY_HEIGHT : 0;
 }
 
 // Return a column from the generated sky, or NULL if none.

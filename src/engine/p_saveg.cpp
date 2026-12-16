@@ -2340,8 +2340,10 @@ void GameInfo::LoadGame(int slot)
             PlayerInfo *p = i->second;
             if (p && !p->connection && p->playerstate != PST_REMOVE)
             {
-                // Mark as waiting for reconnect
-                p->playerstate = PST_LIVE;
+                // Still in the game, waiting for the client to reconnect. 2x has no
+                // PST_LIVE: PST_INMAP keeps the slot (PST_REMOVE would delete it,
+                // PST_NEEDMAP would spawn them with no connection).
+                p->playerstate = PST_INMAP;
                 CONS_Printf("Player %d waiting to rejoin\n", p->number);
             }
         }

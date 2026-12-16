@@ -18,7 +18,7 @@
 #include "z_zone.h"
 #include "v_video.h"
 
-extern consvar_t cv_gr_coronas;
+extern consvar_t cv_grcoronas;
 
 // Sprite numbers that have coronas in the default table (from hw_lightdefs.cpp)
 static const int corona_sprites[] = {
@@ -73,23 +73,26 @@ static void InitCoronaImage()
 }
 
 // Draw an alpha-blended corona centered on the sprite.
-void R_DrawSoftwareCorona(vissprite_t *vis)
+// spritenum is accepted so the caller can pass the thing's sprite; the stub still
+// paints the blue torch until the per-sprite light table is wired in.
+void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t xscale,
+                          unsigned objid)
 {
-    if (!cv_gr_coronas.value || !vis)
+    (void)spritenum;
+    (void)objid;
+    if (!cv_grcoronas.value)
         return;
-    // Sprite number not stored on vissprite; draw for reasonably sized sprites.
-    // Full lookup requires adding spritenum to vissprite_t.
 
     InitCoronaImage();
 
     // Screen position of sprite center
-    int cx = (vis->x1 + vis->x2) / 2;
-    int cy = (vis->yb + vis->yt) / 2;
+    int cx = (x1 + x2) / 2;
+    int cy = (yb + yt) / 2;
 
     // Scale with distance (simple: smaller when farther)
     int scale = 32;
-    if (vis->xscale > 0)
-        scale = vis->xscale.floor() / 4;
+    if (xscale > 0)
+        scale = xscale.floor() / 4;
     if (scale < 8) scale = 8;
     if (scale > 128) scale = 128;
 

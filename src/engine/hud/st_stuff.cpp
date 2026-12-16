@@ -127,6 +127,7 @@ static int st_maxammo[NUMAMMO];
 
 // owned keys
 static int st_keyboxes[NUMKEYS];
+static int st_armorboxes[NUMARMOR];
 
 // number of frags so far in deathmatch
 static int st_fragscount;
@@ -634,7 +635,11 @@ static HudFace *faces[MAX_GLVIEWPORTS];
 
 void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 {
-    ST_SetClassData(pawndata[p->ptype].pclass, p->number); // class face/data
+    // Hexen class faces. pclass is 1-based (fighter/cleric/mage); the bar lumps are 0-based.
+    int cls = 0;
+    if (st_player->pawn && st_player->pawn->pclass >= PCLASS_FIGHTER)
+        cls = st_player->pawn->pclass - PCLASS_FIGHTER;
+    ST_SetClassData(st_player->number, cls);
 
     PlayerPawn *st_pawn = st_player->pawn;
 
@@ -725,7 +730,7 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
         int frame = (game.tic / 3) & 15;
         // flight icon
         if ((st_pawn->powers[pw_flight] > BLINKTHRESHOLD || (st_pawn->powers[pw_flight] & 16)) &&
-            (st_pawn->flags2 & MF2_FLY))
+            (st_pawn->eflags & MFE_FLY))
             st_flight = frame;
         else
             st_flight = -1;
@@ -797,6 +802,9 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
     // update keycard widgets
     for (i = 0; i < NUMKEYS; i++)
         st_keyboxes[i] = (st_pawn->keycards & (1 << i)) ? i : -1;
+
+    for (i = 0; i < NUMARMOR; i++)
+        st_armorboxes[i] = st_pawn->armorpoints[i];
 }
 
 // sets the new palette based upon current values of damagecount
@@ -1030,8 +1038,7 @@ void HUD::CreateHexenWidgets()
     // Weapon pieces (three icons for the assembled weapon)
     for (int wp = 0; wp < 3; wp++)
     {
-        h = new HudBinIcon(st_x + 190 + wp * 12, st_y + 4, &st_keyboxes[wp],
-                           PatchKeys[0], PatchKeys[1]); // reuse key patches as stand-in
+        h = new HudMultIcon(st_x + 190 + wp * 12, st_y + 4, &st_keyboxes[wp], PatchKeys);
         mainbar.push_back(h);
     }
     int i;

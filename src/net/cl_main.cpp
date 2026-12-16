@@ -30,6 +30,7 @@
 #include "n_connection.h"
 
 #include "g_game.h"
+#include "g_mapinfo.h"
 #include "g_input.h"
 #include "g_pawn.h"
 #include "g_player.h"

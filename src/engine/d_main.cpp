@@ -937,9 +937,7 @@ bool D_DoomMain()
     // R_ServerInit was removed from SV_Init because SV_Init is called early (before
     // the file cache) to register CVars for config loading.
     extern void R_ServerInit();
-    R_ServerInit();
-    extern void R_InitSkins();
-    R_InitSkins();
+    R_ServerInit(); // R_InitSprites -> R_InitSkins (the S_SKIN loader in r_sprite.cpp)
 
     // Start async resource loader after file cache is ready
     AsyncCache_Init();

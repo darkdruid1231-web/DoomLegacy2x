@@ -1055,8 +1055,9 @@ void Intermission::DrawCoopStats()
         for (i = 0; i < n; i++)
         {
             // Draw player name above the face
-            if (plrs[i]->options.name[0])
-                nf->DrawString(x, y - 10, plrs[i]->options.name.c_str(), FB);
+            font_t *namefont = big_font ? big_font : hud_font;
+            if (namefont && !plrs[i]->options.name.empty())
+                namefont->DrawString(x, y - 10, plrs[i]->options.name.c_str(), FB);
             // draw face
             int color = plrs[i]->options.color;
 

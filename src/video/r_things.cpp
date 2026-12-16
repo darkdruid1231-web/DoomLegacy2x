@@ -164,6 +164,11 @@ struct vissprite_t
     /// 0 for none, bit 1 for top, bit 2 for bottom
     int cut;
 
+    /// Sprite number (SPR_*) for software coronas. 0 if this vissprite has none.
+    int spritenum;
+    /// Stable id so corona flicker stays attached to one thing.
+    unsigned coronaid;
+
   public:
     vissprite_t *SplitSprite(Actor *thing, int cut_y, lightlist_t *ll);
     void DrawVisSprite();
@@ -180,7 +185,10 @@ static vissprite_t *R_NewVisSprite()
         return &overflowsprite;
 
     vissprite_p++;
-    return vissprite_p - 1;
+    vissprite_t *vis = vissprite_p - 1;
+    vis->spritenum = 0;
+    vis->coronaid = 0;
+    return vis;
 }
 
 // Called at frame start.
@@ -342,6 +350,8 @@ void spritepres_t::Project(Actor *p)
 
     // texture to use
     vis->mat = mat;
+    vis->spritenum = state ? state->sprite : 0;
+    vis->coronaid = (unsigned)p->pos.x.value() ^ (unsigned)p->pos.y.value();
 
     // determine the lightlevel & special effects
 
@@ -582,9 +592,6 @@ void vissprite_t::DrawVisSprite()
 }
 
 // splits the vissprite into two  (different light conditions on different parts of the sprite!)
-    extern void R_DrawSoftwareCorona(vissprite_t *vis);
-    R_DrawSoftwareCorona(this);
-
 vissprite_t *vissprite_t::SplitSprite(Actor *thing, int cut_y, lightlist_t *ll)
 {
     vissprite_t *newsprite = R_NewVisSprite();
@@ -1409,6 +1416,11 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     mfloorclip = clipbot;
     mceilingclip = cliptop;
     spr->DrawVisSprite();
+
+    // Software coronas are per-sprite (after the sprite, so the light sits on top of it).
+    extern void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t xscale,
+                                     unsigned objid);
+    R_DrawSoftwareCorona(spr->spritenum, spr->x1, spr->x2, spr->yt, spr->yb, spr->xscale, spr->coronaid);
 }
 
 //
@@ -1417,8 +1429,6 @@ void Rend::R_DrawSprite(vissprite_t *spr)
 void Rend::R_DrawMasked()
 {
     // Software coronas are drawn per-sprite in R_DrawSprite
-
-{
     drawnode_t *r2;
     drawnode_t *next;
 

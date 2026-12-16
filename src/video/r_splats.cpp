@@ -27,6 +27,7 @@
 #include "g_map.h"
 #include "r_data.h"
 #include "r_main.h"
+#include "command.h"
 #include "cvars.h"
 #include "r_render.h"
 #include "r_draw.h"

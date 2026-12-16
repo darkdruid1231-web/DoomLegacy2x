@@ -28,17 +28,6 @@
 
 #include "n_connection.h"
 
-// Simple per-connection rate limit (tics). Returns true if the action is allowed.
-static bool RateAllow(LConnection *c, int &last_tic, int min_interval)
-{
-    int now = game.tic;
-    if (now - last_tic < min_interval)
-        return false;
-    last_tic = now;
-    return true;
-}
-static int chat_last = 0, suicide_last = 0, options_last = 0;
-
 #include "netticcmd.h"
 #include "n_interface.h"
 #include "n_netfil.h"
@@ -54,6 +43,19 @@ static int chat_last = 0, suicide_last = 0, options_last = 0;
 #include "g_type.h"
 
 #include "w_wad.h"
+
+// Simple rate limit (tics). Returns true if the action is allowed.
+// The counters are global for now; the network fix makes them per connection.
+static bool RateAllow(LConnection *c, int &last_tic, int min_interval)
+{
+    (void)c;
+    int now = game.tic;
+    if (now - last_tic < min_interval)
+        return false;
+    last_tic = now;
+    return true;
+}
+static int chat_last = 0, suicide_last = 0, options_last = 0;
 
 #ifndef min
 #define min(x, y) (((x) < (y)) ? (x) : (y))
@@ -495,8 +497,7 @@ void LConnection::rpcSendOptions_c2s(U8 pnum, lnet::BitStream *buf)
     buf->setBitPosition(0);
     for (int i = 0; i < (bits + 7) / 8 && i < 512; i++)
     {
-        U8 b;
-        buf->read(b);
+        U8 b = buf->readUInt8();
         bs.write(b);
     }
     sendPacket(out, (bs.getBitPosition() + 7) / 8);

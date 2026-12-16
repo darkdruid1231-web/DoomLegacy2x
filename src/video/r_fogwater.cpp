@@ -5,7 +5,8 @@
 #include "cvars.h"
 #include "console.h"
 #include "r_draw.h"
-#include "z_zone.h"
+#include <cstdlib>
+#include <cstring>
 
 enum { FW_CLEAR = 0, FW_FOG_DUST = 1, FW_FOG = 2 };
 
@@ -26,7 +27,7 @@ static int fog_mode = FW_FOG_DUST;
 void R_Clear_FW_effect()
 {
     if (fweff)
-        Z_Free(fweff);
+        free(fweff);
     fweff = NULL;
     fweff_num = fweff_alloc = 0;
 }
@@ -36,7 +37,15 @@ int R_Create_FW_effect(int effect, int alpha)
     if (fweff_num >= fweff_alloc)
     {
         fweff_alloc = fweff_alloc ? fweff_alloc * 2 : 16;
-        fweff = (fogwater_t *)Z_Realloc(fweff, fweff_alloc * sizeof(fogwater_t), PU_STATIC, NULL);
+        fogwater_t *grown = (fogwater_t *)malloc(fweff_alloc * sizeof(fogwater_t));
+        if (!grown)
+            return -1;
+        if (fweff)
+        {
+            memcpy(grown, fweff, fweff_num * sizeof(fogwater_t));
+            free(fweff);
+        }
+        fweff = grown;
     }
     fogwater_t *e = &fweff[fweff_num];
     e->effect = effect;

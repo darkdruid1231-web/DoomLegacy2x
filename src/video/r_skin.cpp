@@ -57,13 +57,5 @@ void R_LoadSkinLump(int lump)
     Z_Free(data);
 }
 
-void R_InitSkins()
-{
-    num_skins = 0;
-    for (int i = 0; i < 8; i++)
-        skin_colormaps[i] = NULL;
-    // Scan for S_SKIN lumps
-    int num = fc.GetNumForName("S_SKIN");
-    if (num >= 0)
-        R_LoadSkinLump(num);
-}
+// Skin lumps are loaded by R_InitSkins in r_sprite.cpp (the S_SKIN loader).
+// This file only holds the colormap tables that loader fills in.
