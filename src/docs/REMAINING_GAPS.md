@@ -7,7 +7,7 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 
 | Demo   | Map  | Status                                      |
 |--------|------|---------------------------------------------|
-| DEMO1  | E1M5 | Matches through tic 1953; diverges at 1954  |
+| DEMO1  | E1M5 | 5025 dumps match (full lump, one idle tic short) |
 | DEMO2  | E1M3 | 3835 dumps match (full lump, one idle tic short) |
 | DEMO3  | E1M7 | 2133 dumps match (full lump, one idle tic short) |
 | DEMO4  | —    | Not in shareware DOOM1.WAD                  |
@@ -17,7 +17,7 @@ DEMO2 was compared tic by tic against 1.48.18. The match now runs for 3835 dumps
 
 DEMO3 matches the shareware lump (2133 dumps, `parity_demo3`). 1.x then records one more idle tic. The tic 870 miss was a sergeant pellet: autoaim returns dz/XY, a slope, and `LineAttack` treated it as sin(pitch), so the shot flew over the player and skipped the pain-chance `P_Random`. `AimLineAttack` now returns the sine of that slope. The later tic 1502 miss was a turbo-lower floor under a glowing light. The glow thinker was occupying `lightingdata`, which made the sector look busy, and the XDOOM height byte 136 aimed the floor 136 above the highest neighbor instead of 8. Glow, strobe and flicker no longer mark the sector busy, and specials 36, 70, 71 and 98 use height 8.
 
-DEMO1 matches through tic 1953 (`parity_demo1`). The tic 876 fall was sector 91, a nukage pool at -24 that 1.x had already raised to 56. Doom special 22 is a raise-to-nearest plat, and the XDOOM table turns it into ZDoom type 228, which 2.x did not run. That plat now rises at `PLATSPEED/2`, copies the front floor texture, clears the sector special, and stays up. Tic 1710 was a sliding barrel: a rocket with negative momentum took a half step in 2.x that vanilla does not take, so the blast caught the player. Tic 1892 was nukage on landing; 1.x does not apply that instant damage before v1.25. At tic 1954 the player is alive at health 30 in 1.x and dead at -34 in 2.x, and the position splits on that same tic while the RNG index still agrees.
+DEMO1 matches the shareware lump (5025 dumps, `parity_demo1`). 1.x then records one more idle tic. The tic 876 fall was sector 91, a nukage pool at -24 that 1.x had already raised to 56. Doom special 22 is a raise-to-nearest plat, and the XDOOM table turns it into ZDoom type 228, which 2.x did not run. That plat now rises at `PLATSPEED/2`, copies the front floor texture, clears the sector special, and stays up. Tic 1710 was a sliding barrel: a rocket with negative momentum took a half step in 2.x that vanilla does not take, so the blast caught the player. Tic 1892 was nukage on landing; 1.x does not apply that instant damage before v1.25. Tic 1954 was the same rocket counted twice: `Touch` already exploded it on the monster it hit during the spawn nudge, and `CheckMissileSpawn` exploded it again, so the player took the 64-point splash a second time and died. A later corpse slide missed a two-sided step because a dead player kept full height; 1.x quarters that height before v1.31. The fourth life then missed a barrel whose top was exactly at the fireball's feet: the height test treated that as overhead, and 1.x's test is strict.
 
 ## Priority 2 — Software renderer fidelity (expanded from task 115)
 
@@ -72,7 +72,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 
 ## How to prove the next layer
 
-1. DEMO2 and DEMO3 match the shareware lumps. DEMO1 matches through tic 1953. At tic 1954 the player is alive (health 30) in 1.x and dead (health -34) in 2.x, and the position splits while the RNG index still agrees. Shareware has no DEMO4. 1x-recorded demos are still open.
+1. DEMO1, DEMO2 and DEMO3 match the shareware lumps (each one idle tic short of 1.x). Shareware has no DEMO4. 1x-recorded demos are still open.
 2. The software corona, skin (including sound replacements), 1.48.18 skygen and water/fog paths are in, including the screen-copy water span. Image comparison (task 115) is still open.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.

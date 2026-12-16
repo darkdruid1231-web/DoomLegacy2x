@@ -855,8 +855,9 @@ add_test(NAME parity_patrol
 add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 # Stock DEMO1 replayed in both engines (vanilla demo format, 1x EN_demotic_109 path).
+# 5025 dumps: the shareware lump is 5026 command tics; 1.x writes one extra idle tic.
 add_test(NAME parity_demo1
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 1953)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 5025)
 set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # DEMO2 matches 1x for 3835 dumps (the shareware lump is 3836 command tics;
 # 2.x leaves the level one dump before 1.x, with no state difference before that).
