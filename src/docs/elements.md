@@ -17,11 +17,11 @@
 | Object serialization/persistence | Works | engine/g_save.cpp |
 | World subdivision (bsp-tree, octree, lists) | Works | engine/ |
 | Physics engine | Partial | engine/ |
-| AI | Starting | engine/ |
+| AI | Works | engine/ |
 | Scripting | Works | engine/scripting/ |
-| Network code | Partial | net/ |
+| Network code | Partial | net/, lnet/ |
 | DLL interface | Starting | |
-| Bots | Partial | engine/bots/ |
+| Bots | Works | engine/bots/ |
 | **Extra stuff** | | |
 | HUD | Works | engine/HUD/ |
 | Automap | Partial | engine/automap/ |
