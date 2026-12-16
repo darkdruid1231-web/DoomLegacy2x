@@ -119,6 +119,7 @@ extern SDL_Window* GetSDLWindow();
 
 #include "i_sound.h"
 #include "i_system.h"
+#include "m_argv.h"
 #include "i_video.h"
 #include "z_ascache.h"
 
@@ -732,6 +733,12 @@ void I_JoystickInit()
 {
     // Joystick subsystem was initialized at the same time as video,
     // because otherwise it won't work. (don't know why, though ...)
+
+    if (M_CheckParm("-nojoy")) // 1x switch
+    {
+        CONS_Printf(" joysticks disabled by -nojoy.\n");
+        return;
+    }
 
     int numjoysticks = SDL_NumJoysticks();
     CONS_Printf(" %d joystick(s) found.\n", numjoysticks);

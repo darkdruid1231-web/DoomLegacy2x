@@ -395,6 +395,12 @@ add_test(NAME umapinfo_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# 1x command-line switches: -nomonsters and -deh.
+add_test(NAME switches_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
         ${CMAKE_BINARY_DIR}/chex.wad ${CMAKE_BINARY_DIR})
@@ -957,6 +963,7 @@ endif()
 if(WIN32)
   foreach(_t
       umapinfo_smoke
+      switches_smoke
       chex_smoke
       fsflags_system
       fsfuncs_system

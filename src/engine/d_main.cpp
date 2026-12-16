@@ -38,6 +38,7 @@
 #include "chex.h"
 #include "compat.h"
 #include "command.h"
+#include "cvars.h"
 #include "console.h"
 
 #include "d_event.h"
@@ -688,6 +689,66 @@ void D_SetPaths()
 //
 // D_DoomMain
 //
+/// 1x d_main.c:3366-3440: the switches that set game cvars.  They affect only the game started at the
+/// command line (the cvars are NETVARs, so a server sends them to its clients).
+static void D_ApplyGameSwitches()
+{
+    if (M_CheckParm("-splitscreen"))
+        cv_splitscreen.Set(1);
+    if (M_CheckParm("-nomonsters"))
+        cv_nomonsters.Set(1);
+    if (M_CheckParm("-respawn"))
+        cv_respawnmonsters.Set(1);
+    if (M_CheckParm("-coopmonsters"))
+        cv_monbehavior.Set(1);
+    if (M_CheckParm("-infight"))
+        cv_monbehavior.Set(2);
+    if (M_CheckParm("-teamplay"))
+        cv_teamplay.Set(1);
+    if (M_CheckParm("-teamskin"))
+        cv_teamplay.Set(2);
+    // setting deathmatch also sets itemrespawn
+    if (M_CheckParm("-altdeath"))
+        cv_deathmatch.Set(2);
+    else if (M_CheckParm("-deathmatch"))
+        cv_deathmatch.Set(1);
+    if (M_CheckParm("-fast"))
+        cv_fastmonsters.Set(1);
+
+    if (M_CheckParm("-timer"))
+    {
+        if (M_IsNextParm())
+            cv_timelimit.Set(M_GetNextParm());
+        else
+            CONS_Printf("Switch  -timer <minutes>\n");
+    }
+    if (M_CheckParm("-avg")) // "Austin Virtual Gaming": 20 minute games
+        cv_timelimit.Set(20);
+
+    // not meant to be saved in the config, still supported at the command line
+    if (M_CheckParm("-turbo"))
+    {
+        if (M_IsNextParm())
+            COM.AppendText(va("turbo %s\n", M_GetNextParm()));
+        else
+            CONS_Printf("Switch  -turbo <10-255>\n");
+    }
+
+    if (M_CheckParm("-nomouse"))
+        cv_usemouse[0].Set(0);
+
+    // 1x switches that belong to other platforms or to features 2x does not have: accepted, with a note
+    static const char *const ignored[] = {"-predicting", "-nodinput", "-sounddriver", "-ds3d",    "-winmidi",
+                                          "-winvoodoo",  "-doomatic", "-gettickcount", "-cdrom",  "-cddev",
+                                          "-display",    "-statcopy", "-native",     "-highcolor", "-truecolor",
+                                          "-bpp",        "-screendeg", "-left",      "-right",    "-lang",
+                                          "-game",       "-devgame",  "-wart",       "-v",        "-v2"};
+    for (const char *sw : ignored)
+        if (M_CheckParm(sw))
+            CONS_Printf("The 1x switch %s is not used by this version.\n", sw);
+}
+
+
 bool D_DoomMain()
 {
     sprintf(LEGACY_VERSION_BANNER,
@@ -828,6 +889,17 @@ bool D_DoomMain()
         }
     }
 
+    // 1x d_main.c:2910: -dehacked / -deh <files> load DeHackEd patches (the file cache recognizes them)
+    for (int p = 1; p < myargc; p++)
+    {
+        if (!strcasecmp(myargv[p], "-deh") || !strcasecmp(myargv[p], "-dehacked"))
+        {
+            for (p++; p < myargc && myargv[p][0] != '-' && myargv[p][0] != '+'; p++)
+                D_AddFile(myargv[p]);
+            p--;
+        }
+    }
+
     // Load autoload files into startup list (before file cache initialization)
     for (int i = 0; i < num_autoload_files; i++)
     {
@@ -856,7 +928,7 @@ bool D_DoomMain()
         I_Error("A WAD file was not found\n");
 
     // see that legacy.wad version matches program version (only if legacy.wad was loaded)
-    if (!M_CheckParm("-noversioncheck") && fc.FindNumForName("VERSION", true) != -1)
+    if (!M_CheckParm("-noversioncheck") && !M_CheckParm("-nocheckwadversion") && fc.FindNumForName("VERSION", true) != -1)
         D_CheckWadVersion();
 
     // Initialize renderer data (textures, sprites) now that the file cache is ready.
@@ -926,6 +998,8 @@ bool D_DoomMain()
 
     // Parse MENUDEF lumps (mod-declared menus) now that all WADs are loaded.
     MenuDef_LoadAll();
+
+    D_ApplyGameSwitches();
 
     bool public_server = game.dedicated || M_CheckParm("-server");
     bool autostart = public_server; // server starts automatically
