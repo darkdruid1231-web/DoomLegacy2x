@@ -7,15 +7,17 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 
 | Demo   | Map  | Status                                      |
 |--------|------|---------------------------------------------|
-| DEMO1  | E1M5 | Matches through tic 875; diverges at 876    |
+| DEMO1  | E1M5 | Matches through tic 1709; diverges at 1710  |
 | DEMO2  | E1M3 | 3835 dumps match (full lump, one idle tic short) |
-| DEMO3  | E1M7 | Matches through tic 869; diverges at 870    |
+| DEMO3  | E1M7 | 2133 dumps match (full lump, one idle tic short) |
 | DEMO4  | —    | Not in shareware DOOM1.WAD                  |
 | 1x-recorded demos | — | Not yet compared                     |
 
 DEMO2 was compared tic by tic against 1.48.18. The match now runs for 3835 dumps. The tic 629 wake is the gunshot crossing a lift a shotgun guy lowered: linedef 179 is special 88, and 1.x lets a monster start that plat. The XDOOM table left `T_ALLOWMONSTER` clear on specials 4, 10 and 88 (and on the locked manual doors 32, 33 and 34), so 2.x ignored the crossing, the lip at linedef 178 stayed shut, and the zombieman's sector never got a soundtarget. `ConvertLineDef` now sets the monster-activation flag for those vanilla types. The same lifts also ran at the wrong speed (XDOOM stored 1 and 4; 1.x uses `PLATSPEED*4` and `*8` for the blazing plats), so the plat was still down after 1.x had raised it again. A zombieman walking on the returned plat then stopped at tic 819 because 2.x treated a higher neighbor as a ledge. 1.x applies that test only when a contacted line lowered `tmr_dropoffz` (`tmr_dropoffline`); `TryMove` now does the same. The tic 1167 X drift was the second slide along a diagonal wall. A short trace in 1.x uses `P_PointOnLineSide` (the `>>16` product); 2.x used an exact cross product, so the retry missed the wall and kept a different momentum. Short traces now use `P_PointOnLineSide`. The second-life tic 1825 RNG split was feet smoke in a damaging sector: 1.x `P_SpawnSmoke` returns immediately when the demo version is below 125, and 2.x was spawning the puff with two gameplay `P_Random` calls (monster `lastlook`, then the tic count). `SpawnSmoke` now follows that version gate and, from 1.25 on, uses the same four gameplay rolls as 1.x. Every dump both engines write for the 3836-tic lump matches (3835 dumps, `parity_demo2`). 1.x then records one more idle tic, RNG still 170.
 
-DEMO3 matches through tic 869. The old tic 199 miss was an imp fireball exploding on a shrunk corpse it was flying over; missiles now keep the overhead test on vanilla demos. At tic 870 the player's health is 42 in 1.x and 44 in 2.x, and the RNG index differs by one, while the position still agrees.
+DEMO3 matches the shareware lump (2133 dumps, `parity_demo3`). 1.x then records one more idle tic. The tic 870 miss was a sergeant pellet: autoaim returns dz/XY, a slope, and `LineAttack` treated it as sin(pitch), so the shot flew over the player and skipped the pain-chance `P_Random`. `AimLineAttack` now returns the sine of that slope. The later tic 1502 miss was a turbo-lower floor under a glowing light. The glow thinker was occupying `lightingdata`, which made the sector look busy, and the XDOOM height byte 136 aimed the floor 136 above the highest neighbor instead of 8. Glow, strobe and flicker no longer mark the sector busy, and specials 36, 70, 71 and 98 use height 8.
+
+DEMO1 matches through tic 1709 (`parity_demo1`). The tic 876 fall was sector 91, a nukage pool at -24 that 1.x had already raised to 56. Doom special 22 is a raise-to-nearest plat, and the XDOOM table turns it into ZDoom type 228, which 2.x did not run. That plat now rises at `PLATSPEED/2`, copies the front floor texture, clears the sector special, and stays up. At tic 1710 the player is still in the same place, health 100 versus 98, and 2.x has consumed one extra `P_Random`.
 
 ## Priority 2 — Software renderer fidelity (expanded from task 115)
 
@@ -70,7 +72,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 
 ## How to prove the next layer
 
-1. DEMO2 matches the shareware lump. DEMO1 diverges at tic 876: the player stays on the floor at height 56 in 1.x and steps off onto a floor at -24 in 2.x. DEMO3 diverges at tic 870: player health 42 versus 44, RNG index 87 versus 86, position still agrees. Shareware has no DEMO4. 1x-recorded demos are still open.
+1. DEMO2 and DEMO3 match the shareware lumps. DEMO1 matches through tic 1709. At tic 1710 the player is at the same spot with health 100 in 1.x and 98 in 2.x, and 2.x has used one more `P_Random`. Shareware has no DEMO4. 1x-recorded demos are still open.
 2. The software corona, skin (including sound replacements), 1.48.18 skygen and water/fog paths are in, including the screen-copy water span. Image comparison (task 115) is still open.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.

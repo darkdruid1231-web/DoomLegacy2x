@@ -57,7 +57,11 @@ lightfx_t::lightfx_t(
     else
         mintime = mint;
 
-    s->lightingdata = this;
+    // 1x p_lights.c sets lightingdata only for a fading light. Glow, strobe and
+    // flicker are thinkers too, but they do not mark the sector busy, so a
+    // floor or ceiling special can still start on that sector.
+    if (t == Fade)
+        s->lightingdata = this;
 }
 
 void lightfx_t::Think()

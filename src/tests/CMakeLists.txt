@@ -835,7 +835,7 @@ add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 # Stock DEMO1 replayed in both engines (vanilla demo format, 1x EN_demotic_109 path).
 add_test(NAME parity_demo1
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 875)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 1709)
 set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # DEMO2 matches 1x for 3835 dumps (the shareware lump is 3836 command tics;
 # 2.x leaves the level one dump before 1.x, with no state difference before that).
@@ -843,7 +843,7 @@ add_test(NAME parity_demo2
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 3835)
 set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 869)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all

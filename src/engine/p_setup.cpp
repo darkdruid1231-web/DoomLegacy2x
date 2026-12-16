@@ -2099,6 +2099,16 @@ void ConvertLineDef(line_t *ld)
             // which would run the plat at full speed.
             ld->args[1] = 4; // SPEED 0.5
             break;
+
+        case 36: // W1 turbo lower
+        case 70: // SR turbo lower
+        case 71: // S1 turbo lower
+        case 98: // WR turbo lower
+            // 1x FT_turboLower: down at FLOORSPEED*4 toward the highest neighbor,
+            // then 8 units past it. XDOOM stores height 136, so the destination
+            // lands above the floor and the downward move never starts.
+            ld->args[2] = 8;
+            break;
         }
     }
 }
