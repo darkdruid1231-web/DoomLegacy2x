@@ -922,8 +922,9 @@ blockmap_t::blockmap_t(int lump)
             continue;
         }
 
-        // build new blockmap index
-        cells[i].blocklist = &lists[offs + 1]; // skip the zero marker
+        // Vanilla and 1.x start at the leading 0, so linedef 0 is tested in every
+        // block. A trace that straddles its infinite line slides off it.
+        cells[i].blocklist = &lists[offs];
 
         if (lists[offs] != 0x0000)
         {
@@ -1064,13 +1065,14 @@ blockmap_t::blockmap_t(Map *mp)
 
     // convert the vector array into old-style blocklists (no packing for now...)
 
-    // find out blocklist size
-    int list_size = 1; // "empty block" list (only end marker)
+    // find out blocklist size. Every list starts with the vanilla 0 marker,
+    // which the iterator treats as linedef 0.
+    int list_size = 2; // empty block: 0, end marker
     for (int i = 0; i < numcells; i++)
     {
         int temp = xxx[i].size();
         if (temp)
-            list_size += temp + 1; // line numbers + end marker
+            list_size += temp + 2; // leading 0 + line numbers + end marker
     }
 
     lists = static_cast<Uint16 *>(Z_Malloc(list_size * sizeof(Uint16), PU_LEVEL, 0));
@@ -1079,8 +1081,9 @@ blockmap_t::blockmap_t(Map *mp)
     cells = static_cast<blockmapcell_t *>(Z_Malloc(numcells * sizeof(blockmapcell_t), PU_LEVEL, 0));
     memset(cells, 0, numcells * sizeof(blockmapcell_t));
 
-    int idx = 0;                 // next free slot
-    lists[idx++] = MAPBLOCK_END; // "empty block" list
+    int idx = 0; // next free slot
+    lists[idx++] = 0;
+    lists[idx++] = MAPBLOCK_END; // empty block still tests linedef 0
     for (int i = 0; i < numcells; i++)
     {
         int temp = xxx[i].size();
@@ -1088,8 +1091,8 @@ blockmap_t::blockmap_t(Map *mp)
             cells[i].blocklist = &lists[0];
         else
         {
-            // add a new blocklist
             cells[i].blocklist = &lists[idx];
+            lists[idx++] = 0;
             for (int k = 0; k < temp; k++)
                 lists[idx++] = xxx[i][k];
             lists[idx++] = MAPBLOCK_END;

@@ -664,9 +664,8 @@ bool blockmap_t::LinesIterator(int x, int y, line_iterator_t func)
 
     line_t *lines = parent_map->lines;
 
-    // iterate through the blocklist
-    for (Uint16 *p = cell->blocklist; *p != MAPBLOCK_END;
-         p++) // index skips the initial zero marker
+    // The list starts with the wad's leading 0, which is linedef 0.
+    for (Uint16 *p = cell->blocklist; *p != MAPBLOCK_END; p++)
     {
         line_t *ld = &lines[*p];
 
