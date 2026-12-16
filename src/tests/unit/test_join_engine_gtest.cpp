@@ -4,6 +4,7 @@
 // checks are on what each side's own state says.
 #include <gtest/gtest.h>
 
+#include <enet/enet.h>
 #include <chrono>
 #include <thread>
 
@@ -60,6 +61,7 @@ class Join : public ::testing::Test
         cv_maxplayers.Set(32);
         LocalPlayers[0].name = "Joiner";
 
+        enet_initialize(); // Winsock start-up on Windows, a no-op elsewhere
         server = new LNetInterface(Address(IPProtocol, Address::Any, PORT));
         server->game_port = PORT;
         server->SV_Open(true);
@@ -71,6 +73,7 @@ class Join : public ::testing::Test
     {
         delete client;
         delete server;
+        enet_deinitialize();
         game.ClearPlayers();
         game.net = nullptr;
     }

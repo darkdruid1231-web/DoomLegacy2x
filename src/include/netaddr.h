@@ -80,6 +80,11 @@ class Address
             return;
         // A dotted address is parsed without the resolver (AI_NUMERICHOST), a name is looked up.
         // inet_pton is not used: MinGW only declares it for _WIN32_WINNT >= 0x0600.
+#ifdef _WIN32
+        // Winsock must be started before getaddrinfo (a function-local static runs once).
+        static const bool winsock_up = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();
+        (void)winsock_up;
+#endif
         struct addrinfo hints, *res = nullptr;
         memset(&hints, 0, sizeof(hints));
         hints.ai_family = AF_INET;

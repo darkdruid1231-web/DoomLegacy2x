@@ -951,3 +951,16 @@ if(UNIX)
                      $<TARGET_FILE:doomlegacy>)
     set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endif()
+
+# The shell-script based smoke/parity tests cannot be launched by CTest on Windows
+# (the .sh is not an executable there); disable them rather than report BAD_COMMAND.
+if(WIN32)
+  get_property(_all_tests DIRECTORY PROPERTY TESTS)
+  foreach(_t ${_all_tests})
+    get_test_property(${_t} COMMAND _cmd)
+    list(GET _cmd 0 _exe)
+    if(_exe MATCHES "\\.sh$")
+      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
+endif()
