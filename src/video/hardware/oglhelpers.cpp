@@ -103,7 +103,7 @@ static void CV_GLQuality_OnChange()
             cv_granisotropy.Set(4);
             cv_grfiltermode.Set(2);
             cv_grshadows.Set(1);
-            cv_grdynamiclighting.Set(0);
+            cv_grdynamiclighting.Set(1); // legacy_one default: torch/lamp glow on
             cv_grcoronas.Set(1);
             cv_grfog.Set(1);
             break;

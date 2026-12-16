@@ -53,6 +53,7 @@
   - Before succesfully returning from the function, remember to set t_return.value.
 */
 
+#include "m_statedump.h"
 #include <math.h>
 #include <stdio.h>
 
@@ -80,7 +81,6 @@
 #include "p_spec.h"
 #include "g_type.h"
 #include "fsmove.h"
-#include "hardware/hw_spritelight.h"
 #include "v_video.h"
 
 #include "r_data.h"
@@ -103,6 +103,7 @@
 #include "t_script.h"
 #include "t_spec.h"
 #include "t_vari.h"
+#include "hardware/hw_lightdefs.h"
 
 inline fixed_t AngleToFixed(angle_t x)
 {
@@ -763,6 +764,7 @@ void SF_Spawn()
         return;
     }
 
+    SD_Spawn("fs", int(objtype), SD_Raw(x), SD_Raw(y), SD_Raw(z));
     DActor *p = current_map->SpawnDActor(x, y, z, objtype);
     p->yaw = angle;
 
@@ -2448,42 +2450,55 @@ void SF_SetNodeScript()
     mo->nodescript = nodepatrol::StoredScript(sn);
 }
 
-// SetCorona( id, attribute, value )
-// SetCorona( id, type, xoffset, yoffset, color, radius, dynamic_color, dynamic_radius )
-// 1x t_func.c:4386.  Edits the sprite light table (hw_spritelight.cpp); only the
-// hardware renderer draws it.  1x checks for 7 arguments but reads 8 (the
-// documented form): here 8 is accepted, and 7 leaves dynamic_radius unchanged.
 void SF_SetCorona()
 {
+    // setcorona(num, what, value)  or  setcorona(num, type, xoff, yoff, ccolor, cradius, dcolor, dradius)
     if (t_argc != 3 && t_argc != 7 && t_argc != 8)
     {
-        script_error("SetCorona: needs 3 or 8 arguments\n");
+        script_error("Incorrect parameters.\n");
         return;
     }
     int num = intvalue(t_argv[0]);
-    if (num < 0 || num >= NUM_LIGHTS)
-        return; // 1x: silently ignored
+
+    // Colours may be hex strings or ints.  A colour with no alpha byte gets the
+    // 0xff default (Phobiata relies on this).
+    auto color_of = [](const svalue_t &v) -> unsigned {
+        unsigned c = (v.type == svt_string) ? (unsigned)String2Hex(v.value.s) : (unsigned)intvalue(v);
+        if ((c >> 24) == 0)
+            c |= 0xFF000000u;
+        return c;
+    };
+
+    // The dynamic (wall/floor glow) colour is NOT defaulted: legacy_one takes its alpha literally and
+    // treats alpha 0 as no light (Phobiata's lanterns rely on that to have corona only).
+    auto dyncolor_of = [](const svalue_t &v) -> unsigned {
+        return (v.type == svt_string) ? (unsigned)String2Hex(v.value.s) : (unsigned)intvalue(v);
+    };
 
     if (t_argc == 3)
     {
         int what = intvalue(t_argv[1]);
-        bool str = t_argv[2].type == svt_string;
-        if (!SpriteLight_SetField(num, what, str ? 0 : intvalue(t_argv[2]),
-                                  (what >= 1 && what <= 2) || what == 4 || what == 6 ? fixedvalue(t_argv[2]).Float() : 0.0,
-                                  str, str ? t_argv[2].value.s : NULL))
-            CONS_Printf("SetCorona: what %d\n", what);
-        return;
+        switch (what)
+        {
+        case 0: HWR_SetSpriteLightType(num, intvalue(t_argv[2])); break;
+        case 1: case 2: break; // x/y offsets: unused in legacy_one as well
+        case 3: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[2]), true, 0, false); break;
+        case 4: HWR_SetSpriteLight(num, SPRLIGHT_CORONA, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
+        case 5: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, dyncolor_of(t_argv[2]), true, 0, false); break;
+        case 6: HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, 0, false, fixedvalue(t_argv[2]).Float(), true); break;
+        default: script_error("setcorona: unknown field %d\n", what); break;
+        }
     }
-
-    bool cs = t_argv[4].type == svt_string;
-    bool ds = t_argv[6].type == svt_string;
-    spr_light_t old = sprite_light[num];
-    SpriteLight_SetAll(num, intvalue(t_argv[1]), fixedvalue(t_argv[2]).Float(),
-                       fixedvalue(t_argv[3]).Float(),
-                       cs ? SpriteLight_ParseColor(t_argv[4].value.s) : (uint32_t)intvalue(t_argv[4]),
-                       fixedvalue(t_argv[5]).Float(),
-                       ds ? SpriteLight_ParseColor(t_argv[6].value.s) : (uint32_t)intvalue(t_argv[6]),
-                       t_argc == 8 ? fixedvalue(t_argv[7]).Float() : old.dynamic_radius);
+    else
+    {
+        // 7 or 8 args: num, type, xoff, yoff, corona colour, corona size
+        //              [, dynamic colour [, dynamic size]]
+        HWR_SetSpriteLight(num, SPRLIGHT_CORONA, color_of(t_argv[4]), true, fixedvalue(t_argv[5]).Float(), true);
+        if (t_argc >= 7)
+            HWR_SetSpriteLight(num, SPRLIGHT_DYNAMIC, dyncolor_of(t_argv[6]), true,
+                               t_argc >= 8 ? fixedvalue(t_argv[7]).Float() : 0, t_argc >= 8);
+        HWR_SetSpriteLightType(num, intvalue(t_argv[1])); // after colours: an explicit 0 stays off (as legacy_one)
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////

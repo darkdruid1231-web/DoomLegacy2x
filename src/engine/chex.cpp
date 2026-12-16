@@ -9,7 +9,6 @@
 #include "chex.h"
 #include "doomtype.h"
 #include "dstrings.h"
-#include "hardware/hw_spritelight.h"
 #include "info.h"
 #include "w_wad.h"
 #include "z_zone.h"
@@ -105,19 +104,7 @@ void Chex1_PatchEngine()
     mobjinfo[MT_BRUISER].speed = 0;
     mobjinfo[MT_BRUISER].radius = 48;
 
-    // coronas (1x sprite_light[]): other dynamic light colours for the plasma, rocket and BFG
-    // lights (1x RGBA(r,g,b,a), here 0xAARRGGBB), and no lights for the Doom torches and lamps
-    sprite_light[LT_PLASMA].dynamic_color.Unpack(0xff500000);
-    sprite_light[LT_PLASMAEXP].dynamic_color.Unpack(0xff500000);
-    sprite_light[LT_ROCKET].dynamic_color.Unpack(0xfff74040);
-    sprite_light[LT_ROCKETEXP].dynamic_color.Unpack(0xfff74040);
-    sprite_light[LT_BFG].dynamic_color.Unpack(0xfff74040);
-    sprite_light[LT_BFGEXP].dynamic_color.Unpack(0xffa04040);
-    for (int i = LT_BLUETALL; i <= LT_REDSMALL; i++)
-        sprite_light[i].splgt_flags = 0;
-    sprite_light[LT_COLUMN].light_yoffset = 3.0f;
-    sprite_light[LT_CANDLE].splgt_flags = 0;
-    sprite_light[LT_CANDLEABRE].splgt_flags = 0;
+    // (the Chex light changes of 1x sprite_light[] are in hw_lightdefs.cpp GetSpriteLightOverride)
 }
 
 // the pictures of Doom that chex.wad has left in, with the byte sum of the lump (1x chex_repl[])

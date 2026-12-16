@@ -695,25 +695,6 @@ target_include_directories(test_fsmove_gtest PRIVATE
 target_link_libraries(test_fsmove_gtest PRIVATE gtest gtest_main)
 add_test(NAME fsmove_gtest COMMAND test_fsmove_gtest)
 
-# test_spritelight_gtest — sprite light table / FS setcorona semantics (1x t_func.c:4386).
-add_executable(test_spritelight_gtest unit/test_spritelight_gtest.cpp
-    ${CMAKE_SOURCE_DIR}/video/hardware/hw_spritelight.cpp)
-target_include_directories(test_spritelight_gtest PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-    ${CMAKE_SOURCE_DIR}/include/core
-)
-target_link_libraries(test_spritelight_gtest PRIVATE gtest gtest_main)
-add_test(NAME spritelight_gtest COMMAND test_spritelight_gtest)
-
-# test_occlude_gtest — GL renderer angular occlusion (#60), mirrors r_bsp.cpp solidsegs.
-add_executable(test_occlude_gtest unit/test_occlude_gtest.cpp
-    ${CMAKE_SOURCE_DIR}/video/hardware/hw_occlude.cpp)
-target_include_directories(test_occlude_gtest PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-)
-target_link_libraries(test_occlude_gtest PRIVATE gtest gtest_main)
-add_test(NAME occlude_gtest COMMAND test_occlude_gtest)
-
 # test_fsmobjtype_gtest — FraggleScript mobj type numbers (1x order).  1x info.h:3022.
 add_executable(test_fsmobjtype_gtest unit/test_fsmobjtype_gtest.cpp)
 target_include_directories(test_fsmobjtype_gtest PRIVATE
@@ -934,3 +915,20 @@ target_include_directories(test_dehthing_gtest PRIVATE
 )
 target_link_libraries(test_dehthing_gtest PRIVATE gtest)
 add_test(NAME dehthing_gtest COMMAND test_dehthing_gtest)
+
+# ---------------------------------------------------------------------------
+# phobia_regression — issue #35. Runs the engine headless on DOOM2.WAD +
+# phobiata.wad and checks the intro script behaves (DEHACKED lump loaded from
+# the right file). Needs the WADs, so it is skipped unless these are set:
+#   DOOMLEGACY_IWAD=/path/DOOM2.WAD  DOOMLEGACY_PHOBIA=/path/phobiata.wad
+# ---------------------------------------------------------------------------
+if(UNIX)
+    add_test(NAME phobia_regression
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/phobia_regression.sh
+                     $<TARGET_FILE:doomlegacy>)
+    set_tests_properties(phobia_regression PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    add_test(NAME gl_vs_soft_parity
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.sh
+                     $<TARGET_FILE:doomlegacy>)
+    set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endif()
