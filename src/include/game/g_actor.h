@@ -24,6 +24,7 @@
 #ifndef g_actor_h
 #define g_actor_h 1
 
+#include <list>
 #include "core/ISerializer.h"
 #include "g_damage.h" // and damage types
 #include "g_think.h"  // We need the Thinker stuff.
@@ -183,6 +184,10 @@ enum mobjflag3_t : unsigned int
     MF3_DORMANT = 0x00800000,       ///< Cannot be damaged, not noticed by seekers (Hexen)
     MF3_SEEKERMISSILE = 0x01000000,  ///< Is a seeker (Hexen)
     MF3_REFLECTIVE = 0x02000000,     ///< Reflects missiles (Hexen)
+    MF3_FRIEND = 0x04000000,         ///< MBF: friend of the player; fights monsters, not players
+    MF3_TOUCHY = 0x08000000,         ///< MBF: reacts upon contact (1x only keeps the flag)
+    MF3_BOUNCES = 0x10000000,        ///< MBF: bounces off walls, may take damage (beta BFG balls)
+    MF3_TRANSLUCENT = 0x20000000,    ///< Boom: translucent (selects the translucent states)
 };
 
 /// Extra flags. They describe the transient state of the Actor.
@@ -203,10 +208,13 @@ enum mobjeflag_t
     MFE_INFLOAT = 0x0100,  ///< Floating move in progress, don't auto float to target's height.
     MFE_SKULLFLY = 0x0200, ///< A charging skull or minotaur.
     MFE_BLASTED = 0x0400,  ///< Uncontrollably thrown by a blast wave
+    MFE_ARMED = 0x0800,    ///< MBF: a TOUCHY thing which has come to rest is armed.
 
     // combat
     MFE_JUSTHIT = 0x1000,      ///< Got hit, will try to attack right back.
     MFE_JUSTATTACKED = 0x2000, ///< Will take at least one step before attacking again.
+    MFE_IGNOREPLAYER = 0x4000, ///< 1x MFE_IGNOREPLAYER: monster does not look for players.
+    MFE_FALLING = 0x8000,      ///< MBF: pushed off a ledge by torque, keeps sliding (1x MFE_FALLING)
 
     MFE_REMOVE = 0x80000000 ///< Actor will be deleted after the tic
 };
@@ -306,6 +314,7 @@ class Actor : public Thinker, public NetObject
 
     /// The closest interval over all contacted Sectors (or Things).
     fixed_t floorz, ceilingz;
+    fixed_t dropoffz; ///< MBF: lowest floor touched at the current position (1x thing->dropoffz)
 
     /// a linked list of sectors where this object appears
     struct msecnode_t *touching_sectorlist;
@@ -331,6 +340,10 @@ class Actor : public Thinker, public NetObject
     float mass;
     fixed_t radius;
     fixed_t height;
+    Sint16 tipcount;
+    /// 1x checkwater_is_drowning: set by CheckWater when the whole body is under deep water.
+    bool is_drowning;    ///< MBF: torque simulation, grows while an object tips over a ledge
+
 
     /// quick z positions
     inline fixed_t Top() const
@@ -352,6 +365,8 @@ class Actor : public Thinker, public NetObject
     Uint32 flags2;
     Uint32 flags3;  ///< MBF21/Hexen extended flags.
     Uint32 eflags;
+    int thrust_damage = -1; ///< damage the knockback is computed from; -1: the damage itself (1x thrusts before armor)
+    int bot_holds;  ///< bots that still point at this Actor after it was removed (1x ref count)
 
     /// \name Hexen fields
     //@{
@@ -360,8 +375,14 @@ class Actor : public Thinker, public NetObject
     byte args[5]; ///< special arguments
     //@}
 
+    /// MBF class list membership (1x thinkerclasscap): -1 none, else Map::CL_FRIENDS / CL_ENEMIES
+    int cclass = -1;
+    std::list<Actor *>::iterator citer; ///< position in Map::classlist[cclass], valid when cclass >= 0
+
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
+    Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
+    Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)
 
     int reactiontime; ///< Time (in tics) before the thing can attack or move again. For
                       ///< MF2_FLOATBOB actors this is the bob phase.
@@ -395,8 +416,12 @@ class Actor : public Thinker, public NetObject
     void CheckWater(); ///< set some eflags if sector contains water
 
     float GetMoveFactor();
+    float GetSectorFriction(float &movefactor) const; ///< friction and move factor of the floor
+    float SectorFriction() const; ///< 1x P_GetFriction: lowest floor friction of touched sectors
     virtual void XYMovement();
     virtual void ZMovement();
+    bool BouncerZMovement();  ///< MBF bouncer z motion (1x P_ZMovement "bouncer:"); true if the floater pass should follow
+    void ZMovementAfterStep(); ///< the part of ZMovement after the z step (floater, things, floor, gravity)
     virtual void LandOnThing(Actor *a);
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling
 
@@ -406,7 +431,9 @@ class Actor : public Thinker, public NetObject
     int HitFloor();
 
     // in p_inter.cpp
+    void ApplyTorque(); ///< MBF: push an object hanging over a ledge off it (1x P_ApplyTorque)
     virtual bool Touch(Actor *a); ///< Actor touches another Actor
+    bool TouchSolid(Actor *p) const; ///< 1x PIT_CheckThing tail: does solid p block this?
     virtual void Die(Actor *inflictor, Actor *source, int dtype);
     virtual void Killed(class PlayerPawn *victim, Actor *inflictor);
     virtual bool Morph(mobjtype_t form);
@@ -439,7 +466,10 @@ class Actor : public Thinker, public NetObject
     };
 
     struct position_check_t *CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode);
-    pair<bool, position_check_t *> TryMove(fixed_t nx, fixed_t ny, bool allowdropoff);
+    /// 1x P_CheckOnmobj: solid thing this actor would stand on / be blocked by after its z step.
+    Actor *CheckOnMobj();
+    pair<bool, position_check_t *> TryMove(fixed_t nx, fixed_t ny, bool allowdropoff,
+                                              int dropoff_kind = 0);
     bool TeleportMove(const vec_t<fixed_t> &p);
 
   protected:
@@ -447,11 +477,12 @@ class Actor : public Thinker, public NetObject
     pair<bool, Actor*> CheckXYMovement(position_check_t* ccc, const vec_t<fixed_t>& newpos);
     bool CheckZClipping(position_check_t* ccc, bool allowdropoff, Actor* floor_thing);
     void FinalizePosition(const vec_t<fixed_t>& newpos, position_check_t* ccc, Actor* floor_thing, fixed_t oldx, fixed_t oldy);
-    void SlideMove(fixed_t nx, fixed_t ny);
+    void SlideMove();
     void BounceWall(fixed_t nx, fixed_t ny);
 
   public:
-    Actor *AimLineAttack(angle_t ang, float distance, float &sinpitch);
+    /// \param friend_protect MBF: friends of the attacker are not aimed at (players excepted)
+    Actor *AimLineAttack(angle_t ang, float distance, float &sinpitch, bool friend_protect = false);
     Actor *LineTrace(angle_t ang, float distance, float sine, bool interact);
     Actor *LineAttack(angle_t ang, float distance, float sine, int damage, int dtype = dt_normal);
     void RadiusAttack(
@@ -491,6 +522,15 @@ class DActor : public Actor
 
     Sint16 threshold; ///< If >0, the current target will be chased no matter what (even if shot)
     Sint16 lastlook;  ///< Player number last looked for.
+    Sint16 pursuecount; ///< MBF: tics until the monster reconsiders its target
+    Sint16 strafecount; ///< MBF: tics a monster keeps facing its target while backing away or strafing
+    bool exploded;      ///< ExplodeMissile ran during this Think (1x explodes exactly once)
+
+    // path nodes (1x p_mobj.h:553): used by MT_NODE things and the monsters patrolling them
+    DActor *nextnode;   ///< node to chase after touching this one (MT_NODE only)
+    DActor *targetnode; ///< node to return to after dealing with a player
+    int nodescript;     ///< script to run when this node is touched, +1 (0 = none)
+    int nodewait;       ///< tics a patrolling monster waits at this node
 
     Sint32 special1, special2, special3; ///< mobjtype dependent general storage
 
@@ -518,6 +558,8 @@ class DActor : public Actor
     void NightmareRespawn();
 
     DActor *SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h = 32);
+    DActor *SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, mobjtype_t type,
+                                fixed_t h = 32);
     bool CheckMissileSpawn();
     void ExplodeMissile();
     void FloorBounceMissile();
@@ -526,11 +568,26 @@ class DActor : public Actor
 
     // in p_enemy.cpp
     bool CheckMeleeRange();
+    bool CheckMeleeRangeAt(fixed_t req_range);
+    fixed_t MeleeRange() const;
     bool CheckMissileRange();
+    virtual void CheckPointers();
+    void RememberNode();                    ///< 1x: keep a node target for later
     bool LookForEnemies(bool allaround);
+    bool LookForMonsters(bool allaround);   ///< MBF P_LookForMonsters
+    bool LookForTargets(bool allaround);    ///< MBF P_LookForTargets
+    bool HitFriend();                       ///< MBF P_HitFriend: would a shot at the target hit a friend?
+    void SetFightBack(Actor *source);       ///< pain: set MFE_JUSTHIT (MBF aware)
+    bool HelpFriend();                      ///< MBF P_HelpFriend
+    bool AcceptTarget(Actor *mo, bool allaround); ///< MBF PIT_FindTarget on one candidate
+    bool BlockSearch(int x, int y);               ///< 1x P_BlockThingsIterator(PIT_FindTarget): false when a target was taken
     void P_NewChaseDir();
+    void P_NewChaseDir_P2(fixed_t deltax, fixed_t deltay); ///< 1x P_NewChaseDir_P2
+    bool AvoidDropoff(fixed_t &dx, fixed_t &dy);           ///< 1x P_AvoidDropoff
     bool P_TryWalk();
-    bool P_Move();
+    bool P_Move(int dropoff_kind = 0);
+    bool P_SmartMove();
+    bool P_IsOnLift();
 
     // in p_hpspr.cpp
     void BlasterMissileThink();

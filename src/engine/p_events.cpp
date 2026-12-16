@@ -21,6 +21,9 @@
 /// \brief Linedef events
 
 #include "command.h"
+#include "g_player.h"
+#include "p_hacks.h"
+#include "voodoo.h"
 #include "cvars.h"
 
 #include "g_actor.h"
@@ -49,16 +52,35 @@ static int ZDoom_GenLift(int target);
 
 // New Hexen-derived linedef system.
 
-bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
+bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_player)
 {
     // The triggerer's ability to cause an atype activation has been checked by the caller.
     // Next we check if the line responds to it.
 
     unsigned spec = unsigned(line->special);
     PlayerPawn *p = thing->Inherits<PlayerPawn>();
+    const bool is_player = p || as_player;
+
+    // 1x p_map.c:2418 remember the last real player that crossed a line, so that a voodoo doll can
+    // be traced to him
+    if (p && p->player && p->player->pawn == p && voodoo::Retargets(voodoo_mode) &&
+        (atype == SPAC_CROSS || atype == SPAC_MCROSS || atype == SPAC_PCROSS))
+        spechit_player = p->player;
+
+    // Boom zero-tag rule (1x P_CheckTag): lines with tag 0 only work for whitelisted types.
+    if (line->doomspecial && !line->tag)
+    {
+        compat::ZeroTagContext ctx = compat::ZEROTAG_USE;
+        if (atype == SPAC_CROSS || atype == SPAC_MCROSS || atype == SPAC_PCROSS)
+            ctx = compat::ZEROTAG_WALKOVER;
+        else if (atype == SPAC_IMPACT)
+            ctx = compat::ZEROTAG_SHOOT;
+        if (compat::ZeroTagBlocks(compat::Get(), ctx, line->tag, line->doomspecial))
+            return false;
+    }
 
     // Boom generalized types first
-    if (boomsupport && spec >= GenCrusherBase)
+    if (compat::Get().boom && spec >= GenCrusherBase)
     {
         // consistency check
         switch (spec & 6) // bits 1 and 2 of the trigger field ("once")
@@ -94,19 +116,19 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
         // check each range of generalized linedefs
         if (spec >= GenFloorBase)
         {
-            if (!p && ((spec & FloorChange) || !(spec & FloorModel)))
+            if (!is_player && ((spec & FloorChange) || !(spec & FloorModel)))
                 return false; // FloorModel is "Allow Monsters" if FloorChange is 0
             linefunc = &Map::EV_DoGenFloor;
         }
         else if (spec >= GenCeilingBase)
         {
-            if (!p && ((spec & CeilingChange) || !(spec & CeilingModel)))
+            if (!is_player && ((spec & CeilingChange) || !(spec & CeilingModel)))
                 return false; // CeilingModel is "Allow Monsters" if CeilingChange is 0
             linefunc = &Map::EV_DoGenCeiling;
         }
         else if (spec >= GenDoorBase)
         {
-            if (!p && (!(spec & DoorMonster) || (line->flags & ML_SECRET)))
+            if (!is_player && (!(spec & DoorMonster) || (line->flags & ML_SECRET)))
                 // monsters disallowed from this door
                 // they can't open secret doors either
                 return false;
@@ -120,19 +142,19 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
         }
         else if (spec >= GenLiftBase)
         {
-            if (!p && !(spec & LiftMonster))
+            if (!is_player && !(spec & LiftMonster))
                 return false; // monsters disallowed
             linefunc = &Map::EV_DoGenLift;
         }
         else if (spec >= GenStairsBase)
         {
-            if (!p && !(spec & StairMonster))
+            if (!is_player && !(spec & StairMonster))
                 return false; // monsters disallowed
             linefunc = &Map::EV_DoGenStairs;
         }
         else // if (spec >= GenCrusherBase)
         {
-            if (!p && !(spec & CrusherMonster))
+            if (!is_player && !(spec & CrusherMonster))
                 return false; // monsters disallowed
             linefunc = &Map::EV_DoGenCrusher;
         }
@@ -179,7 +201,7 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype)
     if (act != atype)
         return false;
 
-    if (!p)
+    if (!is_player)
     {
         // ML_MONSTERS_CAN_ACTIVATE enables monsters to activate SPAC_CROSS and SPAC_USE,
         // for other activation types we have corresponding Actor flags.
@@ -480,8 +502,12 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
                 if (mo->health > 0 && !(mo->flags & MF_CORPSE))
                 {
                     // Activator must be alive
-                    ExitMap(mo, args[0], args[1]);
-                    success = true;
+                    // 1x p_spec.c:1902 etc: exit lines need allowexitlevel
+                    if (cv_allowexitlevel.value)
+                    {
+                        ExitMap(mo, args[0], args[1]);
+                        success = true;
+                    }
                 }
             }
             break;
@@ -490,12 +516,15 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             { // Only teleport when crossing the front side of a line
                 if (mo->health > 0 && !(mo->flags & MF_CORPSE))
                 {
-                    if (cv_deathmatch.value)
-                        ExitMap(mo, 1, 0); // Winning in deathmatch just goes back to map 1
-                    else
-                        ExitMap(mo, -1, 0);
+                    if (cv_allowexitlevel.value)
+                    {
+                        if (cv_deathmatch.value)
+                            ExitMap(mo, 1, 0); // Winning in deathmatch just goes back to map 1
+                        else
+                            ExitMap(mo, -1, 0);
 
-                    success = true;
+                        success = true;
+                    }
                 }
             }
             break;

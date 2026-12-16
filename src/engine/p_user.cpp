@@ -578,15 +578,10 @@ static bool IT_BlastRadius(Actor *a)
     if (a == caster)
         return true;
 
-    if (!(a->flags & (MF_CORPSE | MF_MONSTER | MF_MISSILE)))
-        return true;
-
+    // blastable: live monsters, corpses (ice corpses too), missiles and poison clouds
     DActor *m = a->Inherits<DActor>();
-    if (m)
-    {
-        // blastable must be live monster, poisoncloud, holyfx, icecorpse, missile
-        // TODO MT_POISONCLOUD can be blasted
-    }
+    if (!(a->flags & (MF_CORPSE | MF_MONSTER | MF_MISSILE)) && !(m && m->type == MT_POISONCLOUD))
+        return true;
 
     // dactors and playerpawns are blasted
     fixed_t dist = P_XYdist(caster->pos, a->pos);

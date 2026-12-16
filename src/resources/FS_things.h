@@ -215,6 +215,7 @@ const MF_MISSILE = 25;
 const MF_CORPSE = 26;
 const MF_MONSTER = 27;
 const MF_PLAYER = 28;
+const MF_ICECORPSE = 29; // Hexen: frozen corpse
 
 // Heretic thing flags (objflag2)
 const MF2_LOGRAV = 0;      // Alternate gravity setting
@@ -227,6 +228,8 @@ const MF2_CANNOTPUSH = 6; // Cannot push other pushable mobjs
 const MF2_FLOORHUGGER = 7;
 const MF2_CEILINGHUGGER = 8;
 const MF2_NONBLASTABLE = 9;
+const MF2_QUICKTORETALIATE = 10; // Switches targets and retaliates when attacked
+const MF2_NOTARGET = 11;         // Not targeted by monsters of the same team
 
 const MF2_FLOATBOB = 12;   // Use float bobbing z movement
 const MF2_THRUGHOST = 13;  // Missile will pass through ghosts
@@ -249,22 +252,24 @@ const MF2_PUSHWALL = 29;    // Can activate SPAC_PUSH
 const MF2_MCROSS = 30;      // Can activate SPAC_MCROSS
 const MF2_PCROSS = 31;      // Can activate SPAC_PCROSS
 
-// Extra flags
+// Extra flags: the numbers are bit positions in Actor::eflags (MFE_xxx in g_actor.h)
 const MFE_ONGROUND = 0; // The mobj stands on solid floor (not on another mobj or in air)
 const MFE_ONMOBJ = 1;   // Mobj is resting on top of another mobj
 const MFE_JUSTHITFLOOR =
     2; // The mobj just hit the floor while falling, this is cleared on next frame
-const MFE_TOUCHWATER = 3; // The mobj stands in a sector with water, and touches the surface
+const MFE_JUSTHITCEILING = 3; // Same for the ceiling
+const MFE_TOUCHWATER = 4; // The mobj stands in a sector with water, and touches the surface
 const MFE_UNDERWATER =
-    4; // The mobj stands in a sector with water, and his waist is BELOW the water surface
-const MFE_SWIMMING = 5; // Set by P_MovePlayer() to disable gravity add in P_MobjThinker()
-const MFE_FLY = 6;      // Fly mode is active
-const MFE_INFLOAT = 7;
-const MFE_SKULLFLY = 8;
-const MFE_BLASTED = 9;
-const MFE_JUSTHIT = 10;
-const MFE_JUSTATTACKED = 11;
-const MFE_IGNOREPLAYER = 12; // TODO "Friendly"; the mobj ignores players
+    5; // The mobj stands in a sector with water, and his waist is BELOW the water surface
+const MFE_SWIMMING = 6; // Set by P_MovePlayer() to disable gravity add in P_MobjThinker()
+const MFE_FLY = 7;      // Fly mode is active
+const MFE_INFLOAT = 8;
+const MFE_SKULLFLY = 9;
+const MFE_BLASTED = 10;
+const MFE_ARMED = 11; // MBF: a TOUCHY thing at rest is armed
+const MFE_JUSTHIT = 12;
+const MFE_JUSTATTACKED = 13;
+const MFE_IGNOREPLAYER = 14; // "Friendly"; the mobj ignores players
 
 // Player property types
 const PROP_SPEED = 0;
@@ -282,8 +287,18 @@ const ML_SOUNDBLOCK = 6;     // Blocks sound
 const ML_DONTDRAW = 7;       // Don't draw on the automap at all.
 const ML_MAPPED = 8;         // Set if already seen, thus drawn in automap.
 const ML_REPEAT_SPECIAL = 9; // Special is repeatable
-// TODO SPAC takes 3 bits here
-const ML_ALLTRIGGER = 13; // If flag is set, anything can trigger the line.
+// The special activation type (SPAC_xxx) is a 3-bit field at bits 10..12 (value = SPAC << 10).
+// Doom linedefs are converted to Hexen format at load, so these are Hexen-style bits.
+const ML_SPAC_SHIFT = 10;
+const SPAC_CROSS = 0;   // player crosses the line
+const SPAC_USE = 1;     // player uses the line
+const SPAC_MCROSS = 2;  // monster crosses the line
+const SPAC_IMPACT = 3;  // projectile hits the line
+const SPAC_PUSH = 4;    // player/monster pushes the line
+const SPAC_PCROSS = 5;  // projectile crosses the line
+const SPAC_PASSUSE = 6; // converted Boom pass-use
+// Doom's ML_ALLTRIGGER becomes "monsters can activate" after the conversion at load
+const ML_ALLTRIGGER = 13; // anything can trigger the line
 
 // Corona or dynamic light numbers for use with setcorona
 const PLASMA_L = 1;

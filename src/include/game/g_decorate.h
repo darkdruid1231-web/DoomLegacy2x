@@ -72,6 +72,12 @@ class ActorInfo
     Uint32 flags;     ///< mobjflag_t flags.
     Uint32 flags2;    ///< mobjflag2_t flags.
     Uint32 flags3;    ///< mobjflag3_t flags (MBF21/Hexen).
+    float meleerange; ///< MBF21 melee range in map units, 0 = default.
+    Uint8 infight_group;    ///< MBF21 infighting group (compat::IG_*).
+    Uint8 projectile_group; ///< MBF21 projectile group (compat::PG_*).
+    Uint8 splash_group;     ///< MBF21 splash group (compat::SG_*).
+    Sint32 ripsound;        ///< MBF21 rip sound (sfx id).
+    Sint32 dropitem;        ///< DEHEXTRA dropped item: 0 = built-in, -1 = none, else mobjtype+1.
 
     // DActor part of mobjinfo_t members.
     int painchance; ///< Probability of going into painstate when hurt.

@@ -21,6 +21,8 @@
 /// \file
 /// \brief Actor interactions (collisions, damage, death).
 
+#include "monsterai.h"
+#include "monsterinfight.h"
 #include <math.h>
 
 #include "command.h"
@@ -39,6 +41,8 @@
 #include "g_player.h"
 #include "g_type.h"
 
+#include "compat.h"
+#include "torque.h"
 #include "p_enemy.h"
 #include "p_maputl.h"
 #include "p_spec.h"
@@ -199,6 +203,17 @@ void PlayerPawn::Killed(PlayerPawn *victim, Actor *inflictor)
 // Called when two actors touch one another
 // Returns true if any interaction takes place.
 
+/// The tail of 1x PIT_CheckThing (p_map.c:1209-1230): a solid thing blocks. Under Boom rules a
+/// non-solid mover (e.g. a corpse) is not blocked by it, and a NOCLIPTHING thing is skipped earlier.
+bool Actor::TouchSolid(Actor *p) const
+{
+    if (!(p->flags & MF_SOLID))
+        return false;
+    if (!compat::Get().boom)
+        return true;
+    return (flags & MF_SOLID) != 0; // (NOCLIPTHING things were already skipped)
+}
+
 bool Actor::Touch(Actor *p)
 {
 
@@ -238,8 +253,9 @@ bool DActor::Touch(Actor *p)
                 return temp;
         }
 
-        // Slamming monsters shouldn't move non-creatures
-        if (!(p->flags & MF_SHOOTABLE))
+        // Slamming monsters shouldn't move non-creatures (Heretic/Hexen). 1x p_map.c:768 (Doom): a skull
+        // slamming into an item or other non-shootable thing still rolls the damage and stops.
+        if (game.mode >= gm_heretic && !(p->flags & MF_SHOOTABLE))
             return true;
 
         damage = ((P_Random() % 8) + 1) * damage;
@@ -365,12 +381,23 @@ bool DActor::Touch(Actor *p)
             DActor *t = p->Inherits<DActor>();
 
             if (ow && t)
-                if (ow->type == t->type || (ow->type == MT_KNIGHT && t->type == MT_BRUISER) ||
-                    (ow->type == MT_BRUISER && t->type == MT_KNIGHT)) // damn complicated!
+                // 1x mbf21_projectile_immune: vanilla same species and Baron/Knight, by group
+                if (compat::ProjectileImmune(t->info->projectile_group, ow->info->projectile_group,
+                                             ow->type == t->type, ow == t) &&
+                    monsterinfight::SameSpeciesMissileBlocked(monster_infight, false))
                 {
+                    // 1x p_map.c:1007: with full infight (PrBoom, Legacy) the missile does damage
                     ExplodeMissile();
                     return true; // Explode, but do no damage.
                 }
+        }
+
+        // 1x p_map.c:1013: DarkWolf95, coop monsters do not damage other monsters
+        if (owner && monsterinfight::CoopProtects(monster_infight, owner->Inherits<PlayerPawn>() != NULL,
+                                                  p->Inherits<PlayerPawn>() != NULL))
+        {
+            ExplodeMissile();
+            return true;
         }
 
         if (!(p->flags & MF_SHOOTABLE))
@@ -389,7 +416,8 @@ bool DActor::Touch(Actor *p)
         if (flags2 & MF2_RIP)
         {
             damage = ((P_Random() & 3) + 2) * damage;
-            S_StartSound(this, sfx_ripslop);
+            // 1x p_map.c:1066: MBF21 content brings its own rip sound
+            S_StartSound(this, compat::Get().mbf21 ? info->ripsound : int(sfx_ripslop));
             if (p->Damage(this, owner, damage, dtype))
             {
                 if (!(p->flags & MF_NOBLOOD))
@@ -442,7 +470,7 @@ bool DActor::Touch(Actor *p)
         return p->flags & MF_SOLID; // most specials are not solid...
     }
 
-    return (p->flags & MF_SOLID);
+    return TouchSolid(p);
 }
 
 bool PlayerPawn::Touch(Actor *p)
@@ -468,7 +496,7 @@ bool PlayerPawn::Touch(Actor *p)
         }
     }
 
-    return (p->flags & MF_SOLID);
+    return TouchSolid(p);
 }
 
 //======================================================
@@ -483,29 +511,39 @@ bool PlayerPawn::Touch(Actor *p)
 
 bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
-    if (!(flags & MF_SHOOTABLE))
+    // MBF: bouncers may take damage too (1x p_inter.c:2832)
+    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
         return false;
 
     if ((dtype & dt_TYPEMASK) >= dt_LIVING && (flags & MF_NOBLOOD))
         return false; // only damage living things with poison
 
+    const int tdmg = (thrust_damage >= 0) ? thrust_damage : damage;
+    thrust_damage = -1;
+
     // old recoil code
     // Some close combat weapons do not inflict thrust and push the victim out of reach
+    // 1x p_inter.c:3103: a weapon with WPF_NO_THRUST (the chainsaw) does not thrust either
+    PlayerPawn *source_pawn = source ? source->Inherits<PlayerPawn>() : NULL;
     if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
-        !(inflictor->flags2 & MF2_NODMGTHRUST))
+        !(inflictor->flags2 & MF2_NODMGTHRUST) &&
+        !(source_pawn && (source_pawn->weaponinfo[source_pawn->readyweapon].flags & WPF_NO_THRUST)))
     {
         fixed_t apx, apy, apz = 0;
         fixed_t thrust;
 
         angle_t ang = R_PointToAngle2(inflictor->pos, pos);
 
-        if (game.mode >= gm_heretic)
-            thrust = damage * 18.75f / (mass + 1);
-        else
-            thrust = damage * 12.5f / (mass + 1);
+        // 1x p_inter.c:3130: integer thrust, (100<<16>>3) * damage / mass (150 for Heretic). 1x thrusts before
+        // the armor takes its share, so a player passes the damage it got.
+        {
+            const unsigned int factor = ((game.mode >= gm_heretic) ? (150u << 16) : (100u << 16)) >> 3;
+            const unsigned int m = (mass >= 1.0f) ? (unsigned int)mass : 1u;
+            thrust = fixed_t(int(factor * (unsigned int)tdmg / m), true);
+        }
 
         // sometimes a target shot down might fall off a ledge forwards
-        if (damage < 40 && damage > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
+        if (tdmg < 40 && tdmg > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
         {
             ang += ANG180;
             thrust *= 4;
@@ -521,18 +559,17 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         // pz (do it better for explosions)
         if (!cv_allowrocketjump.value)
         {
-            fixed_t dist, sx, sy, sz;
+            // 1x p_inter.c:3171: vertical thrust from the angle between the source (the inflictor for
+            // a suicide) and the target; with no source there is none.  finesine[0] is not zero.
+            if (source)
+            {
+                Actor *from = (source == this) ? inflictor : source;
+                const fixed_t dist = R_PointToDist2(from->pos.x, from->pos.y, pos.x, pos.y);
 
-            sx = inflictor->pos.x;
-            sy = inflictor->pos.y;
-            sz = inflictor->pos.z;
-
-            dist = R_PointToDist2(sx, sy, pos.x, pos.y);
-
-            ang = R_PointToAngle2(0, sz, dist, pos.z);
-
-            ang >>= ANGLETOFINESHIFT;
-            apz = thrust * finesine[ang];
+                ang = R_PointToAngle2(0, from->pos.z, dist, pos.z);
+                ang >>= ANGLETOFINESHIFT;
+                apz = thrust * finesine[ang];
+            }
         }
         else
         {
@@ -545,6 +582,10 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 apz = -apz;
         }
         vel.z += apz;
+
+        // MBF: thrust objects hanging off ledges (1x p_inter.c:3220)
+        if ((eflags & MFE_FALLING) && tipcount >= torque::MAX_TIPCOUNT)
+            tipcount = 0;
     }
 
     // do the damage
@@ -555,54 +596,53 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     return true;
 }
 
+// 1x: the pain "fight back" flag. Under MBF a friend does not turn on a friend unless that one hit it.
+void DActor::SetFightBack(Actor *source)
+{
+    const bool mbf = P_MbfAI();
+    const bool has_target = target != NULL;
+    const bool tt_is_source = target == source;
+    const bool both_friends = target && P_IsFriend(this) && P_IsFriend(target);
+    if (compat::JustHitAllowed(mbf, has_target, tt_is_source, both_friends))
+        eflags |= MFE_JUSTHIT;
+}
+
 bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
-    if (!(flags & MF_SHOOTABLE))
+    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
         return false; // shouldn't happen...
 
     if (dtype & dt_always)
         return Actor::Damage(inflictor, source, damage, dtype);
 
     if (health <= 0)
+    {
+        // Hexen p_inter.c P_DamageMobj: a dead thing is left alone, except that anything that is
+        // not ice damage (dt_cold stands in for the MF2_ICEDAMAGE flag) shatters a frozen corpse
+        if (game.mode == gm_hexen && (dtype & dt_TYPEMASK) != dt_cold &&
+            (flags & MF_ICECORPSE))
+        {
+            tics = 1;
+            vel.x = vel.y = 0;
+        }
         return false;
+    }
 
-    /* TODO ice corpses
-      if(target->health <= 0)
-      {
-          if (inflictor && inflictor->flags2&MF2_ICEDAMAGE)
-          {
-              return;
-          }
-          else if (target->flags&MF_ICECORPSE) // frozen
-          {
-              target->tics = 1;
-              target->momx = target->momy = 0;
-          }
-          return;
-      }
-
-    if ((target->flags2 & MF2_INVULNERABLE) && damage < 10000)
-      { // mobj is invulnerable
-          if(target->player) return;	// for player, no exceptions
-          if(inflictor)
-          {
-              switch(inflictor->type)
-              {
-                  // These inflictors aren't foiled by invulnerability
-                  case MT_HOLY_FX:
-                  case MT_POISONCLOUD:
-                  case MT_FIREBOMB:
-                      break;
-                  default:
-                      return;
-              }
-          }
-          else
-          {
-              return;
-          }
-      }
-    */
+    if (game.mode == gm_hexen && (flags2 & MF2_INVULNERABLE) && damage < 10000)
+    {
+        // Hexen: an invulnerable mobj takes no damage, except from these inflictors
+        if (!inflictor)
+            return false;
+        switch (inflictor->Inherits<DActor>() ? inflictor->Inherits<DActor>()->type : MT_NONE)
+        {
+            case MT_HOLY_FX:
+            case MT_POISONCLOUD:
+            case MT_FIREBOMB:
+                break;
+            default:
+                return false;
+        }
+    }
 
     if (eflags & MFE_SKULLFLY)
     {
@@ -701,6 +741,12 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         return true;
     }
 
+    // 1x p_inter.c:3494, killough 9/7/98: keep track of targets so that friends can help friends.
+    // A monster under 50% health goes to the front of its list: it slightly increases the chance
+    // that enemies "finish it off", but its main purpose is to alert friends of danger.
+    if (P_MbfAI() && health * 2 < info->spawnhealth)
+        mp->ClassMove(this, true);
+
     // Hurt but not dead. Should we go into painstate?
     if ((P_Random() < info->painchance) && !(eflags & MFE_SKULLFLY || flags & MF_CORPSE))
     {
@@ -708,7 +754,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         {
             if (P_Random() < 96)
             {
-                eflags |= MFE_JUSTHIT; // fight back!
+                SetFightBack(source);
                 SetState(info->painstate);
                 pres->SetAnim(presentation_t::Pain);
             }
@@ -723,17 +769,17 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         }
         else
         {
-            eflags |= MFE_JUSTHIT; // fight back!
+            SetFightBack(source);
             SetState(info->painstate);
             pres->SetAnim(presentation_t::Pain);
 
-            /* TODO poisonhowl
-            if (inflictor && inflictor->type == MT_POISONCLOUD)
-              {
-                if (flags & MF_MONSTER && P_Random() < 128)
-              Howl();
-              }
-            */
+            // Hexen: monsters in a poison cloud sometimes howl
+            if (game.mode == gm_hexen && inflictor && inflictor->Inherits<DActor>() &&
+                inflictor->Inherits<DActor>()->type == MT_POISONCLOUD)
+            {
+                if ((flags & MF_MONSTER) && P_Random() < 128)
+                    Howl();
+            }
         }
     }
 
@@ -741,12 +787,27 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     reactiontime = 0;
 
     // get angry
-    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE)) && source && source != target)
+    // 1x p_inter.c:3566: MBF21 DMGIGNORED (MT_VILE) attackers never anger, NOTHRESHOLD (MT_VILE)
+    // targets always retaliate
+    const bool heretic_or_hexen = game.mode == gm_heretic || game.mode == gm_hexen;
+    if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
+        source != this && !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
+        !monsterai::HereticHexenBossNeverAngers(heretic_or_hexen, (source->flags2 & MF2_BOSS) != 0) &&
+        !(source->Inherits<DActor>() &&
+          compat::InfightImmune(info->infight_group,
+                                source->Inherits<DActor>()->info->infight_group)) &&
+        compat::InfightingAllowsRetaliation(monsterinfight::Infighting(monster_infight), P_MbfAI(),
+                                            P_IsFriend(source) == P_IsFriend(this)))
     {
-        if (source->team == team && (cv_infighting.value == 0 || source->flags2 & MF2_NOTARGET))
+        if (source->team == team && (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
             return true;
 
         DActor *ds = source->Inherits<DActor>();
+        if (ds && monsterai::HexenNeverRetaliates(game.mode == gm_hexen, type == MT_BISHOP,
+                                                  type == MT_XMINOTAUR,
+                                                  type == MT_CENTAUR && ds->type == MT_CENTAURLEADER,
+                                                  type == MT_CENTAURLEADER && ds->type == MT_CENTAUR))
+            return true;
         if (ds)
         {
             // let's not get angry, after all
@@ -761,6 +822,13 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                       && source->type == MT_CENTAUR))
             */
         }
+
+        // 1x killough 2/15/98: remember the last enemy, to prevent sleeping early
+        if (compat::RemembersLastEnemy(P_MbfAI(), lastenemy != NULL, lastenemy ? lastenemy->health : 0,
+                                       lastenemy && lastenemy->Inherits<PlayerPawn>(),
+                                       target != source,
+                                       lastenemy && P_IsFriend(this) == P_IsFriend(lastenemy)))
+            lastenemy = target;
 
         // if not intent on another player,
         // chase after this one
@@ -827,30 +895,35 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 damage <<= d->special2; // shard damage depends on spermcount
                 break;
 
-                // TODO Hexen damage effects TODO both PPawn and DActor
-                /*
-              case MT_BISH_FX:
-                damage >>= 1; // Bishops are just too nasty TODO fix this elsewhere
+                // Hexen, p_inter.c P_DamageMobj (player targets only: other targets take the
+                // full damage)
+            case MT_BISH_FX:
+                damage >>= 1; // bishops are just too nasty
                 break;
-              case MT_ICEGUY_FX2:
+            case MT_ICEGUY_FX2:
                 damage >>= 1; // same here
                 break;
-              case MT_CSTAFF_MISSILE:
-                // Cleric Serpent Staff does poison damage
-                P_PoisonPlayer(player, source, 20); // only for ppawns (dactors get full damage
-              instead (all poison)) damage >>= 1; break; case MT_POISONDART: P_PoisonPlayer(player,
-              source, 20); damage >>= 1; break; case MT_POISONCLOUD: if (player->poisoncount < 4)
-                  {
-                    P_PoisonDamage(player, source, 15+(P_Random()&15), false); // Don't play
-              painsound P_PoisonPlayer(player, source, 50); S_StartSound(target,
-              SFX_PLAYER_POISONCOUGH);
-                  }
-                return;
-              case MT_FSWORD_MISSILE:
-                if (player)
-                  damage -= damage>>2;
+            case MT_CSTAFF_MISSILE:
+                // the cleric's serpent staff poisons
+                Poison(source, 20);
+                damage >>= 1;
                 break;
-                */
+            case MT_POISONDART:
+                Poison(source, 20);
+                damage >>= 1;
+                break;
+            case MT_POISONCLOUD:
+                if (poisoncount < 4)
+                {
+                    // no pain sound for the damage itself, the cough is the sound
+                    Damage(source, source, 15 + (P_Random() & 15), dt_poison | dt_always);
+                    Poison(source, 50);
+                    S_StartSound(this, SFX_PLAYER_POISONCOUGH);
+                }
+                return false;
+            case MT_FSWORD_MISSILE:
+                damage -= damage >> 2;
+                break;
 
             default:
                 break;
@@ -859,6 +932,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     if (game.skill == sk_baby)
         damage >>= 1; // take half damage in trainer mode
+
+    thrust_damage = damage; // 1x: the thrust is computed here, before the armor
 
     int i, temp;
     // player specific
@@ -932,7 +1007,36 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         pres->SetAnim(presentation_t::Pain);
     }
 
-    return Actor::Damage(inflictor, source, damage, dtype);
+    if (!Actor::Damage(inflictor, source, damage, dtype))
+        return false;
+
+    // 1x p_inter.c:3494: the player's target is set to the attacker, so that a friend can tell who is
+    // hurting the player, and a player under 50% health goes to the front of the friends list
+    // (this is also what puts a player into the list at all)
+    if (health > 0 && P_MbfAI())
+    {
+        target = source;
+        if (health * 2 < 100) // MT_PLAYER spawnhealth
+            mp->ClassMove(this, true);
+    }
+
+    // 1x p_inter.c:3512: every hurt-but-alive target rolls its pain chance, the player too.
+    // The roll consumes a random number even though the pain animation is shown above.
+    if (health > 0 && !(flags & MF_CORPSE))
+    {
+        const int PLAYER_PAINCHANCE = 255; // MT_PLAYER
+        const bool pain = P_Random() < PLAYER_PAINCHANCE && !(eflags & MFE_SKULLFLY);
+        // 1x p_inter.c:3536,3625: the "fight back" flag (a bot reads it to reverse its strafe)
+        if (pain)
+        {
+            const bool mbf = P_MbfAI();
+            const bool both_friends = target && P_IsFriend(this) && P_IsFriend(target);
+            if (compat::JustHitAllowed(mbf, target != NULL, target == source, both_friends))
+                eflags |= MFE_JUSTHIT;
+        }
+    }
+
+    return true;
 }
 
 bool Actor::FallingDamage(float v)
@@ -1039,6 +1143,14 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
 {
     bool gib_corpse = flags & MF_CORPSE;
     Actor::Die(inflictor, source, dtype);
+    // 1x p_inter.c:2231: MBF21 takes the dead monster out of its class list (EN_remove_dead_thinker);
+    // before that it stays in, and keeps getting searched
+    if (compat::Get().mbf21)
+        mp->ClassUpdate(this);
+
+    // 1x p_inter.c:2180: coop helper dogs are replaced after a while
+    if (type == MT_DOGS || type == P_HelperType())
+        mp->ExtraDogKilled(this);
 
     if (gib_corpse)
     {
@@ -1088,6 +1200,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
 
     if (tics < 1)
         tics = 1;
+
+    // 1x P_KillMobj spawns the Doom drops here, at the death position
+    if (game.mode < gm_heretic)
+        DropDoomItems(this);
 }
 
 void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
@@ -1095,7 +1211,9 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     attacker = source;
 
     // start playing death anim. sequence
-    if (health < -maxhealth >> 1)
+    const bool doom_family = game.mode != gm_heretic && game.mode != gm_hexen;
+    // 1x p_inter.c:2351: the gib death needs health below -spawnhealth (MT_PLAYER: 100)
+    if (doom_family ? health < -100 : health < -maxhealth >> 1)
         pres->SetAnim(presentation_t::Death2);
     else
         pres->SetAnim(presentation_t::Death1);
@@ -1127,7 +1245,23 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     else if (!(flags & MF_CORPSE))
         source->Killed(this, inflictor); // you can kill 'em only once!
 
+    const bool was_corpse = flags & MF_CORPSE;
     Actor::Die(inflictor, source, dtype);
+
+    // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
+    // included. The player's death animation is not state driven here, but the roll stays.
+    if (!was_corpse)
+    {
+        const int roll = P_Random() & 3;
+        if (doom_family)
+        {
+            // 1x A_Fall (p_enemy.c:4231) runs when the death animation reaches its third state:
+            // after (first state tics - roll) + second state tics.  Doom player death states are
+            // 10, 10 (gib 5, 5), the first state's tics at least 1.
+            const int base = (health < -100) ? 5 : 10;
+            falltics = (base - roll < 1 ? 1 : base - roll) + base;
+        }
+    }
 
     // dead guy attributes
     powers[pw_flight] = 0;
@@ -1295,3 +1429,4 @@ void P_UnlinkFloorThing(Actor*   mobj)
 }
 #endif
 */
+

@@ -22,6 +22,8 @@
 /// \brief Implementation of Hud Widgets.
 
 #include "st_lib.h"
+#include "command.h"
+#include "cvars.h"
 #include "doomdef.h"
 
 #include "g_game.h"
@@ -222,6 +224,27 @@ void HudBinIcon::Draw()
 #define ST_RAMPAGEOFFSET (ST_EVILGRINOFFSET + 1)
 #define ST_GODFACE (ST_NUMPAINFACES * ST_FACESTRIDE)
 #define ST_DEADFACE (ST_GODFACE + 1)
+
+//===================================================================================
+
+HudFlash::HudFlash(int nx, int ny, int nw, int nh, int c, const int *t) : HudWidget(nx, ny)
+{
+    w = nw;
+    h = nh;
+    color = c;
+    timer = t;
+}
+
+void HudFlash::Update(bool force)
+{
+    Draw();
+}
+
+void HudFlash::Draw()
+{
+    if (*timer && cv_pickupflash.value == 1)
+        V_DrawFill(x, y, w, h, color);
+}
 
 #define ST_EVILGRINCOUNT (2 * TICRATE)
 #define ST_STRAIGHTFACECOUNT (TICRATE / 2)

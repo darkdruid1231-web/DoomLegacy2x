@@ -26,8 +26,10 @@
 #define n_interface_h 1
 
 #include "tnl_stub.h"
+#include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
 #include "data/d_ticcmd.h"
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -43,6 +45,9 @@ class serverinfo_t;
 /// Handles server pinging, server lists, connections, and basic network housekeeping.
 /// Replaces the TNL-based NetInterface with ENet-based networking.
 ///
+/// Kill a player's pawn as the player's own doing (the console command "kill me").
+void SV_Suicide(class PlayerInfo *p);
+
 class LNetInterface
 {
     friend class LConnection;
@@ -65,8 +70,8 @@ class LNetInterface
     /// local constants
     enum
     {
-        PingDelay = 5000,  ///< ms to wait between sending server pings
-        QueryDelay = 8000, ///< ms to wait between sending server queries
+        PingDelay = 3 * TICRATE,  ///< tics to wait between sending server pings
+        QueryDelay = 8 * TICRATE, ///< tics to wait between sending server queries
 
         /// Different types of info packets
         PT_ServerPing = 1,
@@ -75,7 +80,7 @@ class LNetInterface
         PT_QueryResponse
     };
 
-    U32 nowtime; ///< time of current/last update in ms
+    U32 nowtime; ///< time of current/last update in tics
 
     /// server pinging
     U32 nextpingtime;
@@ -84,6 +89,11 @@ class LNetInterface
   public:
     Address ping_address; ///< Host or a LAN broadcast address used in server search
     bool autoconnect;
+    uint16_t game_port = 5029; ///< UDP port of the game server (-port)
+
+    /// Servers to ping besides the LAN broadcast: the server1..3 addresses and, for an Internet
+    /// search, the servers the master server listed (1x CL_Update_ServerList).
+    vector<Address> extra_pings;
 
     /// information about currently known servers
     vector<serverinfo_t *> serverlist;
@@ -100,6 +110,9 @@ class LNetInterface
 
     /// Sends out a server ping
     void SendPing(const Address &a, const Nonce &cn);
+
+    /// Pings the LAN broadcast address and every extra address
+    void SendPings();
 
     /// Sends out a server query
     void SendQuery(serverinfo_t *s);
@@ -126,13 +139,48 @@ class LNetInterface
     void Update();
 
     /// Starts searching for LAN servers
-    void CL_StartPinging(bool connectany = false);
+    /// \param internet also ask the master server for servers (1x CL_Update_ServerList)
+    void CL_StartPinging(bool connectany = false, bool internet = false);
 
     /// Tries to connect to a server
     void CL_Connect(const Address &a);
 
     /// Closes server connection
     void CL_Reset();
+
+    // --- Join flow (1x d_clisrv.c CL_ConnectToServer / SV_ConnectRequest) ---
+
+    /// Client: the server accepted us and the files are done (default: wait for the game start).
+    /// Replaceable so tests can run without a WAD.
+    std::function<void()> on_joined;
+    /// Client: the server started a game (default: GameInfo::CL_StartGame).
+    std::function<void()> on_game_start;
+
+    /// Every chat line that is shown here goes to this as well (tests listen to it).
+    std::function<void(const std::string &)> chat_hook;
+    /// Server: a client's suicide request is carried out by this when set (tests).
+    std::function<void(class PlayerInfo *)> on_suicide;
+
+    bool server_con_established = false; ///< client: the server accepted the connection
+    bool request_sent = false;           ///< client: the connect request is on its way
+    unsigned connect_started = 0;        ///< client: when the connection attempt began (tics)
+    unsigned last_update = 0;            ///< when Update last ran (tics)
+
+    /// Server: a datagram from a peer without a connection asked to join.
+    void SV_HandleConnectRequest(struct _ENetPeer *peer, BitStream *stream);
+    /// Server: tell the clients the game has started (skill, map) and who plays.
+    void SV_SendGameStart();
+    /// Server: tell the clients (one or all) who is in the game.
+    void SV_SendRoster(LConnection *only = nullptr);
+    /// Server: tell the owner of `p` that the player has entered the map `mapnumber`.
+    void SV_SendEnterMap(class PlayerInfo *p, int mapnumber);
+    /// Client: the server put a player into a map; we do the same in our copy of the game.
+    void CL_HandleEnterMap(BitStream *stream);
+    /// Client: set instead of the map activation by tests (they have no maps).
+    std::function<void(int player, int mapnumber)> on_enter_map;
+    /// Client: the server started a game / told who is playing.
+    void CL_HandleGameStart(BitStream *stream);
+    void CL_HandleRoster(BitStream *stream);
 
     /// Opens a server to the world
     void SV_Open(bool waitforplayers = false);
@@ -143,6 +191,10 @@ class LNetInterface
     /// Closes all connections, disallows new connections
     void SV_Reset();
 
+    /// 1x D_Quit_NetGame: leave a netgame without leaving the others hanging.  A server tells
+    /// all clients that it is shutting down, a client tells the server that it is leaving.
+    void QuitNetGame();
+
     //================================================
     //  RPC callers (simplified - direct packet sending)
     //================================================
@@ -152,7 +204,26 @@ class LNetInterface
     void SendNetVar(U16 netid, const char *str);
     void SendPlayerOptions(int pnum, class LocalPlayerInfo &p);
     void RequestSuicide(int pnum);
-    void Kick(class PlayerInfo *p);
+    /// Tell the player's client why it is removed (1x: "Go away" for the kick command).
+    void Kick(class PlayerInfo *p, const char *reason = "Removed from the game by the server");
+    std::string last_kick_reason; ///< client: what the server said when it kicked us
+
+    /// True when this interface is the server's (waiting for or running a game).
+    bool isServerSide() const { return netstate == SV_WaitingClients || netstate == SV_Running; }
+
+    /// Show a chat message to the local players it is meant for and, on the server, pass it on
+    /// to the clients it is meant for (1x Got_NetXCmd_Saycmd).
+    void DeliverChat(int from, int to, const std::string &msg);
+    /// Pause or unpause the game here and, on the server, tell the clients (1x Got_NetXCmd_Pause).
+    void ApplyPause(int by, bool on);
+    /// Server: a client changed its player options (name, colour...).
+    void SV_GotOptions(LConnection *c, int pnum, BitStream *stream);
+    /// Server: a client wants its pawn killed.
+    void SV_GotSuicide(LConnection *c, int pnum);
+    /// Server: a client wants to look through another player's eyes.
+    void SV_GotPOVChange(LConnection *c, int pnum);
+    /// Client: the server removed one of our players.
+    void CL_GotKick(int pnum, const char *reason);
 
     // Send packet to all clients (server)
     void broadcastPacket(const void *data, size_t size);

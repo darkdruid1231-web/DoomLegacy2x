@@ -1,0 +1,230 @@
+--- a/src/console.c
++++ b/src/console.c
+@@ -1210,6 +1210,8 @@
+     }
+ #endif
+     DEBFILE(txt);
++    // REFERENCE BUILD PATCH: echo everything to stdout for headless comparison
++    fputs(txt, stdout); fflush(stdout);
+ 
+ #ifndef  DEBUG_MESSAGES_ON
+     // Hide debug messages for release version
+--- a/src/p_tick.c
++++ b/src/p_tick.c
+@@ -445,6 +445,158 @@
+ 
+ 
+ 
++
++// ---- parity reference patch: headless state dump (tests/parity/ref1x.patch) ----
++// DL_STATEDUMP=file  write state lines, DL_MAXTICS=N quit after N tics.
++// Line format is the one of 2x include/headless.h.
++#include <stdlib.h>
++#include <stdio.h>
++extern byte P_Rand_GetIndex(void);
++#include "b_node.h"
++// DL_BOTNODES=file  write the bot node graph once: "N x y" per node (map units), then one
++// "L dir tx ty cost" line per link; the order is not significant (the comparer sorts).
++static void DL_BotNodeDump(void)
++{
++    static int done = 0;
++    char * f = getenv("DL_BOTNODES");
++    FILE * out;
++    unsigned ix, iy;
++    int d;
++    if( done || ! f || ! ba_nodes ) return;
++    done = 1;
++    out = fopen(f, "w");
++    if( ! out ) return;
++    fprintf(out, "C %u\n", ba_num_nodes);
++    for( ix = 0; ix < ba_size_nx; ix++ )
++      for( iy = 0; iy < ba_size_ny; iy++ )
++      {
++        SearchNode_t * n = ba_nodes[ix][iy];
++        if( ! n ) continue;
++        fprintf(out, "N %d %d\n", (int)((n->nx + ba_offset_nx) * 32), (int)((n->ny + ba_offset_ny) * 32));
++        for( d = 0; d < NUM_BOTDIRS; d++ )
++        {
++          SearchNode_t * t = n->dir[d];
++          if( ! t ) continue;
++          fprintf(out, "L %d %d %d %d %d %d\n", (int)((n->nx + ba_offset_nx) * 32), (int)((n->ny + ba_offset_ny) * 32), d,
++                  (int)((t->nx + ba_offset_nx) * 32), (int)((t->ny + ba_offset_ny) * 32), (int)n->cost_dir[d]);
++        }
++      }
++    fclose(out);
++}
++
++// DL_BOTPATH=file, DL_BOTPATHQ="sx,sy,dx,dy;..." (map units): run B_FindNextNode for each query
++// from a fake player at (sx,sy) to the node at (dx,dy); write "Q i found n" and "P x y" lines.
++#include "b_bot.h"
++#include "b_search.h"
++extern boolean B_FindNextNode(player_t* p);
++static void DL_BotPathDump(void)
++{
++    static int done = 0;
++    char * f = getenv("DL_BOTPATH");
++    char * q = getenv("DL_BOTPATHQ");
++    FILE * out;
++    int i = 0, sx, sy, dx, dy, n;
++    static mobj_t fmo;
++    static player_t fp;
++    static bot_t fb;
++    if( done || ! f || ! q || ! ba_nodes ) return;
++    done = 1;
++    out = fopen(f, "w");
++    if( ! out ) return;
++    fp.mo = &fmo;
++    fp.bot = &fb;
++    B_LLInit(&fb.path);
++    while( sscanf(q, "%d,%d,%d,%d%n", &sx, &sy, &dx, &dy, &n) == 4 )
++    {
++        int found;
++        path_node_t * pn;
++        fmo.x = sx << 16;  fmo.y = sy << 16;
++        if( ! getenv("DL_BOTPATH_STALE") )
++        {   // 1x never clears total_cost (see tests/parity/README): clear it here, so each query is the intended search
++            unsigned ix, iy;
++            for( ix = 0; ix < ba_size_nx; ix++ )
++              for( iy = 0; iy < ba_size_ny; iy++ )
++                if( ba_nodes[ix][iy] ) ba_nodes[ix][iy]->total_cost = 0;
++        }
++        fb.destNode = B_GetNodeAt(dx << 16, dy << 16);
++        found = fb.destNode ? B_FindNextNode(&fp) : -1;
++        fprintf(out, "Q %d %d\n", i, found);
++        for( pn = fb.path.first; pn; pn = pn->path_next )
++            fprintf(out, "P %d %d\n", (int)((pn->s_node->nx + ba_offset_nx) * 32), (int)((pn->s_node->ny + ba_offset_ny) * 32));
++        B_LLClear(&fb.path);
++        i++;
++        q += n;
++        if( *q == ';' ) q++; else break;
++    }
++    fclose(out);
++}
++
++// DL_CMDDUMP=file: per tic and bot: "C tic player forward side angleturn aiming buttons ticflags angle>>16"
++static void DL_CmdDump(void)
++{
++    static FILE * out = NULL;
++    static int init = 0;
++    int i;
++    if( ! init )
++    {
++        char * f = getenv("DL_CMDDUMP");
++        init = 1;
++        if( f ) out = fopen(f, "w");
++    }
++    if( ! out ) return;
++    for( i = 0; i < MAX_PLAYERS; i++ )
++    {
++        if( getenv("DL_CMDALL") && playeringame[i] ) fprintf(out, "P %u %d bot=%d mo=%d\n", (unsigned)leveltime, i, players[i].bot != NULL, players[i].mo != NULL);
++        if( ! playeringame[i] || ! players[i].bot ) continue;
++        fprintf(out, "C %u %d %d %d %d %d %d %d %d\n", (unsigned)leveltime, i, (int)players[i].cmd.forwardmove,
++                (int)players[i].cmd.sidemove, (int)players[i].cmd.angleturn, (int)players[i].cmd.aiming,
++                (int)players[i].cmd.buttons, (int)players[i].cmd.ticflags, players[i].mo ? (int)(players[i].mo->angle >> 16) : -1);
++    }
++    fflush(out);
++}
++#include "command.h"
++static void DL_StateDump(void)
++{
++    { static int ab = -2; char * e;
++      if( ab == -2 ) { e = getenv("DL_ADDBOT_TIC"); ab = e ? atoi(e) : -1; }
++      if( ab >= 0 && (int)leveltime == ab ) COM_BufAddText("addbot\n"); }
++    DL_BotNodeDump();
++    DL_CmdDump();
++    DL_BotPathDump();
++    static FILE * out = NULL;
++    static int init = 0, maxtics = 0, ntics = 0;
++    thinker_t * th;
++    if( ! init )
++    {
++        char * f = getenv("DL_STATEDUMP");
++        char * m = getenv("DL_MAXTICS");
++        init = 1;
++        if( f ) out = fopen(f, "w");
++        if( m ) maxtics = atoi(m);
++    }
++    if( ! out ) return;
++    fprintf(out, "T %u %u\n", (unsigned)leveltime, (unsigned)P_Rand_GetIndex());
++    for( th = thinkercap.next; th != &thinkercap; th = th->next )
++    {
++        mobj_t * mo;
++        int num;
++        if( th->function != TFI_MobjThinker ) continue;
++        mo = (mobj_t *) th;
++        if( mo->player )  num = 1;
++        else if( mo->flags & MF_COUNTKILL )  num = mo->info->doomednum;
++        else if( getenv("DL_DUMPALL") && mo->info->doomednum == 2035 )  num = 2035;
++        else continue;
++        fprintf(out, "M %d %.4f %.4f %.4f %d\n", num,
++                mo->x / 65536.0, mo->y / 65536.0, mo->z / 65536.0, mo->health);
++    }
++    fflush(out);
++    if( maxtics && ++ntics >= maxtics )
++    {
++        fclose(out);
++        exit(0);
++    }
++}
++
+ //
+ // P_Ticker
+ //
+@@ -508,4 +660,5 @@
+ # endif
+     }
+ #endif
++    DL_StateDump();
+ }
+--- a/src/b_look.c
++++ b/src/b_look.c
+@@ -31,6 +31,8 @@
+ //
+ //-----------------------------------------------------------------------------
+ 
++#include <stdio.h>
++#include <stdlib.h>
+ #include "b_bot.h"
+ #include "b_game.h"
+ #include "b_look.h"
+@@ -259,7 +261,9 @@
+ byte regulate( mobj_t * mo, int id, int on_time, int period_time )
+ {
+     // Periodic, individualized for each id and mo.
+-    int mobjid = (intptr_t) mo;
++    // parity reference patch: the address of the mobj differs between runs, use the player index
++    // (2x uses the player number, which is the same for a bot)
++    int mobjid = mo->player ? (int)(mo->player - players) + 1 : 0;
+     int pr = (gametic + id + (mobjid>>1)) % period_time;  // periodic ramp
+     
+     if( mo->health < 5 ) // more desperate
+@@ -1411,4 +1413,29 @@
+     {
+         SET_TARGET_REF(pbot->closest_missile, closest_missile);
+     }
++
++    {   // parity reference patch: DL_LOOKDUMP=file, one line per look (tests/parity/ref1x.patch)
++        static FILE * dl_out = NULL;
++        static int dl_init = 0;
++        if( ! dl_init )
++        {
++            char * f = getenv("DL_LOOKDUMP");
++            dl_init = 1;
++            if( f ) dl_out = fopen(f, "w");
++        }
++        if( dl_out )
++        {
++#define DL_ACT(m,w) if(m) fprintf(dl_out, " %d,%d,%d", (int)((m)->x >> 16), (int)((m)->y >> 16), (int)(w)); else fprintf(dl_out, " -");
++            fprintf(dl_out, "K %u", (unsigned)leveltime+1);
++            DL_ACT(pbot->best_item, pbot->item_weight);
++            DL_ACT(pbot->best_other_item, pbot->other_item_weight);
++            DL_ACT(pbot->closest_enemy, pbot->enemy_weight);
++            DL_ACT(pbot->closest_other_enemy, pbot->other_enemy_weight);
++            DL_ACT(pbot->teammate, pbot->teammate_weight);
++            DL_ACT(pbot->closest_other_teammate, pbot->other_teammate_weight);
++            DL_ACT(pbot->closest_missile, 0);
++            fprintf(dl_out, "\n");
++            fflush(dl_out);
++        }
++    }
+ }

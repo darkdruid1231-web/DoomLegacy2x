@@ -27,6 +27,7 @@
 #endif
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
 #define GLEW_NO_GDL
+#include "palettecopy.h"
 #include <GL/glew.h>
 #endif
 #ifdef SDL2
@@ -181,6 +182,13 @@ static const SpriteLightDef spriteLightTable[] = {
     { SPR_PLSE, 0.13f, 0.31f, 1.00f, 100.0f },  // Plasma impact: blue
     { SPR_APBX, 0.13f, 0.31f, 1.00f, 100.0f },  // Arachnotron impact: blue
     { SPR_FBXP, 1.00f, 0.60f, 0.10f, 200.0f },  // Fireball explosion: orange
+    // Heretic projectiles (colours and radii from legacy_one sprite_light[] LT_FX*)
+    { SPR_FX17, 0.38f, 0.47f, 0.97f,  80.0f },  // Blaster/Ethereal arrow: blue
+    { SPR_FX03, 0.38f, 0.97f, 0.47f,  80.0f },  // Elven wand / crossbow: green
+    { SPR_FX00, 0.97f, 0.13f, 0.13f,  80.0f },  // Red projectile
+    { SPR_FX02, 0.97f, 0.97f, 0.13f, 120.0f },  // Yellow rocket-like
+    { SPR_FX04, 0.97f, 0.75f, 0.13f, 120.0f },  // Orange
+    { SPR_FX08, 0.97f, 0.75f, 0.13f, 120.0f },  // Orange
 };
 static const int NUM_SPRITE_LIGHTS = sizeof(spriteLightTable) / sizeof(spriteLightTable[0]);
 
@@ -1373,7 +1381,16 @@ OGLRenderer::OGLRenderer()
     cached_mv[0]   = cached_mv[5]   = cached_mv[10]  = cached_mv[15]  = 1.0f;
     cached_proj[0] = cached_proj[5] = cached_proj[10] = cached_proj[15] = 1.0f;
 
-    palette = static_cast<RGB_t *>(fc.CacheLumpName("PLAYPAL", PU_STATIC));
+    // Own a copy: the lump's cache entry is shared, and Video::LoadPalette frees it after use, so
+    // a pointer to it dangled (the automap colours read freed memory, and the destructor's
+    // Z_Free() freed it a second time).
+    {
+        int lump = fc.GetNumForName("PLAYPAL");
+        std::vector<uint8_t> copy =
+            palettecopy::Copy(fc.CacheLumpNum(lump, PU_STATIC), fc.LumpLength(lump));
+        palette = static_cast<RGB_t *>(Z_Malloc(palettecopy::BYTES, PU_STATIC, NULL));
+        memcpy(palette, &copy[0], palettecopy::BYTES);
+    }
 
     mp = NULL;
 
@@ -2297,6 +2314,26 @@ void OGLRenderer::DrawConsoleBackground(float height_frac, float alpha)
     glVertex2f(0.0f, 1.0f);
     glEnd();
 
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+}
+
+void OGLRenderer::DrawTint(float r, float g, float b, float alpha)
+{
+    if (!workinggl || !consolemode)
+        return;
+
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(r, g, b, alpha);
+    glBegin(GL_QUADS);
+    glVertex2f(0.0f, 0.0f);
+    glVertex2f(1.0f, 0.0f);
+    glVertex2f(1.0f, 1.0f);
+    glVertex2f(0.0f, 1.0f);
+    glEnd();
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
     glEnable(GL_TEXTURE_2D);

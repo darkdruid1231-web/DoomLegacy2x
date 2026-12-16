@@ -32,6 +32,7 @@
 #include "doomdef.h"
 
 #include "d_event.h"
+#include "fsmove.h"
 #include "g_input.h"
 
 #include "g_game.h"
@@ -42,6 +43,7 @@
 #include "i_video.h"
 
 #include "tables.h"
+#include "turbo.h"
 
 extern vector<SDL_Joystick *> joysticks;
 vector<joybinding_t> joybindings;
@@ -102,6 +104,17 @@ short commoncontrols[num_commoncontrols][2];
 static char forwardspeed[2] = {50, 100};
 static char sidespeed[2] = {48, 80};
 
+// turbo <10-255>: scale the speeds above (1x g_game.c:1515 Command_Turbo_f)
+void G_SetTurbo(int scale)
+{
+    turbo::Speeds s = turbo::Scaled(turbo::ClampScale(scale));
+    for (int i = 0; i < 2; i++)
+    {
+        forwardspeed[i] = s.forward[i];
+        sidespeed[i] = s.side[i];
+    }
+}
+
 #define MAXPLMOVE (forwardspeed[1])
 // Stored in a signed char, but min = -100, max = 100, mmmkay?
 // There is no more turbo cheat, you should modify the pawn's max speed instead
@@ -152,6 +165,7 @@ static byte NextWeapon(PlayerPawn *p, int step)
 void ticcmd_t::Clear()
 {
     buttons = 0;
+    ticflags = 0;
     item = 0;
     forward = side = 0;
     yaw = pitch = 0;
@@ -193,6 +207,10 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
         yaw = pawn->yaw >> 16;
         pitch = pawn->pitch >> 16;
     }
+
+    // 1x g_game.c:1214: a locked player can not use the controls (FraggleScript playerproperty(2))
+    if (cks == 0 && fsmove().locked)
+        return;
 
     int fw = 0, sd = 0; // these must not wrap around, so we need bigger ranges than chars
 
@@ -248,11 +266,14 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
     if (ControlDown(gc[gc_use]))
         buttons |= BT_USE;
 
-    if (ControlDown(gc[gc_jump]))
+    if (cv_allowjump.value && ControlDown(gc[gc_jump])) // 1x g_game.c:1274
         buttons |= BT_JUMP;
 
     if (ControlDown(gc[gc_flydown]))
         buttons |= BT_FLYDOWN;
+
+    if (ControlDown(gc[gc_comehere]))
+        ticflags |= ticcmd_t::TC_COMEHERE;
 
     if (pawn)
     {
@@ -679,7 +700,7 @@ const char *gamecontrolname[num_gamecontrols] = {
     "nothing", // a key/button mapped to gc_null has no effect
     "forward",    "backward",   "strafe",     "straferight",   "strafeleft",    "speed",
     "turnleft",   "turnright",  "lookup",     "lookdown",      "centerview",    "mouseaiming",
-    "fire",       "use",        "jump",       "flydown",       "weapon1",       "weapon2",
+    "fire",       "use",        "jump",       "flydown",       "comehere",   "weapon1",       "weapon2",
     "weapon3",    "weapon4",    "weapon5",    "weapon6",       "weapon7",       "weapon8",
     "nextweapon", "prevweapon", "bestweapon", "inventorynext", "inventoryprev", "inventoryuse"};
 
@@ -766,6 +787,7 @@ void G_Controldefault()
     gc[gc_weapon7][0] = '7';
     gc[gc_weapon8][0] = '8';
     gc[gc_jump][0] = '/';
+    gc[gc_comehere][0] = 'c'; // 1x g_input.c:687
     // gc[gc_nextweapon ][1]=KEY_JOY0BUT4;
     // gc[gc_prevweapon ][1]=KEY_JOY0BUT5;
     gc[gc_invnext][0] = ']';
@@ -848,20 +870,12 @@ void G_CheckDoubleUsage(int keynum)
                         gamecontrol[i][j][k] = KEY_NULL;
 }
 
-void Command_Setcontrol_f()
+// Binds a control of local player `p`; `first` is the index of the control name argument.
+static void SetControl(int p, int first)
 {
-    int na = COM.Argc();
-
-    if (na < 4 || na > 5)
-    {
-        CONS_Printf("setcontrol <playernum> <controlname> <keyname> [2nd keyname]\n");
-        return;
-    }
-
-    int p = max(0, min(atoi(COM.Argv(1)), NUM_LOCALHUMANS - 1));
     short(*gc)[2] = gamecontrol[p];
 
-    const char *cname = COM.Argv(2);
+    const char *cname = COM.Argv(first);
 
     int i;
     for (i = 0; i < num_gamecontrols && strcasecmp(cname, gamecontrolname[i]); i++)
@@ -873,14 +887,42 @@ void Command_Setcontrol_f()
         return;
     }
 
-    int keynum = G_KeyStringtoNum(COM.Argv(3));
+    int keynum = G_KeyStringtoNum(COM.Argv(first + 1));
     G_CheckDoubleUsage(keynum);
     gc[i][0] = keynum;
 
-    if (na == 5)
-        gc[i][1] = G_KeyStringtoNum(COM.Argv(4));
+    if (COM.Argc() == first + 3)
+        gc[i][1] = G_KeyStringtoNum(COM.Argv(first + 2));
     else
         gc[i][1] = 0;
+}
+
+void Command_Setcontrol_f()
+{
+    int na = COM.Argc();
+
+    if (na < 4 || na > 5)
+    {
+        CONS_Printf("setcontrol <playernum> <controlname> <keyname> [2nd keyname]\n");
+        return;
+    }
+
+    SetControl(max(0, min(atoi(COM.Argv(1)), NUM_LOCALHUMANS - 1)), 2);
+}
+
+// 1x g_input.c:797: setcontrol for the second player, without the player number; the
+// 1x config files have these lines.
+void Command_Setcontrol2_f()
+{
+    int na = COM.Argc();
+
+    if (na != 3 && na != 4)
+    {
+        CONS_Printf("setcontrol2 <controlname> <keyname> [<2nd keyname>]\n");
+        return;
+    }
+
+    SetControl(1, 1);
 }
 
 //! Magically converts a console command to a joystick axis binding.

@@ -21,6 +21,7 @@
 /// \file
 /// \brief Actor class implementation.
 
+#include "friction.h"
 #include "g_actor.h"
 
 #include "command.h"
@@ -35,7 +36,8 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
-#include "p_enemy.h" // #defines
+#include "p_enemy.h"
+#include "compat.h" // #defines
 
 #include "p_maputl.h"
 #include "p_spec.h"
@@ -120,6 +122,8 @@ IMPLEMENT_CLASS(Actor, Thinker);
 
 Actor::~Actor()
 {
+    if (cclass >= 0 && mp)
+        mp->ClassRemove(this);
     if (pres)
         delete pres; // delete the presentation object too
 }
@@ -134,18 +138,21 @@ Actor::Actor()
     snext = sprev = bnext = bprev = NULL;
     subsector = NULL;
 
-    floorz = ceilingz = 0;
+    floorz = ceilingz = dropoffz = 0;
+    tipcount = 0;
+    is_drowning = false;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
     yaw = pitch = 0;
 
-    flags = flags2 = eflags = 0;
+    flags = flags2 = flags3 = eflags = 0;
+    bot_holds = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
 
-    owner = target = NULL;
+    owner = target = lastenemy = tracer = NULL;
 
     reactiontime = 0;
     floorclip = 0;
@@ -162,19 +169,22 @@ Actor::Actor(fixed_t nx, fixed_t ny, fixed_t nz) : Thinker(), pos(nx, ny, nz)
     pres = NULL;
     snext = sprev = bnext = bprev = NULL;
     subsector = NULL;
-    floorz = ceilingz = 0;
+    floorz = ceilingz = dropoffz = 0;
+    tipcount = 0;
+    is_drowning = false;
     touching_sectorlist = NULL;
     spawnpoint = NULL;
 
     yaw = pitch = 0;
 
     // NOTE some attributes left uninitialized here!
-    flags = flags2 = eflags = 0;
+    flags = flags2 = flags3 = eflags = 0;
+    bot_holds = 0;
 
     special = tid = 0;
     args[0] = args[1] = args[2] = args[3] = args[4] = 0;
 
-    owner = target = NULL;
+    owner = target = lastenemy = tracer = NULL;
 
     reactiontime = 0;
     floorclip = 0;
@@ -406,6 +416,12 @@ void Actor::CheckPointers()
 
     if (target && (target->eflags & MFE_REMOVE))
         target = NULL;
+
+    if (lastenemy && (lastenemy->eflags & MFE_REMOVE))
+        lastenemy = NULL;
+
+    if (tracer && (tracer->eflags & MFE_REMOVE))
+        tracer = NULL;
 }
 
 // detaches the Actor from the Map
@@ -426,11 +442,12 @@ void Actor::Detach()
         spawnpoint = NULL;
     }
 
-    owner = target = NULL;
+    owner = target = lastenemy = tracer = NULL;
 
     // stop any playing sound
     S.Stop3DSound(this);
 
+    mp->ClassRemove(this);
     eflags |= MFE_REMOVE; // so that pointers to it will be NULLed
     mp->DetachThinker(this);
 }
@@ -448,6 +465,8 @@ void Actor::Remove()
 
     if (eflags & MFE_REMOVE)
         return; // already marked for removal
+
+    mp->ClassRemove(this); // 1x P_RemoveThinker: out of the class list at once
 
     if (tid)
         mp->RemoveFromTIDmap(this);
@@ -477,6 +496,11 @@ void Actor::Think()
         XYMovement();
     else
     {
+        // MBF: a touchy thing that has come to rest arms itself (1x p_mobj.c:2560)
+        if ((flags3 & MF3_TOUCHY) && P_MbfAI() &&
+            compat::ArmsAtRest(0, 0, P_ActorSentient(this)))
+            eflags |= MFE_ARMED;
+
         if (eflags & MFE_BLASTED)
         {
             // Reset to not blasted when xy-speed is gone
@@ -503,8 +527,99 @@ void Actor::Think()
     else if (!(eflags & MFE_ONGROUND) || (pos.z != floorz) || vel.z != 0)
     {
         // time to fall...
-        ZMovement();
+        // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
+        Actor *onmo = (game.mode < gm_heretic && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
+        if (onmo)
+        {
+            fixed_t head = onmo->Top();
+            if (head - pos.z <= fixed_t(24))
+            {
+                PlayerPawn *pp = Inherits<PlayerPawn>();
+                if (pp->player)
+                {
+                    pp->player->viewheight -= head - pos.z;
+                    pp->player->deltaviewheight =
+                        (cv_viewheight.value - pp->player->viewheight) >> 3;
+                }
+                pos.z = head;
+                eflags |= MFE_ONMOBJ;
+            }
+            vel.z = 0;
+        }
+        else
+        {
+            eflags &= ~MFE_ONMOBJ;
+            ZMovement();
+        }
     }
+
+    // MBF: objects at rest hanging halfway off a ledge slide off it (1x p_mobj.c:2556-2578).
+    // 1x does this only when the thing needs no z movement (z == floorz, no z momentum).
+    if (P_MbfAI() && !(flags2 & MF2_FLOATBOB) && pos.z == floorz && vel.z == 0 && vel.x == 0 &&
+        vel.y == 0 && !P_ActorSentient(this))
+    {
+        if (cv_mbf_falloff.value && pos.z > dropoffz && !(flags & MF_NOGRAVITY))
+            ApplyTorque();
+        else
+        {
+            eflags &= ~MFE_FALLING;
+            tipcount = 0;
+        }
+    }
+}
+
+/// 1x P_GetFriction (p_map.c:316): the stickiest friction of the sectors and 3D floors whose floor
+/// the thing is on (high value = ice) and the move factor of that sector.  \p mf gets the factor.
+float Actor::GetSectorFriction(float &mf) const
+{
+    extern int variable_friction;
+    extern float normal_friction;
+    mf = 1.0f;
+
+    if (!friction::VariesWithSector(variable_friction != 0, compat::Get().mbf, compat::Get().boom,
+                                    const_cast<Actor *>(this)->Inherits<PlayerPawn>() != NULL,
+                                    (flags & (MF_NOCLIPLINE | MF_NOGRAVITY)) != 0))
+        return normal_friction;
+
+    const float NONE = 1e30f;
+    float best = NONE;
+    fixed_t top = pos.z + height;
+
+    for (msecnode_t *node = touching_sectorlist; node; node = node->m_tnext)
+    {
+        sector_t *sec = node->m_sector;
+        bool water = sec->heightsec >= 0;
+        fixed_t modelfloor = water ? mp->sectors[sec->heightsec].floorheight : fixed_t(0);
+
+        if (friction::OnSectorFloor(pos.z.value(), sec->floorheight.value(), compat::Get().mbf,
+                                    water, modelfloor.value()) &&
+            sec->friction < best)
+        {
+            best = sec->friction;
+            mf = sec->movefactor;
+        }
+
+        // also check if any 3D floor has friction
+        for (ffloor_t *ff = sec->ffloors; ff; ff = ff->next)
+            if (friction::OnFFloor(pos.z.value(), ff->topheight->value(), top.value(),
+                                   ff->bottomheight->value()))
+            {
+                sector_t *fs = &mp->sectors[ff->secnum];
+                if (fs->friction < best)
+                {
+                    best = fs->friction;
+                    mf = fs->movefactor;
+                }
+            }
+    }
+
+    return best == NONE ? friction::AIR_FRICTION : best; // not touching a floor: air friction
+}
+
+float Actor::SectorFriction() const
+{
+    float mf;
+    return GetSectorFriction(mf);
 }
 
 // returns the value by which the x,y
@@ -519,24 +634,9 @@ float Actor::GetMoveFactor()
     // less control if not onground.
     bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY));
 
-    if (boomsupport && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
+    if (compat::Get().boom && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
     {
-        float frict = normal_friction;
-        msecnode_t *node = touching_sectorlist;
-        sector_t *sec;
-        while (node)
-        {
-            sec = node->m_sector;
-            if ((sec->special & SS_friction) && (pos.z <= sec->floorheight))
-                if (frict == normal_friction || frict > sec->friction)
-                {
-                    // with friction, more is less:)
-                    // find the stickiest mud and least slippery ice, mud overrules ice
-                    frict = sec->friction;
-                    mf = sec->movefactor;
-                }
-            node = node->m_tnext;
-        }
+        float frict = GetSectorFriction(mf);
 
         // If the floor is icy or muddy, it's harder to get moving. This is where
         // the different friction factors are applied to 'trying to move'. In
@@ -580,6 +680,7 @@ float Actor::GetMoveFactor()
 /// Handles horizontal movement
 void Actor::XYMovement()
 {
+    extern int variable_friction;
     const fixed_t MAXMOVE = 30;
 
     if (vel.x > MAXMOVE)
@@ -601,10 +702,47 @@ void Actor::XYMovement()
 
     fixed_t ptryx, ptryy;
 
+    // 1x p_mobj.c:831-868 (EV_legacy >= 145), Doom family: the momentum is cut into equal steps, a fast
+    // thing (info->speed over twice its radius, the fireballs) into twice as many; the first step takes
+    // the remainder of an odd momentum.
+    const bool steps_1x = (game.mode < gm_heretic);
+    int numsteps = 1;
+    fixed_t xmove_rep = xmove, ymove_rep = ymove;
+    if (steps_1x)
+    {
+        if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        {
+            xmove >>= 1;
+            ymove >>= 1;
+            numsteps = 2;
+        }
+        DActor *dthis = Inherits<DActor>();
+        if (dthis && dthis->info->speed > (radius * 2).Float())
+        {
+            xmove >>= 1;
+            ymove >>= 1;
+            numsteps *= 2;
+        }
+        xmove_rep = xmove;
+        ymove_rep = ymove;
+        if (numsteps > 1)
+        {
+            xmove = vel.x - xmove_rep * (numsteps - 1);
+            ymove = vel.y - ymove_rep * (numsteps - 1);
+        }
+    }
+
     do
     {
+        if (steps_1x)
+        {
+            ptryx = pos.x + xmove;
+            ptryy = pos.y + ymove;
+            xmove = xmove_rep;
+            ymove = ymove_rep;
+        }
         // TODO try size should depend on mobj radius
-        if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        else if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
         {
             ptryx = pos.x + xmove / 2;
             ptryy = pos.y + ymove / 2;
@@ -627,9 +765,11 @@ void Actor::XYMovement()
             if (flags2 & MF2_SLIDE)
             {
                 // try to slide along whatever blocked us
-                if (!ccc->block_thing)
+                // 1x p_mobj.c:962: only Hexen has the special slide against a thing (EN_hexen);
+                // otherwise P_SlideMove also handles a thing, and keeps the momentum.
+                if (!ccc->block_thing || game.mode != gm_hexen)
                 {
-                    SlideMove(ptryx, ptryy); // Slide against wall
+                    SlideMove(); // Slide against wall (alters vel, calls TryMove)
                 }
                 else
                 {
@@ -686,10 +826,28 @@ void Actor::XYMovement()
                 flags &= ~MF_MISSILE;
                 return;
             }
+            else if (P_MbfAI() && !ccc->block_thing &&
+                     compat::BouncesOffWall(true, (flags3 & MF3_BOUNCES) != 0, variable_friction != 0,
+                                            ccc->block_line != NULL, const_cast<Actor *>(this)->Inherits<PlayerPawn>() != NULL,
+                                            pos.z <= floorz, SectorFriction(), normal_friction) &&
+                     ccc->block_line)
+            {
+                // MBF bounce off the wall (1x p_mobj.c:993-1040)
+                float mx = vel.x.Float(), my = vel.y.Float();
+                compat::BounceOffWall(ccc->block_line->dx.Float(), ccc->block_line->dy.Float(), mx,
+                                      my, (flags & MF_NOGRAVITY) != 0);
+                vel.x = mx;
+                vel.y = my;
+                // like 1x ("continue"), the remaining steps of this tic use the old step vector
+            }
             else
+            {
                 vel.x = vel.y = 0;
+                if (steps_1x)
+                    break; // 1x zero_mom: the remaining steps are not taken
+            }
         }
-    } while (xmove != 0 || ymove != 0);
+    } while (steps_1x ? (--numsteps > 0) : (xmove != 0 || ymove != 0));
 
     // here some code was moved to PlayerPawn::XYMovement
 
@@ -721,9 +879,13 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
 
     // no friction when airborne
     if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
+    {
         return;
+    }
 
-    if (flags & MF_CORPSE)
+    if ((flags & MF_CORPSE) || (P_MbfAI() && (eflags & MFE_FALLING)) ||
+        (P_MbfAI() && compat::HangingBouncer((flags3 & MF3_BOUNCES) != 0, pos.z.Float(),
+                                             dropoffz.Float()))) // 1x p_mobj.c:1092
     {
         // do not stop sliding if halfway off a step with some momentum
         if (vel.x > SLIDESPEED || vel.x < -SLIDESPEED || vel.y > SLIDESPEED || vel.y < -SLIDESPEED)
@@ -733,7 +895,10 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         }
     }
 
-    if (vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
+    // 1x p_mobj.c:658: a player that is still giving commands is not stopped here, it is slowed by
+    // the friction like any other moving thing (PlayerPawn::XYFriction did the stop test already)
+    const bool cmd_player = (game.mode < gm_heretic) && Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
+    if (!cmd_player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
     {
         vel.x = vel.y = 0;
         return;
@@ -766,8 +931,10 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         }
     }
 
-    vel.x *= fri;
-    vel.y *= fri;
+    // 1x p_mobj.c:730 FixedMul(momx, friction): exact 64 bit product, shifted down (rounds toward -inf)
+    const Sint64 fr = Sint64(fri * 65536.0f + 0.5f);
+    vel.x = fixed_t(Sint32((Sint64(vel.x.value()) * fr) >> 16), true);
+    vel.y = fixed_t(Sint32((Sint64(vel.y.value()) * fr) >> 16), true);
 }
 
 void Actor::LandOnThing(Actor *onmobj)
@@ -862,8 +1029,85 @@ void PlayerPawn::LandOnFloor(bool floor)
 }
 
 // vertical movement
+/// MBF bouncers: reflect off floor and ceiling (1x p_mobj.c:1703-1850).
+bool Actor::BouncerZMovement()
+{
+    const bool nograv = (flags & MF_NOGRAVITY) != 0;
+    const float g1 = cv_gravity.Get().Float();
+
+    pos.z += vel.z;
+
+    if (pos.z <= floorz)
+    {
+        pos.z = floorz;
+        if (vel.z < 0)
+        {
+            vel.z = compat::BouncerFloorMomz(
+                vel.z.Float(), nograv, (eflags & MFE_UNDERWATER) != 0, (flags & MF_FLOAT) != 0,
+                (flags & MF_DROPOFF) != 0, mass, g1,
+                compat::GravityAdd(g1, true, (eflags & MFE_SWIMMING) != 0, false));
+            // touchy things explode on impact
+            if ((flags3 & MF3_TOUCHY) && (eflags & MFE_ARMED) && health > 0)
+            {
+                Damage(NULL, NULL, health);
+                return false; // 1x returns here even if it survived (easy skill)
+            }
+            return true;
+        }
+    }
+    else if (Top() > ceilingz)
+    {
+        pos.z = ceilingz - height;
+        if (vel.z > 0)
+        {
+            sector_t *sec = subsector->sector;
+            if (!sec->SkyCeiling())
+                vel.z = -vel.z;
+            else if (flags & MF_MISSILE)
+            {
+                Remove(); // missiles do not bounce off skies
+                return false;
+            }
+            else if (nograv)
+                vel.z = -vel.z;
+
+            // 1x: still going up means stuck on a sky, let gravity pull it out
+            if (vel.z > 0)
+                vel.z -= mass * g1 / 256;
+            return true;
+        }
+    }
+    else
+    {
+        if (!nograv)
+            vel.z -= mass * g1 / 256; // MBF: bouncer gravity varies with mass
+        return true;
+    }
+
+    // it came to a stop
+    vel.z = 0;
+    if (flags & MF_MISSILE)
+    {
+        DActor *d = Inherits<DActor>();
+        if (d)
+            d->ExplodeMissile();
+        else
+            Remove();
+        return false;
+    }
+    return true;
+}
+
 void Actor::ZMovement()
 {
+    if ((flags3 & MF3_BOUNCES) && vel.z != 0 && P_MbfAI())
+    {
+        // 1x goto zmove_floater: sentient floaters then run the normal checks without a second z step
+        if (BouncerZMovement() && (flags & MF_FLOAT) && P_ActorSentient(this))
+            ZMovementAfterStep();
+        return;
+    }
+
     // 3D floors: as in legacy_one, stop a thing that is above (or below) a solid 3D floor on it,
     // even if it has not moved horizontally since floorz/ceilingz were last computed.
     if (subsector && subsector->sector->ffloors)
@@ -898,6 +1142,11 @@ void Actor::ZMovement()
 
     // adjust z position
     pos.z += vel.z;
+    ZMovementAfterStep();
+}
+
+void Actor::ZMovementAfterStep()
+{
 
     if ((flags & MF_FLOAT) && target && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
     {
@@ -1080,12 +1329,24 @@ void Actor::CheckWater()
     fixed_t fz = sector->floorheight;
     int oldeflags = eflags;
 
+    is_drowning = false;
+
+    // 1x p_mobj.c:1960 detect_water_model: with drown set to Boom, deep water Boom sectors count
+    // as water too.
+    bool legacy_water = sector->heightsec > -1 && sector->heightsec_type == sector_t::CS_water;
+    bool boom_water = cv_drown.value == 2 && sector->heightsec > -1 &&
+                      sector->heightsec_type == sector_t::CS_boom &&
+                      (sector->floortype == FLOOR_WATER || sector->floortype == FLOOR_SLUDGE);
+
     // SoM: 3/28/2000: Only use 280 water type of water. Some boom levels get messed up.
-    if ((sector->heightsec > -1 && sector->heightsec_type == sector_t::CS_water) ||
-        (sector->heightsec == -1 && sector->floortype == FLOOR_WATER))
+    if (legacy_water || boom_water || (sector->heightsec == -1 && sector->floortype == FLOOR_WATER))
     {
         if (sector->heightsec > -1) // swimmable Boom water
+        {
             fz = mp->sectors[sector->heightsec].floorheight;
+            if (Top() < fz)
+                is_drowning = true; // 1x p_mobj.c:2042
+        }
         else
             fz = sector->floorheight + 0.25f; // water texture
 
@@ -1107,7 +1368,8 @@ void Actor::CheckWater()
         {
             if (!(rover->flags & FF_SWIMMABLE) || rover->flags & FF_SOLID)
                 continue;
-            if (*rover->topheight <= Feet() || *rover->bottomheight > Center())
+            // 1x p_mobj.c:2064 (ENABLE_TIRED_RUN): a little more careful, the whole body counts
+            if (*rover->topheight <= Feet() || *rover->bottomheight > Top())
                 continue;
 
             if (Top() > *rover->topheight)
@@ -1116,7 +1378,11 @@ void Actor::CheckWater()
                 eflags &= ~MFE_TOUCHWATER;
 
             if (Center() < *rover->topheight)
+            {
                 eflags |= MFE_UNDERWATER;
+                if (Top() < *rover->topheight)
+                    is_drowning = true; // 1x p_mobj.c:2082
+            }
             else
                 eflags &= ~MFE_UNDERWATER;
 
@@ -1278,6 +1544,13 @@ DActor::DActor() : Actor()
     state = NULL;
     tics = movedir = movecount = threshold = 0;
     lastlook = -1;
+    pursuecount = 0;
+    strafecount = 0;
+    tipcount = 0;
+    is_drowning = false;
+    exploded = false;
+    nextnode = targetnode = NULL;
+    nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;
 }
 
@@ -1302,12 +1575,18 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
 
     flags = info->flags;
     flags2 = info->flags2;
+    flags3 = info->flags3;
 
     if (game.skill != sk_nightmare)
         reactiontime = info->reactiontime;
 
     movedir = movecount = threshold = 0;
     lastlook = -1;
+    pursuecount = 0;
+    strafecount = 0; // 1x p_enemy.c:4890 (respawn)
+    tipcount = 0;
+    nextnode = targetnode = NULL;
+    nodescript = nodewait = 0;
     special1 = special2 = special3 = 0;
 
     // do not set the state with SetState,
@@ -1358,6 +1637,7 @@ void DActor::Think()
      */
     int oldflags = flags;
     int oldeflags = eflags;
+    exploded = false;
 
     Actor::Think();
 
@@ -1371,7 +1651,8 @@ void DActor::Think()
                      : info->spawnstate); // TODO depends on monster, not gametype
 
     // must have exploded
-    if ((oldflags & MF_MISSILE) && !(flags & MF_MISSILE))
+    // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)
+    if ((oldflags & MF_MISSILE) && !(flags & MF_MISSILE) && !exploded)
         ExplodeMissile();
 
     // missiles hitting the floor
@@ -1578,6 +1859,13 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
         I_Error("DActor::SpawnMissile : no dest");
 #endif
 
+    return SpawnMissileToPoint(dest->pos, (dest->flags & MF_SHADOW) != 0, type, h);
+}
+
+/// Like SpawnMissile, but aimed at a bare point (1x P_SpawnMissile with a dummy target copy).
+DActor *DActor::SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, mobjtype_t type,
+                                    fixed_t h)
+{
     h += Feet() - floorclip;
 
     DActor *th = mp->SpawnDActor(pos.x, pos.y, h, type);
@@ -1587,10 +1875,10 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
 
     th->owner = this; // where it came from
 
-    angle_t an = R_PointToAngle2(pos, dest->pos);
+    angle_t an = R_PointToAngle2(pos, dest_pos);
 
     // fuzzy player
-    if (dest->flags & MF_SHADOW)
+    if (fuzzy)
     {
         if (game.mode >= gm_heretic)
             an += P_SignedRandom() << 21;
@@ -1602,12 +1890,12 @@ DActor *DActor::SpawnMissile(Actor *dest, mobjtype_t type, fixed_t h)
     th->Thrust(an, th->info->speed);
 
     int dist =
-        int(P_AproxDistance(dest->pos.x - pos.x, dest->pos.y - pos.y).Float() / th->info->speed);
+        int(P_AproxDistance(dest_pos.x - pos.x, dest_pos.y - pos.y).Float() / th->info->speed);
 
     if (dist < 1)
         dist = 1;
 
-    th->vel.z = (dest->pos.z - pos.z) / dist;
+    th->vel.z = (dest_pos.z - pos.z) / dist;
 
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
@@ -1701,6 +1989,7 @@ void DActor::ExplodeMissile()
         if (++special2 < 60)
             return;
 
+    exploded = true;
     vel.Set(0, 0, 0);
     SetState(info->deathstate);
 
@@ -1777,4 +2066,14 @@ void DActor::FloorBounceMissile()
 
     if (info->painsound)
         S_StartSound(this, info->painsound); // for missiles, this is the wall/floor bounce sound
+}
+
+// NULLs pointers to objects that will be deleted soon
+void DActor::CheckPointers()
+{
+    Actor::CheckPointers();
+    if (nextnode && (nextnode->eflags & MFE_REMOVE))
+        nextnode = NULL;
+    if (targetnode && (targetnode->eflags & MFE_REMOVE))
+        targetnode = NULL;
 }

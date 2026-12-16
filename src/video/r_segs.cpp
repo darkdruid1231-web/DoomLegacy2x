@@ -291,7 +291,7 @@ void Rend::R_DrawWallSplats()
 
             // find column of tex, from perspective
             int angle = (rw_centerangle + xtoviewangle[dc_x]) >> ANGLETOFINESHIFT;
-            fixed_t texturecolumn = rw_offset2 - splat->offset - (finetangent[angle] * rw_distance);
+            fixed_t texturecolumn = rw_offset2 - splat->offset - (WallFineTangent(angle) * rw_distance);
 
             // texturecolumn &= 7;
             // DEBUG
@@ -1131,8 +1131,8 @@ void Rend::R_RenderSegLoop()
 
         // SoM: Calculate offsets for Thick fake floors.
         //  calculate texture offset
-        int angle = (rw_centerangle + xtoviewangle[rw_x]) >> ANGLETOFINESHIFT;
-        fixed_t texturecolumn = rw_offset - (finetangent[angle] * rw_distance);
+        int angle = (rw_centerangle + xtoviewangle[rw_x]) >> ANGLETOFINESHIFT; // may be out of 0..4095 on edge-on walls
+        fixed_t texturecolumn = rw_offset - (WallFineTangent(angle) * rw_distance);
 
         fixed_t base_iscale = 0;
 

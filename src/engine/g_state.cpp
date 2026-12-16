@@ -22,22 +22,62 @@
 /// Methods related to game state changes.
 
 #include "g_game.h"
+#include "n_netrepair.h"
+#include "n_netwait.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
+#include "g_umapinfo.h"
 
 #include "command.h"
 #include "cvars.h"
 
 #include "n_connection.h"
+#include "n_interface.h"
 
 #include "am_map.h"
 #include "f_finale.h"
 #include "hud.h"
 #include "wi_stuff.h"
+
+void GameInfo::AssignTeams()
+{
+    int mode = cv_teamplay.value;
+    size_t n = mode ? TeamInfo::NUM_COLORS + 1 : 0;
+
+    if (teams.size() != n)
+    {
+        for (size_t i = 0; i < teams.size(); i++)
+            delete teams[i];
+        teams.clear();
+        for (size_t i = 0; i < n; i++)
+            teams.push_back(new TeamInfo);
+    }
+    for (size_t i = 0; i < n; i++)
+    {
+        if (!teams[i])
+            teams[i] = new TeamInfo;
+        teams[i]->color = (i > 0) ? int(i) - 1 : 0;
+        teams[i]->name = (i == 0) ? "Unteamed" : TeamInfo::ColorName(int(i) - 1);
+    }
+
+    for (player_iter_t it = Players.begin(); it != Players.end(); it++)
+    {
+        PlayerInfo *p = it->second;
+        if (!mode)
+        {
+            p->team = 0;
+            continue;
+        }
+        int id = (mode == 1) ? p->options.color : p->options.skin;
+        if (id < 0)
+            id = 0;
+        p->team = 1 + id % TeamInfo::NUM_COLORS;
+    }
+}
 
 // WARNING : check cv_fraglimit>0 before call this function !
 bool GameInfo::CheckScoreLimit()
@@ -46,6 +86,7 @@ bool GameInfo::CheckScoreLimit()
     // updated in real time
     if (cv_teamplay.value)
     {
+        AssignTeams();
         int i, n = teams.size();
         for (i = 0; i < n; i++)
             if (teams[i]->score >= cv_fraglimit.value)
@@ -80,6 +121,7 @@ int GameInfo::GetFrags(fragsort_t **fragtab, int type)
 
     if (cv_teamplay.value)
     {
+        AssignTeams();
         int m = teams.size();
         ft = new fragsort_t[m];
 
@@ -230,7 +272,7 @@ void GameInfo::Ticker()
 {
     tic++;
 
-    // TODO read/write demo ticcmd's here
+    // demo cmds are read/written when the map is about to tick, see below
 
     // do main actions
     switch (state)
@@ -242,13 +284,24 @@ void GameInfo::Ticker()
 
         case GS_LEVEL:
             if (!paused && currentcluster)
-                currentcluster->Ticker();
+            {
+                if (RunDemoTic())
+                {
+                    currentcluster->Ticker();
+                    if (server && netgame)
+                        NetRepair_ServerRecordTic(tic); // for the clients' consistency checks
+                }
+            }
 
             if (!dedicated)
             {
                 hud.Ticker();
                 automap.Ticker();
             }
+            break;
+
+        case GS_WAIT:
+            NetWait_Ticker();
             break;
 
         case GS_INTERMISSION:
@@ -300,13 +353,9 @@ void GameInfo::Ticker()
 
         if (p->playerstate == PST_NEEDMAP)
         {
+            // A remote player needs nothing to wait for: the clients keep their own copy of
+            // the game and are told below (there are no ghosts to wait for).
             LConnection *conn = p->connection;
-            if (conn && !conn->isGhostAvailable(p))
-            {
-                // remote player, is it already being ghosted? if not, wait.
-                CONS_Printf(" server waiting for client ghost\n");
-                continue;
-            }
 
             // assign the player to a map
             CONS_Printf("Map request..");
@@ -328,6 +377,25 @@ void GameInfo::Ticker()
             }
             else if (!m->found)
                 m = currentcluster->maps[0]; // TODO or give an error?
+
+            // UMAPINFO: the text after the map is shown, also when the cluster stays the same
+            if (umi_exit_pending && cv_deathmatch.value == 0)
+            {
+                umi_exit_pending = false;
+                const umi_map_t *u = exit_map ? UMI_ForMap(exit_map->lumpname) : NULL;
+                const umi_str_t *text = u ? (exit_secret ? &u->intertextsecret : &u->intertext) : NULL;
+                if (text && text->set)
+                {
+                    // the text replaces the finale of the cluster, an empty text skips it (1x)
+                    if (currentcluster->number != m->cluster)
+                        umi_skip_cluster_finale = true;
+                    if (F_StartUMAPINFOFinale(currentcluster, u, exit_secret, false))
+                    {
+                        SetState(GS_FINALE);
+                        break;
+                    }
+                }
+            }
 
             // cluster change?
             if (currentcluster->number != m->cluster)
@@ -354,11 +422,9 @@ void GameInfo::Ticker()
 
             if (conn)
             {
-                CONS_Printf(" server sending rpc\n");
-                // nonlocal player enters a new map, notify client
-                // send the EnterMap rpc only to the owning connection
-                NetEvent *e = TNL_RPC_CONSTRUCT_NETEVENT(p, s2cEnterMap, (m->mapnumber));
-                conn->postNetEvent(e);
+                // nonlocal player enters a new map, notify the owning client
+                if (net)
+                    net->SV_SendEnterMap(p, m->mapnumber);
             }
         }
     }
@@ -397,7 +463,21 @@ void GameInfo::StartFinale(MapCluster *next)
         if (!next)
         {
             SetState(GS_FINALE);
-            F_StartFinale(currentcluster, false, true); // final piece of story is exittext
+            const umi_map_t *u = (umi_exit_pending && exit_map) ? UMI_ForMap(exit_map->lumpname) : NULL;
+            umi_exit_pending = false;
+            if (u)
+            {
+                if (!F_StartUMAPINFOFinale(currentcluster, u, exit_secret, true))
+                    EndFinale();
+            }
+            else
+                F_StartFinale(currentcluster, false, true); // final piece of story is exittext
+            return;
+        }
+
+        if (umi_skip_cluster_finale)
+        {
+            umi_skip_cluster_finale = false; // UMAPINFO has handled the text of this exit
             return;
         }
 

@@ -51,6 +51,7 @@
 #include "z_zone.h"
 
 #include "m_swap.h"
+#include "qmus2mid.h"
 
 CV_PossibleValue_t soundvolume_cons_t[] = {{0, "MIN"}, {31, "MAX"}, {0, NULL}};
 
@@ -65,6 +66,42 @@ consvar_t cv_precachesound = {"precachesound", "0", CV_SAVE, CV_OnOff};
 bool nomusic = false, nosound = false;
 
 SoundSystem S;
+
+// 1x rndsoundpitch: vary the pitch of the sounds (Off by default)
+consvar_t cv_rndsoundpitch = {"rndsoundpitch", "Off", CV_SAVE, CV_OnOff};
+
+// The music that is playing is started again to apply a changed music option.
+static void RestartMusic()
+{
+    S.RestartMusic();
+}
+
+static void CV_MidiOptions_OnChange()
+{
+    // 1x CV_midi_options_OnChange: the MUS to MIDI conversion options, then play the music again
+    qmus_midi_compress = cv_midi_compress.value != 0;
+    qmus_create_program = cv_midi_create_program.value != 0;
+    RestartMusic();
+}
+
+consvar_t cv_midi_compress = {"midi_compress", "On", CV_SAVE | CV_CALL, CV_OnOff, CV_MidiOptions_OnChange};
+consvar_t cv_midi_create_program = {"midi_create_program", "Off", CV_SAVE | CV_CALL, CV_OnOff,
+                                    CV_MidiOptions_OnChange};
+
+// 1x music_source: which music formats are played. SDL_mixer decodes all of them, this only
+// chooses what is let through (see I_RegisterSong). MUS: MUS and MIDI only, Auto: everything.
+static CV_PossibleValue_t music_source_cons_t[] = {{0, "MUS"}, {1, "Auto"}, {2, "MP3"}, {3, "OGG"}, {0, NULL}};
+consvar_t cv_music_source = {"music_source", "Auto", CV_SAVE | CV_CALL, music_source_cons_t, RestartMusic};
+
+// SDL_mixer soundfont(s) for the MIDI music, several are separated by ';'. Empty uses the
+// default of SDL_mixer.
+static void CV_SoundFont_OnChange()
+{
+    I_SetSoundFont(cv_soundfont.str);
+    RestartMusic();
+}
+consvar_t cv_soundfont = {"soundfont", "", CV_SAVE | CV_CALL, NULL, CV_SoundFont_OnChange};
+
 
 //====================================================================
 // ISoundSystem adapter - delegates to the global SoundSystem
@@ -215,11 +252,22 @@ struct WAV_t
 
 sounditem_t::sounditem_t(const char *n) : cacheitem_t(n)
 {
+    lumpnum = -1;
+    rate = depth = length = 0;
+    data = sdata = NULL;
+}
+
+static bool sound_cache_dead = false;
+
+void S_MarkSoundCacheDead()
+{
+    sound_cache_dead = true;
 }
 
 sounditem_t::~sounditem_t()
 {
-    if (data)
+    // at exit the lump cache has been freed already (see S_MarkSoundCacheDead)
+    if (data && !sound_cache_dead)
         Z_Free(data);
 }
 
@@ -463,6 +511,11 @@ void SoundSystem::Startup()
     cv_stereoreverse.Reg();
     cv_surround.Reg();
     cv_precachesound.Reg();
+    cv_rndsoundpitch.Reg();
+    cv_midi_compress.Reg();
+    cv_midi_create_program.Reg();
+    cv_music_source.Reg();
+    cv_soundfont.Reg();
 
     nosound = M_CheckParm("-nosound");
     nomusic = M_CheckParm("-nomusic");
@@ -564,6 +617,16 @@ void SoundSystem::ResumeMusic()
 
 // caches music lump "name", starts playing it
 // returns true if succesful
+void SoundSystem::RestartMusic()
+{
+    if (!mus_playing || nomusic || game.dedicated)
+        return;
+
+    string name = mus_playing->name;
+    StopMusic();
+    StartMusic(name.c_str(), true);
+}
+
 bool SoundSystem::StartMusic(const char *name, bool loop)
 {
     if (mus_playing && mus_playing->name == name)
@@ -587,6 +650,13 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
     // if not, cache it:
     int musiclump = fc.FindNumForName(name);
 
+    if (musiclump < 0 && (name[0] == 'D' || name[0] == 'd') && name[1] == '_')
+    {
+        // 1x S_AddMusic( name, "o_" ): MP3 and OGG music lumps are named O_xxxx
+        string alt = string("O_") + (name + 2);
+        musiclump = fc.FindNumForName(alt.c_str());
+    }
+
     if (musiclump < 0)
     {
         CONS_Printf("Music lump '%s' not found!\n", name);
@@ -604,17 +674,7 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
     if (game.dedicated || nomusic)
         return true;
 
-#if defined(__APPLE_CC__) || defined(__MACOS__)
-        // FIXME make Mac interface similar to the other interfaces
-        // m->handle = I_RegisterSong(music_num);
-        // FIXME /Mac OS X/ sound part of Legacy should be taken from version 1.42
-        // but it will take some time to get and rewrite the old code
-        // now playing music is disabled
-#warning Later!
-    return false;
-#else
     m->handle = I_RegisterSong(m->data, m->length);
-#endif
 
     // play it
     I_PlaySong(m->handle, loop);
@@ -798,7 +858,7 @@ int SoundSystem::Start3DSound(sfxinfo_t *s, soundsource_t *source, float volume)
     soundchannel_t *c = &channels[i];
     c->source = *source;
 
-    c->Init(s, volume, true);
+    c->Init(s, volume, cv_rndsoundpitch.value != 0);
 
     // Set volume, pitch and separation
     c->Adjust();

@@ -60,12 +60,16 @@
 #include "command.h"
 #include "cvars.h"
 #include "doomtype.h"
+#include "fsmobjtype.h"
 
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_map.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "botcfg.h"
+#include "g_mapinfo.h"
+#include "r_presentation.h"
 
 #include "g_game.h"
 #include "hud.h"
@@ -75,6 +79,9 @@
 
 #include "p_maputl.h"
 #include "p_spec.h"
+#include "g_type.h"
+#include "fsmove.h"
+#include "v_video.h"
 
 #include "r_data.h"
 #include "r_main.h"
@@ -89,6 +96,8 @@
 
 #include "i_video.h"
 
+#include "fsweapon.h"
+#include "nodepatrol.h"
 #include "t_func.h"
 #include "t_parse.h"
 #include "t_script.h"
@@ -289,7 +298,7 @@ void SF_Beep()
 void SF_Clock()
 {
     t_return.type = svt_int;
-    t_return.value.i = (current_map->maptic * 100) / 35;
+    t_return.value.i = (game.tic * 100) / 35; // 1x: gametic
 }
 
 // script function
@@ -717,6 +726,10 @@ void SF_Player()
 }
 
 // spawn an object: type, x, y, [angle], [z]
+// 1x scripts only exist for the Doom family; Heretic/Hexen scripts use 2x's own numbering.
+static int FS_TypeToEngine(int fs) { return game.mode < gm_heretic ? fsmobjtype::ToEngine(fs) : fs; }
+static int FS_TypeToScript(int e) { return game.mode < gm_heretic ? fsmobjtype::ToScript(e) : e; }
+
 void SF_Spawn()
 {
     t_return.type = svt_actor;
@@ -727,7 +740,7 @@ void SF_Spawn()
         return;
     }
 
-    mobjtype_t objtype = mobjtype_t(intvalue(t_argv[0]));
+    mobjtype_t objtype = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[0])));
 
     fixed_t x, y, z;
     x = intvalue(t_argv[1]);
@@ -774,7 +787,7 @@ void SF_SpawnExplosion()
         return;
     }
 
-    mobjtype_t type = mobjtype_t(intvalue(t_argv[0]));
+    mobjtype_t type = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[0])));
     if (type < 0 || type >= NUMMOBJTYPES)
     {
         script_error("SpawnExplosion: Invalud type number\n");
@@ -1009,7 +1022,7 @@ void SF_ObjFlag()
         mo = MobjForSvalue(t_argv[0]);
         f = intvalue(t_argv[1]);
 
-        if (mo)
+        if (mo && f >= 0 && f < 32)
         {
             int newflag;
             // remove old bit
@@ -1022,7 +1035,7 @@ void SF_ObjFlag()
     }
 
     // nullptr check:
-    t_return.value.i = mo ? !!(mo->flags & (1 << f)) : 0;
+    t_return.value.i = (mo && f >= 0 && f < 32) ? !!(mo->flags & (1u << f)) : 0;
 }
 
 // apply momentum to a thing
@@ -1098,6 +1111,10 @@ void SF_MobjTarget()
         else
         {
             mo->target = MobjForSvalue(t_argv[1]);
+            // Also remember node here (1x t_func.c:1926)
+            DActor *tn = mo->target ? mo->target->Inherits<DActor>() : NULL;
+            if (dmo && tn && tn->type == MT_NODE)
+                dmo->targetnode = tn;
             if (dmo && dmo->info->seestate)
                 dmo->SetState(dmo->info->seestate);
         }
@@ -2039,7 +2056,7 @@ void SF_LineFlag()
 
     int linenum = intvalue(t_argv[0]);
 
-    if (linenum < 0 || linenum > current_map->numlines)
+    if (linenum < 0 || linenum >= current_map->numlines)
     {
         script_error("LineFlag: Invalid line number.\n");
         return;
@@ -2367,6 +2384,70 @@ int String2Hex(const char *s)
            (HEX2INT(s[3]) << 8) + (HEX2INT(s[4]) << 20) + (HEX2INT(s[5]) << 16) +
            (HEX2INT(s[6]) << 28) + (HEX2INT(s[7]) << 24);
 #undef HEX2INT
+}
+
+// Path nodes (1x t_func.c:2520-2610)
+static DActor *NodeForSvalue(svalue_t v, const char *fname)
+{
+    Actor *a = MobjForSvalue(v);
+    if (!a)
+        return NULL;
+    DActor *d = a->Inherits<DActor>();
+    if (!d || d->type != MT_NODE)
+    {
+        script_error("%s: mobj is not a node\n", fname);
+        return NULL;
+    }
+    return d;
+}
+
+// SetNodeNext( mobj, next_mobj )
+void SF_SetNodeNext()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodenext: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodeNext");
+    DActor *next = mo ? NodeForSvalue(t_argv[1], "SetNodeNext") : NULL;
+    if (mo && next)
+        mo->nextnode = next;
+}
+
+// SetNodePause( mobj, waittime )
+void SF_SetNodePause()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodewait: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodePause");
+    if (mo)
+        mo->nodewait = intvalue(t_argv[1]);
+}
+
+// SetNodeScript( mobj, scriptnum )
+void SF_SetNodeScript()
+{
+    if (t_argc != 2)
+    {
+        script_error("setnodescript: invalid number of arguments (2 expected)\n");
+        return;
+    }
+    DActor *mo = NodeForSvalue(t_argv[0], "SetNodeScript");
+    if (!mo)
+        return;
+
+    int sn = intvalue(t_argv[1]);
+    // Check if the script is defined
+    if (sn < 0 || sn >= MAXSCRIPTS || !current_map->FS_levelscript->children[sn])
+    {
+        script_error("SetNodeScript: script not defined\n");
+        return;
+    }
+    mo->nodescript = nodepatrol::StoredScript(sn);
 }
 
 void SF_SetCorona()
@@ -2716,7 +2797,7 @@ void SF_SpawnMissile()
     
     Actor *source = MobjForSvalue(t_argv[0]);
     Actor *target = MobjForSvalue(t_argv[1]);
-    mobjtype_t type = mobjtype_t(intvalue(t_argv[2]));
+    mobjtype_t type = mobjtype_t(FS_TypeToEngine(intvalue(t_argv[2])));
     
     if (!source || !target)
     {
@@ -2813,32 +2894,13 @@ void SF_SetObjPosition()
 
 void SF_TestLocation()
 {
-    // testlocation(x, y, z) - simplified version using TryMove
+    // TestLocation({mobj}) (1x t_func.c:1494): can the object stand where it is?
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
-    if (t_argc < 2)
-    {
-        script_error("testlocation: requires x, y and optionally z\n");
-        return;
-    }
-    
-    fixed_t x = fixedvalue(t_argv[0]);
-    fixed_t y = fixedvalue(t_argv[1]);
-    
-    // Create a minimal actor on stack for testing position validity
-    // We'll use TryMove to test if the position is valid
-    // This is a simplified test - we create a temp Actor
-    Actor tempActor;
-    tempActor.pos.x = x;
-    tempActor.pos.y = y;
-    tempActor.pos.z = (t_argc >= 3) ? fixedvalue(t_argv[2]) : fixed_t(0);
-    tempActor.subsector = current_map->GetSubsector(x, y);
-    
-    if (tempActor.TryMove(x, y, true).first)
-    {
+
+    Actor *mo = t_argc ? MobjForSvalue(t_argv[0]) : current_script->trigger;
+    if (mo && mo->TestLocation())
         t_return.value.i = 1;
-    }
 }
 
 void SF_CheckSight()
@@ -2866,10 +2928,9 @@ void SF_CheckSight()
 
 void SF_ClockTic()
 {
-    // clocktic()
-    // Returns the current tic counter
+    // clocktic() (1x t_func.c:3637): the game's tic counter, which keeps counting across levels
     t_return.type = svt_int;
-    t_return.value.i = current_map->maptic;
+    t_return.value.i = game.tic;
 }
 
 // Exl: Modified by Tox to take a pitch parameter
@@ -2909,34 +2970,48 @@ void SF_LineAttack()
 // Additional functions from legacy_one - Level/Game (simplified for API compatibility)
 //////////////////////////////////////////////////////////////////////////
 
+// Warp(skill 1..5, mapname, {reset 0|1}) (1x t_func.c:484, G_InitNew)
 void SF_Warp()
 {
-    // warp(mapnum, {x}, {y}, {angle})
-    // Warp player to map
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
-    if (t_argc < 1)
+
+    if (t_argc < 2)
     {
-        script_error("warp: requires map number\n");
+        script_error("warp: missing arguments (2 or 3 expected)\n");
         return;
     }
-    
-    if (trigger_player && trigger_player->pawn)
+
+    int skill = intvalue(t_argv[0]);
+    if (skill < 1 || skill > 5)
     {
-        if (t_argc >= 3)
-        {
-            trigger_player->pawn->pos.x = fixedvalue(t_argv[1]);
-            trigger_player->pawn->pos.y = fixedvalue(t_argv[2]);
-        }
-        
-        if (t_argc >= 4)
-        {
-            trigger_player->pawn->yaw = intvalue(t_argv[3]) * (ANG45 / 45);
-        }
-        
-        t_return.value.i = 1;
+        script_error("Warp: Skill must be between 1 and 5.\n");
+        return;
     }
+
+    int reset = 1;
+    if (t_argc > 2)
+    {
+        reset = intvalue(t_argv[2]);
+        if (reset != 0 && reset != 1)
+        {
+            script_error("Warp: Reset must be either 0 or 1.\n");
+            return;
+        }
+    }
+
+    MapInfo *mi = game.FindMapInfo(stringvalue(t_argv[1]));
+    if (!mi || !mi->found)
+    {
+        script_error("Warp: map '%s' not found\n", stringvalue(t_argv[1]));
+        return;
+    }
+
+    // 1x G_InitNew: reset 1 starts a new game, reset 0 keeps the players' state
+    if (reset)
+        game.SV_StartGame(skill_t(skill - 1), mi->mapnumber);
+    else
+        current_map->ExitMap(NULL, mi->mapnumber, 0);
 }
 
 void SF_GameSkill()
@@ -2945,28 +3020,73 @@ void SF_GameSkill()
     t_return.value.i = game.skill;
 }
 
+// PlayerAddFrag(player1, {player2}) (1x t_func.c:698)
+// one argument: player1 gets a frag from the script (1x addfrags); two arguments: player1 fragged
+// player2. 2x counts both in the score, with the team rules, and returns the new score for the
+// first form and the player1->player2 frag count for the second (2x has no separate addfrags).
 void SF_PlayerAddFrag()
 {
-    // playeraddfrag(player1, {player2}) - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
+
     if (t_argc < 1)
     {
-        script_error("playeraddfrag: requires player argument\n");
+        script_error("playeraddfrag: missing arguments (1 or 2 expected)\n");
         return;
     }
-    
-    // fragcount not available in current API
-    t_return.value.i = 1;
+
+    PlayerInfo *p1 = current_map->FindPlayer(intvalue(t_argv[0]) + 1);
+    if (!p1)
+        return; // 1x: only for players in the game
+
+    if (t_argc == 1)
+    {
+        game.gtype->ScriptFrag(p1);
+        t_return.value.i = p1->score;
+        return;
+    }
+
+    PlayerInfo *p2 = current_map->FindPlayer(intvalue(t_argv[1]) + 1);
+    if (!p2)
+        return;
+
+    game.gtype->Frag(p1, p2);
+    t_return.value.i = p1->Frags[p2->number];
 }
 
+// SkinColor(player, {colour}) (1x t_func.c:790)
 void SF_SkinColor()
 {
-    // skincolor - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("skincolor: not available in this version\n");
+
+    if (t_argc < 1)
+    {
+        script_error("skincolor: missing arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    PlayerPawn *pawn = GetPawn(t_argv[0]);
+    if (!pawn || !pawn->player)
+        return;
+    PlayerInfo *pi = pawn->player;
+
+    if (t_argc == 2)
+    {
+        int colour = intvalue(t_argv[1]);
+        if (colour > botcfg::NUM_COLOURS - 1)
+        {
+            script_error("SkinColor: skin colour %i > %i\n", colour, botcfg::NUM_COLOURS - 1);
+            return;
+        }
+        if (colour < 0)
+            colour = 0;
+        pi->options.color = colour;
+        if (pawn->pres)
+            pawn->pres->color = colour;
+    }
+
+    t_return.value.i = pi->options.color;
 }
 
 void SF_PlayerKeysByte()
@@ -2993,59 +3113,145 @@ void SF_PlayerKeysByte()
     t_return.value.i = p->keycards;
 }
 
+// PlayerArmor(player, {armorpoints}) (1x t_func.c:940)
+// 1x keeps one armor value, 2x the Doom kind in armor_field: armortype 2 (blue) saves 1/2, else 1/3
 void SF_PlayerArmor()
 {
-    // playerarmor - simplified (armorpoints is array)
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("playerarmor: not available in this version\n");
+
+    if (t_argc < 1)
+    {
+        script_error("playerarmor: missing arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    if (t_argc == 2)
+    {
+        int armor = intvalue(t_argv[1]);
+        p->armorpoints[armor_field] = armor;
+        p->armorfactor[armor_field] = (armor > 100) ? 0.5f : 1.0f / 3;
+    }
+
+    t_return.value.i = p->armorpoints[armor_field];
 }
 
+// Test or Set (1x t_func.c:1055)
+// PlayerWeapon(player, weaponnum, [give])
+// weaponnum is 1x's script numbering, see fsweapon.h
 void SF_PlayerWeapon()
 {
-    // playerweapon - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("playerweapon: not available in this version\n");
+
+    if (t_argc < 2)
+    {
+        script_error("playerweapon: missing arguments (2 or 3 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    int fsnum = intvalue(t_argv[1]);
+    int weaponnum = fsweapon::ToEngine(fsnum, game.mode == gm_heretic);
+    if (weaponnum < 0)
+    {
+        script_error("playerweapon: invalid weaponnum %i\n", fsnum);
+        return;
+    }
+
+    if (t_argc == 3)
+        p->weaponowned[weaponnum] = intvalue(t_argv[2]) != 0; // give or take weapon
+
+    t_return.value.i = p->weaponowned[weaponnum];
 }
 
+// Test or Set (1x t_func.c:1098)
+// PlayerSelectedWeapon( player, {selected_weapon} )
 void SF_PlayerSelectedWeapon()
 {
-    // playerselectedweapon - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("playerselectedweapon: not available in this version\n");
+
+    if (!t_argc)
+    {
+        script_error("playerselectedweapon: missing arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    const bool heretic = game.mode == gm_heretic;
+    if (t_argc == 2)
+    {
+        int fsnum = intvalue(t_argv[1]);
+        int weaponnum = fsweapon::ToEngine(fsnum, heretic);
+        if (weaponnum < 0)
+        {
+            script_error("playerselectedweapon: invalid weaponnum %i\n", fsnum);
+            return;
+        }
+        p->pendingweapon = (weapontype_t)weaponnum;
+    }
+
+    t_return.value.i = fsweapon::ToScript(p->readyweapon, heretic);
 }
 
+// PlayerPitch(player, {pitch}) (1x t_func.c:1138)
 void SF_PlayerPitch()
 {
-    // playerpitch - simplified
     t_return.type = svt_fixed;
     t_return.value.i = 0;
-    script_error("playerpitch: not available in this version\n");
+
+    if (!t_argc)
+    {
+        script_error("playerpitch: missing arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    PlayerPawn *p = GetPawn(t_argv[0]);
+    if (!p)
+        return;
+
+    if (t_argc == 2)
+        p->pitch = FixedToAngle(fixedvalue(t_argv[1]));
+
+    t_return.value.i = AngleToFixed(p->pitch).value();
 }
 
+// PlayerProperty(select, value) (1x t_func.c:1176)
+// 0: extra move factor, 1: jump speed in map units, 2: lock the primary player's controls
 void SF_PlayerProperty()
 {
-    // playerproperty - simplified
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    if (!trigger_player || !trigger_player->pawn)
-        return;
-    
-    int prop = t_argc >= 1 ? intvalue(t_argv[0]) : 0;
-    int val = t_argc >= 2 ? intvalue(t_argv[1]) : 0;
-    
-    // Property types: 0=health
-    switch (prop)
+    if (t_argc != 2)
     {
-        case 0: // health
-            if (t_argc >= 2)
-                trigger_player->pawn->health = val;
-            t_return.value.i = trigger_player->pawn->health;
+        script_error("playerproperty: wrong number of arguments (2 expected)\n");
+        return;
+    }
+
+    int value = intvalue(t_argv[1]);
+    switch (intvalue(t_argv[0]))
+    {
+        case 0:
+            fsmove().extramovefactor = value;
+            break;
+        case 1:
+            fsmove().jumpgravity = fixed_t(value);
+            fsmove().jump_set = true;
+            break;
+        case 2:
+            fsmove().locked = value != 0;
             break;
         default:
+            script_error("PlayerProperty, invalid property specified\n");
             break;
     }
 }
@@ -3054,167 +3260,297 @@ void SF_PlayerProperty()
 // Additional mobj functions from legacy_one (simplified for API compatibility)
 //////////////////////////////////////////////////////////////////////////
 
+// Resurrect(mobj) (1x t_func.c:1460): back to the raise state with the type's own size,
+// flags and health
 void SF_Resurrect()
 {
-    // resurrect(mobj) - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
-    if (t_argc < 1)
+
+    if (t_argc != 1)
     {
-        script_error("resurrect: requires mobj argument\n");
+        script_error("resurrect: wrong number of arguments (1 expected)\n");
         return;
     }
-    
-    Actor *mo = MobjForSvalue(t_argv[0]);
+
+    DActor *mo = MobjForSvalue(t_argv[0]) ? MobjForSvalue(t_argv[0])->Inherits<DActor>() : NULL;
     if (!mo)
         return;
-    
-    // Clear MF_CORPSE flag
-    if (mo->flags & MF_CORPSE)
+
+    const ActorInfo *ai = mo->info;
+    if (!ai->raisestate) // things that can't be resurrected
+        return;
+
+    mo->SetState(ai->raisestate);
+    mo->height = ai->height;
+    mo->radius = ai->radius;
+    mo->flags = ai->flags;
+    mo->health = ai->spawnhealth;
+    mo->target = NULL;
+}
+
+/// Shared body of objflag2/objeflag (1x t_func.c:1749, 1795): test or set bit "flag" of a flag word.
+/// With one argument the flag is tested on the trigger object.
+static void ObjFlagWord(const char *name, bool extra)
+{
+    t_return.type = svt_int;
+    t_return.value.i = 0;
+
+    if (t_argc == 0)
     {
-        mo->flags &= ~MF_CORPSE;
-        // Note: Can't access spawnhealth without proper API
-        t_return.value.i = 1;
+        script_error("%s: no arguments for function\n", name);
+        return;
     }
+
+    Actor *mo;
+    int f;
+    if (t_argc == 1)
+    {
+        mo = current_script->trigger;
+        f = intvalue(t_argv[0]);
+    }
+    else
+    {
+        mo = MobjForSvalue(t_argv[0]);
+        f = intvalue(t_argv[1]);
+    }
+
+    if (!mo || f < 0 || f >= 32)
+        return;
+
+    Uint32 mask = 1u << f;
+    Uint32 &word = extra ? mo->eflags : mo->flags2;
+    if (t_argc == 3)
+    {
+        if (intvalue(t_argv[2]))
+            word |= mask;
+        else
+            word &= ~mask;
+    }
+    t_return.value.i = (word & mask) ? 1 : 0;
 }
 
 void SF_ObjFlag2()
 {
-    // objflag2(mobj, flag, {value}) - Extended flag
-    t_return.type = svt_int;
-    
-    if (t_argc < 2)
-    {
-        script_error("objflag2: requires mobj and flag arguments\n");
-        t_return.value.i = 0;
-        return;
-    }
-    
-    Actor *mo = MobjForSvalue(t_argv[0]);
-    if (!mo)
-    {
-        t_return.value.i = 0;
-        return;
-    }
-    
-    int f = intvalue(t_argv[1]);
-    
-    if (t_argc >= 3)
-    {
-        int val = intvalue(t_argv[2]);
-        if (val)
-            mo->eflags |= (1 << f);
-        else
-            mo->eflags &= ~(1 << f);
-    }
-    
-    t_return.value.i = (mo->eflags & (1 << f)) ? 1 : 0;
+    ObjFlagWord("objflag2", false);
 }
 
 void SF_ObjEFlag()
 {
-    // Same as objflag2
-    SF_ObjFlag2();
+    ObjFlagWord("objeflag", true);
 }
 
 void SF_ObjType()
 {
-    // objtype - simplified (type member may not exist)
+    // 1x t_func.c:2123: type of the given mobj, the trigger when none is given, 0 when absent
+    Actor *mo = t_argc ? MobjForSvalue(t_argv[0]) : trigger_obj;
+    DActor *d = mo ? mo->Inherits<DActor>() : NULL;
+
     t_return.type = svt_int;
-    t_return.value.i = -1;
-    script_error("objtype: not available in this version\n");
+    t_return.value.i = d ? FS_TypeToScript(d->type) : 0;
 }
 
+// 1x script state numbers are indices of the state table; 2x keeps state_t pointers.
+static int StateNum(const state_t *st)
+{
+    return st ? int(st - states) : 0;
+}
+
+static state_t *StateFromNum(int n)
+{
+    return (n > 0 && n < NUMSTATES) ? &states[n] : NULL;
+}
+
+// the property selectors of setobjproperty/getobjproperty/objstate (1x t_func.c:2135, 2303):
+// the state slots 8..16 are shared by objstate
+static state_t **InfoState(ActorInfo *ai, int sel)
+{
+    switch (sel)
+    {
+        case 8: return &ai->spawnstate;
+        case 9: return &ai->seestate;
+        case 10: return &ai->meleestate;
+        case 11: return &ai->missilestate;
+        case 12: return &ai->painstate;
+        case 13: return &ai->deathstate;
+        case 14: return &ai->xdeathstate;
+        case 15: return &ai->crashstate;
+        case 16: return &ai->raisestate;
+    }
+    return NULL;
+}
+
+static int *InfoSound(ActorInfo *ai, int sel)
+{
+    switch (sel)
+    {
+        case 17: return &ai->seesound;
+        case 18: return &ai->activesound;
+        case 19: return &ai->attacksound;
+        case 20: return &ai->painsound;
+        case 21: return &ai->deathsound;
+    }
+    return NULL;
+}
+
+// SetObjProperty(attrib, value, {mobj}) (1x t_func.c:2135)
+// Like 1x this edits the object's type, so every thing of that type changes
 void SF_SetObjProperty()
 {
-    // setobjproperty(mobj, property, value) - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
-    if (t_argc < 3)
-    {
-        script_error("setobjproperty: requires mobj, property, and value\n");
-        return;
-    }
-    
-    Actor *mo = MobjForSvalue(t_argv[0]);
-    if (!mo)
-        return;
-    
-    int prop = intvalue(t_argv[1]);
-    int val = intvalue(t_argv[2]);
-    
-    switch (prop)
-    {
-        case 0: // health
-            mo->health = val;
-            break;
-        case 1: // reaction time
-            mo->reactiontime = val;
-            break;
-        default:
-            break;
-    }
-    
-    t_return.value.i = 1;
-}
 
-void SF_GetObjProperty()
-{
-    // getobjproperty({mobj}, property) - simplified
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
     if (t_argc < 2)
     {
-        script_error("getobjproperty: requires mobj and property\n");
+        script_error("setobjproperty: missing arguments (2 or 3 expected)\n");
         return;
     }
-    
-    Actor *mo = MobjForSvalue(t_argv[0]);
+
+    int attrib = intvalue(t_argv[0]);
+    int value = intvalue(t_argv[1]);
+
+    Actor *a = (t_argc >= 3) ? MobjForSvalue(t_argv[2]) : current_script->trigger;
+    DActor *mo = a ? a->Inherits<DActor>() : NULL;
     if (!mo)
         return;
-    
-    int prop = intvalue(t_argv[1]);
-    
-    switch (prop)
+
+    ActorInfo *ai = const_cast<ActorInfo *>(mo->info);
+    switch (attrib)
     {
-        case 0: // health
-            t_return.value.i = mo->health;
+        case 0:
+            ai->radius = mo->radius = fixed_t(value);
             break;
-        case 1: // reaction time
-            t_return.value.i = mo->reactiontime;
+        case 1:
+            ai->height = mo->height = fixed_t(value);
             break;
+        case 2: ai->mass = value; break;
+        case 3: ai->spawnhealth = value; break;
+        case 4: ai->damage = (ai->damage & 0xFFFF0000u) | (value & 0xFFFF); break; // missile damage
+        case 5: ai->speed = value; break;
+        case 6: ai->reactiontime = value; break;
+        case 7: ai->painchance = value; break;
         default:
+            if (state_t **st = InfoState(ai, attrib))
+                *st = StateFromNum(value);
+            else if (int *snd = InfoSound(ai, attrib))
+                *snd = value;
             break;
     }
 }
 
-void SF_ObjState()
+// GetObjProperty({mobj}, attrib) (1x t_func.c:2303)
+void SF_GetObjProperty()
 {
-    // objstate - simplified
     t_return.type = svt_int;
     t_return.value.i = 0;
-    script_error("objstate: not available in this version\n");
+
+    Actor *a;
+    int attrib;
+    if (t_argc == 1)
+    {
+        a = current_script->trigger;
+        attrib = intvalue(t_argv[0]);
+    }
+    else if (t_argc == 2)
+    {
+        a = MobjForSvalue(t_argv[0]);
+        attrib = intvalue(t_argv[1]);
+    }
+    else
+    {
+        script_error("getobjproperty: wrong number of arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    DActor *mo = a ? a->Inherits<DActor>() : NULL;
+    if (!mo)
+        return;
+
+    ActorInfo *ai = const_cast<ActorInfo *>(mo->info);
+    int retval = 0;
+    switch (attrib)
+    {
+        case 0: retval = ai->radius.floor(); break;
+        case 1: retval = ai->height.floor(); break;
+        case 2: retval = int(ai->mass); break;
+        case 3: retval = ai->spawnhealth; break;
+        case 4: retval = ai->damage & 0xFFFF; break;
+        case 5: retval = int(ai->speed); break;
+        case 6: retval = ai->reactiontime; break;
+        case 7: retval = ai->painchance; break;
+        default:
+            if (state_t **st = InfoState(ai, attrib))
+                retval = StateNum(*st);
+            else if (int *snd = InfoSound(ai, attrib))
+                retval = *snd;
+            break;
+    }
+    t_return.value.i = retval;
 }
 
-void SF_HealObj()
+// ObjState({mobj}, select) (1x t_func.c:2417): put the object in one of its type's states
+void SF_ObjState()
 {
-    // healobj({mobj}, {health})
     t_return.type = svt_int;
     t_return.value.i = 0;
-    
+
+    Actor *a;
+    int select;
+    if (t_argc == 1)
+    {
+        a = current_script->trigger;
+        select = intvalue(t_argv[0]);
+    }
+    else if (t_argc == 2)
+    {
+        a = MobjForSvalue(t_argv[0]);
+        select = intvalue(t_argv[1]);
+    }
+    else
+    {
+        script_error("objstate: wrong number of arguments (1 or 2 expected)\n");
+        return;
+    }
+
+    DActor *mo = a ? a->Inherits<DActor>() : NULL;
+    if (!mo)
+        return;
+
+    state_t **st = InfoState(const_cast<ActorInfo *>(mo->info), select);
+    if (!st)
+    {
+        script_error("ObjState: invalid state\n");
+        return;
+    }
+
+    t_return.value.i = mo->SetState(*st);
+}
+
+// HealObj({mobj}, {health}) (1x t_func.c:2484): set the health, by default to the type's own
+void SF_HealObj()
+{
+    t_return.type = svt_int;
+    t_return.value.i = 0;
+
+    if (t_argc > 2)
+    {
+        script_error("healobj: wrong number of arguments (0, 1 or 2 expected)\n");
+        return;
+    }
+
     Actor *mo = t_argc ? MobjForSvalue(t_argv[0]) : current_script->trigger;
     if (!mo)
         return;
-    
-    int heal = (t_argc >= 2) ? intvalue(t_argv[1]) : 1;
-    
-    mo->health += heal;
-    // Note: Can't check spawnhealth without proper API
-    
-    t_return.value.i = mo->health;
+
+    int heal;
+    if (t_argc == 2)
+        heal = intvalue(t_argv[1]);
+    else
+    {
+        DActor *d = mo->Inherits<DActor>();
+        heal = d ? d->info->spawnhealth : mo->health;
+    }
+    mo->health = heal;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -3242,107 +3578,160 @@ void SF_MapthingNumExist()
 
 void SF_Mapthings()
 {
-    // mapthings() - Return array of mapthings
+    // 1x t_func.c: the number of things in the map
     t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    // Would need to return array of mapthings - complex
-    script_error("mapthings: not fully implemented\n");
+    t_return.value.i = current_map->nummapthings;
 }
 
 void SF_PlayDemo()
 {
-    // playdemo(lumpname)
-    if (t_argc < 1)
+    // PlayDemo(lumpname) (1x t_func.c:3679)
+    if (t_argc != 1)
     {
-        script_error("playdemo: requires demo name\n");
+        script_error("playdemo: wrong number of arguments (1 expected)\n");
         return;
     }
-    
+
     if (t_argv[0].type != svt_string)
     {
-        script_error("playdemo: argument must be string\n");
+        script_error("PlayDemo: not a lump name\n");
         return;
     }
-    
-    // Would need demo playback system
-    CONS_Printf("playdemo: %s\n", t_argv[0].value.s);
+
+    // 2x starts demos through the "playdemo" console command, which runs after the script
+    G_DeferedPlayDemo(t_argv[0].value.s);
 }
 
 void SF_CheckCVar()
 {
-    // checkcvar(cvarname)
+    // CheckCVar(cvarname) (1x t_func.c:3712): the value of a console variable as a string
     t_return.type = svt_string;
-    t_return.value.s = NULL;
-    
-    if (t_argc < 1)
+    t_return.value.s = "";
+
+    if (t_argc != 1)
     {
-        script_error("checkcvar: requires cvar name\n");
+        script_error("checkcvar: wrong number of arguments (1 expected)\n");
         return;
     }
-    
-    // Would need cvar lookup
-    const char *cvarName = stringvalue(t_argv[0]);
-    // Simplified: return empty string
-    t_return.value.s = "";
+
+    consvar_t *cvar = consvar_t::FindVar(stringvalue(t_argv[0]));
+    if (cvar)
+        t_return.value.s = cvar->str;
 }
 
 void SF_SetLineTexture()
 {
-    // setlinetexture(side, position, texturename)
-    // position: 1=top, 2=mid, 3=bottom
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    if (t_argc < 3)
+    // SetLineTexture(tag, texturename, side, sections) (1x t_func.c:3742)
+    // sections: bit 1 top, bit 2 middle, bit 4 bottom texture
+    if (t_argc != 4)
     {
-        script_error("setlinetexture: requires side, position and texture\n");
+        script_error("setlinetexture: wrong number of arguments (4 expected)\n");
         return;
     }
-    
-    // Would need linedef/side access
-    script_error("setlinetexture: not fully implemented\n");
+
+    unsigned tagnum = intvalue(t_argv[0]) & 0xFFFF;
+
+    bool found = false;
+    for (int i = 0; i < current_map->numlines; i++)
+        if (current_map->lines[i].tag == tagnum)
+        {
+            found = true;
+            break;
+        }
+    if (!found)
+    {
+        script_error("line not found with tagnum %i\n", tagnum);
+        return;
+    }
+
+    unsigned side = intvalue(t_argv[2]);
+    if (side > 1)
+        side = 1; // easier than an error
+    int sections = intvalue(t_argv[3]);
+
+    Material *pic = materials.Get(t_argv[1].value.s, TEX_wall);
+
+    for (int i = 0; i < current_map->numlines; i++)
+    {
+        line_t *l = &current_map->lines[i];
+        if (l->tag != tagnum || !l->sideptr[side])
+            continue;
+
+        side_t *sd = l->sideptr[side];
+        if (sections & 1)
+            sd->toptexture = pic;
+        if (sections & 2)
+            sd->midtexture = pic;
+        if (sections & 4)
+            sd->bottomtexture = pic;
+    }
 }
 
 void SF_SectorEffect()
 {
-    // sectoreffect(tagnum, effect)
-    if (t_argc < 2)
+    // SectorEffect(tag, effect) (1x t_func.c:3043): start a Doom sector light/door special
+    if (t_argc != 2)
     {
-        script_error("sectoreffect: requires tag and effect\n");
+        script_error("sectoreffect: wrong number of arguments (2 expected)\n");
         return;
     }
-    
-    int tagnum = intvalue(t_argv[0]);
-    int effect = intvalue(t_argv[1]);
-    
-    // Various sector effects (light, etc.)
-    switch (effect)
+
+    int tagnum = intvalue(t_argv[0]) & 0xFFFF;
+    int select = intvalue(t_argv[1]);
+    Map *m = current_map;
+
+    int secnum = -1;
+    while ((secnum = m->FindSectorFromTag(tagnum, secnum)) >= 0)
     {
-        case 1: // Light flicker
-        case 2: // Light strobe
-        case 3: // Light glow
-            // Would need thinker system
-            break;
-        default:
-            break;
+        sector_t *sec = &m->sectors[secnum];
+
+        switch (select)
+        {
+            case 1: // flickering lights
+                m->SpawnFlickerLight(sec);
+                break;
+            case 2: // strobe fast
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, false);
+                break;
+            case 3: // strobe slow
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, SLOWDARK, false);
+                break;
+            case 8: // glowing light
+                m->SpawnGlowLight(sec);
+                break;
+            case 10: // door close in 30 seconds
+                m->SpawnDoorCloseIn30(sec);
+                break;
+            case 12: // sync strobe slow
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, SLOWDARK, true);
+                break;
+            case 13: // sync strobe fast
+                m->SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, true);
+                break;
+            case 14: // door raise in 5 minutes
+                m->SpawnDoorRaiseIn5Mins(sec);
+                break;
+            case 17: // light flickers randomly
+                m->SpawnFireFlickerLight(sec);
+                break;
+            default: // 9 (secret sector) and unknown effects do nothing
+                break;
+        }
     }
 }
 
 void SF_SetFade()
 {
-    // setfade(red, green, blue, alpha)
-    t_return.type = svt_int;
-    t_return.value.i = 0;
-    
-    if (t_argc < 4)
+    // SetFade(r, g, b, alpha) (1x t_func.c:4546): colour (0..255 each) and strength of the fade
+    if (t_argc != 4)
     {
-        script_error("setfade: requires r, g, b, a\n");
+        script_error("setfade: wrong number of arguments (4 expected)\n");
         return;
     }
-    
-    // Would need global fade setting
-    script_error("setfade: not fully implemented\n");
+
+    fs_fadecolor = ((intvalue(t_argv[0]) & 255) << 16) | ((intvalue(t_argv[1]) & 255) << 8) |
+                   (intvalue(t_argv[2]) & 255);
+    fs_fadealpha = intvalue(t_argv[3]);
 }
 
 void SF_WaitTic()
@@ -3365,11 +3754,24 @@ void SF_WaitTic()
 // extern int fov; // r_main.c
 int fov;
 
+// 1x t_func.c:4575: script variables holding the console/display player numbers (0-based,
+// the players[] index in 1x; 2x player numbers are 1-based, FindPlayer(n + 1)).
+static int fs_consoleplayer = 0;
+static int fs_displayplayer = 0;
+
+/// Refresh consoleplayer/displayplayer before a script runs.
+void FS_UpdatePlayerVars()
+{
+    PlayerInfo *c = LocalPlayers[0].info;
+    fs_consoleplayer = c ? c->number - 1 : 0;
+    fs_displayplayer = ViewPlayers.size() ? ViewPlayers[0]->number - 1 : fs_consoleplayer;
+}
+
 void FS_init_functions()
 {
     // add all the functions
-    // add_game_int("consoleplayer", &consoleplayer);
-    // add_game_int("displayplayer", &displayplayer);
+    add_game_int("consoleplayer", &fs_consoleplayer);
+    add_game_int("displayplayer", &fs_displayplayer);
     add_game_int("fov", &fov);
     add_game_int("zoom", &fov); // SoM: BAKWARDS COMPATABILITY!
     add_game_mobj("trigger", &trigger_obj);
@@ -3542,6 +3944,11 @@ void FS_init_functions()
     new_function("playeraddfrag", SF_PlayerAddFrag);
     new_function("skincolor", SF_SkinColor);
     new_function("playerkeysbyte", SF_PlayerKeysByte);
+    new_function("playerkeysb", SF_PlayerKeysByte); // 1x name
+    new_function("playerselwep", SF_PlayerSelectedWeapon); // 1x name
+    new_function("setnodenext", SF_SetNodeNext);
+    new_function("setnodewait", SF_SetNodePause);
+    new_function("setnodescript", SF_SetNodeScript);
     new_function("playerarmor", SF_PlayerArmor);
     new_function("playerweapon", SF_PlayerWeapon);
     new_function("playerselectedweapon", SF_PlayerSelectedWeapon);

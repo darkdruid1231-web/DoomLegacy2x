@@ -28,12 +28,12 @@
 
 #include <list>
 
+#include "compat.h" // compat::Get().boom, formerly boomsupport
 #include "g_think.h" // Thinker class
 #include "r_defs.h"
 
 using namespace std;
 
-extern int boomsupport;
 
 /// linedef specials
 enum linedefspecial_e
@@ -288,6 +288,9 @@ class plat_t : public sectoreffect_t
 };
 
 const int PLATWAIT = 3;
+
+/// 1x p_doors.c:74 delay_ticks_per_sec: door and platform delay control (cvar doordelay).
+extern int delay_ticks_per_sec;
 const float PLATSPEED = 1;
 
 //======================================
@@ -384,6 +387,9 @@ class ceiling_t : public sectoreffect_t
     ceiling_t(Map *m, int type, sector_t *sec, fixed_t speed, int crush, fixed_t height);
 
     virtual void Think();
+
+    /// 1x ceiling_t direction: 1 up, -1 down, 0 in stasis (used by P_IsUnderDamage)
+    int Direction() const { return (type & InStasis) ? 0 : (speed >= 0 ? 1 : -1); }
 };
 
 const float CEILSPEED = 1;

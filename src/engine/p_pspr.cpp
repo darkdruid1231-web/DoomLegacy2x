@@ -37,6 +37,8 @@
 
 #include "g_damage.h"
 #include "p_enemy.h"
+#include "compat.h"
+#include "dehacked.h"
 #include "p_maputl.h"
 #include "p_pspr.h"
 
@@ -290,7 +292,8 @@ void PlayerPawn::FireWeapon()
     }
 
     SetPsprite(ps_weapon, newstate);
-    P_NoiseAlert(this, this);
+    if (!(weaponinfo[readyweapon].flags & WPF_SILENT)) // MBF21 WPF_SILENT: do not wake monsters
+        P_NoiseAlert(this, this);
 }
 
 //
@@ -336,15 +339,28 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
     }
 
     // check for fire
-    //  the missile launcher and bfg do not auto fire. why not?
+    //  1x p_pspr.c:628: weapons with WPF_NO_AUTOFIRE (missile launcher, bfg) do not auto fire
     if (p->player->cmd.buttons & ticcmd_t::BT_ATTACK)
     {
-        p->attackdown = true;
-        p->FireWeapon();
-        return;
+        if (!p->attackdown || !(p->weaponinfo[p->readyweapon].flags & WPF_NO_AUTOFIRE))
+        {
+            p->attackdown = true;
+            p->FireWeapon();
+        }
     }
     else
         p->attackdown = false;
+
+    if (game.mode != gm_heretic && game.mode != gm_hexen)
+    {
+        // 1x p_pspr.c:655: bob the weapon based on movement speed, in a half arc. The sy decides
+        // when the weapon has been lowered, so this is part of the game state.
+        unsigned angf = (128 * p->mp->maptic) & FINEMASK;
+        auto fm = [](int a, fixed_t b) { return (int)(((long long)a * b.value()) >> 16); };
+        psp->sx = fixed_t(65536 + fm(p->bob, finecosine[angf]), true);
+        angf &= (FINEANGLES / 2) - 1;
+        psp->sy = fixed_t((WEAPONTOP << 16) + fm(p->bob, finesine[angf]), true);
+    }
 }
 
 //
@@ -428,13 +444,73 @@ void A_Raise(PlayerPawn *p, pspdef_t *psp)
         p->SetPsprite(ps_weapon, p->weaponinfo[p->readyweapon].readystate);
 }
 
+/// 1x weapon order index for recoil_values (p_pspr.c:789), -1 for non-Doom weapons.
+static int RecoilIndex(weapontype_t w)
+{
+    switch (w)
+    {
+    case wp_fist:
+        return 0;
+    case wp_pistol:
+        return 1;
+    case wp_shotgun:
+        return 2;
+    case wp_chaingun:
+        return 3;
+    case wp_missile:
+        return 4;
+    case wp_plasma:
+        return 5;
+    case wp_bfg:
+        return 6;
+    case wp_chainsaw:
+        return 7;
+    case wp_supershotgun:
+        return 8;
+    default:
+        return -1;
+    }
+}
+
+/// 1x A_fire_flash_recoil (p_pspr.c:804): start the muzzle flash and, with weaponrecoil on, push
+/// the player backwards. The recoil is in step with the flash, not with the trigger (the BFG delay).
+static void A_FireFlashRecoil(PlayerPawn *p, int flash_state_offset)
+{
+    p->SetPsprite(ps_flash,
+                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + flash_state_offset));
+
+    // killough 3/27/98: prevent recoil in no-clipping mode
+    if (cv_weapon_recoil.value && !(p->cheats & CF_NOCLIP))
+        p->Thrust(p->yaw + ANG180, compat::WeaponRecoilThrust(RecoilIndex(p->readyweapon)));
+}
+
+/// 1x MBF21_subtract_ammo (p_pspr.c:460): ammo use of the Doom weapons.  \p used is the vanilla
+/// amount, above 0xFFF0 it means the weapon's ammo per shot.  With MBF21 content "Ammo per shot"
+/// overrides it and the ammo never goes below zero.
+static void SubtractAmmo(PlayerPawn *p, unsigned used)
+{
+    const weaponinfo_t &wi = p->weaponinfo[p->readyweapon];
+    if (used > 0xFFF0)
+        used = wi.ammopershoot;
+
+    bool mbf21 = compat::Get().mbf21;
+    if (mbf21)
+    {
+        if (wi.ammo == am_noammo)
+            return;
+        if (wi.eflags & WEF_MBF21_PER_SHOT)
+            used = wi.ammopershoot;
+    }
+    p->ammo[wi.ammo] = compat::AmmoAfterShot(mbf21, p->ammo[wi.ammo], int(used));
+}
+
 //
 // A_GunFlash
 //
 void A_GunFlash(PlayerPawn *p, pspdef_t *psp)
 {
     p->pres->SetAnim(presentation_t::Shoot);
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 }
 
 //
@@ -455,7 +531,10 @@ void A_Punch(PlayerPawn *p, pspdef_t *psp)
     angle += P_SignedRandom() << 18;
 
     float sine;
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    // 1x p_pspr.c:852: MBF autoaim prefers enemies over friends
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine, true);
+    if (P_MbfAI() && !aimed)
+        p->AimLineAttack(angle, MELEERANGE, sine, false);
     PuffType = MT_NONE;
     Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage);
 
@@ -521,7 +600,7 @@ void A_Saw(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FireMissile(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
+    SubtractAmmo(p, 0xFFFF);
     p->SpawnPlayerMissile(MT_ROCKET);
 }
 
@@ -530,7 +609,7 @@ void A_FireMissile(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FireBFG(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
+    SubtractAmmo(p, 0xFFFF);
     p->SpawnPlayerMissile(MT_BFG);
 }
 
@@ -539,9 +618,8 @@ void A_FireBFG(PlayerPawn *p, pspdef_t *psp)
 //
 void A_FirePlasma(PlayerPawn *p, pspdef_t *psp)
 {
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= p->weaponinfo[p->readyweapon].ammopershoot;
-    p->SetPsprite(ps_flash,
-                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + (P_Random() & 1)));
+    SubtractAmmo(p, 0xFFFF);
+    A_FireFlashRecoil(p, P_Random() & 1);
     p->SpawnPlayerMissile(MT_PLASMA);
 }
 
@@ -611,8 +689,8 @@ void A_FirePistol(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_pistol);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    SubtractAmmo(p, 1);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     P_GunShot(p, !p->refire);
@@ -626,8 +704,8 @@ void A_FireShotgun(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_shotgn);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    SubtractAmmo(p, 1);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     for (int i = 0; i < 7; i++)
@@ -642,9 +720,9 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
     S_StartAttackSound(p, sfx_dshtgn);
     p->pres->SetAnim(presentation_t::Shoot);
 
-    p->ammo[p->weaponinfo[p->readyweapon].ammo] -= 2;
+    SubtractAmmo(p, 2);
 
-    p->SetPsprite(ps_flash, p->weaponinfo[p->readyweapon].flashstate);
+    A_FireFlashRecoil(p, 0);
 
     bulletsine = P_BulletSlope(p);
     PuffType = MT_PUFF;
@@ -685,11 +763,9 @@ void A_FireCGun(PlayerPawn *p, pspdef_t *psp)
         return;
 
     p->pres->SetAnim(presentation_t::Shoot);
-    p->ammo[p->weaponinfo[p->readyweapon].ammo]--;
+    SubtractAmmo(p, 1);
 
-    p->SetPsprite(ps_flash,
-                  weaponstatenum_t(p->weaponinfo[p->readyweapon].flashstate + psp->state -
-                                   &weaponstates[S_CHAIN1]));
+    A_FireFlashRecoil(p, psp->state - &weaponstates[S_CHAIN1]);
     bulletsine = P_BulletSlope(p);
     P_GunShot(p, !p->refire);
 }
@@ -750,4 +826,231 @@ void A_BFGSpray(DActor *mo)
 void A_BFGsound(PlayerPawn *p, pspdef_t *psp)
 {
     S_StartAttackSound(p, sfx_bfg);
+}
+
+//==========================================================================
+//  MBF21 weapon actions (1x p_pspr.c:1270-1600, after DSDA-Doom).
+//  Arguments are the "Args1-8" of the calling weapon state.
+//==========================================================================
+
+static inline bool WArgSet(const weaponstate_t *st, int i)
+{
+    return (st->args_set >> i) & 1;
+}
+
+/// Index of the psprite layer that \p psp is (SetPsprite takes the layer).
+static inline int PspIndex(PlayerPawn *p, pspdef_t *psp)
+{
+    return int(psp - &p->psprites[0]);
+}
+
+/// A_WeaponProjectile: fire a missile with adjustable angle, pitch and spawn offsets. No ammo.
+///   args[0] thing type (DeHackEd number), [1] angle, [2] pitch (fixed degrees),
+///   [3] x/y spawn offset, [4] z spawn offset.
+void A_WeaponProjectile(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    if (st->args[0] <= 0)
+        return; // 1x: p_type < 0
+
+    mobjtype_t type = mobjtype_t(DEH_ThingToType(st->args[0]));
+
+    DActor *mo = p->SpawnPlayerMissile(type);
+    if (!mo)
+        return;
+
+    // adjust angle
+    mo->yaw += compat::ProjectileAngle(st->args[1]);
+    fixed_t speed = mo->info->speed;
+    mo->vel.x = speed * Cos(mo->yaw);
+    mo->vel.y = speed * Sin(mo->yaw);
+
+    // adjust pitch, approximated using the finetangent table like autoaim
+    mo->vel.z = speed * fixed_t(compat::FixedDegreesToSlope(st->args[2]), true);
+
+    // adjust the position to not be exactly on the player
+    angle_t pan = p->yaw - ANG90;
+    fixed_t ofs_xy(st->args[3], true);
+    mo->pos.x += ofs_xy * Cos(pan);
+    mo->pos.y += ofs_xy * Sin(pan);
+    mo->pos.z += fixed_t(st->args[4], true);
+
+    // set the tracer to the autoaim target, so a seeker missile prefers that monster
+    mo->tracer = P_SPMAutoaimTarget;
+}
+
+/// A_WeaponBulletAttack: args[0] horizontal spread, [1] vertical spread (fixed degrees),
+/// [2] bullets (1), [3] damage base (5), [4] damage modulus (3). No ammo.
+void A_WeaponBulletAttack(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    int hspread = st->args[0];
+    int vspread = st->args[1];
+    int numbullets = compat::ArgOrDefault(WArgSet(st, 2), st->args[2], 1);
+    int damagebase = compat::ArgOrDefault(WArgSet(st, 3), st->args[3], 5);
+    int damagemod = compat::ArgOrDefault(WArgSet(st, 4), st->args[4], 3);
+    if (damagemod == 0)
+        damagemod = 3; // 1x: otherwise it would fault
+
+    // 2x aims with the sine of the pitch, MBF21 adds slopes
+    float sine = P_BulletSlope(p);
+    float aimslope = sine / sqrtf(1.0f - sine * sine);
+
+    for (int i = 0; i < numbullets; i++)
+    {
+        int damage = (P_Random() % damagemod + 1) * damagebase;
+        angle_t angle = p->yaw + compat::HitscanSpreadAngle(hspread, P_SignedRandom());
+        float slope =
+            aimslope +
+            compat::AngleToSlope(compat::HitscanSpreadAngle(vspread, P_SignedRandom())) / 65536.0f;
+        PuffType = MT_PUFF;
+        p->LineAttack(angle, MISSILERANGE, slope / sqrtf(1.0f + slope * slope), damage);
+    }
+}
+
+/// A_WeaponMeleeAttack: args[0] damage base (2), [1] modulus (10), [2] berserk multiplier
+/// (fixed point), [3] hit sound, [4] range (fixed point, default the player's melee range).
+void A_WeaponMeleeAttack(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    int damagebase = compat::ArgOrDefault(WArgSet(st, 0), st->args[0], 2);
+    int damagemod = compat::ArgOrDefault(WArgSet(st, 1), st->args[1], 10);
+    if (damagemod == 0)
+        damagemod = 10; // 1x: otherwise it would fault
+    int bzkmult = st->args[2];
+    int hitsound = st->args[3];
+
+    float range = st->args[4] ? fixed_t(st->args[4], true).Float()
+                              : (p->info->meleerange > 0 ? p->info->meleerange : float(MELEERANGE));
+
+    int damage = (P_Random() % damagemod + 1) * damagebase;
+    if (bzkmult && p->powers[pw_strength])
+        damage = (fixed_t(damage) * fixed_t(bzkmult, true)).floor(); // 1x FIXED_TO_INT(damage*bzkmult)
+
+    // slight randomization
+    angle_t angle = p->yaw + (P_SignedRandom() << 18);
+
+    // make autoaim prefer enemies
+    float sine;
+    Actor *aimed = p->AimLineAttack(angle, range, sine, true); // friend protection
+    if (!aimed)
+        aimed = p->AimLineAttack(angle, range, sine, false);
+
+    PuffType = MT_NONE;
+    p->LineAttack(angle, range, sine, damage);
+
+    // missed
+    if (!aimed)
+        return;
+
+    // hit sound
+    if (hitsound)
+        S_StartSound(p, DEH_SoundToSfx(hitsound));
+
+    // turn to face the target
+    p->yaw = R_PointToAngle2(p->pos, aimed->pos);
+}
+
+/// A_WeaponSound: args[0] sound, [1] nonzero for full volume.  Needs explicit args.
+void A_WeaponSound(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state || !psp->state->args_set)
+        return;
+
+    int sfx = DEH_SoundToSfx(psp->state->args[0]);
+    if (psp->state->args[1])
+        S_StartLocalAmbSound(sfx); // no origin: centered, full volume
+    else
+        S_StartSound(p, sfx);
+}
+
+/// A_WeaponAlert: alert monsters to the player's presence (with WPF_SILENT weapons).
+void A_WeaponAlert(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state)
+        return;
+    P_NoiseAlert(p, p);
+}
+
+/// A_WeaponJump: args[0] state, [1] chance out of 255.  Needs explicit args.
+void A_WeaponJump(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state || !psp->state->args_set)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    if (P_Random() < st->args[1])
+        p->SetPsprite(PspIndex(p, psp), const_cast<weaponstate_t *>(DEH_FrameToWeaponState(st->args[0])));
+}
+
+/// A_ConsumeAmmo: args[0] ammo to consume, 0 = the weapon's ammo per shot.
+void A_ConsumeAmmo(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state)
+        return;
+
+    ammotype_t at = p->weaponinfo[p->readyweapon].ammo;
+    if (at == am_noammo)
+        return;
+
+    int used = psp->state->args[0];
+    if (used == 0)
+        used = p->weaponinfo[p->readyweapon].ammopershoot;
+
+    // subtract ammo, but don't let it get below zero
+    int cur = p->ammo[at] - used;
+    p->ammo[at] = (cur < 0) ? 0 : cur;
+}
+
+/// A_CheckAmmo: args[0] state to jump to, [1] ammo needed to NOT jump (0 = ammo per shot).
+void A_CheckAmmo(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state || !psp->state->args_set)
+        return;
+
+    ammotype_t at = p->weaponinfo[p->readyweapon].ammo;
+    if (at == am_noammo)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    int req = st->args[1];
+    if (req == 0)
+        req = p->weaponinfo[p->readyweapon].ammopershoot;
+
+    if (p->ammo[at] < req)
+        p->SetPsprite(PspIndex(p, psp), const_cast<weaponstate_t *>(DEH_FrameToWeaponState(st->args[0])));
+}
+
+/// A_RefireTo: args[0] state to jump to, [1] nonzero to skip the ammo check.
+void A_RefireTo(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state || !psp->state->args_set)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    if ((st->args[1] || p->CheckAmmo()) && (p->player->cmd.buttons & ticcmd_t::BT_ATTACK) &&
+        p->pendingweapon == wp_none && p->health)
+        p->SetPsprite(PspIndex(p, psp), const_cast<weaponstate_t *>(DEH_FrameToWeaponState(st->args[0])));
+}
+
+/// A_GunFlashTo: args[0] state for the flash layer, [1] nonzero to leave the player's own state.
+void A_GunFlashTo(PlayerPawn *p, pspdef_t *psp)
+{
+    if (!compat::Get().mbf21_action || !psp->state || !psp->state->args_set)
+        return;
+
+    const weaponstate_t *st = psp->state;
+    if (!st->args[1]) // 1x: P_SetMobjState(S_PLAY_ATK2)
+        p->pres->SetAnim(presentation_t::Shoot);
+
+    p->SetPsprite(ps_flash, const_cast<weaponstate_t *>(DEH_FrameToWeaponState(st->args[0])));
 }

@@ -604,7 +604,13 @@ char orig_sprnames[NUMSPRITES][5] = {"NONE", // no sprite
                                      "RADE",
                                      "WATR",
                                      "KORX",
-                                     "ABAT"};
+                                     "ABAT",
+                                     "DOGS",
+                                     "WRKM",
+                                     "WRKF",
+                                     "HOSA",
+                                     "HOSB",
+                                     "HOSV"};
 
 #define WST(spr_num, frame, tics, action, next_num)                                                \
     {                                                                                              \
@@ -5734,9 +5740,128 @@ state_t states[NUMSTATES] = {
     ST(SPR_ABAT, 0, 2, A_BatMove, S_BAT2),                          // S_BAT1
     ST(SPR_ABAT, 1, 2, A_BatMove, S_BAT3),                          // S_BAT2
     ST(SPR_ABAT, 2, 2, A_BatMove, S_BAT1),                          // S_BAT3
-    ST(SPR_ABAT, 0, 2, NULL, S_NULL)                                // S_BAT_DEATH
+    ST(SPR_ABAT, 0, 2, NULL, S_NULL),                               // S_BAT_DEATH
+    ST(SPR_DOGS, 0, 10, A_Look, S_DOGS_STND2), // S_DOGS_STND
+    ST(SPR_DOGS, 1, 10, A_Look, S_DOGS_STND), // S_DOGS_STND2
+    ST(SPR_DOGS, 0, 2, A_Chase, S_DOGS_RUN2), // S_DOGS_RUN1
+    ST(SPR_DOGS, 0, 2, A_Chase, S_DOGS_RUN3), // S_DOGS_RUN2
+    ST(SPR_DOGS, 1, 2, A_Chase, S_DOGS_RUN4), // S_DOGS_RUN3
+    ST(SPR_DOGS, 1, 2, A_Chase, S_DOGS_RUN5), // S_DOGS_RUN4
+    ST(SPR_DOGS, 2, 2, A_Chase, S_DOGS_RUN6), // S_DOGS_RUN5
+    ST(SPR_DOGS, 2, 2, A_Chase, S_DOGS_RUN7), // S_DOGS_RUN6
+    ST(SPR_DOGS, 3, 2, A_Chase, S_DOGS_RUN8), // S_DOGS_RUN7
+    ST(SPR_DOGS, 3, 2, A_Chase, S_DOGS_RUN1), // S_DOGS_RUN8
+    ST(SPR_DOGS, 4, 8, A_FaceTarget, S_DOGS_ATK2), // S_DOGS_ATK1
+    ST(SPR_DOGS, 5, 8, A_FaceTarget, S_DOGS_ATK3), // S_DOGS_ATK2
+    ST(SPR_DOGS, 6, 8, A_SargAttack, S_DOGS_RUN1), // S_DOGS_ATK3
+    ST(SPR_DOGS, 7, 2, NULL, S_DOGS_PAIN2), // S_DOGS_PAIN
+    ST(SPR_DOGS, 7, 2, A_Pain, S_DOGS_RUN1), // S_DOGS_PAIN2
+    ST(SPR_DOGS, 8, 8, NULL, S_DOGS_DIE2), // S_DOGS_DIE1
+    ST(SPR_DOGS, 9, 8, A_Scream, S_DOGS_DIE3), // S_DOGS_DIE2
+    ST(SPR_DOGS, 10, 4, NULL, S_DOGS_DIE4), // S_DOGS_DIE3
+    ST(SPR_DOGS, 11, 4, A_Fall, S_DOGS_DIE5), // S_DOGS_DIE4
+    ST(SPR_DOGS, 12, 4, NULL, S_DOGS_DIE6), // S_DOGS_DIE5
+    ST(SPR_DOGS, 13, -1, NULL, S_NULL), // S_DOGS_DIE6
+    ST(SPR_DOGS, 13, 5, NULL, S_DOGS_RAISE2), // S_DOGS_RAISE1
+    ST(SPR_DOGS, 12, 5, NULL, S_DOGS_RAISE3), // S_DOGS_RAISE2
+    ST(SPR_DOGS, 11, 5, NULL, S_DOGS_RAISE4), // S_DOGS_RAISE3
+    ST(SPR_DOGS, 10, 5, NULL, S_DOGS_RAISE5), // S_DOGS_RAISE4
+    ST(SPR_DOGS, 9, 5, NULL, S_DOGS_RAISE6), // S_DOGS_RAISE5
+    ST(SPR_DOGS, 8, 5, NULL, S_DOGS_RUN1), // S_DOGS_RAISE6
+    ST(SPR_WORKM, 0, 10, A_HostageLook, S_WORKM_STND), // S_WORKM_STND
+    ST(SPR_WORKM, 1, 6, A_Follow, S_WORKM_RUN2), // S_WORKM_RUN1
+    ST(SPR_WORKM, 2, 6, A_Follow, S_WORKM_RUN3), // S_WORKM_RUN2
+    ST(SPR_WORKM, 3, 6, A_Follow, S_WORKM_RUN4), // S_WORKM_RUN3
+    ST(SPR_WORKM, 4, 6, A_Follow, S_WORKM_RUN1), // S_WORKM_RUN4
+    ST(SPR_WORKM, 5, 5, A_HostageFlee, S_WORKM_PANIC2), // S_WORKM_PANIC1
+    ST(SPR_WORKM, 6, 5, A_HostageFlee, S_WORKM_PANIC3), // S_WORKM_PANIC2
+    ST(SPR_WORKM, 7, 5, A_HostageFlee, S_WORKM_PANIC4), // S_WORKM_PANIC3
+    ST(SPR_WORKM, 8, 5, A_HostageFlee, S_WORKM_PANIC1), // S_WORKM_PANIC4
+    ST(SPR_WORKM, 9, 6, A_HostageFree, S_WORKM_FREE2), // S_WORKM_FREE1
+    ST(SPR_WORKM, 10, 6, A_HostageFree, S_WORKM_RUN1), // S_WORKM_FREE2
+    ST(SPR_WORKM, 11, 5, A_Pain, S_WORKM_RUN1), // S_WORKM_PAIN1
+    ST(SPR_WORKM, 12, 5, A_Fall, S_WORKM_DIE2), // S_WORKM_DIE1
+    ST(SPR_WORKM, 13, -1, NULL, S_NULL), // S_WORKM_DIE2
+    ST(SPR_WORKM, 14, 5, A_Fall, S_WORKM_XDIE2), // S_WORKM_XDIE1
+    ST(SPR_WORKM, 15, -1, NULL, S_NULL), // S_WORKM_XDIE2
+    ST(SPR_WORKF, 0, 10, A_HostageLook, S_WORKF_STND), // S_WORKF_STND
+    ST(SPR_WORKF, 1, 6, A_Follow, S_WORKF_RUN2), // S_WORKF_RUN1
+    ST(SPR_WORKF, 2, 6, A_Follow, S_WORKF_RUN3), // S_WORKF_RUN2
+    ST(SPR_WORKF, 3, 6, A_Follow, S_WORKF_RUN4), // S_WORKF_RUN3
+    ST(SPR_WORKF, 4, 6, A_Follow, S_WORKF_RUN1), // S_WORKF_RUN4
+    ST(SPR_WORKF, 5, 5, A_HostageFlee, S_WORKF_PANIC2), // S_WORKF_PANIC1
+    ST(SPR_WORKF, 6, 5, A_HostageFlee, S_WORKF_PANIC3), // S_WORKF_PANIC2
+    ST(SPR_WORKF, 7, 5, A_HostageFlee, S_WORKF_PANIC4), // S_WORKF_PANIC3
+    ST(SPR_WORKF, 8, 5, A_HostageFlee, S_WORKF_PANIC1), // S_WORKF_PANIC4
+    ST(SPR_WORKF, 9, 6, A_HostageFree, S_WORKF_FREE2), // S_WORKF_FREE1
+    ST(SPR_WORKF, 10, 6, A_HostageFree, S_WORKF_RUN1), // S_WORKF_FREE2
+    ST(SPR_WORKF, 11, 5, A_Pain, S_WORKF_RUN1), // S_WORKF_PAIN1
+    ST(SPR_WORKF, 12, 5, A_Fall, S_WORKF_DIE2), // S_WORKF_DIE1
+    ST(SPR_WORKF, 13, -1, NULL, S_NULL), // S_WORKF_DIE2
+    ST(SPR_WORKF, 14, 5, A_Fall, S_WORKF_XDIE2), // S_WORKF_XDIE1
+    ST(SPR_WORKF, 15, -1, NULL, S_NULL), // S_WORKF_XDIE2
+    ST(SPR_HOSA, 0, 10, A_HostageLook, S_HOSA_STND), // S_HOSA_STND
+    ST(SPR_HOSA, 1, 6, A_Follow, S_HOSA_RUN2), // S_HOSA_RUN1
+    ST(SPR_HOSA, 2, 6, A_Follow, S_HOSA_RUN3), // S_HOSA_RUN2
+    ST(SPR_HOSA, 3, 6, A_Follow, S_HOSA_RUN4), // S_HOSA_RUN3
+    ST(SPR_HOSA, 4, 6, A_Follow, S_HOSA_RUN1), // S_HOSA_RUN4
+    ST(SPR_HOSA, 5, 5, A_HostageFlee, S_HOSA_PANIC2), // S_HOSA_PANIC1
+    ST(SPR_HOSA, 6, 5, A_HostageFlee, S_HOSA_PANIC3), // S_HOSA_PANIC2
+    ST(SPR_HOSA, 7, 5, A_HostageFlee, S_HOSA_PANIC4), // S_HOSA_PANIC3
+    ST(SPR_HOSA, 8, 5, A_HostageFlee, S_HOSA_PANIC1), // S_HOSA_PANIC4
+    ST(SPR_HOSA, 9, 6, A_HostageFree, S_HOSA_FREE2), // S_HOSA_FREE1
+    ST(SPR_HOSA, 10, 6, A_HostageFree, S_HOSA_RUN1), // S_HOSA_FREE2
+    ST(SPR_HOSA, 11, 5, A_Pain, S_HOSA_RUN1), // S_HOSA_PAIN1
+    ST(SPR_HOSA, 12, 5, A_Fall, S_HOSA_DIE2), // S_HOSA_DIE1
+    ST(SPR_HOSA, 13, -1, NULL, S_NULL), // S_HOSA_DIE2
+    ST(SPR_HOSA, 14, 5, A_Fall, S_HOSA_XDIE2), // S_HOSA_XDIE1
+    ST(SPR_HOSA, 15, -1, NULL, S_NULL), // S_HOSA_XDIE2
+    ST(SPR_HOSB, 0, 10, A_HostageLook, S_HOSB_STND), // S_HOSB_STND
+    ST(SPR_HOSB, 1, 6, A_Follow, S_HOSB_RUN2), // S_HOSB_RUN1
+    ST(SPR_HOSB, 2, 6, A_Follow, S_HOSB_RUN3), // S_HOSB_RUN2
+    ST(SPR_HOSB, 3, 6, A_Follow, S_HOSB_RUN4), // S_HOSB_RUN3
+    ST(SPR_HOSB, 4, 6, A_Follow, S_HOSB_RUN1), // S_HOSB_RUN4
+    ST(SPR_HOSB, 5, 5, A_HostageFlee, S_HOSB_PANIC2), // S_HOSB_PANIC1
+    ST(SPR_HOSB, 6, 5, A_HostageFlee, S_HOSB_PANIC3), // S_HOSB_PANIC2
+    ST(SPR_HOSB, 7, 5, A_HostageFlee, S_HOSB_PANIC4), // S_HOSB_PANIC3
+    ST(SPR_HOSB, 8, 5, A_HostageFlee, S_HOSB_PANIC1), // S_HOSB_PANIC4
+    ST(SPR_HOSB, 9, 6, A_HostageFree, S_HOSB_FREE2), // S_HOSB_FREE1
+    ST(SPR_HOSB, 10, 6, A_HostageFree, S_HOSB_RUN1), // S_HOSB_FREE2
+    ST(SPR_HOSB, 11, 5, A_Pain, S_HOSB_RUN1), // S_HOSB_PAIN1
+    ST(SPR_HOSB, 12, 5, A_Fall, S_HOSB_DIE2), // S_HOSB_DIE1
+    ST(SPR_HOSB, 13, -1, NULL, S_NULL), // S_HOSB_DIE2
+    ST(SPR_HOSB, 14, 5, A_Fall, S_HOSB_XDIE2), // S_HOSB_XDIE1
+    ST(SPR_HOSB, 15, -1, NULL, S_NULL), // S_HOSB_XDIE2
+    ST(SPR_HOSV, 0, 10, A_HostageLook, S_HOSV_STND), // S_HOSV_STND
+    ST(SPR_HOSV, 1, 6, A_Follow, S_HOSV_RUN2), // S_HOSV_RUN1
+    ST(SPR_HOSV, 2, 6, A_Follow, S_HOSV_RUN3), // S_HOSV_RUN2
+    ST(SPR_HOSV, 3, 6, A_Follow, S_HOSV_RUN4), // S_HOSV_RUN3
+    ST(SPR_HOSV, 4, 6, A_Follow, S_HOSV_RUN1), // S_HOSV_RUN4
+    ST(SPR_HOSV, 5, 5, A_HostageFlee, S_HOSV_PANIC2), // S_HOSV_PANIC1
+    ST(SPR_HOSV, 6, 5, A_HostageFlee, S_HOSV_PANIC3), // S_HOSV_PANIC2
+    ST(SPR_HOSV, 7, 5, A_HostageFlee, S_HOSV_PANIC4), // S_HOSV_PANIC3
+    ST(SPR_HOSV, 8, 5, A_HostageFlee, S_HOSV_PANIC1), // S_HOSV_PANIC4
+    ST(SPR_HOSV, 9, 6, A_HostageFree, S_HOSV_FREE2), // S_HOSV_FREE1
+    ST(SPR_HOSV, 10, 6, A_HostageFree, S_HOSV_RUN1), // S_HOSV_FREE2
+    ST(SPR_HOSV, 11, 5, A_Pain, S_HOSV_RUN1), // S_HOSV_PAIN1
+    ST(SPR_HOSV, 12, 5, A_Fall, S_HOSV_DIE2), // S_HOSV_DIE1
+    ST(SPR_HOSV, 13, -1, NULL, S_NULL), // S_HOSV_DIE2
+    ST(SPR_HOSV, 14, 5, A_Fall, S_HOSV_XDIE2), // S_HOSV_XDIE1
+    ST(SPR_HOSV, 15, -1, NULL, S_NULL), // S_HOSV_XDIE2
 };
 
 #undef WST
 #undef WST2
 #undef ST
+
+
+/// The Demon/Spectre run and pain frames have SKILL5FAST by default (1x), they were halved by
+/// fastmonsters in vanilla.
+static struct Mbf21DefaultFrameFlags
+{
+    Mbf21DefaultFrameFlags()
+    {
+        for (int i = S_SARG_RUN1; i <= S_SARG_PAIN2; i++)
+            states[i].frflags |= SFF_SKILL5_FAST;
+    }
+} mbf21_default_frame_flags;

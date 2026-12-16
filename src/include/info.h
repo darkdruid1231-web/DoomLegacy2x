@@ -609,6 +609,19 @@ enum spritenum_t
     SPR_KORX,
     SPR_ABAT,
 
+    SPR_DOGS, // MBF helper dog
+
+    // 1x hostages (ENABLE_HOSTAGE)
+    SPR_WORKM,
+    SPR_WORKF,
+    SPR_HOSA,
+    SPR_HOSB,
+    SPR_HOSV,
+
+    // Free sprites for DeHackEd remapping (1x NUM_SPRITES_EXT): DEHEXTRA SPxx, DSDA, unknown.
+    SPR_DEH_FIRST,
+    SPR_DEH_LAST = SPR_DEH_FIRST + 127,
+
     NUMSPRITES
 };
 
@@ -5720,6 +5733,121 @@ enum statenum_t
     S_BAT_DEATH,
     S_HEXEN_END = S_BAT_DEATH,
 
+    // MBF helper dog
+    S_DOGS_STND,
+    S_DOGS_STND2,
+    S_DOGS_RUN1,
+    S_DOGS_RUN2,
+    S_DOGS_RUN3,
+    S_DOGS_RUN4,
+    S_DOGS_RUN5,
+    S_DOGS_RUN6,
+    S_DOGS_RUN7,
+    S_DOGS_RUN8,
+    S_DOGS_ATK1,
+    S_DOGS_ATK2,
+    S_DOGS_ATK3,
+    S_DOGS_PAIN,
+    S_DOGS_PAIN2,
+    S_DOGS_DIE1,
+    S_DOGS_DIE2,
+    S_DOGS_DIE3,
+    S_DOGS_DIE4,
+    S_DOGS_DIE5,
+    S_DOGS_DIE6,
+    S_DOGS_RAISE1,
+    S_DOGS_RAISE2,
+    S_DOGS_RAISE3,
+    S_DOGS_RAISE4,
+    S_DOGS_RAISE5,
+    S_DOGS_RAISE6,
+
+    // 1x hostages (ENABLE_HOSTAGE)
+    S_WORKM_STND,
+    S_WORKM_RUN1,
+    S_WORKM_RUN2,
+    S_WORKM_RUN3,
+    S_WORKM_RUN4,
+    S_WORKM_PANIC1,
+    S_WORKM_PANIC2,
+    S_WORKM_PANIC3,
+    S_WORKM_PANIC4,
+    S_WORKM_FREE1,
+    S_WORKM_FREE2,
+    S_WORKM_PAIN1,
+    S_WORKM_DIE1,
+    S_WORKM_DIE2,
+    S_WORKM_XDIE1,
+    S_WORKM_XDIE2,
+    S_WORKF_STND,
+    S_WORKF_RUN1,
+    S_WORKF_RUN2,
+    S_WORKF_RUN3,
+    S_WORKF_RUN4,
+    S_WORKF_PANIC1,
+    S_WORKF_PANIC2,
+    S_WORKF_PANIC3,
+    S_WORKF_PANIC4,
+    S_WORKF_FREE1,
+    S_WORKF_FREE2,
+    S_WORKF_PAIN1,
+    S_WORKF_DIE1,
+    S_WORKF_DIE2,
+    S_WORKF_XDIE1,
+    S_WORKF_XDIE2,
+    S_HOSA_STND,
+    S_HOSA_RUN1,
+    S_HOSA_RUN2,
+    S_HOSA_RUN3,
+    S_HOSA_RUN4,
+    S_HOSA_PANIC1,
+    S_HOSA_PANIC2,
+    S_HOSA_PANIC3,
+    S_HOSA_PANIC4,
+    S_HOSA_FREE1,
+    S_HOSA_FREE2,
+    S_HOSA_PAIN1,
+    S_HOSA_DIE1,
+    S_HOSA_DIE2,
+    S_HOSA_XDIE1,
+    S_HOSA_XDIE2,
+    S_HOSB_STND,
+    S_HOSB_RUN1,
+    S_HOSB_RUN2,
+    S_HOSB_RUN3,
+    S_HOSB_RUN4,
+    S_HOSB_PANIC1,
+    S_HOSB_PANIC2,
+    S_HOSB_PANIC3,
+    S_HOSB_PANIC4,
+    S_HOSB_FREE1,
+    S_HOSB_FREE2,
+    S_HOSB_PAIN1,
+    S_HOSB_DIE1,
+    S_HOSB_DIE2,
+    S_HOSB_XDIE1,
+    S_HOSB_XDIE2,
+    S_HOSV_STND,
+    S_HOSV_RUN1,
+    S_HOSV_RUN2,
+    S_HOSV_RUN3,
+    S_HOSV_RUN4,
+    S_HOSV_PANIC1,
+    S_HOSV_PANIC2,
+    S_HOSV_PANIC3,
+    S_HOSV_PANIC4,
+    S_HOSV_FREE1,
+    S_HOSV_FREE2,
+    S_HOSV_PAIN1,
+    S_HOSV_DIE1,
+    S_HOSV_DIE2,
+    S_HOSV_XDIE1,
+    S_HOSV_XDIE2,
+
+    // Free states for DeHackEd remapping (1x NUM_STATES_EXT): MBF21, DEHEXTRA, unknown frames.
+    S_DEH_FIRST,
+    S_DEH_LAST = S_DEH_FIRST + 511,
+
     NUMSTATES
 };
 
@@ -6463,6 +6591,13 @@ enum mobjtype_t
     MT_BAT,
     MT_HEXEN_END = MT_BAT,
 
+    // 1x hostages (ENABLE_HOSTAGE)
+    MT_WORKERM,
+    MT_WORKERF,
+    MT_HOSTAGEA,
+    MT_HOSTAGEB,
+    MT_HOSTAGEV,
+
     NUMMOBJTYPES
 };
 
@@ -6481,6 +6616,18 @@ struct state_t
     Sint32 tics;        ///< Duration of the state in tics, -1 means infinite.
     actionf_p1 action;  ///< Action function to call when entering this state, or NULL if none.
     state_t *nextstate; ///< The next state.
+    Sint32 parm1, parm2; ///< MBF "Unknown 1/2" parameters (DeHackEd), used by the MBF actions.
+    Sint32 args[8];      ///< MBF21 "Args1-8" parameters (DeHackEd), used by the MBF21 actions.
+    Uint8 args_set;      ///< Bit i set: args[i] was given explicitly (otherwise the action defaults it).
+    Uint8 frflags;       ///< MBF21 frame flags (state_frame_flags_t)
+};
+
+/// MBF21 frame flags (1x infoext.h:61, the SKILL5FAST bit of "MBF21 Bits")
+enum state_frame_flags_t
+{
+    SFF_SKILL5_FAST = 0x01,    ///< tics halve with fastmonsters / nightmare
+    SFF_SKILL5_APPLIED = 0x02, ///< the halving is currently applied
+    SFF_SKILL5_LSB = 0x04,     ///< saved low bit of the tics, to restore them exactly
 };
 
 /// \brief Description of a single first-person sprite (weapon) state
@@ -6494,6 +6641,8 @@ struct weaponstate_t
     actionf_p2 action; ///< Action function to call when entering this state, or NULL if none.
     weaponstate_t *nextstate; ///< The next state.
     Sint32 misc1, misc2;      ///< x and y coordinates for the weapon sprites.
+    Sint32 args[8];           ///< MBF21 "Args1-8" parameters (DeHackEd), used by the MBF21 actions.
+    Uint8 args_set;           ///< Bit i set: args[i] was given explicitly (otherwise the action defaults it).
 };
 
 /// \brief DActor initial properties
@@ -6532,6 +6681,13 @@ struct mobjinfo_t
     touchfunc_t touchf;    ///< If MF_TOUCHFUNC is set, this function is to be called when touching
                            ///< another Actor.
     const char *classname; ///< TEST, DECORATE class name.
+    Uint32 flags3;         ///< mobjflag3_t flags (MBF/MBF21). Last, so tables may omit it.
+    float meleerange;      ///< MBF21 "Melee range" in map units; 0 = default (64, 128 for LONGMELEE).
+    Uint8 infight_group;   ///< MBF21 "Infighting group", 0 = default (compat::IG_*).
+    Uint8 projectile_group; ///< MBF21 "Projectile group", 0 = default (compat::PG_*).
+    Uint8 splash_group;    ///< MBF21 "Splash group", 0 = default (compat::SG_*).
+    Sint32 ripsound;       ///< MBF21 "Rip sound" (sfx id), played when a RIP missile hits.
+    Sint32 dropitem;       ///< DEHEXTRA "Dropped item": 0 = built-in drop, -1 = none, else mobjtype+1.
 };
 
 extern state_t states[NUMSTATES];

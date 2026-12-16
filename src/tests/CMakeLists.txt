@@ -70,6 +70,235 @@ target_compile_definitions(test_fixed_t_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME fixed_t_gtest COMMAND test_fixed_t_gtest)
 
 # ---------------------------------------------------------------------------
+# test_compat_gtest — Boom/MBF/MBF21 compatibility state.  Characterisation
+# tests taken from Doom Legacy 1.48.18 (legacy_one g_game.c); see the file
+# header.  Pure logic, links util_base only.
+# ---------------------------------------------------------------------------
+add_executable(test_compat_gtest unit/test_compat_gtest.cpp)
+target_include_directories(test_compat_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_compat_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME compat_gtest COMMAND test_compat_gtest)
+
+# ---------------------------------------------------------------------------
+# test_compat_mbf_gtest — MBF dropoff / staylift / pursuit / helpfriend.
+# Characterisation tests from Doom Legacy 1.48.18 (legacy_one p_map.c,
+# p_enemy.c).  Pure logic, links util_base only.
+# ---------------------------------------------------------------------------
+add_executable(test_compat_mbf_gtest unit/test_compat_mbf_gtest.cpp)
+target_include_directories(test_compat_mbf_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_compat_mbf_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME compat_mbf_gtest COMMAND test_compat_mbf_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netfile_gtest — network file transfer: real client/server state machines,
+# real files in a temp dir, in-memory network.  1x d_netfil.c.
+# ---------------------------------------------------------------------------
+add_executable(test_netfile_gtest unit/test_netfile_gtest.cpp ../util/md5.cpp)
+target_include_directories(test_netfile_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netfile_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netfile_gtest COMMAND test_netfile_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netrepair_gtest — network repair rules: checksum, fault escalation, repair
+# messages, player descriptors.  1x d_clisrv.c.
+# ---------------------------------------------------------------------------
+add_executable(test_netrepair_gtest unit/test_netrepair_gtest.cpp)
+target_include_directories(test_netrepair_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netrepair_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netrepair_gtest COMMAND test_netrepair_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netwait_gtest — wait for players before a netgame starts.  1x d_clisrv.c 2725-2900.
+# ---------------------------------------------------------------------------
+add_executable(test_netwait_gtest unit/test_netwait_gtest.cpp)
+target_include_directories(test_netwait_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netwait_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netwait_gtest COMMAND test_netwait_gtest)
+
+# ---------------------------------------------------------------------------
+# test_botcfg_gtest — bot configuration rules.  1x b_game.c.
+# ---------------------------------------------------------------------------
+add_executable(test_botcfg_gtest unit/test_botcfg_gtest.cpp)
+target_include_directories(test_botcfg_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_botcfg_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME botcfg_gtest COMMAND test_botcfg_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netstate_gtest — the per-tic player state packet, bots included.
+# ---------------------------------------------------------------------------
+add_executable(test_netstate_gtest unit/test_netstate_gtest.cpp)
+target_include_directories(test_netstate_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netstate_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netticcmd_gtest — the client's per-tic input packet.
+# ---------------------------------------------------------------------------
+add_executable(test_netticcmd_gtest unit/test_netticcmd_gtest.cpp)
+target_include_directories(test_netticcmd_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netticcmd_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
+
+# ---------------------------------------------------------------------------
+# test_tables_gtest — finetangent lookups outside the table (software renderer, #68).
+# ---------------------------------------------------------------------------
+add_executable(test_tables_gtest unit/test_tables_gtest.cpp)
+target_include_directories(test_tables_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_tables_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME tables_gtest COMMAND test_tables_gtest)
+
+# ---------------------------------------------------------------------------
+# test_swdepth_gtest — software renderer framebuffer depth for scr_depth (#68).
+# ---------------------------------------------------------------------------
+add_executable(test_swdepth_gtest unit/test_swdepth_gtest.cpp)
+target_include_directories(test_swdepth_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_swdepth_gtest PRIVATE gtest)
+add_test(NAME swdepth_gtest COMMAND test_swdepth_gtest)
+
+# ---------------------------------------------------------------------------
+# test_palettecopy_gtest — the renderer's private copy of PLAYPAL.
+# ---------------------------------------------------------------------------
+add_executable(test_palettecopy_gtest unit/test_palettecopy_gtest.cpp)
+target_include_directories(test_palettecopy_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_palettecopy_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME palettecopy_gtest COMMAND test_palettecopy_gtest)
+
+# ---------------------------------------------------------------------------
+# test_netserver_gtest — server settings rules (sv_name, sv_maxplayers, join checks).
+# ---------------------------------------------------------------------------
+add_executable(test_netserver_gtest unit/test_netserver_gtest.cpp)
+target_include_directories(test_netserver_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_netserver_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netserver_gtest COMMAND test_netserver_gtest)
+
+# test_mserv_gtest — master server wire format.  1x mserv.c / mserv.h.
+add_executable(test_mserv_gtest unit/test_mserv_gtest.cpp)
+target_include_directories(test_mserv_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_mserv_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME mserv_gtest COMMAND test_mserv_gtest)
+
+# test_netchat_gtest — who sees a chat message.  1x hu_stuff.c:349.
+add_executable(test_netchat_gtest unit/test_netchat_gtest.cpp)
+target_include_directories(test_netchat_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_netchat_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME netchat_gtest COMMAND test_netchat_gtest)
+
+# test_netaddr_gtest — "host[:port]" addresses.
+add_executable(test_netaddr_gtest unit/test_netaddr_gtest.cpp)
+target_include_directories(test_netaddr_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_netaddr_gtest PRIVATE gtest)
+add_test(NAME netaddr_gtest COMMAND test_netaddr_gtest)
+
+# test_mserv_client_gtest — master server client against a fake master on loopback.
+add_executable(test_mserv_client_gtest unit/test_mserv_client_gtest.cpp ../net/n_mserv.cpp)
+target_include_directories(test_mserv_client_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_mserv_client_gtest PRIVATE
+    util_base
+    gtest
+    pthread
+)
+add_test(NAME mserv_client_gtest COMMAND test_mserv_client_gtest)
+
+# ---------------------------------------------------------------------------
+# test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
+# loopback: targeted sends, client->server, stale peer indices.
+# ---------------------------------------------------------------------------
+add_executable(test_enet_adapter_gtest unit/test_enet_adapter_gtest.cpp ../net/EnetNetworkAdapter.cpp)
+target_include_directories(test_enet_adapter_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_enet_adapter_gtest PRIVATE
+    ${ENET_LIBRARIES}
+    gtest
+)
+add_test(NAME enet_adapter_gtest COMMAND test_enet_adapter_gtest)
+
+# ---------------------------------------------------------------------------
 # test_vector — vec_t<fixed_t> operations.
 # Links against util_base (no interface deps needed).
 # ---------------------------------------------------------------------------
@@ -133,6 +362,33 @@ target_include_directories(test_mapinfo PRIVATE ${SDL2_INCLUDE_DIRS})
 target_link_libraries(test_mapinfo util)
 target_compile_definitions(test_mapinfo PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME mapinfo COMMAND test_mapinfo)
+
+# ---------------------------------------------------------------------------
+# test_umapinfo — UMAPINFO storage (1x umapinfo.c) on top of the bundled parser.
+# ---------------------------------------------------------------------------
+add_executable(test_umapinfo unit/test_umapinfo.cpp ${CMAKE_SOURCE_DIR}/engine/g_umapinfo.cpp)
+target_link_libraries(test_umapinfo umapinfo)
+target_include_directories(test_umapinfo PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/umapinfo)
+add_test(NAME umapinfo COMMAND test_umapinfo)
+
+add_test(NAME umapinfo_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_umapinfo_test.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+add_test(NAME chex_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
+        ${CMAKE_BINARY_DIR}/chex.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(chex_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# ---------------------------------------------------------------------------
+# test_qmus2mid — MUS to MIDI options midi_compress / midi_create_program.
+# ---------------------------------------------------------------------------
+add_executable(test_qmus2mid unit/test_qmus2mid.cpp ${CMAKE_SOURCE_DIR}/audio/qmus2mid.cpp)
+target_include_directories(test_qmus2mid PRIVATE ${SDL2_INCLUDE_DIRS})
+target_compile_definitions(test_qmus2mid PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME qmus2mid COMMAND test_qmus2mid ${CMAKE_BINARY_DIR}/DOOM1.WAD)
+set_tests_properties(qmus2mid PROPERTIES SKIP_RETURN_CODE 77)
 
 # ---------------------------------------------------------------------------
 # test_acs — ACS script VM type and operation checks.
@@ -381,6 +637,284 @@ target_link_libraries(test_renderer_gtest PRIVATE
 )
 target_compile_definitions(test_renderer_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME renderer_gtest COMMAND test_renderer_gtest)
+
+# test_restartlevel_gtest — when restartlevel is allowed.  1x d_netcmd.c:806.
+add_executable(test_restartlevel_gtest unit/test_restartlevel_gtest.cpp)
+target_include_directories(test_restartlevel_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_restartlevel_gtest PRIVATE gtest)
+add_test(NAME restartlevel_gtest COMMAND test_restartlevel_gtest)
+
+# test_exitlevel_gtest — when exitlevel is allowed.  1x d_netcmd.c:922.
+add_executable(test_exitlevel_gtest unit/test_exitlevel_gtest.cpp)
+target_include_directories(test_exitlevel_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_exitlevel_gtest PRIVATE gtest)
+add_test(NAME exitlevel_gtest COMMAND test_exitlevel_gtest)
+
+# test_doordelay_gtest — door/platform delay control.  1x p_fab.c:49-68.
+add_executable(test_doordelay_gtest unit/test_doordelay_gtest.cpp)
+target_include_directories(test_doordelay_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_doordelay_gtest PRIVATE gtest)
+add_test(NAME doordelay_gtest COMMAND test_doordelay_gtest)
+
+# test_tiredrun_gtest — tired run and drowning.  1x p_user.c:403, 1189, r_main.c:1356.
+add_executable(test_tiredrun_gtest unit/test_tiredrun_gtest.cpp)
+target_include_directories(test_tiredrun_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_tiredrun_gtest PRIVATE gtest)
+add_test(NAME tiredrun_gtest COMMAND test_tiredrun_gtest)
+
+# test_voodoo_gtest — voodoo doll modes and instadeath.  1x p_map.c:255, p_inter.c:2765.
+add_executable(test_voodoo_gtest unit/test_voodoo_gtest.cpp)
+target_include_directories(test_voodoo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_voodoo_gtest PRIVATE gtest)
+add_test(NAME voodoo_gtest COMMAND test_voodoo_gtest)
+
+# test_fsweapon_gtest — FraggleScript weapon numbers (1x order).  1x d_items.h:217.
+add_executable(test_fsweapon_gtest unit/test_fsweapon_gtest.cpp)
+target_include_directories(test_fsweapon_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_fsweapon_gtest PRIVATE gtest)
+add_test(NAME fsweapon_gtest COMMAND test_fsweapon_gtest)
+
+# test_fsmove_gtest — FraggleScript playerproperty movement state.
+add_executable(test_fsmove_gtest unit/test_fsmove_gtest.cpp)
+target_include_directories(test_fsmove_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_fsmove_gtest PRIVATE gtest gtest_main)
+add_test(NAME fsmove_gtest COMMAND test_fsmove_gtest)
+
+# test_fsmobjtype_gtest — FraggleScript mobj type numbers (1x order).  1x info.h:3022.
+add_executable(test_fsmobjtype_gtest unit/test_fsmobjtype_gtest.cpp)
+target_include_directories(test_fsmobjtype_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_fsmobjtype_gtest PRIVATE gtest)
+add_test(NAME fsmobjtype_gtest COMMAND test_fsmobjtype_gtest)
+
+# test_monsterai_gtest — MBF chase direction rules.  1x p_enemy.c:1651-2018.
+add_executable(test_monsterai_gtest unit/test_monsterai_gtest.cpp)
+target_include_directories(test_monsterai_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_monsterai_gtest PRIVATE gtest)
+add_test(NAME monsterai_gtest COMMAND test_monsterai_gtest)
+
+# test_torque_gtest — MBF torque (objects hanging over a ledge).  1x p_map.c:2468-2550.
+add_executable(test_torque_gtest unit/test_torque_gtest.cpp ${CMAKE_SOURCE_DIR}/util_base/tables.cpp)
+target_include_directories(test_torque_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_torque_gtest PRIVATE gtest)
+add_test(NAME torque_gtest COMMAND test_torque_gtest)
+
+# test_nodepatrol_gtest — path node patrolling rules.  1x p_enemy.c:2967.
+add_executable(test_nodepatrol_gtest unit/test_nodepatrol_gtest.cpp)
+target_include_directories(test_nodepatrol_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_nodepatrol_gtest PRIVATE gtest)
+add_test(NAME nodepatrol_gtest COMMAND test_nodepatrol_gtest)
+
+# test_headless_gtest — headless state-dump format.
+add_executable(test_headless_gtest unit/test_headless_gtest.cpp)
+target_include_directories(test_headless_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_headless_gtest PRIVATE gtest)
+add_test(NAME headless_gtest COMMAND test_headless_gtest)
+
+# test_lightrules_gtest — sector light timing rules.  1x p_lights.c.
+add_executable(test_lightrules_gtest unit/test_lightrules_gtest.cpp)
+target_include_directories(test_lightrules_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_lightrules_gtest PRIVATE gtest)
+add_test(NAME lightrules_gtest COMMAND test_lightrules_gtest)
+
+# test_monsterfriction_gtest — monster friction / momentum.  1x p_enemy.c:1262.
+add_executable(test_monsterfriction_gtest unit/test_monsterfriction_gtest.cpp)
+target_include_directories(test_monsterfriction_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_monsterfriction_gtest PRIVATE gtest)
+add_test(NAME monsterfriction_gtest COMMAND test_monsterfriction_gtest)
+
+# test_turbo_gtest — the turbo console command and allowturbo.  1x g_game.c:1473.
+add_executable(test_turbo_gtest unit/test_turbo_gtest.cpp)
+target_include_directories(test_turbo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_turbo_gtest PRIVATE gtest)
+add_test(NAME turbo_gtest COMMAND test_turbo_gtest)
+
+# test_fragtable_gtest — the frag tables of frags/teamfrags.  1x hu_stuff.c:1184.
+add_executable(test_fragtable_gtest unit/test_fragtable_gtest.cpp)
+target_include_directories(test_fragtable_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_fragtable_gtest PRIVATE gtest)
+add_test(NAME fragtable_gtest COMMAND test_fragtable_gtest)
+
+# test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
+add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)
+target_include_directories(test_playerinfo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_playerinfo_gtest PRIVATE gtest)
+add_test(NAME playerinfo_gtest COMMAND test_playerinfo_gtest)
+
+# test_fsconstants_gtest — FS_things.h flag numbers are bit positions of the engine's flag enums.
+add_executable(test_fsconstants_gtest unit/test_fsconstants_gtest.cpp)
+target_include_directories(test_fsconstants_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_compile_definitions(test_fsconstants_gtest PRIVATE FS_THINGS_PATH="${CMAKE_SOURCE_DIR}/resources/FS_things.h")
+target_link_libraries(test_fsconstants_gtest PRIVATE gtest gtest_main)
+add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
+
+# fsflags_system — objflag2/objeflag/lineflag in a real map (needs DOOM1.WAD in the build dir; skipped otherwise).
+add_test(NAME fsflags_system
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
+
+# fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
+add_test(NAME fsfuncs_system
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(fsfuncs_system PROPERTIES SKIP_RETURN_CODE 77)
+
+# parity_patrol / parity_combat — 1x vs 2x state dumps must agree (see tests/parity/README.md).
+# Skipped unless DL_1X_DIR points at a 1x reference build and DOOM1.WAD is in the build dir.
+add_test(NAME parity_patrol
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+add_test(NAME parity_combat
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
+add_test(NAME parity_mbf_all
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+add_test(NAME parity_mbf_enemies
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+add_test(NAME parity_mbf_friends
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# 1,2,3 and 1,2,4: the player slides along a wall, a corpse is pushed past a living monster
+add_test(NAME parity_mbf_slide
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_mbf_slide PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,3")
+add_test(NAME parity_mbf_corpse
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_mbf_corpse PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,4")
+set_tests_properties(parity_mbf_enemies PROPERTIES ENVIRONMENT "MBF_ONLY=2,3")
+set_tests_properties(parity_mbf_friends PROPERTIES ENVIRONMENT "MBF_ONLY=4,5")
+
+# parity_botnodes_* — the bot node graph (positions, links, costs) of stock maps must agree with 1x.
+# Same requirements as the parity tests above. E1M1 has no teleporter, E1M3 and E1M8 have doors and lifts.
+foreach(m 1 3 8)
+    add_test(NAME parity_botnodes_e1m${m}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botnodes_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    set_tests_properties(parity_botnodes_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+
+# hostage_smoke — hostage map variation (#90): headless E1M1 with add_hostage, every hostage_action.
+add_test(NAME hostage_smoke
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hostage_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(hostage_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# extnodes_smoke — XNOD, ZNOD, XGLN and ZGLN versions of E1M1 (built with the bundled ZDBSP) play like the stock map.
+add_test(NAME extnodes_smoke
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_extnodes_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR})
+set_tests_properties(extnodes_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# parity_botpath_* — BotNodes::FindPath must return the same node list as 1x B_FindNextNode for the
+# same start/destination pairs (a seeded set per map, one repeated, one start == destination).
+foreach(m 1 3 8)
+    add_test(NAME parity_botpath_e1m${m}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botpath_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    set_tests_properties(parity_botpath_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
+# parity_botcmd — the ticcmd stream of a bot (B_BuildTiccmd) in an E1M1 pickup scenario must match 1x.
+add_test(NAME parity_botcmd
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
+set_tests_properties(parity_botcmd PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+# parity_botcmd_combat — the same with a zombieman, shotgun guy and imp on the bot's way (aim, weapon change,
+# drops, item pickup by another player). All 693 tics agree with 2x run with -stalecost (1x fails a repeated
+# path search on its stale total_cost, the game does not reproduce that, see README.md).
+add_test(NAME parity_botcmd_combat
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+set_tests_properties(parity_botcmd_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=combat;DL_TRIES=3")
+# parity_botcmd_missile — two imps, a demon, a cacodemon and a barrel: missile avoidance, weapon change, death
+# (a dead bot keeps its yaw in the ticcmd). All 693 tics agree.
+add_test(NAME parity_botcmd_missile
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+set_tests_properties(parity_botcmd_missile PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=missile;DL_TRIES=3")
+# parity_botcmd_weapons — an arsenal and ammo next to the bot and a baron, a lost soul, an arachnotron and a
+# cacodemon: weapon choice, missile and skull damage, a corpse lying under a monster, and the respawn
+# (1x resets the bot's memory when it spawns). All 693 tics agree.
+add_test(NAME parity_botcmd_weapons
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+set_tests_properties(parity_botcmd_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=weapons;DL_TRIES=3")
+# parity_botcmd_doors — no pickups at all: the bot looks for special lines, opens a door (use), walks through the
+# nukage room (sector damage) and keeps going. Checked up to tic 376: at tic 349 1x commands a forward speed
+# beyond what 2x's char ticcmd can hold (see README.md).
+add_test(NAME parity_botcmd_doors
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 376)
+set_tests_properties(parity_botcmd_doors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "BOT_SCENARIO=doors;DL_TRIES=3")
+set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
+# test_bossdeath_gtest — A_BossDeath rules.  1x p_enemy.c:5992-6267.
+add_executable(test_bossdeath_gtest unit/test_bossdeath_gtest.cpp)
+target_include_directories(test_bossdeath_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_bossdeath_gtest PRIVATE gtest)
+add_test(NAME bossdeath_gtest COMMAND test_bossdeath_gtest)
+
+# test_friction_gtest — which sectors and 3D floors give a thing its floor friction.  1x p_map.c:316-400.
+add_executable(test_friction_gtest unit/test_friction_gtest.cpp)
+target_include_directories(test_friction_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_friction_gtest PRIVATE gtest)
+add_test(NAME friction_gtest COMMAND test_friction_gtest)
+
+# test_translucency_gtest — translucent state ranges.  1x p_fab.c:230-300.
+add_executable(test_translucency_gtest unit/test_translucency_gtest.cpp)
+target_include_directories(test_translucency_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_translucency_gtest PRIVATE gtest)
+add_test(NAME translucency_gtest COMMAND test_translucency_gtest)
+
+# test_monsterinfight_gtest — monsterbehavior / Boom infight settings.  1x p_enemy.c:205-232, 521-596.
+add_executable(test_monsterinfight_gtest unit/test_monsterinfight_gtest.cpp)
+target_include_directories(test_monsterinfight_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_monsterinfight_gtest PRIVATE gtest)
+add_test(NAME monsterinfight_gtest COMMAND test_monsterinfight_gtest)
+
+# test_dehthing_gtest — DeHackEd thing number translation.  1x dehacked.c:1160-1262.
+add_executable(test_dehthing_gtest unit/test_dehthing_gtest.cpp)
+target_include_directories(test_dehthing_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_dehthing_gtest PRIVATE gtest)
+add_test(NAME dehthing_gtest COMMAND test_dehthing_gtest)
 
 # ---------------------------------------------------------------------------
 # phobia_regression — issue #35. Runs the engine headless on DOOM2.WAD +

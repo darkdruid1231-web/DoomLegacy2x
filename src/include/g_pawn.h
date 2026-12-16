@@ -76,6 +76,9 @@ class PawnAI : public ActorInfo
 /// All known pawn types.
 extern vector<PawnAI *> pawn_aid;
 
+/// \c type if it is a valid index into pawn_aid, else the default pawn type of the game
+int PawnTypeOrDefault(int type);
+
 /// \brief An Actor that has active AI or human control.
 /*!
   Currently this is an unnecessary layer between Actor and PlayerPawn, but in future
@@ -185,7 +188,19 @@ class PlayerPawn : public Pawn
     virtual fixed_t GetViewZ() const;
 
     virtual void Think();
+    void PlayerThink();     ///< the 1x P_PlayerThink part, run for all players before the thinker list
+    bool player_thought;    ///< PlayerThink already ran this tic
     void DeathThink();
+    /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
+    /// (saved in savegames).
+    int falltics;
+    /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under
+    /// deep water (cvar drown), both in tics and saved in savegames.
+    int tired, drown;
+    /// 1x player->bob_momx/y and bob (MBF player bob momentum, raw fixed_t): the weapon bob that
+    /// drives the psprite sy, which in turn times weapon lowering. Doom family only.
+    int bob_momx, bob_momy, bob;
+    void CalcBob();
     void MorphThink();
 
     void Move();

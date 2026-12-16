@@ -59,6 +59,11 @@ static inline Uint32 Fnv(Uint32 h, Uint32 v)
 
 void SD_Init()
 {
+    // -headless has its own per-tic state dump (engine/headless.cpp) under the same -statedump
+    // option, with a different format; the two must not write the same file.
+    if (M_CheckParm("-headless"))
+        return;
+
     int p = M_CheckParm("-statedump");
     if (!p || !M_IsNextParm())
         return;

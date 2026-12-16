@@ -189,6 +189,7 @@ add_subdirectory(util)
 add_subdirectory(util_base)
 add_subdirectory(net)
 add_subdirectory(thirdparty/zdbsp)
+add_subdirectory(thirdparty/umapinfo)
 add_subdirectory(engine)
 add_subdirectory(grammars)
 add_subdirectory(interface)
@@ -274,6 +275,231 @@ target_link_libraries(test_menu_navigation PRIVATE
 target_link_options(test_menu_navigation PRIVATE "-Wl,--allow-multiple-definition")
 target_compile_definitions(test_menu_navigation PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME menu_navigation COMMAND test_menu_navigation)
+
+# ---------------------------------------------------------------------------
+# test_bot_engine_gtest — the server's bots with the real GameInfo/PlayerInfo/ACBot
+# (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_bot_engine_gtest tests/unit/test_bot_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_bot_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_bot_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_bot_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_bot_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME bot_engine_gtest COMMAND test_bot_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_memsafety_engine_gtest — memory bugs found with AddressSanitizer (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_memsafety_engine_gtest tests/unit/test_memsafety_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_memsafety_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_memsafety_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_memsafety_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_memsafety_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME memsafety_engine_gtest COMMAND test_memsafety_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_mbfsave_engine_gtest — MBF monster counters survive a save/load round trip (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_mbfsave_engine_gtest tests/unit/test_mbfsave_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_mbfsave_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_mbfsave_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_mbfsave_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_mbfsave_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME mbfsave_engine_gtest COMMAND test_mbfsave_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_draw16_engine_gtest — highcolor software drawers (#68, no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_draw16_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_draw16_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_draw16_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_draw16_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME draw16_engine_gtest COMMAND test_draw16_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_setcontrol_engine_gtest — the setcontrol2 console command (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_setcontrol_engine_gtest tests/unit/test_setcontrol_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_setcontrol_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_setcontrol_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_setcontrol_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_setcontrol_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME setcontrol_engine_gtest COMMAND test_setcontrol_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_discovery_engine_gtest — server discovery between two LNetInterface on loopback.
+# ---------------------------------------------------------------------------
+add_executable(test_discovery_engine_gtest tests/unit/test_discovery_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_discovery_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_discovery_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_discovery_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_discovery_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME discovery_engine_gtest COMMAND test_discovery_engine_gtest)
+
+# ---------------------------------------------------------------------------
+# test_join_engine_gtest — the join flow between a server and clients on loopback.
+# ---------------------------------------------------------------------------
+add_executable(test_join_engine_gtest tests/unit/test_join_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_join_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_join_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_join_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_join_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME join_engine_gtest COMMAND test_join_engine_gtest)
 
 # ---------------------------------------------------------------------------
 # test_menu_widget — Widget draw call verification via FakeRenderBackend.

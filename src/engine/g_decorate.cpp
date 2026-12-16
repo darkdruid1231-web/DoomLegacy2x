@@ -21,6 +21,7 @@
 /// \brief ActorInfo class implementation, ActorInfo dictionary.
 
 #include "g_decorate.h"
+#include "compat.h"
 #include "doomdef.h"
 #include "dstrings.h"
 #include "g_actor.h"
@@ -83,6 +84,11 @@ ActorInfo::ActorInfo(const string &n, int en)
 
     flags = 0;
     flags2 = 0;
+    flags3 = 0;
+    meleerange = 0;
+    infight_group = projectile_group = splash_group = 0;
+    ripsound = 0;
+    dropitem = 0;
 
     seesound = sfx_None;
     attacksound = sfx_None;
@@ -130,6 +136,13 @@ ActorInfo::ActorInfo(const mobjinfo_t &m, int gm)
 
     flags = m.flags;
     flags2 = m.flags2;
+    flags3 = m.flags3;
+    meleerange = m.meleerange;
+    infight_group = m.infight_group;
+    projectile_group = m.projectile_group;
+    splash_group = m.splash_group;
+    ripsound = m.ripsound;
+    dropitem = m.dropitem;
 
     seesound = m.seesound;
     attacksound = m.attacksound;
@@ -639,6 +652,11 @@ static void HexenPatchEngine()
 /// conversion.
 void PrepareGameData()
 {
+    // 1x SetGamemode: Heretic/Hexen run without the Boom and MBF enables.
+    compat::SetFamily(game.mode == gm_hexen ? compat::FAMILY_HEXEN
+                      : game.mode == gm_heretic ? compat::FAMILY_HERETIC
+                                                : compat::FAMILY_DOOM);
+
     switch (game.mode)
     {
         case gm_hexen:
@@ -701,6 +719,14 @@ void PrepareGameData()
         ai = new ActorInfo(mobjinfo[i], gm_hexen);
         aid.Insert(ai);
         aid.InsertDoomEd(ai, game.mode == gm_hexen);
+    }
+
+    // 1x hostages (ENABLE_HOSTAGE), available in every game
+    for (i = MT_WORKERM; i <= MT_HOSTAGEV; i++)
+    {
+        ai = new ActorInfo(mobjinfo[i], gm_doom2);
+        aid.Insert(ai);
+        aid.InsertDoomEd(ai, true);
     }
 
     static ActorInfo *NativeAIs[3] = {

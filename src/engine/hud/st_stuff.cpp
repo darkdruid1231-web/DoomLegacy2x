@@ -24,6 +24,7 @@
 /// Numbers, icons, face/direction indicator animation.
 /// Does palette flashes as well (red pain/berserk, bright pickup...)
 
+#include "chex.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -108,6 +109,15 @@ static int st_pawncolor;
 static int st_health;
 
 static int st_armor;
+
+// Heretic palette colors of the pickup flashes, 1x sb_bar.c:77
+#define FLASH_OV_COLOR 140   // yellow, overlay
+#define FLASH_BLK_COLOR 138  // dark yellow, ammo on black
+#define FLASH_GRY_COLOR 124  // light amber, health and armor on gray
+#define FLASH_KEYS_COLOR 2   // dark gray, keys
+
+// pickup flash timers of the viewed player, 1x sb_bar.c (cvar pickupflash)
+static int st_key_flash, st_health_flash, st_armor_flash, st_ammo_flash;
 static int st_readywp;
 static int st_atype;
 static int st_readywp_ammo;
@@ -648,7 +658,8 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
     statusbar_on = (cv_viewsize.value < 11) || automap.active;
 
     // status bar overlay at viewsize 11
-    overlay_on = (cv_viewsize.value == 11);
+    // 1x r_main.c: no overlay status bar in Chex Quest
+    overlay_on = (cv_viewsize.value == 11) && !D_IsChexQuest();
     if (overlay_on)
         fgbuffer |= V_TL;
     else
@@ -664,6 +675,11 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 
     st_pawncolor = st_pawn->pres->color;
     st_health = st_pawn->health;
+
+    st_key_flash = st_player->key_pickup;
+    st_health_flash = st_player->health_pickup;
+    st_armor_flash = st_player->armor_pickup;
+    st_ammo_flash = st_player->ammo_pickup;
 
     if (game.mode == gm_heretic || game.mode == gm_hexen)
     {
@@ -815,9 +831,11 @@ void HUD::PaletteFlash(PlayerInfo *p)
 
             palette += STARTREDPALS;
         }
-        else if (p->bonuscount)
+        else if (p->bonuscount && cv_pickupflash.value >= 2)
         {
-            palette = (p->bonuscount + 7) >> 3;
+            // 1x st_stuff.c:881, pickupflash_table = { 6, 5, 4, 3 }, Vanilla is 3
+            static const int pickupflash_table[4] = {6, 5, 4, 3};
+            palette = (p->bonuscount + 7) >> pickupflash_table[cv_pickupflash.value & 3];
 
             if (palette >= NUMBONUSPALS)
                 palette = NUMBONUSPALS - 1;
@@ -1097,6 +1115,14 @@ void HUD::CreateHereticWidgets()
     // armor
     h = new HudNumber(st_x + 228 + 27, st_y + 12, 3, &st_armor, PatchINum);
     mainbar.push_back(h);
+
+    // Pickup flashes, 1x sb_bar.c:937-1013. The widgets are updated in reverse order, so these
+    // are drawn first, underneath the numbers and keys they highlight.
+    if (!cv_deathmatch.value)
+        mainbar.push_back(new HudFlash(st_x + 57, st_y + 13, 32, 11, FLASH_GRY_COLOR, &st_health_flash));
+    mainbar.push_back(new HudFlash(st_x + 153, st_y + 6, 10, 23, FLASH_KEYS_COLOR, &st_key_flash));
+    mainbar.push_back(new HudFlash(st_x + 108, st_y + 5, 32, 11, FLASH_BLK_COLOR, &st_ammo_flash));
+    mainbar.push_back(new HudFlash(st_x + 224, st_y + 13, 32, 11, FLASH_GRY_COLOR, &st_armor_flash));
 }
 
 /*
@@ -1242,6 +1268,15 @@ void HUD::ST_Drawer(int vp)
         if (rendermode == render_opengl)
             st_refresh = true; // draw always
 
+        // The pickup flashes are drawn over the background: redraw it while one is shown and
+        // once more when it ends.
+        static bool flash_was_on = false;
+        bool flash_on = cv_pickupflash.value == 1 && game.mode == gm_heretic &&
+                        (st_key_flash || st_health_flash || st_armor_flash || st_ammo_flash);
+        if (flash_on || flash_was_on)
+            st_refresh = true;
+        flash_was_on = flash_on;
+
         // after ST_Start(), screen refresh needed, or vid mode change
         if (st_refresh)
         {
@@ -1355,6 +1390,8 @@ void HUD::CreateOverlayWidgets()
                 overlay.push_back(h);
                 h = new HudBinIcon(st_x + 72, st_y + 14, &st_true, NULL, sbohealth);
                 overlay.push_back(h);
+                if (game.mode == gm_heretic) // 1x sb_bar.c:1112, the number is drawn over it
+                    overlay.push_back(new HudFlash(st_x + 34, st_y + 16, 36, 16, FLASH_OV_COLOR, &st_health_flash));
                 break;
 
             case 'a': // draw ammo
@@ -1362,6 +1399,8 @@ void HUD::CreateOverlayWidgets()
                 overlay.push_back(h);
                 h = new HudMultIcon(st_x + 172, st_y + 14, &st_atype, PatchAmmoPic);
                 overlay.push_back(h);
+                if (game.mode == gm_heretic) // 1x sb_bar.c:1104
+                    overlay.push_back(new HudFlash(st_x + 150, st_y + 28, 20, 6, FLASH_OV_COLOR, &st_ammo_flash));
                 break;
 
             case 'm': // draw armor
@@ -1369,9 +1408,13 @@ void HUD::CreateOverlayWidgets()
                 overlay.push_back(h);
                 h = new HudBinIcon(st_x + 272, st_y + 14, &st_true, NULL, sboarmor);
                 overlay.push_back(h);
+                if (game.mode == gm_heretic) // 1x sb_bar.c:1100
+                    overlay.push_back(new HudFlash(st_x + 250, st_y + 28, 20, 6, FLASH_OV_COLOR, &st_armor_flash));
                 break;
 
             case 'k': // draw keys
+                if (game.mode == gm_heretic) // 1x sb_bar.c:1096
+                    overlay.push_back(new HudFlash(st_x + 298, st_y + 28, 20, 6, FLASH_OV_COLOR, &st_key_flash));
                 for (int i = 0; i < 6; i++)
                 {
                     h = new HudMultIcon(st_x + 308 - (i / 3) * 10,

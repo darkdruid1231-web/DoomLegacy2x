@@ -26,6 +26,101 @@
 #include "i_system.h"
 #include "doomdef.h"
 #include <algorithm>
+#include <utility>
+#include <vector>
+
+const char EnetNetworkAdapter::INFO_MAGIC[4] = {'D', 'L', 'I', 'P'};
+
+/// ENet's callback has no user pointer, so hosts are mapped to their adapters here.
+struct InfoRegistry
+{
+    static std::vector<std::pair<ENetHost *, EnetNetworkAdapter *>> &List()
+    {
+        static std::vector<std::pair<ENetHost *, EnetNetworkAdapter *>> l;
+        return l;
+    }
+    static EnetNetworkAdapter *Find(ENetHost *h)
+    {
+        for (auto &p : List())
+            if (p.first == h)
+                return p.second;
+        return nullptr;
+    }
+    static void Remove(ENetHost *h)
+    {
+        auto &l = List();
+        for (size_t i = 0; i < l.size(); i++)
+            if (l[i].first == h)
+            {
+                l.erase(l.begin() + i);
+                return;
+            }
+    }
+};
+
+int EnetNetworkAdapter::InterceptCallback(ENetHost *host, ENetEvent *)
+{
+    EnetNetworkAdapter *a = InfoRegistry::Find(host);
+    if (a && host->receivedDataLength > sizeof(INFO_MAGIC) &&
+        memcmp(host->receivedData, INFO_MAGIC, sizeof(INFO_MAGIC)) == 0)
+    {
+        if (a->m_info.size() < 64) // a flood must not grow without bound
+        {
+            InfoPacket p;
+            p.payload.assign(reinterpret_cast<char *>(host->receivedData) + sizeof(INFO_MAGIC),
+                             host->receivedDataLength - sizeof(INFO_MAGIC));
+            p.host = ENET_NET_TO_HOST_32(host->receivedAddress.host);
+            p.port = host->receivedAddress.port;
+            a->m_info.push_back(p);
+        }
+        return 1; // handled; ENet need not look at it
+    }
+    return 0;
+}
+
+bool EnetNetworkAdapter::sendInfoPacket(uint32_t host, uint16_t port, const void *data,
+                                        size_t size)
+{
+    if (!m_host || size + sizeof(INFO_MAGIC) > 1400)
+        return false;
+    uint8_t buf[1400];
+    memcpy(buf, INFO_MAGIC, sizeof(INFO_MAGIC));
+    if (size)
+        memcpy(buf + sizeof(INFO_MAGIC), data, size);
+    ENetAddress a;
+    a.host = ENET_HOST_TO_NET_32(host);
+    a.port = port;
+    ENetBuffer b;
+    b.data = buf;
+    b.dataLength = size + sizeof(INFO_MAGIC);
+    return enet_socket_send(m_host->socket, &a, &b, 1) > 0;
+}
+
+bool EnetNetworkAdapter::popDisconnectedPeer(ENetPeer *&peer)
+{
+    if (m_gone.empty())
+        return false;
+    peer = m_gone.front();
+    m_gone.pop_front();
+    return true;
+}
+
+void EnetNetworkAdapter::disconnectPeer(ENetPeer *peer)
+{
+    if (peer)
+        enet_peer_disconnect_later(peer, 0);
+}
+
+bool EnetNetworkAdapter::popInfoPacket(std::string &payload, uint32_t &host, uint16_t &port)
+{
+    if (m_info.empty())
+        return false;
+    payload = m_info.front().payload;
+    host = m_info.front().host;
+    port = m_info.front().port;
+    m_info.pop_front();
+    return true;
+}
 
 EnetNetworkAdapter::EnetNetworkAdapter()
     : m_host(nullptr)
@@ -59,6 +154,8 @@ bool EnetNetworkAdapter::initializeServer(uint16_t port, size_t maxClients)
         return false;
     }
 
+    m_host->intercept = InterceptCallback;
+    InfoRegistry::List().push_back(std::make_pair(m_host, this));
     m_isServer = true;
     m_clientCount = 0;
     memset(m_clientPeers, 0, sizeof(m_clientPeers));
@@ -78,6 +175,8 @@ bool EnetNetworkAdapter::initializeClient()
         return false;
     }
 
+    m_host->intercept = InterceptCallback;
+    InfoRegistry::List().push_back(std::make_pair(m_host, this));
     m_isServer = false;
     m_serverPeer = nullptr;
 
@@ -168,11 +267,22 @@ void EnetNetworkAdapter::broadcast(const void *data, size_t size)
     }
 }
 
+void EnetNetworkAdapter::sendToPeer(ENetPeer *peer, const void *data, size_t size)
+{
+    if (!peer || !data || size == 0)
+        return;
+    ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_RELIABLE);
+    if (packet && enet_peer_send(peer, 0, packet) < 0)
+        enet_packet_destroy(packet);
+}
+
 size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
 {
     if (!buffer || size == 0 || !m_host)
         return 0;
 
+    for (;;) // connect and disconnect events are handled here, a packet is returned
+    {
     ENetEvent event;
     int result = enet_host_service(m_host, &event, 0);
 
@@ -211,12 +321,13 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
                 m_serverPeer = event.peer;
                 CONS_Printf("Connected to server\n");
             }
-            return 0;
+            continue;
 
         case ENET_EVENT_TYPE_DISCONNECT:
             if (m_isServer)
             {
                 // Find and remove client
+                m_gone.push_back(event.peer);
                 for (size_t i = 0; i < m_clientCount; i++)
                 {
                     if (m_clientPeers[i] == event.peer)
@@ -238,7 +349,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
                 m_serverPeer = nullptr;
                 CONS_Printf("Disconnected from server\n");
             }
-            return 0;
+            continue;
 
         case ENET_EVENT_TYPE_RECEIVE:
             if (event.packet && event.packet->data && event.packet->dataLength > 0)
@@ -263,7 +374,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
             return 0;
     }
 
-    return 0;
+    }
 }
 
 bool EnetNetworkAdapter::isConnected() const
@@ -353,9 +464,12 @@ void EnetNetworkAdapter::reset()
 {
     if (m_host)
     {
+        InfoRegistry::Remove(m_host);
         enet_host_destroy(m_host);
         m_host = nullptr;
     }
+    m_info.clear();
+    m_gone.clear();
     m_serverPeer = nullptr;
     m_clientCount = 0;
     memset(m_clientPeers, 0, sizeof(m_clientPeers));

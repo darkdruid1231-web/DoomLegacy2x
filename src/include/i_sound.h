@@ -63,16 +63,15 @@ void I_ShutdownMusic();
 
 void I_SetMusicVolume(int volume);
 
+/// Sets the SDL_mixer soundfont(s) of the MIDI music, "" is the default of SDL_mixer.
+void I_SetSoundFont(const char *paths);
+
 // PAUSE game handling.
 void I_PauseSong(int handle);
 void I_ResumeSong(int handle);
 
 // Registers a song handle to song data.
-#ifdef __MACOS__
-int I_RegisterSong(int song);
-#else
 int I_RegisterSong(void *data, int len);
-#endif
 
 // Called by anything that wishes to start music.
 //  plays a song, and when the song is done,

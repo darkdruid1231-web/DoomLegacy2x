@@ -32,6 +32,8 @@
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "n_netwait.h"
+#include "b_bot.h"
 #include "doomdef.h"
 
 #include "m_menu.h"
@@ -1099,7 +1101,7 @@ void M_EndGameResponse(int ch)
 
     // currentMenu->lastOn = itemOn;
     Menu::Close(true);
-    COM.AppendText("reset\n");
+    COM.AppendText("exitgame\n"); // m_menu.c:1062, also leaves a netgame
 }
 
 void M_EndGame(int choice)
@@ -1671,6 +1673,7 @@ void M_StartServer(int choice)
 static menuitem_t Server_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Map", &cv_menu_startmap, 0),
     menuitem_t(IT_CVAR, NULL, "Skill", &cv_menu_skill, 0),
+    menuitem_t(IT_CVAR, NULL, "Bots", &cv_bots, 0),
     menuitem_t(IT_CVAR, NULL, "Public Server", &cv_publicserver, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Server Name", &cv_servername, 0),
     menuitem_t(IT_LINK, NULL, "Server Options...", &ServerOptionsDef, 0),
@@ -1712,9 +1715,10 @@ void M_Connect(int choice)
     game.net->CL_Connect(game.net->serverlist[choice - 3]->addr);
 }
 
+// m_menu.c:1202: search the LAN, or the Internet through the master server
 void M_Refresh(int choice)
 {
-    //  CL_UpdateServerList(); TODO
+    game.net->CL_StartPinging(false, cv_menu_serversearch.value == 1);
 }
 
 static menuitem_t Connect_MI[] = {
@@ -1796,7 +1800,7 @@ void M_ConnectMenu(int choice)
     }
 
     Menu::SetupNextMenu(&Connectdef);
-    game.net->CL_StartPinging(false);
+    M_Refresh(0);
 }
 
 //===========================================================================
@@ -2053,7 +2057,7 @@ void M_JoinGame(int choice)
 {
     // Go to connect menu
     Menu::SetupNextMenu(&Connectdef);
-    game.net->CL_StartPinging(false);
+    M_Refresh(0);
 }
 
 // setup the local player(s) — called from the old options-path with MI_options_setup_p1
@@ -2136,6 +2140,18 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Public server", &cv_publicserver, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Server name", &cv_servername, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Master server", &cv_masterserver, 0),
+    // 1x m_menu.c:2759 LAN search addresses
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_server1, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_server2, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_server3, 0),
+    // 1x m_menu.c:2670 bot options
+    menuitem_t(IT_CVAR, NULL, "Bot skill", &cv_bot_skill, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot speed", &cv_bot_speed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot skin", &cv_bot_skin, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot respawn", &cv_bot_respawn_time, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot seed", &cv_bot_randseed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot gen", &cv_bot_gen, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot grab", &cv_bot_grab, 0),
 };
 
 Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI), 28, 40);
@@ -2147,11 +2163,14 @@ Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI
 static menuitem_t NetOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Allow joining", &cv_allownewplayers, 0),
     menuitem_t(IT_CVAR, NULL, "Max players", &cv_maxplayers, 0),
+    menuitem_t(IT_CVAR, NULL, "Wait players", &cv_wait_players, 0), // 1x m_menu.c:1422
+    menuitem_t(IT_CVAR, NULL, "Wait timeout", &cv_wait_timeout, 0),
     menuitem_t(IT_CVAR, NULL, "Deathmatch type", &cv_deathmatch, 0),
     menuitem_t(IT_CVAR, NULL, "Teamplay", &cv_teamplay, 0),
     menuitem_t(IT_CVAR, NULL, "Team damage", &cv_teamdamage, 0),
     menuitem_t(IT_CVAR, NULL, "Hidden players", &cv_hiddenplayers, 0),
     menuitem_t(IT_CVAR, NULL, "Level exit mode", &cv_exitmode, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow exitlevel", &cv_allowexitlevel, 0),
     menuitem_t(IT_CVAR, NULL, "Fraglimit", &cv_fraglimit, 0),
     menuitem_t(IT_CVAR, NULL, "Timelimit", &cv_timelimit, 0),
     menuitem_t(IT_CVAR, NULL, "Allow autoaim", &cv_allowautoaim, 0),
@@ -2186,10 +2205,26 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Fast monsters", &cv_fastmonsters, 0),
     // TODO cv_nomonsters?
     menuitem_t(IT_CVAR, NULL, "Gravity", &cv_gravity, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow Jump", &cv_allowjump, 0),
     menuitem_t(IT_CVAR, NULL, "Jumpspeed", &cv_jumpspeed, 0),
     menuitem_t(IT_CVAR, NULL, "Allow rocket jump", &cv_allowrocketjump, 0),
     menuitem_t(IT_CVAR, NULL, "Solid corpses", &cv_solidcorpse, 0),
+    menuitem_t(IT_CVAR, NULL, "Tired Run", &cv_tired_run, 0),
+    menuitem_t(IT_CVAR, NULL, "Drown", &cv_drown, 0),
     menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
+    menuitem_t(IT_CVAR, NULL, "Voodoo mode", &cv_voodoo_mode, 0),
+    menuitem_t(IT_CVAR, NULL, "Insta-death", &cv_instadeath, 0),
+    menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
+    menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),
+    menuitem_t(IT_CVAR, NULL, "Weapon recoil", &cv_weapon_recoil, 0),
+    menuitem_t(IT_CVAR, NULL, "Teleport mons", &cv_tele_control, 0),
+    menuitem_t(IT_CVAR, NULL, "Slow react", &cv_slow_react, 0),
+    menuitem_t(IT_CVAR, NULL, "Add hostage", &cv_add_hostage, 0),
+    menuitem_t(IT_CVAR, NULL, "Hostage action", &cv_hostage_action, 0),
+    menuitem_t(IT_CVAR, NULL, "Door Delay", &cv_doordelay, 0),
+    menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
+    menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
+    menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 110)};
 
 Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
@@ -2242,6 +2277,9 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Translucency", &cv_translucency, 0),
     menuitem_t(IT_CVAR, NULL, "Splats", &cv_splats, 0),
     menuitem_t(IT_CVAR, NULL, "Bloodtime", &cv_bloodtime, 0),
+    menuitem_t(IT_CVAR, NULL, "Pickup Flash", &cv_pickupflash, 0),
+    menuitem_t(IT_CVAR, NULL, "Invul skymap", &cv_invul_skymap, 0),
+    menuitem_t(IT_CVAR, NULL, "Boom colormap", &cv_boom_colormap, 0),
     menuitem_t(IT_CVAR, NULL, "Screenslink effect", &cv_screenslink, 0),
     menuitem_t(IT_LINK | IT_DY, NULL, "Quality Settings...", &QualitySettingsDef, 10),
     menuitem_t(IT_CALL | IT_WHITE | IT_DY, NULL, "Advanced GL...", M_OpenGLOption, 10),
@@ -2504,6 +2542,7 @@ static bool M_QuitControlsMenu()
 static menuitem_t Control_MI[] = {menuitem_t(IT_CONTROLSTR, NULL, "Fire", gc_fire),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Use/Open", gc_use),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Jump", gc_jump),
+                                  menuitem_t(IT_CONTROLSTR, NULL, "Come Here", gc_comehere),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Forward", gc_forward),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Backpedal", gc_backward),
                                   menuitem_t(IT_CONTROLSTR, NULL, "Turn Left", gc_turnleft),

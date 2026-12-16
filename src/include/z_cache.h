@@ -201,6 +201,12 @@ template <typename T> class cache_t
         if (p->AddRef())
         {
             // a "link" to default_item
+            if (!default_item)
+            {
+                // a cache without a default item (sprites): the missing item is NULL
+                p->Release();
+                return NULL;
+            }
             default_item->AddRef();
             return default_item;
         }
@@ -241,6 +247,12 @@ template <typename T> class cache_t
         if (p->AddRef())
         {
             // a "link" to default_item
+            if (!default_item)
+            {
+                // a cache without a default item (sprites): the missing item is NULL
+                p->Release();
+                return NULL;
+            }
             default_item->AddRef();
             return default_item;
         }

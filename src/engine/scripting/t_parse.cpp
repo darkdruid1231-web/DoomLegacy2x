@@ -53,6 +53,7 @@ int script_debug = false;
 
 script_t *current_script; // the current script
 Map *current_map;         // current_script->mp, just for convenience
+void FS_UpdatePlayerVars();
 Actor *trigger_obj;       // object which triggered script
 PlayerInfo *trigger_player;
 
@@ -367,6 +368,7 @@ void script_t::parse()
 
     // some shortcuts
     trigger_obj = trigger; // set trigger
+    FS_UpdatePlayerVars();
     PlayerPawn *p;
     trigger_player = trigger ? ((p = trigger->Inherits<PlayerPawn>()) ? p->player : NULL) : NULL;
 

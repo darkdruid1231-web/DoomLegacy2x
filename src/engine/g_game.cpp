@@ -34,10 +34,8 @@
 #include "g_player.h"
 #include "g_type.h"
 
-#ifndef SINGLEPLAYER
 #include "n_connection.h"
 #include "n_interface.h"
-#endif
 
 #include "d_event.h"
 #include "d_items.h"
@@ -62,6 +60,7 @@
 #include "hud.h"
 #include "m_menu.h"
 #include "wi_stuff.h"
+#include "n_netwait.h"
 
 #include "keys.h"
 #include "w_wad.h"
@@ -263,10 +262,30 @@ void D_PageDrawer(const char *lumpname)
     vid.scaledofs = 0;
 }
 
+/// Starts one of the demos in the IWAD, or, if it is not there, shows the title for a while.
+void GameInfo::PlayAttractDemo(const char *lumpname)
+{
+    if (fc.FindNumForName(lumpname) != -1)
+    {
+        char name[16];
+        strncpy(name, lumpname, sizeof(name) - 1);
+        name[sizeof(name) - 1] = 0;
+        G_DeferedPlayDemo(name);
+        pagetic = 9999999; // the demo's end moves the loop on (StopDemo sets pagetic = 0)
+    }
+    else
+    {
+        pagename = "TITLEPIC";
+        pagetic = 200;
+    }
+}
+
 /// This cycles through the demo sequences.
 void GameInfo::AdvanceIntro()
 {
-    demosequence = (demosequence + 1) % 6;
+    // 1x D_DoAdvanceDemo: the Ultimate Doom (and its DEMO4) has a seventh step
+    bool has_demo4 = (mode == gm_doom1) && fc.FindNumForName("DEMO4") != -1;
+    demosequence = (demosequence + 1) % (has_demo4 ? 7 : 6);
 
     switch (demosequence)
     {
@@ -295,16 +314,14 @@ void GameInfo::AdvanceIntro()
             }
             break;
         case 1:
-            // G_DeferedPlayDemo("DEMO1");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO1");
             break;
         case 2:
             pagetic = 200;
             pagename = "CREDIT";
             break;
         case 3:
-            // G_DeferedPlayDemo("DEMO2");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO2");
             break;
         case 4:
             pagetic = 200;
@@ -334,13 +351,11 @@ void GameInfo::AdvanceIntro()
             }
             break;
         case 5:
-            // G_DeferedPlayDemo("DEMO3");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO3");
             break;
             // THE DEFINITIVE DOOM Special Edition demo
         case 6:
-            // G_DeferedPlayDemo("DEMO4");
-            pagetic = 9999999;
+            PlayAttractDemo("DEMO4");
             break;
     }
 }
@@ -437,6 +452,10 @@ void GameInfo::Display()
             }
             break;
 
+        case GS_WAIT:
+            NetWait_Drawer();
+            break;
+
         case GS_INTERMISSION:
             wi.Drawer();
             break;
@@ -453,6 +472,8 @@ void GameInfo::Display()
             break;
     }
 
+    if (state == GS_LEVEL)
+        V_DrawFSFade(); // FraggleScript setfade, under the menu
     Menu::Drawer(); // menu (or console) is drawn on top of everything else
     if (devparm && rendermode == render_opengl) {
         GLenum err;
@@ -507,6 +528,12 @@ void GameInfo::Display()
                 Menu::Drawer();   // menu is drawn even on top of wipes
                 I_FinishUpdate(); // page flip or blit buffer
             } while (!done);
+            // A wipe that ran out of time stops half way, and the screen then holds the melt's
+            // intermediate columns.  The 3D view is redrawn every frame but the status bar and
+            // border only when asked, so ask.
+            R_FillBackScreen();
+            refresh_viewborder = true;
+            hud.RefreshStatusbar();
             screenwipe = 0;
             break;
     }
@@ -590,6 +617,14 @@ bool GameInfo::Responder(event_t *ev)
       }
     */
 
+    // any key stops a demo and opens the menu, except while timing it (1x)
+    if (demoplayback && !timingdemo && ev->type == ev_keydown)
+    {
+        CheckDemoStatus();
+        Menu::Open();
+        return true;
+    }
+
     switch (state)
     {
         case GS_LEVEL:
@@ -599,6 +634,11 @@ bool GameInfo::Responder(event_t *ev)
                 return true; // HUD ate the event
             if (automap.Responder(ev))
                 return true; // automap ate it
+            break;
+
+        case GS_WAIT:
+            if (NetWait_Responder(ev))
+                return true;
             break;
 
         case GS_INTERMISSION:
@@ -751,11 +791,9 @@ bool GameInfo::RemovePlayer(int num)
 
     // NOTE the player has already been removed from any Maps
 
-#ifndef SINGLEPLAYER
     if (p->connection)
         net->Kick(p);
     else
-#endif
     {
         // must be local
         vector<PlayerInfo *>::iterator j;

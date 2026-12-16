@@ -26,6 +26,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netfil.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -60,23 +61,12 @@ void GameType::ReadServerInfo(BitStream &s)
 {
     consvar_t::LoadNetVars(s);
 
-    // void ReadNetInfo(BitStream &s)
-    S32 n;
-    s.read(&n, sizeof(S32) * 8); // number of files
+    // the server's file list; the client downloads what it lacks
+    std::vector<netfile::FileListEntry> files;
+    netfile::ReadFileList(s, files);
+    NetFile_ClientSetNeed(files);
 
-    bool dl;
     char name[128];
-    S32 size;
-    byte md5[16];
-
-    for (int i = 0; i < n; i++)
-    {
-        s.read(&dl, sizeof(bool) * 8);    // downloadable?
-        s.readString(name, sizeof(name)); // fixed: add max length
-        s.read(&size, sizeof(S32) * 8);
-        s.read(md5, 16); // fixed: read 16 bits
-    }
-
     s.readString(name, sizeof(name)); // HACK, mapinfo lump name
     game.mapinfo_lump = name;
 }
@@ -176,6 +166,7 @@ void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
     killer->Frags[victim->number]++;
 
     // scoring rule
+    e.game->AssignTeams();
     if (killer->team == 0)
         if (killer != victim)
             killer->score++;
@@ -191,6 +182,14 @@ void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
         e.game->teams[killer->team]->score--;
         killer->score--;
     }
+}
+
+void GameType::ScriptFrag(PlayerInfo *p)
+{
+    e.game->AssignTeams();
+    if (p->team != 0)
+        e.game->teams[p->team]->score++;
+    p->score++;
 }
 
 /*

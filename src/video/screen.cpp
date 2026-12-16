@@ -196,7 +196,7 @@ void Video::SetMode()
 
         fuzzcolfunc = (cv_fuzzymode.value) ? R_DrawFuzzColumn_16 : R_DrawTranslucentColumn_16;
         transcolfunc = R_DrawTranslatedColumn_16;
-        shadecolfunc = NULL; // detect error if used somewhere..
+        shadecolfunc = R_DrawShadeColumn_16;
         spanfunc = basespanfunc = R_DrawSpan_16;
     }
     else

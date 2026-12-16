@@ -22,6 +22,9 @@
 /// \brief Teleportation.
 
 #include "doomdef.h"
+#include "command.h"
+#include "compat.h"
+#include "cvars.h"
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_map.h"
@@ -35,6 +38,119 @@
 #include "r_defs.h"
 #include "sounds.h"
 #include "tables.h"
+
+//=========================================================================
+//                        TELEPORT CONTROL (telecontrol)
+//=========================================================================
+
+/// 1x monster_scatter_xy (p_mobj.c:2129): find a usable spot at a random distance and angle around
+/// \p dest. Returns true and moves \p dest (and sets \p ang) when one is found within 32 tries.
+static bool ScatterMonsterXY(Actor *mon, fixed_t min_dist, fixed_t rel_dist, bool walkable_req,
+                             vec_t<fixed_t> &dest, angle_t &ang)
+{
+    int attempts = 32;
+    fixed_t min_height = (mon->height * 5) / 4;
+    angle_t ra = angle_t(P_Random()) << 24;
+    uint8_t rs = P_Random(); // range 256
+
+    mon->flags &= ~MF_PICKUP; // block pickup of things by monsters, this is not a player walk
+
+    while (attempts-- > 0)
+    {
+        fixed_t rd = (rel_dist * (int(rs) + 1)) / 256 + min_dist; // percent of rel_dist + min_dist
+        vec_t<fixed_t> p(dest.x + rd * Cos(ra), dest.y + rd * Sin(ra), mon->pos.z);
+
+        // Check if this position is usable.
+        position_check_t *ccc = mon->CheckPosition(p, Actor::PC_MOVE);
+        if (ccc->xy_move_ok)
+        {
+            bool ok = (ccc->op.top - ccc->op.bottom) >= min_height;
+
+            // CheckPosition does not exclude empty spaces nor walls.
+            if (ok && !mon->mp->FindSubsector(p.x, p.y))
+                ok = false;
+
+            if (ok && walkable_req)
+            {
+                if (ccc->op.bottom + 8 < mon->floorz)
+                    ok = false; // too low
+                else if (ccc->op.bottom - 4 > mon->floorz + mon->height)
+                    ok = false; // too high
+            }
+
+            if (ok)
+            {
+                dest.x = p.x;
+                dest.y = p.y;
+                ang = ra;
+                return true;
+            }
+        }
+
+        ra += 67 * (ANG90 >> 6); // of 256
+        rs += 31;
+    }
+    return false;
+}
+
+/// 1x adjust_monster_teleport (p_telept.c:262), called with cv_tele_control > 0 for monsters.
+/// Returns 0: normal teleport; 1: destination and/or delay adjusted; 9: do not teleport now.
+int Map::AdjustMonsterTeleport(Actor *mon, vec_t<fixed_t> *dest, angle_t *ang)
+{
+    if (!mon || mon->Inherits<PlayerPawn>())
+        return 0; // not for players, nor zombies
+
+    int method = compat::TeleMethod(cv_tele_control.value, P_Random());
+
+    switch (compat::TeleKindOf(method))
+    {
+    case compat::TELE_NORMAL:
+        return 0;
+
+    case compat::TELE_STUN:
+        mon->reactiontime = compat::TeleDelayTics(method, TICRATE);
+        if (ang)
+            *ang = angle_t(P_Random()) << 24;
+        return 1;
+
+    case compat::TELE_RATE:
+        break; // delay below
+
+    case compat::TELE_SCATTER:
+    case compat::TELE_DUP:
+        // scatter and dup are not appropriate for line-to-line teleport
+        if (!dest)
+            break;
+
+        angle_t scatter_ang;
+        if (!ScatterMonsterXY(mon, 4, compat::TeleScatterDist(method), true, *dest, scatter_ang))
+            break; // found no place, rate limit instead
+        if (ang)
+            *ang = scatter_ang;
+
+        if (compat::TeleKindOf(method) == compat::TELE_DUP)
+        {
+            // If mon is teleported, then dup another in its place.
+            DActor *dm = mon->Inherits<DActor>();
+            if (dm && dm->spawnpoint && P_Random() < compat::TeleDupThreshold(method))
+            {
+                DActor *dup = SpawnDActor(dm->pos, dm->type);
+                if (dup)
+                    dup->state = dm->state;
+                int d = compat::TeleDelayTics(method, TICRATE);
+                if (teleport_delay < d)
+                    teleport_delay = d;
+            }
+        }
+        return 1;
+    }
+
+    // teleport_with_delay
+    if (teleport_delay)
+        return 9;
+    teleport_delay = compat::TeleDelayTics(method, TICRATE);
+    return 1;
+}
 
 bool Actor::Teleport(const vec_t<fixed_t> &p, angle_t nangle, bool silent)
 {
@@ -156,6 +272,18 @@ bool Map::EV_Teleport(unsigned tag, line_t *line, Actor *thing, int type, int fl
                 if (dm->type != MT_TELEPORTMAN)
                     continue;
 
+                // 1x telecontrol: monsters may be redirected, delayed or duplicated
+                vec_t<fixed_t> dest = m->pos + delta;
+                angle_t destang = m->yaw;
+                if (cv_tele_control.value && !thing->Inherits<PlayerPawn>())
+                {
+                    vec_t<fixed_t> xy(dest.x, dest.y, 0);
+                    if (AdjustMonsterTeleport(thing, &xy, &destang) >= 9)
+                        return false; // do not teleport now
+                    dest.x = xy.x;
+                    dest.y = xy.y;
+                }
+
                 if (silent || reldir)
                 {
                     // Get the angle between the exit thing and source linedef.
@@ -164,10 +292,10 @@ bool Map::EV_Teleport(unsigned tag, line_t *line, Actor *thing, int type, int fl
                     // indicated by the exit thing.
                     angle_t ang =
                         m->yaw + thing->yaw - R_PointToAngle2(0, 0, line->dx, line->dy) - ANG90;
-                    return thing->Teleport(m->pos + delta, ang, true);
+                    return thing->Teleport(dest, ang, true);
                 }
                 else
-                    return thing->Teleport(m->pos + delta, m->yaw, false);
+                    return thing->Teleport(dest, destang, false);
             }
     }
     else // if (type == TP_toLine)
@@ -256,6 +384,11 @@ bool Map::EV_SilentLineTeleport(unsigned lineid, line_t *line, Actor *thing, boo
                     p.y -= (l->dx < 0) != side ? -fixed_epsilon : fixed_epsilon;
                 else
                     p.x += (l->dy < 0) != side ? -fixed_epsilon : fixed_epsilon;
+
+            // 1x telecontrol (line to line: no new destination, only delays)
+            if (cv_tele_control.value && !thing->Inherits<PlayerPawn>())
+                if (AdjustMonsterTeleport(thing, NULL, NULL) >= 9)
+                    return false;
 
             return thing->Teleport(p, thing->yaw + angle, true);
         }

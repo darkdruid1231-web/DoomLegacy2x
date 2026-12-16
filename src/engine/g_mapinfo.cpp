@@ -35,6 +35,8 @@
 
 #include "g_level.h"
 #include "g_mapinfo.h"
+#include "chex.h"
+#include "g_umapinfo.h"
 
 #include "g_game.h"
 #include "g_map.h"
@@ -390,6 +392,7 @@ char *MapInfo::Read(int lump)
                     case PS_SCRIPT:
                         scriptblock +=
                             p.Pointer(); // add the new (NUL-terminated!) line to the current data
+                        scriptblock += '\n'; // 1x p_info.c:394, lines must stay separate
                         break;
 
                     case PS_INTERTEXT: // TODO
@@ -471,6 +474,216 @@ static parsercmd_t MAPINFO_EPISODE_commands[] = {
     {P_ITEM_STR, "name", EP_offset(name)}, // ZDoom support
     {P_ITEM_IGNORE, NULL, 0}};
 #undef EP_offset
+
+//==============================================================
+//   UMAPINFO
+//==============================================================
+
+// 1x P_LevelName: the label (default "MAPnn: " or "ExMy: ") followed by the level name
+static string UMI_LevelName(const umi_map_t &e)
+{
+    char buf[40];
+    string label;
+    if (e.label.set)
+        label = e.label.s;
+    else
+    {
+        if (e.episode)
+            snprintf(buf, sizeof(buf), "E%uM%u: ", e.episode, e.map);
+        else
+            snprintf(buf, sizeof(buf), "MAP%u: ", e.map);
+        label = buf;
+    }
+    if (label.size() > 25) // 1x allows half of its 50 character buffer
+        label.resize(25);
+
+    string name = label + e.levelname.s;
+    if (name.size() > 49)
+        name.resize(49);
+    return name;
+}
+
+// the number a map name has in the MAPINFO tables (E2M3 is 23, MAP07 is 7)
+static int UMI_MapNumber(const string &name)
+{
+    int e, m;
+    if (!UMI_ParseMapname(name.c_str(), &e, &m))
+        return -1;
+    return e ? e * 10 + m : m;
+}
+
+/// Loads every UMAPINFO lump of every open file, in load order.
+void UMI_LoadAll()
+{
+    umapinfo.Clear();
+    if (game.mode >= gm_heretic)
+        return; // UMAPINFO is for Doom
+
+    for (unsigned f = 0; f < fc.Size(); f++)
+    {
+        int lump = -1;
+        int start = 0;
+        while ((lump = fc.FindNumForNameFile("UMAPINFO", f, start)) != -1)
+        {
+            start = (lump & 0xFFFF) + 1;
+            int len = fc.LumpLength(lump);
+            if (len <= 0)
+                continue;
+            CONS_Printf("Loading UMAPINFO from %s\n", fc.Name(f));
+            byte *buf = new byte[len + 1];
+            fc.ReadLump(lump, buf);
+            buf[len] = 0;
+            umapinfo.Parse(buf, len);
+            delete[] buf; // the strings are copied
+        }
+    }
+}
+
+/// Puts the UMAPINFO lumps of the loaded files over the maps and episodes of MAPINFO.
+/// 1x reads the same data for the current map when it starts a level (UMI_Load_LevelInfo),
+/// here the MapInfo of each map is changed once.
+// Chex Quest (1x Chex1_PatchEngine HUSTR_E1M*, E1TEXT, finale, m_menu.c GM_chexquest1,
+// g_game.c: the original game ends at E1M5)
+static void ApplyChexQuest(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap,
+                           vector<Episode *> &episodes)
+{
+    if (!D_IsChexQuest())
+        return;
+
+    static const char *levelnames[5] = {"E1M1: Landing Zone", "E1M2: Storage Facility",
+                                        "E1M3: Experimental Lab", "E1M4: Arboretum",
+                                        "E1M5: Caverns of Bazoik"};
+    for (int i = 0; i < 5; i++)
+    {
+        map<int, MapInfo *>::iterator it = mapinfo.find(11 + i);
+        if (it != mapinfo.end())
+            it->second->nicename = levelnames[i];
+    }
+
+    // the end text and the backdrop of the finale
+    map<int, MapCluster *>::iterator c = clustermap.find(1);
+    if (c != clustermap.end())
+    {
+        c->second->exittext = "mission accomplished.\n\nare you prepared for the next mission?\n\n\n\n\n\n\npress "
+                              "the escape key to continue...\n";
+        c->second->finalepic = "FLOOR0_6";
+        c->second->finalemusic = "D_VICTOR";
+    }
+
+    // the Doom titles of the episodes are in chex.wad, use text instead
+    if (!Chex_SafePicture("M_EPI1"))
+    {
+        static const char *epnames[4] = {"Rescue on Baziok", "Terror in Chex-City", "Invasion",
+                                         "Episode 4"};
+        for (size_t i = 0; i < episodes.size() && i < 4; i++)
+        {
+            episodes[i]->name = epnames[i];
+            episodes[i]->namepic.clear();
+        }
+    }
+
+    // the original Chex Quest is one episode of 5 maps, its end is in ResolveExitMap (g_map.cpp)
+    if (!D_ModifiedGame() && episodes.size() > 1)
+        episodes.resize(1);
+}
+
+static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
+{
+    UMI_LoadAll();
+    if (umapinfo.Empty())
+        return;
+
+    const bool doom2 = (game.mode == gm_doom2);
+
+    for (const umi_map_t &e : umapinfo.maps)
+    {
+        // 1x looks up Doom 2 maps with episode 0 and the others with their episode
+        if ((e.episode == 0) != doom2)
+            continue;
+
+        const int number = e.episode ? e.episode * 10 + e.map : e.map;
+        char lump[16];
+        if (e.episode)
+            snprintf(lump, sizeof(lump), "E%dM%d", e.episode, e.map);
+        else
+            snprintf(lump, sizeof(lump), "MAP%02d", e.map);
+
+        MapInfo *info;
+        map<int, MapInfo *>::iterator it = mapinfo.find(number);
+        if (it != mapinfo.end())
+            info = it->second;
+        else
+        {
+            if (fc.FindNumForName(lump) == -1)
+                continue; // a map that is not there
+            info = new MapInfo;
+            info->lumpname = lump;
+            info->mapnumber = number;
+            info->found = true;
+            if (!mapinfo.empty())
+            {
+                // like the others, to get the intermission and the end of the game right
+                MapInfo *t = mapinfo.rbegin()->second;
+                info->interpic = t->interpic;
+                info->intermusic = t->intermusic;
+            }
+            mapinfo[number] = info;
+        }
+
+        // 1x: the key author is the level creator, music, skytexture, partime
+        if (e.author.set)
+            info->author = e.author.s;
+        if (e.levelname.set)
+            info->nicename = UMI_LevelName(e);
+        if (e.music.set)
+            info->musiclump = e.music.s; // 1x cuts the "D_", 2x names the whole lump
+        if (e.skytexture.set)
+            info->sky1 = e.skytexture.s;
+        if (e.exitpic.set)
+            info->interpic = e.exitpic.s;
+        // 1x draws the levelpic, else the level name as text, else the usual picture of the name
+        if (e.levelpic.set)
+            info->namepic = e.levelpic.s;
+        else if (e.levelname.set)
+            info->namepic.clear();
+        if (e.partime)
+            info->partime = e.partime > 24 * 60 * 60 ? 24 * 60 * 60 : e.partime; // 1x limit
+
+        // the exits
+        if (e.nextmap.set)
+        {
+            int n = UMI_MapNumber(e.nextmap.s);
+            if (n >= 0)
+                info->nextlevel = n;
+        }
+        if (e.nextsecret.set)
+        {
+            int n = UMI_MapNumber(e.nextsecret.s);
+            if (n >= 0)
+                info->secretlevel = n;
+        }
+        // 1x gives the end of the game priority over the next map
+        if (e.flags & (UMA_endgame_enabled | UMA_endbunny | UMA_endcast))
+            info->nextlevel = info->secretlevel = -1;
+    }
+
+    // the episode menu
+    if (umapinfo.episodes_clear)
+    {
+        for (unsigned i = 0; i < episodes.size(); i++)
+            delete episodes[i];
+        episodes.clear();
+    }
+    for (const umi_episode_t &e : umapinfo.episodes)
+    {
+        // the episodes start at the first map, 1x has no other way to name it either
+        char first[16];
+        snprintf(first, sizeof(first), doom2 ? "MAP01" : "E%uM1", unsigned(episodes.size()) + 1);
+        Episode *ep = new Episode(first, e.name.c_str());
+        ep->namepic = e.patch;
+        episodes.push_back(ep);
+    }
+}
 
 /// Reads the MAPINFO lump, filling mapinfo and clustermap with data
 int GameInfo::Read_MAPINFO()
@@ -657,6 +870,9 @@ int GameInfo::Read_MAPINFO()
 
         mapinfo[j] = info;
     }
+
+    ApplyChexQuest(mapinfo, clustermap, episodes);
+    ApplyUMAPINFO(mapinfo, episodes);
 
     mapinfo_iter_t r;
 

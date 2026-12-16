@@ -367,6 +367,10 @@ void Console::Toggle(bool forceoff)
 {
     if (game.dedicated)
     {
+        // The game code closes the console when it starts a level (forceoff); a dedicated
+        // server has nothing to close.  Only the console key is an error.
+        if (forceoff)
+            return;
         I_Error("Some idiot tried to close the console\n");
         return; // dedicated server cannot close console!
     }

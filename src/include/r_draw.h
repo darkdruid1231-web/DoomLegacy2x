@@ -161,6 +161,7 @@ extern void (*basespanfunc)();
 
 void ASMCALL R_DrawColumn_8();
 void ASMCALL R_DrawShadeColumn_8(); // smokie test..
+void R_DrawShadeColumn_16();
 void ASMCALL R_DrawFuzzColumn_8();
 void ASMCALL R_DrawTranslucentColumn_8();
 void ASMCALL R_DrawTranslatedColumn_8();
@@ -181,6 +182,7 @@ void ASMCALL R_DrawFuzzColumn_16();
 void ASMCALL R_DrawTranslucentColumn_16();
 void ASMCALL R_DrawTranslatedColumn_16();
 void ASMCALL R_DrawSpan_16();
+void R_DrawSkyColumn_16();
 
 // -----------------------
 // Software renderer profiling counters (reset each frame)

@@ -28,6 +28,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "compat.h"
+#include "dehacked.h"
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
@@ -350,7 +352,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         // fclass = (MTF_FIGHTER | MTF_CLERIC | MTF_MAGE);
         fclass = 0;
         for (GameInfo::player_iter_t k = game.Players.begin(); k != game.Players.end(); k++)
-            switch (pawn_aid[k->second->options.ptype]->pclass)
+            switch (pawn_aid[PawnTypeOrDefault(k->second->options.ptype)]->pclass)
             {
                 case PCLASS_FIGHTER:
                     fclass |= MTF_FIGHTER;
@@ -682,6 +684,13 @@ void Map::LoadLineDefs(int lump)
 
         ld->transmap = -1; // no transmap by default
     }
+
+    // 1x p_setup.c:1250-1397: some linedef types give the standard away
+    unsigned detect = 0;
+    for (int i = 0; i < numlines; i++)
+        detect |= compat::LinedefTypeDetect(lines[i].doomspecial);
+    if (detect)
+        DetectReport("Linedefs", detect);
 
     Z_Free(data);
 }
@@ -1377,10 +1386,18 @@ static float SegLength(float dx, float dy)
 /// GL segs always override the normal segs.
 void Map::LoadGLSegs(const int lump, const int glversion)
 {
+    byte *data = (byte *)fc.CacheLumpNum(lump, PU_STATIC);
+    LoadGLSegsData(data, fc.LumpLength(lump), glversion);
+    Z_Free(data);
+}
+
+/// The GL segs in \p data (\p len bytes, not freed here), in GL v2 or v5 format.
+void Map::LoadGLSegsData(byte *data, int len, const int glversion)
+{
     if (glversion == 2)
-        numsegs = fc.LumpLength(lump) / sizeof(mapgl2seg_t);
+        numsegs = len / sizeof(mapgl2seg_t);
     else // Assume version 5.
-        numsegs = fc.LumpLength(lump) / sizeof(mapgl5seg_t);
+        numsegs = len / sizeof(mapgl5seg_t);
 
     // Unload regular segs.
     if (segs)
@@ -1389,7 +1406,6 @@ void Map::LoadGLSegs(const int lump, const int glversion)
     segs = (seg_t *)Z_Malloc(numsegs * sizeof(seg_t), PU_LEVEL, 0);
     // cppcheck-suppress memsetClassFloat -- IEEE 754 guarantees all-zero bits == 0.0 on all supported platforms
     memset(segs, 0, numsegs * sizeof(seg_t)); // clear all fields to zero
-    byte *data = (byte *)fc.CacheLumpNum(lump, PU_STATIC);
 
     seg_t *seg = segs;
     mapgl2seg_t *in2 = (mapgl2seg_t *)data;
@@ -1497,8 +1513,6 @@ void Map::LoadGLSegs(const int lump, const int glversion)
     // Set Map object GL members for object-oriented access
     this->numglsegs = numsegs;
     this->glsegs = segs;
-
-    Z_Free(data);
 }
 
 void Map::LoadGLSubsectors(const int lump, const int glversion)
@@ -1749,12 +1763,25 @@ bool Map::Setup(tic_t start, bool spawnthings)
     LoadSideDefs2(lumpnum + LUMP_SIDEDEFS); // points to se, uses l, processes some linedef specials
     LoadLineDefs2();                        // uses si, points to se
 
+    // prebuilt extended nodes (DeepBSP, ZDBSP, ZDoom GL) in the NODES lump (1x p_extnodes.c)
+    ext_nodes_e extnodes = EXT_NODES_NONE;
     if (gllump == -1)
+        extnodes = LoadExtendedNodes(lumpnum);
+
+    if (extnodes == EXT_NODES_GL)
+    {
+        // GL data like the one from a GL_ lump, already in place
+        CONS_Printf(" Using the extended GL nodes of the map.\n");
+    }
+    else if (gllump == -1)
     {
         // Load regular data first, then build GL data
-        LoadSubsectors(lumpnum + LUMP_SSECTORS); // just loads them
-        LoadNodes(lumpnum + LUMP_NODES);         // loads nodes
-        LoadSegs(lumpnum + LUMP_SEGS);           // points to v, l, si, se, uses l
+        if (extnodes == EXT_NODES_NONE)
+        {
+            LoadSubsectors(lumpnum + LUMP_SSECTORS); // just loads them
+            LoadNodes(lumpnum + LUMP_NODES);         // loads nodes
+            LoadSegs(lumpnum + LUMP_SEGS);           // points to v, l, si, se, uses l
+        }
 
         // In software mode, skip GL node building entirely — the software renderer
         // uses the regular nodes/segs/subsectors loaded above.
@@ -1853,10 +1880,6 @@ bool Map::Setup(tic_t start, bool spawnthings)
     if (nullCount > 0)
         CONS_Printf(" WARNING: %d subsectors have NULL sector!\n", nullCount);
 
-    // lights, scrollers, sectordamage...
-    for (int i = 0; i < numsectors; i++)
-        SpawnSectorSpecial(sectors[i].special, &sectors[i]);
-
     R_SetFadetable(info->fadetablelump.c_str());
 
     // fix renderer to this map TODO why?
@@ -1878,11 +1901,17 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
 
         PlaceWeapons(); // Heretic mace
+        SpawnExtraDogs();
+        SpawnHostages();
     }
 
     RemoveAllActiveCeilings(); // TODO unnecessary?
     RemoveAllActivePlats();    // TODO unnecessary?
     InitTagLists();            // Create hash tables for tags and lineid's
+    // lights, scrollers, sectordamage...  1x P_SpawnSpecials runs after P_LoadThings, so the things
+    // draw their random numbers (and get their thinkers) first
+    for (int i = 0; i < numsectors; i++)
+        SpawnSectorSpecial(sectors[i].special, &sectors[i]);
     SpawnLineSpecials(); // spawn Thinkers created by linedefs, confer properties given by linedefs
 
     if (testmode)
@@ -1903,13 +1932,17 @@ bool Map::Setup(tic_t start, bool spawnthings)
         I_Quit();
     }
 
-    if (game.server)
+    // A client does not run the scripts, but a savegame (spawnthings == false) holds their state
+    // and cannot be read without them (found with a real client joining a running level).
+    if (game.server || !spawnthings)
     {
         if (hexen_format)
             ACS_LoadScripts(lumpnum + LUMP_BEHAVIOR);
 
+        // 1x runs the level script after the players are spawned (p_setup.c:2693), the pawns of
+        // 2x appear in the first tic, so a new game's level script waits for them.
         FS_LoadScripts(
-            FS_data); // load and preprocess FraggleScript scripts (needs already added players)
+            FS_data, spawnthings); // load and preprocess FraggleScript scripts (needs already added players)
     }
 
     if (info->lightning)
@@ -1966,6 +1999,7 @@ void ConvertLineDef(line_t *ld)
     bool passuse = ld->flags & ML_PASSUSE;
     bool alltrigger = ld->flags & ML_ALLTRIGGER;
     ld->flags &= 0x1ff; // only basic Doom flags are kept
+    ld->doomspecial = ld->special; // remember the original type for zero-tag checks
 
     if (ld->special < linedef_xtable_size)
     {

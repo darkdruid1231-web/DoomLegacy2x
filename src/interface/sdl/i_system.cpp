@@ -20,6 +20,8 @@
 /// \file
 /// \brief SDL system interface. Everything that does not fit into the other i_ files.
 
+#include "headless.h"
+#include "s_sound.h"
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -662,6 +664,13 @@ ticcmd_t *I_BaseTiccmd()
 /// returns time in 1/TICRATE second tics
 tic_t I_GetTics()
 {
+    // headless: virtual clock, one tic per call, so the loop never sleeps
+    if (headless::Active())
+    {
+        static tic_t virt = 0;
+        return virt++;
+    }
+
     static Uint32 basetime = SDL_GetTicks(); // executed only on the first call
 
     // milliseconds since SDL initialization
@@ -688,10 +697,18 @@ void I_SysInit()
 {
     CONS_Printf("Initializing SDL...\n");
 
+    headless::Init();
+    if (headless::Active())
+    {
+        setenv("SDL_VIDEODRIVER", "dummy", 1);
+        setenv("SDL_AUDIODRIVER", "dummy", 1);
+    }
+
     // Initialize Audio as well, otherwise DirectX can not use audio
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0)
     {
-        CONS_Printf(" Couldn't initialize SDL: %s\n", SDL_GetError());
+        // the console is not up yet, so CONS_Printf would print nothing
+        fprintf(stderr, "Couldn't initialize SDL: %s\n", SDL_GetError());
         I_Quit();
     }
 
@@ -812,6 +829,7 @@ void I_Quit()
 
     AsyncCache_Shutdown();
     I_ShutdownSound();
+    S_MarkSoundCacheDead();
     I_ShutdownCD();
     I_ShutdownJoystick();
     I_ShutdownGraphics();

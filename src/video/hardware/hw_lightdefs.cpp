@@ -14,6 +14,7 @@
 /// \brief Data-driven light emitter table (LIGHTDEFS lump support).
 
 #include "hardware/hw_lightdefs.h"
+#include "chex.h"
 #include "hardware/oglrenderer.hpp"  // FrameLight
 #include "g_actor.h"                 // DActor
 #include "w_wad.h"
@@ -324,6 +325,10 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
                 const DefSprLight &d = s_defSprLights[k];
                 if (d.num != s_sprLightMap[i].num)
                     continue;
+                // 1x GM_chexquest1 (p_lights.c): no lights for the Doom torches, candle and candelabra,
+                // the column light sits 3 units up
+                if (D_IsChexQuest() && ((d.num >= 7 && d.num <= 12) || d.num == 16 || d.num == 17))
+                    return false;
                 out.dynamic = (d.flags & SPLGT_DYNAMIC) != 0;
                 out.corona = (d.flags & SPLGT_CORONA) != 0;
                 // 1.x blends the light additively with the colour's alpha as intensity.
@@ -339,7 +344,7 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
                 out.cradius = d.cradius;
                 out.calpha = (d.ccol >> 24) / 255.0f;
                 out.ltype = (unsigned char)(d.flags & SPLT_FIELD);
-                out.zoff = d.zoff;
+                out.zoff = (D_IsChexQuest() && d.num == 15) ? 3.0f : d.zoff;
                 return true;
             }
             return false;

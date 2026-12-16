@@ -152,6 +152,7 @@ class GameInfo
     void SetState(gamestate_t s);
     void StartIntro();
     void AdvanceIntro();
+    void PlayAttractDemo(const char *lumpname);
 
     void Display();
     void Drawer();
@@ -174,6 +175,8 @@ class GameInfo
     bool SV_SpawnServer(bool force_mapinfo);
     void SV_SetServerState(bool open);
     bool SV_StartGame(skill_t skill, int mapnumber, int ep = 0);
+    /// the second half of SV_StartGame: runs at once, or when the wait for players is over
+    void SV_FinishStartGame();
     void TryRunTics(tic_t realtics);
 
   private:
@@ -189,10 +192,17 @@ class GameInfo
     int Serialize(class LArchive &a);
     int Unserialize(LArchive &a);
     void LoadGame(int slot);
+    /// Server: serialize the running game into a compressed savegame block for a joining client.
+    bool SV_MakeSavegame(std::vector<unsigned char> &out);
+    /// Client: replace the local game with the server's savegame and start playing it.
+    bool CL_LoadSavegame(const unsigned char *data, size_t length);
     void SaveGame(int slot, const char *description);
 
     int GetFrags(struct fragsort_t **fs, int type);
     bool CheckScoreLimit();
+    /// Builds the team table for the teamplay mode and puts each player in his team (team 0 =
+    /// unteamed). 1x derives the team from the player color (teamplay 1) or skin (2).
+    void AssignTeams();
 
     // in g_mapinfo.cpp
     int Read_MAPINFO();
@@ -208,6 +218,14 @@ class GameInfo
     void StartIntermission();
     void EndIntermission();
     void StartFinale(MapCluster *next);
+
+    /// \name UMAPINFO: the map that was left and how, for the text and the end of the game
+    //@{
+    MapInfo *exit_map = NULL; ///< the map that was left (set by Map::ExitMap)
+    bool exit_secret = false; ///< through the secret exit
+    bool umi_exit_pending = false; ///< the exit is not yet handled by StartFinale
+    bool umi_skip_cluster_finale = false; ///< UMAPINFO has decided what to show
+    //@}
     void EndFinale();
 
     // in g_demo.cpp
@@ -216,10 +234,21 @@ class GameInfo
     void PlayDemo(char *defdemoname);
     void ReadDemoTiccmd(struct ticcmd_t *cmd, int playernum);
     void WriteDemoTiccmd(ticcmd_t *cmd, int playernum);
+    bool RunDemoTic(); ///< feeds the demo cmds into (playback) or out of (recording) the players;
+                       ///< false when the demo ended and the game was torn down
     void StopDemo();
     bool CheckDemoStatus();
 };
 
 extern GameInfo game;
+
+// demos, in g_demo.cpp
+extern bool demorecording;
+extern bool demoplayback;
+extern bool timingdemo;
+extern bool singledemo;
+void G_RecordDemo(char *name);
+void G_DeferedPlayDemo(char *name);
+void G_TimeDemo(char *name);
 
 #endif

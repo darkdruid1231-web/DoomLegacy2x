@@ -29,16 +29,21 @@
 
 #include "m_archive.h"
 
+#include "compat.h"
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
+#include "g_umapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
 
+#include "g_input.h"
+#include "am_map.h"
+#include "n_connection.h"
 #include "n_interface.h"
 
 #include "p_polyobj.h"
@@ -520,6 +525,10 @@ int DActor::Marshal(LArchive &a)
 
         MD_TARGET = 0x4000000,
         MD_OWNER = 0x8000000,
+        MD_FLAGS3 = 0x10000000,
+        MD_LASTENEMY = 0x20000000,
+        MD_TRACER = 0x40000000,
+        MD_MBFCOUNT = 0x80000000, // pursuecount, strafecount and tipcount (1x p_saveg.c:2092)
     };
 
     int temp = 0;
@@ -567,6 +576,8 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_FLAGS;
         if (flags2 != info->flags2)
             diff |= MD_FLAGS2;
+        if (flags3 != info->flags3)
+            diff |= MD_FLAGS3;
         if (eflags)
             diff |= MD_EFLAGS;
 
@@ -605,6 +616,12 @@ int DActor::Marshal(LArchive &a)
             diff |= MD_OWNER;
         if (target)
             diff |= MD_TARGET;
+        if (lastenemy)
+            diff |= MD_LASTENEMY;
+        if (tracer)
+            diff |= MD_TRACER;
+        if (pursuecount || strafecount || tipcount)
+            diff |= MD_MBFCOUNT;
 
         a << diff; // store the bit field
 
@@ -637,6 +654,8 @@ int DActor::Marshal(LArchive &a)
             a << flags;
         if (diff & MD_FLAGS2)
             a << flags2;
+        if (diff & MD_FLAGS3)
+            a << flags3; // includes MF3_FRIEND, as 1x saves the whole flags word
         if (diff & MD_EFLAGS)
             a << eflags;
 
@@ -671,6 +690,12 @@ int DActor::Marshal(LArchive &a)
             a << threshold;
         if (diff & MD_LASTLOOK)
             a << lastlook;
+        if (diff & MD_MBFCOUNT)
+        {
+            a << pursuecount;
+            a << strafecount;
+            a << tipcount;
+        }
 
         if (diff & MD_SPECIAL1)
             a << special1;
@@ -683,6 +708,10 @@ int DActor::Marshal(LArchive &a)
             Thinker::Serialize(owner, a);
         if (diff & MD_TARGET)
             Thinker::Serialize(target, a);
+        if (diff & MD_LASTENEMY)
+            Thinker::Serialize(lastenemy, a);
+        if (diff & MD_TRACER)
+            Thinker::Serialize(tracer, a);
     }
     else
     {
@@ -713,6 +742,7 @@ int DActor::Marshal(LArchive &a)
             health = info->spawnhealth;
             flags = info->flags;
             flags2 = info->flags2;
+            flags3 = info->flags3;
             reactiontime = info->reactiontime;
             state = info->spawnstate;
         }
@@ -745,6 +775,8 @@ int DActor::Marshal(LArchive &a)
             a << flags;
         if (diff & MD_FLAGS2)
             a << flags2;
+        if (diff & MD_FLAGS3)
+            a << flags3; // includes MF3_FRIEND, as 1x saves the whole flags word
         if (diff & MD_EFLAGS)
             a << eflags;
 
@@ -781,6 +813,12 @@ int DActor::Marshal(LArchive &a)
             a << threshold;
         if (diff & MD_LASTLOOK)
             a << lastlook;
+        if (diff & MD_MBFCOUNT)
+        {
+            a << pursuecount;
+            a << strafecount;
+            a << tipcount;
+        }
 
         if (diff & MD_SPECIAL1)
             a << special1;
@@ -793,6 +831,10 @@ int DActor::Marshal(LArchive &a)
             owner = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
         if (diff & MD_TARGET)
             target = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
+        if (diff & MD_LASTENEMY)
+            lastenemy = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
+        if (diff & MD_TRACER)
+            tracer = reinterpret_cast<Actor *>(Thinker::Unserialize(a));
 
         // set sprev, snext, bprev, bnext, subsector
         if (mp)
@@ -864,7 +906,7 @@ int PlayerPawn::Marshal(LArchive &a)
     for (i = 0; i < NUMPOWERS; i++)
         a << powers[i];
 
-    a << poisoncount << cheats;
+    a << poisoncount << cheats << falltics << tired << drown;
     a << specialsector << extralight << fixedcolormap;
 
     if (a.IsStoring())
@@ -1681,6 +1723,9 @@ int Map::Unserialize(LArchive &a)
     {
         Thinker *th = Thinker::Unserialize(a);
         AddThinker(th);
+        // 1x P_UnArchiveThinkers: P_AddThinker classifies each live monster again
+        if (Actor *ac = th->Inherits<Actor>())
+            ClassUpdate(ac);
     }
 
     if (!a.Marker(MARK_MISC))
@@ -1900,6 +1945,7 @@ int PlayerInfo::Serialize(LArchive &a)
 
     a << (n = playerstate);
     a << spectator;
+    a << bot;
 
     a << requestmap << entrypoint;
 
@@ -1940,6 +1986,7 @@ int PlayerInfo::Unserialize(LArchive &a)
     a << n;
     playerstate = playerstate_t(n);
     a << spectator;
+    a << bot;
 
     a << requestmap << entrypoint;
 
@@ -1972,7 +2019,7 @@ int PlayerInfo::Unserialize(LArchive &a)
             I_Error("LoadGame: corrupted PlayerInfo\n");
 
         pawn->player = this;
-        pawn->info = pawn_aid[options.ptype];
+        pawn->info = pawn_aid[PawnTypeOrDefault(options.ptype)];
     }
 
     return 0;
@@ -2176,6 +2223,9 @@ int GameInfo::Unserialize(LArchive &a)
             return -666;
     }
 
+    // the UMAPINFO data is not saved, it comes from the loaded files
+    UMI_LoadAll();
+
     if (!a.Marker(MARK_GROUP))
         return -1;
 
@@ -2294,6 +2344,87 @@ void GameInfo::LoadGame(int slot)
     */
     con.Toggle(true);
     CONS_Printf("...done.\n");
+}
+
+bool GameInfo::SV_MakeSavegame(std::vector<unsigned char> &out)
+{
+    LArchive a;
+    a.Create("netgame");
+    Serialize(a);
+    byte *buffer = NULL;
+    unsigned length = a.Compress(&buffer, 1);
+    if (!buffer || !length)
+        return false;
+    out.assign(buffer, buffer + length);
+    Z_Free(buffer);
+    return true;
+}
+
+bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
+{
+    if (!data || !length)
+        return false;
+
+    // LArchive::Open wants a Z_Malloc'ed buffer it can read from
+    byte *buf = (byte *)Z_Malloc(length, PU_STATIC, NULL);
+    memcpy(buf, data, length);
+    LArchive a;
+    bool ok = a.Open(buf, length);
+    Z_Free(buf);
+    if (!ok)
+        return false;
+
+    // Like LoadGame, but we stay a client: SV_Reset() would drop the connection and make
+    // this machine a server.
+    Downgrade(LEGACY_VERSION);
+    ClearPlayers();
+    Clear_mapinfo_clustermap();
+    SV_ResetScripting();
+    SetState(GS_NULL);
+    ReadResourceLumps();
+
+    if (Unserialize(a))
+    {
+        CONS_Printf("\aSavegame from the server is corrupted!\n");
+        ClearPlayers();
+        Clear_mapinfo_clustermap();
+        SetState(GS_NULL);
+        return false;
+    }
+
+    // The server's physics put the actors' floorz/ceilingz right on the first tick and the server
+    // is the source of apos/avel.  A client runs no physics, so it is done here.
+    for (mapinfo_iter_t mi = mapinfo.begin(); mi != mapinfo.end(); ++mi)
+        if (mi->second && mi->second->me)
+            mi->second->me->SyncActorsAfterLoad();
+
+    // the archive holds the server's idea of these
+    server = false;
+    netgame = true;
+    multiplayer = true;
+    paused = false; // the server controls pausing
+
+    // our own players are the ones the server made for us when we connected
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        LocalPlayers[i].info = NULL;
+    for (std::list<LocalPlayerInfo *>::iterator it = LConnection::joining_players.begin();
+         it != LConnection::joining_players.end(); ++it)
+        (*it)->info = FindPlayer((*it)->pnumber);
+
+    SetState(GS_LEVEL);
+
+    ViewPlayers.clear();
+    for (int i = 0; i < NUM_LOCALHUMANS; i++)
+        if (LocalPlayers[i].info)
+            ViewPlayers.push_back(LocalPlayers[i].info);
+    if (ViewPlayers.size())
+        hud.ST_Start();
+
+    G_ReleaseKeys();
+    con.ClearHUD();
+    automap.Close();
+    CONS_Printf("Joined the running game.\n");
+    return true;
 }
 
 void GameInfo::SaveGame(int savegameslot, const char *description)

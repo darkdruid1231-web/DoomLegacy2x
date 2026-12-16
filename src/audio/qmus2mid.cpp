@@ -160,12 +160,16 @@ static void WriteFirstTrack(byte **file)
 {
     Uint16 size;
 
-    size = 43;
+    // 1x WriteFirstTrack: the create-program event is optional, it has no effect
+    size = qmus_create_program ? 43 : 17;
     fwritemem("MTrk", 4, 1, file);
     fwritelong(size, file);
-    fwritemem(TRACKMAGIC3, 4, 1, file);
-    memset(*file, '\0', 22);
-    *file += 22;
+    if (qmus_create_program)
+    {
+        fwritemem(TRACKMAGIC3, 4, 1, file);
+        memset(*file, '\0', 22);
+        *file += 22;
+    }
     fwritemem(TRACKMAGIC4, 6, 1, file);
     fwritemem(TRACKMAGIC5, 7, 1, file);
     fwritemem(TRACKMAGIC6, 4, 1, file);
@@ -201,9 +205,12 @@ static char FirstChannelAvailable(char MUS2MIDchannel[])
     return (max == 8 ? 10 : max + 1);
 }
 
+bool qmus_midi_compress = true;
+bool qmus_create_program = false;
+
 static void MidiEvent(byte NewEvent)
 {
-    if ((NewEvent != track[MIDItrack].LastEvent) /*|| nocomp*/)
+    if (!qmus_midi_compress || (NewEvent != track[MIDItrack].LastEvent))
     {
         TWriteByte(MIDItrack, NewEvent);
         track[MIDItrack].LastEvent = NewEvent;

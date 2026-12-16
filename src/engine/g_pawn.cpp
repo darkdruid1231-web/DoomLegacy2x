@@ -21,10 +21,12 @@
 /// \brief Pawn and PlayerPawn class implementations
 
 #include "g_pawn.h"
+#include "fsmove.h"
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_map.h"
 #include "g_player.h"
+#include "b_bot.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -32,11 +34,13 @@
 #include "d_ticcmd.h"
 
 #include "p_enemy.h"
+#include "compat.h"
 #include "p_spec.h"
 
 #include "dstrings.h"
 
 #include "hud.h"
+#include "tiredrun.h"
 #include "sounds.h"
 #include "tables.h"
 
@@ -175,6 +179,10 @@ Pawn::Pawn() : Actor()
 
 PlayerPawn::PlayerPawn() : Pawn()
 {
+    falltics = 0;
+    player_thought = false;
+    bob_momx = bob_momy = bob = 0;
+    tired = drown = 0;
     // CONS_Printf("playerpawn trick-constr. called\n");
     //  FIXME NOW initialize more for ghosting?
 
@@ -214,21 +222,31 @@ void Pawn::CheckPointers()
 
     if (attacker && (attacker->eflags & MFE_REMOVE))
         attacker = NULL;
+
+    // a bot that remembers what it has seen
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].ai)
+            LocalPlayers[i].ai->CheckPointers();
+}
+
+/// A player who never went through the setup menu (a remote player on a server, a joined client)
+/// has ptype -1, which must not be used to index pawn_aid.
+int PawnTypeOrDefault(int type)
+{
+    if (type >= 0 && type < int(pawn_aid.size()))
+        return type;
+
+    if (game.mode == gm_hexen)
+        return 37;
+    else if (game.mode == gm_heretic)
+        return 19;
+    return 0;
 }
 
 // creates a pawn based on a Doom/Heretic mobj
 Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 {
-    // TEMP
-    if (type < 0)
-    {
-        if (game.mode == gm_hexen)
-            type = 37;
-        else if (game.mode == gm_heretic)
-            type = 19;
-        else
-            type = 0;
-    }
+    type = PawnTypeOrDefault(type);
 
     info = pawn_aid[type];
     pclass = info->pclass;
@@ -246,6 +264,7 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 
     flags = info->flags;
     flags2 = info->flags2;
+    flags3 = info->flags3;
     eflags = 0;
 
     reactiontime = info->reactiontime;
@@ -275,6 +294,10 @@ Pawn::Pawn(fixed_t x, fixed_t y, fixed_t z, int type) : Actor(x, y, z)
 
 PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, ny, nz, type)
 {
+    falltics = 0;
+    player_thought = false;
+    bob_momx = bob_momy = bob = 0;
+    tired = drown = 0;
     // note! here Map *mp is not yet set! This means you can't call functions such as
     // SetPosition that have something to do with a map.
     flags |= (MF_PLAYER | MF_PICKUP | MF_SHOOTABLE | MF_DROPOFF);
@@ -379,6 +402,22 @@ void PlayerPawn::Think()
         return;
     }
 
+    if (!player_thought)
+        PlayerThink();
+    player_thought = false;
+
+    // this is where the "actor part" of the thinking begins
+    // we call Actor::Think(), because a playerpawn is an actor too
+    Actor::Think();
+}
+
+// 1x P_PlayerThink: 1x runs it for every player before the thinker list (p_tick.c:478)
+void PlayerPawn::PlayerThink()
+{
+    if (!player)
+        return;
+    player_thought = true;
+
     ticcmd_t *cmd = &player->cmd;
 
     // Turn on required cheats
@@ -398,7 +437,15 @@ void PlayerPawn::Think()
     if (flags & MF_CORPSE)
     {
         DeathThink();
-        goto actor_think;
+        if (falltics > 0 && --falltics == 0)
+        {
+            // 1x A_Fall (p_enemy.c:4231): a corpse not yet gibbed keeps some of the damage
+            if (health >= 0)
+                health = -1;
+            if (health > -100)
+                health = (health - 100) / 2;
+        }
+        return;
     }
 
     // morphed state?
@@ -408,6 +455,12 @@ void PlayerPawn::Think()
     // CheckWater is also called at Actor::Think later...
     CheckWater();
 
+    // 1x p_user.c:1189 drown: the effect is to be tired and a darkening view
+    if (cv_drown.value)
+    {
+        drown = tiredrun::DrownStep(drown, is_drowning, &tired);
+    }
+
     // Move around.
     // Reactiontime is used to prevent movement
     //  for a bit after a teleport.
@@ -415,6 +468,8 @@ void PlayerPawn::Think()
         reactiontime--;
     else
         Move();
+
+    CalcBob();
 
     // check special sectors : damage & secrets
     PlayerInSpecialSector();
@@ -607,11 +662,6 @@ void PlayerPawn::Think()
                 pres->SetAnim(presentation_t::Idle);
         }
     }
-
-actor_think:
-    // this is where the "actor part" of the thinking begins
-    // we call Actor::Think(), because a playerpawn is an actor too
-    Actor::Think();
 }
 
 // Fall on your face when dying.
@@ -722,6 +772,14 @@ void PlayerPawn::Move()
     yaw = cmd->yaw << 16;
     pitch = cmd->pitch << 16;
 
+    // 1x p_user.c:569: "come here" (dogs and bots), lasts 3 seconds
+    if (cmd->ticflags & ticcmd_t::TC_COMEHERE)
+    {
+        mp->come_here = 3 * TICRATE;
+        mp->come_here_pnum = player->number;
+        CONS_Printf("Come here\n");
+    }
+
     fixed_t movepushforward = 0, movepushside = 0;
 
     // CONS_Printf("p = (%d, %d), v = %f / tic\n", px, py, sqrt(px*px+py*py)/FRACUNIT);
@@ -739,6 +797,15 @@ void PlayerPawn::Move()
     // On a normal surface, the max limit speed should be equal to 2*PlayerPawn::speed.
     // Hence t_max = 2 * (1-f_norm)/f_norm * s
     float magic = (2 * (1 - F_NORM) / F_NORM) * speed * mf;
+    int tired_before = tired;
+
+    if (cv_tired_run.value)
+    {
+        // 1x p_user.c:403 ENABLE_TIRED_RUN.  1x run speed is 50, 2x uses 100.
+        magic = magic * tiredrun::Factor(tired, cv_tired_run.value) / 1024.0f; // the bob follows
+        tired_before = tired;
+        tired = tiredrun::Add(tired, cmd->forward / 2, cmd->side / 2);
+    }
 
     // lim v on ice:  v = f/n * 2*s
     // lim v on mud:  v = f/n * (f-xxx)/(1-f) * 2*s
@@ -755,18 +822,61 @@ void PlayerPawn::Move()
     // a on ice = (1-f) * (2*s - v)
     // a on mud = -(1-f)*v + (f-2*n+1)* 2*s
 
-    if (cmd->forward)
+    if (game.mode != gm_heretic && game.mode != gm_hexen)
     {
-        // CONS_Printf("::m %d, %f, magic = %f\n", cmd->forwardmove, mf, magic);
-        movepushforward = magic * cmd->forward / 100.0f;
-        Thrust(yaw, movepushforward);
+        // 1x p_user.c:428-466 P_MovePlayer + P_Thrust_Bob: Doom-family thrust in fixed point.
+        // 2x commands are twice the 1x values; 1x movefactor is 2048 on normal ground.
+        int movefactor = int(2048.0f * mf);
+        if (cv_tired_run.value)
+            movefactor = (movefactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        movefactor += fsmove().extramovefactor; // FraggleScript playerproperty(0), 1x p_user.c:430
+        // 1x p_user.c:340-362 bobfactor: depends on the effort on sludge, constant on ice;
+        // a quarter in the air, half under water
+        const bool og = (pos.z <= floorz) || (flags3 & MF3_BOUNCES) ||
+                        (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
+        int bobfactor = 2048;
+        if (og && mf < 1.0f)
+            bobfactor = int(2048.0f * mf);
+        if (cv_tired_run.value)
+            bobfactor = (bobfactor * tiredrun::Factor(tired_before, cv_tired_run.value)) >> 10;
+        if (!og)
+            bobfactor >>= 2;
+        else if (eflags & MFE_UNDERWATER)
+            bobfactor >>= 1;
+        auto thrust = [&](int cmdval, angle_t ang)
+        {
+            int push = (cmdval * movefactor) / 2; // cmd1x * movefactor
+            int bpush = (cmdval * bobfactor) / 2;
+            unsigned angf = ang >> ANGLETOFINESHIFT;
+            int c = int(finecosine[angf].value()), sn = int(finesine[angf].value());
+            vel.x += fixed_t((int)(((long long)push * c) >> 16), true);
+            vel.y += fixed_t((int)(((long long)push * sn) >> 16), true);
+            bob_momx += (int)(((long long)bpush * c) >> 16);
+            bob_momy += (int)(((long long)bpush * sn) >> 16);
+            return fixed_t(push, true);
+        };
+        if (cmd->forward)
+            movepushforward = thrust(cmd->forward, yaw);
+        if (cmd->side)
+            movepushside = thrust(cmd->side, yaw - ANG90);
+    }
+    else
+    {
+        if (cmd->forward)
+        {
+            movepushforward = magic * cmd->forward / 100.0f;
+            Thrust(yaw, movepushforward);
+        }
+
+        if (cmd->side)
+        {
+            movepushside = magic * cmd->side / 100.0f;
+            Thrust(yaw - ANG90, movepushside);
+        }
     }
 
-    if (cmd->side)
-    {
-        movepushside = magic * cmd->side / 100.0f;
-        Thrust(yaw - ANG90, movepushside);
-    }
+    if (tired) // 1x p_user.c:562
+        tired--;
 
     // mouselook swim when waist underwater
     eflags &= ~MFE_SWIMMING;
@@ -796,7 +906,9 @@ void PlayerPawn::Move()
         else if (onground && !jumpdown &&
                  cv_jumpspeed.value) // can't jump while in air or while jumping
         {
-            vel.z = cv_jumpspeed.Get();
+            // FraggleScript playerproperty(1) replaces the speed (1x jumpgravity), Doom family only
+            vel.z = (fsmove().jump_set && game.mode < gm_heretic) ? fsmove().jumpgravity
+                                                                  : cv_jumpspeed.Get();
             if (!(cheats & CF_FLYAROUND))
             {
                 S_StartScreamSound(this, sfx_jump);
@@ -842,6 +954,20 @@ void PlayerPawn::ZMovement()
     Actor::ZMovement();
 }
 
+/// 1x P_CalcHeight (p_user.c:181): the weapon bob from the bob momentum
+void PlayerPawn::CalcBob()
+{
+    const int MAXBOB = 0x100000;
+    if (game.mode == gm_heretic || game.mode == gm_hexen)
+        return;
+    auto fm = [](int a, int b) { return (int)(((long long)a * b) >> 16); };
+    bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
+    if (bob > MAXBOB)
+        bob = MAXBOB;
+    if ((eflags & MFE_FLY) && pos.z > floorz)
+        bob = 0x8000; // 1x heretic fly bob, FRACUNIT/2
+}
+
 void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
 {
     // slow down
@@ -859,6 +985,20 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     const fixed_t STOPSPEED = 0.0625f;
+
+    if (player && game.mode != gm_heretic && game.mode != gm_hexen)
+    {
+        // 1x p_mobj.c:594-635: the bob momentum has its own friction, and stops sooner
+        if (bob_momx > -STOPSPEED.value() && bob_momx < STOPSPEED.value() && bob_momy > -STOPSPEED.value() &&
+            bob_momy < STOPSPEED.value() && player->cmd.forward == 0 && player->cmd.side == 0)
+            bob_momx = bob_momy = 0;
+        else
+        {
+            const int friction_bob = 0xe800 * 15 / 16; // 1x FRICTION_NORM*15/16
+            bob_momx = (int)(((long long)bob_momx * friction_bob) >> 16);
+            bob_momy = (int)(((long long)bob_momy * friction_bob) >> 16);
+        }
+    }
 
     if (player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED &&
         vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0))
@@ -953,28 +1093,43 @@ weapontype_t PlayerPawn::FindWeapon(int g)
 }
 
 // Tries to aim at a nearby monster
+/// The autoaim target of the last SPMAngle (1x lar_linetarget), NULL when nothing was aimed at.
+Actor *P_SPMAutoaimTarget = NULL;
+
 DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 {
     float sine = 0;
+    P_SPMAutoaimTarget = NULL;
 
     if (player->options.autoaim && cv_allowautoaim.value)
     {
         // see which target is to be aimed at
-        Actor *targ = AimLineAttack(ang, AIMRANGE, sine);
-
-        if (!targ)
+        // 1x: try first with MBF friend protection, then again without it
+        const angle_t ang0 = ang;
+        Actor *targ = NULL;
+        for (bool protect = compat::Get().friend_enabled && P_MbfAI();; protect = false)
         {
-            ang += 1 << 26;
-            targ = AimLineAttack(ang, AIMRANGE, sine);
-
+            ang = ang0;
+            targ = AimLineAttack(ang, AIMRANGE, sine, protect);
             if (!targ)
             {
-                ang -= 2 << 26;
-                targ = AimLineAttack(ang, AIMRANGE, sine);
+                ang += 1 << 26;
+                targ = AimLineAttack(ang, AIMRANGE, sine, protect);
+                if (!targ)
+                {
+                    ang -= 2 << 26;
+                    targ = AimLineAttack(ang, AIMRANGE, sine, protect);
+                }
             }
+            if (targ || !protect)
+                break;
+        }
 
-            if (!targ)
-                sine = Sin(pitch).Float();
+        P_SPMAutoaimTarget = targ;
+        if (!targ)
+        {
+            ang = ang0;
+            sine = Sin(pitch).Float();
         }
     }
     else
@@ -1142,7 +1297,7 @@ void PlayerPawn::ProcessSpecialSector(sector_t *sector)
             // EXIT SUPER DAMAGE! (for E1M8 finale)
             cheats &= ~CF_GODMODE;
             Damage(NULL, NULL, 20);
-            if (health <= 10)
+            if (health <= 10 && cv_allowexitlevel.value) // 1x p_spec.c:2998
             {
                 mp->ExitMap(this, 0);
                 return;
@@ -1401,6 +1556,50 @@ bool PlayerPawn::GiveAmmo(ammotype_t at, int count)
     if (ammo[at] > maxammo[at])
         ammo[at] = maxammo[at];
 
+    if (ammo[at] > oldammo && player)
+    {
+        // 1x p_inter.c:463 ammo pickup screen indication
+        if (at == wpnlev1info[readyweapon].ammo)
+            player->ammo_pickup = PICKUP_FLASH_TICS; // ammo for current weapon
+        else
+        {
+            player->ammo_pickup += PICKUP_FLASH_TICS / 2; // some other ammo
+            if (player->ammo_pickup > 35)
+                player->ammo_pickup = 35;
+        }
+    }
+
+    if (compat::Get().mbf21)
+    {
+        // 1x P_GiveAmmo_autoswitch (p_inter.c:370, after DSDA-Doom): the weapon flags decide
+        const weaponinfo_t &cur = weaponinfo[readyweapon];
+        if ((cur.flags & WPF_AUTOSWITCH_FROM) && cur.ammo != at)
+        {
+            // 1x tests the weapons from the highest 1x weapon number down to the one after the
+            // current; 2x numbers them differently, so walk them in the 1x order.
+            static const weapontype_t order1x[] = {wp_fist,    wp_pistol, wp_shotgun,
+                                                   wp_chaingun, wp_missile, wp_plasma,
+                                                   wp_bfg,      wp_chainsaw, wp_supershotgun};
+            const int n = sizeof(order1x) / sizeof(order1x[0]);
+            int curpos = -1;
+            for (int i = 0; i < n; i++)
+                if (order1x[i] == readyweapon)
+                    curpos = i;
+            for (int i = n - 1; i > curpos; --i)
+            {
+                weapontype_t w = order1x[i];
+                const weaponinfo_t &wi = weaponinfo[w];
+                if (weaponowned[w] && !(wi.flags & WPF_NO_AUTOSWITCH_TO) && wi.ammo == at &&
+                    oldammo < wi.ammopershoot && wi.ammopershoot <= ammo[at])
+                {
+                    pendingweapon = w;
+                    break;
+                }
+            }
+        }
+        return true;
+    }
+
     // If non zero ammo,
     // don't change up weapons,
     // player was lower on purpose.
@@ -1477,6 +1676,7 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
             return false;
 
         weaponowned[wt] = true;
+        player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:605
 
         if (cv_deathmatch.value == 1)
             ammocontent = int(ammocontent * 5 / 2);
@@ -1502,6 +1702,7 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
     {
         gaveweapon = true;
         weaponowned[wt] = true;
+        player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:648
         if (player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // Doom2 original stuff
@@ -1528,6 +1729,7 @@ bool PlayerPawn::GiveArmor(armortype_t type, float factor, int points)
 
         armorfactor[type] = factor;
         armorpoints[type] = points;
+        player->armor_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:710
     }
     else
     {
@@ -1542,6 +1744,8 @@ bool PlayerPawn::GiveArmor(armortype_t type, float factor, int points)
         if (armorfactor[type] < -factor)
             armorfactor[type] = -factor;
         armorpoints[type] += points;
+        if (points > 0 && player->armor_pickup < 35) // 1x p_inter.c:1095
+            player->armor_pickup += PICKUP_FLASH_TICS / 2;
     }
 
     return true;
@@ -1553,6 +1757,7 @@ bool PlayerPawn::GiveKey(keycard_t k)
         return false;
 
     keycards |= k;
+    player->key_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:728
 
     int i, j = k;
     for (i = -1; j; i++)
@@ -1595,12 +1800,17 @@ bool PlayerPawn::GiveArtifact(artitype_t arti, DActor *from)
         int j = TXT_ARTIINVULNERABILITY - arti_invulnerability + arti;
 
         player->SetMessage(text[j], false);
-        P_SetDormantArtifact(from);
         p_sound = sfx_artiup;
-        /*
-      if (!game.multiplayer || cv_deathmatch.value)
-      p_remove = true; // TODO remove puzzle items if not cooperative netplay?
-        */
+
+        if (arti >= arti_firstpuzzitem && game.mode == gm_hexen)
+        {
+            // Hexen puzzle items are meant for the whole group: in single player and
+            // deathmatch the pickup is removed, in cooperative netplay it stays for the others
+            if (!game.multiplayer || cv_deathmatch.value)
+                p_remove = true;
+        }
+        else
+            P_SetDormantArtifact(from);
     }
     else
     {

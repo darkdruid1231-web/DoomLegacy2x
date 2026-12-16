@@ -266,6 +266,24 @@ struct weaponinfo_t
     weaponstatenum_t atkstate;     ///< Fire.
     weaponstatenum_t holdatkstate; ///< Continuous fire.
     weaponstatenum_t flashstate;   ///< Muzzle flash.
+    Uint8 flags;  ///< MBF21 weapon flags (weapon_flags_t), last so the tables may omit it.
+    Uint8 eflags; ///< internal flags (weapon_eflags_t)
+};
+
+/// MBF21 weapon flags (1x d_items.h:270, the MBF21 spec numbering)
+enum weapon_flags_t
+{
+    WPF_NO_THRUST = 0x01,        ///< hits do not thrust
+    WPF_SILENT = 0x02,           ///< does not wake monsters up
+    WPF_NO_AUTOFIRE = 0x04,      ///< will not autofire (A_WeaponReady)
+    WPF_FLEE_MELEE = 0x08,       ///< monsters flee from it as a melee weapon
+    WPF_AUTOSWITCH_FROM = 0x10,  ///< can switch away by picking up other ammo
+    WPF_NO_AUTOSWITCH_TO = 0x20, ///< cannot switch to by picking up ammo
+};
+
+enum weapon_eflags_t
+{
+    WEF_MBF21_PER_SHOT = 0x01, ///< "Ammo per shot" was given: MBF21 ammo rules
 };
 
 extern weaponinfo_t wpnlev1info[NUMWEAPONS];

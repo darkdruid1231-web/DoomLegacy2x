@@ -24,12 +24,18 @@
 #include <stdarg.h>
 
 #include "dehacked.h"
+#include "compat.h"
 #include "mnemonics.h"
+#include "monsterinfight.h"
+#include "dehthing.h"
 #include "parser.h"
+#include "m_argv.h"
+#include <map>
 
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_pawn.h"
+#include "p_enemy.h"
 
 #include "d_items.h"
 
@@ -131,6 +137,184 @@ err:
     return MT_DEFAULT_THING;
 }
 
+//========================================================================
+//  Remapping of DeHackEd sprites and frames beyond the Doom tables
+//  (1x dehacked.c:857 DEH_frame_to_state, :936 DEH_sprite_remapping, infoext.c:385-1040)
+//========================================================================
+
+namespace
+{
+/// 1x EN_state_remap, EN_sprite_remap, EN_sfx_remap, EN_state_zero (infoext.c:385).
+struct deh_remap_t
+{
+    bool init = false;
+    int state_level = 5, sprite_level = 5, sfx_level = 5, state_zero = 2;
+    std::map<int, int> states;  ///< deh frame -> state index in the free pool
+    std::map<int, int> sprites; ///< deh sprite -> sprite index in the free pool
+    std::map<int, int> sounds;  ///< deh sound -> sfx id in the free pool
+    int dyn_states = 0, dyn_sprites = 0, dyn_sounds = 0; ///< entries handed out past the fixed window
+} remap;
+
+constexpr int NUM_FREE_STATES = S_DEH_LAST - S_DEH_FIRST + 1;
+constexpr int NUM_FREE_SPRITES = SPR_DEH_LAST - SPR_DEH_FIRST + 1;
+constexpr int NUM_FREE_SFX = SFX_DEH_LAST - SFX_DEH_FIRST + 1;
+
+// 1x infoext.c:989 init_tables_deh: the command line levels.
+void DEH_InitRemap()
+{
+    if (remap.init)
+        return;
+    remap.init = true;
+
+    // -remap sets all three, then each can be given separately
+    auto arg = [](const char *name, int &dest)
+    {
+        int p = M_CheckParm(name);
+        if (p)
+        {
+            const char *v = M_GetNextParm();
+            if (v)
+                dest = atoi(v);
+        }
+    };
+    int all = remap.state_level;
+    arg("-remap", all);
+    remap.state_level = remap.sprite_level = remap.sfx_level = all;
+    arg("-sprite_remap", remap.sprite_level);
+    arg("-state_remap", remap.state_level);
+    arg("-sfx_remap", remap.sfx_level);
+    remap.state_level = compat::ClampRemapLevel(remap.state_level);
+    remap.sprite_level = compat::ClampRemapLevel(remap.sprite_level);
+    remap.sfx_level = compat::ClampRemapLevel(remap.sfx_level);
+    arg("-state_zero", remap.state_zero);
+    if (remap.state_zero > 2)
+        remap.state_zero = 2;
+}
+
+unsigned DehDetect()
+{
+    return compat::Get().all_detect | compat::Get().deh_detect;
+}
+
+// 1x zero_states (infoext.c:706) with the dsda_zero_state refinement.
+// Deliberate difference: 1x always sets sprite TNT1 and nextstate = self, even for
+// -state_zero 0, which its own documentation says gives "nextstate=0 (destroy)".
+void ZeroState(int idx)
+{
+    state_t *st = &states[idx];
+    memset(st, 0, sizeof(*st));
+    if (compat::StateZeroDsda(remap.state_zero, DehDetect()))
+    {
+        st->sprite = SPR_TNT1;
+        st->tics = -1;
+        st->nextstate = st; // stay put
+    }
+    else
+    {
+        st->sprite = SPR_NONE;
+        st->nextstate = &states[S_NULL];
+    }
+}
+
+// 1x remap_state (infoext.c:900).  Returns the state index, or S_DEFAULT_STATE when full.
+int DEH_ExtraState(int deh_frame)
+{
+    DEH_InitRemap();
+    auto it = remap.states.find(deh_frame);
+    if (it != remap.states.end())
+        return it->second;
+
+    int window = compat::NoMapWindow(remap.state_level, NUM_FREE_STATES);
+    int slot = deh_frame - compat::DEH_FIRST_EXTRA_FRAME;
+    if (slot < 0 || slot >= window)
+    {
+        slot = window + remap.dyn_states;
+        if (slot >= NUM_FREE_STATES)
+        {
+            DEH.error("Frame %d: remapping exceeds the %d free states\n", deh_frame, NUM_FREE_STATES);
+            return S_DEFAULT_STATE;
+        }
+        remap.dyn_states++;
+    }
+    int idx = S_DEH_FIRST + slot;
+    ZeroState(idx);
+    remap.states[deh_frame] = idx;
+    return idx;
+}
+
+// 1x remap_sound (sounds.c:826).
+int DEH_ExtraSound(const compat::DehSfx &sx, int deh_value)
+{
+    DEH_InitRemap();
+    auto it = remap.sounds.find(deh_value);
+    if (it != remap.sounds.end())
+        return it->second;
+
+    int window = compat::NoMapWindow(remap.sfx_level, NUM_FREE_SFX);
+    int slot = deh_value - 114;
+    if (slot < 0 || slot >= window)
+    {
+        slot = window + remap.dyn_sounds;
+        if (slot >= NUM_FREE_SFX)
+        {
+            DEH.error("Sound %d: remapping exceeds the %d free sounds\n", deh_value, NUM_FREE_SFX);
+            return sfx_None;
+        }
+        remap.dyn_sounds++;
+    }
+    int id = SFX_DEH_FIRST + slot;
+    S_AddDehSound(id, sx.name, sx.priority);
+    remap.sounds[deh_value] = id;
+    return id;
+}
+
+// 1x DEH_sprite_remapping.
+spritenum_t DEH_SpriteToEnum(int value)
+{
+    DEH_InitRemap();
+    compat::DehSprite sp = compat::ClassifySprite(false, DehDetect(), value);
+    switch (sp.kind)
+    {
+        case compat::DSK_DOOM:
+            return spritenum_t(SPR_TROO + sp.index);
+        case compat::DSK_TNT1:
+            return SPR_TNT1;
+        case compat::DSK_DOGS:
+            return SPR_DOGS;
+        case compat::DSK_EXTRA:
+        {
+            auto it = remap.sprites.find(value);
+            int idx;
+            if (it != remap.sprites.end())
+                idx = it->second;
+            else
+            {
+                int window = compat::NoMapWindow(remap.sprite_level, NUM_FREE_SPRITES);
+                int slot = value - compat::DEH_FIRST_EXTRA_SPRITE;
+                if (slot < 0 || slot >= window)
+                {
+                    slot = window + remap.dyn_sprites;
+                    if (slot >= NUM_FREE_SPRITES)
+                    {
+                        DEH.error("Sprite %d: remapping exceeds the %d free sprites\n", value,
+                                  NUM_FREE_SPRITES);
+                        return SPR_NONE;
+                    }
+                    remap.dyn_sprites++;
+                }
+                idx = SPR_DEH_FIRST + slot;
+                remap.sprites[value] = idx;
+            }
+            if (sp.name[0])
+                strncpy(orig_sprnames[idx], sp.name, 4);
+            return spritenum_t(idx);
+        }
+        default:
+            return SPR_NONE;
+    }
+}
+} // namespace
+
 // Our state tables have lots of gaps due to the mobj/weaponstate separation:(
 // State number remapping: weapon states get negated numbers.
 static int StateMap(const char *stref)
@@ -157,7 +341,17 @@ static int StateMap(const char *stref)
         goto err;
     else if (num < OFS_HERETIC)
     {
-        if (num < NUM_DOOM_STATES)
+        if (num >= NUM_DOOM_STATES)
+        {
+            // MBF / MBF21 / DEHEXTRA frames (1x prboom_frame_remap)
+            compat::DehFrame f = compat::ClassifyDoomFrame(num);
+            if (f.kind == compat::DFK_TNT1)
+                return S_TNT1;
+            if (f.kind == compat::DFK_DOGS)
+                return S_DOGS_STND + f.index;
+            return DEH_ExtraState(num);
+        }
+        else
         {
             static stategap_t Doom_gaps[] = {
                 {S_NULL, S_LIGHTDONE},
@@ -173,8 +367,6 @@ static int StateMap(const char *stref)
             n = sizeof(Doom_gaps) / sizeof(stategap_t) - 1;
             gap = Doom_gaps;
         }
-        else
-            goto err;
     }
     else if (num < OFS_HEXEN)
     {
@@ -291,11 +483,82 @@ static int SoundMap(int id)
         sfx_message, // sfx_radio
     };
 
-    if (id >= 0 && id <= 108)
-        return doom_sounds[id];
+    compat::DehSfx sx = compat::ClassifySfx(DehDetect(), id);
+    switch (sx.kind)
+    {
+        case compat::DSX_DOOM:
+            return doom_sounds[sx.index];
+        case compat::DSX_DOG:
+            return SFX_DOG_SIGHT + sx.index;
+        case compat::DSX_NEW:
+            return DEH_ExtraSound(sx, id);
+        default:
+            DEH.error("Sound id %d doesn't exist.\n", id);
+            return sfx_None;
+    }
+}
 
-    DEH.error("Sound id %d doesn't exist.\n", id);
-    return sfx_None;
+// Runtime lookups for the MBF actions, whose state parameters are DeHackEd numbers.
+
+void DEH_ConvertActionFlags(unsigned std_bits, unsigned mbf21_bits, unsigned &flags,
+                            unsigned &flags2, unsigned &flags3)
+{
+    flags = flags2 = flags3 = 0;
+
+    // standard bits, same translation as the numeric thing "Bits" (ReadFlags)
+    for (int i = 0; i < 26; i++)
+        if (std_bits & OriginalFlags[i].old_flag)
+            flags |= OriginalFlags[i].new_flag;
+
+    compat::DehMbfBits mb = compat::ConvertDehNumericMbfBits(std_bits);
+    if (mb.touchy)
+        flags3 |= MF3_TOUCHY;
+    if (mb.bounces)
+        flags3 |= MF3_BOUNCES;
+    if (mb.friendly)
+        flags3 |= MF3_FRIEND;
+    if (mb.translucent)
+        flags3 |= MF3_TRANSLUCENT;
+    if (mb.floorhugger)
+        flags2 |= MF2_FLOORHUGGER;
+
+    // MBF21 bits
+    compat::Mbf21ArgFlags m = compat::ConvertMbf21ArgFlags(mbf21_bits);
+    if (m.lograv)
+        flags2 |= MF2_LOGRAV;
+    if (m.boss)
+        flags2 |= MF2_BOSS;
+    if (m.rip)
+        flags2 |= MF2_RIP;
+    flags3 |= m.mf3;
+}
+
+const weaponstate_t *DEH_FrameToWeaponState(int frame)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", frame);
+    int s = StateMap(buf);
+    return (s < 0) ? &weaponstates[-s] : &weaponstates[S_WNULL];
+}
+
+const state_t *DEH_FrameToState(int frame)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", frame);
+    int s = StateMap(buf);
+    return (s > 0) ? &states[s] : &states[S_NULL];
+}
+
+int DEH_ThingToType(int deh_thing)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", deh_thing);
+    return ThingMap(buf);
+}
+
+int DEH_SoundToSfx(int deh_sound)
+{
+    return SoundMap(deh_sound);
 }
 
 //========================================================================
@@ -387,6 +650,10 @@ int dehacked_t::FindState()
     return StateMap(res);
 }
 
+// Standards found in the patch being read (1x deh_key_detect / deh_thing_detect).
+static unsigned deh_key_detect = 0;
+static unsigned deh_thing_detect = 0;
+
 bool dehacked_t::ReadFlags(mobjinfo_t *m)
 {
     m->flags = 0;
@@ -400,7 +667,21 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
         if (isdigit(word[0]))
         {
             // old-style numeric entry, just do the conversion
-            int temp = atoi(word);
+            unsigned long utemp = strtoul(word, NULL, 10); // MBF/Boom bits use the top of the word
+            int temp = int(utemp & 0x7fffffffu);
+            {
+                compat::DehMbfBits mb = compat::ConvertDehNumericMbfBits(unsigned(utemp));
+                if (mb.touchy)
+                    m->flags3 |= MF3_TOUCHY;
+                if (mb.bounces)
+                    m->flags3 |= MF3_BOUNCES;
+                if (mb.friendly)
+                    m->flags3 |= MF3_FRIEND;
+                if (mb.translucent)
+                    m->flags3 |= MF3_TRANSLUCENT;
+                if (mb.floorhugger)
+                    m->flags2 |= MF2_FLOORHUGGER;
+            }
             for (int i = 0; i < 26; i++)
                 if (temp & OriginalFlags[i].old_flag)
                 {
@@ -417,6 +698,9 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
         // must be a mnemonic
         flag_mnemonic_t *b = BEX_FlagMnemonics;
 
+        // 1x dehacked.c:1700-1735: BEX flag names that give a standard away
+        deh_thing_detect |= compat::FlagNameDetect(word);
+
         for (; b->name; b++)
             if (!strcasecmp(word, b->name))
             {
@@ -424,6 +708,10 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
                 {
                     case 1:
                         m->flags |= b->flag;
+                        break;
+
+                    case 3:
+                        m->flags3 |= b->flag;
                         break;
 
                     case 2:
@@ -444,6 +732,20 @@ bool dehacked_t::ReadFlags(mobjinfo_t *m)
     }
 
     return true;
+}
+
+void DetectReport(const char *who, unsigned bits, bool from_deh)
+{
+    bits &= ~unsigned(compat::DET_ACP2); // has a flag, but is not reported
+    std::vector<std::string> lines = compat::DetectReport(who, bits);
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
+
+    compat::State &s = compat::Get();
+    compat::AddDetect(s, bits);
+    if (from_deh)
+        s.deh_detect |= bits;
+    compat::ApplyDetect(s);
 }
 
 // Utility for setting codepointers / action functions.
@@ -469,13 +771,20 @@ static void SetAction(int to, const char *mnemonic)
         return;
     }
 
+    // 1x dehacked.c:3429: the standards using this BEX mnemonic
+    deh_key_detect |= compat::ActionDetect(mnemonic);
+
     if (to > 0)
     {
         dactor_mnemonic_t *m;
         for (m = BEX_DActorMnemonics; m->name && strcasecmp(mnemonic, m->name); m++)
             ;
         if (!m->name)
+        {
+            // guard: never store the table terminator's pointer (1x keeps unknown codes inert)
             DEH.error("[CODEPTR]: Unknown mnemonic '%s'\n", mnemonic);
+            return;
+        }
         states[to].action = m->ptr;
     }
     else
@@ -484,7 +793,10 @@ static void SetAction(int to, const char *mnemonic)
         for (w = BEX_WeaponMnemonics; w->name && strcasecmp(mnemonic, w->name); w++)
             ;
         if (!w->name)
+        {
             DEH.error("[CODEPTR]: Unknown mnemonic '%s'\n", mnemonic);
+            return;
+        }
         weaponstates[-to].action = w->ptr;
     }
 }
@@ -521,9 +833,51 @@ Bits = 3232              MF_SOLID|MF_SHOOTABLE|MF_DROPOFF|MF_PICKUP|MF_NOTDMATCH
 Respawn frame = 32       S_NULL          // raisestate
 */
 
-void dehacked_t::Read_Thing(const char *str)
+/// 1x -dehthingcode (dehacked.c:1193): the port the patches' thing numbers are for.
+static dehthing::Code DehThingCode()
 {
-    int t = ThingMap(str);
+    static int code = -1;
+    if (code < 0)
+    {
+        code = dehthing::TTC_UNK;
+        if (M_CheckParm("-dehthingcode") && M_IsNextParm())
+        {
+            static const char *names[] = {"legacy", "boom", "prboom", "ee", "mbf", "heretic"};
+            const char *arg = M_GetNextParm();
+            for (int i = 0; i < 6; i++)
+                if (!strcasecmp(names[i], arg))
+                {
+                    code = dehthing::TTC_LEGACY + i;
+                    // 1x all_detect |= ttc_name_to_bdtc[]
+                    static const unsigned bits[] = {compat::DET_LEGACY, compat::DET_BOOM, compat::DET_PRBOOM,
+                                                    compat::DET_EE,     compat::DET_MBF,  compat::DET_HERETIC};
+                    deh_key_detect |= bits[i];
+                    break;
+                }
+        }
+    }
+    return dehthing::Code(code);
+}
+
+void dehacked_t::Read_Thing(const char *str, const char *desc)
+{
+    int t = -1;
+    if (str && isdigit((unsigned char)str[0]))
+    {
+        // 1x lookup_thing_type: the number is translated for the port the patch was written for
+        const unsigned det = compat::Get().all_detect | compat::Get().deh_detect | deh_key_detect;
+        bool dog = false, leg = false;
+        int mt = dehthing::Lookup(DehThingCode(), (det & compat::DET_LEGACY) != 0,
+                                  (det & compat::DET_BOOM) != 0, atoi(str), desc, &dog, &leg);
+        if (dog)
+            deh_key_detect |= compat::DET_MBF;
+        if (leg)
+            deh_key_detect |= compat::DET_LEGACY;
+        if (mt >= 0)
+            t = mt;
+    }
+    if (t < 0)
+        t = ThingMap(str);
 
     while (p.NewLine(false))
     {
@@ -537,6 +891,41 @@ void dehacked_t::Read_Thing(const char *str)
         if (!strcasecmp(word, "Bits"))
         {
             ReadFlags(&mobjinfo[t]);
+            continue;
+        }
+
+        if (!strcasecmp(word, "MBF21"))
+        {
+            // "MBF21 Bits" (1x dehacked.c:1633): names add flags, a number is assigned
+            // according to the MBF21 spec and replaces the MBF21 flags.
+            deh_key_detect |= compat::DET_MBF21;
+            mobjinfo_t *m = &mobjinfo[t];
+            for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+            {
+                if (!strcasecmp(w, "Bits"))
+                    continue;
+                if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                {
+                    unsigned f1, f2, f3;
+                    DEH_ConvertActionFlags(0, unsigned(strtoul(w, NULL, 10)), f1, f2, f3);
+                    m->flags2 &= ~(MF2_LOGRAV | MF2_BOSS | MF2_RIP);
+                    m->flags3 &= ~0xFFFFu;
+                    m->flags2 |= f2;
+                    m->flags3 |= f3;
+                    break;
+                }
+                flag_mnemonic_t *b = BEX_FlagMnemonics;
+                for (; b->name && strcasecmp(w, b->name); b++)
+                    ;
+                if (!b->name)
+                    error("Thing %s : Bits name unknown: %s\n", str, w);
+                else if (b->flagword == 3)
+                    m->flags3 |= b->flag;
+                else if (b->flagword == 2)
+                    m->flags2 |= b->flag;
+                else
+                    m->flags |= b->flag;
+            }
             continue;
         }
 
@@ -589,6 +978,59 @@ void dehacked_t::Read_Thing(const char *str)
             mobjinfo[t].damage = value;
         else if (!strcasecmp(word, "Action"))
             mobjinfo[t].activesound = SoundMap(value);
+        else if (!strcasecmp(word, "Melee")) // MBF21 "Melee range" (1x dehacked.c:1933)
+        {
+            mobjinfo[t].meleerange = float(value) / int(fixed_t::UNIT);
+            deh_key_detect |= compat::DET_MBF21;
+        }
+        // MBF21 / DEHEXTRA thing keys (1x dehacked.c:1881-1941)
+        else if (!strcasecmp(word, "Infighting"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            int g = compat::DehGroupId(compat::IG_DEH_GROUP, value, ok);
+            if (!ok)
+                error("Thing %s : infighting group invalid '%d'\n", str, value);
+            else
+                mobjinfo[t].infight_group = g;
+        }
+        else if (!strcasecmp(word, "Projectile"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            if (value < 0) // a negative group means no immunity to any projectile
+                mobjinfo[t].projectile_group = compat::PG_NO_IMMUNITY;
+            else
+                mobjinfo[t].projectile_group = compat::DehGroupId(compat::PG_DEH_GROUP, value, ok);
+        }
+        else if (!strcasecmp(word, "Splash"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            bool ok;
+            int g = compat::DehGroupId(compat::SG_DEH_GROUP, value, ok);
+            if (!ok)
+                error("Thing %s : splash group invalid '%d'\n", str, value);
+            else
+                mobjinfo[t].splash_group = g;
+        }
+        else if (!strcasecmp(word, "Rip"))
+        {
+            deh_key_detect |= compat::DET_MBF21;
+            mobjinfo[t].ripsound = SoundMap(value);
+        }
+        else if (!strcasecmp(word, "Fast"))
+        {
+            // "Fast speed": the speed with fastmonsters on, the current speed is the normal one
+            deh_key_detect |= compat::DET_MBF21;
+            P_SetAltSpeed(t, mobjinfo[t].speed, float(value) / int(fixed_t::UNIT));
+        }
+        else if (!strcasecmp(word, "Dropped"))
+        {
+            // DEHEXTRA "Dropped item", a DeHackEd thing number; 0 drops nothing.
+            // (1x stores the raw number as a type, which is off by one.)
+            deh_key_detect |= compat::DET_DEHEXTRA;
+            mobjinfo[t].dropitem = (value > 0) ? DEH_ThingToType(value) + 1 : -1;
+        }
         else
         {
             value = FindState();
@@ -655,7 +1097,7 @@ void dehacked_t::Read_Frame(const char *str)
             {
                 word = p.GetToken(" \t");
                 if (!strcasecmp(word, "number"))
-                    state->sprite = spritenum_t(value);
+                    state->sprite = DEH_SpriteToEnum(value);
                 else if (!strcasecmp(word, "subnumber"))
                     state->frame = value;
             }
@@ -672,6 +1114,47 @@ void dehacked_t::Read_Frame(const char *str)
 
                 state->nextstate = &states[value];
             }
+            else if (!strncasecmp(word, "Args", 4) && strlen(word) == 5 && word[4] >= '1' &&
+                     word[4] <= '8')
+            {
+                // MBF21 action parameters (1x dehacked.c:2052-2072)
+                int ai = word[4] - '1';
+                state->args[ai] = value;
+                state->args_set |= 1 << ai;
+                deh_key_detect |= compat::DET_MBF21;
+            }
+            else if (!strcasecmp(word, "MBF21"))
+            {
+                // "MBF21 Bits": the frame flags (1x dehacked.c:2073), SKILL5FAST = 1
+                deh_key_detect |= compat::DET_MBF21;
+                unsigned fr = 0;
+                for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+                {
+                    if (!strcasecmp(w, "Bits"))
+                        continue;
+                    if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                    {
+                        fr = (strtoul(w, NULL, 10) & 1) ? SFF_SKILL5_FAST : 0; // numeric assign
+                        break;
+                    }
+                    if (!strcasecmp(w, "SKILL5FAST"))
+                        fr |= SFF_SKILL5_FAST;
+                    else
+                        error("Frame %s : Frame Bits name unknown: %s\n", str, w);
+                }
+                state->frflags = (state->frflags & ~SFF_SKILL5_FAST) | Uint8(fr);
+            }
+            else if (!strcasecmp(word, "Unknown"))
+            {
+                // 1x dehacked.c:2037-2048: MBF parameters misc1/misc2 (parm1/parm2)
+                word = p.GetToken(" \t");
+                if (word && word[0] == '1')
+                    state->parm1 = value;
+                else if (word && word[0] == '2')
+                    state->parm2 = value;
+                else
+                    error("Frame %s : Bad 'Unknown' field\n", str);
+            }
             else if (!strcasecmp(word, "Codep"))
             {
                 word = p.GetToken(" \t=");
@@ -687,7 +1170,7 @@ void dehacked_t::Read_Frame(const char *str)
             {
                 word = p.GetToken(" \t");
                 if (!strcasecmp(word, "number"))
-                    wstate->sprite = spritenum_t(value);
+                    wstate->sprite = DEH_SpriteToEnum(value);
                 else if (!strcasecmp(word, "subnumber"))
                     wstate->frame = value;
             }
@@ -704,6 +1187,26 @@ void dehacked_t::Read_Frame(const char *str)
                 }
 
                 wstate->nextstate = &weaponstates[-value];
+            }
+            else if (!strncasecmp(word, "Args", 4) && strlen(word) == 5 && word[4] >= '1' &&
+                     word[4] <= '8')
+            {
+                // MBF21 action parameters (1x dehacked.c:2052-2072)
+                int ai = word[4] - '1';
+                wstate->args[ai] = value;
+                wstate->args_set |= 1 << ai;
+                deh_key_detect |= compat::DET_MBF21;
+            }
+            else if (!strcasecmp(word, "Unknown"))
+            {
+                // 1x dehacked.c:2037-2048: misc1/misc2 (weapon sprite coordinates)
+                word = p.GetToken(" \t");
+                if (word && word[0] == '1')
+                    wstate->misc1 = value;
+                else if (word && word[0] == '2')
+                    wstate->misc2 = value;
+                else
+                    error("Weaponframe %s : Bad 'Unknown' field\n", str);
             }
             else if (!strcasecmp(word, "Codep"))
             {
@@ -876,7 +1379,54 @@ void dehacked_t::Read_Weapon(int num)
         char *word = p.GetToken(" \t");
 
         if (!strcasecmp(word, "Ammo"))
-            wpnlev1info[num].ammo = ammotype_t(value);
+        {
+            word = p.GetToken(" \t");
+            if (word && !strcasecmp(word, "per"))
+            {
+                // "Ammo per shot", MBF21: also selects the MBF21 ammo rules (1x dehacked.c:3597)
+                deh_key_detect |= compat::DET_MBF21;
+                wpnlev1info[num].ammopershoot = value;
+                wpnlev1info[num].eflags |= WEF_MBF21_PER_SHOT;
+            }
+            else
+                wpnlev1info[num].ammo = ammotype_t(value);
+        }
+        else if (!strcasecmp(word, "MBF21"))
+        {
+            // "MBF21 Bits" (1x dehacked.c:3612): replaces the weapon flags
+            deh_key_detect |= compat::DET_MBF21;
+            static const struct
+            {
+                const char *name;
+                int flag;
+            } wpf_names[] = {{"NOTHRUST", WPF_NO_THRUST},
+                             {"SILENT", WPF_SILENT},
+                             {"NOAUTOFIRE", WPF_NO_AUTOFIRE},
+                             {"FLEEMELEE", WPF_FLEE_MELEE},
+                             {"AUTOSWITCHFROM", WPF_AUTOSWITCH_FROM},
+                             {"NOAUTOSWITCHTO", WPF_NO_AUTOSWITCH_TO}};
+            unsigned wflags = 0;
+            for (char *w = p.GetToken("=+| \t"); w; w = p.GetToken("+| \t"))
+            {
+                if (!strcasecmp(w, "Bits"))
+                    continue;
+                if (isdigit((unsigned char)w[0]) || w[0] == '-')
+                {
+                    wflags = unsigned(strtoul(w, NULL, 10)); // numeric assign
+                    break;
+                }
+                size_t i;
+                for (i = 0; i < sizeof(wpf_names) / sizeof(wpf_names[0]); i++)
+                    if (!strcasecmp(w, wpf_names[i].name))
+                    {
+                        wflags |= wpf_names[i].flag;
+                        break;
+                    }
+                if (i == sizeof(wpf_names) / sizeof(wpf_names[0]))
+                    error("Weapon %d : Bits name unknown: %s\n", num, w);
+            }
+            wpnlev1info[num].flags = Uint8(wflags);
+        }
         else
         {
             value = -FindState();
@@ -1019,12 +1569,17 @@ void dehacked_t::Read_Misc()
             wpnlev1info[wp_bfg].ammopershoot = value;
         else if (!strcasecmp(word1, "Monsters"))
         {
-            // Boom/PrBoom/MBF values: 0=off, 1=on, 3=coop, 221=full infight
-            // Map to cv_infighting: 0=off, 1=on
-            if (value == 1 || value == 3 || value == 221)
-                cv_infighting.Set(1);
-            else
-                cv_infighting.Set(0);
+            // 1x dehacked.c:3810-3832.  Boom/PrBoom/MBF values: 0 and 1 on, 3 coop, 221 full
+            // infight (prboom), anything else (202) off.
+            switch (value)
+            {
+                case 0:
+                case 1: monster_infight_deh = monsterinfight::INFT_infight; break;
+                case 3: monster_infight_deh = monsterinfight::INFT_coop; break;
+                case 221: monster_infight_deh = monsterinfight::INFT_full_infight; break;
+                default: monster_infight_deh = monsterinfight::INFT_none & monsterinfight::INFT_force; break;
+            }
+            MonBehavior_OnChange();
         }
         else
             error("Misc : unknown command '%s'\n", word1);
@@ -1324,8 +1879,10 @@ void dehacked_t::ApplyPars()
         }
 }
 
-// BEX [HELPER] section parser — stores the substitute helper thing type.
-// Note: MT_DOGS (MBF helper dogs) is not yet implemented in the engine.
+// BEX [HELPER] section parser (1x dehacked.c:3460, from PrBoom): substitutes any thing for the
+// helper dogs.
+//   [HELPER]
+//   TYPE = <thing number>       (DEH thing numbers start at 1)
 void dehacked_t::Read_HELPER()
 {
     while (p.NewLine(false))
@@ -1335,24 +1892,24 @@ void dehacked_t::Read_HELPER()
             break;
 
         char *word = p.GetToken(" \t=");
-        if (!word)
-            break;
-
-        if (strcasecmp(word, "helper") != 0)
-            break; // unknown keyword, done
+        if (!word || strcasecmp(word, "TYPE") != 0)
+            break; // not a TYPE line, done
 
         char *numstr = p.GetToken(" \t=");
-        if (numstr)
+        if (!numstr || atoi(numstr) <= 0)
         {
-            int val = atoi(numstr);
-            if (val > 0 && val < 1000)
-            {
-                // DEH thing numbers are 1-based; store as 0-based mobj type index
-                helper_MT = val - 1;
-                CONS_Printf("DEH: [HELPER] thing %d stored (MBF helper dogs not yet implemented)\n", val);
-                break;
-            }
+            error("Bad TYPE syntax\n");
+            continue;
         }
+
+        // only the common Doom things can be helpers (1x: tn <= ENDDOOM_MT)
+        int t = ThingMap(numstr);
+        if (t < MT_DOOM || t > MT_LEGACY_S_END)
+        {
+            error("Bad BEX thing number %s\n", numstr);
+            continue;
+        }
+        helper_MT = t;
     }
 }
 
@@ -1479,7 +2036,11 @@ bool dehacked_t::LoadDehackedLump(int lump)
             switch (P_MatchString(word1, DEH_cmds))
             {
                 case DEH_Thing:
-                    Read_Thing(word2);
+                {
+                    // the rest of the header line, "(Cyberdemon)", names the thing (1x dehacked.c:1219)
+                    char *desc = word2 ? p.GetToken("\r\n") : NULL;
+                    Read_Thing(word2, desc);
+                }
                     break;
 
                 case DEH_Frame:
@@ -1631,6 +2192,17 @@ bool dehacked_t::LoadDehackedLump(int lump)
     {
         CONS_Printf("DEH: %d warning(s).\n", num_errors);
     }
+
+    // 1x dehacked.c:4453-4470
+    DetectReport("DEH/BEX", deh_key_detect, true);
+    DetectReport("DEH Things", deh_thing_detect, true);
+    if (deh_key_detect & compat::DET_DEHEXTRA)
+        CONS_Printf("DEH DEHEXTRA detected\n");
+    if (deh_key_detect & compat::DET_LEGACY)
+        CONS_Printf("DEH DoomLegacy extension detected\n");
+    if (deh_key_detect & compat::DET_ACP2)
+        CONS_Printf("DEH Player weapon state changes detected\n");
+    deh_key_detect = deh_thing_detect = 0;
 
     loaded = true;
     p.Clear();

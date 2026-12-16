@@ -21,6 +21,13 @@
 /// \brief Server/client console commands
 
 #include "command.h"
+#include "restartlevel.h"
+#include "exitlevel.h"
+#include "fragtable.h"
+#include "playerinfo.h"
+#include "g_team.h"
+#include "turbo.h"
+void G_SetTurbo(int scale); // engine/g_input.cpp
 #include "console.h"
 #include "cvars.h"
 #include "parser.h"
@@ -101,33 +108,73 @@ void Command_Players_f()
     }
 }
 
-// prints scoreboard
-void Command_Frags_f() // TODO
+// The players' frag data in the form of fragtable.h
+static std::vector<fragtable::Player> FragPlayers()
 {
-    if (COM.Argc() > 2)
+    std::vector<fragtable::Player> v;
+    for (GameInfo::player_iter_t t = game.Players.begin(); t != game.Players.end(); t++)
     {
-        CONS_Printf("Usage: frags [team]\n");
+        PlayerInfo *p = t->second;
+        fragtable::Player f;
+        f.number = p->number;
+        f.name = p->name;
+        f.team = p->team;
+        f.frags = p->Frags;
+        v.push_back(f);
+    }
+    return v;
+}
+
+// prints the players with their network node (1x d_clisrv.c:3514 Command_PlayerInfo).  The
+// server's own players are node 0 and marked white; clients are nodes 1.. in connection order.
+// (A client does not know the nodes of the others: they all show as 0.)
+void Command_PlayerInfo_f()
+{
+    for (GameInfo::player_iter_t t = game.Players.begin(); t != game.Players.end(); t++)
+    {
+        PlayerInfo *p = t->second;
+        int node = 0;
+        if (game.net && p->connection)
+            for (size_t i = 0; i < game.net->client_con.size(); i++)
+                if (game.net->client_con[i] == p->connection)
+                    node = int(i) + 1;
+        bool serverplayer = (game.server || !game.netgame) && !p->connection && !p->bot;
+        CONS_Printf("%s\n", playerinfo::Line(serverplayer, p->number, node, p->name).c_str());
+    }
+}
+
+// prints the frag table (1x d_netcmd.c:883 Command_Frags_f, hu_stuff.c:1215)
+void Command_Frags_f()
+{
+    if (!fragtable::FragsAllowed(cv_deathmatch.value))
+    {
+        CONS_Printf("Frags : show the frag table\n");
+        CONS_Printf("Only for deathmatch games\n");
         return;
     }
-    bool team = (COM.Argc() == 2);
 
-    // int n = GI::GetFrags(&table, team);
-    /*
-      for (int i=0; i<n; i++)
-        {
-        CONS_Printf("%-16s", game.FindPlayer(i)->name.c_str());
-        for(j=0;j<NETMAXPLAYERS;j++)
-          if(game.FindPlayer(j))
-            CONS_Printf(" %3d",game.FindPlayer(i)->Frags[j]);
-        CONS_Printf("\n");
-      }
-        CONS_Printf("%-8s",game.teams[i]->name.c_str());
-        for(j=0;j<11;j++)
-          if(teamingame(j))
-            CONS_Printf(" %3d",fragtbl[i][j]);
-        CONS_Printf("\n");
-          }
-      */
+    std::vector<std::string> lines = fragtable::PlayerLines(FragPlayers());
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
+}
+
+// prints the frag table of the teams (1x d_netcmd.c:895 Command_TeamFrags_f, hu_stuff.c:1184)
+void Command_TeamFrags_f()
+{
+    if (!fragtable::TeamFragsAllowed(cv_deathmatch.value, cv_teamplay.value))
+    {
+        CONS_Printf("teamfrags : show the frag table for teams\n");
+        CONS_Printf("Only for deathmatch teamplay games\n");
+        return;
+    }
+
+    std::vector<std::string> names;
+    for (size_t i = 0; i < game.teams.size(); i++)
+        names.push_back(game.teams[i] ? game.teams[i]->name : std::string());
+
+    std::vector<std::string> lines = fragtable::TeamLines(FragPlayers(), names);
+    for (size_t i = 0; i < lines.size(); i++)
+        CONS_Printf("%s\n", lines[i].c_str());
 }
 
 //========================================================================
@@ -227,7 +274,7 @@ void Command_Sayteam_f()
         return;
 
     PasteMsg(buf, 1);
-    game.net->SendChat(com_player->number, -com_player->team, buf);
+    game.net->SendChat(com_player->number, -com_player->number, buf); // the sender's team
 }
 
 //========================================================================
@@ -281,6 +328,21 @@ void Command_Connect_f()
         game.net->CL_StartPinging(true);
     else
         game.net->CL_Connect(Address(COM.Argv(1)));
+}
+
+/// d_netcmd.c:1016 exitgame: quit the netgame (server or client) and go back to the title.
+void Command_ExitGame_f()
+{
+    if (game.netgame && game.net)
+        game.net->QuitNetGame();
+
+    // Resets the client side too (CL_Reset), the players and the game state.
+    if (game.net)
+        game.net->CL_Reset();
+    game.SV_Reset(false);
+
+    if (!game.dedicated)
+        game.StartIntro();
 }
 
 // shuts down the current game
@@ -370,6 +432,54 @@ void Command_Stopdemo_f()
 {
     game.CheckDemoStatus();
     CONS_Printf("Stopped demo.\n");
+}
+
+//  time a demo: play it as fast as possible and report the speed (1x g_game.c G_TimeDemo)
+void Command_Timedemo_f()
+{
+    char name[256];
+
+    if (COM.Argc() != 2)
+    {
+        CONS_Printf("timedemo <demoname> : time a demo\n");
+        return;
+    }
+
+    if (game.netgame)
+    {
+        CONS_Printf("\nYou can't time a demo while in net game\n");
+        return;
+    }
+
+    strncpy(name, COM.Argv(1), sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    G_TimeDemo(name);
+}
+
+//  record <name> : record the next game started into name.lmp
+void Command_Record_f()
+{
+    if (COM.Argc() != 2)
+    {
+        CONS_Printf("record <demoname> : record the next game started into <demoname>.lmp\n");
+        return;
+    }
+    if (game.netgame || demoplayback || demorecording)
+    {
+        CONS_Printf("Cannot start recording now.\n");
+        return;
+    }
+    char name[64];
+    strncpy(name, COM.Argv(1), sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    G_RecordDemo(name);
+    if (game.Playing())
+    {
+        // the game is already running: the header is written now
+        game.BeginRecording();
+    }
+    else
+        CONS_Printf("The demo starts with the next game.\n");
 }
 
 //  Add a pwad at run-time
@@ -558,16 +668,80 @@ void Command_Map_f()
 
 void Command_RestartLevel_f()
 {
-    if (!game.server)
+    // 1x d_netcmd.c:806 Command_Restart_f
+    switch (restartlevel::Check(game.netgame, game.state == GameInfo::GS_LEVEL))
     {
-        CONS_Printf("Only the server can restart the level.\n");
+    case restartlevel::NOT_IN_NET:
+        CONS_Printf("Restartlevel don't work in network\n");
         return;
+    case restartlevel::NOT_IN_LEVEL:
+        CONS_Printf("You should be in a level to restart it !\n");
+        return;
+    default:
+        break;
     }
 
-    if (game.state == GameInfo::GS_LEVEL)
-        ; // game.StartLevel(true, true); FIXME
-    else
-        CONS_Printf("You should be in a level to restart it!\n");
+    // G_DoLoadLevel(true): leave the running map for itself, players reborn with everything reset
+    // (a forced close resets the players, as 1x resetplayer does).
+    if (!game.currentcluster)
+        return;
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            game.currentcluster->Finish(m->mapnumber, 0);
+            return;
+        }
+    CONS_Printf("No level is running.\n");
+}
+
+void Command_ExitLevel_f()
+{
+    // 1x d_netcmd.c:922 Command_ExitLevel_f
+    exitlevel::Verdict v = exitlevel::Check(game.server, game.state == GameInfo::GS_LEVEL, demoplayback);
+    if (v.only_server)
+    {
+        CONS_Printf("Only the server can exit the level\n");
+        return;
+    }
+    if (v.warn)
+        CONS_Printf("You should be in a level to exit it !\n");
+
+    // G_ExitLevel: a normal exit for everybody, only in a level.  The console command is not
+    // subject to allowexitlevel (exitmode), which guards the exit lines and bosses in 1x.
+    if (!v.send || !exitlevel::Acts(game.state == GameInfo::GS_LEVEL) || !game.currentcluster)
+        return;
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            Map *map = m->me;
+            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
+            game.exit_secret = false;
+            game.umi_exit_pending = true;
+            size_t n = map->players.size();
+            for (size_t i = 0; i < n; i++)
+                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
+            return;
+        }
+}
+
+// turbo <10-255> : scale the player's speed (1x g_game.c:1490 Command_Turbo_f)
+void Command_Turbo_f()
+{
+    switch (turbo::Check(cv_allowturbo.value, game.netgame, COM.Argc()))
+    {
+    case turbo::REFUSED:
+        CONS_Printf("This server don't allow turbo\n");
+        return;
+    case turbo::USAGE:
+        CONS_Printf("turbo <10-255> : set turbo");
+        return;
+    default:
+        break;
+    }
+
+    int scale = turbo::ClampScale(atoi(COM.Argv(1)));
+    CONS_Printf("turbo scale: %i%%\n", scale);
+    G_SetTurbo(scale);
 }
 
 // throws out a remote client
@@ -585,7 +759,12 @@ void Command_Kick_f()
         if (!p)
             CONS_Printf("there is no player with that name/number\n");
         else
+        {
+            // 1x Command_Kick: KICK_MSG_GO_AWAY.  Tell the client before the player goes.
+            if (p->connection && game.net)
+                game.net->Kick(p, "Go away");
             p->playerstate = PST_REMOVE;
+        }
     }
     else
         CONS_Printf("You are not the server.\n");
@@ -600,6 +779,12 @@ void Kill_pawn(Actor *v, Actor *k)
         v->flags2 &= ~(MF2_NONSHOOTABLE | MF2_INVULNERABLE);
         v->Damage(k, k, 10000, dt_always);
     }
+}
+
+void SV_Suicide(PlayerInfo *p)
+{
+    if (p && p->pawn)
+        Kill_pawn(p->pawn, p->pawn);
 }
 
 // Kills just about anything

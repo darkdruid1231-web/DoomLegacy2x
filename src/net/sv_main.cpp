@@ -91,12 +91,19 @@ polymorph Map, PlayerInfo? (and Actor descendants, of course)
 Have polymorphed class GameType which creates these into GameInfo containers
  */
 
+#include "headless.h"
+#include "m_random.h"
 #include <vector>
 
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "doordelay.h"
+#include "p_hacks.h"
+#include "p_spec.h"
 #include "doomdef.h"
+#include "turbo.h"
+void G_SetTurbo(int scale); // engine/g_input.cpp
 
 #include "d_event.h"
 
@@ -109,6 +116,12 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "g_type.h"
 
 #include "n_interface.h"
+#include "n_mserv.h"
+#include "n_netfil.h"
+#include "n_netrepair.h"
+#include "n_netwait.h"
+#include "netserver.h"
+#include "b_bot.h"
 
 #include "m_menu.h"
 
@@ -118,6 +131,8 @@ Have polymorphed class GameType which creates these into GameInfo containers
 #include "sounds.h"
 
 #include "w_wad.h"
+#include "compat.h"
+#include "monsterinfight.h"
 #include "z_zone.h"
 
 // using namespace TNL;  // Removed to avoid std conflicts
@@ -131,15 +146,40 @@ Have polymorphed class GameType which creates these into GameInfo containers
 consvar_t cv_playdemospeed = {"playdemospeed", "0", 0, CV_Unsigned};
 
 #define MS_PORT "28910"
-consvar_t cv_masterserver = {"masterserver", "doomlegacy.dhs.org:" MS_PORT, CV_SAVE, NULL};
+consvar_t cv_masterserver = {"masterserver", netserver::DEFAULT_MASTER, CV_SAVE, NULL}; // mserv.c:245
 consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
 
-// server info
-consvar_t cv_publicserver = {"publicserver", "No", CV_SAVE, CV_YesNo};
-consvar_t cv_servername = {"servername", "DooM Legacy server", CV_SAVE, NULL};
-consvar_t cv_allownewplayers = {"allownewplayers", "1", 0, CV_OnOff};
-CV_PossibleValue_t maxplayers_cons_t[] = {{1, "MIN"}, {100, "MAX"}, {0, NULL}};
-consvar_t cv_maxplayers = {"maxplayers", "32", CV_NETVAR, maxplayers_cons_t, NULL};
+// server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
+// used before are kept as commands that set the new variables, so old config files still work
+consvar_t cv_server1 = {"server1", "192.168.1.255", CV_SAVE, NULL}; // d_clisrv.c:391
+consvar_t cv_server2 = {"server2", "", CV_SAVE, NULL};
+consvar_t cv_server3 = {"server3", "", CV_SAVE, NULL};
+consvar_t cv_publicserver = {"sv_public", "No", CV_SAVE, CV_YesNo};
+consvar_t cv_servername = {"sv_name", "Doom Legacy server", CV_SAVE, NULL};
+consvar_t cv_allownewplayers = {"sv_allownewplayers", "1", 0, CV_OnOff};
+CV_PossibleValue_t maxplayers_cons_t[] = {
+    {netserver::MIN_MAXPLAYERS, "MIN"}, {netserver::MAX_MAXPLAYERS, "MAX"}, {0, NULL}};
+
+/// The game's own limit follows the cvar.  Players already in the game stay: like in 1x the
+/// limit only decides who may join (d_clisrv.c:4466).
+static void MaxPlayers_OnChange()
+{
+    game.maxplayers = cv_maxplayers.value;
+}
+consvar_t cv_maxplayers = {"sv_maxplayers", "32", CV_NETVAR | CV_CALL, maxplayers_cons_t,
+                           MaxPlayers_OnChange};
+
+static void Legacy_Set(consvar_t &cv)
+{
+    if (COM.Argc() < 2)
+        CONS_Printf("%s is %s (old name of %s)\n", COM.Argv(0), cv.str, cv.name);
+    else
+        cv.Set(COM.Argv(1));
+}
+static void Legacy_servername() { Legacy_Set(cv_servername); }
+static void Legacy_publicserver() { Legacy_Set(cv_publicserver); }
+static void Legacy_allownewplayers() { Legacy_Set(cv_allownewplayers); }
+static void Legacy_maxplayers() { Legacy_Set(cv_maxplayers); }
 
 // game rules
 CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, NULL}};
@@ -153,7 +193,12 @@ void Deathmatch_OnChange();
 void FragLimit_OnChange();
 void TimeLimit_OnChange();
 void FastMonster_OnChange();
+void MonBehavior_OnChange();
 void ExitMode_OnChange();
+static void AllowTurbo_OnChange();
+static void ZeroTag_OnChange();
+static void MBF_OnChange();
+static void Friend_OnChange();
 
 consvar_t cv_deathmatch = {
     "deathmatch", "0", CV_NETVAR | CV_NOINIT | CV_CALL, deathmatch_cons_t, Deathmatch_OnChange};
@@ -161,6 +206,52 @@ consvar_t cv_teamplay = {"teamplay", "0", CV_NETVAR | CV_CALL, teamplay_cons_t, 
 consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
+// 1x p_fab.c:54: door and platform delay control.
+CV_PossibleValue_t doordelay_cons_t[] = {{0, "0.9x Fast"}, {1, "Normal"},   {2, "1.2x Slow"},
+                                         {3, "1.6x Slow"}, {4, "2x Slow"}, {5, "3x Slow"},
+                                         {0, NULL}};
+static void DoorDelay_OnChange()
+{
+    delay_ticks_per_sec = doordelay::TicksPerSec(cv_doordelay.value);
+}
+consvar_t cv_doordelay = {"doordelay", "1", CV_NETVAR | CV_CALL | CV_SAVE, doordelay_cons_t,
+                          DoorDelay_OnChange};
+// 1x g_game.c:583: jumping is allowed, default on.
+consvar_t cv_allowjump = {"allowjump", "1", CV_NETVAR, CV_YesNo};
+// 1x g_game.c:554: pickup flash of the screen palette.
+CV_PossibleValue_t pickupflash_cons_t[] = {{0, "Off"}, {1, "Status"}, {2, "Half"}, {3, "Vanilla"}, {0, NULL}};
+consvar_t cv_pickupflash = {"pickupflash", "1", CV_SAVE, pickupflash_cons_t};
+// 1x g_game.c:619: tired run and drown (ENABLE_TIRED_RUN).
+CV_PossibleValue_t tired_cons_t[] = {{0, "Off"}, {1, "easy"}, {2, "half"}, {3, "med"}, {4, "heavy"}, {0, NULL}};
+CV_PossibleValue_t drown_cons_t[] = {{0, "Off"}, {1, "Legacy"}, {2, "Boom"}, {0, NULL}};
+consvar_t cv_tired_run = {"tiredrun", "0", CV_SAVE | CV_NETVAR, tired_cons_t};
+consvar_t cv_drown = {"drown", "0", CV_SAVE | CV_NETVAR, drown_cons_t};
+// 1x r_main.c:300: invulnerability colormap on the sky, Vanilla keeps the sky unchanged.
+CV_PossibleValue_t invul_skymap_cons_t[] = {{0, "Vanilla"}, {1, "Boom"}, {0, NULL}};
+static void InvulSkymap_OnChange()
+{
+    compat::Get().invul_skymap = cv_invul_skymap.value;
+}
+consvar_t cv_invul_skymap = {"invul_skymap", "1", CV_SAVE | CV_CALL, invul_skymap_cons_t,
+                             InvulSkymap_OnChange};
+// 1x r_main.c:271 boomcolormap: how the colormaps of Boom deep water (linedef 242) are shown.
+CV_PossibleValue_t boom_colormap_cons_t[] = {{0, "Sector visible"}, {1, "Boom visible"},
+                                             {2, "Boom normal"}, {3, "Boom detect"}, {0, NULL}};
+consvar_t cv_boom_colormap = {"boomcolormap", "1", CV_SAVE, boom_colormap_cons_t};
+// 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
+// 1x p_fab.c:70: voodoo doll insta-death and voodoo mode.
+CV_PossibleValue_t instadeath_cons_t[] = {{0, "Die"}, {1, "Damage"}, {2, "Zap"}, {0, NULL}};
+consvar_t cv_instadeath = {"instadeath", "0", CV_SAVE | CV_NETVAR, instadeath_cons_t};
+CV_PossibleValue_t voodoo_mode_cons_t[] = {
+    {0, "Vanilla"}, {1, "Multispawn"}, {2, "Target"}, {3, "Auto"}, {0, NULL}};
+static void VoodooMode_OnChange()
+{
+    voodoo_mode = cv_voodoo_mode.value;
+}
+consvar_t cv_voodoo_mode = {"voodoo_mode", "3", CV_CALL | CV_SAVE | CV_NETVAR, voodoo_mode_cons_t,
+                            VoodooMode_OnChange};
+consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
+consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_fraglimit = {
     "fraglimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, fraglimit_cons_t, FragLimit_OnChange};
@@ -188,37 +279,107 @@ consvar_t cv_fastmonsters = {
     "fastmonsters", "0", CV_NETVAR | CV_CALL, CV_OnOff, FastMonster_OnChange};
 consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
-consvar_t cv_infighting = {"infighting", "1", CV_NETVAR, CV_OnOff};
+// DarkWolf95: Monster Behavior (1x p_enemy.c:205-232).  Values are saved in demos, do not renumber.
+CV_PossibleValue_t monbehavior_cons_t[] = {
+    {0, "Normal"},      {1, "Coop"},        {8, "No Infight"},         {2, "Infight"},
+    {6, "Full Infight"}, {3, "Force Coop"}, {5, "Force No Infight"}, {4, "Force Infight"},
+    {7, "Force Full Infight"}, {0, NULL}};
+consvar_t cv_monbehavior = {
+    "monsterbehavior", "0", CV_NETVAR | CV_SAVE | CV_CALL, monbehavior_cons_t, MonBehavior_OnChange};
+// Infight settings as monsterinfight::Infight values; the DeHackEd input is kept apart.
+unsigned char monster_infight = monsterinfight::INFT_infight;
+unsigned char monster_infight_deh = monsterinfight::INFT_none;
+
+/// 1x CV_monster_OnChange (p_enemy.c:588): resolve the cvar and DeHackEd settings.
+void MonBehavior_OnChange()
+{
+    monster_infight = monsterinfight::Resolve(cv_monbehavior.value, monster_infight_deh);
+}
+// 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
+// 1x g_game.c:625: DoomLegacy telecontrol, monster behaviour at teleporters.
+CV_PossibleValue_t tele_control_cons_t[] = {
+    {0, "Norm"},     {1, "easy2"},    {2, "easy1"},    {3, "any"},      {4, "hard1"},
+    {5, "hard2"},    {6, "stun2"},    {7, "stun4"},    {8, "stun6"},    {9, "rate2"},
+    {10, "rate4"},   {11, "rate6"},   {12, "scatter1"}, {13, "scatter2"}, {14, "scatter3"},
+    {15, "scatter4"}, {16, "dup25"},  {17, "dup40"},   {18, "dup60"},   {0, NULL}};
+consvar_t cv_tele_control = {"telecontrol", "0", CV_NETVAR | CV_SAVE, tele_control_cons_t};
+// 1x g_game.c:580: Boom weapon recoil, default off, saved + netvar.
+consvar_t cv_weapon_recoil = {"weaponrecoil", "0", CV_NETVAR | CV_SAVE, CV_OnOff};
+consvar_t cv_monster_remember = {"mon_remember", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
+// 1x p_spec.c: zerotag 0/1, default 1, netvar+saved.
+consvar_t cv_zerotag = {"zerotag", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, ZeroTag_OnChange};
+
+static void ZeroTag_OnChange()
+{
+    compat::Get().zerotags = cv_zerotag.value;
+}
+
+// MBF controls (1x p_enemy.c:479-507). The cvars feed compat::Get().
+CV_PossibleValue_t dropoff_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
+consvar_t cv_mbf_dropoff = {
+    "dropoff", "1", CV_NETVAR | CV_SAVE | CV_CALL, dropoff_cons_t, MBF_OnChange};
+consvar_t cv_mbf_falloff = {"falloff", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_pursuit = {"pursuit", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+CV_PossibleValue_t mongravity_cons_t[] = {{0, "Off"}, {1, "MBF"}, {2, "On"}, {0, NULL}};
+consvar_t cv_monstergravity = {"monstergravity", "2", CV_NETVAR | CV_SAVE, mongravity_cons_t};
+consvar_t cv_mbf_monster_avoid_hazard = {"mon_avoidhazard", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
+consvar_t cv_mbf_monster_backing = {"mon_backing", "0", CV_NETVAR | CV_SAVE, CV_OnOff};
+consvar_t cv_mbf_help_friend = {
+    "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
+CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
+CV_PossibleValue_t slow_react_cons_t[] = {{0, "MIN"}, {15, "MAX"}, {0, NULL}};
+// 1x p_enemy.c:164: slow_react, idle monster reaction delay.
+consvar_t cv_slow_react = {"slow_react", "0", CV_NETVAR | CV_SAVE, slow_react_cons_t};
+// 1x p_enemy.c ENABLE_HOSTAGE: hostages added per map (percent of the monsters) and their behaviour.
+CV_PossibleValue_t add_hostage_cons_t[] = {{0, "MIN"}, {10, "MAX"}, {0, NULL}};
+consvar_t cv_add_hostage = {"add_hostage", "0", CV_NETVAR | CV_SAVE, add_hostage_cons_t};
+CV_PossibleValue_t hostage_action_cons_t[] = {
+    {0, "Bystander"}, {1, "Work"}, {2, "Escape"}, {3, "Rescue"}, {0, NULL}};
+consvar_t cv_hostage_action = {"hostage_action", "0", CV_NETVAR | CV_SAVE, hostage_action_cons_t};
+consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
+CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
+consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
+CV_PossibleValue_t monsterfriction_cons_t[] = {
+    {0, "None"}, {1, "MBF"}, {2, "Momentum"}, {3, "Heretic"}, {20, "Normal"}, {0, NULL}};
+consvar_t cv_monsterfriction = {"monsterfriction", "2", CV_NETVAR | CV_SAVE, monsterfriction_cons_t};
+CV_PossibleValue_t doorstuck_cons_t[] = {{0, "None"}, {1, "MBF"}, {2, "Boom"}, {0, NULL}};
+consvar_t cv_doorstuck = {"doorstuck", "2", CV_NETVAR | CV_SAVE, doorstuck_cons_t};
+consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
+
+CV_PossibleValue_t enable_friend_cons_t[] = {
+    {0, "Off"}, {1, "On"}, {2, "MBF"}, {3, "Auto"}, {0, NULL}};
+consvar_t cv_enable_friend = {
+    "enable_friend", "2", CV_NETVAR | CV_SAVE | CV_CALL, enable_friend_cons_t, Friend_OnChange};
+
+// 1x g_game.c friend_OnChange
+static void Friend_OnChange()
+{
+    compat::State &s = compat::Get();
+    s.enable_friend = cv_enable_friend.value;
+    switch (cv_enable_friend.value)
+    {
+        case 0: s.friend_enabled = 0; break;
+        case 2: s.friend_enabled = s.mbf; break;
+        default: s.friend_enabled = 1; break; // On, Auto
+    }
+}
+
+static void MBF_OnChange()
+{
+    compat::State &s = compat::Get();
+    s.mbf_falloff = cv_mbf_falloff.value;
+    s.mbf_pursuit = cv_mbf_pursuit.value;
+    s.mbf_staylift = cv_mbf_staylift.value;
+    s.mbf_help_friend = cv_mbf_help_friend.value;
+    s.mbf_monkeys = cv_mbf_monkeys.value;
+}
 
 void TeamPlay_OnChange()
 {
-    /*
-    int value = cv_teamplay.value;
-
-    // Change the name of the teams
-    game.teams.resize(game.maxteams);
-
-    if (cv_teamplay.value == 1)
-      {
-        // color
-        for (i=0; i<game.maxteams; i++)
-      {
-        game.teams[i] = new TeamInfo;
-        game.teams[i]->name = Color_Names[i];
-        game.teams[i]->color = i;
-          }
-      }
-    else if (cv_teamplay.value == 2)
-      {
-        // skins
-        for(i=0; i<game.maxteams; i++)
-          {
-        game.teams[i] = new TeamInfo;
-        game.teams[i]->name = skins[i].name;
-        game.teams[i]->color = i; // kinda irrelevant
-          }
-      }
-    */
+    // 1x d_netcmd.c TeamPlay_OnChange: the team names follow the mode (color or skin).
+    game.AssignTeams();
 }
 
 void Deathmatch_OnChange()
@@ -272,6 +433,13 @@ void TimeLimit_OnChange()
         CONS_Printf("Levels will end after %d minute(s).\n", cv_timelimit.value);
     else
         CONS_Printf("Time limit disabled\n");
+}
+
+// 1x g_game.c:1476: turbo off in a netgame means turbo 100 again
+static void AllowTurbo_OnChange()
+{
+    if (turbo::ResetOnAllowChange(cv_allowturbo.value, game.netgame))
+        G_SetTurbo(100);
 }
 
 void ExitMode_OnChange()
@@ -330,6 +498,13 @@ void GameInfo::TryRunTics(tic_t elapsed)
             CL_SendTiccmds();
     }
 
+    else
+    {
+        // a dedicated server has no human players, but its bots must still think
+        for (int i = NUM_LOCALHUMANS; i < NUM_LOCALPLAYERS; i++)
+            LocalPlayers[i].GetInput(elapsed);
+    }
+
     D_ProcessEvents(); // read control events, feed them to responders
 
     // get packets? (maybe connection is lost...)
@@ -344,11 +519,10 @@ void GameInfo::TryRunTics(tic_t elapsed)
     // Client: advance interpolation for remote players
     if (!server)
     {
-        for (size_t i = 0; i < game.Players.size(); i++)
-        {
-            if (game.Players[i])
-                game.Players[i]->AdvanceInterpolation();
-        }
+        // Players is a map keyed by player number: indexing it would insert null entries
+        for (player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+            if (i->second)
+                i->second->AdvanceInterpolation();
     }
 
     while (elapsed-- > 0)
@@ -370,7 +544,9 @@ bool GameInfo::Playing()
 /// After this you are not Playing().
 void GameInfo::SV_Reset(bool clear_mapinfo)
 {
-    net->SV_Reset(); // disconnect clients etc.
+    // net does not exist yet when I_Quit runs because SDL failed to start
+    if (net)
+        net->SV_Reset(); // disconnect clients etc.
 
     ClearPlayers();
 
@@ -502,13 +678,37 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
 
     SV_ResetScripting();
 
+    // 1x g_game.c:3181 G_InitNew: every new game starts the RNG at index 0
+    M_ClearRandom();
+    headless::OnGameStart();
+
+    // 1x D_WaitPlayer_Setup: a netgame waits for its players before it starts
+    if (NetWait_Begin())
+        return true;
+
+    SV_FinishStartGame();
+    return true;
+}
+
+void GameInfo::SV_FinishStartGame()
+{
     if (!dedicated)
         CL_StartGame();
 
     paused = false;
     SetState(GS_LEVEL);
 
-    return true;
+    // the clients start the same game
+    if (server && net)
+        net->SV_SendGameStart();
+
+    // 1x g_game.c:1595: the server adds the bots when the players have taken their slots
+    if (server)
+        B_RegulateBots(cv_bots.value);
+
+    // a demo requested with -record/record starts with the game
+    if (demorecording && !demoplayback && !netgame)
+        BeginRecording();
 }
 
 //=========================================================================
@@ -534,7 +734,10 @@ void InitNetwork()
     n->ping_address = Address(ptc, Address::Broadcast, port);
 
     // misc. commandline parameters
+    n->game_port = uint16_t(port);
     n->nodownload = M_CheckParm("-nodownload");
+
+    NetWait_ParseCommandLine(); // -server N, -dedicated (1x d_net.c:1811)
 
     // parse network game options,
     if (M_CheckParm("-server") || game.dedicated)
@@ -571,8 +774,32 @@ void InitNetwork()
 // protos
 // ------
 
+// mserv.c:349 Command_Listserv_f
 void Command_Listserv_f()
 {
+    if (Master().State() == MSCS_WAITING)
+    {
+        CONS_Printf("Not yet registered to the master server.\n");
+        return;
+    }
+
+    CONS_Printf("Retrieving server list ...\n");
+    Master().SetMaster(netserver::FixMasterServer(cv_masterserver.str));
+    std::vector<std::string> lines;
+    int e = Master().ListServers(lines);
+    for (const std::string &l : lines)
+        CONS_Printf("%s", l.c_str());
+    if (e == mserv::MS_NO_ERROR)
+    {
+        if (lines.empty())
+            CONS_Printf("No server currently running.\n");
+    }
+    else if (e == mserv::MS_GETHOSTBYNAME_ERROR)
+        CONS_Printf("Master server host not found.\n");
+    else if (e == mserv::MS_CONNECT_ERROR)
+        CONS_Printf("Cannot connect to the master server.\n");
+    else
+        CONS_Printf("Master server communication error (%d).\n", e);
 }
 
 void Command_Clear_f();
@@ -589,11 +816,16 @@ void Command_MapInfo_f();
 void Command_Players_f();
 void Command_Frags_f();
 void Command_TeamFrags_f();
+void Command_PlayerInfo_f();
 
 void Command_Pause_f();
 void Command_Quit_f();
 void Command_Connect_f();
 void Command_Reset_f();
+void Command_ExitGame_f();
+void Command_RestartLevel_f();
+void Command_ExitLevel_f();
+void Command_Turbo_f();
 
 void Command_Kick_f();
 void Command_Kill_f();
@@ -607,6 +839,7 @@ void Command_Save_f();
 void Command_Load_f();
 void Command_Playdemo_f();
 void Command_Timedemo_f();
+void Command_Record_f();
 void Command_Stopdemo_f();
 
 void Command_Say_f();
@@ -627,7 +860,6 @@ void COM_FS_RunScript_f();
 void COM_FS_Running_f();
 void FS_Init();
 
-void Command_AddBot_f();
 
 void Command_ConvertMap_f();
 
@@ -686,12 +918,20 @@ void SV_Init()
     COM.AddCommand("quit", Command_Quit_f);
     COM.AddCommand("connect", Command_Connect_f);
     COM.AddCommand("reset", Command_Reset_f);
+    COM.AddCommand("exitgame", Command_ExitGame_f);
+    COM.AddCommand("restartlevel", Command_RestartLevel_f);
+    COM.AddCommand("exitlevel", Command_ExitLevel_f);
+    COM.AddCommand("turbo", Command_Turbo_f);
+    COM.AddCommand("teamfrags", Command_TeamFrags_f);
+    COM.AddCommand("playerinfo", Command_PlayerInfo_f);
 
     // game management (server only)
     COM.AddCommand("save", Command_Save_f);
     COM.AddCommand("load", Command_Load_f);
     COM.AddCommand("playdemo", Command_Playdemo_f);
     COM.AddCommand("stopdemo", Command_Stopdemo_f);
+    COM.AddCommand("timedemo", Command_Timedemo_f);
+    COM.AddCommand("record", Command_Record_f);
     COM.AddCommand("addfile", Command_Addfile_f);
     COM.AddCommand("autoload", Command_Autoload_f);
     COM.AddCommand("kick", Command_Kick_f);
@@ -706,9 +946,11 @@ void SV_Init()
     COM.AddCommand("fs_dumpscript", COM_FS_DumpScript_f);
     COM.AddCommand("fs_runscript", COM_FS_RunScript_f);
     COM.AddCommand("fs_running", COM_FS_Running_f);
+    // for old wads with bind keys (1x t_script.c:784, e.g. Chex newmaps)
+    COM.AddCommand("t_runscript", COM_FS_RunScript_f);
+    COM.AddCommand("t_running", COM_FS_Running_f);
 
     // bots
-    COM.AddCommand("addbot", Command_AddBot_f);
 
     // cheat commands, I'm bored of deh patches renaming the idclev ! :-)
     COM.AddCommand("noclip", Command_CheatNoClip_f);
@@ -724,9 +966,26 @@ void SV_Init()
 
     // register console variables
     cv_publicserver.Reg();
+    cv_server1.Reg();
+    cv_server2.Reg();
+    cv_server3.Reg();
     cv_servername.Reg();
     cv_allownewplayers.Reg();
+    NetFile_Register();
+    NetRepair_Register();
+    NetWait_Register();
+    B_Register(); // bot cvars and the addbot command
     cv_maxplayers.Reg();
+    COM.AddCommand("servername", Legacy_servername);
+    COM.AddCommand("publicserver", Legacy_publicserver);
+    COM.AddCommand("allownewplayers", Legacy_allownewplayers);
+    COM.AddCommand("maxplayers", Legacy_maxplayers);
+    // mserv.c:505: a config may still hold the old default master server
+    {
+        std::string ms = netserver::FixMasterServer(cv_masterserver.str);
+        if (ms != cv_masterserver.str)
+            cv_masterserver.Set(ms.c_str());
+    }
 
     cv_deathmatch.Reg();
     cv_teamplay.Reg();
@@ -734,6 +993,17 @@ void SV_Init()
     cv_hiddenplayers.Reg();
     cv_intermission.Reg();
     cv_exitmode.Reg();
+    cv_allowturbo.Reg();
+    cv_allowexitlevel.Reg();
+    cv_instadeath.Reg();
+    cv_voodoo_mode.Reg();
+    cv_invul_skymap.Reg();
+    cv_boom_colormap.Reg();
+    cv_tired_run.Reg();
+    cv_drown.Reg();
+    cv_pickupflash.Reg();
+    cv_allowjump.Reg();
+    cv_doordelay.Reg();
     cv_fraglimit.Reg();
     cv_timelimit.Reg();
 
@@ -757,7 +1027,29 @@ void SV_Init()
     cv_fastmonsters.Reg();
     cv_solidcorpse.Reg();
     cv_voodoodolls.Reg();
-    cv_infighting.Reg();
+    cv_monbehavior.Reg();
+    cv_monster_remember.Reg();
+    cv_weapon_recoil.Reg();
+    cv_tele_control.Reg();
+    cv_slow_react.Reg();
+    cv_add_hostage.Reg();
+    cv_hostage_action.Reg();
+    cv_zerotag.Reg();
+    cv_enable_friend.Reg();
+    cv_mbf_dropoff.Reg();
+    cv_mbf_falloff.Reg();
+    cv_mbf_pursuit.Reg();
+    cv_mbf_staylift.Reg();
+    cv_monstergravity.Reg();
+    cv_mbf_monster_avoid_hazard.Reg();
+    cv_mbf_monster_backing.Reg();
+    cv_mbf_help_friend.Reg();
+    cv_mbf_monkeys.Reg();
+    cv_mbf_distfriend.Reg();
+    cv_mbf_dogs.Reg();
+    cv_mbf_dog_jumping.Reg();
+    cv_monsterfriction.Reg();
+    cv_doorstuck.Reg();
 
     cv_playdemospeed.Reg();
     cv_netstat.Reg();

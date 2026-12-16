@@ -739,3 +739,10 @@ ClockTick		.
 Fireball		.
 PuppyBeat		.
 MysticIncant		.
+
+; MBF helper dog (sounds come from the WAD, e.g. a PrBoom/MBF dog lump set)
+dog/sight		DSDGSIT
+dog/attack		DSDGATK
+dog/active		DSDGACT
+dog/death		DSDGDTH
+dog/pain		DSDGPAIN

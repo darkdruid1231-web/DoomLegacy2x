@@ -148,6 +148,8 @@ struct position_check_t
 
     Actor *block_thing; ///< thing that blocked position (or NULL)
     line_t *block_line; ///< line that blocked position (or NULL)
+    bool felldown;       ///< 1x tmr_felldown: MBF, went off a deep dropoff
+    line_t *dropoffline; ///< line at the edge of a dropoff the position touches (1x tmr_dropoffline)
 
     vector<line_t *> spechit;  ///< line crossings (impacts and pushes are done at once)
     vector<Actor *> thingshit; ///< contacted Actors

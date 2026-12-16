@@ -182,6 +182,7 @@ void CL_Init()
 
     COM.AddCommand("player", Command_Player_f);
     COM.AddCommand("setcontrol", Command_Setcontrol_f);
+    COM.AddCommand("setcontrol2", Command_Setcontrol2_f);
     COM.AddCommand("bindjoyaxis", Command_BindJoyaxis_f);
     COM.AddCommand("unbindjoyaxis", Command_UnbindJoyaxis_f);
 
@@ -337,7 +338,13 @@ bool GameInfo::CL_StartGame()
     int n = 1 + cv_splitscreen.value;
     for (int i = 0; i < n; i++)
         if (!LocalPlayers[i].info)
-            LocalPlayers[i].info = game.AddPlayer(new PlayerInfo(&LocalPlayers[i]));
+        {
+            PlayerInfo *p = new PlayerInfo(&LocalPlayers[i]);
+            // a client plays under the number the server gave it
+            if (!server && LocalPlayers[i].pnumber > 0)
+                p->number = LocalPlayers[i].pnumber;
+            LocalPlayers[i].info = game.AddPlayer(p);
+        }
 
     // TODO add bots
     ViewPlayers.clear();

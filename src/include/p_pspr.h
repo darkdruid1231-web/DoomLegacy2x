@@ -56,5 +56,6 @@ struct pspdef_t
 
 extern struct line_t *target_line;
 extern enum mobjtype_t PuffType;
+extern class Actor *P_SPMAutoaimTarget; ///< autoaim target of the last SPMAngle (1x lar_linetarget)
 
 #endif

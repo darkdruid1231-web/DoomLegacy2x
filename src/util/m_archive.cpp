@@ -70,7 +70,7 @@ void LArchive::Create(const char *descr)
     strncpy(header.id_string, Savegame_id, 24);
     sprintf(header.version_string, "v.%d\n", LEGACY_VERSION);
     strncpy(header.description, descr, 32);
-    header.version = LONG(LEGACY_VERSION);
+    header.version = LONG(LEGACY_VERSION | (SAVE_FORMAT << 16));
 
     m_sbuf.reserve(32 * 1024); // default size 32 kB
 }
@@ -89,9 +89,11 @@ bool LArchive::Open(byte *buffer, size_t length)
         return false;
     }
 
+    // the game version is in the low 16 bits, the layout revision of the archived data above it
+    // (saves from before the revision was added have 0 there and are refused)
     int i = LONG(header.version);
 
-    if (i > LEGACY_VERSION || i < LEGACY_VERSION) // here you can do backwards save compatibility
+    if ((i & 0xffff) != LEGACY_VERSION || (i >> 16) != SAVE_FORMAT) // here you can do backwards save compatibility
     {
         M_StartMessage("Savegame from different version\n\nPress ESC\n");
         return false;

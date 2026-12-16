@@ -21,11 +21,16 @@
 /// \brief Re-implementation of some original Doom "features"
 
 #include "p_hacks.h"
+#include "voodoo.h"
 
 #include "g_map.h"
+#include "g_game.h"
 #include "g_player.h"
 
 #include "r_defs.h"
+
+int voodoo_mode = voodoo::AUTO;
+PlayerInfo *spechit_player = NULL;
 
 VoodooDoll::VoodooDoll(const PlayerPawn &p) : PlayerPawn(p)
 {
@@ -70,6 +75,10 @@ void VoodooDoll::CheckPointers()
 
 void VoodooDoll::Spawn(PlayerInfo *p, mapthing_t *mthing)
 {
+    // 1x p_mobj.c:252 a wad with voodoo spawns for the other players is multispawn
+    if (p->number > 0 && voodoo_mode == voodoo::AUTO)
+        voodoo_mode = voodoo::MULTISPAWN;
+
     VoodooDoll *d = new VoodooDoll(*p->pawn); // a copy of the real pawn
 
     d->pos.x = mthing->x;
@@ -78,6 +87,10 @@ void VoodooDoll::Spawn(PlayerInfo *p, mapthing_t *mthing)
 
     // set player, team?
     d->victim = p->pawn;
+
+    // 1x p_mobj.c:280 default picker in single player
+    if (!game.multiplayer)
+        spechit_player = p;
 
     Map *m = p->mp;
     m->SpawnActor(d, mthing->height);
@@ -93,14 +106,54 @@ void VoodooDoll::Spawn(PlayerInfo *p, mapthing_t *mthing)
 
 bool VoodooDoll::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
+    // 1x p_inter.c:2765 intercept of voodoo damage
+    PlayerPawn *target_pawn = victim;
+    PlayerPawn *sp = source ? source->Inherits<PlayerPawn>() : NULL;
+    bool real_source = sp && sp->player && sp->player->pawn == sp;
+    bool have_trigger = spechit_player && spechit_player->pawn;
+
+    switch (voodoo::DamageRoute(voodoo_mode, real_source, have_trigger))
+    {
+        case voodoo::TO_SOURCE_PLAYER:
+            target_pawn = sp; // shooting any voodoo doll selects the shooting player
+            break;
+        case voodoo::TO_LAST_TRIGGER:
+            target_pawn = spechit_player->pawn;
+            break;
+        default:
+            break;
+    }
+
+    if (!target_pawn)
+    {
+        if (!voodoo::Retargets(voodoo_mode))
+            Remove(); // remove this voodoo doll to avoid segfaults
+        return false;
+    }
+
+    if (voodoo_mode == voodoo::VANILLA)
+        health -= damage; // damage the voodoo too
+    else if (game.multiplayer && damage > target_pawn->health)
+    {
+        // Kill the voodoo, so it cannot kill after respawn. A voodoo doll in a crusher is game
+        // fatal otherwise.
+        Remove();
+        spechit_player = NULL; // cancel voodoo damage
+    }
+
     // tricky. No recoil is given to the victim!
-    return victim->Damage(inflictor, source, damage, dtype | dt_norecoil);
+    return target_pawn->Damage(inflictor, source, damage, dtype | dt_norecoil);
 }
 
 bool VoodooDoll::Touch(Actor *a)
 {
-    // PlayerPawn::Touch(a);
-    return victim->Touch(a);
+    // 1x p_inter.c:1027: target the last player to trigger a switch or linedef
+    PlayerPawn *toucher = victim;
+    if (voodoo::Retargets(voodoo_mode) && spechit_player && spechit_player->pawn)
+        toucher = spechit_player->pawn;
+    if (!toucher)
+        return false; // player left
+    return toucher->Touch(a);
 }
 
 void VoodooDoll::Think()

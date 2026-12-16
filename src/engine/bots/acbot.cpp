@@ -27,6 +27,7 @@
 #include "cvars.h"
 
 #include "acbot.h"
+#include "b_bot.h"
 #include "b_path.h"
 #include "d_ticcmd.h"
 
@@ -37,6 +38,7 @@
 #include "g_player.h"
 
 #include "d_items.h"
+#include "p_enemy.h"
 #include "p_maputl.h"
 #include "r_defs.h"
 
@@ -180,7 +182,11 @@ bool ACBot::QuickReachable(fixed_t x, fixed_t y)
 
 ACBot::ACBot(int sk)
 {
-    skill = sk;
+    // 1x has bot skills 0..5, the AI's tables here have five levels: the top one is shared
+    bot_skill = sk;
+    held_item = NULL;
+    skill = sk > 4 ? 4 : (sk < 0 ? 0 : sk);
+
     num_weapons = 0;
 
     straferight = false;
@@ -190,8 +196,10 @@ ACBot::ACBot(int sk)
     strafetimer = 0;
     weaponchangetimer = 0;
 
+    was_dead = false;
     lastTarget = NULL;
     destination = NULL;
+    ResetState();
 
     // how high can we jump?
     fixed_t g = cv_gravity.Get();
@@ -203,6 +211,28 @@ ACBot::ACBot(int sk)
     fixed_t vz = cv_jumpspeed.Get();
     fixed_t temp = (vz / g).floor();
     JumpHeight = -8 + vz * (temp + 1) - 0.5 * g * temp * (temp + 1); // some margin
+}
+
+/// 1x B_SpawnBot (b_game.c:3087): "heavy handed reset" of the bot's memory, done every time its
+/// pawn is (re)spawned.  The bot's skill is kept.
+void ACBot::ResetState()
+{
+    ClearPath();
+    best_item = closest_enemy = closest_missile = teammate = NULL;
+    best_other_item = closest_other_enemy = closest_other_teammate = lastMobj = NULL;
+    cannot_reach_sector = 0xFFFF;
+    cannot_reach_timer = 0;
+    last_x = last_y = 0;
+    flags = 0;
+    weapon_mask = 0;
+    avoid_timer = weapon_change_timer = run_timer = task_timer = 0;
+    blocked_count = turn_timer = strafe_timer = turn_angle = come_here_count = 0;
+    prime_task = tic_task = BB_idle;
+    speed_mom = 0;
+    look_timer = 0;
+    prev_attn = 0;
+    item_weight = enemy_weight = teammate_weight = 0;
+    other_item_weight = other_enemy_weight = other_teammate_weight = 0;
 }
 
 /// Clears the current path
@@ -362,21 +392,30 @@ static ai_item_t item_ai[] = {
 
     {MT_NONE}};
 
+/// 1x B_BuildTiccmd: look every 1.5 s. The result is kept in the 1x fields and mapped to the
+/// AI's per-tic variables.
 void ACBot::LookForThings()
 {
+    if (look_timer)
+        look_timer--;
+    else
+    {
+        look_timer = int(1.5 * TICRATE);
+        B_LookForThings(ATTN_item | ATTN_team | ATTN_enemy);
+        prev_attn = ATTN_item | ATTN_team | ATTN_enemy;
+        DumpLook();
+    }
+
     cMissile.a = NULL;
     cMissile.dist = fixed_t::FMAX;
-
     cEnemy.a = NULL;
     cEnemy.dist = fixed_t::FMAX;
     cUnseenEnemy.a = NULL;
     cUnseenEnemy.dist = fixed_t::FMAX;
-
     fTeammate.a = NULL;
     fTeammate.dist = 0;
     cUnseenTeammate.a = NULL;
     cUnseenTeammate.dist = fixed_t::FMAX;
-
     bItem.a = NULL;
     bItem.dist = fixed_t::FMAX;
     bItemWeight = 0.0;
@@ -384,189 +423,26 @@ void ACBot::LookForThings()
     bUnseenItem.dist = fixed_t::FMAX;
     bUnseenItemWeight = 0.0;
 
-    // search through the list of all thinkers
-
-    for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
+    // things may have died since the look
+    if (closest_missile)
+        cMissile.a = closest_missile;
+    if (closest_enemy && closest_enemy->health > 0)
+        cEnemy.a = closest_enemy;
+    if (closest_other_enemy && closest_other_enemy->health > 0)
+        cUnseenEnemy.a = closest_other_enemy;
+    if (teammate && teammate->health > 0)
+        fTeammate.a = teammate;
+    if (closest_other_teammate && closest_other_teammate->health > 0)
+        cUnseenTeammate.a = closest_other_teammate;
+    if (best_item && (best_item->flags & MF_SPECIAL))
     {
-        Actor *actor = th->Inherits<Actor>();
-        if (!actor)
-            continue; // keep looking
-
-        DActor *da = actor->Inherits<DActor>();
-        mobjtype_t type = da ? da->type : MT_NONE;
-        fixed_t dist = P_XYdist(pawn->pos, actor->pos);
-        bool enemyFound = false;
-        SearchNode_t *node;
-
-        if ((actor->flags & MF_MONSTER || type == MT_BARREL) && (actor->flags & MF_SOLID))
-            enemyFound = true; // a live monster
-        else if (actor->flags & MF_PLAYER && actor->flags & MF_SOLID && actor != pawn)
-        {
-            // a playerpawn or equivalent, but not ours
-            if (actor->team != subject->team)
-                enemyFound = true;
-            else
-            {
-                // a teammate (TODO prefer "unseen" humans to "seen" bots)
-                if (QuickReachable(actor)) // is there a direct route to the teammate?
-                {
-                    if ((dist > fTeammate.dist))
-                    {
-                        fTeammate.dist = dist;
-                        fTeammate.a = actor;
-                    }
-                }
-                else
-                {
-                    node = mp->botnodes->GetNodeAt(actor->pos);
-                    if (node && dist < cUnseenTeammate.dist)
-                    {
-                        cUnseenTeammate.dist = dist;
-                        cUnseenTeammate.a = actor;
-                    }
-                }
-            }
-        }
-        else if ((actor->flags & MF_MISSILE) && actor->owner != pawn) // a threatening missile
-        {
-            // see if the missile is heading my way
-            vec_t<fixed_t> dpos = actor->pos - pawn->pos;
-            vec_t<fixed_t> dv = actor->vel - pawn->vel;
-            if (dot(dpos, dv) < 0)
-            {
-                // if its the closest missile and its reasonably close I should try and avoid it
-                if (dist != 0 && (dist < cMissile.dist) && (dist <= 300))
-                {
-                    cMissile.dist = dist;
-                    cMissile.a = actor;
-                }
-            }
-        }
-        else if (actor->flags & MF_SPECIAL) // most likely a pickup
-        {
-            float weight = 0.0;
-            bool selfish = cv_deathmatch.value;
-            for (ai_item_t *t = item_ai; t->mtype != MT_NONE; t++)
-                if (t->mtype == type)
-                {
-                    switch (t->type)
-                    {
-                        case F_WEAPON:
-                            if (!pawn->weaponowned[t->misc])
-                            {
-                                weight = t->weight;
-                                if (bWeaponValue >= 50)
-                                    weight -= 2;
-                            }
-                            else if (selfish || (actor->flags & MF_DROPPED))
-                            {
-                                int atype = wpnlev1info[t->misc].ammo;
-                                if (pawn->ammo[atype] < pawn->maxammo[atype])
-                                    weight = 3;
-                            }
-                            break;
-
-                        case F_AMMO:
-                            if (!pawn->ammo[t->misc] && HaveWeaponFor[t->misc] &&
-                                bWeaponValue < 10) // fist, chainsaw
-                                weight = t->weight;
-                            else if (pawn->ammo[t->misc] < pawn->maxammo[t->misc])
-                                weight = t->weight - 3;
-                            break;
-
-                        case F_HEAL:
-                            if (selfish)
-                                weight = t->weight;
-                            else if (pawn->health < t->misc)
-                            {
-                                weight = t->weight +
-                                         (skill -
-                                          sk_nightmare); // harder skill => health is valued higher
-                                if (pawn->health >= 80)
-                                    weight -= 3;
-                                else if (pawn->health >= 60)
-                                    weight -= 2;
-                                else if (pawn->health >= 50)
-                                    weight -= 1;
-
-                                if (weight < 1)
-                                    weight = 1;
-                            }
-                            break;
-
-                        case F_ARMOR:
-                            if (selfish || (pawn->armorpoints[0] < t->misc))
-                                weight = t->weight;
-                            break;
-
-                        case F_KEY:
-                            if (!(pawn->keycards & t->misc))
-                                weight = t->weight;
-                            break;
-
-                        case F_POWERUP:
-                            if (selfish || !pawn->powers[t->misc])
-                                weight = t->weight;
-                            break;
-                    }
-                    break;
-                }
-
-            if (mp->CheckSight(pawn, actor) && QuickReachable(actor))
-            {
-                if (weight > bItemWeight || (weight == bItemWeight && dist < bItem.dist))
-                {
-                    bItem.a = actor;
-                    bItem.dist = dist;
-                    bItemWeight = weight;
-                }
-            }
-            else
-            {
-                // item is not gettable atm, may use a search later to find a path to it
-                node = mp->botnodes->GetNodeAt(actor->pos);
-                if (node //&& P_AproxDistance(posX2x(node->x) - actor->x, posY2y(node->y) -
-                         //actor->y) < (BOTNODEGRIDSIZE << 1)
-                    && (weight > bUnseenItemWeight ||
-                        (weight == bUnseenItemWeight && dist < bUnseenItem.dist)))
-                {
-                    bUnseenItem.a = actor;
-                    bUnseenItem.dist = dist;
-                    bUnseenItemWeight = weight;
-                    // CONS_Printf("best item set to x:%d y:%d for type:%d\n", actor->pos.x.floor(),
-                    // actor->pos.y.floor(), actor->type);
-                }
-
-                // if (!node)
-                //  CONS_Printf("could not find a node here x:%d y:%d for type:%d\n",
-                //  actor->pos.x.floor(), actor->pos.y.floor(), actor->type);
-            }
-        }
-
-        if (enemyFound)
-        {
-            if (mp->CheckSight(pawn, actor))
-            {
-                // TODO prefer player enemies to monster enemies
-                //
-                if (dist < cEnemy.dist ||
-                    (actor->flags & MF_PLAYER && !(cEnemy.a->flags & MF_PLAYER)))
-                {
-                    cEnemy.dist = dist;
-                    cEnemy.a = actor;
-                }
-            }
-            else
-            {
-                node = mp->botnodes->GetNodeAt(actor->pos);
-                if (node && (dist < cUnseenEnemy.dist ||
-                             (actor->flags & MF_PLAYER && !(cEnemy.a->flags & MF_PLAYER))))
-                {
-                    cUnseenEnemy.dist = dist;
-                    cUnseenEnemy.a = actor;
-                }
-            }
-        }
+        bItem.a = best_item;
+        bItemWeight = item_weight;
+    }
+    if (best_other_item && (best_other_item->flags & MF_SPECIAL))
+    {
+        bUnseenItem.a = best_other_item;
+        bUnseenItemWeight = other_item_weight;
     }
 }
 
@@ -953,14 +829,45 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     mp = p->mp;
     cmd = &p->cmd;
 
+    // 1x builds the bot nodes at level setup (p_setup.c B_Init_Nodes); 2x builds them when the
+    // first bot of the map thinks. Nothing else creates them.
+    if (mp && !mp->botnodes)
+        mp->botnodes = new BotNodes(mp);
+
     bool use_down = (cmd->buttons & ticcmd_t::BT_USE);
     // needed so bot doesn't hold down use before reaching a switch
 
     cmd->Clear();
+    if (pawn)
+        cmd->yaw = short(pawn->yaw >> 16); // 1x b_game.c: angleturn is set before bot_dead
 
-    if (!subject->pawn || (subject->pawn->flags & MF_CORPSE))
     {
-        cmd->buttons |= ticcmd_t::BT_USE; // I want to respawn
+        // 1x b_game.c:3003: a bot waits botrespawntime seconds after dying before it respawns
+        bool just_died;
+        bool corpse = subject->pawn && (subject->pawn->flags & MF_CORPSE);
+        bool use = respawn.Step(subject->pawn != NULL, corpse, B_RespawnTics(), &just_died);
+        if (just_died)
+            ClearPath(); // the dead bot forgets where it was going
+        if (use)
+            cmd->buttons |= ticcmd_t::BT_USE; // I want to (re)spawn
+        if (subject->pawn && !corpse && was_dead)
+        {
+            was_dead = false;
+            ResetState(); // 1x p_mobj.c:3485 B_SpawnBot on every (re)spawn
+        }
+        if (!subject->pawn || corpse)
+        {
+            was_dead = true;
+            ClearTargets(); // the Actors may be gone before the bot respawns
+            lastTarget = NULL;
+            return;
+        }
+    }
+
+    if (game.mode != gm_hexen)
+    {
+        // 1x never had Hexen: its bot AI (b_game.c) runs Doom and Heretic
+        BuildTiccmd(p);
         return;
     }
 
@@ -1005,7 +912,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
                 botspeed = 0;
             TurnTowardsPoint(bItem.a->pos.x, bItem.a->pos.y);
             forwardmove = botforwardmove[botspeed];
-            if ((bItem.a->floorz - pawn->Feet()).floor() > MAXSTEP && dist <= 100)
+            if (cv_allowjump.value && (bItem.a->floorz - pawn->Feet()).floor() > MAXSTEP &&
+                dist <= 100) // 1x b_game.c:2123
                 cmd->buttons |= ticcmd_t::BT_JUMP;
         }
         else if (cEnemy.a)
@@ -1174,7 +1082,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
                                         (ccc->block_thing && (ccc->block_thing->flags & MF_SOLID))))
                 avoidtimer = 20;
 
-            if (ccc->op.bottom - pawn->Feet() > MAXSTEP &&
+            if (cv_allowjump.value && // 1x b_game.c:2695
+                ccc->op.bottom - pawn->Feet() > MAXSTEP &&
                 (ccc->op.bottom - pawn->Feet() <= MAXWATERSTEP ||
                  (ccc->op.bottom - pawn->Feet() <= 45 &&
                   pawn->subsector->sector->floortype != FLOOR_WATER))) // FIXME cv_jumpspeed
@@ -1205,6 +1114,11 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     if (weaponchangetimer)
         weaponchangetimer--;
+
+    // 1x bot_speed_frac (b_game.c:141): botspeed slows the bot down, 128 is full speed
+    int speed_frac = B_SpeedFrac(bot_skill);
+    forwardmove = botcfg::ScaleMove(forwardmove, speed_frac);
+    sidemove = botcfg::ScaleMove(sidemove, speed_frac);
 
     cmd->forward = forwardmove;
     cmd->side = straferight ? sidemove : -sidemove;

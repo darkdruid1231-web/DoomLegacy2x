@@ -48,7 +48,14 @@ struct ticcmd_t
         WEAPONSHIFT = 4,
     };
 
+    /// Extra per-tic flags (1x ticcmd ticflags, d_ticcmd.h:88)
+    enum ticflags_t
+    {
+        TC_COMEHERE = 0x08 ///< "come here": dogs and bots go to the player
+    };
+
     short buttons; ///< buttons and weapon changes
+    unsigned char ticflags; ///< ticflags_t bits
     char item;     ///< if nonzero, using an inventory item
     char forward;  ///< "push" forward-backward
     char side;     ///< "push" right-left
@@ -57,7 +64,7 @@ struct ticcmd_t
     short yaw;   ///< left-right
     short pitch; ///< up-down
 
-    ticcmd_t() : buttons(0), item(0), forward(0), side(0), yaw(0), pitch(0){};
+    ticcmd_t() : buttons(0), ticflags(0), item(0), forward(0), side(0), yaw(0), pitch(0){};
 
     /// sets the ticcmd into a neutral state
     void Clear();

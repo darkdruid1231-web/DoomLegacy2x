@@ -40,7 +40,7 @@ class dehacked_t
     int FindState();
     bool ReadFlags(struct mobjinfo_t *m);
 
-    void Read_Thing(const char *str);
+    void Read_Thing(const char *str, const char *desc = NULL);
     void Read_Frame(const char *str);
     void Read_Sound(int num);
     void Read_Text(int len1, int len2);
@@ -79,5 +79,21 @@ class dehacked_t
 };
 
 extern dehacked_t DEH;
+
+/// 1x report_detect: print "who: Name detected" for each standard and remember them in the
+/// compat state (all_detect, plus deh_detect when \p from_deh), then apply them (MBF21).
+void DetectReport(const char *who, unsigned bits, bool from_deh = false);
+
+/// Convert the flag arguments of the MBF21 actions (AddFlags, RemoveFlags, JumpIfFlagsSet) from
+/// DeHackEd numbering into the three Legacy flag words.  \p std_bits are the standard thing
+/// "Bits" values (including the MBF bits), \p mbf21_bits the MBF21 flags.
+void DEH_ConvertActionFlags(unsigned std_bits, unsigned mbf21_bits, unsigned &flags, unsigned &flags2,
+                            unsigned &flags3);
+
+// Runtime lookups of DeHackEd numbers (used by the MBF action functions).
+const struct state_t *DEH_FrameToState(int frame); ///< DEH frame number -> mobj state (S_NULL if none)
+const struct weaponstate_t *DEH_FrameToWeaponState(int frame); ///< DEH frame number -> weapon state (S_WNULL if none)
+int DEH_ThingToType(int deh_thing);                ///< 1-based DEH thing number -> mobjtype_t
+int DEH_SoundToSfx(int deh_sound);                 ///< DEH sound number -> sfx id
 
 #endif

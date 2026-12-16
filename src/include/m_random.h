@@ -52,11 +52,22 @@ byte M_Random();
 byte P_Random();
 int P_SignedRandom();
 
+/// Cosmetic stream (1x m_random.c:68): blood splat placement. Not part of the play simulation.
+byte N_Random();
+
 // Fix randoms for demos.
 void M_ClearRandom();
 
 byte P_GetRandIndex();
 
 void P_SetRandIndex(byte rindex);
+
+/// Bot generation's own stream (1x B_Random), so that it does not touch the play simulation.
+byte B_Random();
+byte B_GetRandIndex();
+void B_SetRandIndex(byte rindex);
+
+/// Extended random with a long period, 0..65535 (1x E_Random).  Not synchronised.
+int E_Random();
 
 #endif

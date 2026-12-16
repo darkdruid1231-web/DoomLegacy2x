@@ -43,4 +43,10 @@ void F_Drawer();
 
 void F_StartFinale(const class MapCluster *c, bool enter, bool endgame);
 
+/// The finale after a map that UMAPINFO has something to say about (1x F_StartFinale):
+/// the text (intertext or intertextsecret), the backdrop and music, and for the end of the game
+/// endbunny, endcast or endpic. An empty text is skipped, then false is returned.
+bool F_StartUMAPINFOFinale(const class MapCluster *c, const struct umi_map_t *u, bool secret,
+                           bool endgame);
+
 #endif

@@ -2738,10 +2738,18 @@ static int makecol15(int r, int g, int b)
     return (((r >> 3) << 10) | ((g >> 3) << 5) | ((b >> 3)));
 }
 
+/// Rebuilds the 8-bit to 5:5:5 table from \p palette (256 entries, as given to I_SetPalette).
+void R_Set8to16(const RGB_t *palette)
+{
+    for (int i = 0; i < 256; i++)
+        color8to16[i] = short(makecol15(palette[i].r, palette[i].g, palette[i].b));
+}
+
 void R_Init8to16()
 {
     int i;
-    byte *palette = static_cast<byte *>(fc.CacheLumpName("PLAYPAL", PU_DAVE));
+    byte *playpal = static_cast<byte *>(fc.CacheLumpName("PLAYPAL", PU_DAVE));
+    byte *palette = playpal;
 
     for (i = 0; i < 256; i++)
     {
@@ -2749,7 +2757,7 @@ void R_Init8to16()
         color8to16[i] = makecol15(palette[0], palette[1], palette[2]);
         palette += 3;
     }
-    Z_Free(palette);
+    Z_Free(playpal); // not `palette`: that has walked 768 bytes into the lump
 
     // test a big colormap
     hicolormaps = static_cast<short int *>(Z_Malloc(32768 /**34*/, PU_STATIC, 0));

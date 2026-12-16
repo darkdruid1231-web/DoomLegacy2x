@@ -121,10 +121,10 @@ flag_mnemonic_t BEX_FlagMnemonics[] = {
     {"ACTIVATEPCROSS", MF2_PCROSS, 2},               // Can activate SPAC_PCROSS
 
     // Boom/MBF compatibility flag names
-    {"TRANSLUCENT", MF_SHADOW, 1},       // Boom: translucent sprite (maps to spectre effect)
-    {"FRIEND", MF2_NOTARGET, 2},         // MBF: friendly monster (won't be targeted by others)
-    {"BOUNCES", MF2_FLOORBOUNCE, 2},     // MBF: projectile bounces off floor
-    {"TOUCHY", MF_MISSILE, 1},           // MBF: explodes on contact (missile is closest match)
+    {"TRANSLUCENT", MF3_TRANSLUCENT, 3}, // Boom: translucent sprite
+    {"FRIEND", MF3_FRIEND, 3},           // MBF: friendly monster
+    {"BOUNCES", MF3_BOUNCES, 3},         // MBF: bounces off walls, may take damage
+    {"TOUCHY", MF3_TOUCHY, 3},           // MBF: reacts upon contact
     {"STEALTH", MF2_DONTDRAW, 2},        // Stealth monster (invisible)
 
     // MBF21 Extensions

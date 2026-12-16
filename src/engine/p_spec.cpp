@@ -47,7 +47,6 @@
 #include "z_zone.h"
 
 // SoM: Enable Boom features?
-int boomsupport = 1;
 int variable_friction = 1;
 int allow_pushers = 1;
 
@@ -75,14 +74,14 @@ sectoreffect_t::sectoreffect_t(Map *m, sector_t *s)
 /// it will tell you whether the line is two-sided or not.
 bool sector_t::twoSided(int line)
 {
-    return boomsupport ? (lines[line]->sideptr[1] != NULL) : (lines[line]->flags & ML_TWOSIDED);
+    return compat::Get().boom ? (lines[line]->sideptr[1] != NULL) : (lines[line]->flags & ML_TWOSIDED);
 }
 
 /// Return sector_t* of sector next to current.
 /// NULL if not two-sided line
 sector_t *getNextSector(line_t *line, sector_t *sec)
 {
-    if (!boomsupport)
+    if (!compat::Get().boom)
     {
         if (!(line->flags & ML_TWOSIDED))
             return NULL;
@@ -90,7 +89,7 @@ sector_t *getNextSector(line_t *line, sector_t *sec)
 
     if (line->frontsector == sec)
     {
-        if (!boomsupport || line->backsector != sec)
+        if (!compat::Get().boom || line->backsector != sec)
             return line->backsector;
         else
             return NULL;
@@ -144,7 +143,7 @@ fixed_t sector_t::FindLowestCeilingSurrounding()
     fixed_t h = fixed_t::FMAX;
     bool foundsector = false;
 
-    if (boomsupport)
+    if (compat::Get().boom)
         h = 32000; // SoM: 3/7/2000: Remove ovf
 
     for (int i = 0; i < linecount; i++)
@@ -269,7 +268,7 @@ fixed_t sector_t::FindNextHighestCeiling(fixed_t currentheight)
 
 fixed_t sector_t::FindShortestLowerAround()
 {
-    float minsize = boomsupport ? 32000 : MAXINT; // texture height!
+    float minsize = compat::Get().boom_physics ? 32000 : MAXINT; // texture height!
 
     for (int i = 0; i < linecount; i++)
     {
@@ -293,7 +292,7 @@ fixed_t sector_t::FindShortestLowerAround()
 
 fixed_t sector_t::FindShortestUpperAround()
 {
-    float minsize = boomsupport ? 32000 : MAXINT; // texture height!
+    float minsize = compat::Get().boom_physics ? 32000 : MAXINT; // texture height!
 
     for (int i = 0; i < linecount; i++)
     {
@@ -321,7 +320,7 @@ fixed_t sector_t::FindShortestUpperAround()
 sector_t *sector_t::FindModelFloorSector(fixed_t floordestheight)
 {
     sector_t *sec = this; // Boom demo compatibility with a Doom bug?
-    for (int i = 0; i < (!boomsupport && sec->linecount < linecount ? sec->linecount : linecount);
+    for (int i = 0; i < (!compat::Get().boom && sec->linecount < linecount ? sec->linecount : linecount);
          i++)
     {
         if (twoSided(i))
@@ -346,7 +345,7 @@ sector_t *sector_t::FindModelFloorSector(fixed_t floordestheight)
 sector_t *sector_t::FindModelCeilingSector(fixed_t ceildestheight)
 {
     sector_t *sec = this; // Boom demo compatibility with a Doom bug?
-    for (int i = 0; i < (!boomsupport && sec->linecount < linecount ? sec->linecount : linecount);
+    for (int i = 0; i < (!compat::Get().boom && sec->linecount < linecount ? sec->linecount : linecount);
          i++)
     {
         if (twoSided(i))
@@ -386,7 +385,7 @@ int sector_t::FindMinSurroundingLight(int max)
 
 bool sector_t::Active(special_e t)
 {
-    if (!boomsupport)
+    if (!compat::Get().boom)
         return floordata || ceilingdata || lightingdata;
     else
         switch (t)
@@ -697,11 +696,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
     temp = sp & BOOM_LIGHTMASK;
     sp &= ~SS_SPECIALMASK; // zero low byte
 
-    int i, dam = 0;
-    lightfx_t *lfx = NULL;
-
-    const short ff_tics = 4;
-    const short glowspeed = 8;
+    int dam = 0;
 
     switch (temp)
     {
@@ -733,9 +728,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Flicker:
-            i = sec->FindMinSurroundingLight(sec->lightlevel);
-            lfx = new lightfx_t(this, sec, lightfx_t::Flicker, sec->lightlevel, i, 64, 7);
-            lfx->count = (P_Random() & lfx->maxtime) + 1;
+            SpawnFlickerLight(sec);
             break;
 
         case DOOM_Light_BlinkFast:
@@ -747,10 +740,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Glow:
-            i = sec->FindMinSurroundingLight(sec->lightlevel);
-            if (i < sec->lightlevel)
-                lfx = new lightfx_t(
-                    this, sec, lightfx_t::Glow, sec->lightlevel, i, -(glowspeed << 6), -1);
+            SpawnGlowLight(sec);
             break;
 
         case DOOM_Light_SyncFast:
@@ -762,9 +752,7 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             break;
 
         case DOOM_Light_Fireflicker:
-            i = sec->FindMinSurroundingLight(sec->lightlevel) + 16;
-            lfx = new lightfx_t(this, sec, lightfx_t::FireFlicker, sec->lightlevel, i, ff_tics);
-            lfx->count = ff_tics;
+            SpawnFireFlickerLight(sec);
             break;
 
         default:
@@ -1429,7 +1417,7 @@ int friction_t::Marshal(LArchive & a)
 //Function to apply friction to all the things in a sector.
 void friction_t::Think()
 {
-  if (!boomsupport || !variable_friction)
+  if (!compat::Get().boom || !variable_friction)
     return;
 
   sector_t *sec = mp->sectors + affectee;

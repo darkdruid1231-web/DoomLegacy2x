@@ -51,8 +51,19 @@ enum PacketType
     PKT_TICCMD_C2S,
     PKT_GAME_STATE,
     PKT_FULL_STATE,
+    PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
+    PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
+    PKT_SAVEGAME_REQUEST_C2S, ///< client, files done, asks for the savegame (1x: server pushes it)
+    PKT_REPAIR, ///< network repair, both directions (1x PT_REPAIR)
+    PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
+    PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
+    PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
+    PKT_ENTERMAP_S2C,   ///< the server has put a player into a map (player number, map number)
     PKT_TEST = 0xFF
 };
+
+/// Flags of a roster entry.
+enum { ROSTER_BOT = 0x01 };
 
 /// \brief Connection between a server and a client using ENet
 ///
@@ -74,11 +85,29 @@ class LConnection : public GhostConnection
     ~LConnection();
 
     // Stub methods for ghost replication compatibility
-    bool isGhostAvailable(void *p) { return false; }
     void postNetEvent(class NetEvent *e) { (void)e; }
 
     /// Get the network interface
     LNetInterface *getNetInterface() const { return netInterface; }
+    void setNetInterface(LNetInterface *n) { netInterface = n; }
+
+    /// Client side of a connection to `server`.
+    void initClientSide(LNetInterface *n, const Address &server)
+    {
+        netInterface = n;
+        remoteAddress = server;
+        isServer = false;
+        initiator = true;
+    }
+    /// Server side of a connection from the client at `from`, ENet peer `p`.
+    void initServerSide(LNetInterface *n, const Address &from, struct _ENetPeer *p)
+    {
+        netInterface = n;
+        remoteAddress = from;
+        isServer = true;
+        initiator = false;
+        peer = p;
+    }
 
     /// Get connection state
     int getConnectionState() const { return connectionState; }
@@ -101,6 +130,7 @@ class LConnection : public GhostConnection
 
     /// Send a packet to this connection
     void sendPacket(const void *data, size_t size);
+    size_t last_sent_size = 0; ///< bytes of the last packet handed to sendPacket (diagnostics, tests)
 
     /// Handle incoming packet
     void handlePacket(PacketType type, lnet::BitStream *stream);
@@ -148,6 +178,21 @@ class LConnection : public GhostConnection
     void rpcRequestPOVchange_c2s(S32 pnum);
     void rpcTiccmd_c2s(S32 pnum, const struct ticcmd_t *cmd, uint16_t seq = 0);
 
+    /// Server: tell this client the value of every netvar (1x: sent with the join).
+    void SendAllNetVars();
+
+    /// Server side: is this one of the players of this connection?
+    bool OwnsPlayer(int pnum) const;
+
+    /// Client: files are ready; get the savegame if the server wants us to, else start.
+    void clientFilesReady();
+    /// Client: give up on the connection (back to the title).
+    void resetClient();
+    /// Server: build and queue the savegame for this client.
+    void SendSavegameToClient();
+    /// Client: start playing from what we have.
+    void clientStartGame();
+
   private:
     LNetInterface *netInterface;
     int connectionState;
@@ -158,7 +203,22 @@ class LConnection : public GhostConnection
   public:
     // Peer index for ENet routing (server only)
     int peerIndex;
+    /// Server: flags the client sent with its join request (JOINFLAG_*).
+    uint8_t join_flags = 0;
+    /// What the server told this client to do (netfile::JoinCommand).  Client: from the accept
+    /// packet; server: what it decided.
+    uint8_t join_command = 0;
+    /// Client: waiting for the savegame after the files are done.
+    bool awaiting_savegame = false;
+    /// Client: the savegame being awaited is a repair, not the join.
+    bool repairing = false;
+    /// Server only: the ENet peer of this client.  (The index above shifts when an earlier
+    /// client leaves, the pointer does not.)
+    struct _ENetPeer *peer = nullptr;
 };
+
+/// Flags in the join request (1x d_clisrv.c:1325 join_flags_e, NF_download_savegame).
+enum { JOINFLAG_DOWNLOAD_SAVEGAME = 0x10 };
 
 // Termination reasons
 enum TerminationReason

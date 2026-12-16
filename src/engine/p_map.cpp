@@ -71,6 +71,13 @@
   Return false to stop traversal, true to continue.
  */
 
+#include "chex.h"
+#include "compat.h"
+#include "cvars.h"
+#include "g_player.h"
+#include "p_hacks.h"
+#include "voodoo.h"
+#include "monsterinfight.h"
 #include "doomdef.h"
 #include <math.h>
 
@@ -94,9 +101,9 @@
 
 #include "sounds.h"
 #include "tables.h"
+#include "torque.h"
 #include "z_zone.h"
 
-extern int boomsupport;
 
 //===========================================
 //  Radius iteration
@@ -104,6 +111,13 @@ extern int boomsupport;
 
 static Actor *tmthing; // initiator for iteration, used by some PIT_* functions
 static bbox_t tmb;     // bounding box, used by line PIT_* functions
+
+/// 1x FixedMul on raw fixed point values.
+static inline int SlideFixedMul(int a, int b)
+{
+    return int((Sint64(a) * Sint64(b)) >> 16);
+}
+
 
 // iterates lines around (x,y) using func
 bool blockmap_t::IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_iterator_t func)
@@ -160,7 +174,7 @@ const fixed_t MAXWATERSTEP = 37;   ///< Same, but in water.
   \return An std::pair where first member is true if move succeeded, and the second a
   position_check_t* for the new position.
  */
-pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allowdropoff)
+pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allowdropoff, int dropoff_kind)
 {
     vec_t<fixed_t> newpos(nx, ny, pos.z);
 
@@ -183,7 +197,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         if (ccc->block_thing)
         {
             // try to climb on top of it
-            if (ccc->block_thing->Top() - Feet() <= MAXSTEP &&
+            // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
+            if ((game.mode >= gm_heretic || Inherits<PlayerPawn>()) && ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
                 // height &&
                 ccc->op.top - ccc->block_thing->Top() >= height)
@@ -252,11 +267,53 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             }
         }
 
+        // MBF: bouncers under gravity do not step up more than 16 (1x p_map.c:2343)
+        if (P_MbfAI() &&
+            compat::BouncerStepTooHigh((flags3 & MF3_BOUNCES) != 0,
+                                       (flags & (MF_MISSILE | MF_NOGRAVITY)) != 0,
+                                       P_ActorSentient(this), (ccc->op.bottom - pos.z).Float()))
+            return pair<bool, position_check_t *>(false, ccc);
+
+        // MBF: falling objects do not go up too many steps (1x p_map.c:2349)
+        if (P_MbfAI() && (eflags & MFE_FALLING) &&
+            (ccc->op.bottom - pos.z).value() >
+                SlideFixedMul(vel.x.value(), vel.x.value()) + SlideFixedMul(vel.y.value(), vel.y.value()))
+            return pair<bool, position_check_t *>(false, ccc);
+
+        // 1x p_map.c:2210-2337: the dropoff line only stays noted for a move over a real dropoff
+        if (ccc->dropoffline &&
+            ((flags & (MF_DROPOFF | MF_FLOAT)) || ccc->op.Drop() <= MAXSTEP))
+            ccc->dropoffline = NULL;
+
         // are we afraid of the dropoff?
+        // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
         if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
-            if (ccc->op.Drop() > MAXSTEP && !floor_thing)
-                return pair<bool, position_check_t *>(
-                    false, ccc); // don't go over a dropoff (unless blasted)
+            if (ccc->op.Drop() > MAXSTEP)
+            {
+                compat::State &cs = compat::Get();
+                compat::DropoffSetup setup =
+                    compat::SetupDropoff(cs, cv_mbf_dropoff.value, cv_mbf_dog_jumping.value, 148);
+                compat::DropoffInput in;
+                in.kind = compat::DropoffKind(dropoff_kind);
+                in.floorz = ccc->op.bottom.Float();
+                in.dropoffz = ccc->op.lowfloor.Float();
+                in.thing_z = pos.z.Float();
+                in.thing_floorz = floorz.Float();
+                in.thing_dropoffz = dropoffz.Float();
+                in.has_target = (target != NULL);
+                in.target_z = target ? target->pos.z.Float() : 0.0f;
+                // 1x p_map.c:2210: things with MF_DROPOFF or MF_FLOAT ignore dropoffs
+                in.ignores_dropoff = (flags & (MF_DROPOFF | MF_FLOAT)) != 0;
+                in.no_gravity = (flags & MF_NOGRAVITY) != 0;
+                in.standing_on_thing = (floor_thing != NULL);
+                in.scrolling = false;
+                in.demoversion = 0;
+                compat::DropoffResult dr = compat::DecideDropoff(cs, setup, in);
+                ccc->felldown = dr.felldown;
+                if (dr.result == compat::DROPOFF_RESULT_BLOCK)
+                    return pair<bool, position_check_t *>(
+                        false, ccc); // don't go over a dropoff (unless blasted)
+            }
 
         // are we unable to leave the floor texture? (water monsters)
         if (flags2 & MF2_CANTLEAVEFLOORPIC &&
@@ -278,6 +335,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         eflags |= MFE_ONGROUND;
 
     floorz = ccc->op.bottom;
+    dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
 
@@ -482,7 +540,8 @@ static bool PIT_CheckThing(Actor *thing)
     // early out: unless thing has one of these qualifiers, it's immaterial to us
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
-        if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)))
+        if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)) &&
+            !(P_MbfAI() && (thing->flags3 & MF3_TOUCHY)))
             return true;
     }
     else
@@ -510,8 +569,13 @@ static bool PIT_CheckThing(Actor *thing)
         return true;
     }
 
-    // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other
-    if (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+    // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other.
+    // 1x p_map.c:1344-1392 (Doom): only players (they have MF2_PASSMOBJ), missiles and non-solid bouncers
+    // test the height of another thing. A skull or monster collides with a thing at any height.
+    const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+                               : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
+                                  ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
+    if (z_reach_check)
     {
         // outside Z reach?
         if (tmthing->Feet() >= thing->Top())
@@ -527,6 +591,30 @@ static bool PIT_CheckThing(Actor *thing)
     }
 
     // things overlap geometrically
+
+    // MBF: a touchy thing dies when something solid touches it (1x p_map.c:740-765)
+    if ((PC_data.mode & Actor::PC_TOUCH_THINGS) && P_MbfAI() && (thing->flags3 & MF3_TOUCHY))
+    {
+        compat::TouchyTouch tt;
+        tt.thing_touchy = true;
+        tt.thing_alive = thing->health > 0;
+        tt.thing_armed = (thing->eflags & MFE_ARMED) != 0;
+        tt.thing_sentient = P_ActorSentient(thing);
+        tt.toucher_solid = (tmthing->flags & MF_SOLID) != 0;
+        tt.same_type = P_ActorType(thing) == P_ActorType(tmthing);
+        tt.players = P_ActorType(thing) == MT_PLAYER;
+        int a = P_ActorType(thing), b = P_ActorType(tmthing);
+        tt.pain_skull_pair = (a == MT_PAIN && b == MT_SKULL) || (a == MT_SKULL && b == MT_PAIN);
+        tt.thing_top = thing->Top().Float();
+        tt.thing_z = thing->Feet().Float();
+        tt.toucher_top = tmthing->Top().Float();
+        tt.toucher_z = tmthing->Feet().Float();
+        if (compat::TouchyKills(tt))
+        {
+            thing->Damage(NULL, NULL, thing->health); // kill it, then carry on
+            return true;
+        }
+    }
 
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
@@ -577,7 +665,8 @@ static bool PIT_CheckLine(line_t *ld)
         (!(tmthing->flags &
            MF_MISSILE) && // missile and Camera can cross uncrossable lines with a backsector
          (ld->flags & ML_BLOCKING ||                                       // block everything
-          (ld->flags & ML_BLOCKMONSTERS && tmthing->flags & MF_MONSTER)))) // block monsters only
+          (ld->flags & ML_BLOCKMONSTERS && tmthing->flags & MF_MONSTER &&
+           !(tmthing->flags3 & MF3_FRIEND))))) // block monsters only, but not friends (MBF)
     {
         // stopped
         if (PC_data.mode & Actor::PC_TOUCH_LINES)
@@ -595,6 +684,7 @@ static bool PIT_CheckLine(line_t *ld)
     // We need just one check per sector, but a sector can be bordered by
     // several line_t's and hence can appear here more than once.
 
+    const fixed_t old_lowfloor = PC_data.op.lowfloor;
     sector_t *s = ld->frontsector;
     if (s->validcount != validcount)
     {
@@ -608,6 +698,10 @@ static bool PIT_CheckLine(line_t *ld)
         s->validcount = validcount;
         PC_data.op.SubtractFromOpening(tmthing, s);
     }
+
+    // 1x p_map.c:1699: remember the line that lowers the dropoff
+    if (PC_data.op.lowfloor < old_lowfloor)
+        PC_data.dropoffline = ld;
 
     /*
       // No early out, checked at Actor::TryMove
@@ -648,6 +742,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
     bool ret = true;
 
+    // 1x P_CheckPosition (p_map.c:1907-1943) checks the things first and the lines after that: a missile
+    // that is blocked by both a thing and a wall hits the thing, and it is never blocked by a line
+    // before the things have been touched.
     if (mode & Actor::PC_LINES)
     {
         // The base floor / ceiling is from the subsector that contains the point.
@@ -656,15 +753,12 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
         PC_data.spechit.clear();
         PC_data.block_line = NULL;
+        PC_data.dropoffline = NULL;
+        PC_data.felldown = false;
         PC_data.skyimpact = false;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
         PC_data.op.lowfloor = PC_data.op.bottom; // necessary if no lines are encountered...
-
-        // check lines
-        if (!(flags & MF_NOCLIPLINE) &&
-            !mp->blockmap->IterateLinesRadius(p.x, p.y, radius, PIT_CheckLine))
-            ret = false;
     }
 
     if (mode & Actor::PC_THINGS)
@@ -679,9 +773,16 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // The bounding box is extended by MAXRADIUS because Actors are grouped into mapblocks
         // based on their origin point, and can overlap into adjacent blocks by up to MAXRADIUS
         // units.
-        if (ret && // early out
-            !(flags & MF_NOCLIPTHING) &&
+        if (!(flags & MF_NOCLIPTHING) &&
             !mp->blockmap->IterateThingsRadius(p.x, p.y, radius + MAXRADIUS, PIT_CheckThing))
+            ret = false;
+    }
+
+    if ((mode & Actor::PC_LINES) && ret)
+    {
+        // check lines
+        if (!(flags & MF_NOCLIPLINE) &&
+            !mp->blockmap->IterateLinesRadius(p.x, p.y, radius, PIT_CheckLine))
             ret = false;
     }
 
@@ -689,6 +790,50 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 
     PC_data.xy_move_ok = ret;
     return &PC_data;
+}
+
+static Actor *onmo_self, *onmo_found;
+static fixed_t onmo_x, onmo_y, onmo_z;
+
+/// 1x PIT_CheckOnmobjZ (p_map.c:4794): finds a solid thing overlapping onmo_self at the fake z.
+static bool PIT_CheckOnmobjZ(Actor *thing)
+{
+    if (!(thing->flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE)))
+        return true;
+    fixed_t blockdist = thing->radius + onmo_self->radius;
+    if (abs((thing->pos.x - onmo_x).value()) >= blockdist.value() ||
+        abs((thing->pos.y - onmo_y).value()) >= blockdist.value())
+        return true;
+    if (thing == onmo_self)
+        return true;
+    if (onmo_z > thing->Top())
+        return true;
+    if (onmo_z + onmo_self->height < thing->pos.z)
+        return true;
+    if (thing->flags & MF_SOLID)
+        onmo_found = thing;
+    return !(thing->flags & MF_SOLID);
+}
+
+/// 1x P_CheckOnmobj (p_map.c:4913): fake the z movement of this actor and return the solid
+/// thing it would overlap there, if any.
+Actor *Actor::CheckOnMobj()
+{
+    fixed_t z = pos.z + vel.z;
+    if (z <= floorz)
+        z = floorz;
+    if (z + height > ceilingz)
+        z = ceilingz - height;
+
+    onmo_self = this;
+    onmo_found = NULL;
+    onmo_x = pos.x;
+    onmo_y = pos.y;
+    onmo_z = z;
+    if (flags & MF_NOCLIPLINE && flags & MF_NOCLIPTHING)
+        return NULL;
+    mp->blockmap->IterateThingsRadius(pos.x, pos.y, radius + MAXRADIUS, PIT_CheckOnmobjZ);
+    return onmo_found;
 }
 
 // Returns true if the mobj is not blocked by anything at p, otherwise returns false.
@@ -700,6 +845,63 @@ bool Actor::TestLocation(const vec_t<fixed_t> &p)
 }
 
 //==========================================================================
+// MBF torque: things hanging over a ledge slide off it
+//==========================================================================
+
+/// 1x PIT_ApplyTorque (p_map.c:2468): torque from one two-sided line the thing straddles.
+static bool PIT_ApplyTorque(line_t *ld)
+{
+    if (!ld->backsector || !tmb.BoxTouchBox(ld->bbox) || tmb.BoxOnLineSide(ld) != -1)
+        return true;
+
+    Actor *mo = tmthing;
+    torque::Input in;
+    in.ldx = ld->dx.value();
+    in.ldy = ld->dy.value();
+    in.v1x = ld->v1->x.value();
+    in.v1y = ld->v1->y.value();
+    in.mox = mo->pos.x.value();
+    in.moy = mo->pos.y.value();
+    in.moz = mo->pos.z.value();
+    in.front_floor = ld->frontsector->floorheight.value();
+    in.back_floor = ld->backsector->floorheight.value();
+    in.tipcount = mo->tipcount;
+
+    extern angle_t tantoangle[SLOPERANGE + 1];
+    torque::Result r = torque::Apply(in, [](int index) {
+        return finesine[(tantoangle[index] + ANG90) >> ANGLETOFINESHIFT].value();
+    });
+    if (r.applies)
+    {
+        mo->tipcount = r.tipcount;
+        mo->vel.x = fixed_t(mo->vel.x.value() + r.dmomx, true);
+        mo->vel.y = fixed_t(mo->vel.y.value() + r.dmomy, true);
+    }
+    return true;
+}
+
+/// 1x P_ApplyTorque (p_map.c:2557): torque from every contacted line; marks the thing as falling.
+void Actor::ApplyTorque()
+{
+    const uint32_t oldeflags = eflags;
+
+    tmthing = this;
+    mp->blockmap->IterateLinesRadius(pos.x, pos.y, radius, PIT_ApplyTorque);
+
+    // any momentum marks the object as falling
+    if (vel.x.value() | vel.y.value())
+        eflags |= MFE_FALLING;
+    else
+        eflags &= ~MFE_FALLING;
+
+    // a thing that has been moving steps up its tipcount to reach equilibrium
+    if (!((eflags | oldeflags) & MFE_FALLING))
+        tipcount = 0;
+    else if (tipcount < torque::MAX_TIPCOUNT)
+        tipcount++;
+}
+
+//==========================================================================
 // Sliding moves
 // Allows the player to slide along any angled walls.
 //==========================================================================
@@ -707,12 +909,17 @@ bool Actor::TestLocation(const vec_t<fixed_t> &p)
 static float bestslidefrac;
 static line_t *bestslideline;
 static Actor *slidemo;
-static vec_t<fixed_t> tmmove;
+
+// 1x tsm_* (p_map.c:2690): the slide works on the raw fixed point momentum, as 1x does.
+static int tsm_bestslidefrac; // fixed point, FRACUNIT+1 = nothing hit
+static line_t *tsm_bestslideline;
+static int tsm_xmove, tsm_ymove; // raw fixed point, the slide's remaining move
 
 /// \brief Tries sliding along the intercept_t
 /// \ingroup g_ptr
 /*!
-  When a move is blocked by an unpassable line, try sliding along it.
+  1x PTR_SlideTraverse (p_map.c:2833).  When a move is blocked by an unpassable line, try
+  sliding along it.
 */
 static bool PTR_SlideTraverse(intercept_t *in)
 {
@@ -726,7 +933,7 @@ static bool PTR_SlideTraverse(intercept_t *in)
             return true;
         }
     }
-    else if (!(li->flags & ML_BLOCKING))
+    else
     {
         line_opening_t *open = line_opening_t::Get(li, slidemo);
 
@@ -737,168 +944,213 @@ static bool PTR_SlideTraverse(intercept_t *in)
 
     // the line does block movement,
     // see if it is closer than best so far
-
-    if (in->frac < bestslidefrac)
+    const int frac = int(in->frac * 65536.0f);
+    if (frac < tsm_bestslidefrac)
     {
-        bestslidefrac = in->frac;
-        bestslideline = li;
+        tsm_bestslidefrac = frac;
+        tsm_bestslideline = li;
     }
 
     return false; // stop
 }
 
-// Adjusts the xmove / ymove
-// so that the next move will slide along the wall.
+/// 1x P_HitSlideLine (p_map.c:2709): adjusts tsm_xmove / tsm_ymove so that the next move will
+/// slide along the wall.  On an icy floor a hard hit bounces and loses half the momentum.
 static void P_HitSlideLine(line_t *ld)
 {
+    extern int variable_friction;
+    extern float normal_friction;
+    const compat::State &cs = compat::Get();
+
+    bool icyfloor = false;
+    if (variable_friction)
+    {
+        if (cs.mbf)
+        {
+            icyfloor = compat::ApproxDistance(tsm_xmove, tsm_ymove) > (4 << 16) &&
+                       slidemo->pos.z <= slidemo->floorz && slidemo->SectorFriction() > normal_friction;
+        }
+        else if (cs.boom)
+        {
+            icyfloor = slidemo->pos.z <= slidemo->floorz && slidemo->Inherits<PlayerPawn>() &&
+                       slidemo->SectorFriction() > normal_friction;
+        }
+    }
+
     if (ld->slopetype == ST_HORIZONTAL)
     {
-        tmmove.y = 0;
-        slidemo->vel.y = 0;
+        if (icyfloor && (abs(tsm_ymove) > abs(tsm_xmove)))
+        {
+            // bounce, and absorb half the momentum
+            tsm_xmove /= 2;
+            tsm_ymove = -tsm_ymove / 2;
+            S_StartSound(slidemo, sfx_grunt); // 1x sfx_oof
+            return;
+        }
+
+        tsm_ymove = 0;
         return;
     }
 
     if (ld->slopetype == ST_VERTICAL)
     {
-        tmmove.x = 0;
-        slidemo->vel.x = 0;
+        if (icyfloor && (abs(tsm_xmove) > abs(tsm_ymove)))
+        {
+            tsm_xmove = -tsm_xmove / 2;
+            tsm_ymove /= 2;
+            S_StartSound(slidemo, sfx_grunt);
+            return;
+        }
+
+        tsm_xmove = 0;
         return;
     }
 
-    vec_t<float> line_normal(
-        ld->dy.Float(), -ld->dx.Float(), 0); // line rotated 90 degrees clockwise
-    // vec_t<fixed_t> line_normal(ld->dy, -ld->dx, 0); // line rotated 90 degrees clockwise
-
-    tmmove -= tmmove.Project(line_normal);
-    slidemo->vel -= slidemo->vel.Project(line_normal);
-
-    /*
+    // The wall is angled.  Bounce if the angle of approach is less than 45 degrees.
     int side = P_PointOnLineSide(slidemo->pos.x, slidemo->pos.y, ld);
 
     angle_t lineangle = R_PointToAngle2(0, 0, ld->dx, ld->dy);
-
     if (side == 1)
-      lineangle += ANG180;
+        lineangle += ANG180;
 
-    angle_t moveangle = R_PointToAngle2(0, 0, tmxmove, tmymove);
-    angle_t deltaangle = moveangle-lineangle;
+    int movelen = compat::ApproxDistance(tsm_xmove, tsm_ymove);
+    angle_t moveangle = R_PointToAngle2(0, 0, fixed_t(tsm_xmove, true), fixed_t(tsm_ymove, true));
 
+    // prevents sudden path reversal due to rounding error
+    if (cs.boom)
+        moveangle += 10;
+
+    angle_t deltaangle = moveangle - lineangle;
+    if (icyfloor && (deltaangle > ANG45) && (deltaangle < (ANG90 + ANG45)))
+    {
+        // Icy bounce
+        moveangle = lineangle - deltaangle;
+        movelen /= 2;
+        tsm_xmove = SlideFixedMul(movelen, Cos(moveangle).value());
+        tsm_ymove = SlideFixedMul(movelen, Sin(moveangle).value());
+        S_StartSound(slidemo, sfx_grunt);
+        return;
+    }
+
+    // Original slide
     if (deltaangle > ANG180)
-      deltaangle += ANG180;
-    //  I_Error ("SlideLine: ang>ANG180");
+        deltaangle += ANG180;
 
-    lineangle >>= ANGLETOFINESHIFT;
-    deltaangle >>= ANGLETOFINESHIFT;
-
-    fixed_t newlen = P_AproxDistance(tmxmove, tmymove) * finecosine[deltaangle];
-
-    tmxmove = newlen * finecosine[lineangle];
-    tmymove = newlen * finesine[lineangle];
-    */
+    int newlen = SlideFixedMul(movelen, Cos(deltaangle).value());
+    tsm_xmove = SlideFixedMul(newlen, Cos(lineangle).value());
+    tsm_ymove = SlideFixedMul(newlen, Sin(lineangle).value());
 }
 
-// The px / py move is bad, so try to slide along a wall.
-// Find the first line hit, move flush to it, and slide along it
+// The momentum move is bad, so try to slide along a wall.
+// Find the first line hit, move flush to it, and slide along it.
+// 1x P_SlideMove (p_map.c:2895), raw fixed point and on the momentum like 1x: the part of the
+// momentum that is left after hitting the wall becomes the new momentum.
 //
 // This is a kludgy mess.
-void Actor::SlideMove(fixed_t nx, fixed_t ny)
+void Actor::SlideMove()
 {
-    vec_t<fixed_t> delta(nx - pos.x, ny - pos.y, 0);
-    vec_t<fixed_t> corner;
-
-    fixed_t leadx, leady;
-    fixed_t trailx, traily;
-
     slidemo = this;
     int hitcount = 0;
-
-    const float fudge = 1.0 / 32; // TODO find a better way
 
 retry:
     if (++hitcount == 3)
         goto stairstep; // don't loop forever
 
-    // trace along the three leading corners
-    if (delta.x > 0)
     {
-        leadx = pos.x + radius;
-        trailx = pos.x - radius;
-    }
-    else
-    {
-        leadx = pos.x - radius;
-        trailx = pos.x + radius;
-    }
+        const int momx = vel.x.value(), momy = vel.y.value();
+        fixed_t leadx, leady, trailx, traily;
 
-    if (delta.y > 0)
-    {
-        leady = pos.y + radius;
-        traily = pos.y - radius;
-    }
-    else
-    {
-        leady = pos.y - radius;
-        traily = pos.y + radius;
-    }
+        // trace along the three leading corners
+        if (momx > 0)
+        {
+            leadx = pos.x + radius;
+            trailx = pos.x - radius;
+        }
+        else
+        {
+            leadx = pos.x - radius;
+            trailx = pos.x + radius;
+        }
 
-    bestslidefrac = 2;
+        if (momy > 0)
+        {
+            leady = pos.y + radius;
+            traily = pos.y - radius;
+        }
+        else
+        {
+            leady = pos.y - radius;
+            traily = pos.y + radius;
+        }
 
-    // find bestslideline and -frac
-    corner.x = leadx;
-    corner.y = leady;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        vec_t<fixed_t> delta(fixed_t(momx, true), fixed_t(momy, true), 0);
+        vec_t<fixed_t> corner;
 
-    corner.x = trailx;
-    corner.y = leady;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        tsm_bestslidefrac = 65536 + 1;
 
-    corner.x = leadx;
-    corner.y = traily;
-    mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+        corner.x = leadx;
+        corner.y = leady;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
 
-    // move up to the wall
-    if (bestslidefrac == 2)
-    {
-        // the move must have hit the middle, so stairstep
-    stairstep:
-        if (!TryMove(pos.x, pos.y + delta.y, true).first) // SoM: 4/10/2000
-            TryMove(pos.x + delta.x, pos.y, true);        // Allow things to drop off.
+        corner.x = trailx;
+        corner.y = leady;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+
+        corner.x = leadx;
+        corner.y = traily;
+        mp->blockmap->PathTraverse(corner, corner + delta, PT_ADDLINES, PTR_SlideTraverse);
+
+        // move up to the wall
+        if (tsm_bestslidefrac == 65536 + 1)
+            goto stairstep; // the move must have hit the middle, so stairstep
+
+        // fudge a bit to make sure it doesn't hit
+        tsm_bestslidefrac -= 0x800;
+        if (tsm_bestslidefrac > 0)
+        {
+            const int newx = SlideFixedMul(momx, tsm_bestslidefrac);
+            const int newy = SlideFixedMul(momy, tsm_bestslidefrac);
+
+            if (!TryMove(pos.x + fixed_t(newx, true), pos.y + fixed_t(newy, true), true).first)
+                goto stairstep;
+        }
+
+        // Now continue along the wall.  First calculate the remainder.
+        tsm_bestslidefrac = 65536 - (tsm_bestslidefrac + 0x800);
+
+        if (tsm_bestslidefrac > 65536)
+            tsm_bestslidefrac = 65536;
+
+        if (tsm_bestslidefrac <= 0)
+            return;
+
+        tsm_xmove = SlideFixedMul(momx, tsm_bestslidefrac);
+        tsm_ymove = SlideFixedMul(momy, tsm_bestslidefrac);
+
+        P_HitSlideLine(tsm_bestslideline); // clip the moves
+
+        vel.x = fixed_t(tsm_xmove, true);
+        vel.y = fixed_t(tsm_ymove, true);
+
+        // 1x p_map.c:2990 (killough): the bob momentum may not exceed the slid world momentum
+        if (PlayerPawn *pp = Inherits<PlayerPawn>())
+            if (pp->player && pp->player->pawn == pp && game.mode != gm_heretic && game.mode != gm_hexen)
+            {
+                if (abs(pp->bob_momx) > abs(tsm_xmove))
+                    pp->bob_momx = tsm_xmove;
+                if (abs(pp->bob_momy) > abs(tsm_ymove))
+                    pp->bob_momy = tsm_ymove;
+            }
+
+        if (!TryMove(pos.x + vel.x, pos.y + vel.y, true).first)
+            goto retry;
         return;
     }
 
-    // fudge a bit to make sure it doesn't hit
-    bestslidefrac -= fudge;
-    if (bestslidefrac > 0)
-    {
-        fixed_t newx = bestslidefrac * delta.x;
-        fixed_t newy = bestslidefrac * delta.y;
-
-        if (!TryMove(pos.x + newx, pos.y + newy, true).first)
-            goto stairstep;
-    }
-
-    // Now continue along the wall.
-    // First calculate remainder.
-    bestslidefrac = 1 - (bestslidefrac + fudge);
-
-    if (bestslidefrac > 1)
-        bestslidefrac = 1;
-
-    if (bestslidefrac <= 0)
-        return;
-
-    tmmove.x = bestslidefrac * delta.x;
-    tmmove.y = bestslidefrac * delta.y;
-
-    P_HitSlideLine(bestslideline); // clip the moves
-
-    delta.x = tmmove.x;
-    delta.y = tmmove.y;
-
-    if (!TryMove(pos.x + delta.x, pos.y + delta.y, true).first)
-    {
-        goto retry;
-    }
+stairstep:
+    // Allow things to drop off.
+    if (!TryMove(pos.x, pos.y + vel.y, true).first)
+        TryMove(pos.x + vel.x, pos.y, true);
 }
 
 //============================================================================
@@ -1011,6 +1263,8 @@ mobjtype_t PuffType = MT_PUFF; ///< for Actor::LineAttack
   Sets target_actor when a target is found.
   Returns true if the thing is not shootable, else continue through..
 */
+static bool aim_reject_friends = false; ///< 1x la_reject_flags
+
 static bool PTR_AimTraverse(intercept_t *in)
 {
     float dist = trace.length * in->frac; // 3D distance
@@ -1109,8 +1363,17 @@ static bool PTR_AimTraverse(intercept_t *in)
     if (th == shootthing)
         return true; // can't shoot self
 
+    // 1x p_map.c:3181: DarkWolf95, coop monsters do not shoot at each other
+    if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
+                                     th->Inherits<PlayerPawn>() != NULL))
+        return true;
+
     if (!(th->flags & MF_VALIDTARGET) || !(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE))
         return true; // corpse or something
+
+    // 1x p_map.c:3194: friends do not aim at friends (except players), at least not first
+    if (aim_reject_friends && P_IsFriend(th) && !th->Inherits<PlayerPawn>())
+        return true;
     // NOTE since top- and bottomsines are not adjusted, we may try to shoot through the thing!
 
     // check angles to see if the thing can be aimed at
@@ -1148,9 +1411,12 @@ static bool PTR_AimTraverse(intercept_t *in)
   \param[out] sinpitch sine of the pitch angle towards target
   \return pointer to the target or NULL if none was found
 */
-Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch)
+Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool friend_protect)
 {
     shootthing = this;
+    // 1x p_map.c:3688: la_reject_flags, only for friends of the player side with friends enabled
+    aim_reject_friends = friend_protect && compat::Get().friend_enabled && P_MbfAI() &&
+                         P_IsFriend(this);
 
     target_actor = NULL;
 
@@ -1280,6 +1546,11 @@ static bool PTR_LineTrace(intercept_t *in)
         if (!(th->flags & MF_SHOOTABLE))
             return true; // nonshootable
 
+        // 1x p_map.c:3511: coop monsters do not damage other monsters
+        if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
+                                         th->Inherits<PlayerPawn>() != NULL))
+            return true;
+
         // an Actor can be in several sectors at once, so we need the exact impact point and its
         // sector
         vec_t<fixed_t> impact_point(trace.Point(trace.frac));
@@ -1380,6 +1651,9 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         if (PuffType == MT_BLASTERPUFF1)
             PuffType = MT_BLASTERPUFF2; // Make blaster big puff
     }
+    else if (game.mode == gm_hexen && PuffType == MT_FLAMEPUFF)
+        // Hexen: a cleric flame that hits no line or thing burns out at the end of its range
+        ipoint = trace.Point(1);
     else
         // hit Z-plane or nothing
         // position a bit closer
@@ -1390,10 +1664,6 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
 
     return target_actor;
 
-    /* TODO missed cleric flame attack:
-       case MT_FLAMEPUFF:
-       mp->SpawnPuff(trace.Point(1), MT_FLAMEPUFF);
-    */
 }
 
 /// \brief Sends a trace from Actor to the direction determined by (yaw, pitch)
@@ -1447,7 +1717,8 @@ static bool PTR_BloodTraverse(intercept_t *in)
     if (in->isaline)
     {
         line_t *li = in->line;
-        fixed_t z = bloodthing->pos.z + RandomS() * 32;
+        // 1x p_mobj.c:4261: N_Random keeps the play RNG untouched
+        fixed_t z = bloodthing->pos.z + fixed_t(int(N_Random()) << 13, true);
         if (li->flags & ML_TWOSIDED)
         {
             line_opening_t *open = line_opening_t::Get(li, bloodthing);
@@ -1504,6 +1775,9 @@ void Map::SpawnBloodSplats(const vec_t<fixed_t> &r, int damage, fixed_t px, fixe
     if (numsplats > 20)
         numsplats = 20; // BFG is funy without this check
 
+    if (D_IsChexQuest())
+        distance /= 8; // 1x p_mobj.c:4385 less violence to splats
+
     // CONS_Printf ("spawning %d bloodsplats at distance of %d\n", numsplats, distance);
     // CONS_Printf ("damage %d\n", damage);
     blood_x = r.x;
@@ -1512,7 +1786,7 @@ void Map::SpawnBloodSplats(const vec_t<fixed_t> &r, int damage, fixed_t px, fixe
     for (int i = 0; i < numsplats; i++)
     {
         // find random angle between 0-180deg centered on damage angle
-        angle_t anglesplat = angle + (P_Random() - 128) * (ANG90 / 128 * anglemul);
+        angle_t anglesplat = angle + (N_Random() - 128) * (ANG90 / 128 * anglemul);
 
         vec_t<fixed_t> delta(distance * Cos(anglesplat), distance * Sin(anglesplat), 0);
 
@@ -1570,14 +1844,23 @@ static bool PTR_UseTraverse(intercept_t *in)
 
     // can't use for than one special line in a row
     // SoM: USE MORE THAN ONE!
-    if (boomsupport && act == SPAC_PASSUSE)
+    if (compat::Get().boom && act == SPAC_PASSUSE)
     {
         usething->mp->ActivateLine(line, usething, side, SPAC_PASSUSE);
         return true;
     }
 
     if (act == SPAC_USE || line->flags & ML_BOOM_GENERALIZED)
-        usething->mp->ActivateLine(line, usething, side, SPAC_USE);
+    {
+        if (usething->mp->ActivateLine(line, usething, side, SPAC_USE) &&
+            voodoo::Retargets(voodoo_mode))
+        {
+            // 1x p_map.c:3946 a real player pushed a switch
+            PlayerPawn *up = usething->Inherits<PlayerPawn>();
+            if (up && up->player && up->player->pawn == up)
+                spechit_player = up->player;
+        }
+    }
 
     return false;
 }
@@ -1693,6 +1976,13 @@ static bool PIT_RadiusAttack(Actor *thing)
     if (!Bomb.damage_owner && thing == Bomb.owner)
         return true;
 
+    // 1x p_map.c:4111: same non default splash group
+    {
+        DActor *td = thing->Inherits<DActor>(), *bd = Bomb.b->Inherits<DActor>();
+        if (td && bd && compat::SplashImmune(td->info->splash_group, bd->info->splash_group))
+            return true;
+    }
+
     // Bosses take no damage from concussion.
     // if (thing->flags2 & MF2_BOSS) return true;
 
@@ -1723,12 +2013,16 @@ static bool PIT_RadiusAttack(Actor *thing)
     if (thing->mp->CheckSight(thing, Bomb.b))
     {
         // MBF21 NORADIUSDMG: some monsters don't take radius damage
-        if (thing->flags3 & MF3_NORADIUSDMG)
+        // 1x p_map.c:4143: bosses (spider, cyberdemon) are immune, unless the blast is forced
+        if ((thing->flags2 & MF2_BOSS) && (thing->flags3 & MF3_NORADIUSDMG) &&
+            !(Bomb.b->flags3 & MF3_FORCERADIUSDMG))
             return true;
 
         int damage = (Bomb.damage * ((Bomb.radius - dist) / Bomb.radius)).floor() + 1;
 
-        // TODO Hexen: if(thing->player) damage >>= 2;
+        // Hexen p_map.c PIT_RadiusAttack: players take a quarter of the blast
+        if (game.mode == gm_hexen && thing->Inherits<PlayerPawn>())
+            damage >>= 2;
 
         fixed_t apx = 0, apy = 0;
         if (temp != 0)
@@ -1787,6 +2081,7 @@ static bool P_ThingHeightClip(Actor *thing)
     // what about stranding a monster partially off an edge?
 
     thing->floorz = ccc->op.bottom;
+    thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
     if (onfloor && !(thing->flags & MF_NOGRAVITY))
@@ -1858,6 +2153,15 @@ static bool PIT_ChangeSector(Actor *thing)
         return true;
     }
 
+    // MBF: touchy things that are armed or sentient die immediately (1x p_map.c:4357)
+    if (P_MbfAI() &&
+        compat::TouchyDiesWhenCrushed((thing->flags3 & MF3_TOUCHY) != 0,
+                                      (thing->eflags & MFE_ARMED) != 0, P_ActorSentient(thing)))
+    {
+        thing->Damage(NULL, NULL, thing->health);
+        return true;
+    }
+
     if (!(thing->flags & MF_SHOOTABLE) || !(thing->flags & MF_SOLID))
     {
         // assume it is bloody gibs or something
@@ -1916,7 +2220,7 @@ bool Map::CheckSector(sector_t *sector, int crunch)
 {
     // SoM: 3/15/2000: New function. Much faster.
     /*
-    if (!boomsupport) // use the old routine for old demos though
+    if (!compat::Get().boom) // use the old routine for old demos though
       return ChangeSector(sector,crunch);
     */
 
@@ -2114,14 +2418,37 @@ bool Actor::TeleportMove(const vec_t<fixed_t> &p)
     for (int i = ccc->thingshit.size() - 1; i >= 0; i--)
     {
         Actor *a = ccc->thingshit[i];
-        if (a)
-            a->Damage(this, this, 10000, dt_telefrag | dt_always); // 'frag it
+        if (!a)
+            continue;
+
+        int dmg = 10000;
+        Actor *victim_a = a;
+        if (Inherits<VoodooDoll>() && a->Inherits<VoodooDoll>())
+        {
+            // 1x p_map.c:255 insta-death by teleporting a voodoo doll onto another one, used by
+            // some wads. Redirect and tame it according to voodoo_mode and instadeath.
+            if (voodoo_mode != voodoo::VANILLA)
+            {
+                if (voodoo::Retargets(voodoo_mode) && spechit_player && spechit_player->pawn)
+                    victim_a = spechit_player->pawn;
+                // knock the player back
+                victim_a->vel.x = victim_a->vel.x * -32;
+                victim_a->vel.y = victim_a->vel.y * -32;
+                victim_a->vel.z = victim_a->vel.z - 8;
+            }
+            voodoo::Telefrag t = voodoo::TelefragEffect(cv_instadeath.value, cv_deathmatch.value);
+            dmg = t.damage;
+            if (t.stun)
+                victim_a->reactiontime = t.stun;
+        }
+        victim_a->Damage(this, this, dmg, dt_telefrag | (dmg >= 10000 ? dt_always : 0)); // 'frag it
     }
 
     // the move is ok, so link the thing into its new position
     UnsetPosition();
     pos = np;
     floorz = ccc->op.bottom;
+    dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
 

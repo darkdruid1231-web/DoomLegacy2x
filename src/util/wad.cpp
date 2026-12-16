@@ -25,6 +25,7 @@
 
 #include "doomdef.h"
 
+#include "compat.h"
 #include "dehacked.h"
 #include "m_swap.h"
 #include "parser.h"
@@ -254,6 +255,13 @@ int Wad::FindPartialName(Uint32 iname, int startlump, const char **fullname)
 // search for DEHACKED lumps in a loaded wad and process them
 void Wad::LoadDehackedLumps(int filenum)
 {
+    // 1x w_wad.c W_name_prefix_detect, done right before the DEHACKED lumps are processed
+    unsigned detect = 0;
+    for (int i = 0; i < numitems; i++)
+        detect |= compat::LumpNameDetect(directory[i].name);
+    if (detect)
+        DetectReport("Lump detect", detect, true);
+
     // just the lump number, nothing else
     int clump = 0;
 
@@ -434,6 +442,30 @@ Pak::~Pak()
 
 // Loads a PACK file, sets up the directory and cache.
 // Returns false in case of problem
+// 1x W_name_prefix_detect for the archive formats: the lump name is the file name without its
+// directory and extension (sprites/SP001.png -> SP001), which is what the PK3/PAK content is
+// registered as.
+static void ScanLumpNameDetect(VDataFile *vf, int numitems, const char *who)
+{
+    unsigned detect = 0;
+    for (int i = 0; i < numitems; i++)
+    {
+        const char *n = vf->GetItemName(i);
+        const char *slash = strrchr(n, '/');
+        if (slash)
+            n = slash + 1;
+        char name[64];
+        strncpy(name, n, sizeof(name) - 1);
+        name[sizeof(name) - 1] = 0;
+        char *dot = strchr(name, '.');
+        if (dot)
+            *dot = 0;
+        detect |= compat::LumpNameDetect(name);
+    }
+    if (detect)
+        DetectReport(who, detect, true);
+}
+
 bool Pak::Open(const char *fname)
 {
     // common to all files
@@ -470,6 +502,7 @@ bool Pak::Open(const char *fname)
 
     if (devparm)
         CONS_Printf(" Added PACK file %s (%i lumps)\n", filename.c_str(), numitems);
+    ScanLumpNameDetect(this, numitems, "PAK lump detect");
     return true;
 }
 
@@ -754,6 +787,7 @@ bool ZipFile::Open(const char *fname)
 
     if (devparm)
         CONS_Printf(" Added ZIP file %s (%i lumps)\n", filename.c_str(), numitems);
+    ScanLumpNameDetect(this, numitems, "PK3 lump detect");
     return true;
 }
 

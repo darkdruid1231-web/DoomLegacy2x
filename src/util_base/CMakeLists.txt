@@ -5,6 +5,22 @@
 # complex dependencies on interface/ (I_Error, CONS_Printf).
 
 set(UTIL_BASE_SOURCES
+    compat.cpp
+    compat_mbf.cpp
+    compat_detect.cpp
+    compat_deh.cpp
+    demo_format.cpp
+    netfile.cpp
+    netfile_core.cpp
+    netrepair.cpp
+    netwait.cpp
+    netstate.cpp
+    netticcmd.cpp
+    palettecopy.cpp
+    netserver.cpp
+    mserv.cpp
+    netchat.cpp
+    botcfg.cpp
     m_fixed.cpp
     m_swap.cpp
     tables.cpp

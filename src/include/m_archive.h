@@ -75,6 +75,13 @@ struct savegame_header_t
 /// Pointers to static Map items (sectors, mapthing_t's etc.) can be directly
 /// replaced with the item's indices in their appropriate containers.
 
+/// Revision of the archived data layout (stored above the game version in the header).
+/// Bump it whenever a Marshal/Serialize changes what it writes.
+///   1: PlayerPawn saves falltics.
+///   2: Actors save tipcount (MBF torque).
+///   3: PlayerPawn saves tired and drown.
+#define SAVE_FORMAT 3
+
 class LArchive
 {
   private:

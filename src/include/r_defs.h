@@ -189,6 +189,7 @@ struct line_t
 
     short flags;           ///< bit flags
     short special;         ///< linedef type or special action
+    short doomspecial;     ///< original Doom/Boom linedef type, before Hexen conversion (for compat checks)
     unsigned short tag;    ///< sector tag reference
     unsigned short lineid; ///< line id and grouping
     int firstid, nextid;   ///< hash system for lineid's
@@ -581,10 +582,17 @@ struct divline_t
 
     /// Returns the side of the divline the given point is on.
     lineside_e PointOnSide(const fixed_t px, const fixed_t py) const;
+    /// 1x P_PointOnDivlineSide (p_maputl.c:180): the lossy fixed-point side test the 1x traces use.
+    /// A point on the line (also the start of the divline) is decided by the sign bits.
+    lineside_e PointOnSide1x(const fixed_t px, const fixed_t py) const;
 
     /// Returns the fractional length along the divline where the other divline intercepts it, or 0
     /// if parallel.
     float InterceptVector(const divline_t *other) const;
+
+    /// 1x P_InterceptVector(this, other): the lossy fixed-point version (operands >> 8,
+    /// FixedDiv), returned as a fraction. Used where bit-exact parity with 1x matters.
+    float InterceptVector1x(const divline_t *other) const;
 
     /// Returns true if the line segments represented by the divlines cross each other.
     bool LinesegsCross(const divline_t *other) const;
@@ -626,6 +634,7 @@ enum mapthing_flags_e
     MTF_NORMAL = 0x0002,
     MTF_HARD = 0x0004,
     MTF_AMBUSH = 0x0008,      ///< deaf monster/does not react to sound
+    MTF_FRIEND = 0x0080,      ///< MBF (Doom format): friendly monster
     MTF_MULTIPLAYER = 0x0010, ///< only appears in multiplayer
 
     // BOOM extras

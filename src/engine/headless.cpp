@@ -1,0 +1,257 @@
+// Headless scenario mode, see include/headless.h.
+//
+//   -headless            SDL dummy video/audio, virtual clock, no rendering
+//   -maxtics N           quit after N map tics (default: run forever)
+//   -statedump FILE      write the per-tic state lines (default: stdout)
+//   -botnodes FILE       write the bot node graph on the first tic
+//   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
+//   -mapinfodump FILE    write what MAPINFO and UMAPINFO say about the first map and the episodes
+//   -rndindex N          start the play RNG at index N when the game starts
+#include "headless.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <list>
+#include <tuple>
+#include <vector>
+
+#include "command.h"
+#include "g_actor.h"
+#include "g_game.h"
+#include "g_level.h"
+#include "g_mapinfo.h"
+#include "g_map.h"
+#include "g_player.h"
+#include "b_path.h"
+#include "g_pawn.h"
+#include "i_system.h"
+#include "info.h"
+#include "m_argv.h"
+#include "m_random.h"
+
+namespace headless
+{
+
+static bool active = false;
+static int maxtics = 0;
+static unsigned tics_run = 0;
+static FILE *out = NULL;
+
+bool Active()
+{
+    return active;
+}
+
+void Init()
+{
+    if (!M_CheckParm("-headless"))
+        return;
+    active = true;
+
+    if (M_CheckParm("-maxtics") && M_IsNextParm())
+        maxtics = atoi(M_GetNextParm());
+
+    out = stdout;
+    if (M_CheckParm("-statedump") && M_IsNextParm())
+    {
+        FILE *f = fopen(M_GetNextParm(), "w");
+        if (f)
+            out = f;
+    }
+}
+
+struct Line
+{
+    int doomednum;
+    double x, y, z;
+    int health;
+    bool operator<(const Line &o) const
+    {
+        return std::tie(doomednum, x, y, z, health) < std::tie(o.doomednum, o.x, o.y, o.z, o.health);
+    }
+};
+
+static std::vector<Line> lines;
+
+static bool Collect(Thinker *t)
+{
+    Actor *a = t->Inherits<Actor>();
+    if (!a)
+        return true;
+
+    int num;
+    if (PlayerPawn *p = a->Inherits<PlayerPawn>())
+        num = 1; // player 1 start; 1x dumps mobj->info->doomednum, which is 1 for MT_PLAYER
+    else if (DActor *d = a->Inherits<DActor>())
+    {
+        if (!(d->flags & MF_COUNTKILL))
+            return true;
+        num = d->info->doomednum;
+    }
+    else
+        return true;
+
+    Line l = {num, a->pos.x.Float(), a->pos.y.Float(), a->pos.z.Float(), a->health};
+    lines.push_back(l);
+    return true;
+}
+
+void OnGameStart()
+{
+    if (M_CheckParm("-rndindex") && M_IsNextParm())
+        P_SetRandIndex(byte(atoi(M_GetNextParm())));
+}
+
+// -botnodes FILE: write the bot node graph once, as the 1x reference patch does (DL_BOTNODES)
+static void DumpBotNodes(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-botnodes") || !M_IsNextParm())
+        return;
+    done = true;
+    if (!m->botnodes)
+        m->botnodes = new BotNodes(m);
+    if (FILE *f = fopen(M_GetNextParm(), "w"))
+    {
+        m->botnodes->Dump(f);
+        fclose(f);
+    }
+}
+
+// -mapinfodump FILE: the MapInfo of the first map and the episodes, to check MAPINFO and UMAPINFO
+static void DumpMapInfo(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-mapinfodump") || !M_IsNextParm())
+        return;
+    done = true;
+    FILE *f = fopen(M_GetNextParm(), "w");
+    if (!f)
+        return;
+    const MapInfo *i = m->info;
+    fprintf(f, "lumpname %s\nmapnumber %d\nnicename %s\nauthor %s\npartime %d\n", i->lumpname.c_str(),
+            i->mapnumber, i->nicename.c_str(), i->author.c_str(), i->partime);
+    fprintf(f, "sky1 %s\nmusic %s\ninterpic %s\nnamepic %s\nnextlevel %d\nsecretlevel %d\n",
+            i->sky1.c_str(), i->musiclump.c_str(), i->interpic.c_str(), i->namepic.c_str(),
+            i->nextlevel, i->secretlevel);
+    // where the normal and the secret exit lead (-1: the end of the game)
+    fprintf(f, "exitnormal %d\nexitsecret %d\n", ResolveExitMap(i, 0), ResolveExitMap(i, 100));
+    for (unsigned n = 0; n < game.episodes.size(); n++)
+    {
+        const Episode *e = game.episodes[n];
+        fprintf(f, "episode %u %s | %s | %s\n", n + 1, e->maplump.c_str(), e->name.c_str(),
+                e->namepic.c_str());
+    }
+    fclose(f);
+}
+
+// -botpath FILE -botpathq "qsx,sy,dx,dy;...": FindPath for each query (map units), as the 1x reference
+// patch does (DL_BOTPATH, DL_BOTPATHQ): "Q i found" and one "P x y" per path node
+static void DumpBotPaths(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-botpath") || !M_IsNextParm())
+        return;
+    const char *file = M_GetNextParm();
+    if (!M_CheckParm("-botpathq") || !M_IsNextParm())
+        return;
+    const char *q = M_GetNextParm();
+    if (*q == 'q') // the leading 'q' keeps a negative first number from looking like an option
+        q++;
+    done = true;
+    if (!m->botnodes)
+        m->botnodes = new BotNodes(m);
+    FILE *f = fopen(file, "w");
+    if (!f)
+        return;
+
+    int i = 0, sx, sy, dx, dy, n;
+    while (sscanf(q, "%d,%d,%d,%d%n", &sx, &sy, &dx, &dy, &n) == 4)
+    {
+        SearchNode_t *start =
+            m->botnodes->GetNodeAt(vec_t<fixed_t>(fixed_t(sx), fixed_t(sy), fixed_t(0)));
+        SearchNode_t *dest =
+            m->botnodes->GetNodeAt(vec_t<fixed_t>(fixed_t(dx), fixed_t(dy), fixed_t(0)));
+        std::list<SearchNode_t *> path;
+        int found = dest ? m->botnodes->FindPath(path, start, dest) : -1;
+        fprintf(f, "Q %d %d\n", i++, found);
+        for (std::list<SearchNode_t *>::iterator it = path.begin(); it != path.end(); ++it)
+            fprintf(f, "P %d %d\n", (*it)->mx.floor(), (*it)->my.floor());
+        q += n;
+        if (*q != ';')
+            break;
+        q++;
+    }
+    fclose(f);
+}
+
+// -cmddump FILE: the ticcmd of every bot each tic, as the 1x reference patch does (DL_CMDDUMP):
+// "C tic player forward side yaw pitch buttons ticflags angle"
+static void DumpBotCmds(Map *m)
+{
+    static FILE *f = NULL;
+    static bool init = false;
+    if (!init)
+    {
+        init = true;
+        if (M_CheckParm("-cmddump") && M_IsNextParm())
+            f = fopen(M_GetNextParm(), "w");
+    }
+    if (!f)
+        return;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+    {
+        LocalPlayerInfo &lp = LocalPlayers[i];
+        if (!lp.ai || !lp.info)
+            continue;
+        const ticcmd_t &c = lp.info->cmd;
+        fprintf(f, "C %u %d %d %d %d %d %d %d %d\n", unsigned(m->maptic), lp.info->number, int(c.forward),
+                int(c.side), int(c.yaw), int(c.pitch), int(c.buttons), int(c.ticflags),
+                lp.info->pawn ? int(lp.info->pawn->yaw >> 16) : -1);
+    }
+    fflush(f);
+}
+
+// -addbottic N: "addbot" at map tic N, once the human player has its slot (as DL_ADDBOT_TIC in 1x)
+static void AddBotAtTic(Map *m)
+{
+    static int when = -2;
+    if (when == -2)
+        when = (M_CheckParm("-addbottic") && M_IsNextParm()) ? atoi(M_GetNextParm()) : -1;
+    if (when >= 0 && int(m->maptic) == when)
+        COM.AppendText("addbot\n");
+}
+
+void OnTic(Map *m)
+{
+    if (!active)
+        return;
+
+    AddBotAtTic(m);
+
+    DumpBotCmds(m);
+
+    DumpBotNodes(m);
+    DumpMapInfo(m);
+    DumpBotPaths(m);
+
+    lines.clear();
+    m->IterateThinkers(Collect);
+    std::sort(lines.begin(), lines.end());
+
+    fprintf(out, "%s\n", FormatTicLine(m->maptic, P_GetRandIndex()).c_str());
+    for (size_t i = 0; i < lines.size(); i++)
+        fprintf(out, "%s\n",
+                FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+
+    if (ShouldQuit(maxtics, ++tics_run))
+    {
+        fflush(out);
+        if (out != stdout)
+            fclose(out);
+        I_Quit();
+    }
+}
+
+} // namespace headless

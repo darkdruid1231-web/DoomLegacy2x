@@ -21,6 +21,7 @@
 /// \file
 /// \brief Rendering main loop and setup, utility functions (BSP, geometry, trigonometry).
 
+#include "tiredrun.h"
 #include "doomdef.h"
 
 #include "command.h"
@@ -133,8 +134,11 @@ void Translucency_OnChange();
 void BloodTime_OnChange();
 CV_PossibleValue_t bloodtime_cons_t[] = {{1, "MIN"}, {3600, "MAX"}, {0, NULL}};
 
+// 1x p_fab.c:93. Auto exists mostly as the best conversion of the previous Off/On.
+CV_PossibleValue_t translucency_cons_t[] = {
+    {0, "Off"}, {1, "Auto"}, {2, "Boom"}, {3, "Legacy"}, {4, "All"}, {0, NULL}};
 consvar_t cv_translucency = {
-    "translucency", "1", CV_CALL | CV_SAVE, CV_OnOff, Translucency_OnChange};
+    "translucency", "1", CV_CALL | CV_SAVE, translucency_cons_t, Translucency_OnChange};
 // how much tics to last for the last (third) frame of blood (S_BLOODx)
 consvar_t cv_splats = {"splats", "1", CV_SAVE, CV_OnOff};
 consvar_t cv_bloodtime = {
@@ -652,6 +656,8 @@ void R_Init()
 void Rend::R_SetupFrame(PlayerInfo *player)
 {
     extralight = player->pawn->extralight;
+
+    extralight -= tiredrun::DrownDarkness(player->pawn->drown); // 1x r_main.c:1356
 
     viewplayer = player->pawn; // for colormap effects due to IR visor etc.
     viewactor = player->pov; // the point of view for this player (usually same as pawn, but may be

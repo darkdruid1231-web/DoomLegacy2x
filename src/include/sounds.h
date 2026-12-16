@@ -54,6 +54,8 @@ int S_Read_SNDSEQ(int lump);
 void S_PrecacheSounds();
 int S_GetSoundID(const char *tag);
 const char *S_GetSoundTag(int sfx_id);
+/// Defines the DeHackEd sound \p sfx_id (a free slot) as lump DS<lump>; survives S_ClearSounds.
+void S_AddDehSound(int sfx_id, const char *lump, int priority);
 
 // Identifiers for all music in game.
 // note! Some pieces are really reused in Doom and Heretic.
@@ -704,6 +706,17 @@ enum sfxenum_t
     SFX_FIREBALL,
     SFX_PUPPYBEAT,
     SFX_MYSTICINCANT,
+
+    // MBF helper dog
+    SFX_DOG_SIGHT,
+    SFX_DOG_ATTACK,
+    SFX_DOG_ACTIVE,
+    SFX_DOG_DEATH,
+    SFX_DOG_PAIN,
+
+    // Free sounds for DeHackEd remapping (1x sfx_freeslot0..): DEHEXTRA FRExxx, MBF21, unknown.
+    SFX_DEH_FIRST,
+    SFX_DEH_LAST = SFX_DEH_FIRST + 255,
 
     NUMSFX
 };

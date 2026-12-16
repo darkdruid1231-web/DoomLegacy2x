@@ -27,6 +27,9 @@ struct consvar_t;
 
 // misc
 extern consvar_t cv_masterserver;
+extern consvar_t cv_server1; ///< LAN search addresses, d_clisrv.c:391
+extern consvar_t cv_server2;
+extern consvar_t cv_server3;
 extern consvar_t cv_netstat;
 
 // server info
@@ -46,6 +49,16 @@ extern consvar_t cv_teamdamage;
 extern consvar_t cv_hiddenplayers;
 
 extern consvar_t cv_exitmode;
+extern consvar_t cv_allowturbo;
+extern consvar_t cv_allowexitlevel;
+extern consvar_t cv_instadeath;
+extern consvar_t cv_voodoo_mode;
+extern consvar_t cv_invul_skymap;
+extern consvar_t cv_tired_run;
+extern consvar_t cv_drown;
+extern consvar_t cv_pickupflash;
+extern consvar_t cv_allowjump;
+extern consvar_t cv_doordelay;
 extern consvar_t cv_intermission;
 extern consvar_t cv_fraglimit;
 extern consvar_t cv_timelimit;
@@ -70,7 +83,33 @@ extern consvar_t cv_nomonsters;
 extern consvar_t cv_fastmonsters;
 extern consvar_t cv_solidcorpse;
 extern consvar_t cv_voodoodolls;
-extern consvar_t cv_infighting;
+extern consvar_t cv_monbehavior; ///< 1x monsterbehavior
+extern unsigned char monster_infight;     ///< monsterinfight::Infight, resolved from cv_monbehavior and DeHackEd
+extern unsigned char monster_infight_deh; ///< DeHackEd "Monsters" input (INFT_none when unset)
+void MonBehavior_OnChange();
+extern consvar_t cv_monster_remember;
+extern consvar_t cv_weapon_recoil;
+extern consvar_t cv_tele_control;
+extern consvar_t cv_slow_react;
+extern consvar_t cv_boom_colormap;
+extern consvar_t cv_add_hostage;
+extern consvar_t cv_hostage_action;
+extern consvar_t cv_zerotag;
+extern consvar_t cv_enable_friend;
+extern consvar_t cv_mbf_dropoff;
+extern consvar_t cv_mbf_falloff; ///< 1x falloff (MBF torque)
+extern consvar_t cv_mbf_pursuit;
+extern consvar_t cv_mbf_staylift;
+extern consvar_t cv_monstergravity;         ///< 1x monstergravity (0 Off, 1 MBF, 2 On)
+extern consvar_t cv_mbf_monster_avoid_hazard; ///< 1x mon_avoidhazard
+extern consvar_t cv_mbf_monster_backing;      ///< 1x mon_backing
+extern consvar_t cv_mbf_help_friend;
+extern consvar_t cv_mbf_monkeys;
+extern consvar_t cv_mbf_distfriend;
+extern consvar_t cv_mbf_dogs;
+extern consvar_t cv_mbf_dog_jumping;
+extern consvar_t cv_monsterfriction; ///< 1x p_enemy.c:242
+extern consvar_t cv_doorstuck;       ///< 1x p_enemy.c:251
 
 // client info (server needs to know)
 extern consvar_t cv_splitscreen;
@@ -127,6 +166,11 @@ extern consvar_t cv_numChannels;
 extern consvar_t cv_stereoreverse;
 extern consvar_t cv_surround;
 extern consvar_t cv_precachesound;
+extern consvar_t cv_rndsoundpitch;
+extern consvar_t cv_midi_compress;
+extern consvar_t cv_midi_create_program;
+extern consvar_t cv_music_source;
+extern consvar_t cv_soundfont;
 
 // client renderer
 extern consvar_t cv_viewheight;

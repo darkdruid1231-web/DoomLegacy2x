@@ -12,12 +12,15 @@ g_map.cpp
 g_player.cpp
 g_team.cpp
 g_think.cpp
-singleplayer_stubs.cpp
 g_actor.cpp
 g_pawn.cpp
 g_decorate.cpp
 p_tick.cpp
+headless.cpp
 p_setup.cpp
+g_umapinfo.cpp
+chex.cpp
+p_extnodes.cpp
 p_saveg.cpp
 p_effects.cpp
 p_spec.cpp
@@ -55,6 +58,8 @@ d_items.cpp
 d_main.cpp
 dstrings.cpp
 bots/acbot.cpp
+bots/b_look.cpp
+    bots/b_game.cpp
 bots/b_bot.cpp
 bots/b_path.cpp
 scripting/acs.cpp
@@ -78,5 +83,5 @@ hud/hu_stuff.cpp
 )
 
 add_library(doomengine STATIC ${SRC_FILES})
-target_include_directories(doomengine PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/zdbsp)
-target_link_libraries(doomengine PRIVATE zdbsp)
+target_include_directories(doomengine PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/zdbsp ${CMAKE_SOURCE_DIR}/thirdparty/umapinfo)
+target_link_libraries(doomengine PRIVATE zdbsp umapinfo)

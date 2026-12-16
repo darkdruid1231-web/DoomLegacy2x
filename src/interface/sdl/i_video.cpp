@@ -20,6 +20,7 @@
 /// \file
 /// \brief SDL video interface
 
+#include "headless.h"
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
@@ -51,6 +52,7 @@ static SDL_DisplayMode* vidInfo_ptr = NULL;
 
 #include "i_system.h"
 #include "i_video.h"
+#include "swdepth.h"
 
 #include "m_argv.h"
 #include "screen.h"
@@ -348,17 +350,9 @@ static void BuildDisplayModeLists()
 
 static void ApplySoftwareBpp()
 {
-    if (cv_scr_depth.value <= 8)
-    {
-        vid.BitsPerPixel = 8;
-        vid.BytesPerPixel = 1;
-    }
-    else
-    {
-        // Software renderer only supports 8-bit and 16-bit paths.
-        vid.BitsPerPixel = 16;
-        vid.BytesPerPixel = 2;
-    }
+    // 8 bits unless highcolor is asked for, see swdepth.h
+    vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+    vid.BytesPerPixel = vid.BitsPerPixel / 8;
 }
 #endif
 
@@ -444,9 +438,9 @@ void I_FinishUpdate()
                     }
                 }
             }
-            else if (vidSurface->format->BitsPerPixel == 16)
+            else if (vidSurface->format->BytesPerPixel == 2) // RGB555: BitsPerPixel is 15
             {
-                // Convert RGB565 to ARGB8888
+                // Convert RGB555 (5:5:5, the highcolor drawers' format) to ARGB8888
                 for (int y = 0; y < height; y++)
                 {
                     Uint16 *srcRow = (Uint16 *)(srcPixels + y * pitch);
@@ -454,12 +448,12 @@ void I_FinishUpdate()
                     for (int x = 0; x < width; x++)
                     {
                         Uint16 p = srcRow[x];
-                        Uint8 r = (Uint8)((p >> 11) & 0x1F);
-                        Uint8 g = (Uint8)((p >> 5) & 0x3F);
+                        Uint8 r = (Uint8)((p >> 10) & 0x1F);
+                        Uint8 g = (Uint8)((p >> 5) & 0x1F);
                         Uint8 b = (Uint8)(p & 0x1F);
                         // Expand to 8-bit
                         r = (r << 3) | (r >> 2);
-                        g = (g << 2) | (g >> 4);
+                        g = (g << 3) | (g >> 2);
                         b = (b << 3) | (b >> 2);
                         dstRow[x] = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
@@ -494,6 +488,8 @@ void I_FinishUpdate()
 //
 // I_SetPalette
 //
+void R_Set8to16(const RGB_t *palette); // r_data.cpp
+
 void I_SetPalette(RGB_t *palette)
 {
     for (int i = 0; i < 256; i++)
@@ -505,6 +501,11 @@ void I_SetPalette(RGB_t *palette)
     }
 
     SDL_SetColors(vidSurface, localPalette, 0, 256);
+
+    // highcolor: the 3D and 2D drawers write color8to16[index], so a palette change (pain and
+    // pickup flashes, gamma) must be reflected there.  5:5:5, as I_FinishUpdate expects.
+    if (vid.BytesPerPixel == 2)
+        R_Set8to16(palette);
 }
 
 void I_SetGamma(float r, float g, float b)
@@ -726,7 +727,7 @@ int I_SetVideoMode(int modeNum)
             I_Error("Could not set vidmode: %s\n", SDL_GetError());
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
             I_Error("Could not create renderer: %s\n", SDL_GetError());
 
@@ -748,7 +749,7 @@ int I_SetVideoMode(int modeNum)
         else
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 16,
-                SDL_PIXELFORMAT_RGB565);
+                SDL_PIXELFORMAT_RGB555);
         }
 
         if (vidSurface == NULL)
@@ -780,16 +781,8 @@ int I_SetVideoMode(int modeNum)
     // Original SDL1 code (fullscreen/windowed only; borderless not supported on SDL1)
     if (rendermode == render_soft)
     {
-        if (cv_scr_depth.value <= 8)
-        {
-            vid.BitsPerPixel = 8;
-            vid.BytesPerPixel = 1;
-        }
-        else
-        {
-            vid.BitsPerPixel = 16;
-            vid.BytesPerPixel = 2;
-        }
+        vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+        vid.BytesPerPixel = vid.BitsPerPixel / 8;
     }
     vid.width  = windowedModes[modeNum].w;
     vid.height = windowedModes[modeNum].h;
@@ -889,7 +882,7 @@ bool I_StartupGraphics()
         }
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
         {
             CONS_Printf("Could not create renderer: %s\n", SDL_GetError());
@@ -908,7 +901,7 @@ bool I_StartupGraphics()
         }
 
         // Create surface for software rendering (for direct pixel access).
-        // Use paletted 8-bit for classic mode; RGB565 for highcolor (16-bit).
+        // Use paletted 8-bit for classic mode; RGB555 (5:5:5, what the highcolor drawers write) for highcolor (16-bit).
         if (vid.BitsPerPixel <= 8)
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 8,
@@ -917,7 +910,7 @@ bool I_StartupGraphics()
         else
         {
             vidSurface = SDL_CreateRGBSurfaceWithFormat(0, vid.width, vid.height, 16,
-                SDL_PIXELFORMAT_RGB565);
+                SDL_PIXELFORMAT_RGB555);
         }
 
         if (vidSurface == NULL)
@@ -981,16 +974,8 @@ bool I_StartupGraphics()
         vid.BitsPerPixel = 8;
     }
 #else
-    if (cv_scr_depth.value <= 8)
-    {
-        vid.BytesPerPixel = 1;
-        vid.BitsPerPixel = 8;
-    }
-    else
-    {
-        vid.BytesPerPixel = 2;
-        vid.BitsPerPixel = 16;
-    }
+    vid.BitsPerPixel = swdepth::SoftwareBitsPerPixel(cv_scr_depth.value);
+    vid.BytesPerPixel = vid.BitsPerPixel / 8;
 #endif
 
     // default resolution

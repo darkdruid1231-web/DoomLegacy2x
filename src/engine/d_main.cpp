@@ -22,6 +22,11 @@
 /// \brief Startup and initialization (D_DoomMain),
 /// game loop (D_DoomLoop), event system.
 
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include "p_fab.h"
+#include "headless.h"
 #include "m_statedump.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -30,6 +35,8 @@
 #include <SDL2/SDL.h>
 #endif
 
+#include "chex.h"
+#include "compat.h"
 #include "command.h"
 #include "console.h"
 
@@ -105,10 +112,32 @@ enum gamemission_t
     gmi_tnt,       // TNT Evilution mission pack
     gmi_plut,      // Plutonia Experiment pack
     gmi_heretic,
-    gmi_hexen
+    gmi_hexen,
+    gmi_chex1 // Chex Quest (1x GM_chexquest1), a Doom 1 based game
 };
 
 static gamemission_t mission = gmi_doom2;
+
+/// 1x A_Bosstype_Death uses the old rules in shareware and registered Doom.
+bool D_OldDoomBossRules()
+{
+    return mission == gmi_shareware || mission == gmi_doom1;
+}
+
+/// 1x GM_chexquest1: the iwad is Chex Quest. Doom 1 rules, with other texts, a few monster and
+/// item changes and no Doom pictures.
+bool D_IsChexQuest()
+{
+    return mission == gmi_chex1;
+}
+
+static bool modified_game = false;
+
+/// 1x modifiedgame: PWADs were loaded.
+bool D_ModifiedGame()
+{
+    return modified_game;
+}
 
 // Autoload functionality
 #define MAX_AUTOLOAD_FILES 32
@@ -280,7 +309,7 @@ void D_DoomLoop()
         // run tickers, advance game state
         game.TryRunTics(elapsed);
 
-        if (!game.dedicated)
+        if (!game.dedicated && !headless::Active())
         {
             if (singletics || game.tic > rendertic)
             {
@@ -384,6 +413,30 @@ static gamemission_t D_GetDoomType(const char *wadname)
         return gmi_ultimate; // Ultimate
 }
 
+// 1x GDESC_chex1: the identifying lumps of Chex Quest, a Chex picture and a Chex monster sprite
+static bool D_WadHasLumps(const char *path, const char *a, const char *b)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return false;
+
+    bool foundA = false, foundB = false;
+    int hdr[3]; // magic, number of lumps, directory offset
+    if (fread(hdr, 4, 3, f) == 3 && hdr[1] > 0 && hdr[1] < 100000 && !fseek(f, hdr[2], SEEK_SET))
+    {
+        for (int i = 0; i < hdr[1]; i++)
+        {
+            char e[16];
+            if (fread(e, 1, 16, f) != 16)
+                break;
+            foundA |= !strncasecmp(e + 8, a, 8) && strlen(a) <= 8;
+            foundB |= !strncasecmp(e + 8, b, 8) && strlen(b) <= 8;
+        }
+    }
+    fclose(f);
+    return foundA && foundB;
+}
+
 // identifies the iwad used
 static void D_IdentifyVersion()
 {
@@ -393,7 +446,7 @@ static void D_IdentifyVersion()
     // The -iwad parameter just means that we MUST have this wad file
     // in order to continue. It is also loaded right after legacy.wad.
 
-#define NUM_IWADS 9
+#define NUM_IWADS 11
     struct
     {
         const char *wadname;
@@ -410,6 +463,8 @@ static void D_IdentifyVersion()
         {"plutonia.wad", gm_doom2, gmi_plut},
         {"doom1.wad", gm_doom1, gmi_shareware},
         {"heretic1.wad", gm_heretic, gmi_heretic},
+        {"chex1.wad", gm_doom1, gmi_chex1},
+        {"chex.wad", gm_doom1, gmi_chex1},
     };
 
     // default
@@ -465,6 +520,13 @@ static void D_IdentifyVersion()
                 break;
             }
 
+        // another file name, but it is Chex Quest
+        if (mission == gmi_doom2 && D_WadHasLumps(found_path, "W94_1", "POSSH0M0"))
+        {
+            game.mode = gm_doom1;
+            mission = gmi_chex1;
+        }
+
         // Ultimate doom or not?
         if (mission == gmi_doom1)
             mission = D_GetDoomType(s);
@@ -488,7 +550,7 @@ static void D_IdentifyVersion()
         {
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
-                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad or hexen.wad\n"
+                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad or chex.wad\n"
                     "from any shareware or commercial version of Doom, Heretic or Hexen!\n");
         }
     }
@@ -635,6 +697,10 @@ bool D_DoomMain()
             LEGACY_REVISION,
             LEGACY_VERSIONSTRING);
 
+    // 1x d_main.c:2942: DSDA-isms for DEH
+    if (M_CheckParm("-dsda"))
+        compat::AddDetect(compat::Get(), compat::DET_DSDA);
+
     if (M_CheckParm("--version"))
     {
         printf("%s\n", D_MakeTitleString(LEGACY_VERSION_BANNER));
@@ -731,7 +797,8 @@ bool D_DoomMain()
                             "DOOM 2: TNT - Evilution",
                             "DOOM 2: Plutonia Experiment",
                             "Heretic: Shadow of the Serpent Riders",
-                            "Hexen: Beyond Heretic"};
+                            "Hexen: Beyond Heretic",
+                            "Chex(R) Quest"};
 
     const char *title = Titles[mission];
 
@@ -752,7 +819,11 @@ bool D_DoomMain()
         if (!strcasecmp(myargv[p], "-file"))
         {
             for (p++; p < myargc && myargv[p][0] != '-' && myargv[p][0] != '+'; p++)
+            {
                 D_AddFile(myargv[p]);
+                if (strcasecmp(FIL_StripPath(myargv[p]), "legacy.wad")) // the engine data is no PWAD
+                    modified_game = true;
+            }
             p--; // outer loop will increment again
         }
     }
@@ -763,6 +834,7 @@ bool D_DoomMain()
         char *resolved_path = D_ResolveAutoloadPath(autoload_files[i]);
         CONS_Printf("Autoloading %s\n", resolved_path);
         D_AddFile(resolved_path);
+        modified_game = true;
         free(autoload_files[i]);
     }
     num_autoload_files = 0;
@@ -774,6 +846,10 @@ bool D_DoomMain()
 
     // memory management
     Z_Init();
+
+    // Chex Quest changes its texts and monsters before the DeHackEd lumps are read
+    if (D_IsChexQuest())
+        Chex1_PatchEngine();
 
     // file cache
     if (!fc.InitMultipleFiles(startupwadfiles))
@@ -808,6 +884,10 @@ bool D_DoomMain()
     // Convert old static game data structures into dynamic ones.
     // DEHACKED patches etc. must be applied before this.
     PrepareGameData();
+
+    // 1x Translucency_OnChange: the translucent state ranges depend on the thing flags, which
+    // DeHackEd may have changed.
+    P_SetTranslucencies();
 
     if (!game.dedicated)
     {
@@ -880,6 +960,23 @@ bool D_DoomMain()
             autostart = true;
         }
     }
+
+    // 1x d_main.c: -playdemo / -timedemo play a demo and quit, -record records the game started
+    p = M_CheckParm("-playdemo");
+    if (p && M_IsNextParm())
+    {
+        singledemo = true; // quit after playing a demo from cmdline
+        G_DeferedPlayDemo(myargv[p + 1]);
+        autostart = false;
+    }
+    else if ((p = M_CheckParm("-timedemo")) && M_IsNextParm())
+    {
+        singledemo = true;
+        G_TimeDemo(myargv[p + 1]);
+        autostart = false;
+    }
+    else if ((p = M_CheckParm("-record")) && M_IsNextParm())
+        G_RecordDemo(myargv[p + 1]);
 
     p = M_CheckParm("-loadgame");
     if (p && M_IsNextParm())

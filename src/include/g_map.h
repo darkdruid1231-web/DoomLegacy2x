@@ -139,6 +139,7 @@ class Map
     /// \name Scripting
     //@{
     // FS
+    bool FS_levelscript_pending;               ///< the level script waits for the first player pawn
     struct script_t *FS_levelscript;           ///< the mother of all FS scripts in this map
     struct runningscript_t *FS_runningscripts; ///< linked list of currently active FS scripts
 
@@ -177,6 +178,7 @@ class Map
 
     bool force_pointercheck;        ///< force a Thinker pointer cleanup
     vector<Thinker *> DeletionList; ///< Thinkers to be deleted are stored here
+    vector<Thinker *> HeldList;     ///< removed Actors that a bot still points at (1x keeps them alive by reference count)
 
     deque<mapthing_t *> itemrespawnqueue; ///< for respawning items
     deque<tic_t> itemrespawntime;         ///< this could be combined to the previous one, but...
@@ -238,6 +240,17 @@ class Map
     /// Apply pending network ticcmds to players before running thinkers
     void ApplyPendingTiccmds();
 
+    /// \name MBF class lists (1x thinkerclasscap, p_tick.c)
+    /// Live friends and live enemies, in the order they were added.  The monster target search
+    /// walks them (P_LookForMonsters, P_HelpFriend), so the order and the rotation are observable.
+    //@{
+    enum { CL_FRIENDS = 0, CL_ENEMIES = 1, CL_COUNT = 2 };
+    std::list<Actor *> classlist[CL_COUNT];
+    void ClassUpdate(Actor *a, int cls = -2); ///< 1x P_UpdateClassThink; -2 = classify (TH_unknown)
+    void ClassMove(Actor *a, bool first);     ///< 1x P_MoveClassThink: first or last of its side's list
+    void ClassRemove(Actor *a);               ///< leave the class list (removal)
+    //@}
+
     void InitThinkers();
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
@@ -256,10 +269,12 @@ class Map
 
     bool DeathMatchRespawn(PlayerInfo *p);
     bool CoopRespawn(PlayerInfo *p);
+    void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
     void QueueBody(Actor *p);
 
-    void BossDeath(const class DActor *mo);
+    void BossDeath(const class DActor *mo, bool keen = false);
+    void DoomBossDeath(const class DActor *mo, bool keen);
     int Massacre();
     void ExitMap(Actor *activator, int exit, int entrypoint = 0);
 
@@ -267,6 +282,22 @@ class Map
     void RespawnWeapons();
 
     Actor *SpawnActor(Actor *a, fixed_t spawnheight);
+    void SpawnExtraDogs(); ///< MBF helper dogs at unused player starts (dogs_cnt)
+    void SpawnHostages();  ///< 1x ENABLE_HOSTAGE map variation (add_hostage)
+    bool SpawnExtraDog(struct mapthing_t *spot); ///< 1x G_SpawnExtraDog; NULL spot = scatter near the starts
+    void ExtraDogKilled(class DActor *dog);      ///< 1x G_KillDog: coop dogs respawn after a delay
+    void ExtraDogTicker();                       ///< coop respawn countdown
+    int extra_dog_count = 0;                     ///< helper dogs alive (1x extra_dog_count)
+    int extra_dog_respawn = 0;
+    /// 1x come_here (ENABLE_COME_HERE): tics left of a player's "come here"; dogs and bots of the
+    /// player's side then walk to the player.  \p come_here_pnum is who called.
+    int come_here = 0;
+    int come_here_pnum = -1;
+    class PlayerPawn *ComeHerePlayer(); ///< the caller's pawn while the call lasts, else NULL
+    int teleport_delay = 0; ///< 1x teleport_delay: telecontrol rate limit, counts down per tic
+    /// 1x adjust_monster_teleport (telecontrol): 0 = normal teleport, 1 = adjusted (destination
+    /// and/or delay changed), 9 = do not teleport now. \p dest may be NULL for line-to-line.
+    int AdjustMonsterTeleport(class Actor *mon, vec_t<fixed_t> *dest, angle_t *ang);                   ///< tics until the next coop respawn attempt
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, const class ActorInfo *ai);
     DActor *SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t);
     inline DActor *SpawnDActor(const vec_t<fixed_t> &r, mobjtype_t t)
@@ -298,12 +329,17 @@ class Map
 
     // in p_setup.cpp
     bool Setup(tic_t start, bool spawnthings = true);
+    /// make the actors of a loaded savegame ready for a client (heights, apos/avel)
+    void SyncActorsAfterLoad();
     void LoadVertexes(int lump);
     void LoadSegs(int lump);
     void LoadSubsectors(int lump);
     void LoadSectors1(int lump);
     void LoadSectors2(int lump);
     void LoadNodes(int lump);
+    /// ZDoom extended and DeepBSP nodes (p_extnodes.cpp), see the enum for the result
+    enum ext_nodes_e { EXT_NODES_NONE, EXT_NODES_BSP, EXT_NODES_GL };
+    ext_nodes_e LoadExtendedNodes(int nodes_lump);
     void LoadThings(int lump, bool heed_spawnflags);
     void LoadLineDefs(int lump);
     void LoadLineDefs2();
@@ -316,6 +352,7 @@ class Map
 
     int LoadGLVertexes(const int lump);
     void LoadGLSegs(const int lump, const int glversion);
+    void LoadGLSegsData(byte *data, int len, const int glversion);
     void LoadGLSubsectors(const int lump, const int glversion);
     void LoadGLNodes(const int lump, const int glversion);
     void LoadGLVis(const int lump);
@@ -349,7 +386,10 @@ class Map
 
     void AddFakeFloor(sector_t *sec, sector_t *sec2, line_t *master, int flags);
 
-    bool ActivateLine(line_t *line, Actor *thing, int side, int activationType);
+    /// \param as_player treat \p thing as a living player for the activation rules (1x A_LineEffect
+    /// runs lines with a fake player); locked doors still need a real PlayerPawn with keys.
+    bool ActivateLine(line_t *line, Actor *thing, int side, int activationType,
+                      bool as_player = false);
     bool ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int side, Actor *mo);
 
     void UpdateSpecials();
@@ -382,6 +422,9 @@ class Map
     // in p_lights.cpp
     void SpawnPhasedLightSequence(sector_t *sec, int indexStep);
     void SpawnStrobeLight(sector_t *sec, short brighttime, short darktime, bool inSync);
+    void SpawnFlickerLight(sector_t *sec);   ///< Doom special 1: random flicker
+    void SpawnGlowLight(sector_t *sec);      ///< Doom special 8: glowing light
+    void SpawnFireFlickerLight(sector_t *sec); ///< Doom special 17: fire flicker
     int EV_StartLightStrobing(unsigned tag, short brighttime, short darktime);
     int EV_FadeLight(unsigned tag, int destvalue, int speed);
     int EV_SpawnLight(
@@ -468,7 +511,8 @@ class Map
     // FS scripting
     void FS_ClearScripts();
     void FS_ClearRunningScripts();
-    void FS_LoadScripts(char *data);
+    void FS_LoadScripts(char *data, bool defer = false);
+    void FS_RunLevelScript();
     bool FS_RunScript(int n, Actor *trig);
     void FS_DelayedScripts();
     void FS_AddRunningScript(runningscript_t *s);
@@ -502,5 +546,9 @@ class Map
         }
     };
 };
+
+/// The map number that an exit leads to (-1: the end of the game). next: 0 normal exit, 100 secret
+/// exit, else the map number. Includes the end of the original Chex Quest after E1M5.
+int ResolveExitMap(const class MapInfo *info, int next);
 
 #endif

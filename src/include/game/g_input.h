@@ -45,6 +45,7 @@ enum gamecontrols_e
     gc_use,
     gc_jump,
     gc_flydown, // flyup is jump
+    gc_comehere, // 1x ENABLE_COME_HERE: dogs and bots come to the player
     gc_impulse, // controls after this need not be held down continuously
     gc_weapon1 = gc_impulse,
     gc_weapon2,
@@ -111,7 +112,11 @@ int G_KeyStringtoNum(const char *keystr);
 // detach any keys associated to the given game control
 void G_ClearControlKeys(short (*setupcontrols)[2], int control);
 void Command_Setcontrol_f();
+void Command_Setcontrol2_f();
 void G_Controldefault();
 void G_CheckDoubleUsage(int keynum);
+
+/// Scale the player move speeds to scale percent (10-255), the `turbo` command.
+void G_SetTurbo(int scale);
 
 #endif

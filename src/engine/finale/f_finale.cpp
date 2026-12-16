@@ -28,6 +28,7 @@
 #include "dstrings.h"
 #include "g_game.h"
 #include "g_level.h"
+#include "g_umapinfo.h"
 #include "info.h"
 
 #include "r_data.h"
@@ -37,6 +38,7 @@
 
 #include "hud.h"
 
+#include "chex.h"
 #include "s_sound.h"
 #include "sounds.h"
 
@@ -103,6 +105,18 @@ static Material *finaleflat = NULL;
 
 static bool keypressed = false;
 
+// UMAPINFO endpic: the text and then a picture
+static Material *umi_endpic = NULL;
+
+static void F_UMIPicDrawer(int)
+{
+    umi_endpic->Draw(0, 0, V_SCALE);
+}
+
+static stage_t UMIPic[] = {{10, 10, F_TextInit, NULL, F_TextTicker, NULL},
+                           {1000, 1, NULL, NULL, NULL, F_UMIPicDrawer},
+                           {-1}};
+
 void F_StartFinale(const MapCluster *cd, bool enter, bool end)
 {
     endgame = end;
@@ -140,6 +154,68 @@ void F_StartFinale(const MapCluster *cd, bool enter, bool end)
 
     if (finalestage->init)
         (finalestage->init)(finalestage->stage);
+}
+
+bool F_StartUMAPINFOFinale(const MapCluster *cd, const umi_map_t *u, bool secret, bool end)
+{
+    const umi_str_t &t = secret ? u->intertextsecret : u->intertext;
+    if (!end && (!t.set || t.s.empty()))
+        return false; // 1x skips the text screen of an empty text
+
+    // the finale of the game, then what UMAPINFO says over it (1x F_StartFinale)
+    F_StartFinale(cd, false, end);
+
+    if (t.set)
+    {
+        finaletext = t.s;
+        F_TextInit(0); // the time to write the text
+    }
+    if (u->interbackdrop.set && !u->interbackdrop.s.empty())
+        finaleflat = materials.Get(u->interbackdrop.s.c_str(), TEX_floor);
+    if (u->intermusic.set && !u->intermusic.s.empty())
+        S.StartMusic(u->intermusic.s.c_str(), true);
+
+    if (end)
+    {
+        // 1x F_Ticker, F_Drawer: endcast or endgame in Doom 2 is the cast, endbunny the bunny
+        // (episode 3 of Doom 1), endpic a picture
+        bool restart = true;
+        if (u->flags & UMA_endcast)
+            finalestage = Doom2;
+        else if (u->flags & UMA_endbunny)
+        {
+            finalestage = Doom;
+            gameepisode = 3;
+        }
+        else if (u->endpic.set && !u->endpic.s.empty())
+        {
+            umi_endpic = materials.Get(u->endpic.s.c_str());
+            finalestage = UMIPic;
+        }
+        else
+            restart = false;
+
+        if (restart)
+        {
+            finalecount = 0;
+            finalewait = finalestage->wait;
+            if (finalestage->init)
+                (finalestage->init)(finalestage->stage);
+        }
+
+        if (finaletext.empty())
+        {
+            // no text screen, the next stage follows at once
+            finalestage++;
+            finalecount = 0;
+            finalewait = finalestage->wait;
+            if (finalewait == -1)
+                return false;
+            if (finalestage->init)
+                (finalestage->init)(finalestage->stage);
+        }
+    }
+    return true;
 }
 
 bool F_Responder(event_t *event)
@@ -229,7 +305,7 @@ void F_TextWrite(int sx, int sy)
     if (finalepic)
         finalepic->Draw(0, 0, V_SCALE);
     else
-        finaleflat->DrawFill(0, 0, vid.width, vid.height);
+        finaleflat->DrawFill(0, 0, vid.width / vid.dupx, vid.height / vid.dupy); // DrawFill scales
 
     // draw some of the text onto the screen
     int count = (finalecount - 10) / TEXTSPEED;
@@ -482,14 +558,23 @@ void F_CastDrawer(int dummy)
     t->Draw(BASEVIDWIDTH >> 1, 170, (flip ? V_FLIPX : 0) | V_SCALE);
 }
 
+// Chex Quest has some Doom pictures left in, 1x F_Draw_interpic_Name, F_BunnyScroll
+static const char *F_Pic(const char *name)
+{
+    if (!D_IsChexQuest())
+        return name;
+    const char *r = Chex_SafePicture(name);
+    return r ? r : name;
+}
+
 void F_BunnyScroll()
 {
     char name[10];
     int stage;
     static int laststage;
 
-    Material *p1 = materials.Get("PFUB2");
-    Material *p2 = materials.Get("PFUB1");
+    Material *p1 = materials.Get(F_Pic("PFUB2"));
+    Material *p2 = materials.Get(F_Pic("PFUB1"));
 
     // V_MarkRect (0, 0, vid.width, vid.height);
 
@@ -547,16 +632,16 @@ void F_DoomDrawer(int dummy)
     {
         case 1:
             // materials.Get("HELP2")->Draw(0,0,V_SCALE); // ordering info for shareware
-            materials.Get("CREDIT")->Draw(0, 0, V_SCALE); // id credits
+            materials.Get(F_Pic("CREDIT"))->Draw(0, 0, V_SCALE); // id credits
             break;
         case 2:
-            materials.Get("VICTORY2")->Draw(0, 0, V_SCALE); // deimos over hell
+            materials.Get(F_Pic("VICTORY2"))->Draw(0, 0, V_SCALE); // deimos over hell
             break;
         case 3:
             F_BunnyScroll();
             break;
         case 4:
-            materials.Get("ENDPIC")->Draw(0, 0, V_SCALE);
+            materials.Get(F_Pic("ENDPIC"))->Draw(0, 0, V_SCALE);
             break;
     }
 }

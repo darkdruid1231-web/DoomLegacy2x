@@ -20,12 +20,18 @@
 /// \file
 /// \brief Map class implementation
 
+#include "bossdeath.h"
+#include "chex.h"
 #include "g_map.h"
+#include "p_enemy.h"
+#include "compat.h"
+#include "dehacked.h"
 #include "g_actor.h"
 #include "g_blockmap.h"
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_mapinfo.h"
+#include "g_umapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 
@@ -36,6 +42,7 @@
 
 #include "p_effects.h"
 #include "p_hacks.h"
+#include "voodoo.h"
 #include "p_maputl.h"
 #include "p_polyobj.h"
 #include "p_spec.h"
@@ -90,6 +97,7 @@ Map::Map(MapInfo *i)
     skybox_pov = NULL;
 
     FS_levelscript = NULL;
+    FS_levelscript_pending = false;
     FS_runningscripts = NULL;
 
     ACS_base = NULL;
@@ -123,6 +131,11 @@ void Map::ApplyPendingTiccmds()
 // destructor
 Map::~Map()
 {
+    // actors that outlive the map (player pawns) must not keep iterators into the lists
+    for (int c = 0; c < CL_COUNT; c++)
+        for (Actor *a : classlist[c])
+            a->cclass = -1;
+
     if (vertexes) // geometry loaded
     {
         Z_Free(vertexes);
@@ -150,8 +163,9 @@ Map::~Map()
         }
         Z_Free(linebuffer);
 
-        // Remove GL nodes if they exist.
-        if (glvertexes)
+        // Remove GL nodes if they exist.  When the nodes were built here (and not read from the
+        // WAD) the renderer's vertexes ARE glvertexes (p_setup.cpp), already freed above.
+        if (glvertexes && glvertexes != vertexes)
             Z_Free(glvertexes);
         if (glvis)
             Z_Free(glvis);
@@ -183,6 +197,8 @@ Map::~Map()
     int n = DeletionList.size();
     for (int i = 0; i < n; i++)
         delete DeletionList[i];
+    for (size_t i = 0; i < HeldList.size(); i++)
+        delete HeldList[i];
 
     // TODO sound sequences?
 
@@ -195,6 +211,56 @@ Map::~Map()
 //===================================================
 //             GAME SPAWN FUNCTIONS
 //===================================================
+
+/// Prepares the actors of a map loaded from a savegame for a client, which runs no physics:
+/// they are linked afresh into the blockmap and sectors,
+/// floorz, dropoffz and ceilingz come from the geometry as in SpawnActor (the archive leaves them
+/// at 0), and the authoritative position/velocity apos/avel that ClientThink copies into pos/vel
+/// every tick are set from the loaded ones (otherwise every actor is moved to the origin).
+void Map::SyncActorsAfterLoad()
+{
+    // Link the actors afresh.  Unserialize links each actor as it is read; a server's physics
+    // unlink and link them again on the first tick, which hides any mistake, but a client has
+    // none, and a circular blockmap chain made the first trace through it run out of memory.
+    int broken = 0;
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (a->bnext == a || a->snext == a)
+                broken++;
+        }
+    if (broken)
+        CONS_Printf("Savegame: %d actors had circular links, relinking all\n", broken);
+
+    // pass 1: empty the lists the actors are in
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (!a->subsector)
+                continue;
+            blockmap->Replace(a->pos.x, a->pos.y, NULL);
+            a->subsector->sector->thinglist = NULL;
+            a->bprev = a->bnext = a->sprev = a->snext = NULL;
+        }
+
+    // pass 2: link them, then the heights and authoritative state
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+        if (th->Inherits<Actor>())
+        {
+            Actor *a = static_cast<Actor *>(th);
+            if (!a->subsector)
+                continue;
+            a->SetPosition();
+            position_check_t *ccc = a->CheckPosition(a->pos, Actor::PC_LINES);
+            a->floorz = ccc->op.bottom;
+            a->dropoffz = ccc->op.lowfloor;
+            a->ceilingz = ccc->op.top;
+            a->apos = a->pos;
+            a->avel = a->vel;
+        }
+}
 
 Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
 {
@@ -214,6 +280,7 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
         a->CheckPosition(a->pos, Actor::PC_LINES); // for missiles owner is not yet set => collides,
                                                    // so we only check geometry
     a->floorz = ccc->op.bottom;
+    a->dropoffz = ccc->op.lowfloor;
     a->ceilingz = ccc->op.top;
 
     // As in vanilla Doom / legacy_one, a freshly spawned actor uses only its own sector's floor and
@@ -248,12 +315,57 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     else
         a->floorclip = 0;
 
+    // 1x p_tick.c:111: P_AddThinker puts a live monster into its class list
+    ClassUpdate(a);
     return a;
 }
 
 DActor *Map::SpawnDActor(fixed_t nx, fixed_t ny, fixed_t nz, mobjtype_t t)
 {
     return SpawnDActor(nx, ny, nz, aid[t]);
+}
+
+// 1x P_UpdateClassThink (p_tick.c:184).  cls: CL_FRIENDS / CL_ENEMIES / -1 (none) / -2 (classify).
+// A thing is classified as a live monster (COUNTKILL or a lost soul), friend or enemy by its flag.
+void Map::ClassUpdate(Actor *a, int cls)
+{
+    if (cls == -2)
+    {
+        cls = -1;
+        DActor *d = a->Inherits<DActor>();
+        if (d && d->health > 0 && ((d->flags & MF_COUNTKILL) || d->type == MT_SKULL))
+            cls = (d->flags3 & MF3_FRIEND) ? CL_FRIENDS : CL_ENEMIES;
+    }
+
+    ClassRemove(a);
+    if (cls < 0 || (a->eflags & MFE_REMOVE))
+        return;
+
+    classlist[cls].push_back(a);
+    a->cclass = cls;
+    a->citer = --classlist[cls].end();
+}
+
+void Map::ClassRemove(Actor *a)
+{
+    if (a->cclass < 0)
+        return;
+    classlist[a->cclass].erase(a->citer);
+    a->cclass = -1;
+}
+
+// 1x P_MoveClassThink (p_tick.c:234): move to the front or back of the list of its side.
+// Like 1x this also puts a thing that was in no list (a hurt player) into its side's list.
+void Map::ClassMove(Actor *a, bool first)
+{
+    if (a->eflags & MFE_REMOVE)
+        return;
+
+    ClassRemove(a);
+    int cls = P_IsFriend(a) ? CL_FRIENDS : CL_ENEMIES;
+    std::list<Actor *> &l = classlist[cls];
+    a->citer = first ? l.insert(l.begin(), a) : l.insert(l.end(), a);
+    a->cclass = cls;
 }
 
 /// Spawns and adds a DActor to a Map.
@@ -274,6 +386,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     vec_t<fixed_t> loc(mthing->x, mthing->y, ONFLOORZ);
 
     PlayerPawn *p;
+
+    game.AssignTeams();
 
     // the player may have his old pawn from the previous level
     if (!pi->pawn)
@@ -302,6 +416,19 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // set color translations for player sprites
 
     p->yaw = ANG45 * (mthing->angle / 45);
+    // The pawn takes its yaw from the player's ticcmd every tic (PlayerPawn::Move), and the view
+    // of a player the server does not control builds that from the pawn.  Start both from the
+    // spawn angle, as 1x does with localangle, or a remote player would face 0 until it turns.
+    // (A bot builds its ticcmd from the pawn each tic and, as in 1x, its last ticcmd is left alone.)
+    bool is_bot = false;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == pi && LocalPlayers[i].ai)
+            is_bot = true;
+    if (!is_bot)
+    {
+        pi->cmd.yaw = p->yaw >> 16;
+        pi->cmd.pitch = 0;
+    }
 
     // setup gun psprite
     p->SetupPsprites();
@@ -392,6 +519,30 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
     return false;
 }
 
+// Voodoo dolls for the extra starts of every player number that has no player in this map
+// (voodoo_mode Target), attached to \p p. The last start of a number is the player's own.
+void Map::SpawnTargetVoodoos(PlayerInfo *p)
+{
+    multimap<int, mapthing_t *>::iterator s = playerstarts.begin();
+    while (s != playerstarts.end())
+    {
+        int n = s->first;
+        multimap<int, mapthing_t *>::iterator e = playerstarts.upper_bound(n);
+        if (n != p->number && !FindPlayer(n))
+        {
+            multimap<int, mapthing_t *>::iterator last = e;
+            --last; // the start the player would spawn at
+            for (; s != last; ++s)
+            {
+                mapthing_t *m = s->second;
+                if (!m->mobj && CheckRespawnSpot(p, m))
+                    VoodooDoll::Spawn(p, m);
+            }
+        }
+        s = e;
+    }
+}
+
 bool Map::CoopRespawn(PlayerInfo *p)
 {
     int i = p->number;
@@ -409,14 +560,23 @@ bool Map::CoopRespawn(PlayerInfo *p)
             SpawnPlayer(p, m);
 
             // spawn voodoo dolls in all other playerstarts
-            if (cv_voodoodolls.value)
+            // (1x p_mobj.c:247: vanilla Doom has none in deathmatch)
+            if (cv_voodoodolls.value && !(voodoo_mode == voodoo::VANILLA && cv_deathmatch.value))
             {
                 for (; s != t; s++)
                 {
                     m = s->second;
+                    // 1x p_mobj.c:3563: only the spots that have no doll yet
+                    if (m->mobj && !(m->mobj->eflags & MFE_REMOVE) && m->mobj->Inherits<VoodooDoll>())
+                        continue;
                     if (CheckRespawnSpot(p, m))
                         VoodooDoll::Spawn(p, m);
                 }
+
+                // 1x p_mobj.c:257: in Target mode the starts of players that are not in the game
+                // get dolls too, attached to the first player, who then takes their effects
+                if (voodoo_mode == voodoo::TARGET && i == 0)
+                    SpawnTargetVoodoos(p);
             }
 
             return true;
@@ -704,6 +864,14 @@ int Map::HandlePlayers()
 }
 
 // returns player 'number' if he is in the map, otherwise NULL
+PlayerPawn *Map::ComeHerePlayer()
+{
+    if (!come_here || come_here_pnum < 0)
+        return NULL;
+    PlayerInfo *p = FindPlayer(come_here_pnum);
+    return (p && p->pawn && p->pawn->health > 0) ? p->pawn : NULL;
+}
+
 PlayerInfo *Map::FindPlayer(int num)
 {
     int i, n = players.size();
@@ -758,8 +926,154 @@ static const state_t *P_FinalState(const state_t *state)
     return state;
 }
 
-void Map::BossDeath(const DActor *mo)
+/// Episode and map numbers of a Doom map lump name ("E2M8", "MAP07"); episode is 1 for Doom 2.
+static void P_DoomMapNumbers(const string &lump, int &episode, int &map)
 {
+    episode = 1;
+    map = 0;
+    if (sscanf(lump.c_str(), "E%dM%d", &episode, &map) == 2)
+        return;
+    episode = 1;
+    if (sscanf(lump.c_str(), "MAP%d", &map) != 1)
+        map = 0;
+}
+
+void ConvertLineDef(line_t *ld); // p_setup.cpp
+
+/// The thing numbers of UMAPINFO are the mobjtype numbers of 1x. The monsters, which are the only
+/// bosses, come first in the enum and have the same order in 2x (the later types are shifted).
+static_assert(MT_FATSO == MT_DOOM + 8 && MT_BRUISER == MT_DOOM + 15 && MT_SPIDER == MT_DOOM + 19 &&
+                  MT_BABY == MT_DOOM + 20 && MT_CYBORG == MT_DOOM + 21 && MT_KEEN == MT_DOOM + 24,
+              "the monsters must keep the order of the UMAPINFO thing list");
+
+static bool UMI_ThingIs(unsigned thing, mobjtype_t type)
+{
+    return thing < 50 && type == mobjtype_t(MT_DOOM + thing);
+}
+
+/// 1x runs the line special of each matching bossaction as a line crossed or used by a player.
+static void RunUMAPINFOBossActions(Map *m, DActor *boss, mobjtype_t boss_type,
+                                   const std::vector<umi_bossaction_t> &actions)
+{
+    static line_t fake; // 1x keeps it static too
+
+    for (const umi_bossaction_t &a : actions)
+    {
+        if (!UMI_ThingIs(a.thing, boss_type))
+            continue;
+        if (a.special > unsigned(SHRT_MAX) || a.tag > 65535u)
+            continue; // 1x skips values that do not fit
+
+        fake = m->lines[0];
+        fake.special = a.special;
+        ConvertLineDef(&fake);
+        fake.tag = a.tag;
+
+        // 1x calls both the use and the cross handler, the line reacts to the one it is made for
+        int act = GET_SPAC(fake.flags);
+        if (act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_CROSS || act == SPAC_MCROSS)
+            m->ActivateLine(&fake, boss, 0, act, true);
+    }
+}
+
+extern bool D_OldDoomBossRules(); // d_main.cpp: shareware or registered Doom
+
+/// The Doom games: 1x A_Bosstype_Death (p_enemy.c:5992), decided by the MBF21 boss flags of the
+/// monster, the game mode, episode and map. \p keen is set by A_KeenDie.
+void Map::DoomBossDeath(const DActor *mo, bool keen)
+{
+    using namespace bossdeath;
+
+    int episode, map;
+    P_DoomMapNumbers(info->lumpname, episode, map);
+
+    Kind kind = OTHER;
+    if (keen)
+        kind = KEEN;
+    else if (mo->type == MT_FATSO)
+        kind = FATSO;
+    else if (mo->type == MT_BABY)
+        kind = BABY;
+    else if (mo->type == MT_KEEN)
+        kind = KEEN;
+
+    // UMAPINFO bossactions replace the rules of the game (1x p_enemy.c A_Bosstype_Death)
+    const umi_map_t *umi = UMI_ForMap(info->lumpname);
+    const bool umi_actions = umi && !umi->bossactions.empty();
+    if (umi && !umi_actions && (umi->flags & UMA_bossactions_clear))
+        return; // the default is blocked by UMAPINFO
+
+    Action act = NONE;
+    if (!umi_actions)
+    {
+        act = Decide(game.mode == gm_doom2, D_OldDoomBossRules(), episode, map, mo->flags3, kind);
+        if (act == NONE)
+            return;
+    }
+
+    int i, n = players.size();
+
+    // make sure there is a player alive for victory
+    for (i = 0; i < n; i++)
+        if ((players[i]->playerstate == PST_INMAP || players[i]->playerstate == PST_FINISHEDMAP) &&
+            players[i]->pawn && !(players[i]->pawn->flags & MF_CORPSE))
+            break;
+
+    if (i == n)
+        return; // no one left alive, so do not end game
+
+    // scan the remaining thinkers to see if all bosses of this type are dead
+    mobjtype_t boss_type = (kind == KEEN) ? MT_KEEN : mo->type;
+    for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        DActor *a = th->Inherits<DActor>();
+        if (!a || a == mo || a->type != boss_type)
+            continue;
+
+        // a thing becomes MF_CORPSE while still falling down, we want to see the deaths completely
+        if (OtherBossStillAlive(a->health, (a->flags & MF_CORPSE) != 0,
+                                a->state == P_FinalState(a->info->deathstate)))
+            return; // other boss not dead
+    }
+
+    if (umi_actions)
+    {
+        RunUMAPINFOBossActions(this, const_cast<DActor *>(mo), boss_type, umi->bossactions);
+        return;
+    }
+
+    // victory!
+    switch (act)
+    {
+        case LOWER_FLOOR_666:
+            EV_DoFloor(666, NULL, floor_t::LnF, -FLOORSPEED, 0, 0);
+            return;
+        case RAISE_FLOOR_667:
+            EV_DoFloor(667, NULL, floor_t::UpSLT, FLOORSPEED, 0, 0);
+            return;
+        case OPEN_DOOR_666:
+            EV_DoDoor(666, NULL, NULL, vdoor_t::Open, VDOORSPEED, VDOORWAIT);
+            return;
+        case BLAZE_DOOR_666:
+            EV_DoDoor(666, NULL, NULL, vdoor_t::Open | vdoor_t::Blazing, 4 * VDOORSPEED, VDOORWAIT);
+            return;
+        default:
+            break;
+    }
+    if (cv_allowexitlevel.value) // 1x p_enemy.c:6259
+        ExitMap(NULL, 0); // to the next level
+}
+
+void Map::BossDeath(const DActor *mo, bool keen)
+{
+    if (game.mode == gm_doom1 || game.mode == gm_doom2)
+    {
+        DoomBossDeath(mo, keen);
+        return;
+    }
+
+    // Heretic and Hexen: the bosses are chosen by the "bossdeath" key of the MAPINFO
+
     // TODO! This is how it is supposed to work:
     // A map knows what it should do when, say, the last monster of type X dies.
 
@@ -914,7 +1228,8 @@ void Map::BossDeath(const DActor *mo)
             return;
     }
 
-    ExitMap(NULL, 0); // to the next level
+    if (cv_allowexitlevel.value) // 1x p_heretic.c:765
+        ExitMap(NULL, 0); // to the next level
 }
 
 // The fields of the mapthing are already in host byte order.
@@ -970,6 +1285,15 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     if (mt->flags & MTF_AMBUSH)
         p->flags |= MF_AMBUSH;
 
+    // MBF: map thing option 0x80 makes a monster a friend of the player (1x p_mobj.c:4025)
+    const bool friendly = !m->hexen_format && (mt->flags & MTF_FRIEND) &&
+                          compat::Get().friend_enabled;
+    if (friendly)
+    {
+        p->flags3 |= MF3_FRIEND;
+        m->ClassUpdate(p, Map::CL_FRIENDS); // 1x p_mobj.c:4031: transfer the friendliness flag
+    }
+
     if (m->hexen_format && (mt->flags & MTF_DORMANT))
     {
         p->flags2 |= MF2_DORMANT;
@@ -991,8 +1315,8 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
         if (p->tid)
             m->InsertIntoTIDmap(p, p->tid);
 
-        if (flags & MF_COUNTKILL)
-            m->kills++;
+        if ((flags & MF_COUNTKILL) && !friendly)
+            m->kills++; // friends are not counted (1x totalkills)
         if (flags & MF_COUNTITEM)
             m->items++;
     }
@@ -1005,6 +1329,227 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
     }
 
     return p;
+}
+
+// 1x helper_MT: the thing that replaces the dogs (BEX [HELPER]), MT_DOGS by default.
+int P_HelperType()
+{
+    return DEH.helper_MT >= 0 ? DEH.helper_MT : int(MT_DOGS);
+}
+
+bool P_IsDogType(int type, bool is_friend)
+{
+    return type == MT_DOGS || (type == P_HelperType() && is_friend && DEH.helper_MT >= 0);
+}
+
+// 1x PIT_CrossLine / P_CheckCrossLine (p_map.c:1514, 1741): does a move from (x1,y1) to (x2,y2)
+// cross a line that blocks (one-sided, or ML_BLOCKING / ML_BLOCKMONSTERS)? Like 1x it looks at
+// every line near the move whose two ends of the move are on different sides.
+static fixed_t cl_x1, cl_y1, cl_x2, cl_y2;
+static bool PIT_CrossLine(line_t *ld)
+{
+    if ((ld->flags & ML_TWOSIDED) && !(ld->flags & (ML_BLOCKING | ML_BLOCKMONSTERS)))
+        return true;
+
+    fixed_t lx1 = ld->v1->x, lx2 = ld->v2->x, ly1 = ld->v1->y, ly2 = ld->v2->y;
+    fixed_t left = lx1 < lx2 ? lx1 : lx2, right = lx1 < lx2 ? lx2 : lx1;
+    fixed_t bottom = ly1 < ly2 ? ly1 : ly2, top = ly1 < ly2 ? ly2 : ly1;
+    fixed_t mleft = cl_x1 < cl_x2 ? cl_x1 : cl_x2, mright = cl_x1 < cl_x2 ? cl_x2 : cl_x1;
+    fixed_t mbottom = cl_y1 < cl_y2 ? cl_y1 : cl_y2, mtop = cl_y1 < cl_y2 ? cl_y2 : cl_y1;
+    if (mleft > right || mright < left || mtop < bottom || mbottom > top)
+        return true;
+
+    if (P_PointOnLineSide(cl_x1, cl_y1, ld) != P_PointOnLineSide(cl_x2, cl_y2, ld))
+        return false; // blocked
+    return true;
+}
+
+static bool CrossesBlockingLine(Map *mp, fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+{
+    cl_x1 = x1;
+    cl_y1 = y1;
+    cl_x2 = x2;
+    cl_y2 = y2;
+    fixed_t r = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
+    return !mp->blockmap->IterateLinesRadius((x1 + x2) / 2, (y1 + y2) / 2, r, PIT_CrossLine);
+}
+
+// 1x G_SpawnExtraDog (g_game.c:1989): spawn a friendly helper at a player start that no player
+// uses, up to dogs_cnt. A NULL spot means the start does not exist: scatter around the others
+// (1x scatter_spawn, g_game.c:1950). Not in deathmatch.
+bool Map::SpawnExtraDog(mapthing_t *spot)
+{
+    static int spind = 1; // 1x: static, so the pattern does not repeat for every spawn
+
+    if (extra_dog_count >= cv_mbf_dogs.value || cv_deathmatch.value)
+        return false;
+
+    if (!spot)
+    {
+        // out of start spots: try near each player start in turn
+        for (multimap<int, mapthing_t *>::iterator it = playerstarts.begin(); it != playerstarts.end();
+             ++it)
+        {
+            mapthing_t *base = it->second;
+            for (int i = 255; i > 0; i--)
+            {
+                spind += 83; // scatter the pattern with prime 83
+                mapthing_t cand = *base;
+                cand.x = base->x + (((spind & 0x0F) - 8) * 18);
+                cand.y = base->y + ((((spind >> 4) & 0x0F) - 8) * 18);
+
+                // not allowed to cross any blocking lines, to keep it out of the void
+                if (CrossesBlockingLine(this, base->x, base->y, cand.x, cand.y))
+                    continue;
+                if (SpawnExtraDog(&cand))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    mapthing_t mt = *spot; // do not modify the level's map thing
+    // 1x: force a friend, and make sure the spot is not excluded by skill/mode flags
+    mt.flags |= MTF_FRIEND | 0x07;
+    mt.flags &= ~(MTF_MULTIPLAYER | MTF_NOT_IN_DM | MTF_NOT_IN_COOP);
+    mt.mobj = NULL;
+
+    // haleyjd 9/22/99: deh, bex substitution
+    const ActorInfo *ai = aid[mobjtype_t(P_HelperType())];
+    // 1x tests the spot before spawning, so a refused spot draws no random numbers; spawning
+    // first does, so put the generator back when the dog is refused
+    const byte rnd_before = P_GetRandIndex();
+    Actor *dog = ai->Spawn(this, &mt, true);
+    if (!dog)
+    {
+        P_SetRandIndex(rnd_before);
+        return false;
+    }
+
+    // 1x tests the spot first (test_spot_unoccupied); a spawn that landed inside something solid
+    // is refused here and removed again
+    position_check_t *ccc = dog->CheckPosition(dog->pos, Actor::PC_MOVE);
+    if (!ccc->xy_move_ok)
+    {
+        dog->Remove();
+        P_SetRandIndex(rnd_before);
+        return false;
+    }
+
+    dog->spawnpoint = NULL; // mt is a temporary
+    if (!(dog->flags3 & MF3_FRIEND))
+    {
+        dog->flags3 |= MF3_FRIEND; // friend_enabled was off: helpers are friends anyway
+        ClassUpdate(dog);
+        kills--;
+    }
+    extra_dog_count++;
+    return true;
+}
+
+// MBF: spawn helper dogs for every player start that no player uses (1x p_setup.c:2640),
+// not only the ones with a number above 1.
+void Map::SpawnExtraDogs()
+{
+    if (cv_mbf_dogs.value <= 0 || cv_deathmatch.value || hexen_format)
+        return;
+
+    extra_dog_count = 0;
+    for (int pn = 1; pn <= 32 && extra_dog_count < cv_mbf_dogs.value; pn++)
+    {
+        bool taken = (pn == 1); // the first player always joins
+        for (size_t k = 0; k < players.size(); k++)
+            if (players[k]->number == pn)
+                taken = true;
+        if (taken)
+            continue;
+
+        multimap<int, mapthing_t *>::iterator it = playerstarts.find(pn);
+        SpawnExtraDog(it == playerstarts.end() ? NULL : it->second);
+    }
+}
+
+// 1x spawn_in_sector (p_mobj.c:2198, SPW_random): put a hostage on the floor at a random point
+// between two vertices of the sector.  Unlike 1x (which spawns after 10 failed tries anyway, possibly
+// inside a wall) a position that is not free spawns nothing.  The vertex blend is computed in 64 bits.
+static DActor *SpawnInSector(Map *mp, mobjtype_t type, sector_t *sec)
+{
+    const unsigned linecount = sec->linecount;
+    if (linecount == 0)
+        return NULL;
+
+    for (int tries = 10; tries > 0; tries--)
+    {
+        const line_t *l1 = sec->lines[(P_Random() * linecount) >> 8];
+        const line_t *l2 = sec->lines[(P_Random() * linecount) >> 8];
+        const int p1 = (P_Random() & 0x7F) + 32;
+        const int p2 = 255 - p1;
+        const vertex_t *v1 = l1->v1, *v2 = l2->v2;
+        const fixed_t x = fixed_t(int(((long long)v1->x.value() * p1 + (long long)v2->x.value() * p2) >> 8), true);
+        const fixed_t y = fixed_t(int(((long long)v1->y.value() * p1 + (long long)v2->y.value() * p2) >> 8), true);
+
+        DActor *mo = mp->SpawnDActor(x, y, sec->floorheight, aid[type]);
+        if (mo->CheckPosition(mo->pos, Actor::PC_MOVE)->xy_move_ok)
+            return mo;
+        mo->Remove();
+    }
+    return NULL;
+}
+
+// 1x P_Spawn_add_monsters (p_setup.c:2262) with the hostage table: add_hostage percent of the
+// monsters get a hostage in their sector (workers in rooms, other hostages in offices, in turn).
+void Map::SpawnHostages()
+{
+    if (cv_add_hostage.value < 1 || classlist[CL_ENEMIES].empty())
+        return;
+
+    static const mobjtype_t table[] = {MT_WORKERM, MT_WORKERF, MT_HOSTAGEA, MT_HOSTAGEB, MT_HOSTAGEV};
+    const int ntable = sizeof(table) / sizeof(table[0]);
+
+    unsigned num = (cv_add_hostage.value * (500 + P_Random())) >> 8;
+    int index = 0;
+
+    // spawning adds to the friends list only, but work on a copy anyway
+    std::vector<Actor *> monsters(classlist[CL_ENEMIES].begin(), classlist[CL_ENEMIES].end());
+    for (size_t i = 0; i < monsters.size(); i++)
+    {
+        DActor *mo = monsters[i]->Inherits<DActor>();
+        if (!mo || mo->info->speed < 2) // only mobile monsters
+            continue;
+        sector_t *sec = mo->subsector->sector;
+        if (sec->special || sec->floortype != FLOOR_SOLID || sec->ffloors)
+            continue; // not in special sectors, only on solid ground
+
+        SpawnInSector(this, table[index], sec);
+        index = (index + 1) % ntable;
+        if (--num < 1)
+            break;
+    }
+}
+
+// 1x G_KillDog (g_game.c:2063): in coop a dead helper is replaced after a while, unless the
+// monsters respawn anyway.
+void Map::ExtraDogKilled(DActor *dog)
+{
+    if (dog->spawnpoint || !(dog->flags3 & MF3_FRIEND))
+        return;
+    if (game.multiplayer && !cv_deathmatch.value && !cv_respawnmonsters.value)
+    {
+        extra_dog_count--;
+        if (extra_dog_respawn == 0)
+            extra_dog_respawn = 5 * TICRATE; // EXTRA_DOG_RESPAWN_TIME
+    }
+}
+
+// 1x G_Ticker, g_game.c:1759
+void Map::ExtraDogTicker()
+{
+    if (extra_dog_respawn && --extra_dog_respawn == 0)
+    {
+        SpawnExtraDog(NULL);
+        if (extra_dog_count < cv_mbf_dogs.value)
+            extra_dog_respawn = 5 * TICRATE;
+    }
 }
 
 // try respawning items from the itemrespawnqueue
@@ -1083,6 +1628,23 @@ void Map::RespawnWeapons()
 
 // Called when a Map exit method is activated, such as:
 // exit teleporter, endgame teleporter, E1M8 sectordamage, bossdeath, timelimit
+/// The map that an exit leads to. next: 0 normal exit, 100 secret exit, else the map number.
+int ResolveExitMap(const MapInfo *info, int next)
+{
+    if (next == 0)
+        next = info->nextlevel; // zero means "normal exit"
+
+    if (next == 100)
+        next = info->secretlevel; // 100 means "secret exit"
+
+    // 1x g_game.c:2708: the original Chex Quest ends at E1M5, but not in deathmatch (1x sets
+    // lev_next there, and G_DoCompleted overwrites it at once)
+    if (D_IsChexQuest() && !D_ModifiedGame() && info->mapnumber == 15 && !cv_deathmatch.value)
+        next = -1;
+
+    return next;
+}
+
 void Map::ExitMap(Actor *activator, int next, int ep)
 {
     // CONS_Printf("ExitMap => %d, %d\n", next, ep);
@@ -1090,11 +1652,12 @@ void Map::ExitMap(Actor *activator, int next, int ep)
     if (!game.server || !cv_exitmode.value)
         return; // exit not allowed
 
-    if (next == 0)
-        next = info->nextlevel; // zero means "normal exit"
+    // UMAPINFO texts and the end of the game depend on the exit that was used
+    game.exit_map = info;
+    game.exit_secret = (next == 100);
+    game.umi_exit_pending = true;
 
-    if (next == 100)
-        next = info->secretlevel; // 100 means "secret exit"
+    next = ResolveExitMap(info, next);
 
     // HACK...
 

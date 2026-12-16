@@ -32,3 +32,11 @@ TeamInfo::TeamInfo()
     color = 0;
     score = 0;
 }
+
+const char *TeamInfo::ColorName(int color)
+{
+    static const char *const names[NUM_COLORS] = {"Green",      "Gray",       "Brown", "Red",
+                                                  "light gray", "light brown", "light red",
+                                                  "light blue", "Blue",       "Yellow", "Beige"};
+    return (color >= 0 && color < NUM_COLORS) ? names[color] : "Unknown team";
+}

@@ -26,6 +26,7 @@
 #include "i_video.h"
 #include "r_data.h"
 #include "screen.h"
+#include "swpixel.h"
 #include "v_video.h"
 
 #include "w_wad.h"
@@ -394,14 +395,9 @@ class FTTexture : public LumpTexture
 // red), G and B are 0, and A is the FreeType coverage value. The base
 // LumpTexture::Draw would misread R as a palette index — but that happens to work
 // for the 8-bit indexed surface case since the palette lookup in I_FinishUpdate
-// maps index 179 → red. For 16-bit RGB565 we must encode the correct color here.
-//
-// cv_scr_depth determines the surface type:
-//   <= 8  → 8-bit indexed surface (SDL_PIXELFORMAT_INDEX8)
-//   > 8   → 16-bit RGB565 surface (SDL_PIXELFORMAT_RGB565)
+// maps index 179 → red. In highcolor swpixel::Put converts the index with color8to16.
 //
 // Palette index 179 in the standard Doom PLAYPAL is approximately RGB(166, 16, 16).
-// Encoded to RGB565: R=(166>>3)=20, G=(16>>2)=4, B=(16>>3)=2 → 0xA082.
 void FTTexture::Draw(byte *dest_tl,
                      byte *dest_tr,
                      byte *dest_bl,
@@ -414,24 +410,27 @@ void FTTexture::Draw(byte *dest_tl,
     const byte *base = pixels_rgba; // row-major RGBA
     const byte palette_idx = 179;   // STCFN average red palette index
 
-    // True color (16-bit RGB565): encode palette[179] ≈ RGB(166,16,16) as RGB565.
-    // 0xA082 = R:20 G:4 B:2 — a dark red matching the STCFN raster font color.
-    const Uint16 rgb565_red = 0xA082;
+    const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
 
-    for (; dest_tl < dest_tr; col += colfrac, dest_tl++, dest_bl++)
+    for (; dest_tl < dest_tr; col += colfrac, dest_tl += bpp, dest_bl += bpp)
     {
-        const byte *source = base + (size_t)col.floor() * height * 4;
+        // The sampling position can fall just outside the glyph (rounding at its edges,
+        // or a scaled/clipped draw): such texels are transparent, never read.
+        int c = col.floor();
+        if (c < 0 || c >= width)
+            continue;
+        const byte *source = base + (size_t)c * height * 4;
         fixed_t row = startrow;
-        for (byte *dest = dest_tl; dest < dest_bl; row += rowfrac, dest += vid.width)
+        for (byte *dest = dest_tl; dest < dest_bl; row += rowfrac, dest += rb)
         {
-            Uint8 alpha = source[(size_t)row.floor() * 4 + 3];
+            int r = row.floor();
+            if (r < 0 || r >= height)
+                continue;
+            Uint8 alpha = source[(size_t)r * 4 + 3];
             if (alpha < 16)
                 continue; // transparent
 
-            if (vid.BytesPerPixel > 1)
-                *((Uint16 *)dest) = rgb565_red; // 16-bit RGB565
-            else
-                *dest = palette_idx; // 8-bit palette index
+            swpixel::Put(dest, palette_idx); // palette index, or its highcolor value
         }
     }
 }

@@ -29,6 +29,9 @@
 #include <enet/enet.h>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <functional>
+#include <string>
 
 /**
  * EnetNetworkAdapter - ENet implementation of INetworkAdapter
@@ -58,6 +61,8 @@ class EnetNetworkAdapter : public INetworkAdapter
 
     // Server operations
     void broadcast(const void *data, size_t size);
+    /// Reliable send to one peer only.
+    static void sendToPeer(ENetPeer *peer, const void *data, size_t size);
     size_t getConnectedPeersCount() const;
     ENetPeer *getPeer(size_t index);
 
@@ -86,6 +91,26 @@ class EnetNetworkAdapter : public INetworkAdapter
     // Reset the host
     void reset();
 
+    /// A peer that went away (disconnect event or timeout) since the last call; false if none.
+    /// The pointer is only good for comparing: ENet has freed or reused the peer.
+    bool popDisconnectedPeer(ENetPeer *&peer);
+
+    /// Ask one peer to disconnect (after what was sent to it has gone out).
+    void disconnectPeer(ENetPeer *peer);
+
+    // --- Server discovery: raw UDP "info packets" outside the ENet connection protocol ---
+    // They share the game port: ENet's intercept callback hands every datagram to us first, and
+    // anything starting with INFO_MAGIC is kept for the discovery code (ENet drops the rest of
+    // such datagrams as malformed, so they are harmless to it).
+    static const char INFO_MAGIC[4]; ///< "DLIP"
+
+    /// Send an info packet (the magic is added) to host:port, host in host byte order.
+    /// A broadcast address (255.255.255.255 or a subnet broadcast) needs no special treatment.
+    bool sendInfoPacket(uint32_t host, uint16_t port, const void *data, size_t size);
+
+    /// Next received info packet (magic stripped) and the address it came from; false if none.
+    bool popInfoPacket(std::string &payload, uint32_t &host, uint16_t &port);
+
   private:
     ENetHost *m_host;
     ENetPeer *m_serverPeer;  // For clients: connection to server
@@ -96,6 +121,18 @@ class EnetNetworkAdapter : public INetworkAdapter
     bool m_isServer;
     uint8_t m_receiveBuffer[1450];  // MAXPACKETLENGTH
     ENetAddress m_lastReceivedFrom;
+
+    struct InfoPacket
+    {
+        std::string payload;
+        uint32_t host;
+        uint16_t port;
+    };
+    std::deque<InfoPacket> m_info;
+    std::deque<ENetPeer *> m_gone;
+
+    static int InterceptCallback(ENetHost *host, ENetEvent *event);
+    friend struct InfoRegistry;
 };
 
 #endif // ENETNETWORKADAPTER_H

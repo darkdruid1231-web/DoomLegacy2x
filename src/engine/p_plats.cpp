@@ -29,6 +29,7 @@
 #include "g_map.h"
 
 #include "p_spec.h" // class definitions
+#include "doordelay.h"
 
 #include "m_random.h"
 #include "sounds.h"
@@ -44,7 +45,7 @@ plat_t::plat_t(Map *m, int ty, sector_t *sec, fixed_t sp, int wt, fixed_t height
 {
     type = ty;
     speed = sp;
-    wait = wt;
+    wait = doordelay::Scale(wt, delay_ticks_per_sec); // 1x p_plats.c:275, p_genlin.c:551
 
     sec->floordata = this;
 

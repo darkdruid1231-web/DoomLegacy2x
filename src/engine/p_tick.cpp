@@ -21,6 +21,7 @@
 /// \file
 /// \brief Part of Map class implementation. Thinkers, Map::Ticker().
 
+#include "headless.h"
 #include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -77,6 +78,12 @@ void Map::RunThinkers()
 {
     Thinker *t, *next;
 
+    // 1x p_tick.c:478: every player thinks before the thinker list runs
+    if (game.server)
+        for (size_t i = 0; i < players.size(); i++)
+            if (players[i]->pawn && players[i]->pawn->mp == this)
+                players[i]->pawn->PlayerThink();
+
     for (t = thinkercap.next; t != &thinkercap; t = next)
     {
         next =
@@ -88,6 +95,19 @@ void Map::RunThinkers()
 
 void Map::PointerCleanup()
 {
+    // Removed Actors that a bot pointed at: free them once the bot lets go
+    for (size_t i = 0; i < HeldList.size();)
+    {
+        Actor *a = static_cast<Actor *>(HeldList[i]);
+        if (a->bot_holds > 0)
+            i++;
+        else
+        {
+            delete a;
+            HeldList.erase(HeldList.begin() + i);
+        }
+    }
+
     int n = DeletionList.size();
     if (n == 0 && !force_pointercheck)
         return;
@@ -103,7 +123,13 @@ void Map::PointerCleanup()
     force_pointercheck = false;
 
     for (int i = 0; i < n; i++)
-        delete DeletionList[i];
+    {
+        Actor *a = dynamic_cast<Actor *>(DeletionList[i]);
+        if (a && a->bot_holds > 0)
+            HeldList.push_back(a);
+        else
+            delete DeletionList[i];
+    }
 
     DeletionList.clear();
 }
@@ -119,6 +145,19 @@ void Map::Ticker()
         // Apply pending ticcmds from network clients before running thinkers
         ApplyPendingTiccmds();
 
+        // 1x spawns the players, then runs the level script, then ticks (p_setup.c:2640-2693)
+        if (FS_levelscript_pending)
+        {
+            if (!respawnqueue.empty())
+                i = RespawnPlayers();
+            bool pawn = players.empty(); // nobody to wait for
+            for (size_t k = 0; k < players.size(); k++)
+                if (players[k]->pawn)
+                    pawn = true;
+            if (pawn)
+                FS_RunLevelScript();
+        }
+
         RunThinkers();
 
         // after a player is respawned, its input should be built before it is used in RunThinkers.
@@ -127,6 +166,11 @@ void Map::Ticker()
 
         UpdateSpecials();
         RespawnSpecials();
+        ExtraDogTicker();
+        if (teleport_delay)
+            teleport_delay--;
+        if (come_here)
+            come_here--; // 1x p_tick.c:502
         UpdateSoundSequences();
         FS_DelayedScripts();
         HandlePlayers();
@@ -151,6 +195,8 @@ void Map::Ticker()
     // for par times etc.
     maptic++;
 
+    if (game.server)
+        headless::OnTic(this);
     SD_Tick(this);
 
     // CONS_Printf("tick done\n");

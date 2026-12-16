@@ -20,6 +20,7 @@
 /// \file
 /// \brief Map environmental effects.
 
+#include "chex.h"
 #include "p_effects.h"
 #include "g_actor.h"
 #include "g_decorate.h"
@@ -66,9 +67,18 @@ DActor *Map::SpawnSplash(const vec_t<fixed_t> &pos,
 */
 DActor *Map::SpawnBlood(const vec_t<fixed_t> &r, int damage)
 {
-    DActor *th = SpawnDActor(r.x, r.y, r.z + 4 * RandomS(), MT_BLOOD);
+    // 1x p_mobj.c:4412: the exact P_Random sequence matters for sync with 1x
+    // (z offset, then xy momentum with EV_legacy >= 128, then the tic count).
+    DActor *th = SpawnDActor(r.x, r.y, r.z + fixed_t(P_SignedRandom() << 10, true), MT_BLOOD);
 
-    th->vel.Set(16 * RandomS(), 16 * RandomS(), 2.0f);
+    {
+        fixed_t mx(P_SignedRandom() << 12, true);
+        fixed_t my(P_SignedRandom() << 12, true);
+        th->vel.Set(mx, my, fixed_t(2));
+        // 1x P_SpawnBlood: less violence in Chex Quest
+        if (D_IsChexQuest())
+            th->vel.Set(mx / 8, my / 8, fixed_t(2) / 4);
+    }
     th->tics -= P_Random() & 3;
 
     if (th->tics < 1)
@@ -99,7 +109,8 @@ void Map::SpawnSmoke(const vec_t<fixed_t> &r)
 void Map::SpawnPuff(const vec_t<fixed_t> &r, mobjtype_t pufftype, bool hit_thing)
 {
     vec_t<fixed_t> p = r;
-    p.z += 4 * RandomS();
+    // 1x p_mobj.c:4173: z += PP_SignedRandom(pr_spawnpuff) << 10 (play RNG, +-4 units)
+    p.z += P_SignedRandom() / 64.0f;
 
     DActor *puff = SpawnDActor(p, pufftype);
 

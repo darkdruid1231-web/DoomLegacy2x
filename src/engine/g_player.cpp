@@ -73,6 +73,8 @@ bool G_RemoveLocalPlayer(PlayerInfo *p)
             if (LocalPlayers[k].info == p)
             {
                 LocalPlayers[k].info = NULL;
+                if (k >= NUM_LOCALHUMANS)
+                    B_DestroyBot(&LocalPlayers[k]); // a bot leaves with its player
                 return true;
             }
 
@@ -81,7 +83,11 @@ bool G_RemoveLocalPlayer(PlayerInfo *p)
 
     // remove all players
     for (int k = 0; k < NUM_LOCALPLAYERS; k++)
+    {
         LocalPlayers[k].info = NULL;
+        if (k >= NUM_LOCALHUMANS)
+            B_DestroyBot(&LocalPlayers[k]);
+    }
 
     return true;
 }
@@ -120,8 +126,9 @@ void PlayerOptions::Write(BitStream *stream)
     stream->write(color);
     stream->write(skin);
 
-    stream->write(autoaim);
-    stream->write(originalweaponswitch);
+    // bool would be widened to a 32 bit int by write() while Read() takes one byte
+    stream->write(uint8_t(autoaim));
+    stream->write(uint8_t(originalweaponswitch));
     for (int i = 0; i < NUMWEAPONS; i++)
         stream->write(weaponpref[i]);
 
@@ -315,6 +322,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 
     playerstate = PST_NEEDMAP;
     spectator = false;
+    bot = false;
 
     requestmap = entrypoint = 0;
 
@@ -326,12 +334,19 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
     viewz = viewheight = deltaviewheight = 0;
     palette = -1;
     damagecount = bonuscount = 0;
+    key_pickup = health_pickup = armor_pickup = ammo_pickup = weapon_pickup = 0;
     itemuse = 0;
 
     Reset(false, true); // clear score, frags...
 
     cmd.Clear();
     invTics = invSlot = invPos = 0;
+    // not interpolating: these were left uninitialised, so a joined client's own pawn was snapped
+    // to a target of 0 (yaw 0, position 0,0) once the garbage interp_tics ran out
+    interp_x = interp_y = interp_z = target_x = target_y = target_z = 0;
+    interp_angle = target_angle = 0;
+    interp_frac = 0;
+    interp_tics = interp_elapsed = 0;
     hasPendingCmd = false;
     last_seq = 0;
 
@@ -646,6 +661,18 @@ void PlayerInfo::Ticker()
     if (bonuscount > 0)
         bonuscount--;
 
+    // 1x p_user.c:1436
+    if (key_pickup)
+        key_pickup--;
+    if (health_pickup)
+        health_pickup--;
+    if (armor_pickup)
+        armor_pickup--;
+    if (ammo_pickup)
+        ammo_pickup--;
+    if (weapon_pickup)
+        weapon_pickup--;
+
     if (damagecount > 100)
         damagecount = 100; // teleport stomp does 10k points...
     else if (damagecount > 0)
@@ -672,9 +699,9 @@ void PlayerInfo::AdvanceInterpolation()
     if (interp_elapsed >= interp_tics)
     {
         // Interpolation complete - snap to target
-        pawn->pos.x = target_x;
-        pawn->pos.y = target_y;
-        pawn->pos.z = target_z;
+        pawn->apos.x = target_x;
+        pawn->apos.y = target_y;
+        pawn->apos.z = target_z;
         pawn->yaw = target_angle;
         interp_tics = 0; // Disable further interpolation
     }
@@ -682,9 +709,9 @@ void PlayerInfo::AdvanceInterpolation()
     {
         // Linear interpolation
         fixed_t f = (fixed_t::UNIT * interp_elapsed) / interp_tics;
-        pawn->pos.x = interp_x + (target_x - interp_x) * f;
-        pawn->pos.y = interp_y + (target_y - interp_y) * f;
-        pawn->pos.z = interp_z + (target_z - interp_z) * f;
+        pawn->apos.x = interp_x + (target_x - interp_x) * f;
+        pawn->apos.y = interp_y + (target_y - interp_y) * f;
+        pawn->apos.z = interp_z + (target_z - interp_z) * f;
         // Angle interpolation needs special handling for wrapping
         angle_t delta = target_angle - interp_angle;
         if (delta > ANG180)

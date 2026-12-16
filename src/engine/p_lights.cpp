@@ -21,6 +21,7 @@
 /// \file
 /// \brief Sector based lighting effects.
 
+#include "lightrules.h"
 #include "doomdef.h"
 
 #include "g_map.h"
@@ -63,11 +64,9 @@ void lightfx_t::Think()
 {
     int i;
 
-    if (count > 0)
-    {
-        count--;
+    // 1x p_lights.c: `if (--count) return;`
+    if (!lightrules::Due(count))
         return;
-    }
 
     switch (type)
     {
@@ -140,21 +139,18 @@ void lightfx_t::Think()
             if (sector->lightlevel == maxlight)
             {
                 sector->lightlevel = minlight;
-                count = (P_Random() % mintime) + 1;
+                count = lightrules::FlashCount(P_Random(), mintime);
             }
             else
             {
                 sector->lightlevel = maxlight;
-                count = (P_Random() % maxtime) + 1;
+                count = lightrules::FlashCount(P_Random(), maxtime);
             }
             break;
 
         case FireFlicker:
-            i = (P_Random() & 3) * 16;
-            if (maxlight - i < minlight)
-                sector->lightlevel = minlight;
-            else
-                sector->lightlevel = maxlight - i;
+            sector->lightlevel =
+                lightrules::FireFlickerLevel(sector->lightlevel, maxlight, minlight, P_Random());
 
             count = maxtime;
             break;
@@ -183,6 +179,29 @@ void Map::SpawnStrobeLight(sector_t *sec, short brighttime, short darktime, bool
 //
 // Start strobing lights (usually from a trigger)
 //
+void Map::SpawnFlickerLight(sector_t *sec)
+{
+    int i = sec->FindMinSurroundingLight(sec->lightlevel);
+    lightfx_t *lfx = new lightfx_t(this, sec, lightfx_t::Flicker, sec->lightlevel, i, 64, 7);
+    lfx->count = (P_Random() & lfx->maxtime) + 1;
+}
+
+void Map::SpawnGlowLight(sector_t *sec)
+{
+    const short glowspeed = 8;
+    int i = sec->FindMinSurroundingLight(sec->lightlevel);
+    if (i < sec->lightlevel)
+        new lightfx_t(this, sec, lightfx_t::Glow, sec->lightlevel, i, -(glowspeed << 6), -1);
+}
+
+void Map::SpawnFireFlickerLight(sector_t *sec)
+{
+    const short ff_tics = 4;
+    int i = sec->FindMinSurroundingLight(sec->lightlevel) + 16;
+    lightfx_t *lfx = new lightfx_t(this, sec, lightfx_t::FireFlicker, sec->lightlevel, i, ff_tics);
+    lfx->count = ff_tics;
+}
+
 int Map::EV_StartLightStrobing(unsigned tag, short brighttime, short darktime)
 {
     int rtn = 0;
@@ -269,7 +288,7 @@ int Map::EV_LightTurnOn(unsigned tag, int bright)
                 }
             }
             sector->lightlevel = tbright;
-            if (!boomsupport)
+            if (!compat::Get().boom_physics)
                 bright = tbright;
         }
     }

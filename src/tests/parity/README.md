@@ -1,0 +1,127 @@
+# Parity tooling (1x vs 2x)
+
+Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
+`console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
+(`DL_STATEDUMP=file DL_MAXTICS=N`).  Apply with `patch -p1 -d <1x>/ < ref1x.patch`, build with
+`make -j4 MAKE_OPTIONS_PRESENT=1 OS=LINUX SMIF=SDL HAVE_MIXER=1` (needs libsdl1.2-dev, libsdl-mixer1.2-dev),
+and run it with the real 1x `legacy.wad`.
+
+2x runs headless: `doomlegacy -headless -maxtics N -statedump f [-rndindex N] ...` (virtual clock, SDL
+dummy drivers, no rendering; 300 tics take ~0.3 s).
+
+* `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
+  diverging tic (RNG index or actor state).
+* `run_botnodes_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
+  of a stock map in both engines (1x `DL_BOTNODES=file`, 2x `-botnodes file`) and `compare_botnodes.py`
+  compares node positions, links and costs.
+* `run_botpath_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [queries]` – runs 1x `B_FindNextNode`
+  (`DL_BOTPATH=file`, `DL_BOTPATHQ="sx,sy,dx,dy;..."`) and 2x `BotNodes::FindPath` (`-botpath file -botpathq
+  qSX,SY,DX,DY;...`) on seeded node pairs and compares the returned node lists. The 1x hook clears every
+  node's `total_cost` between queries (1x never does, so a repeated search of the same route fails there;
+  set `DL_BOTPATH_STALE=1` to see that); 2x always clears them.
+* `run_botcmd_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [tics]` – E1M1 with pickups and no monsters
+  (`mk_bot_wad.py`), a bot added at tic 5 (1x `DL_ADDBOT_TIC`, 2x `-addbottic`) and the ticcmd it builds each
+  tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
+  1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.sh` is the ctest wrapper
+  (`parity_botcmd`). This needs the Doom-family fixed-point player thrust in `PlayerPawn::Move`.
+  `BOT_SCENARIO=combat` adds a zombieman, shotgun guy and imp (`parity_botcmd_combat`).
+  The script runs 2x with `-stalecost`, a test hook that keeps 1x's stale `total_cost`: 1x never clears the
+  costs of a path search, so a bot that searches the same route twice fails the second time. The game does not
+  reproduce that bug (it clears the costs); without the hook the combat run differs from tic 370 on. The 1x reference is occasionally non-deterministic,
+  so the test allows 3 tries (`DL_TRIES`).
+* `run_patrol_compare.sh` – script-output comparison of the same map.
+* `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
+
+Dump format: see `include/headless.h`.
+
+Status of the patrol scenario (`run_state_compare.sh <DOOM1.WAD> <1x> <2x> 3000 --tol 1.0`): the RNG index
+is identical to 1x over 3000 tics and the zombie follows the same path; positions drift by about
+0.1 map units over 2800 tics because 2x multiplies the friction in floating point where 1x uses
+truncating fixed point (`--tol 0.1` reports tic 2798; `--rng-only` ignores positions).
+
+Status of the combat scenario (`SCENARIO=combat`, a zombieman and an imp against an idle player):
+RNG index, positions and health agree over 1200 tics (shooting, melee, fireball, pain, thrust, blood,
+player death, and the monsters' `P_Random(pr_friends)` rolls over the dead player on the friends class
+list, which 2x reproduces since the class lists were ported).
+
+Status of the MBF scenario (`SCENARIO=mbf`: friend zombieman, enemy imp, enemy sergeant, friend imp and a
+helper dog on E1M1, with a damaging sector): `MBF_ONLY=1,2,3` keeps only those monster indices (the player
+is always kept). The full scenario and every subset tried agree for 1000 tics. Behaviours ported for this: player wall
+sliding (fixed-point `P_SlideMove`), 1x's lossy fixed-point `P_InterceptVector` and its infinite-line test
+for short traces in `PIT_AddLineIntercepts`, non-solid movers (corpses) passing living things under Boom
+rules, `pursuecount` reset in `A_Look`, and the MBF `MF_JUSTHIT` memory of a melee attack.
+
+## Running under ctest
+
+`ctest` has three optional system tests that skip (exit 77) when their inputs are missing:
+
+- `fsflags_system` needs `DOOM1.WAD` and `legacy.wad` in the build directory.
+- `parity_patrol`, `parity_combat`, `parity_mbf_all`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
+
+Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.
+
+### Missile scenario (`BOT_SCENARIO=missile`)
+
+Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with 1x for the whole run
+(`parity_botcmd_missile`). Notes:
+
+- `ref1x.patch` makes 1x's `regulate()` use the player number instead of the mobj address (ASLR made the
+  1x reference non-deterministic). 2x's `Regulate` does the same.
+- `Actor::CheckPosition` checks things before lines like 1x `P_CheckPosition`, so a missile blocked by both a
+  wall and a thing hits the thing.
+- A dead bot keeps `angleturn = pmo->angle >> 16` in its ticcmd.
+
+### Weapons scenario (`BOT_SCENARIO=weapons`)
+
+An arsenal and ammo beside the bot's start and a baron, an arachnotron, a cacodemon and a lost soul. The bot
+fights, dies under the baron and respawns; ticcmds agree with 1x for all 693 tics (`parity_botcmd_weapons`).
+What it needed:
+
+- A Doom skull that slams a non-shootable thing (an item) still rolls `P_Random` and damages it
+  (1x `p_map.c:768`); 2x returned early. Heretic/Hexen keep the early return.
+- The z-reach test in `PIT_CheckThing` and the climb onto a thing in `Actor::TryMove` apply only to players,
+  missiles and non-solid bouncers for the Doom family (1x gives `MF2_PASSMOBJ` to `MT_PLAYER` only).
+- `Actor::XYMovement` splits a fast move into two steps (and fireballs into four) like 1x for the Doom family.
+- A player's knockback uses the damage before the armor takes its share (`thrust_damage`).
+- A Doom player runs 1x `P_CheckOnmobj` (`Actor::CheckOnMobj`) before its z movement, so a corpse under a monster
+  stays on the floor instead of being thrown up by a thrust.
+- `Respawn::Step`: the tic that notices the death only sets the timer, so the bot presses "use" one tic later.
+- `ACBot::ResetState` is 1x `B_SpawnBot`: the bot's memory (look timer, targets, tasks) is cleared at every spawn.
+- 2x does not overwrite a bot's last ticcmd yaw when it spawns, and `compare_cmds.py` does not compare the
+  dumped pawn angle on a tic with "use" (2x respawns the pawn in that tic, 1x one tic later).
+
+### Doors scenario (`BOT_SCENARIO=doors`)
+
+No pickups, the bot starts in front of a door of E1M1: it looks for special lines, presses "use" at the door, goes
+through the nukage room and on. Tics 1-376 agree (`parity_botcmd_doors`). Notes:
+
+- `ACBot::SectorDamage` reads `sec->damage`: 2x turns the sector special into flags and a damage amount at load
+  time, so decoding `sec->special` like 1x found no damage and the bot walked into nukage.
+- The 1x move is a signed char that can reach +-127 (and wraps when a backup move is huge), 2x's ticcmd is a
+  char of twice the units. The command is the 1x char doubled and clamped to 2x's range, so a 1x speed above 63
+  (first at tic 349 here) moves the 1x bot more than the 2x one and the runs drift apart from there.
+- `compare_cmds.py` maps the 1x jump button (64) to the 2x one (4).
+
+## FS player functions (fsfuncs_system)
+
+`mk_fsfuncs_wad.py` + `run_fsfuncs_test.sh` run `playerarmor`, `playeraddfrag` and `skincolor` in E1M1;
+the expected lines are what 1x prints for the same script. Notes:
+- 1x prints every fixed-point value as `array` (`playerpitch`, `objangle`, `0.0`), so fixed results are not compared.
+- `script_error` aborts the running script in both engines, so error paths are not in the sequence.
+- `setcorona` edits the sprite light table (`hw_spritelight.cpp`); the test only checks that it runs. 1x tests for 7 args
+  but reads 8 (its own doc lists 8); 2x accepts 3, 7 (dynamic radius unchanged) and 8. Fixed args given as plain ints are
+  converted (24 means 24.0). The GL renderer uses an edited entry for sprites mapped to it; unedited lights keep 2x's own look
+  (colour from RGB, alpha ignored; corona size = corona_radius/4). Software mode draws no lights, as in 1x.
+- Deliberate differences: `playeraddfrag(p)` awards a normal frag to the score (player and team) instead of 1x's separate
+  `addfrags` counter (not kept across levels or in savegames, not carried over when a player leaves), and `playeraddfrag(p,q)`
+  runs the normal `Frag(p,q)`; `playerpitch` set applies to the pawn at once (1x sets
+  `localaiming`, visible a tic later); `playerproperty` 0..2 (`extramovefactor`, `jumpgravity`, control lock) live in `fsmove.h`:
+  extra move factor is added to the Doom-family movefactor, the jump speed replaces `jumpspeed` (Doom family),
+  the lock empties the primary human player's ticcmd (bots are not locked); all reset at level end; no printed
+  result, so only `test_fsmove_gtest` and the script not aborting are checked; `warp` with reset 0 leaves the map via `ExitMap`.
+- Also covered: `mapthings`, `checkcvar` (unknown variable), `testlocation`, `get/setobjproperty`, `healobj`,
+  `objstate`. `sectoreffect`, `setfade`, `setlinetexture` and `playdemo` have no printed result; `setlinetexture`
+  with an unknown tag is an error in both engines (aborts the script, so it comes last).
+- `objstate`/`get/setobjproperty` state selectors are indices of the 2x state table. `playdemo` is deferred through
+  the console like every 2x demo start. `setfade` is drawn by `V_DrawFSFade` (software: palette blend, GL: tinted
+  quad) and cleared with the level, like 1x `fs_fadealpha`. `clock`/`clocktic` use `game.tic`, the 2x `gametic` (counts across levels like 1x); the first level starts one tic later than in 1x (2x loads the level after incrementing the tic), so only `> 0` is compared.

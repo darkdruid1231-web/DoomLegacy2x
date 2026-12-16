@@ -24,6 +24,7 @@
 /// Defines the basic properties of different types of mapthings.
 /// Holds all information needed to spawn a DActor of a specific type.
 
+#include "compat.h"
 #include "g_actor.h" // flag definitions
 #include "info.h"
 #include "p_fab.h" // hacks
@@ -4130,7 +4131,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      NULL},
     // SoM: Note that the above is thing type # 138
 
-    // SoM: Dogs, and BetaBFG are NOT implemented! These things are here to hold spaces.
+    // MBF helper dog (1x info.c MT_DOGS). Marine's best friend.
     //  MT_DOGS
     {888,
      500,
@@ -4141,23 +4142,24 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      28,
      100,
      0,
-     MF_NOSECTOR | MF_NOBLOCKMAP,
-     0,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     sfx_None,
-     &states[S_TNT1],
-     &states[S_TNT1],
-     &states[S_TNT1],
+     FLAGS_monster,
+     FLAGS2_monster,
+     SFX_DOG_SIGHT,
+     SFX_DOG_ATTACK,
+     SFX_DOG_PAIN,
+     SFX_DOG_DEATH,
+     SFX_DOG_ACTIVE,
+     &states[S_DOGS_STND],
+     &states[S_DOGS_RUN1],
+     &states[S_DOGS_ATK1],
      NULL,
-     &states[S_TNT1],
+     &states[S_DOGS_PAIN],
+     &states[S_DOGS_DIE1],
      NULL,
      NULL,
+     &states[S_DOGS_RAISE1],
      NULL,
-     NULL,
-     NULL},
+     "Dog"},
 
     // MT_PLASMA1
     {-1,
@@ -4251,7 +4253,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      8,
      0,
      0,
-     8,
+     16, // radius (1x info.c:8318; the patrol 'touch' distance)
      8,
      10,
      0,
@@ -20017,4 +20019,76 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      NULL,
      NULL,
      NULL,
-     "Bat"}};
+     "Bat"},
+    //  MT_WORKERM (1x info.c hostage)
+    {5341, 100, 32, 160, 11, 20, 56, 100, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_WORKM_STND], &states[S_WORKM_RUN1], &states[S_WORKM_PANIC1], NULL, &states[S_WORKM_PAIN1],
+     &states[S_WORKM_DIE1], &states[S_WORKM_XDIE1], NULL, NULL, NULL,
+     "Workerm"},
+    //  MT_WORKERF (1x info.c hostage)
+    {5342, 100, 32, 160, 11, 20, 56, 100, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_WORKF_STND], &states[S_WORKF_RUN1], &states[S_WORKF_PANIC1], NULL, &states[S_WORKF_PAIN1],
+     &states[S_WORKF_DIE1], &states[S_WORKF_XDIE1], NULL, NULL, NULL,
+     "Workerf"},
+    //  MT_HOSTAGEA (1x info.c hostage)
+    {5343, 20, 40, 210, 10, 19, 56, 94, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSA_STND], &states[S_HOSA_RUN1], &states[S_HOSA_PANIC1], NULL, &states[S_HOSA_PAIN1],
+     &states[S_HOSA_DIE1], &states[S_HOSA_XDIE1], NULL, NULL, NULL,
+     "Hostagea"},
+    //  MT_HOSTAGEB (1x info.c hostage)
+    {5344, 100, 50, 250, 9, 18, 52, 80, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSB_STND], &states[S_HOSB_RUN1], &states[S_HOSB_PANIC1], NULL, &states[S_HOSB_PAIN1],
+     &states[S_HOSB_DIE1], &states[S_HOSB_XDIE1], NULL, NULL, NULL,
+     "Hostageb"},
+    //  MT_HOSTAGEV (1x info.c hostage)
+    {5345, 20, 60, 254, 9, 21, 55, 120, 0, MF_SOLID | MF_SHOOTABLE, 0,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_HOSV_STND], &states[S_HOSV_RUN1], &states[S_HOSV_PANIC1], NULL, &states[S_HOSV_PAIN1],
+     &states[S_HOSV_DIE1], &states[S_HOSV_XDIE1], NULL, NULL, NULL,
+     "Hostagev"}};
+
+
+/// Default MBF21 thing flags of the Doom monsters (1x info.c MBF21FLAGS(), after DSDA-Doom).
+/// The initializers above omit flags3, so they are set here, before main().
+///
+/// DEVIATION from 1x: 1x's table gives the Cyberdemon and the Spider Mastermind neither MF2_BOSS
+/// nor MF3_NORADIUSDMG, so with its flag based radius attack they would take splash damage,
+/// unlike vanilla Doom and the MBF21 spec (DSDA-Doom has both on them). We set both.
+static struct Mbf21DefaultThingFlags
+{
+    Mbf21DefaultThingFlags()
+    {
+        // 1x info.c: the things with MF_TRANSLUCENT, which select the translucent state ranges
+        const mobjtype_t translucent[] = {MT_FIRE,      MT_TRACER,  MT_SMOKE,     MT_FATSHOT,
+                                          MT_BRUISERSHOT, MT_SKULL, MT_SPAWNFIRE, MT_TROOPSHOT,
+                                          MT_HEADSHOT,  MT_PLASMA,  MT_BFG,       MT_ARACHPLAZ,
+                                          MT_PUFF,      MT_TFOG,    MT_IFOG,      MT_SOULSPHERE,
+                                          MT_INV,       MT_INS,     MT_MEGA};
+        for (size_t i = 0; i < sizeof(translucent) / sizeof(translucent[0]); i++)
+            mobjinfo[translucent[i]].flags3 |= MF3_TRANSLUCENT;
+        mobjinfo[MT_VILE].flags3 |= MF3_DMGIGNORED | MF3_NOTHRESHOLD | MF3_SHORTMRANGE;
+        mobjinfo[MT_UNDEAD].flags3 |= MF3_LONGMELEE | MF3_RANGEHALF;
+        mobjinfo[MT_FATSO].flags3 |= MF3_MAP07_BOSS1;
+        mobjinfo[MT_BABY].flags3 |= MF3_MAP07_BOSS2;
+        mobjinfo[MT_BRUISER].flags3 |= MF3_E1M8_BOSS;
+        mobjinfo[MT_SKULL].flags3 |= MF3_RANGEHALF;
+        mobjinfo[MT_SPIDER].flags3 |= MF3_E3M8_BOSS | MF3_E4M8_BOSS | MF3_RANGEHALF |
+                                      MF3_FULLVOLSOUNDS | MF3_NORADIUSDMG;
+        mobjinfo[MT_CYBORG].flags3 |= MF3_E2M8_BOSS | MF3_E4M6_BOSS | MF3_RANGEHALF |
+                                      MF3_HIGHERMPROB | MF3_FULLVOLSOUNDS | MF3_NORADIUSDMG;
+        mobjinfo[MT_SPIDER].flags2 |= MF2_BOSS; // already set, listed for the radius attack rule
+        mobjinfo[MT_CYBORG].flags2 |= MF2_BOSS;
+        mobjinfo[MT_IMP].flags3 |= MF3_RANGEHALF; // Heretic imp
+        // 1x ENABLE_HOSTAGE: hostages are friendly (MF_FRIEND)
+        for (int t = MT_WORKERM; t <= MT_HOSTAGEV; t++)
+            mobjinfo[t].flags3 |= MF3_FRIEND;
+
+        // vanilla: Barons and Knights do not hurt each other with projectiles (1x infoext.c:1289)
+        mobjinfo[MT_BRUISER].projectile_group = compat::PG_BARON;
+        mobjinfo[MT_KNIGHT].projectile_group = compat::PG_BARON;
+    }
+} mbf21_default_thing_flags;

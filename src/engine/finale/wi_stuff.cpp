@@ -31,6 +31,7 @@
 #include "d_event.h"
 #include "hud.h"
 #include "wi_stuff.h"
+#include "g_umapinfo.h"
 
 #include "g_game.h"
 #include "g_level.h"
@@ -334,6 +335,10 @@ static Material *stpb;
 // Name graphics of each level (centered)
 static Material *lastname_tex, *nextname_tex;
 
+// UMAPINFO: author names under the level names, and a background for the "entering" screen
+static const char *last_author, *next_author;
+static Material *enterpic_tex;
+
 /// local class for drawing numbers
 class WI_Number
 {
@@ -412,6 +417,15 @@ WI_Number Num;
 
 //========================================================================
 
+// The author of a map named by UMAPINFO, in the small font below the name of the map
+static void WI_drawAuthor(const char *author, float &y)
+{
+    if (!author || !*author || !hud_font)
+        return;
+    hud_font->DrawString((BASEVIDWIDTH - hud_font->StringWidth(author)) / 2, y, author, FB);
+    y += 5 * hud_font->Height() / 4;
+}
+
 // Draws "<Levelname> Finished!"
 static void WI_drawLF(const char *name)
 {
@@ -424,10 +438,12 @@ static void WI_drawLF(const char *name)
         lastname_tex->Draw((BASEVIDWIDTH - (lastname_tex->worldwidth)) / 2, y, FB);
         y += (5 * lastname_tex->worldheight) / 4;
     }
-    else if (big_font)
+    else if (font_t *nf = big_font ? big_font : hud_font)
     {
-        big_font->DrawString((BASEVIDWIDTH - big_font->StringWidth(name)) / 2, y, name, FB);
-        y += 5 * big_font->Height() / 4;
+        // Doom has pictures for the names, UMAPINFO names are text (1x uses the small font)
+        nf->DrawString((BASEVIDWIDTH - nf->StringWidth(name)) / 2, y, name, FB);
+        y += 5 * nf->Height() / 4;
+        WI_drawAuthor(last_author, y); // 1x WI_Draw_LF
     }
 
     // draw "Finished!"
@@ -459,8 +475,12 @@ static void WI_drawEL(const char *nextname)
     // draw level
     if (nextname_tex)
         nextname_tex->Draw((BASEVIDWIDTH - nextname_tex->worldwidth) / 2, y, FB);
-    else if (big_font)
-        big_font->DrawString((BASEVIDWIDTH - big_font->StringWidth(nextname)) / 2, y, nextname, FB);
+    else if (font_t *nf = big_font ? big_font : hud_font)
+    {
+        nf->DrawString((BASEVIDWIDTH - nf->StringWidth(nextname)) / 2, y, nextname, FB);
+        y += 5 * nf->Height() / 4;
+        WI_drawAuthor(next_author, y); // 1x WI_Draw_EL
+    }
 }
 
 // Display level completion time and par,
@@ -520,7 +540,7 @@ void Intermission::SlamBackground()
     if (game.mode == gm_heretic && state == StatCount)
         materials.Get("FLOOR16")->DrawFill(0, 0, vid.width / vid.dupx, vid.height / vid.dupy);
     else if (rendermode == render_soft)
-        memcpy(vid.screens[0], vid.screens[1], (size_t)vid.width * vid.height);
+        memcpy(vid.screens[0], vid.screens[1], (size_t)vid.width * vid.height * vid.BytesPerPixel);
     else
         intermission_bg->DrawFullscreen();
 }
@@ -1256,6 +1276,9 @@ void Intermission::UnloadData()
         lastname_tex->Release();
     if (nextname_tex)
         nextname_tex->Release();
+    if (enterpic_tex)
+        enterpic_tex->Release();
+    enterpic_tex = NULL;
 
     // numbers
     for (i = 0; i < 11; i++)
@@ -1308,6 +1331,9 @@ void Intermission::Drawer()
         case Wait:
             if (count <= 0) // all removed no draw !!!
                 return;
+
+            if (enterpic_tex)
+                enterpic_tex->DrawFullscreen(); // 1x: the enterpic of the next map is the background
 
             if (episode >= 1 && episode <= 3 && show_yah)
                 DrawYAH();
@@ -1398,6 +1424,15 @@ void Intermission::Start(
     lastname_tex = f->namepic.empty() ? NULL : materials.Get(f->namepic.c_str());
     nextname_tex = n->namepic.empty() ? NULL : materials.Get(n->namepic.c_str());
 
+    // UMAPINFO: author, enterpic (1x wi_stuff.c WI_Draw_LF, WI_Draw_EL, WI_Draw_ShowNextLoc)
+    const umi_map_t *umi_last = UMI_ForMap(f->lumpname);
+    const umi_map_t *umi_next = UMI_ForMap(n->lumpname);
+    last_author = (umi_last && umi_last->author.set) ? f->author.c_str() : NULL;
+    next_author = (umi_next && umi_next->author.set) ? n->author.c_str() : NULL;
+    enterpic_tex = (umi_next && umi_next->enterpic.set && !umi_next->enterpic.s.empty())
+                       ? materials.Get(umi_next->enterpic.s.c_str())
+                       : NULL;
+
     if (cv_deathmatch.value)
         InitDMStats();
     else
@@ -1407,6 +1442,20 @@ void Intermission::Start(
         InitAnimatedBack(episode);
 
     S.StartMusic(intermusic, true);
+
+    // UMAPINFO nointermission: single player skips the statistics (1x WI_Start)
+    if (umi_last && (umi_last->flags & UMA_nointermission) && !cv_deathmatch.value &&
+        !game.multiplayer)
+    {
+        if (episode)
+        {
+            state = ShowNextLoc;
+            acceleratestage = false;
+            count = SHOWNEXTLOCDELAY * TICRATE;
+        }
+        else
+            InitWait();
+    }
 }
 
 void Intermission::End()

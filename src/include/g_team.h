@@ -61,6 +61,11 @@ class TeamInfo
     // team flag/symbol ?
     int resources; // number of men left etc.
 
+    /// Number of player colors, the teams of teamplay 1 (1x NUM_SKINCOLORS).
+    static const int NUM_COLORS = 11;
+    /// 1x r_draw.c:250 Color_Names.
+    static const char *ColorName(int color);
+
     TeamInfo();
     int Serialize(class LArchive &a);
     int Unserialize(LArchive &a);

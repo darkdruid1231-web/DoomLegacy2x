@@ -697,4 +697,8 @@ fadetable_t *R_FindColormap(const char *name);
 fadetable_t *R_CreateColormap(char *p1, char *p2, char *p3);
 const char *R_ColormapNameForNum(const fadetable_t *p);
 
+/// Rebuilds the palette index -> 5:5:5 colour table used by the highcolor drawers.
+struct RGB_t;
+void R_Set8to16(const RGB_t *palette);
+
 #endif

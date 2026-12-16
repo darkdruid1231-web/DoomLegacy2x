@@ -32,6 +32,7 @@
 
 #include "screen.h"
 #include "v_video.h"
+#include "w_wad.h"
 
 #include "i_video.h"
 #include "z_zone.h"
@@ -39,6 +40,8 @@
 #include "hardware/oglrenderer.hpp"
 
 using namespace std;
+
+#include "swpixel.h"
 
 byte *current_colormap; // for applying colormaps to Drawn Textures
 
@@ -60,7 +63,8 @@ void Material::Draw(float x, float y, int scrn)
 
     int flags = scrn & V_FLAGMASK;
     scrn &= V_SCREENMASK;
-    byte *dest_tl = vid.screens[scrn] + vid.scaledofs; // destination top left in LFB
+    const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
+    byte *dest_tl = vid.screens[scrn] + size_t(vid.scaledofs) * bpp; // destination top left in LFB
 
     // location scaling
     if (flags & V_SLOC)
@@ -108,9 +112,9 @@ void Material::Draw(float x, float y, int scrn)
 #endif
 
     // limits in LFB
-    dest_tl += y1 * vid.width + x1;                  // top left
-    byte *dest_tr = dest_tl + x2 - x1;               // top right, past-the-end
-    byte *dest_bl = dest_tl + (y2 - y1) * vid.width; // bottom left, past-the-end
+    dest_tl += y1 * rb + x1 * bpp;               // top left
+    byte *dest_tr = dest_tl + (x2 - x1) * bpp;   // top right, past-the-end
+    byte *dest_bl = dest_tl + (y2 - y1) * rb;    // bottom left, past-the-end
 
     // starting location in texture space
     fixed_t col;
@@ -148,54 +152,74 @@ void PatchTexture::Draw(byte *dest_tl,
             return;
     }
 
-    patch_t *p = reinterpret_cast<patch_t *>(patch_data);
+    DrawPatchData(patch_data, size_t(fc.LumpLength(lump)), dest_tl, dest_tr, dest_bl, col, row, colfrac,
+                  rowfrac, flags);
+}
 
-    // The number of destination rows available in this draw call.
-    // (dest_bl - dest_tl) is the total byte span; dividing by vid.width gives row count.
-    int dest_rows = (dest_bl - dest_tl) / vid.width;
+void DrawPatchData(const byte *patch, size_t len, byte *dest_tl, byte *dest_tr, byte *dest_bl,
+                   fixed_t col, fixed_t row, fixed_t colfrac, fixed_t rowfrac, int flags)
+{
+    if (!patch || len < sizeof(patch_t) || vid.width <= 0 || rowfrac <= fixed_t(0))
+        return;
+
+    const patch_t *p = reinterpret_cast<const patch_t *>(patch);
+    const int patchwidth = p->width;
+    if (len < sizeof(patch_t) + size_t(patchwidth) * 4)
+        return;
+
+    const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
+
+    // destination rows available in this draw call
+    const int dest_rows = int((dest_bl - dest_tl) / rb);
     if (dest_rows <= 0)
         return;
 
-    for (; dest_tl < dest_tr; col += colfrac, dest_tl++)
+    const byte *end = patch + len;
+
+    for (; dest_tl < dest_tr; col += colfrac, dest_tl += bpp)
     {
-        post_t *post = reinterpret_cast<post_t *>(patch_data + p->columnofs[col.floor()]);
+        int c = col.floor();
+        if (c < 0 || c >= patchwidth)
+            continue; // rounding at the edges of a scaled draw
 
-        // step through the posts in a column
-        while (post->topdelta != 0xff)
+        // a column starts at columnofs[c] and is a list of posts ended by 0xff
+        size_t ofs = p->columnofs[c];
+        if (ofs >= len)
+            continue;
+        const post_t *post = reinterpret_cast<const post_t *>(patch + ofs);
+
+        while (reinterpret_cast<const byte *>(post) + 1 <= end && post->topdelta != 0xff)
         {
-            // Calculate the starting destination row offset from topdelta.
-            // topdelta is in texture-pixel units; divide by rowfrac to get
-            // the scaled position within our dest_rows window.
-            int topdelta_scaled = (post->topdelta / rowfrac).floor();
-            byte *dest = dest_tl + topdelta_scaled * vid.width;
-            byte *source = post->data;
+            // a post is topdelta, length, pad, length pixels, pad
+            if (reinterpret_cast<const byte *>(post) + 3 + post->length > end)
+                break;
 
-            // Number of destination rows we need to fill for this post.
-            // This should match dest_rows, not post->length / rowfrac,
-            // because the available destination area is the limiting factor.
-            int count = (dest_rows / rowfrac).floor();
+            const int top = post->topdelta;
+            const int bottom = top + post->length; // one past the last texel row
 
-            fixed_t rowfrac_accum = 0;
-            for (int i = 0; i < count; i++, dest += vid.width)
+            // destination rows whose sampling position row + k*rowfrac falls inside the post
+            fixed_t pos = row;
+            byte *dest = dest_tl;
+            for (int k = 0; k < dest_rows; k++, pos += rowfrac, dest += rb)
             {
-                // Skip if destination is past dest_bl (bounds check).
-                // This can happen if topdelta_scaled pushes past dest_rows.
-                if (dest >= dest_bl)
-                    break;
+                int sr = pos.floor();
+                if (sr < top)
+                    continue;
+                if (sr >= bottom)
+                    break; // rows only increase
 
-                byte pixel = source[rowfrac_accum.floor()];
+                byte pixel = post->data[sr - top];
 
                 // the compiler is supposed to optimize the ifs out of the loop
                 if (flags & V_MAP)
                     pixel = current_colormap[pixel];
 
                 if (flags & V_TL)
-                    pixel = transtables[0][(pixel << 8) + *dest];
-
-                *dest = pixel;
-                rowfrac_accum += rowfrac;
+                    swpixel::PutTranslucent(dest, pixel);
+                else
+                    swpixel::Put(dest, pixel);
             }
-            post = reinterpret_cast<post_t *>(&post->data[post->length + 1]); // next post
+            post = reinterpret_cast<const post_t *>(&post->data[post->length + 1]); // next post
         }
     }
 }
@@ -210,13 +234,14 @@ void LumpTexture::Draw(byte *dest_tl,
                        int flags)
 {
     byte *base = GetData(); // in col-major order!
+    const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
 
-    for (; dest_tl < dest_tr; col += colfrac, dest_tl++, dest_bl++)
+    for (; dest_tl < dest_tr; col += colfrac, dest_tl += bpp, dest_bl += bpp)
     {
         byte *source = base + height * col.floor();
 
         fixed_t row = startrow;
-        for (byte *dest = dest_tl; dest < dest_bl; row += rowfrac, dest += vid.width)
+        for (byte *dest = dest_tl; dest < dest_bl; row += rowfrac, dest += rb)
         {
             byte pixel = source[row.floor()];
 
@@ -225,9 +250,9 @@ void LumpTexture::Draw(byte *dest_tl,
                 pixel = current_colormap[pixel];
 
             if (flags & V_TL)
-                pixel = transtables[0][(pixel << 8) + *dest];
-
-            *dest = pixel;
+                swpixel::PutTranslucent(dest, pixel);
+            else
+                swpixel::Put(dest, pixel);
         }
     }
 }
@@ -261,9 +286,9 @@ void Material::DrawStretched(float x, float y, float w, float h)
     fixed_t colfrac = (float)tr.t->width  / (float)(x2 - ix);
     fixed_t rowfrac = (float)tr.t->height / (float)(y2 - iy);
 
-    byte *dest_tl = vid.screens[0] + vid.scaledofs + iy * vid.width + ix;
-    byte *dest_tr = dest_tl + (x2 - ix);
-    byte *dest_bl = dest_tl + (y2 - iy) * vid.width;
+    byte *dest_tl = swpixel::At(0, ix, iy);
+    byte *dest_tr = dest_tl + (x2 - ix) * swpixel::Bpp();
+    byte *dest_bl = dest_tl + (y2 - iy) * swpixel::RowBytes();
 
     tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), fixed_t(0), colfrac, rowfrac, 0);
 }
@@ -312,9 +337,9 @@ void Material::DrawStretchedTop(float x, float y, float w, float draw_h, float f
     // rowfrac: advance one full image height across full_h rows (not draw_h).
     fixed_t rowfrac = (float)tr.t->height / (float)full_h;
 
-    byte *dest_tl = vid.screens[0] + vid.scaledofs + iy * vid.width + ix;
-    byte *dest_tr = dest_tl + (x2 - ix);
-    byte *dest_bl = dest_tl + (y2 - iy) * vid.width;
+    byte *dest_tl = swpixel::At(0, ix, iy);
+    byte *dest_tr = dest_tl + (x2 - ix) * swpixel::Bpp();
+    byte *dest_bl = dest_tl + (y2 - iy) * swpixel::RowBytes();
 
     tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), fixed_t(0), colfrac, rowfrac, 0);
 }
@@ -354,9 +379,9 @@ void Material::DrawStretchedBottom(float x, float bottom_y, float w, float h)
     // Source row corresponding to the first visible dest row.
     fixed_t row_start = (float)(dest_y - img_top) * (float)tr.t->height / h;
 
-    byte *dest_tl = vid.screens[0] + vid.scaledofs + dest_y * vid.width + ix;
-    byte *dest_tr = dest_tl + (x2 - ix);
-    byte *dest_bl = dest_tl + (dest_y2 - dest_y) * vid.width;
+    byte *dest_tl = swpixel::At(0, ix, dest_y);
+    byte *dest_tr = dest_tl + (x2 - ix) * swpixel::Bpp();
+    byte *dest_bl = dest_tl + (dest_y2 - dest_y) * swpixel::RowBytes();
 
     tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), row_start, colfrac, rowfrac, 0);
 }
@@ -389,7 +414,8 @@ void Material::DrawFill(int x, int y, int w, int h)
 void LumpTexture::DrawFill(int x, int y, int w, int h)
 {
     byte *flat = GetData(); // in col-major order
-    byte *base_dest = vid.screens[0] + y * vid.dupy * vid.width + x * vid.dupx + vid.scaledofs;
+    const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
+    byte *base_dest = swpixel::At(0, x * vid.dupx, y * vid.dupy);
 
     w *= vid.dupx;
     h *= vid.dupy;
@@ -398,15 +424,15 @@ void LumpTexture::DrawFill(int x, int y, int w, int h)
     fixed_t dy = fixed_t(1) / vid.dupy;
 
     fixed_t xfrac = 0;
-    for (int u = 0; u < w; u++, xfrac += dx, base_dest++)
+    for (int u = 0; u < w; u++, xfrac += dx, base_dest += bpp)
     {
         fixed_t yfrac = 0;
         byte *src = flat + (xfrac.floor() % width) * height;
         byte *dest = base_dest;
         for (int v = 0; v < h; v++, yfrac += dy)
         {
-            *dest = src[yfrac.floor() % height];
-            dest += vid.width;
+            swpixel::Put(dest, src[yfrac.floor() % height]);
+            dest += rb;
         }
     }
 }
@@ -460,14 +486,15 @@ void V_CopyRect(float srcx,
     int w = int(width);
     int h = int(height);
 
-    byte *src = vid.screens[srcscrn] + vid.width * sy + sx + vid.scaledofs;
-    byte *dest = vid.screens[destscrn] + vid.width * dy + dx + vid.scaledofs;
+    byte *src = swpixel::At(srcscrn, sx, sy);
+    byte *dest = swpixel::At(destscrn, dx, dy);
+    const int rb = swpixel::RowBytes();
 
     for (; h > 0; h--)
     {
-        memcpy(dest, src, w);
-        src += vid.width;
-        dest += vid.width;
+        memcpy(dest, src, size_t(w) * swpixel::Bpp());
+        src += rb;
+        dest += rb;
     }
 }
 
@@ -502,14 +529,13 @@ void V_DrawFill(int x, int y, int w, int h, int c)
         return;
     }
 
-    byte *dest = vid.screens[0] + y * vid.dupy * vid.width + x * vid.dupx + vid.scaledofs;
+    byte *dest = swpixel::At(0, x * vid.dupx, y * vid.dupy);
 
     w *= vid.dupx;
     h *= vid.dupy;
 
-    for (int v = 0; v < h; v++, dest += vid.width)
-        for (int u = 0; u < w; u++)
-            dest[u] = c;
+    for (int v = 0; v < h; v++, dest += swpixel::RowBytes())
+        swpixel::Fill(dest, w, byte(c));
 }
 
 //
@@ -521,6 +547,18 @@ void V_DrawFadeScreen()
     if (rendermode != render_soft)
     {
         OGLRenderer::FadeScreenMenuBack(0x01010160, 0); // faB: hack, 0 means full height :o
+        return;
+    }
+
+    if (swpixel::Bpp() == 2)
+    {
+        // highcolor: halve every colour component (5:5:5)
+        for (int y = 0; y < vid.height; y++)
+        {
+            short *wput = reinterpret_cast<short *>(vid.screens[0] + size_t(vid.width) * y * 2);
+            for (int x = 0; x < vid.width; x++, wput++)
+                *wput = (*wput >> 1) & 0x3def;
+        }
         return;
     }
 
@@ -543,21 +581,69 @@ void V_DrawFadeScreen()
         }
     }
 
-#ifdef _16bitcrapneverfinished
-    else
+}
+
+unsigned fs_fadecolor = 0;
+int fs_fadealpha = 0;
+
+void V_DrawFSFade()
+{
+    if (fs_fadealpha <= 0)
+        return;
+
+    int a = fs_fadealpha > 255 ? 255 : fs_fadealpha;
+    int r = (fs_fadecolor >> 16) & 255, g = (fs_fadecolor >> 8) & 255, b = fs_fadecolor & 255;
+
+    if (rendermode != render_soft)
     {
-        w = vid.width;
-        for (y = 0; y < vid.height; y++)
+        if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
         {
-            wput = (short *)(vid.screens[0] + vid.width * y);
-            for (x = 0; x < w; x++)
+            V_SetupConsoleDraw();
+            oglrenderer->DrawTint(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+            V_RestoreHUDDraw();
+        }
+        return;
+    }
+
+    if (!vid.screens[0])
+        return;
+
+    if (swpixel::Bpp() == 2)
+    {
+        // highcolor: blend every pixel towards the fade colour (5:5:5)
+        int fr = r >> 3, fg = g >> 3, fb = b >> 3;
+        for (int y = 0; y < vid.height; y++)
+        {
+            short *p = reinterpret_cast<short *>(vid.screens[0] + size_t(vid.width) * y * 2);
+            for (int x = 0; x < vid.width; x++, p++)
             {
-                *wput = (*wput >> 1) & 0x3def;
-                wput++;
+                int pr = (*p >> 10) & 31, pg = (*p >> 5) & 31, pb = *p & 31;
+                pr = (pr * (255 - a) + fr * a) / 255;
+                pg = (pg * (255 - a) + fg * a) / 255;
+                pb = (pb * (255 - a) + fb * a) / 255;
+                *p = short((pr << 10) | (pg << 5) | pb);
             }
         }
+        return;
     }
-#endif
+
+    // software: every palette entry is blended towards the fade colour and quantized back
+    if (!vid.palette)
+        return;
+
+    byte table[256];
+    for (int i = 0; i < 256; i++)
+    {
+        const RGB_t &c = vid.palette[i];
+        table[i] = NearestColor((c.r * (255 - a) + r * a) / 255,
+                                (c.g * (255 - a) + g * a) / 255,
+                                (c.b * (255 - a) + b * a) / 255);
+    }
+
+    byte *p = vid.screens[0];
+    byte *end = p + vid.width * vid.height;
+    for (; p < end; p++)
+        *p = table[*p];
 }
 
 // Switch to full-screen 2D mode (no HUD aspect-ratio pillarboxing) for console rendering.
@@ -615,7 +701,7 @@ void V_DrawFadeConsBack(float x1, float y1, float x2, float y2)
         int w = int(x2 - x1);
         for (int y = int(y1); y < int(y2); y++)
         {
-            short *wput = (short *)(vid.screens[0] + vid.width * y) + int(x1);
+            short *wput = (short *)(vid.screens[0] + size_t(vid.width) * y * 2) + int(x1);
             for (int x = 0; x < w; x++)
             {
                 *wput = ((*wput & 0x7bde) + (15 << 5)) >> 1;
