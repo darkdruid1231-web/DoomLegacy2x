@@ -288,8 +288,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             ccc->dropoffline = NULL;
 
         // are we afraid of the dropoff?
-        // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
-        if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
+        // 1x P_TryMove only applies this when a contacted line lowered tmr_dropoffz
+        // (tmr_dropoffline). A higher neighbor that raises the floor opening is not a ledge.
+        if (ccc->dropoffline && !allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
             if (ccc->op.Drop() > MAXSTEP)
             {
                 compat::State &cs = compat::Get();

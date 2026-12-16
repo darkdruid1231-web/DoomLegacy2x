@@ -8,12 +8,12 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 | Demo   | Map  | Status                                      |
 |--------|------|---------------------------------------------|
 | DEMO1  | E1M5 | Matches through tic 599; diverges at 600    |
-| DEMO2  | E1M3 | Matches through tic 628; diverges at 629    |
+| DEMO2  | E1M3 | Matches through tic 1166; diverges at 1167  |
 | DEMO3  | E1M7 | RNG matches through tic 198; diverges at 199 |
 | DEMO4  | —    | Not in shareware DOOM1.WAD                  |
 | 1x-recorded demos | — | Not yet compared                     |
 
-DEMO2 was compared tic by tic against 1.48.18. Three gameplay fixes moved the first mismatch from tic 231 to tic 629: a blockmap walk that dropped the rest of a cell when a pickup unlinked itself, autoaim ignoring barrels, and a monster treating an unusable linedef special as a door it had opened. At tic 629 a non-ambush zombieman on the upper floor of E1M3 wakes in 1x because its sector's soundtarget was set by a shot; 2x's sector has no soundtarget and `CheckSight` is false, so it stays asleep. The alert stops at a step whose opening `line_opening_t::Get` measures at the shooter's feet.
+DEMO2 was compared tic by tic against 1.48.18. The match now runs through tic 1166. The tic 629 wake is the gunshot crossing a lift a shotgun guy lowered: linedef 179 is special 88, and 1.x lets a monster start that plat. The XDOOM table left `T_ALLOWMONSTER` clear on specials 4, 10 and 88 (and on the locked manual doors 32, 33 and 34), so 2.x ignored the crossing, the lip at linedef 178 stayed shut, and the zombieman's sector never got a soundtarget. `ConvertLineDef` now sets the monster-activation flag for those vanilla types. The same lifts also ran at the wrong speed (XDOOM stored 1 and 4; 1.x uses `PLATSPEED*4` and `*8` for the blazing plats), so the plat was still down after 1.x had raised it again. A zombieman walking on the returned plat then stopped at tic 819 because 2.x treated a higher neighbor as a ledge. 1.x applies that test only when a contacted line lowered `tmr_dropoffz` (`tmr_dropoffline`); `TryMove` now does the same. At tic 1167 the player's X differs by about 0.02 while both are at health 24, just before the demon kill both engines share. RNG still matches on that tic. The corpse positions drift by about 0.28 by tic 1218.
 
 DEMO3 still diverges at tic 199: 2x calls `ExplodeMissile` (one `P_Random`) and 1x does not. Monster positions still match on that tic; the missile is not in the state dump.
 
@@ -70,7 +70,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 
 ## How to prove the next layer
 
-1. DEMO2 still diverges at tic 629 (gunshot `soundtarget` does not reach the upper floor) and DEMO3 at tic 199 (an extra missile explosion). Shareware has no DEMO4. 1x-recorded demos are still open.
+1. DEMO2 diverges at tic 1167 (player X drifts by about 0.02 just before a shared death; RNG still matches) and DEMO3 at tic 199 (an extra missile explosion). Shareware has no DEMO4. 1x-recorded demos are still open.
 2. The software corona, skin (including sound replacements), 1.48.18 skygen and water/fog paths are in, including the screen-copy water span. Image comparison (task 115) is still open.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.

@@ -2048,6 +2048,46 @@ void ConvertLineDef(line_t *ld)
     // put flags back
     if (alltrigger)
         ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
+
+    // 1.x P_CrossSpecialLine / P_UseSpecialLine let monsters activate these vanilla
+    // types. The XDOOM table leaves T_ALLOWMONSTER clear on them, so a monster
+    // crossing a retriggerable lift (special 88) or a one-shot door/plat never
+    // starts it. Locked manual doors still fail in P_CheckKeys for a monster.
+    //
+    // Those lifts also move at the wrong speed: 1.x uses PLATSPEED*4 (and *8 for
+    // the blazing ones). XDOOM stores 8 and 32, and SPEED() is byte/8, so 2.x
+    // runs them at 1 and 4. A lift that has already returned in 1.x is still
+    // down in 2.x, and the monster that stepped onto it walks a different way.
+    if (game.mode <= gm_doom2)
+    {
+        switch (ld->doomspecial)
+        {
+        case 4:  // W1 door raise
+        case 32: // D1 door blue
+        case 33: // D1 door red
+        case 34: // D1 door yellow
+            ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
+            break;
+
+        case 10: // W1 plat down-wait-up-stay (monsters may cross it)
+        case 88: // WR plat down-wait-up-stay
+            ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
+            ld->args[1] = 32; // SPEED 4
+            break;
+
+        case 21: // S1 plat down-wait-up-stay (player switch)
+        case 62: // SR plat down-wait-up-stay
+            ld->args[1] = 32; // SPEED 4
+            break;
+
+        case 120: // WR blazing plat
+        case 121: // W1 blazing plat
+        case 122: // S1 blazing plat
+        case 123: // SR blazing plat
+            ld->args[1] = 64; // SPEED 8
+            break;
+        }
+    }
 }
 
 /// Converts the relevant parts of a Doom/Heretic map to Hexen format,
