@@ -13,28 +13,17 @@ Status: 2x does **not** have full parity with 1x yet.
 
 ## Confirmed gaps
 
-### Command-line options (task 108)
+### Command-line options (task 108): done
 
-2x reads about 60 options, 1x about 80. Missing in 2x:
+The 1x game switches (`-nomonsters` `-respawn` `-fast` `-deathmatch` `-altdeath` `-teamplay` `-timer` `-turbo` `-coopmonsters` `-infight` `-nomouse` `-nojoy` `-nofiles` `-deh` `-dehacked` `-nocheckwadversion` `-splitscreen`) are implemented in `D_ApplyGameSwitches` (`engine/d_main.cpp`). Platform switches that make no sense here (`-sounddriver`, `-winmidi`, `-cdrom`, `-bpp`, `-lang`, ...) are accepted and print a note. Test: `switches_smoke`.
 
-| Group | Options |
-|---|---|
-| Game setup | `-nomonsters` `-respawn` `-fast` `-deathmatch` `-altdeath` `-teamplay` `-timer` `-turbo` `-game` `-devgame` `-wart` |
-| Files and language | `-deh` `-dehacked` `-nofiles` `-lang` `-nocheckwadversion` |
-| Input and display | `-nomouse` `-nojoy` `-nodinput` `-window` `-native` `-highcolor` `-truecolor` `-bpp` `-screendeg` `-splitscreen` |
-| Multiplayer and sound | `-coopmonsters` `-coopsound` `-infight` `-sounddriver` `-winmidi` `-cdrom` `-cddev` |
+### Console commands (task 109): no gap
 
-`-nomonsters` exists as a cvar in 2x but has no startup switch. `-deh` and the multiplayer switches were not traced through the 2x loader. 1x reference: `d_main.c` around lines 3376 to 3440.
+The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exist only in 1x platform directories (`macos/`, `win32/`, `djgppdos/`) and `t_dumpscript` is commented out in 1x. Nothing to port for the Linux/SDL build.
 
-### Console commands (task 109)
+### Cvars (task 110): done
 
-Missing in 2x: `nextsong` `prevsong` `playsong` `playrandom` `playlist` `stopplaylist` `t_dumpscript` `vid_mode` `vid_modeinfo` `vid_modelist` `vid_nummodes`.
-
-### Cvars (task 110)
-
-Confirmed absent in 2x: `switches` `crosshairscale` `overlay` `play_mode` `nextmap` `bright` `watereffect` `fogeffect` `skygen` `maxsplats` `screenshotdir` `musserver_cmd` `musserver_arg` `musserver_opt` `vid_wait`.
-
-The first regular-expression diff listed about 90 names; many were false positives because 2x declares cvars in several forms (for example `fraglimit`, `timelimit`, `deathmatch`, `dropoff`, `viewsize`). About 25 were checked by hand. The rest still need checking.
+1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, `watereffect`, `skygen`, `maxsplats`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. The features behind the ignored cvars (splat limit, water/fog effects, sky generation) are still not implemented.
 
 ### Savegames (task 118, nice to have)
 

@@ -2176,6 +2176,7 @@ static menuitem_t NetOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Allow autoaim", &cv_allowautoaim, 0),
     menuitem_t(IT_CVAR, NULL, "Allow freelook", &cv_allowmlook, 0),
     menuitem_t(IT_CVAR, NULL, "Allow pause", &cv_allowpause, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow turbo", &cv_allowturbo, 0),
     menuitem_t(IT_CVAR, NULL, "Frag's Weapon Falling", &cv_fragsweaponfalling, 0),
 
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Game Options...", M_GameOption, 0),
@@ -2225,6 +2226,20 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
     menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
     menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
+    // 1x m_menu.c MBF and monster options (task 119)
+    menuitem_t(IT_CVAR, NULL, "Monster behavior", &cv_monbehavior, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster dropoff", &cv_mbf_dropoff, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster falloff", &cv_mbf_falloff, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster pursuit", &cv_mbf_pursuit, 0),
+    menuitem_t(IT_CVAR, NULL, "Monsters stay on lifts", &cv_mbf_staylift, 0),
+    menuitem_t(IT_CVAR, NULL, "Monsters help friends", &cv_mbf_help_friend, 0),
+    menuitem_t(IT_CVAR, NULL, "Monkeys", &cv_mbf_monkeys, 0),
+    menuitem_t(IT_CVAR, NULL, "Friend distance", &cv_mbf_distfriend, 0),
+    menuitem_t(IT_CVAR, NULL, "Avoid hazards", &cv_mbf_monster_avoid_hazard, 0),
+    menuitem_t(IT_CVAR, NULL, "Monsters back off", &cv_mbf_monster_backing, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster friction", &cv_monsterfriction, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster gravity", &cv_monstergravity, 0),
+    menuitem_t(IT_CVAR, NULL, "Door stuck", &cv_doorstuck, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 110)};
 
 Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
