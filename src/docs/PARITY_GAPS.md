@@ -78,6 +78,16 @@ Quality presets, anti-aliasing, anisotropic filtering, the PostFX pages (bloom, 
 
 Extend the inventory test so that every cvar on a 1x menu must be on a 2x menu or on an allow-list with a reason. That keeps the lists above from going stale.
 
+### Menu tree parity (tasks 119 to 122)
+
+The submenu structure itself is part of parity, not only which cvars are reachable. 1x defines 49 menus (`menu_t` in `m_menu.c`), 2x 36 (`Menu` in `engine/menu/menu.cpp`). Matched by name or role: Main, Episode, Skill (1x `NewDef`), Load, Save, Options, Game Options, Net Options, Server Options, Sound, Video Options, Video Mode, Mouse, Control 1 and 2, Read This 1 and 2, OpenGL Options and its Lighting, Fog, Color and Dev pages.
+
+Only in 1x: Single/Multi (`SingleMultiDef`), Two Player, Second Mouse Config, Player Options, Player Director, Setup Multi Player, Menu Options, Effects 1 and 2, Joystick, **Adv Options 1 and 2**, **Map Variation**, **Bot Options**, Connect Options, MP Options, Mouse Control, Control 3, Drawmode, Directory, Message, Lighting, Launch.
+
+Only in 2x: Local Play, Host Game, Online Play, Quality, OpenGL Normal Map, PostFX and Deferred pages, plus the new "Advanced Options" screen (`AdvGameOptionDef`), which holds the MBF options that 1x spreads over Adv Options 1 and 2.
+
+Open work: reproduce 1x's Game Options page layout (about 13 items with links to Adv Options, Map Variation, Bot Options and Network Options) and move the 2x extras behind the same links, so the menu tree matches 1x wherever 2x has the feature. 2x-only pages stay.
+
 ## How to prove parity
 
 Each layer catches things the one before it cannot.
