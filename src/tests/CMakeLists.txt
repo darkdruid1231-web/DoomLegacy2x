@@ -278,6 +278,9 @@ target_include_directories(test_netaddr_gtest PRIVATE
     ${CMAKE_SOURCE_DIR}/include
 )
 target_link_libraries(test_netaddr_gtest PRIVATE gtest)
+if(WIN32)
+  target_link_libraries(test_netaddr_gtest PRIVATE ws2_32)
+endif()
 add_test(NAME netaddr_gtest COMMAND test_netaddr_gtest)
 
 # the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
@@ -309,6 +312,9 @@ target_link_libraries(test_enet_adapter_gtest PRIVATE
     ${ENET_LIBRARIES}
     gtest
 )
+if(WIN32)
+  target_link_libraries(test_enet_adapter_gtest PRIVATE ws2_32 winmm)
+endif()
 add_test(NAME enet_adapter_gtest COMMAND test_enet_adapter_gtest)
 
 # ---------------------------------------------------------------------------
