@@ -99,9 +99,17 @@ DActor *Map::SpawnBlood(const vec_t<fixed_t> &r, int damage)
 /// When player gets hurt by lava/slime, spawn at feet.
 void Map::SpawnSmoke(const vec_t<fixed_t> &r)
 {
-    // x,y offsets were (P_Random() & 8) - 4, meaning either -4 or 4
-    DActor *th =
-        SpawnDActor(r + vec_t<fixed_t>(8 * Random() - 4, 8 * Random() - 4, 3 * Random()), MT_SMOK);
+    // 1x p_mobj.c:3248: feet smoke starts at legacy 1.25. A vanilla demo never
+    // spawns it, and the four PP_Random calls are the gameplay stream.
+    if (game.demoversion < 125)
+        return;
+
+    vec_t<fixed_t> p = r;
+    p.x -= fixed_t(int(P_Random() & 8) + 4);
+    p.y -= fixed_t(int(P_Random() & 8) + 4);
+    p.z += fixed_t(int(P_Random() & 3));
+
+    DActor *th = SpawnDActor(p, MT_SMOK);
     th->vel.z = 1;
     th->tics -= P_Random() & 3;
 
