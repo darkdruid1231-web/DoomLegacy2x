@@ -713,6 +713,17 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
         case 217: // ZDoom Stairs_BuildUpDoom (TODO only partial implementation)
             success = EV_BuildStairs(tag, 0, SPEED(args[1]), HEIGHT(args[2]), 0);
             break;
+        case 228: // ZDoom Plat_RaiseAndStayTx0
+            // Doom 20/22/47/68/95. 1x EV_DoPlat(PLATT_raiseToNearestAndChange):
+            // rise to the next higher neighbor, copy the front sector's floor
+            // texture, clear the sector special, and stay there.
+            success = EV_DoPlat(tag,
+                                line,
+                                plat_t::NHnF | plat_t::SetTexture | plat_t::ZeroSpecial,
+                                SPEED(args[1]),
+                                0,
+                                0);
+            break;
         case 215:      // ZDoom Teleport_Line
             if (!side) // Only teleport when crossing the front side of a line
                 success = EV_SilentLineTeleport(args[1], line, mo, (args[2] & 0x1) ? TP_flip : 0);

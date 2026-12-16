@@ -2089,6 +2089,16 @@ void ConvertLineDef(line_t *ld)
         case 123: // SR blazing plat
             ld->args[1] = 64; // SPEED 8
             break;
+
+        case 20: // S1 raise floor to nearest and change
+        case 22: // W1 raise floor to nearest and change
+        case 47: // G1 raise floor to nearest and change
+        case 68: // SR raise floor to nearest and change
+        case 95: // WR raise floor to nearest and change
+            // 1x p_plats.c uses PLATSPEED/2. XDOOM stores 8, and SPEED() is byte/8,
+            // which would run the plat at full speed.
+            ld->args[1] = 4; // SPEED 0.5
+            break;
         }
     }
 }
