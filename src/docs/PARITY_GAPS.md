@@ -86,6 +86,8 @@ Only in 1x: Single/Multi (`SingleMultiDef`), Two Player, Second Mouse Config, Pl
 
 Only in 2x: Local Play, Host Game, Online Play, Quality, OpenGL Normal Map, PostFX and Deferred pages, plus the new "Advanced Options" screen (`AdvGameOptionDef`), which holds the MBF options that 1x spreads over Adv Options 1 and 2.
 
+**Deliberate deviation: controls are per player.** 1x has two local players (`ControlDef`, `ControlDef2`, `ControlDef3`, `SecondMouseCfgdef`, `TwoPlayerDef`). 2x supports `NUM_LOCALHUMANS` (4) local players and wants the controls to scale by player: key bindings are `gamecontrol[player][...]`, and the mouse cvars are arrays (`cv_usemouse[]`, `cv_mousesensx[]` and so on). So the 1x control, mouse-2 and two-player menus are not copied; the 2x per-player menus replace them. Today's 2x menus only reach player 1 (Input Settings) and player 2 (`Mouse2OptionsDef`, `ControlDef` and `ControlDef2`), so players 3 and 4 have no menu yet. The menu parity test must treat 1x's per-player control menus as covered by the per-player ones, and the 1x config lines (`setcontrol`, `setcontrol2`, `mouse2sens*`) must keep working (they do: task 110).
+
 Open work: reproduce 1x's Game Options page layout (about 13 items with links to Adv Options, Map Variation, Bot Options and Network Options) and move the 2x extras behind the same links, so the menu tree matches 1x wherever 2x has the feature. 2x-only pages stay.
 
 ## How to prove parity
