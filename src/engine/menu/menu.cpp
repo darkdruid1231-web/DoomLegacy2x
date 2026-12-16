@@ -2198,6 +2198,9 @@ void M_NetOption(int choice)
 //                        Game OPTIONS MENU
 //===========================================================================
 
+extern Menu GameOptionDef;
+void M_AdvGameOption(int choice);
+
 static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Item respawn", &cv_itemrespawn, 0),
     menuitem_t(IT_CVAR, NULL, "Item respawn time", &cv_itemrespawntime, 0),
@@ -2226,6 +2229,14 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
     menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
     menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Advanced Options...", M_AdvGameOption, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 0)};
+
+Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
+
+// 1x m_menu.c AdvOption1Menu/AdvOption2Menu: the MBF and monster options live on their own screen
+// instead of making the Game Options page longer (task 119).
+static menuitem_t AdvGameOptions_MI[] = {
     // 1x m_menu.c MBF and monster options (task 119)
     menuitem_t(IT_CVAR, NULL, "Monster behavior", &cv_monbehavior, 0),
     menuitem_t(IT_CVAR, NULL, "Monster dropoff", &cv_mbf_dropoff, 0),
@@ -2240,9 +2251,15 @@ static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Monster friction", &cv_monsterfriction, 0),
     menuitem_t(IT_CVAR, NULL, "Monster gravity", &cv_monstergravity, 0),
     menuitem_t(IT_CVAR, NULL, "Door stuck", &cv_doorstuck, 0),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 110)};
+};
 
-Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
+Menu AdvGameOptionDef("M_OPTTTL", "ADVANCED OPTIONS", &GameOptionDef, ITEMS(AdvGameOptions_MI), 60, 40);
+
+void M_AdvGameOption(int choice)
+{
+    Menu::SetupNextMenu(&AdvGameOptionDef);
+}
+
 
 //===========================================================================
 //                        SOUND VOLUME MENU
