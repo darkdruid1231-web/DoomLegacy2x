@@ -205,6 +205,7 @@ All docs are in [`src/docs/`](src/docs/):
 | `editing.md` | WAD/mod editing reference |
 | `legacy.md` | General gameplay manual |
 | `TODO.md` | Known issues and planned work |
+| `PARITY_GAPS.md` | Where 2x differs from Doom Legacy 1x, and how to prove parity |
 | `BUGS.md` | Known bugs |
 
 Also: [`src/tests/parity/README.md`](src/tests/parity/README.md) (1x parity tooling) and [`tools/phobiata/README.md`](tools/phobiata/README.md).

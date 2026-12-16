@@ -1,5 +1,7 @@
 # Doom Legacy to-do list
 
+The parity work against 1x is tracked in [`PARITY_GAPS.md`](PARITY_GAPS.md).
+
 Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for problems and `features.md` for what exists.
 
 ## Untested content
