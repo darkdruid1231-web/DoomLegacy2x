@@ -36,6 +36,7 @@
 #include "r_things.h"
 
 #include "info.h"
+#include "sounds.h"
 #include "st_lib.h"
 #include "tables.h"
 #include "w_wad.h"
@@ -96,6 +97,8 @@ skin_t::skin_t(const char *n, const char *spritename, const char *fprefix) : cac
     */
     index = 0;
     translation = NULL;
+    for (int i = 0; i < NUMSKINSOUNDS; i++)
+        soundsid[i] = 0;
     sprite = sprites.Get(spritename);
 
     char lumpname[9];
@@ -254,6 +257,21 @@ void SetPlayerSkin(int playernum, char *skinname)
 //
 // Find skin sprites, sounds & optional status bar face, & add them
 //
+int R_SkinSoundSlot(const char *name_or_lump)
+{
+    if (!name_or_lump || !name_or_lump[0])
+        return -1;
+    const char *n = name_or_lump;
+    if ((n[0] == 'd' || n[0] == 'D') && (n[1] == 's' || n[1] == 'S'))
+        n += 2;
+    static const char *const names[skin_t::NUMSKINSOUNDS] = {
+        "plpain", "slop", "oof", "pldeth", "pdiehi", "noway", "punch", "radio", "jump", "ouch"};
+    for (int i = 0; i < skin_t::NUMSKINSOUNDS; i++)
+        if (!strcasecmp(n, names[i]))
+            return i;
+    return -1;
+}
+
 static void AddOneSkin(const char *text)
 {
     if (skin_count >= MAX_SKINS)
@@ -307,6 +325,39 @@ static void AddOneSkin(const char *text)
     skin_t *sk = new skin_t(name, sprite, face);
     sk->index = skin_count;
     sk->translation = R_BuildSkinTranslation(text);
+    // Second pass: ds<sound> = ds<lump> replacements (1.x r_things.c R_AddSkins).
+    p = text;
+    while (*p)
+    {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            p++;
+        if (*p == '/' && p[1] == '/')
+        {
+            while (*p && *p != '\n')
+                p++;
+            continue;
+        }
+        char key[32], val[64];
+        int k = 0, v = 0;
+        while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && k < 31)
+            key[k++] = *p++;
+        key[k] = 0;
+        while (*p == ' ' || *p == '\t' || *p == '=')
+            p++;
+        while (*p && *p != '\n' && *p != '\r' && v < 63)
+            val[v++] = *p++;
+        val[v] = 0;
+        while (v > 0 && (val[v - 1] == ' ' || val[v - 1] == '\t'))
+            val[--v] = 0;
+        int slot = R_SkinSoundSlot(key);
+        if (slot < 0 || !val[0])
+            continue;
+        const char *repl = val;
+        if ((repl[0] == 'd' || repl[0] == 'D') && (repl[1] == 's' || repl[1] == 'S'))
+            repl += 2;
+        if (repl[0])
+            sk->soundsid[slot] = S_AddSkinSound(repl);
+    }
     skin_list[skin_count++] = sk;
     CONS_Printf("added skin '%s' (sprite %s)\n", name, sprite);
 }

@@ -25,7 +25,7 @@ The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exis
 
 ### Cvars (task 110): done
 
-1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. `watereffect`, `fogeffect`, `skygen` and `maxsplats` are real: water/fog drive the software effect table, skygen builds a 240-row sky, and maxsplats caps the wall-splat pool.
+1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. `watereffect`, `fogeffect`, `skygen` and `maxsplats` are real: water/fog drive the software effect table and the screen-copy water span, skygen runs the 1.48.18 240-row blob generator, and maxsplats caps the wall-splat pool.
 
 ### Name inventory (task 111): done
 
@@ -147,9 +147,9 @@ These were verified by direct comparison of 1x 1.48.18 sources against the curre
 
 ### Software renderer
 - `r_splats.cpp` matches 1x size and function; `maxsplats` cvar is ignored.
-- `r_skygen.cpp` implements skygen (column composite, simplified blob extender). The drawer samples the generated 240-row columns. Full 1x blob enclosures remain a refinement.
-- Software coronas use the per-sprite light table (colour, radius, flicker). `S_SKIN` skins supply a sprite and a colour translation in software mode.
-- `cv_watereffect` / `cv_fogeffect` select 1.x effects. Linedefs 300–304 fill the effect table and the software plane drawer uses it.
+- `r_skygen.cpp` is the 1.48.18 blob-enclosure generator (merge, enclosure, `edge_by_slope`, star modes). The drawer samples the generated 240-row columns.
+- Software coronas use the per-sprite light table (colour, radius, flicker). `S_SKIN` skins supply a sprite, a colour translation, and the ten player-sound replacements in software mode.
+- `cv_watereffect` / `cv_fogeffect` select 1.x effects. Linedefs 300–304 fill the effect table. Fog uses a fog span; swimmable non-fog floors use the screen-copy water span after sprites.
 - See `REMAINING_GAPS.md` Priority 2 for details.
 
 ### Linedef specials

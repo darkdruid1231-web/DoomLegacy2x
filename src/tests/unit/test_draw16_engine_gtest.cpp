@@ -9,6 +9,9 @@
 #include "r_draw.h"
 #include "r_fogwater.h"
 #include "r_main.h"
+#include "r_plane.h"
+#include "r_sky.h"
+#include "sounds.h"
 #include "r_sprite.h"
 #include "hardware/hw_lightdefs.h"
 #include "info.h"
@@ -192,6 +195,130 @@ TEST(FogWater, HashTextureBuildsAnEffect)
     EXPECT_EQ(FW_fogdust, R_GetFWEffect(id));
     EXPECT_TRUE(R_FW_IsFog(R_GetFWEffect(id)));
     EXPECT_EQ(1, R_Create_FW_effect(301, "WATER0"));
+}
+
+TEST(SkinSounds, SlotsAndReplacementLumps)
+{
+    EXPECT_EQ((int)skin_t::SKSPLPAIN, R_SkinSoundSlot("plpain"));
+    EXPECT_EQ((int)skin_t::SKSPLPAIN, R_SkinSoundSlot("DSPLPAIN"));
+    EXPECT_EQ((int)skin_t::SKSOUCH, R_SkinSoundSlot("dsouch"));
+    EXPECT_EQ((int)skin_t::SKSJUMP, R_SkinSoundSlot("jump"));
+    EXPECT_EQ(-1, R_SkinSoundSlot("pistol"));
+    EXPECT_EQ(-1, R_SkinSoundSlot("ds"));
+
+    int id = S_AddSkinSound("ouch2");
+    EXPECT_GT(id, 0);
+    EXPECT_EQ(id, S_AddSkinSound("OUCH2"));
+    const char *lump = S_GetSoundLump(id);
+    ASSERT_TRUE(lump != NULL);
+    EXPECT_STREQ("DSOUCH2", lump);
+
+    // A normal DSPLPAIN is redirected through the skin table the way S_StartSound does.
+    const int base = 9001;
+    S_AddDehSound(base, "PLPAIN", 64);
+    ASSERT_TRUE(S_GetSoundLump(base) != NULL);
+    EXPECT_STREQ("DSPLPAIN", S_GetSoundLump(base));
+    int soundsid[skin_t::NUMSKINSOUNDS];
+    memset(soundsid, 0, sizeof(soundsid));
+    EXPECT_EQ(base, S_ResolveSkinSound(base, soundsid));
+    soundsid[skin_t::SKSPLPAIN] = id;
+    EXPECT_EQ(id, S_ResolveSkinSound(base, soundsid));
+    EXPECT_EQ(base, S_ResolveSkinSound(base, NULL));
+}
+
+TEST(SkyGen, BlobExtendsASolidRunPastTheSource)
+{
+    // A run only a few columns wide is pinched shut by the 1.x slope (about 6
+    // columns per row near the texture). A 33-column run survives one step.
+    const int tw = 64, th = 8;
+    byte cols[tw * th];
+    memset(cols, 7, sizeof(cols));
+    for (int r = 0; r < th; r++)
+        for (int c = 8; c <= 40; c++)
+            cols[c * th + r] = 20;
+    byte *pict = R_SkyGen_FromColumns(cols, tw, th, 12);
+    ASSERT_TRUE(pict != NULL);
+    // Source band starts at row 240-12-8 = 220. The blob walk paints the row above it.
+    const int sky_top = 240 - 12 - th;
+    uint32_t *colofs = reinterpret_cast<uint32_t *>(pict);
+    bool extended = false;
+    for (int c = 8; c <= 40; c++)
+    {
+        byte *col = pict + colofs[c];
+        if (col[sky_top - 1] == 20)
+            extended = true;
+        EXPECT_EQ(20, col[sky_top]) << "source row kept in column " << c;
+    }
+    EXPECT_EQ(7, (pict + colofs[0])[sky_top]);
+    EXPECT_TRUE(extended);
+    byte *again = R_SkyGen_FromColumns(cols, tw, th, 12);
+    ASSERT_TRUE(again != NULL);
+    uint32_t *aofs = reinterpret_cast<uint32_t *>(pict);
+    uint32_t *bofs = reinterpret_cast<uint32_t *>(again);
+    for (int c = 0; c < tw; c++)
+        EXPECT_EQ(0, memcmp(pict + aofs[c], again + bofs[c], 240)) << "column " << c;
+    Z_Free(pict);
+    Z_Free(again);
+
+    R_SkyGen_ResetRandom();
+    EXPECT_EQ(44429, R_SkyGen_Random());
+    EXPECT_EQ(17655, R_SkyGen_Random());
+    EXPECT_EQ(45512, R_SkyGen_Random());
+    EXPECT_EQ(64688, R_SkyGen_Random());
+}
+
+TEST(OldWater, FlatModulatesTheCopiedPixel)
+{
+    EXPECT_EQ(100, R_OldWaterShade(100, 128));
+    EXPECT_EQ(105, R_OldWaterShade(100, 128 + 40));
+    EXPECT_EQ(95, R_OldWaterShade(100, 128 - 40));
+    EXPECT_EQ(0, R_OldWaterShade(0, 0));
+    EXPECT_EQ(255, R_OldWaterShade(255, 255));
+}
+
+TEST(OldWater, SpanReadsTheScreenCopy)
+{
+    const int W = 8, H = 4;
+    byte view[W * H];
+    byte copy[W * H];
+    byte *rows[H];
+    byte **saved_ylookup = ylookup;
+    int saved_w = vid.width, saved_h = vid.height, saved_bpp = vid.BytesPerPixel;
+    int saved_col[W];
+    memcpy(saved_col, columnofs, sizeof(saved_col));
+    memset(view, 0, sizeof(view));
+    memset(copy, 100, sizeof(copy));
+    byte flat[64 * 64];
+    memset(flat, 168, sizeof(flat)); // 128+40 -> +5
+    for (int y = 0; y < H; y++)
+        rows[y] = view + y * W;
+    ylookup = rows;
+    vid.width = W;
+    vid.height = H;
+    vid.BytesPerPixel = 1;
+    for (int x = 0; x < W; x++)
+        columnofs[x] = x;
+    R_SetWaterScreen(copy);
+    ds_source = flat;
+    ds_xbits = 6;
+    ds_ybits = 6;
+    ds_xfrac.setvalue(0);
+    ds_yfrac.setvalue(0);
+    ds_xstep.setvalue(0);
+    ds_ystep.setvalue(0);
+    ds_x1 = 1;
+    ds_x2 = 3;
+    ds_y = 2;
+    R_DrawWaterSpan_8();
+    EXPECT_EQ(105, view[2 * W + 1]);
+    EXPECT_EQ(105, view[2 * W + 3]);
+    EXPECT_EQ(0, view[2 * W + 0]);
+    R_SetWaterScreen(NULL);
+    ylookup = saved_ylookup;
+    vid.width = saved_w;
+    vid.height = saved_h;
+    vid.BytesPerPixel = saved_bpp;
+    memcpy(columnofs, saved_col, sizeof(saved_col));
 }
 
 TEST_F(Draw16, SpanMapsFlatThroughColormapToHighcolor)

@@ -20,10 +20,10 @@ Next step: obtain the first differing tic’s state dumps for DEMO2 and DEMO3 an
 Independent comparison of 1x `r_*.c` vs 2x `video/r_*.cpp`:
 
 - **r_splats**: Fully ported (~660 lines both sides). `cv_splats` on/off works. `cv_maxsplats` is now wired (wall splat pool limit, matching 1x; floor splats still use MAXLEVELSPLATS).
-- **r_sky**: `cv_skygen` is real and active. `r_skygen.cpp` composites source columns, does dominant-color fill, runs a ported `edge_by_slope` blob extender, and places stars. Generated columns are 240 rows and the sky drawer samples with that height (not a 256-row mask). Full 1x blob structure (enclosures, importance, multi-pass) remains a refinement.
-- **r_things**: Software coronas use the same per-sprite light table as the hardware renderer (`LookupSpriteCorona` / `hw_lightdefs`), including colour, radius and flicker. Sprites with no corona are skipped. Software skins are loaded by the S_SKIN loader in `r_sprite.cpp` (sprite, face, and colour translation). See `src/docs/SKINS.md`.
+- **r_sky**: `cv_skygen` is real and active. `r_skygen.cpp` is the 1.48.18 blob-enclosure generator: dominant-colour fill, `sky_blob` merge and enclosure, `edge_by_slope`, and the star modes. Generated columns are 240 rows and the sky drawer samples with that height (not a 256-row mask).
+- **r_things**: Software coronas use the same per-sprite light table as the hardware renderer (`LookupSpriteCorona` / `hw_lightdefs`), including colour, radius and flicker. Sprites with no corona are skipped. Software skins are loaded by the S_SKIN loader in `r_sprite.cpp` (sprite, face, colour translation, and the ten `ds*` sound replacements). See `src/docs/SKINS.md`.
 - **r_segs**: Core wall, thick-side, masked, and splat paths exist. 1x’s custom drawmem/pool16 helpers and deeper fog/opening management are simplified or absent.
-- **watereffect / fogeffect**: Cvars use the 1.x effect list (Clear, Fog Dust, Fog Sheet, …). `r_fogwater.cpp` keeps the `fweff` table. Linedef specials 300/301/302/304 read a `#aaaX` upper texture into that table, and the software plane drawer uses the alpha (translucent span) or a fog span. Swimmable water also ripples.
+- **watereffect / fogeffect**: Cvars use the 1.x effect list (Clear, Fog Dust, Fog Sheet, …). `r_fogwater.cpp` keeps the `fweff` table. Linedef specials 300/301/302/304 read a `#aaaX` upper texture into that table, and the software plane drawer uses the alpha (translucent span) or a fog span. Swimmable non-fog floors are drawn after the sprites by the 1.x screen-copy water span: the finished view is blitted and each water texel lightens or darkens that copy. Fog floors stay on the fog span.
 
 Image comparison (task 115) will fail in more places than simple tolerance; the missing paths above must be ported or deliberately dropped.
 
@@ -69,7 +69,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 ## How to prove the next layer
 
 1. Finish DEMO2/DEMO3/DEMO4 + 1x-recorded demos.
-2. The software corona, skin, skygen sampling and water/fog paths are in. Image comparison (task 115) is still open, as is the full skygen blob pass.
+2. The software corona, skin (including sound replacements), 1.48.18 skygen and water/fog paths are in, including the screen-copy water span. Image comparison (task 115) is still open.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.
 5. Verify Heretic/Hexen with real IWADs.
@@ -108,7 +108,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 ### Other incomplete areas
 - 1x savegame format reader missing.
 - Some 1x menu pages/cvars deliberately not exposed (console still works).
-- Software renderer refinements still open: full 1x skygen blob enclosures (sampling height is fixed), and the old screen-copy water span (`OLDWATER`) is not used — 3D-floor water/fog is.
+- Software renderer: the 1.48.18 sky generator and the screen-copy water span both run. Image comparison against 1.x is still open.
 - Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 

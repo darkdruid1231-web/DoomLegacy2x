@@ -41,5 +41,9 @@ byte *R_Generate_Sky(Material *skytex);
 void R_SkyGen_Refresh();
 byte *R_SkyGen_GetColumn(int col);
 int R_SkyGen_Height();
+/// 1.48.18 blob generator. `column_major` is tw columns of th bytes each.
+byte *R_SkyGen_FromColumns(const byte *column_major, int tw, int th, int mode);
+void R_SkyGen_ResetRandom();
+int R_SkyGen_Random();
 
 #endif

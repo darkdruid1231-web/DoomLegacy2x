@@ -1451,7 +1451,11 @@ void Rend::R_DrawSprite(vissprite_t *spr)
 //
 void Rend::R_DrawMasked()
 {
-    // Software coronas are drawn per-sprite in R_DrawSprite
+    // Software coronas are drawn per-sprite in R_DrawSprite.
+    // Swimmable water planes are deferred so they can distort a copy of the
+    // finished view (1.x OLDWATER: sprites first, then the water span).
+    visplane_t *waterplanes[256];
+    int nwater = 0;
     drawnode_t *r2;
     drawnode_t *next;
 
@@ -1462,7 +1466,10 @@ void Rend::R_DrawMasked()
         if (r2->plane)
         {
             next = r2->prev;
-            R_DrawSinglePlane(r2->plane, true);
+            if (r2->plane->watersurface && nwater < 256)
+                waterplanes[nwater++] = r2->plane;
+            else
+                R_DrawSinglePlane(r2->plane, true);
             R_DoneWithNode(r2);
             r2 = next;
         }
@@ -1490,4 +1497,6 @@ void Rend::R_DrawMasked()
         }
     }
     R_ClearDrawNodes();
+    if (nwater)
+        R_DrawDeferredWater(waterplanes, nwater);
 }

@@ -21,6 +21,7 @@ translation = 112:127=176:191
 | `sprite`      | Sprite prefix to replace (usually `PLAY`)    |
 | `face`        | Status-bar face prefix (usually `STF`)       |
 | `translation` | Palette remap range (`start:end=newstart:newend`) |
+| `dsplpain` … `dsouch` | Replacement lump for that player sound (`dsplpain = dsnewpain`) |
 
 ## Example: red player skin
 
@@ -52,6 +53,6 @@ skin redplayer
 - `name`, `sprite` and `face` select the skin. `sprite` must be four characters (`PLAY` or a replacement prefix whose lumps are between `S_START` and `S_END`).
 - `translation 112:127=32:47` remaps a palette range. `color red` (also brown, gray, blue, yellow, lightred) remaps the green player ramp the same way the built-in colour tables do.
 - A skin translation is what the software sprite drawer uses. With no translation, the player's colour (`options.color`) still remaps the green ramp.
-- Sound replacements inside `S_SKIN` are not applied yet.
+- Sound replacements are applied. A line `dsplpain = dsouch2` (also `slop`, `oof`, `pldeth`, `pdiehi`, `noway`, `punch`, `radio`, `jump`, `ouch`) registers `DSOUCH2` and `S_StartSound` plays that lump when the actor's skin replaces the matching `DSPLPAIN` (and the other nine). Unset slots keep the original sound.
 
 Skin 0 is the built-in marine and does not replace the player sprite. `options.skin` selects a later skin by index.

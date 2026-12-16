@@ -143,8 +143,9 @@ struct skin_t : public cacheitem_t
     int index;                      ///< index in the skin list (0 = marine)
     byte *translation;              ///< optional 256-byte colour remap, or NULL
 
-    // specific sounds per skin
-    // short       soundsid[NUMSKINSOUNDS]; // sound # in S_sfx table
+    /// Replacement sound ids for the 10 skin sounds. 0 = keep the normal sound.
+    /// Indexed by skinsound_t. 1.x skins[].soundsid.
+    int soundsid[NUMSKINSOUNDS];
 
   public:
     skin_t(const char *name, const char *spritename, const char *fprefix);
@@ -156,6 +157,8 @@ skin_t *R_SkinByIndex(int index);
 byte *R_GetSkinColormap(int skin);
 /// Build a 256-byte remap from an S_SKIN lump. NULL when it names no translation.
 byte *R_BuildSkinTranslation(const char *text);
+/// "plpain" or "DSPLPAIN" -> skinsound_t, or -1 when it is not a skin sound.
+int R_SkinSoundSlot(const char *name_or_lump);
 void SetPlayerSkin(int playernum, char *skinname);
 void R_AddSkins(int wadnum);
 

@@ -49,7 +49,7 @@ Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for probl
 ## Deep-dive additions (December 2026)
 
 ### Software renderer
-- Software coronas, skins, skygen sampling and 3D-floor water/fog are in. Still open: the full 1x skygen blob enclosure pass.
+- Software coronas, skins (sprite, translation, and `ds*` sound replacements), the 1.48.18 sky generator, 3D-floor water/fog, and the screen-copy water span are in.
 - ~~Wire `maxsplats`~~ Done (cv_maxsplats limits wall splat pool).
 - `watereffect` / `fogeffect` drive the software water and fog table (linedefs 300–304).
 

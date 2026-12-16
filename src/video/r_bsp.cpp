@@ -36,6 +36,7 @@
 #include "p_polyobj.h"
 
 #include "r_bsp.h"
+#include "r_fogwater.h"
 #include "r_plane.h"
 #include "r_render.h" // experiment
 #include "r_splats.h"
@@ -879,6 +880,12 @@ void Rend::R_Subsector(int num)
                                                    frontsector->lightlist[light].extra_colormap,
                                                    rover,
                                                    false);
+            if (ffloor[numffloors].plane && (rover->flags & FF_SWIMMABLE))
+            {
+                int effect = rover->fw_effect ? R_GetFWEffect(rover->fw_effect) : FW_clear;
+                if (!R_FW_IsFog(effect))
+                    ffloor[numffloors].plane->watersurface = true;
+            }
 
             ffloor[numffloors].height = *rover->bottomheight;
             ffloor[numffloors].ffloor = rover;
@@ -903,6 +910,12 @@ void Rend::R_Subsector(int num)
                                                    frontsector->lightlist[light].extra_colormap,
                                                    rover,
                                                    false);
+            if (ffloor[numffloors].plane && (rover->flags & FF_SWIMMABLE))
+            {
+                int effect = rover->fw_effect ? R_GetFWEffect(rover->fw_effect) : FW_clear;
+                if (!R_FW_IsFog(effect))
+                    ffloor[numffloors].plane->watersurface = true;
+            }
             ffloor[numffloors].height = *rover->topheight;
             ffloor[numffloors].ffloor = rover;
             numffloors++;
