@@ -578,8 +578,12 @@ static bool PIT_CheckThing(Actor *thing)
     const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
-    // 1x p_map.c:1226: a vanilla demo (version < 111) blocks on any solid thing, at any height
-    if (z_reach_check && !(game.demoversion < 111 && game.mode < gm_heretic))
+    // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
+    // Missiles still use the overhead test at p_map.c:853, so a fireball
+    // flies over a corpse whose height was shrunk.
+    const bool solid_any_height = game.demoversion < 111 && game.mode < gm_heretic &&
+                                  !(tmthing->flags & MF_MISSILE);
+    if (z_reach_check && !solid_any_height)
     {
         // outside Z reach?
         if (tmthing->Feet() >= thing->Top())
