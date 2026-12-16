@@ -52,7 +52,42 @@ Chex Quest plasma, rocket and BFG light colours. Main's GL light system replaced
 
 - **Heretic.** 1x ships complete Heretic (`p_heretic.c`, `p_henemy.c`, `p_hpspr.c`). 2x has the code, but it has never run against a Heretic or Hexen WAD (task 116).
 - **Linedef specials.** 2x translates Doom and Boom specials into a Hexen-style table, so a number-by-number comparison with the 286 `case` labels in 1x `p_spec.c` is not possible. An earlier audit found no gaps; no test enumerates them (task 113).
-- **Not examined at all:** software renderer output (fuzz, translucency, fog, sky, splats), status bar, menus, sound mixing, intermission and finale screens (task 115).
+- **Not examined at all:** software renderer output (fuzz, translucency, fog, sky, splats), status bar, sound mixing, intermission and finale screens (task 115).
+
+## Menus (tasks 119 to 122)
+
+Compared by reading the menu tables in 1x `m_menu.c` and 2x `engine/menu/menu.cpp`, mapping each menu entry to the registered cvar name. Menus were not run, items hidden behind `#if` in 1x may not be built, and menus defined at run time from `MENUDEF` lumps were not counted. Non-cvar items (actions, links) were only compared by menu, not entry by entry.
+
+The 1x menus reach 154 registered cvars, the 2x menus 131. 76 cvars are on a 1x menu and on no 2x menu, and 56 are on a 2x menu and no 1x menu.
+
+### On a 1x menu, missing from the 2x menus
+
+- **Gameplay and MBF** (1x Advanced Options 1 and 2, Game Options): `dropoff` `pursuit` `monkeys` `helpfriend` `staylift` `falloff` `distfriend` `monsterfriction` `monstergravity` `doorstuck` `mon_avoidhazard` `mon_backing` `predictingmonsters` `monsterbehavior` `blockmap_gen` `allowturbo`. Several of these were added to 2x during the parity work and are reachable only from the console (task 119).
+- **Network transfer:** `download_files` `download_savegame` `netrepair` (Connect Options); `sv_download_files` `sv_download_savegame` `sv_netrepair` (Server Options).
+- **Sound:** `music_source` `musserver_opt` `snd_opt` `rndsoundpitch` `menusound`.
+- **Mouse and joystick:** `mousedouble` `mousemotion` `grabinput` `mouse2type` `invertmouse2` `joydeadzone` `joydouble`.
+- **Effects and video:** `fuzzymode` `maxsplats` `sprites_limit` `skygen` `watereffect` `fogeffect` `oof_2s` `corrclipwidth` `con_fontsize` `msg_fontsize` `darkback` `gammafunc` `viewfit` `vid_ticrate` `vid_wait` `gr_translucenthud` `gr_fov` `gr_corona_draw` `gr_polygon_shape` `monball_light`.
+- **Other:** the ServerMenu `monsters` and `nextmap`, and the Map Adjust items (`add_litter` `add_vermin` `add_robot`, `vary_size`, `vary_percent`, `monster_vary`, `monsterhealth`, `ammopickup`, `armorpickup`, `healthpickup`, `size_vermin`, `mapthingadjustmaster`).
+
+Some of these have a 2x equivalent under another name (for example `vid_wait` is `vsync`, `gr_fov` is `fov`, `corona` is `gr_coronas`), and some cvars do not exist in 2x at all (see task 110). Task 120 separates the two cases.
+
+### 1x menus with no 2x counterpart (task 121)
+
+- Launch menu: `home`, `doomwaddir`, `config`, `switch`, `iwad`, `game`.
+- Map Adjust (variation) menu.
+- Joystick options.
+- Two Player setup.
+- The Connect page with server search.
+
+These need a decision from the project owner: port, replace with a `MENUDEF` page, or drop.
+
+### On a 2x menu, not in 1x
+
+Quality presets, anti-aliasing, anisotropic filtering, the PostFX pages (bloom, FXAA, SSAO, god rays, volumetric fog, sun position), deferred lighting, SSR, cube shadows, normal maps, aspect ratio, FPS limit, `allowpause`, `exitmode`, `hiddenplayers`, `masterserver`, `weaponrecoil`, `voodoodolls`, `jumpspeed` and the master server and search address settings. These are additions, not regressions, but they should be listed as such in the manual.
+
+### Proof (task 122)
+
+Extend the inventory test so that every cvar on a 1x menu must be on a 2x menu or on an allow-list with a reason. That keeps the lists above from going stale.
 
 ## How to prove parity
 
@@ -77,4 +112,4 @@ Each layer catches things the one before it cannot.
 
 ## Task index
 
-108 command-line options, 109 console commands, 110 cvars, 111 inventory test, 112 demo replay, 113 per-special scenarios, 114 round trips, 115 renderer image comparison, 116 Heretic and Hexen IWADs, 117 Chex light colours, 118 1x savegame reader (nice to have).
+108 command-line options, 109 console commands, 110 cvars, 111 inventory test, 112 demo replay, 113 per-special scenarios, 114 round trips, 115 renderer image comparison, 116 Heretic and Hexen IWADs, 117 Chex light colours, 118 1x savegame reader (nice to have), 119 menus: gameplay and MBF options, 120 menus: net, sound, mouse, joystick and effects options, 121 menus: decide on whole 1x menus, 122 menu parity test.
