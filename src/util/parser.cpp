@@ -117,20 +117,35 @@ void Parser::RemoveComments(char c, bool linestart)
 {
     if (linestart)
     {
-        // only interpret it as a comment if it is in the beginning of a line
-        // (for DeHackEd and the stupid ID # thing!)
-        char *p = s;
-        while (p < me)
+        // A comment-only line is removed, not turned into a blank line. BEX
+        // sections end on a real blank line, and a '#' comment must not end them.
+        // Inline '#' (the DeHackEd "ID # thing") is left alone.
+        char *w = ms;
+        char *r = ms;
+        while (r < me)
         {
-            if (p[0] == '\n' && p[1] == c)
+            char *line = r;
+            while (r < me && *r != '\n')
+                r++;
+            char *t = line;
+            while (t < r && (*t == ' ' || *t == '\t'))
+                t++;
+            bool comment = (t < r && *t == c);
+            if (!comment)
             {
-                p++;
-                while (p < me && *p != '\n')
-                    *p++ = ' ';
+                while (line < r)
+                    *w++ = *line++;
+                if (r < me && *r == '\n')
+                    *w++ = '\n';
             }
-            else
-                p++;
+            if (r < me && *r == '\n')
+                r++;
         }
+        me = w;
+        length = (int)(me - ms);
+        if (me)
+            *me = '\0';
+        s = e = ms;
         return;
     }
 
@@ -214,6 +229,16 @@ bool Parser::NewLine(bool pass_ws)
     }
 
     return false; // lump ends
+}
+
+void Parser::UnreadLine()
+{
+    if (e > s)
+    {
+        e--;
+        *e = '\n';
+        e = s;
+    }
 }
 
 // passes any contiguous whitespace

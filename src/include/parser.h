@@ -74,6 +74,8 @@ class Parser
 
     // line-oriented methods
     bool NewLine(bool pass_ws = true);
+    /// Undo the most recent NewLine so the caller can parse this line instead.
+    void UnreadLine();
     void PassWS();
     int LineReplaceChars(char from, char to);
     char *GetToken(const char *delim);

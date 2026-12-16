@@ -447,7 +447,7 @@ static void D_IdentifyVersion()
     // The -iwad parameter just means that we MUST have this wad file
     // in order to continue. It is also loaded right after legacy.wad.
 
-#define NUM_IWADS 11
+#define NUM_IWADS 13
     struct
     {
         const char *wadname;
@@ -466,6 +466,8 @@ static void D_IdentifyVersion()
         {"heretic1.wad", gm_heretic, gmi_heretic},
         {"chex1.wad", gm_doom1, gmi_chex1},
         {"chex.wad", gm_doom1, gmi_chex1},
+        {"freedoom2.wad", gm_doom2, gmi_doom2},
+        {"freedoom1.wad", gm_doom1, gmi_ultimate},
     };
 
     // default
@@ -551,8 +553,8 @@ static void D_IdentifyVersion()
         {
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
-                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad or chex.wad\n"
-                    "from any shareware or commercial version of Doom, Heretic or Hexen!\n");
+                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad, chex.wad,\n"
+                    "freedoom1.wad or freedoom2.wad.\n");
         }
     }
 

@@ -402,6 +402,8 @@ DECORATE is a language for defining mapthing properties, introduced by ZDoom. TO
 
 Legacy supports the most important DeHackEd and BEX (Boom EXtensions to DeHackEd) features. Some of the features are **deprecated**, which means that you should not use them since there is a better way to achieve the same effect.
 
+A BEX `[STRINGS]` line replaces a pickup message, a quit message, a cast name, or a level name (`HUSTR_E1M1`, `HUSTR_1`, …) when that name is one the game uses. A mnemonic with no string, a cheat line with no `=`, and a cheat code that does not fit its slot are reported and skipped. The same is true of any other line the parser does not recognise: it is a warning, and parsing continues.
+
 | Feature | Support status | Notes |
 |---|---|---|
 | Thing | full | BEX flag mnemonics are supported, with extensions. |
