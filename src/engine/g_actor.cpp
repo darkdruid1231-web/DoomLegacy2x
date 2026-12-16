@@ -1968,7 +1968,12 @@ bool DActor::CheckMissileSpawn()
 
     if (!TryMove(pos.x, pos.y, true).first)
     {
-        ExplodeMissile();
+        // 1x P_CheckMissileSpawn explodes once when the spawn nudge is blocked.
+        // PIT_CheckThing only damages; the explosion is this call. Touch already
+        // ran ExplodeMissile when a thing was hit, and a second call runs
+        // A_Explode again (P_Random once, splash twice).
+        if (!exploded)
+            ExplodeMissile();
         return false;
     }
     return true;
