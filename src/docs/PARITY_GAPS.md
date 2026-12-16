@@ -120,3 +120,13 @@ Each layer catches things the one before it cannot.
 ## Task index
 
 108 command-line options, 109 console commands, 110 cvars, 111 inventory test, 112 demo replay, 113 per-special scenarios, 114 round trips, 115 renderer image comparison, 116 Heretic and Hexen IWADs, 117 Chex light colours, 118 1x savegame reader (nice to have), 119 menus: gameplay and MBF options, 120 menus: net, sound, mouse, joystick and effects options, 121 menus: decide on whole 1x menus, 122 menu parity test.
+
+## Demo replay vs 1x (#112)
+
+`parity_demo1` replays the stock DEMO1 (E1M5) in 1x and headless 2x and compares the state dumps
+(player, monsters, RNG index). Matches for the first 27 tics. Fixed on the way: `-playdemo` now
+works headless, vanilla demo cmds are doubled to 2x units, player lookup is 1-based, the vanilla
+cmd is consumed one tic after it is read (as in 1x), and `lastlook` rolls follow 1x's version gate.
+
+Open gap: from tic ~28 (player stepping down, z < 0) 2x moves slightly faster than 1x; the RNG
+stays aligned until tic 85. DEMO2/DEMO3 and 1x-recorded demos are not yet compared.

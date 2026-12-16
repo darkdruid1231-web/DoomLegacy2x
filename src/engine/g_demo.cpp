@@ -328,6 +328,12 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
     }
     demo_p += n;
     FromDemoCmd(demo_old[playernum], *cmd);
+    if (demo_header.format != demofmt::DEMO_FORMAT_2X)
+    {
+        // 1x walks in half the units of 2x (see tests/parity/README.md, bot ticcmds)
+        cmd->forward *= 2;
+        cmd->side *= 2;
+    }
 }
 
 /// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
@@ -335,8 +341,8 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
 static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
 {
     PlayerPawn *pawn = p ? p->pawn : NULL;
-    c.forward = d.forward;
-    c.side = d.side;
+    c.forward = d.forward * 2; // 2x walks with twice the units of 1x
+    c.side = d.side * 2;
     c.yaw = short((pawn ? (pawn->yaw >> 16) : 0) + d.angle);
     c.pitch = pawn ? (pawn->pitch >> 16) : 0;
     c.buttons = d.buttons & (demofmt::VBT_ATTACK | demofmt::VBT_USE);
@@ -382,24 +388,42 @@ bool GameInfo::RunDemoTic()
                     return false;
                 }
                 demo_p += r;
-                player_iter_t it = Players.find(n);
+                player_iter_t it = Players.find(n + 1); // player numbers start at 1
                 if (it != Players.end())
                 {
                     VanillaToTiccmd(d, it->second, c);
-                    it->second->cmd = c;
+                    // 1x consumes a demo cmd one tic after it is read (its
+                    // BuildTiccmd runs ahead of G_Ticker): delay by one tic.
+                    static ticcmd_t pending[demofmt::MAX_DEMO_PLAYERS];
+                    static short pending_turn[demofmt::MAX_DEMO_PLAYERS];
+                    static bool have_pending[demofmt::MAX_DEMO_PLAYERS];
+                    if (!have_pending[n] || tic <= 1)
+                    {
+                        pending[n] = ticcmd_t();
+                        pending_turn[n] = 0;
+                        have_pending[n] = true;
+                    }
+                    // the delayed cmd keeps the turn relative to the facing now
+                    short facing = it->second->pawn ? short(it->second->pawn->yaw >> 16) : short(c.yaw - d.angle);
+                    ticcmd_t cur = pending[n];
+                    cur.yaw = short(facing + pending_turn[n]);
+                    cur.pitch = c.pitch;
+                    it->second->cmd = cur;
+                    pending[n] = c;
+                    pending_turn[n] = d.angle;
                 }
                 continue;
             }
             ReadDemoTiccmd(&c, n);
             if (!demoplayback) // ended
                 return false;
-            player_iter_t it = Players.find(n);
+            player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it != Players.end())
                 it->second->cmd = c;
         }
         else
         {
-            player_iter_t it = Players.find(n);
+            player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it == Players.end())
                 continue;
             WriteDemoTiccmd(&it->second->cmd, n);
@@ -505,6 +529,14 @@ void GameInfo::PlayDemo(char *defdemoname)
             snprintf(mapname, sizeof(mapname), "MAP%02d", h.map);
         else
             snprintf(mapname, sizeof(mapname), "E%dM%d", h.episode, h.map);
+        // -playdemo on the command line runs before any game was started: no map list yet
+        if (mapinfo.empty() && Read_MAPINFO() <= 0)
+        {
+            CONS_Printf("\2ERROR: bad MAPINFO lump, cannot start the demo.\n");
+            Z_Free(buf);
+            fail();
+            return;
+        }
         MapInfo *mi = FindMapInfo(mapname);
         if (!mi || !mi->found)
         {

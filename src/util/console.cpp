@@ -833,6 +833,12 @@ void Console::Print(char *msg)
             c = msg[k];
         }
 
+        if (k == 0) // con_width <= 0 (no video, headless): always take one character, or this never ends
+        {
+            w = console_font->StringWidth(msg, 1);
+            k = utf8_numbytes(msg);
+        }
+
         // word wrap
         if (con_cx + k >= CON_MAXLINECHARS || width + w > con_width)
             Linefeed(p);

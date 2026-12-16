@@ -833,6 +833,10 @@ add_test(NAME parity_patrol
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# Stock DEMO1 replayed in both engines (vanilla demo format, 1x EN_demotic_109 path).
+add_test(NAME parity_demo1
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 27)
+set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -975,6 +979,7 @@ if(WIN32)
       fsflags_system
       fsfuncs_system
       parity_patrol
+      parity_demo1
       parity_combat
       parity_mbf_all
       parity_mbf_enemies

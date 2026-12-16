@@ -1038,15 +1038,18 @@ bool D_DoomMain()
     }
 
     // 1x d_main.c: -playdemo / -timedemo play a demo and quit, -record records the game started
+    bool demo_given = false; // the demo replaces the title screen loop
     p = M_CheckParm("-playdemo");
     if (p && M_IsNextParm())
     {
+        demo_given = true;
         singledemo = true; // quit after playing a demo from cmdline
         G_DeferedPlayDemo(myargv[p + 1]);
         autostart = false;
     }
     else if ((p = M_CheckParm("-timedemo")) && M_IsNextParm())
     {
+        demo_given = true;
         singledemo = true;
         G_TimeDemo(myargv[p + 1]);
         autostart = false;
@@ -1070,7 +1073,7 @@ bool D_DoomMain()
             BeginGame(episode, sk, public_server);
         }
     }
-    else
+    else if (!demo_given)
         game.StartIntro(); // start up intro loop
 
     // push all "+" parameter into the command buffer (they are not yet executed!)

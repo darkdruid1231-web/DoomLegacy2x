@@ -41,6 +41,7 @@
 #include "g_blockmap.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "m_random.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -431,6 +432,12 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 ednum += 5 - EN_START5;
 
             playerstarts.insert(pair<int, mapthing_t *>(ednum, t));
+
+            // 1x spawns the player where its start is in the thing list, and demos older than
+            // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
+            // order, to keep the later ones in step.  (The player of a single player demo.)
+            if (ednum == 1 && game.demoversion < 129)
+                P_Random();
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
             // CheckRespawnSpot blocks re-use for PLAYERSPAWN_HALF_DELAY ticks after each spawn.

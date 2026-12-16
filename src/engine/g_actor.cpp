@@ -1581,7 +1581,12 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
         reactiontime = info->reactiontime;
 
     movedir = movecount = threshold = 0;
-    lastlook = -1;
+    // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
+    // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
+    if (game.demoversion >= 129 || type == MT_CHASECAM)
+        lastlook = -1;
+    else
+        lastlook = P_Random() % (game.demoversion == 109 ? 4 : 32);
     pursuecount = 0;
     strafecount = 0; // 1x p_enemy.c:4890 (respawn)
     tipcount = 0;
