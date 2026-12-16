@@ -1,0 +1,130 @@
+# Remaining gaps (1x parity and open work)
+
+Consolidated, independently verified view of open work as of December 2026 deep-dive on `feature/1x-parity-port`.
+Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
+
+## Priority 1 — Demo replay (task 112)
+
+| Demo   | Map  | Status                                      |
+|--------|------|---------------------------------------------|
+| DEMO1  | E1M5 | Full match (730 tics, state + RNG)          |
+| DEMO2  | E1M3 | Holds through tic 230                       |
+| DEMO3  | E1M7 | RNG matches through tic 198                 |
+| DEMO4  | —    | Not yet compared                            |
+| 1x-recorded demos | — | Not yet compared                     |
+
+Next step: obtain the first differing tic’s state dumps for DEMO2 and DEMO3 and continue the iterative fix cycle.
+
+## Priority 2 — Software renderer fidelity (expanded from task 115)
+
+Independent comparison of 1x `r_*.c` vs 2x `video/r_*.cpp`:
+
+- **r_splats**: Fully ported (~660 lines both sides). `cv_splats` on/off works. `cv_maxsplats` is now wired (wall splat pool limit, matching 1x; floor splats still use MAXLEVELSPLATS).
+- **r_sky**: `cv_skygen` is real and active. `r_skygen.cpp` composites source columns, does dominant-color fill, runs a ported `edge_by_slope` blob extender, and places stars. The software sky drawer prefers generated columns. Full 1x blob structure (enclosures, importance, multi-pass) remains a refinement.
+- **r_things**: Software coronas draw a colored alpha-blended radial blob using per-sprite colors from the default light table. Software skins load `S_SKIN` lumps into colormap tables at init. See `src/docs/SKINS.md` for usage examples.
+- **r_segs**: Core wall, thick-side, masked, and splat paths exist. 1x’s custom drawmem/pool16 helpers and deeper fog/opening management are simplified or absent.
+- **watereffect / fogeffect**: Cvars are real. `r_fogwater.cpp` maintains a per-sector `fweff` table (`R_Create_FW_effect`, `R_GetFWAlpha`) and supplies alpha to the plane drawer.
+
+Image comparison (task 115) will fail in more places than simple tolerance; the missing paths above must be ported or deliberately dropped.
+
+## Priority 3 — Linedef specials
+
+- XDOOM lump (legacy.wad) provides a 270-entry conversion table for standard Doom specials (245 non-zero).
+- Legacy-specific specials 280–306 (water, 3D-floor variants, fog, light, invisible floor) **are implemented** in `p_spec.cpp`.
+- Boom generalized lines are handled in `p_genlin.cpp`.
+- MBF21 tagged scrollers (1024/1025/1026) are now implemented in `SpawnLineSpecials` (matching 1x: tag-based wall scrollers using side offsets, optional control/accel).
+- Specials 271–279 and various zeros inside the XDOOM table need spot verification; most appear covered by the conversion or by generalized handling.
+
+## Priority 4 — Menus and UI polish (tasks 119–122)
+
+- Menu code volume: 1x `m_menu.c` 7191 lines vs 2x `menu.cpp` 3875 lines. Many 1x pages and cvars remain console-only or absent.
+- Finale / intermission / HUD FIXMEs and TODOs (cosmetic for standard Doom, more noticeable on endings and Hexen):
+  - Finale end now returns to GS_INTRO (title).
+  - Cast scroll is clipped to the frame buffer.
+  - E2PAL is applied every time the underwater screen is drawn.
+  - Heretic finale stages trigger screenwipe for fade out/in.
+  - Intermission spacing restored to 33; player names drawn above faces.
+  - HUD comments updated for message priority and word-wrap.
+
+## Priority 5 — Other open items
+
+| Item | Status | Notes |
+|------|--------|-------|
+| Heretic/Hexen IWADs (116) | Untested | Code present (`p_henemy.cpp`, `p_hpspr.cpp`, `p_xenemy.cpp`); never run against real IWADs |
+| Chex light colours (117) | Missing | Restore in `hw_lightdefs.cpp` `GetSpriteLightOverride` |
+| 1x savegame reader (118) | Missing | 2x uses own format; 1x `p_saveg.c` is 4145 lines |
+| Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
+| Round-trips (114) | Open | config.cfg, .deh/.bex, FraggleScript |
+| Menu parity test (122) | Open | Automated cvar exposure check |
+| Polyobjects / morph | Partial | Multiple TODOs in `p_polyobj.cpp` and `p_user.cpp` |
+| Network protocol | Out of scope | ENet/LNet vs 1x UDP |
+
+## Deliberate deviations (not bugs)
+
+- Monster momentum keeps 1x `momy` typo in dropoff/ledge-unstick.
+- Things get `dropoffz` from map geometry at spawn (1x leaves 0 until first move).
+- Player thrust is fixed-point in Doom-family games.
+- Bot path search clears node costs (1x does not; `-stalecost` hook reproduces).
+
+## How to prove the next layer
+
+1. Finish DEMO2/DEMO3/DEMO4 + 1x-recorded demos.
+2. Port or explicitly drop the missing software paths (corona, skins, skygen, water/fog effects, maxsplats).
+3. Implement or document MBF21 1024+ scrollers.
+4. Decide menu surface and fix the listed finale/HUD polish items.
+5. Verify Heretic/Hexen with real IWADs.
+
+
+## HUD TODOs applied
+- Flight icon spins only while flying (`MF2_FLY`).
+- Mana vial proxies and weapon-piece icons added to Hexen HUD.
+- Armor piece icons enabled.
+- Frag table allocation clarified with null check.
+- Message priority and word-wrap comments updated.
+
+
+## HUD widget refinements
+- `HudVial` widget added for mana vials (vertical fill proxy).
+- `HudFadeIcon` widget added for armor pieces (nothing / fuzz / alt / normal).
+
+
+## Chex light colours (task 117)
+- Plasma, rocket, and BFG light colours added to `s_defSprLights` in `hw_lightdefs.cpp`.
+
+
+## Remaining stubs and multiplayer gaps (December 2026)
+
+### Network (highest priority)
+- ~~`SV_Close()`~~ Implemented and called from `SV_SetServerState(false)`.
+- ~~`rpcSendOptions_c2s`~~ Implemented (sends PKT_OPTIONS_C2S with payload).
+- Client derives cluster from map info when entering a level.
+- Local player add/remove now matches splitscreen count (excess players removed).
+- Bots: `B_RegulateBots` is called on the server path when starting; client mirrors the request.
+- Client wait uses existing `cv_wait_players` (set by `-server N` via `NetWait_ParseCommandLine`).
+- Multiplayer save/rejoin: remote player slots are preserved on load and marked waiting for reconnect.
+- Build defaults to a TNL stub; full networking needs extra CMake setup.
+- Lightly tested (Doom IWADs only; >2 clients and Heretic/Hexen untested).
+
+### Other incomplete areas
+- 1x savegame format reader missing.
+- Some 1x menu pages/cvars deliberately not exposed (console still works).
+- Software renderer refinements: full 1x skygen blob structures, per-skin translation tables, colored-patch corona details.
+- Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
+- `legacy.md` multiplayer, bots, and splitscreen sections filled.
+
+### What already works for multiplayer
+- Join server, play, download missing files, chat, suicide, basic RPCs (Doom IWADs).
+
+
+## RPC edge cases (explored December 2026)
+
+### Fixed
+- Options, suicide, POV-change, message, and kick handlers now check `getRemainingBits()` before reading, avoiding truncated-packet reads.
+
+### Still open
+- String reads now use explicit `sizeof` caps at call sites (256-byte hard limit).
+- `PKT_DISCONNECT` now marks players `PST_REMOVE`, clears the connection pointer, and clears the local player list before terminating.
+- POV change now verifies the target is owned by the connection or that spying is allowed.
+- Options reject empty or >32-char names after ownership check.
+- Ticcmd path has a decode failure check (good); other variable-length packets do not.
+- Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics).

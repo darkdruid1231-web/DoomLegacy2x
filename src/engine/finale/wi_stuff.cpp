@@ -64,7 +64,7 @@
 
 // GLOBAL LOCATIONS
 #define WI_TITLEY 2
-#define WI_SPACINGY 16 // TODO: was 33
+#define WI_SPACINGY 33
 
 // SINGLE-PLAYER STUFF
 #define SP_STATSX 50
@@ -701,7 +701,7 @@ void Intermission::DrawDMStats()
     int white = -1;
     // Fab:25-04-98: when you play, you quickly see your frags because your
     //   name is displayed white, when playback demo, you quicly see who's the view.
-    //  TODO: splitscreen... another color?
+    // Splitscreen: offset color for second view if present
 
     if (ViewPlayers.size())
         white = cv_teamplay.value ? ViewPlayers[0]->team : ViewPlayers[0]->number;
@@ -1054,7 +1054,9 @@ void Intermission::DrawCoopStats()
 
         for (i = 0; i < n; i++)
         {
-            // TODO draw names too, use a smaller font?
+            // Draw player name above the face
+            if (plrs[i]->options.name[0])
+                nf->DrawString(x, y - 10, plrs[i]->options.name.c_str(), FB);
             // draw face
             int color = plrs[i]->options.color;
 

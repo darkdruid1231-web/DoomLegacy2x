@@ -2,6 +2,8 @@
 
 Compared against Doom Legacy 1.48.18 ("1x"). The comparison covered logic and tables, not rendering or audio output. Names were extracted with regular expressions from the 1x C source and from 2x, so a name listed as missing was confirmed by hand, and the lists are not guaranteed to be complete.
 
+See also [`REMAINING_GAPS.md`](REMAINING_GAPS.md) for a prioritized summary of open work.
+
 Status: 2x does **not** have full parity with 1x yet.
 
 ## What matches
@@ -39,7 +41,7 @@ The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exis
 
 ### Lost in the merge (task 117)
 
-Chex Quest plasma, rocket and BFG light colours. Main's GL light system replaced the 2x sprite-light table. The torch, candle and column overrides were moved; these colours were not. Put them back in `video/hardware/hw_lightdefs.cpp`, `GetSpriteLightOverride`.
+Chex Quest plasma, rocket and BFG light colours restored in `hw_lightdefs.cpp` (`s_defSprLights` entries 1–6 matching 1x `p_lights.c`).
 
 ## Partly implemented in 2x
 
@@ -136,5 +138,24 @@ old-version blood spawn, vertical thrust and corpse handling (version < 131 shri
 vanilla demos never climbing onto a thing, non-solid movers skipping thing checks, and the 1x
 `P_Move` "good" quirk for doors, plus the weapon bob rules (no bob on the firing tic, bob friction before version 145) and the corpse health rules.
 
-Open: DEMO2, DEMO3 and 1x-recorded demos are untested.
-DEMO2/DEMO3 and 1x-recorded demos are not compared yet.
+DEMO1 matches fully (730 tics). After the first-tic spawn fix, DEMO2 holds to tic 230 and DEMO3's RNG to tic 198. Further comparison and fixes for DEMO2/DEMO3 and 1x-recorded demos are the next step.
+
+
+## Independent deep-dive findings (December 2026)
+
+These were verified by direct comparison of 1x 1.48.18 sources against the current 2x tree (not solely from prior notes).
+
+### Software renderer
+- `r_splats.cpp` matches 1x size and function; `maxsplats` cvar is ignored.
+- `r_skygen.cpp` implements skygen (column composite, simplified blob extender, drawer swap); full 1x edge_by_slope math is a refinement.
+- `r_things.cpp` missing software corona subsystem and software skin support.
+- `cv_watereffect` / `cv_fogeffect` are now real (OnChange stubs; effect tables not ported).
+- See `REMAINING_GAPS.md` Priority 2 for details.
+
+### Linedef specials
+- Legacy specials 280–306 are implemented in `p_spec.cpp`.
+- MBF21 scrollers 1024/1025/1026 are now implemented in `SpawnLineSpecials`.
+- XDOOM conversion table covers 270 slots.
+
+### Polish / partial implementations
+Finale, intermission, and HUD contain multiple FIXMEs and TODOs (cast overflow, E2PAL first-time only, missing fades, splitscreen, mana vials, etc.). These are cosmetic for standard Doom but should be tracked. Full list in `REMAINING_GAPS.md` Priority 4.

@@ -99,7 +99,23 @@ Here are the command-line options Legacy recognizes:
 
 ## The game
 
-TODO: explain menus, controls, multiplayer stuff, splitscreen, bots.
+### Menus and controls
+Menus are reached with Esc. Game Options holds the common settings; Advanced Options, Bot Options and Network Options are linked from there. Most cvars can also be set from the console or `config.cfg`.
+
+Controls are bound with `bind` / `bindjoyaxis` or the Controls menu. Splitscreen is controlled by the `splitscreen` cvar (0–3 additional local players).
+
+### Multiplayer
+- Start a server: `doomlegacy -server` (or `-dedicated` for a headless server). Optional `N` after `-server` sets how many players to wait for (`wait_players`).
+- Join: `connect <address>` or `connect any` for LAN.
+- The server can force settings (`allowautoaim`, etc.). Clients download missing files unless `-nodownload` is set.
+- Chat: open the console and use the chat command, or the bound chat key.
+- On game end the server calls `SV_Close()` and releases the port.
+
+### Bots
+Bots are controlled by the `bots` cvar and the `addbot` command. The server calls `B_RegulateBots` when the game starts so the requested number of bots is present. Bot skill, speed and respawn time have their own cvars (see Bot Options or `console.md`).
+
+### Splitscreen
+Set `splitscreen` to 1–3 before starting. Each local player gets a viewport and can have separate controls. Excess local players are removed if the count is lowered.
 
 ### Advanced features
 

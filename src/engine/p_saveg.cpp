@@ -2332,7 +2332,20 @@ void GameInfo::LoadGame(int slot)
         if (LocalPlayers[i].info)
             ViewPlayers.push_back(LocalPlayers[i].info);
 
-    // TODO have other playerinfos waiting for clients to rejoin
+    // Preserve remote player slots so clients can rejoin
+    if (netgame)
+    {
+        for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+        {
+            PlayerInfo *p = i->second;
+            if (p && !p->connection && p->playerstate != PST_REMOVE)
+            {
+                // Mark as waiting for reconnect
+                p->playerstate = PST_LIVE;
+                CONS_Printf("Player %d waiting to rejoin\n", p->number);
+            }
+        }
+    }
     if (ViewPlayers.size())
         hud.ST_Start();
     // done

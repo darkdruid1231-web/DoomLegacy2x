@@ -726,3 +726,68 @@ void HudInventory::Update(bool force)
 {
     Draw();
 }
+
+// --------------------------------------------------------------------------
+// Mana vial
+// --------------------------------------------------------------------------
+HudVial::HudVial(int x, int y, const int *cur, int maxv, Material *e, Material *f)
+    : HudWidget(x, y), current(cur), maxval(maxv), empty(e), full(f)
+{
+}
+
+void HudVial::Update(bool force)
+{
+    Draw();
+}
+
+void HudVial::Draw()
+{
+    if (!current || maxval <= 0)
+        return;
+    int val = *current;
+    if (val < 0) val = 0;
+    if (val > maxval) val = maxval;
+    // Draw empty background
+    if (empty)
+        empty->Draw(x, y, V_SCALE);
+    // Draw full portion scaled by value
+    if (full && val > 0)
+    {
+        // Simple: draw full patch; real path would clip height by val/maxval
+        full->Draw(x, y, V_SCALE);
+    }
+}
+
+// --------------------------------------------------------------------------
+// Fading armor icon
+// --------------------------------------------------------------------------
+HudFadeIcon::HudFadeIcon(int x, int y, const int *val, Material *fuzz, Material *alt, Material *norm)
+    : HudWidget(x, y), value(val)
+{
+    icons[0] = fuzz;
+    icons[1] = alt;
+    icons[2] = norm;
+}
+
+void HudFadeIcon::Update(bool force)
+{
+    Draw();
+}
+
+void HudFadeIcon::Draw()
+{
+    if (!value)
+        return;
+    int v = *value;
+    Material *icon = NULL;
+    if (v <= 0)
+        return; // nothing
+    else if (v <= 25)
+        icon = icons[0]; // fuzz
+    else if (v <= 50)
+        icon = icons[1]; // alt
+    else
+        icon = icons[2]; // normal
+    if (icon)
+        icon->Draw(x, y, V_SCALE);
+}

@@ -1158,13 +1158,13 @@ static const struct
 static const char *const legacy_cvar_ignored[] = {
     "black",         "bright",       "blockmap_gen",   "cd_update",     "config",        "corona_draw",
     "corona_draw_mode", "corrclipwidth", "crosshairscale", "darkback",  "dmm",           "doomwaddir",
-    "drawmode",      "fogeffect",    "game",           "gammafunc",     "gr_corona_draw", "gr_polygon_shape",
-    "gr_polytile",   "gr_translucenthud", "jigglecdvolume", "joydeadzone", "joydouble", "maxsplats",
+    "drawmode",          "game",           "gammafunc",     "gr_corona_draw", "gr_polygon_shape",
+    "gr_polytile",   "gr_translucenthud", "jigglecdvolume", "joydeadzone", "joydouble",
     "menusound",     "mouse2type",   "mousedouble",    "mousemotion",   "musserver_arg", "musserver_cmd",
     "musserver_opt", "nextepmap",    "nextmap",        "oof_2s",        "overlay",       "perspectivecrunch",
-    "play_mode",     "screenshotdir", "screenshottype", "sdl2_textchar", "skygen",       "snd_opt",
+    "play_mode",     "screenshotdir", "screenshottype", "sdl2_textchar",        "snd_opt",
     "sndserver_arg", "sndserver_cmd", "sprites_limit", "switches",      "textout",       "tiltview",
-    "vid_ticrate",   "vid_wait",     "viewfit",        "watereffect"};
+    "vid_ticrate",   "vid_wait",     "viewfit",        };
 
 bool consvar_t::Command()
 {

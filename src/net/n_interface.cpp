@@ -520,6 +520,20 @@ void LNetInterface::SV_Open(bool wait)
     }
 }
 
+void LNetInterface::SV_Close()
+{
+    // Release server port and connections
+    if (adapter)
+    {
+        adapter->reset();
+        delete adapter;
+        adapter = nullptr;
+    }
+    client_con.clear();
+    netstate = 0; // closed
+    CONS_Printf("Server closed\n");
+}
+
 bool LNetInterface::SV_RemoveConnection(LConnection *c)
 {
     vector<LConnection *>::iterator t = client_con.begin();
@@ -1130,6 +1144,9 @@ void LNetInterface::SV_GotOptions(LConnection *c, int pnum, BitStream *stream)
 
     PlayerOptions o;
     o.Read(stream);
+    // Basic sanity: reject empty or overly long names
+    if (o.name.empty() || o.name.size() > 32)
+        return;
     std::string oldname = p->name;
     p->options = o;
     p->name = o.name;
@@ -1202,8 +1219,15 @@ void LNetInterface::SV_GotPOVChange(LConnection *c, int pnum)
     }
     if (!target || !target->pawn)
         return;
-    if (target != me && cv_hiddenplayers.value)
-        return; // spying is not allowed
+    // Ownership: requester may only view themselves unless spying is allowed
+    bool owns_target = false;
+    for (size_t i = 0; i < c->player.size(); i++)
+        if (c->player[i] == target)
+            owns_target = true;
+    if (!owns_target && cv_hiddenplayers.value)
+        return; // spying disabled
+    if (target != me && !owns_target && cv_hiddenplayers.value)
+        return;
     me->pov = target->pawn;
 }
 

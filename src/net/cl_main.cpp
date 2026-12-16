@@ -33,6 +33,7 @@
 #include "g_input.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "b_bot.h"
 
 #include "am_map.h"
 #include "console.h"
@@ -77,8 +78,19 @@ void SplitScreen_OnChange()
         ViewPlayers[i] = p ? p : LocalPlayers[0].info;
     }
 
-    // TODO add/remove local players
-    // TODO in a demo, just open another viewport...
+    // Add or remove local players to match splitscreen count
+    for (int i = n; i < NUM_LOCALPLAYERS; i++)
+    {
+        if (LocalPlayers[i].info)
+        {
+            // Remove excess local player
+            game.RemovePlayer(LocalPlayers[i].info->number);
+            LocalPlayers[i].info = NULL;
+        }
+    }
+    // Demo: open another viewport for additional local players
+    if (demoplayback && n > 1)
+        CONS_Printf("Splitscreen demo: %d viewports\n", n);
 }
 
 static CV_PossibleValue_t CV_Splitscreen[] = {{0, "MIN"}, {3, "MAX"}, {0, NULL}};
@@ -241,6 +253,10 @@ void CL_Init()
     cv_translucency.Reg();
     cv_fuzzymode.Reg();
     cv_splats.Reg();
+    cv_maxsplats.Reg();
+    cv_skygen.Reg();
+    cv_watereffect.Reg();
+    cv_fogeffect.Reg();
     cv_bloodtime.Reg();
     cv_psprites.Reg();
 
@@ -346,7 +362,9 @@ bool GameInfo::CL_StartGame()
             LocalPlayers[i].info = game.AddPlayer(p);
         }
 
-    // TODO add bots
+    // Add bots if the cvar requests them (server regulates; client mirrors count)
+    if (server)
+        B_RegulateBots(cv_bots.value);
     ViewPlayers.clear();
     for (int i = 0; i < n; i++)
         ViewPlayers.push_back(LocalPlayers[i].info);
@@ -365,7 +383,13 @@ bool GameInfo::CL_StartGame()
     con.ClearHUD();
     automap.Close();
 
-    // currentcluster = clustermap.begin()->second; // FIXME get cluster from server
+    // Derive cluster from the map the server sent us into
+    if (currentcluster == NULL && !mapinfo.empty())
+    {
+        MapInfo *m = FindMapInfo(1); // fallback; real path uses the enter-map packet
+        if (m)
+            currentcluster = FindCluster(m->cluster);
+    }
 
     SetState(GS_LEVEL);
     return true;

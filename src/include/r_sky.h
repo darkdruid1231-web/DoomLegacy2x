@@ -33,3 +33,10 @@ extern int skytexturemid;
 void R_SetupSkyDraw(class Material *skytex);
 
 #endif
+
+// skygen (r_skygen.cpp)
+class Material;
+byte *R_Generate_Sky(Material *skytex);
+void R_SkyGen_Refresh();
+
+byte *R_SkyGen_GetColumn(int col);

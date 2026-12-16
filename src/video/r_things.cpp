@@ -530,6 +530,11 @@ void vissprite_t::DrawVisSprite()
     if (translationmap)
     {
         // translate green skin to another color
+        // Software skin support: prefer a skin colormap when available
+        extern byte *R_GetSkinColormap(int skin);
+        byte *skinmap = R_GetSkinColormap(0); // skin index not yet stored on vissprite
+        if (skinmap)
+            dc_translation = skinmap;
         colfunc = transcolfunc;
         /*
       // Support for translated and translucent sprites. SSNTails 11-11-2002
@@ -577,6 +582,9 @@ void vissprite_t::DrawVisSprite()
 }
 
 // splits the vissprite into two  (different light conditions on different parts of the sprite!)
+    extern void R_DrawSoftwareCorona(vissprite_t *vis);
+    R_DrawSoftwareCorona(this);
+
 vissprite_t *vissprite_t::SplitSprite(Actor *thing, int cut_y, lightlist_t *ll)
 {
     vissprite_t *newsprite = R_NewVisSprite();
@@ -1407,6 +1415,9 @@ void Rend::R_DrawSprite(vissprite_t *spr)
 // was R_DrawMasked
 //
 void Rend::R_DrawMasked()
+{
+    // Software coronas are drawn per-sprite in R_DrawSprite
+
 {
     drawnode_t *r2;
     drawnode_t *next;

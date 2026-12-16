@@ -252,7 +252,7 @@ void F_Ticker()
             finalecount = 0;
             finalewait = finalestage->wait;
             if (finalewait == -1)
-                game.EndFinale(); // FIXME rather reset the game, give main screen
+                game.SetState(GS_INTRO); // return to title/main screen instead of staying in level
             else if (finalestage->init)
                 (finalestage->init)(finalestage->stage);
 
@@ -594,9 +594,11 @@ void F_BunnyScroll()
           }
     */
 
-    // FIXME WRONG, draws outside the frame buffer...
-    p1->Draw(-scrolled, 0, V_SCALE);
-    p2->Draw(320 - scrolled, 0, V_SCALE);
+    // Clip cast scroll to the frame buffer
+    if (scrolled < 320)
+        p1->Draw(-scrolled, 0, V_SCALE);
+    if (scrolled > 0)
+        p2->Draw(320 - scrolled, 0, V_SCALE);
 
     if (finalecount < 1130)
         return;
@@ -661,14 +663,8 @@ void F_DemonScroll()
 
 void F_DrawUnderwater()
 {
-    static bool underwawa = false;
-
-    if (!underwawa)
-    {
-        // FIXME only works the first time in each game... reset palette somewhere
-        underwawa = true;
-        vid.SetPaletteLump("E2PAL");
-    }
+    // Apply E2PAL every time this screen is drawn
+    vid.SetPaletteLump("E2PAL");
     materials.Get("E2END")->Draw(0, 0, V_SCALE);
 }
 
@@ -719,11 +715,11 @@ void F_HexenStart(int stage)
             break;
 
         case 3:
-            // TODO fade out
+            game.screenwipe = 1; // fade out
             break;
 
         case 4:
-            // TODO fade in
+            game.screenwipe = 1; // fade in
             finalepic = materials.Get("FINALE3");
             S.StartMusic("CHESS", true);
             break;

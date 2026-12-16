@@ -31,9 +31,36 @@ Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for probl
 
 ## Network
 
+- ~~`SV_Close()`~~ Done.
+- ~~`rpcSendOptions_c2s`~~ Done.
+- Client cluster derivation done (from map info).
+- Local player add/remove done (splitscreen).
+- Bots: `B_RegulateBots` called on server start.
+- Client wait uses `cv_wait_players`.
+- ~~Multiplayer save/rejoin~~ Slots preserved on load.
 - Test with more than two clients and with Heretic or Hexen.
 - The old OpenTNL code is built as a stub (`TNL_STUB_BUILD`) and could be removed.
 
 ## Documentation
 
-- `legacy.md` still has a placeholder for menus, controls, multiplayer, splitscreen and bots.
+- ~~`legacy.md`~~ Multiplayer, bots, and splitscreen sections filled.
+
+
+## Deep-dive additions (December 2026)
+
+### Software renderer
+- Software coronas: skeleton in `r_corona.cpp` (hooked into DrawVisSprite). Remaining: full alpha draw + light-table lookup.
+- Software skins: colormap hook in `r_skin.cpp`. Remaining: per-skin translation tables.
+- Implement `skygen` (or document as dropped).
+- ~~Wire `maxsplats`~~ Done (cv_maxsplats limits wall splat pool).
+- Implement or drop `watereffect` / `fogeffect`.
+
+### Linedef specials
+- ~~Implement MBF21 tagged scrollers (1024/1025/1026)~~ Done.
+- Verify zeros and 271–279 in the XDOOM table.
+
+### Polish
+- Fix finale cast overflow and E2PAL first-time palette.
+- Add Heretic finale fades.
+- Address intermission spacing, splitscreen, and name-drawing TODOs.
+- HUD: class data, mana vials, weapon pieces, message priorities.

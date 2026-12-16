@@ -938,6 +938,8 @@ bool D_DoomMain()
     // the file cache) to register CVars for config loading.
     extern void R_ServerInit();
     R_ServerInit();
+    extern void R_InitSkins();
+    R_InitSkins();
 
     // Start async resource loader after file cache is ready
     AsyncCache_Init();

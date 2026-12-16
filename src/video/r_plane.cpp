@@ -34,6 +34,7 @@
 #include "r_defs.h"
 #include "r_draw.h"
 #include "r_plane.h"
+extern int R_FogWaterAlpha(bool is_water);
 #include "r_render.h"
 #include "r_sky.h"
 #include "r_splats.h" //faB(21jan):testing
@@ -189,6 +190,9 @@ void R_MapPlane(int y, int x1, int x2) // t1
 #ifdef OLDWATER
     if (itswater)
     {
+        extern int R_FogWaterAlpha(bool);
+        int a = R_FogWaterAlpha(true);
+        if (a > 0) dr_alpha = a;
         // ripples da water texture
         int fuck = (wtofs + (distance << 6).Floor()) & 8191;
         bgofs = (finesine[fuck] / (distance >> 9)).floor();
@@ -695,7 +699,9 @@ void Rend::R_DrawPlanes()
                         skycol.setvalue((viewangle + xtoviewangle[x]) >>
                                         (ANGLETOSKYSHIFT - fixed_t::FBITS));
                         dc_x = x;
-                        dc_source = skytex->GetColumn(skycol);
+                        extern byte *R_SkyGen_GetColumn(int col);
+                        byte *gencol = R_SkyGen_GetColumn(skycol.value() >> fixed_t::FBITS);
+                        dc_source = gencol ? gencol : skytex->GetColumn(skycol);
                         skycolfunc();
                     }
                 }

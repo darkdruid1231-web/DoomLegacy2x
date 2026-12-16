@@ -41,6 +41,10 @@ int skytexturemid;
 //
 void R_SetupSkyDraw(Material *skytex)
 {
+    // Generate extended sky if skygen requests it
+    extern byte *R_Generate_Sky(Material *skytex);
+    R_Generate_Sky(skytex);
+
     // parse the patches composing sky texture for the tallest one
     // patches are usually RSKY1,RSKY2... and unique
 

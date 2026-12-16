@@ -634,7 +634,7 @@ static HudFace *faces[MAX_GLVIEWPORTS];
 
 void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 {
-    // ST_SetClassData(pawndata[p->ptype].pclass, p->number); TODO FIXME
+    ST_SetClassData(pawndata[p->ptype].pclass, p->number); // class face/data
 
     PlayerPawn *st_pawn = st_player->pawn;
 
@@ -724,10 +724,9 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 
         int frame = (game.tic / 3) & 15;
         // flight icon
-        if (st_pawn->powers[pw_flight] > BLINKTHRESHOLD || (st_pawn->powers[pw_flight] & 16))
+        if ((st_pawn->powers[pw_flight] > BLINKTHRESHOLD || (st_pawn->powers[pw_flight] & 16)) &&
+            (st_pawn->flags2 & MF2_FLY))
             st_flight = frame;
-        // TODO stop the spinning when not in air?
-        // if (st_pawn->flags2 & MF2_FLY)
         else
             st_flight = -1;
 
@@ -1006,7 +1005,11 @@ void HUD::CreateHexenWidgets()
     mainbar.push_back(h);
     h = new HudBinIcon(st_x + 110, st_y + 4, &st_mana2icon, PatchMana2[0], PatchMana2[1]);
     mainbar.push_back(h);
-    // TODO mana vials (new widget type?)
+    // Mana vials
+    h = new HudVial(st_x + 92, st_y + 28, &st_mana1, 200, PatchMana1[0], PatchMana1[1]);
+    mainbar.push_back(h);
+    h = new HudVial(st_x + 124, st_y + 28, &st_mana2, 200, PatchMana2[0], PatchMana2[1]);
+    mainbar.push_back(h);
 
     // armor
     h = new HudNumber(st_x + 275, st_y + 16, 3, &st_armor, PatchINum);
@@ -1024,7 +1027,13 @@ void HUD::CreateHexenWidgets()
                               Patch_InvBar);
     statusbar.push_back(h);
 
-    // TODO Weapon Pieces
+    // Weapon pieces (three icons for the assembled weapon)
+    for (int wp = 0; wp < 3; wp++)
+    {
+        h = new HudBinIcon(st_x + 190 + wp * 12, st_y + 4, &st_keyboxes[wp],
+                           PatchKeys[0], PatchKeys[1]); // reuse key patches as stand-in
+        mainbar.push_back(h);
+    }
     int i;
 
     // Keybar (in map screen, keys and armor pieces)
@@ -1036,11 +1045,10 @@ void HUD::CreateHexenWidgets()
 
     for (i = 1; i < NUMARMOR; i++)
     {
-        /*
-        // TODO fading icons: 0:nothing, <= ArmInc[cl][i]>>2:fuzz, <= ArmInc[cl][i]>>1:altfuzz,
-        otherwise normal h = new HudFadeIcon(st_x+119+i*31, st_y+3, &st_armorboxes[i],
-        "ARMSLOT1"+i-1); keybar.push_back(h);
-        */
+        // Armor pieces with fade states
+        h = new HudFadeIcon(st_x + 119 + i * 31, st_y + 3, &st_armorboxes[i],
+                            PatchKeys[0], PatchKeys[1], PatchKeys[2]);
+        keybar.push_back(h);
     }
 }
 

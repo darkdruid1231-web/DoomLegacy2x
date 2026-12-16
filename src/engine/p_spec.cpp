@@ -421,7 +421,7 @@ int Map::FindSectorFromTag(unsigned tag, int start)
 // SoM: 3/7/2000: More boom specific stuff...
 //  killough 4/16/98: Same thing, only for linedefs
 //  called from ACS, line teleport code/bot code, wall scrollers, 260 transparency
-#warning TODO lineid: 260 transparency, line teleport 70, scrollers
+#warning TODO lineid: 260 transparency, line teleport 70 (MBF21 1024-1026 scrollers now handled)
 line_t *Map::FindLineFromID(unsigned lineid, int *start)
 {
     int index = (*start >= 0) ? lines[*start].nextid : lines[lineid % (unsigned)numlines].firstid;
@@ -918,6 +918,45 @@ void Map::SpawnLineSpecials()
 
         int subtype;
         int tag = l->tag; // Doom format: use the tag if we have one
+
+        // MBF21 tagged wall scrollers (1x p_spec.c cases 1024-1026)
+        if (special >= 1024 && special <= 1026)
+        {
+            if (tag == 0)
+            {
+                CONS_Printf("Scroller Line %d has tag = 0\n", i);
+                continue;
+            }
+            int control = 0;
+            bool accel = false;
+            if (special > 1024)
+                control = scroll_t::sc_displacement;
+            if (special == 1026)
+                accel = true;
+            // Use the side offsets as the scroll vector (matching 1x)
+            fixed_t dx = -l->sideptr[0]->textureoffset / 8;
+            fixed_t dy = l->sideptr[0]->rowoffset / 8;
+            int s = -1;
+            line_t *l2;
+            while ((l2 = FindLineFromID(tag, &s)) != NULL)
+            {
+                if (l2 != l)
+                {
+                    // Reuse the rotation math from SpawnScroller for sc_side
+                    fixed_t x = abs(l2->dx), y = abs(l2->dy), d;
+                    if (y > x)
+                        d = x, x = y, y = d;
+                    d = x / finesine[(ArcTan(y / x) + ANG90) >> ANGLETOFINESHIFT];
+                    x = -((dy * l2->dy) + (dx * l2->dx)) / d;
+                    y = -((dx * l2->dy) - (dy * l2->dx)) / d;
+                    sector_t *csec = (control || accel) ? l->sideptr[0]->sector : NULL;
+                    AddThinker(new scroll_t(scroll_t::sc_side, x, y, csec,
+                                            l2->sideptr[0] - sides, accel));
+                }
+            }
+            l->special = 0; // consumed
+            continue;
+        }
 
         // Legacy extensions are mapped to Hexen linedef namespace so they are reachable from Hexen
         // as well! only check for clearable stuff here

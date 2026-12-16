@@ -192,6 +192,10 @@ extern consvar_t cv_screenslink;
 extern consvar_t cv_translucency;
 extern consvar_t cv_fuzzymode;
 extern consvar_t cv_splats;
+extern consvar_t cv_maxsplats;
+extern consvar_t cv_skygen;
+extern consvar_t cv_watereffect;
+extern consvar_t cv_fogeffect;
 extern consvar_t cv_bloodtime;
 extern consvar_t cv_psprites;
 

@@ -184,6 +184,7 @@ class LNetInterface
 
     /// Opens a server to the world
     void SV_Open(bool waitforplayers = false);
+    void SV_Close();
 
     /// Removes the given connection from the client_con vector
     bool SV_RemoveConnection(LConnection *c);

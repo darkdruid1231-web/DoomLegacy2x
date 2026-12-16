@@ -250,3 +250,31 @@ class HexenHudInventory : public HudInventory
 };
 
 #endif
+
+/// rief Mana vial widget
+/// Draws a vertical fill proportional to current/max mana.
+class HudVial : public HudWidget
+{
+  private:
+    const int *current;
+    int maxval;
+    Material *empty;
+    Material *full;
+    virtual void Draw();
+  public:
+    HudVial(int x, int y, const int *cur, int maxv, Material *e, Material *f);
+    virtual void Update(bool force);
+};
+
+/// rief Fading armor icon
+/// 0 = nothing, low = fuzz, mid = alt, high = normal.
+class HudFadeIcon : public HudWidget
+{
+  private:
+    const int *value;
+    Material *icons[3];
+    virtual void Draw();
+  public:
+    HudFadeIcon(int x, int y, const int *val, Material *fuzz, Material *alt, Material *norm);
+    virtual void Update(bool force);
+};

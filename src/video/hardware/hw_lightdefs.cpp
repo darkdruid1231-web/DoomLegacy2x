@@ -253,6 +253,13 @@ struct DefSprLight { int num; int flags; float zoff; unsigned ccol, dcol; float 
 #define RGB3(r, g, b) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | 0x40000000u) /* alpha 0x40 as in 1.x */
 #define RGB3A(r, g, b, a) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | ((unsigned)(a) << 24))
 static const DefSprLight s_defSprLights[] = {
+    // Weapons (1x p_lights.c LT_PLASMA / LT_ROCKET / LT_BFG)
+    {  1, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x50, 0x77, 0xff, 0x60), RGB3A(0x60, 0x77, 0xf7, 0x20), 24,  80 }, // plasma
+    {  2, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x50, 0x77, 0xff, 0x60), RGB3A(0x60, 0x77, 0xf7, 0x40), 24, 120 }, // plasma exp
+    {  3, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0xf0, 0x60, 0x60, 0x60), RGB3A(0xf7, 0xf7, 0x20, 0x40), 20, 120 }, // rocket
+    {  4, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0xf0, 0x60, 0x60, 0x60), RGB3A(0xf7, 0xf7, 0x20, 0x60), 20, 200 }, // rocket exp
+    {  5, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x77, 0xf7, 0x77, 0x60), RGB3A(0x60, 0xf0, 0x60, 0x80), 120, 200 }, // BFG
+    {  6, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x77, 0xf7, 0x77, 0x60), RGB3A(0x60, 0xf0, 0x60, 0x60), 120, 400 }, // BFG exp
     {  7, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x70, 0x70, 0xff, 0x80), RGB3(0x50, 0x50, 0xff), 75, 100 }, // blue torch
     {  8, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x60, 0xff, 0x60, 0x50), RGB3(0x70, 0xff, 0x70), 75, 100 }, // green torch
     {  9, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0xff, 0x70, 0x50, 0x70), RGB3(0xff, 0x70, 0x50), 75, 100 }, // red torch

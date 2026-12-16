@@ -335,7 +335,7 @@ class BitStream
     // Read string with default max length
     void readString(char *str)
     {
-        readString(str, 256);
+        readString(str, 256); // hard cap; callers should prefer the maxLen overload
     }
 
     // Write a null-terminated string

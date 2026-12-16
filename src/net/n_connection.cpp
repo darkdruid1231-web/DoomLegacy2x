@@ -27,6 +27,18 @@
 #include "doomdef.h"
 
 #include "n_connection.h"
+
+// Simple per-connection rate limit (tics). Returns true if the action is allowed.
+static bool RateAllow(LConnection *c, int &last_tic, int min_interval)
+{
+    int now = game.tic;
+    if (now - last_tic < min_interval)
+        return false;
+    last_tic = now;
+    return true;
+}
+static int chat_last = 0, suicide_last = 0, options_last = 0;
+
 #include "netticcmd.h"
 #include "n_interface.h"
 #include "n_netfil.h"
@@ -472,9 +484,22 @@ void LConnection::rpcKick_s2c(U8 pnum, const char *str)
 
 void LConnection::rpcSendOptions_c2s(U8 pnum, lnet::BitStream *buf)
 {
-    // TODO: implement
-    (void)pnum;
-    (void)buf;
+    if (!buf)
+        return;
+    uint8_t out[1024];
+    lnet::BitStream bs(out, sizeof(out));
+    bs.write(U8(PKT_OPTIONS_C2S));
+    bs.write(pnum);
+    // Copy remaining payload from the provided stream
+    int bits = buf->getBitPosition();
+    buf->setBitPosition(0);
+    for (int i = 0; i < (bits + 7) / 8 && i < 512; i++)
+    {
+        U8 b;
+        buf->read(b);
+        bs.write(b);
+    }
+    sendPacket(out, (bs.getBitPosition() + 7) / 8);
 }
 
 void LConnection::rpcSuicide_c2s(U8 pnum)
@@ -526,9 +551,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             S8 from = stream->readInt8();
             S8 to = stream->readInt8();
             char msg[256];
-            stream->readString(msg);
+            stream->readString(msg, sizeof(msg));
             if (!isConnectionToServer() && !OwnsPlayer(from))
-                break; // a client may only speak for its own players
+                break;
+            if (!RateAllow(this, chat_last, 8))
+                break; // chat rate limit
             netInterface->DeliverChat(from, to, msg);
         }
         break;
@@ -550,7 +577,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         break;
 
         case PKT_OPTIONS_C2S:
-            if (!isConnectionToServer())
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 8 && RateAllow(this, options_last, 10))
             {
                 U8 pnum = stream->readUInt8();
                 netInterface->SV_GotOptions(this, pnum, stream);
@@ -558,12 +585,12 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_SUICIDE_C2S:
-            if (!isConnectionToServer())
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 8 && RateAllow(this, suicide_last, 35))
                 netInterface->SV_GotSuicide(this, stream->readUInt8());
             break;
 
         case PKT_POV_CHANGE_C2S:
-            if (!isConnectionToServer())
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 32)
             {
                 S32 pnum;
                 stream->read(&pnum);
@@ -784,7 +811,17 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_DISCONNECT:
+            // Mark players for removal and drop the connection
+            for (size_t i = 0; i < player.size(); i++)
+            {
+                if (player[i])
+                {
+                    player[i]->playerstate = PST_REMOVE;
+                    player[i]->connection = nullptr;
+                }
+            }
             onConnectionTerminated(ReasonSelfDisconnect, "Received disconnect");
+            player.clear();
             break;
 
         case PKT_CONNECT_ACCEPT:
@@ -806,7 +843,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             if (isConnectionToServer())
             {
                 char msg[256];
-                stream->readString(msg);
+                stream->readString(msg, sizeof(msg));
                 CONS_Printf("The server refused the connection: %s\n", msg);
                 onConnectTerminated(ReasonConnectionRejected, msg);
             }
@@ -817,17 +854,17 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             {
                 U16 id = stream->readUInt16();
                 char str[256];
-                stream->readString(str);
+                stream->readString(str, sizeof(str));
                 consvar_t::GotNetVar(id, str);
             }
             break;
 
         case PKT_MESSAGE_S2C:
-            if (isConnectionToServer())
+            if (isConnectionToServer() && stream->getRemainingBits() >= 16)
             {
                 S8 pnum = stream->readInt8();
                 char msg[256];
-                stream->readString(msg);
+                stream->readString(msg, sizeof(msg));
                 S8 priority = stream->readInt8();
                 S8 mtype = stream->readInt8();
                 GameInfo::player_iter_t pi = game.Players.find(pnum);
@@ -839,11 +876,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_KICK_S2C:
-            if (isConnectionToServer())
+            if (isConnectionToServer() && stream->getRemainingBits() >= 8)
             {
                 U8 pnum = stream->readUInt8();
                 char msg[256];
-                stream->readString(msg);
+                stream->readString(msg, sizeof(msg));
                 netInterface->CL_GotKick(pnum, msg);
             }
             break;
