@@ -955,11 +955,35 @@ endif()
 # The shell-script based smoke/parity tests cannot be launched by CTest on Windows
 # (the .sh is not an executable there); disable them rather than report BAD_COMMAND.
 if(WIN32)
-  get_property(_all_tests DIRECTORY PROPERTY TESTS)
-  foreach(_t ${_all_tests})
-    get_test_property(${_t} COMMAND _cmd)
-    list(GET _cmd 0 _exe)
-    if(_exe MATCHES "\\.sh$")
+  foreach(_t
+      umapinfo_smoke
+      chex_smoke
+      fsflags_system
+      fsfuncs_system
+      parity_patrol
+      parity_combat
+      parity_mbf_all
+      parity_mbf_enemies
+      parity_mbf_friends
+      parity_mbf_slide
+      parity_mbf_corpse
+      parity_botnodes_e1m1
+      parity_botnodes_e1m3
+      parity_botnodes_e1m8
+      hostage_smoke
+      extnodes_smoke
+      parity_botpath_e1m1
+      parity_botpath_e1m3
+      parity_botpath_e1m8
+      parity_botcmd
+      parity_botcmd_combat
+      parity_botcmd_missile
+      parity_botcmd_weapons
+      parity_botcmd_doors
+      phobia_regression
+      gl_vs_soft_parity
+  )
+    if(TEST ${_t})
       set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
     endif()
   endforeach()
