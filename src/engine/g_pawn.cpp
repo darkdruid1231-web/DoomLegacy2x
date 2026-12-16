@@ -1149,12 +1149,23 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 
     th->yaw = ang;
 
-    th->Thrust(ang, th->info->speed * sqrtf(1 - sine * sine));
+    // 1x p_mobj.c:3941 P_SPMAngle. AimLineAttack returns the sine of the aim
+    // slope so hitscans can use it. A missile wants the slope itself: full
+    // horizontal speed and momz = slope * speed. From v1.28 the horizontal
+    // speed is also scaled by the cosine of the player's look angle.
+    float c2 = 1.f - sine * sine;
+    if (c2 < 1.0e-6f)
+        c2 = 1.0e-6f;
+    float slope = sine / sqrtf(c2);
+    fixed_t xyspeed = th->info->speed;
+    if (game.demoversion >= 128)
+        xyspeed = fixed_t(xyspeed.Float() * Cos(pitch).Float());
+    th->Thrust(ang, xyspeed);
 
     if (th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER))
-        sine = 0;
+        slope = 0;
 
-    th->vel.z = sine * th->info->speed;
+    th->vel.z = slope * th->info->speed;
 
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
@@ -1319,8 +1330,10 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
-    // Fab: jumping in lava/slime does instant damage (no jump cheat)
-    bool instantdamage = (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 2);
+    // 1x p_spec.c:2957: landing in slime does instant damage only from v1.25,
+    // and only on odd tics (leveltime % 2), so a jump is penalized less often.
+    bool instantdamage =
+        game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 1);
 
     // More realistic damage: check all sectors we touch!
     msecnode_t *node = touching_sectorlist;
