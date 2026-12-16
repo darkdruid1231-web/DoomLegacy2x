@@ -1,0 +1,61 @@
+# 1x names that 2x does not have, one per line: "<kind> <name>  # reason".
+# GAP = could be ported; DEVIATION = deliberate; N/A = nothing to port.
+# A name on this list that 2x gains must be removed (the check says so).
+
+command t_dumpscript  # N/A: commented out in 1x t_script.c
+
+# Map Variation (1x m_menu.c MapAdjustMenu). 2x has no such feature; needs a decision (task 121).
+cvar mapthingadjustmaster  # GAP: Map Variation
+cvar monsterhealth         # GAP: Map Variation
+cvar healthpickup          # GAP: Map Variation
+cvar armorpickup           # GAP: Map Variation
+cvar ammopickup            # GAP: Map Variation
+cvar monster_vary          # GAP: Map Variation
+cvar vary_percent          # GAP: Map Variation
+cvar vary_size             # GAP: Map Variation
+cvar add_litter            # GAP: Map Variation
+cvar add_vermin            # GAP: Map Variation
+cvar size_vermin           # GAP: Map Variation
+cvar add_robot             # GAP: Map Variation
+
+# Player 2 settings. 2x keeps per-player settings in the player info (up to 4 local players),
+# not in one cvar per player, so a 1x config line like "name2 Bob" is not accepted (task 123).
+cvar name2                    # DEVIATION: per-player settings
+cvar skin2                    # DEVIATION: per-player settings
+cvar color2                   # DEVIATION: per-player settings
+cvar autoaim2                 # DEVIATION: per-player settings
+cvar autorun2                 # DEVIATION: per-player settings
+cvar crosshair2               # DEVIATION: per-player settings
+cvar alwaysmlook              # DEVIATION: per-player settings
+cvar alwaysmlook2             # DEVIATION: per-player settings
+cvar weaponpref2              # DEVIATION: per-player settings
+cvar originalweaponswitch2    # DEVIATION: per-player settings
+
+cvar predictingmonsters  # GAP: 1x p_enemy.c predicting monsters (menu item "Predicting Monsters")
+cvar detaillevel         # N/A: marked UNUSED in 1x r_main.c:248
+cvar monsters            # N/A: hidden 1x menu helper (m_menu.c:1331)
+cvar home                # N/A: hidden 1x startup cvar
+cvar iwad                # N/A: hidden 1x startup cvar
+cvar con_fontsize        # GAP: console font size
+cvar msg_fontsize        # GAP: message font size
+
+# 1x command-line options
+option -1             # N/A: matches a number, not an option
+option -20            # N/A: matches a number, not an option
+option -40            # N/A: matches a number, not an option
+option -3dfx          # N/A: 3dfx Glide renderer
+option -glide         # N/A: 3dfx Glide renderer
+option -d3d           # N/A: Direct3D renderer
+option -minigl        # N/A: MiniGL driver
+option -noblit        # N/A: DOS video
+option -testbpp       # N/A: DOS video
+option -bandwidth     # N/A: 1x network protocol (not needed)
+option -clientport    # N/A: 1x network protocol (not needed)
+option -udpport       # N/A: 1x network protocol (not needed)
+option -packetsize    # N/A: 1x network protocol (not needed)
+option -extratic      # N/A: 1x network protocol (not needed)
+option -debugfile     # N/A: 1x network debug log
+option -dehthing      # GAP: DeHackEd option (dehacked.c:4248)
+option -cfgmod        # GAP: config file handling (d_main.c:3303)
+option -noendtext     # N/A: ENDOOM text screen at exit
+option -noloadfail    # GAP: keep going when a file fails to load (d_main.c:2962)

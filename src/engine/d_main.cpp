@@ -734,6 +734,8 @@ static void D_ApplyGameSwitches()
             CONS_Printf("Switch  -turbo <10-255>\n");
     }
 
+    if (M_CheckParm("-window")) // 1x d_main.c:3228: do not use fullscreen
+        cv_fullscreen.Set(0);
     if (M_CheckParm("-nomouse"))
         cv_usemouse[0].Set(0);
 

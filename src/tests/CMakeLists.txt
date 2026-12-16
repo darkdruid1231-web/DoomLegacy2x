@@ -396,6 +396,13 @@ add_test(NAME umapinfo_smoke
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # 1x command-line switches: -nomonsters and -deh.
+# Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME inventory_names
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/inventory/inventory.py check ${CMAKE_SOURCE_DIR})
+endif()
+
 add_test(NAME switches_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

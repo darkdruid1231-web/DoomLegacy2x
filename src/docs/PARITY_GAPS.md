@@ -25,6 +25,10 @@ The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exis
 
 1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, `watereffect`, `skygen`, `maxsplats`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. The features behind the ignored cvars (splat limit, water/fog effects, sky generation) are still not implemented.
 
+### Name inventory (task 111): done
+
+`tests/parity/inventory/inventory.py` (ctest `inventory_names`) checks that every 1x cvar, console command, command-line option and FraggleScript function or variable (564 names, snapshot in `1x_names.txt`, platform directories excluded) exists in 2x or is on `allow.txt` with a reason. The 49 allowed names are listed there as GAP (could be ported: Map Variation cvars, `predictingmonsters`, font-size cvars, `-dehthing`, `-cfgmod`, `-noloadfail`), DEVIATION (player-2 cvars such as `name2` and `skin2`, replaced by per-player settings) or N/A. A 1x name that is missing and not allowed fails the test; an allowed name that 2x gains must be removed from the list. `-window` was ported while building it.
+
 ### Savegames (task 118, nice to have)
 
 2x writes its own archive format and no reader for the 1x format was found. Reading 1x saves is wanted but low priority.
