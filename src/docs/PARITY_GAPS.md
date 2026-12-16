@@ -124,9 +124,12 @@ Each layer catches things the one before it cannot.
 ## Demo replay vs 1x (#112)
 
 `parity_demo1` replays the stock DEMO1 (E1M5) in 1x and headless 2x and compares the state dumps
-(player, monsters, RNG index). Matches for the first 27 tics. Fixed on the way: `-playdemo` now
-works headless, vanilla demo cmds are doubled to 2x units, player lookup is 1-based, the vanilla
-cmd is consumed one tic after it is read (as in 1x), and `lastlook` rolls follow 1x's version gate.
+(player, monsters, RNG index): identical for the first 85 tics. Fixed on the way: `-playdemo` works
+headless, vanilla demo cmds are doubled to 2x units, player lookup is 1-based, the vanilla cmd runs
+one tic after it is read (as in 1x), `lastlook` rolls follow 1x's version gate, the player cannot
+thrust while airborne (1x `EN_move_doom`), old-demo bug compatibility (`compat::SetDemoDefaults`,
+e.g. the sleeping sergeant sight bug) is applied while a pre-129 demo plays and restored after,
+and the player's thinker runs first at level start so monsters see it after it moved, as in 1x.
 
-Open gap: from tic ~28 (player stepping down, z < 0) 2x moves slightly faster than 1x; the RNG
-stays aligned until tic 85. DEMO2/DEMO3 and 1x-recorded demos are not yet compared.
+Open gap: tic 86 of DEMO1: a shotgunner fires in 2x (4 extra RNG calls) and its z differs by 0.0002.
+DEMO2/DEMO3 and 1x-recorded demos are not compared yet.

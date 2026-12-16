@@ -855,9 +855,10 @@ void PlayerPawn::Move()
             bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
-        if (cmd->forward)
+        // 1x p_user.c:367,382: no control while airborne (EN_move_doom)
+        if (cmd->forward && og)
             movepushforward = thrust(cmd->forward, yaw);
-        if (cmd->side)
+        if (cmd->side && og)
             movepushside = thrust(cmd->side, yaw - ANG90);
     }
     else

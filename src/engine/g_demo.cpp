@@ -115,7 +115,29 @@ bool GameInfo::Downgrade(int version)
 
     // SoM: 3/17/2000: Demo compatability
     // boom (and mbf) from the demo version, see compat::SetFromLegacyDemoVersion
-    compat::SetFromLegacyDemoVersion(compat::Get(), version);
+    // Old-demo bug compatibility (1x G_demo_defaults: sleeping sergeant, move step bug, ...) applies
+    // only while an old demo plays; the state before it is restored afterwards.
+    {
+        static compat::State saved;
+        static bool have_saved = false;
+        if (version < 129)
+        {
+            if (!have_saved)
+            {
+                saved = compat::Get();
+                have_saved = true;
+            }
+            compat::SetFromLegacyDemoVersion(compat::Get(), version);
+            compat::SetDemoDefaults(compat::Get(), version);
+        }
+        else if (have_saved)
+        {
+            compat::Get() = saved;
+            have_saved = false;
+        }
+        else
+            compat::SetFromLegacyDemoVersion(compat::Get(), version);
+    }
     if (version < 129)
     {
         allow_pushers = 0;
@@ -392,8 +414,7 @@ bool GameInfo::RunDemoTic()
                 if (it != Players.end())
                 {
                     VanillaToTiccmd(d, it->second, c);
-                    // 1x consumes a demo cmd one tic after it is read (its
-                    // BuildTiccmd runs ahead of G_Ticker): delay by one tic.
+                    // 1x builds each demo cmd one tic before it is run: delay it by one tic.
                     static ticcmd_t pending[demofmt::MAX_DEMO_PLAYERS];
                     static short pending_turn[demofmt::MAX_DEMO_PLAYERS];
                     static bool have_pending[demofmt::MAX_DEMO_PLAYERS];

@@ -1,10 +1,10 @@
 #!/bin/bash
 # Replay the stock DOOM1.WAD demo DEMO<k> in 1x (reference build with ref1x.patch) and in headless 2x
 # for N tics and require identical state dumps (player position, monsters, RNG index).
-# usage: run_demo_test.sh <DOOM1.WAD> <2x dir> [demo=1] [tics=27]   (1x reference build: $DL_1X_DIR)
-# Known gap: after ~tic 28 of DEMO1 the player running down the steps differs slightly (see PARITY_GAPS.md).
+# usage: run_demo_test.sh <DOOM1.WAD> <2x dir> [demo=1] [tics=85]   (1x reference build: $DL_1X_DIR)
+# Known gap: DEMO1 diverges at tic 86 (a shotgunner fires in 2x only, see PARITY_GAPS.md).
 [ -n "$DL_1X_DIR" ] || exit 77
-IWAD=$(readlink -f "$1"); D1=$(readlink -f "$DL_1X_DIR"); D2=$(readlink -f "$2"); K=${3:-1}; N=${4:-27}
+IWAD=$(readlink -f "$1"); D1=$(readlink -f "$DL_1X_DIR"); D2=$(readlink -f "$2"); K=${3:-1}; N=${4:-85}
 [ -f "$IWAD" ] && [ -x "$D1/doomlegacy" ] && [ -x "$D2/doomlegacy" ] && [ -f "$D2/legacy.wad" ] || exit 77
 command -v python3 >/dev/null || exit 77
 : "${DISPLAY:=:77}"; export DISPLAY

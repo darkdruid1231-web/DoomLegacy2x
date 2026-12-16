@@ -638,6 +638,18 @@ int Map::RespawnPlayers()
         {
             respawnqueue.pop_front();
             count++;
+            // 1x spawns the player start while loading the things, which is first in the thinker
+            // list (monsters see the player after it moved): keep that order for the level start
+            if (p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 && !cv_deathmatch.value)
+            {
+                Thinker *t = p->pawn;
+                t->next->prev = t->prev;
+                t->prev->next = t->next;
+                t->next = thinkercap.next;
+                t->prev = &thinkercap;
+                thinkercap.next->prev = t;
+                thinkercap.next = t;
+            }
         }
         else
         {
