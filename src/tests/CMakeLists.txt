@@ -768,6 +768,27 @@ target_include_directories(test_headless_gtest PRIVATE
 target_link_libraries(test_headless_gtest PRIVATE gtest)
 add_test(NAME headless_gtest COMMAND test_headless_gtest)
 
+# trace_window_gtest — the -tracedemo tic window stays cold outside its range.
+add_executable(test_trace_window_gtest
+    unit/test_trace_window_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/util/parity_trace_core.cpp)
+target_include_directories(test_trace_window_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_trace_window_gtest PRIVATE gtest ${CMAKE_DL_LIBS})
+add_test(NAME trace_window_gtest COMMAND test_trace_window_gtest)
+
+# diff_trace_script — field-only dump summary, trace diff, and bisect maxtics cap.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME diff_trace_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/test_diff_trace.py)
+endif()
+
+# trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
+add_test(NAME trace_flag_cli
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_trace_flag_test.sh $<TARGET_FILE:doomlegacy>)
+set_tests_properties(trace_flag_cli PROPERTIES TIMEOUT 60)
+
 # test_lightrules_gtest — sector light timing rules.  1x p_lights.c.
 add_executable(test_lightrules_gtest unit/test_lightrules_gtest.cpp)
 target_include_directories(test_lightrules_gtest PRIVATE
@@ -1011,6 +1032,7 @@ if(WIN32)
       parity_botcmd_doors
       phobia_regression
       gl_vs_soft_parity
+      trace_flag_cli
   )
     if(TEST ${_t})
       set_tests_properties(${_t} PROPERTIES DISABLED TRUE)

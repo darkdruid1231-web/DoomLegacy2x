@@ -244,6 +244,9 @@ void OnTic(Map *m)
     for (size_t i = 0; i < lines.size(); i++)
         fprintf(out, "%s\n",
                 FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+    // Flush every tic so a parity bisect can stop the process at the first mismatch
+    // instead of waiting for the whole demo to exit.
+    fflush(out);
 
     if (ShouldQuit(maxtics, ++tics_run))
     {

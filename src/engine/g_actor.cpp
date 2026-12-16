@@ -23,6 +23,7 @@
 
 #include "friction.h"
 #include "g_actor.h"
+#include "parity_trace.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -122,6 +123,8 @@ IMPLEMENT_CLASS(Actor, Thinker);
 
 Actor::~Actor()
 {
+    if (parity_trace_armed)
+        ParityTrace_Forget(this);
     if (cclass >= 0 && mp)
         mp->ClassRemove(this);
     if (pres)

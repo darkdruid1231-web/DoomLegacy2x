@@ -37,6 +37,7 @@
 #include "info.h"
 #include "m_argv.h"
 #include "m_statedump.h"
+#include "parity_trace.h"
 #include "r_data.h"
 #include "r_defs.h"
 
@@ -59,6 +60,9 @@ static inline Uint32 Fnv(Uint32 h, Uint32 v)
 
 void SD_Init()
 {
+    // Independent of -statedump / -headless: a no-op unless -tracedemo or DL_TRACEDDEMO is set.
+    ParityTrace_Init();
+
     // -headless has its own per-tic state dump (engine/headless.cpp) under the same -statedump
     // option, with a different format; the two must not write the same file.
     if (M_CheckParm("-headless"))

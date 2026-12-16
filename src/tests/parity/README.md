@@ -34,6 +34,49 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 
 Dump format: see `include/headless.h`.
 
+### Targeted trace
+
+When a demo diverges, cap the replay at the first bad tic and log only that window
+instead of adding prints and replaying the whole demo.
+
+2.x (no work unless the flag is set; outside the window the hot path is one branch):
+
+```
+doomlegacy -headless -maxtics 50 -statedump s2.txt -tracedemo 40:42 -tracefile t2.txt \
+    -iwad DOOM1.WAD -file legacy.wad -playdemo demo1
+```
+
+`-tracedemo <start>:<end>` (or a single tic) logs, one line each, only in that inclusive
+window: `RNG` (index, value, caller), `DMG` (target, source, inflictor, damage, health),
+`AIM` / `LATK` (slope or sine, hit), and player `MOVE` / `SLIDE` (start xy, target xy,
+result, blocking line or thing). `-tracemonsters` adds monster moves. The same three
+switches are `DL_TRACEDDEMO`, `DL_TRACEFILE` and `DL_TRACEMONSTERS`; a flag on the command
+line wins. Pass `-tracefile` — the engine redirects stderr to `stderr.txt` shortly after
+startup.
+
+`diff_trace.py` reads the dumps (and trace logs, when you have them):
+
+```
+# fields that differ on the first bad tic, then the first trace line that differs
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t1.txt t2.txt
+
+# one trace: the mismatch tic and one tic on either side
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t2.txt
+
+# replay only as far as the first mismatch (exponential, then binary, on {maxtics})
+python3 src/tests/parity/diff_trace.py bisect --hi 1953 \
+    --cmd-a 'DL_STATEDUMP={dump} DL_MAXTICS={maxtics} "$D1/doomlegacy" -iwad "$IWAD" -playdemo demo1' \
+    --cmd-b '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} -iwad "$IWAD" -file "$D2/legacy.wad" -playdemo demo1' \
+    --trace-cmd '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} -tracedemo {lo}:{hi} -tracefile {trace} -iwad "$IWAD" -file "$D2/legacy.wad" -playdemo demo1'
+
+# or start the full cap and kill both as soon as a flushed tic differs (2.x fflush each tic)
+python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b s2.txt \
+    --cmd-a '...' --cmd-b '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} ...'
+```
+
+Placeholders in the commands: `{maxtics}` `{dump}` `{lo}` `{hi}` `{trace}`.
+Exit 0 when the dumps agree, 1 on the first divergence, 2 if a run produces no dump.
+
 Status of the patrol scenario (`run_state_compare.sh <DOOM1.WAD> <1x> <2x> 3000 --tol 1.0`): the RNG index
 is identical to 1x over 3000 tics and the zombie follows the same path; positions drift by about
 0.1 map units over 2800 tics because 2x multiplies the friction in floating point where 1x uses

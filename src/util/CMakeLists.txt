@@ -10,6 +10,8 @@ m_dll.cpp
 # m_fixed.cpp, m_swap.cpp, tables.cpp moved to util_base/
 m_misc.cpp
 m_random.cpp
+parity_trace.cpp
+parity_trace_core.cpp
 # m_swap.cpp moved to util_base/
 md5.cpp
 parser.cpp

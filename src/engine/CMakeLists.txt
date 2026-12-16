@@ -52,6 +52,7 @@ p_user.cpp
 p_inter.cpp
 m_cheat.cpp
 m_statedump.cpp
+parity_trace.cpp
 p_fab.cpp
 p_hacks.cpp
 d_items.cpp

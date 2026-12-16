@@ -241,7 +241,7 @@ target_link_libraries(doomlegacy PRIVATE
 
 # Workaround for multiple definition errors with dummy Shader classes
 # The Shader/ShaderProg classes are compiled in both video and grammars with NO_SHADERS
-target_link_options(doomlegacy PRIVATE "-Wl,--allow-multiple-definition")
+target_link_options(doomlegacy PRIVATE "-Wl,--allow-multiple-definition" "-Wl,--export-dynamic")
 
 # ---------------------------------------------------------------------------
 # test_menu_navigation — WidgetPanel navigation logic (HandleNavKey).

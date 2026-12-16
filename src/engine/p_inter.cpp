@@ -32,6 +32,7 @@
 #include "dstrings.h"
 #include "g_damage.h"
 #include "m_random.h"
+#include "parity_trace_game.h"
 
 #include "g_actor.h"
 #include "g_decorate.h"
@@ -597,6 +598,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     health -= damage;
     if (health <= 0)
         Die(inflictor, source, dtype);
+
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        PT_Damage(this, inflictor, source, damage, health);
 
     return true;
 }
