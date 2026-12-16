@@ -360,6 +360,9 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
 
 /// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
 /// delta per tic, 2x wants the absolute angle.
+/// Turn of the vanilla demo cmd built before the pawn existed, for the spawn to apply (1x turns before moving)
+short demo_spawn_turn = 0;
+
 static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
 {
     PlayerPawn *pawn = p ? p->pawn : NULL;
@@ -403,6 +406,12 @@ bool GameInfo::RunDemoTic()
             if (demo_header.format == demofmt::DEMO_FORMAT_VANILLA)
             {
                 demofmt::DemoCmd d;
+                // the first tic of the demo: 13 header bytes plus the cmds of the players before this one
+                int before = 0;
+                for (int m = 0; m < n; m++)
+                    if (demo_header.player_in_game[m])
+                        before++;
+                const bool first_tic = (demo_p - demobuffer) == 13 + 4 * before;
                 int r = demofmt::ReadVanillaTic(demo_p, demobuffer + demo_len - demo_p, d);
                 if (r <= 0)
                 {
@@ -418,7 +427,7 @@ bool GameInfo::RunDemoTic()
                     static ticcmd_t pending[demofmt::MAX_DEMO_PLAYERS];
                     static short pending_turn[demofmt::MAX_DEMO_PLAYERS];
                     static bool have_pending[demofmt::MAX_DEMO_PLAYERS];
-                    if (!have_pending[n] || tic <= 1)
+                    if (!have_pending[n] || first_tic)
                     {
                         pending[n] = ticcmd_t();
                         pending_turn[n] = 0;
@@ -428,6 +437,8 @@ bool GameInfo::RunDemoTic()
                     short facing = it->second->pawn ? short(it->second->pawn->yaw >> 16) : short(c.yaw - d.angle);
                     ticcmd_t cur = pending[n];
                     cur.yaw = short(facing + pending_turn[n]);
+                    if (!it->second->pawn)
+                        demo_spawn_turn = pending_turn[n]; // the spawn sets the yaw: turn it then
                     cur.pitch = c.pitch;
                     it->second->cmd = cur;
                     pending[n] = c;

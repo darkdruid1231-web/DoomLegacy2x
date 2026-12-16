@@ -158,6 +158,10 @@ void Map::Ticker()
                 FS_RunLevelScript();
         }
 
+        // 1x has the players spawned before the first tic runs (p_setup.c), so they act in it
+        if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
+            i = RespawnPlayers();
+
         RunThinkers();
 
         // after a player is respawned, its input should be built before it is used in RunThinkers.

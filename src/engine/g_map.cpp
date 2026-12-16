@@ -426,7 +426,9 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
             is_bot = true;
     if (!is_bot)
     {
-        pi->cmd.yaw = p->yaw >> 16;
+        extern short demo_spawn_turn;
+        pi->cmd.yaw = (p->yaw >> 16) + demo_spawn_turn;
+        demo_spawn_turn = 0;
         pi->cmd.pitch = 0;
     }
 
