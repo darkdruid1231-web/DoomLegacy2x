@@ -41,8 +41,8 @@ TEST(DehackedFreedoom, StringsAndCheatDoNotCrash)
     const weaponstate_t *flash = DEH_FrameToWeaponState(47);
     ASSERT_TRUE(flash != NULL);
     int saved_tics = flash->tics;
-    byte saved_noclip[11];
-    byte saved_commercial[7];
+    byte saved_noclip[16];
+    byte saved_commercial[16];
     memcpy(saved_noclip, cheat_noclip_seq, sizeof saved_noclip);
     memcpy(saved_commercial, cheat_commercial_noclip_seq, sizeof saved_commercial);
 
@@ -59,8 +59,9 @@ TEST(DehackedFreedoom, StringsAndCheatDoNotCrash)
     // "No Clipping 1 = idclip" lands in the Doom 1 slot.
     EXPECT_EQ(0, memcmp(cheat_noclip_seq, "idclip", 6));
     EXPECT_EQ(0xff, cheat_noclip_seq[6]);
-    // idspispopd does not fit the 7-byte Doom 2 slot, so that code is unchanged.
-    EXPECT_EQ(0, memcmp(cheat_commercial_noclip_seq, saved_commercial, 7));
+    // The Doom 2 slot is longer than the original "idclip", so idspispopd fits.
+    EXPECT_EQ(0, memcmp(cheat_commercial_noclip_seq, "idspispopd", 10));
+    EXPECT_EQ(0xff, cheat_commercial_noclip_seq[10]);
 
     // TXT_D2E1, the bogus key, the empty key, the out-of-range frame and the
     // cheat lines with no name or no '=' are warnings.
@@ -71,4 +72,33 @@ TEST(DehackedFreedoom, StringsAndCheatDoNotCrash)
     const_cast<weaponstate_t *>(flash)->tics = saved_tics;
     memcpy(cheat_noclip_seq, saved_noclip, sizeof saved_noclip);
     memcpy(cheat_commercial_noclip_seq, saved_commercial, sizeof saved_commercial);
+}
+
+TEST(DehackedFreedoom, StoryNamesObituariesAndQuietList)
+{
+    const char *lump =
+        "[STRINGS]\n"
+        "E1TEXT = Free at last!\\nNext episode.\n"
+        "PHUSTR_1 = Containment Area\n"
+        "HUSTR_1 = Entryway\n"
+        "OB_ZOMBIE = %o was killed by a zombie.\n"
+        "OB_MPFIST = %o was beaten up by %k.\n"
+        "STARTUP5 = banner\n"
+        "TAG_FIST = Fist\n"
+        "QUITMSG9 = still here?\n"
+        "OB_STEALTHZOMBIE = %o saw a shadow.\n"
+        "NOT_A_REAL_BEX_KEY = nope\n";
+    ASSERT_TRUE(DEH.LoadDehackedText(lump, (int)strlen(lump)));
+    const char *story = DEH.StoredKeyed("E1TEXT");
+    ASSERT_TRUE(story != NULL);
+    EXPECT_NE((const char *)NULL, strstr(story, "Free at last!\nNext episode."));
+    EXPECT_STREQ("Containment Area", DEH.StoredMapName("MAP01", 'P'));
+    EXPECT_STREQ("Entryway", DEH.StoredMapName("MAP01", 'H'));
+    const char *zombie = DEH.StoredKeyed("OB_ZOMBIE");
+    ASSERT_TRUE(zombie != NULL);
+    EXPECT_STREQ("%s was killed by a zombie.", zombie);
+    EXPECT_STREQ("%s was beaten up by %s.", text[TXT_DEATHMSG_FIST]);
+    // STARTUP5, TAG_FIST, QUITMSG9, OB_STEALTHZOMBIE. One real unknown key.
+    EXPECT_EQ(4, DEH.QuietCount());
+    EXPECT_EQ(1, DEH.ErrorCount());
 }

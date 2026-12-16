@@ -212,6 +212,8 @@ bool Parser::NewLine(bool pass_ws)
     if (pass_ws)
         while (e < me && isspace(*e))
             e++;
+    if (e >= me)
+        return false;
 
     s = e; // this is where the next line starts
 

@@ -248,16 +248,18 @@ byte cheat_mypos_seq[] = {'i', 'd', 'm', 'y', 'p', 'o', 's', 0xff};
 //  Doom cheats
 //==========================================================================
 
-byte cheat_mus_seq[] = {'i', 'd', 'm', 'u', 's', 0, 0, 0xff};
-byte cheat_choppers_seq[] = {'i', 'd', 'c', 'h', 'o', 'p', 'p', 'e', 'r', 's', 0xff};
-byte cheat_god_seq[] = {'i', 'd', 'd', 'q', 'd', 0xff};
-byte cheat_ammo_seq[] = {'i', 'd', 'k', 'f', 'a', 0xff};
-byte cheat_ammonokey_seq[] = {'i', 'd', 'f', 'a', 0xff};
+// 32 bytes so a DeHackEd replacement can be longer than the original code.
+// Matching stops at 0xff, so the unused tail is not part of the cheat.
+byte cheat_mus_seq[32] = {'i', 'd', 'm', 'u', 's', 0, 0, 0xff};
+byte cheat_choppers_seq[32] = {'i', 'd', 'c', 'h', 'o', 'p', 'p', 'e', 'r', 's', 0xff};
+byte cheat_god_seq[32] = {'i', 'd', 'd', 'q', 'd', 0xff};
+byte cheat_ammo_seq[32] = {'i', 'd', 'k', 'f', 'a', 0xff};
+byte cheat_ammonokey_seq[32] = {'i', 'd', 'f', 'a', 0xff};
 // Smashing Pumpkins Into Small Pieces Of Putrid Debris.
-byte cheat_noclip_seq[] = {'i', 'd', 's', 'p', 'i', 's', 'p', 'o', 'p', 'd', 0xff};
-byte cheat_commercial_noclip_seq[] = {'i', 'd', 'c', 'l', 'i', 'p', 0xff};
-byte cheat_clev_seq[] = {'i', 'd', 'c', 'l', 'e', 'v', 0, 0, 0xff};
-byte cheat_amap_seq[] = {'i', 'd', 'd', 't', 0xff};
+byte cheat_noclip_seq[32] = {'i', 'd', 's', 'p', 'i', 's', 'p', 'o', 'p', 'd', 0xff};
+byte cheat_commercial_noclip_seq[32] = {'i', 'd', 'c', 'l', 'i', 'p', 0xff};
+byte cheat_clev_seq[32] = {'i', 'd', 'c', 'l', 'e', 'v', 0, 0, 0xff};
+byte cheat_amap_seq[32] = {'i', 'd', 'd', 't', 0xff};
 
 /*
 byte cheat_powerup_seq[7][10] =

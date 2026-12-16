@@ -1083,7 +1083,8 @@ Material *material_cache_t::BuildMaterial(Texture *t, cachesource_t<Material> &s
     // duplicate name, we keep the already-inserted PWAD version.
     if (textures.Exists(name.c_str()))
     {
-        CONS_Printf("Overlap in Texture names '%s'!\n", name.c_str());
+        extern void R_NoteTextureOverlap(const char *name);
+        R_NoteTextureOverlap(name.c_str());
         t->SetName((name + "_xxx").c_str());
     }
 
@@ -1382,6 +1383,8 @@ static pk3_ns_t PK3_GetNamespace(const char *fullpath, char *stem, size_t stem_s
   material_cache_t::BuildMaterial takes care of inserting the newly created Texture into the texture
   cache, changing the name if it is already taken.
 */
+void R_ReportTextureOverlaps();
+
 int material_cache_t::ReadTextures()
 {
     int i, lump;
@@ -2041,7 +2044,35 @@ int material_cache_t::ReadTextures()
     Read_NTEXTURE(fc.FindNumForName("NTEXTURE"));
     Read_NTEXTURE(fc.FindNumForName("NSPRITES"));
 
+    R_ReportTextureOverlaps();
     return num_textures;
+}
+
+static std::vector<std::string> s_texture_overlaps;
+
+void R_NoteTextureOverlap(const char *name)
+{
+    if (name && name[0])
+        s_texture_overlaps.push_back(name);
+}
+
+void R_ReportTextureOverlaps()
+{
+    if (s_texture_overlaps.empty())
+        return;
+    std::string line = "Texture name overlaps: " + std::to_string(s_texture_overlaps.size()) + " (";
+    size_t show = s_texture_overlaps.size() < 8 ? s_texture_overlaps.size() : 8;
+    for (size_t i = 0; i < show; i++)
+    {
+        if (i)
+            line += ", ";
+        line += s_texture_overlaps[i];
+    }
+    if (s_texture_overlaps.size() > show)
+        line += ", ...";
+    line += ")";
+    CONS_Printf("%s\n", line.c_str());
+    s_texture_overlaps.clear();
 }
 
 // ---------------------------------------------------------------------------

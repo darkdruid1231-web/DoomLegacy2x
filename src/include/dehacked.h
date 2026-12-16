@@ -68,9 +68,15 @@ class dehacked_t
     bool LoadDehackedText(const char *text, int len);
     void error(const char *first, ...);
     int ErrorCount() const { return num_errors; }
-    /// BEX HUSTR_E1M1 / HUSTR_1 level name stored by the last parse, or NULL.
+    /// BEX HUSTR_E1M1 / HUSTR_1 level name (series 'H'), or NULL.
     const char *StoredMapName(const char *lump) const;
-    void StoreMapName(const char *lump, const char *name);
+    /// series is 'H', 'P' (PHUSTR) or 'T' (THUSTR).
+    const char *StoredMapName(const char *lump, char series) const;
+    /// Story or flat text (E1TEXT, BGFLATE1, …) after BEX escapes, or NULL.
+    const char *StoredKeyed(const char *key) const;
+    /// BEX names this engine does not use (STARTUP*, TAG_*, …). Not warnings.
+    int QuietCount() const;
+    void StoreMapName(const char *lump, const char *name, char series = 'H');
     void ApplyPars();  // apply stored [PARS] overrides to MapInfo objects (call after Read_MAPINFO)
 
     int idfa_armor;

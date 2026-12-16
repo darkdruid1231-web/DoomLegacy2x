@@ -132,6 +132,19 @@ bool D_IsChexQuest()
     return mission == gmi_chex1;
 }
 
+// Which BEX story/map-name set to apply. 0 = Doom 1 (E*TEXT, HUSTR_E*),
+// 1 = Doom 2 (C*TEXT, HUSTR_n), 2 = TNT (T*TEXT, THUSTR_*), 3 = Plutonia.
+int D_BexStoryGroup()
+{
+    switch (mission)
+    {
+        case gmi_tnt: return 2;
+        case gmi_plut: return 3;
+        case gmi_doom2: return 1;
+        default: return 0;
+    }
+}
+
 static bool modified_game = false;
 
 /// 1x modifiedgame: PWADs were loaded.
