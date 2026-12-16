@@ -198,7 +198,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         {
             // try to climb on top of it
             // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
-            if ((game.mode >= gm_heretic || Inherits<PlayerPawn>()) && ccc->block_thing->Top() - Feet() <= MAXSTEP &&
+            // a vanilla demo (version < 111) never climbs onto a thing (1x p_map.c:1226)
+            if ((game.mode >= gm_heretic || (Inherits<PlayerPawn>() && game.demoversion >= 111)) &&
+                ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
                 // height &&
                 ccc->op.top - ccc->block_thing->Top() >= height)
@@ -575,7 +577,8 @@ static bool PIT_CheckThing(Actor *thing)
     const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
-    if (z_reach_check)
+    // 1x p_map.c:1226: a vanilla demo (version < 111) blocks on any solid thing, at any height
+    if (z_reach_check && !(game.demoversion < 111 && game.mode < gm_heretic))
     {
         // outside Z reach?
         if (tmthing->Feet() >= thing->Top())
@@ -773,7 +776,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // The bounding box is extended by MAXRADIUS because Actors are grouped into mapblocks
         // based on their origin point, and can overlap into adjacent blocks by up to MAXRADIUS
         // units.
-        if (!(flags & MF_NOCLIPTHING) &&
+        // 1x p_map.c:1919 (DarkWolf95): a thing that is neither solid nor a missile (a falling
+        // corpse) is not checked against other things
+        if (!(flags & MF_NOCLIPTHING) && (game.mode >= gm_heretic || (flags & (MF_SOLID | MF_MISSILE))) &&
             !mp->blockmap->IterateThingsRadius(p.x, p.y, radius + MAXRADIUS, PIT_CheckThing))
             ret = false;
     }
@@ -1622,13 +1627,18 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
       return true;
         */
 
+        // 1x p_map.c:3571: before version 125 the blood comes first, without wall splats
+        const bool old_blood = game.demoversion < 125 && !(target_actor->flags & MF_NOBLOOD);
+        if (old_blood)
+            mp->SpawnBlood(trace.Point(trace.frac - 10.0 / trace.length), damage);
+
         // hit thing, do damage
         target_actor->Damage(this, this, damage, dtype);
 
         // position a bit closer
         ipoint = trace.Point(trace.frac - 10.0 / trace.length);
 
-        if (!(target_actor->flags & MF_NOBLOOD || target_actor->flags2 & MF2_INVULNERABLE))
+        if (!old_blood && !(target_actor->flags & MF_NOBLOOD || target_actor->flags2 & MF2_INVULNERABLE))
         {
 
             /* TODO heretic blood splatter

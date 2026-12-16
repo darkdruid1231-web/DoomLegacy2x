@@ -131,5 +131,10 @@ thrust while airborne (1x `EN_move_doom`), old-demo bug compatibility (`compat::
 e.g. the sleeping sergeant sight bug) is applied while a pre-129 demo plays and restored after,
 and the player's thinker runs first at level start so monsters see it after it moved, as in 1x.
 
-Open gap: tic 86 of DEMO1: a shotgunner fires in 2x (4 extra RNG calls) and its z differs by 0.0002.
+DEMO1 now matches 1x (state and RNG) through tic 175 (`parity_demo1` checks 175 tics). Ported on the way:
+old-version blood spawn, vertical thrust and corpse handling (version < 131 shrinks the corpse in P_KillMobj),
+vanilla demos never climbing onto a thing, non-solid movers skipping thing checks, and the 1x
+`P_Move` "good" quirk for doors.
+
+Open gap: tic 176 of DEMO1 (RNG index 62 in 1x vs 53 in 2x); DEMO2, DEMO3 and 1x-recorded demos are untested.
 DEMO2/DEMO3 and 1x-recorded demos are not compared yet.

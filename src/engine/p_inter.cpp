@@ -557,7 +557,11 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         vel.y += apy;
 
         // pz (do it better for explosions)
-        if (!cv_allowrocketjump.value)
+        if (game.demoversion < 124)
+        {
+            // 1x p_inter.c:3172: no vertical thrust in old demos
+        }
+        else if (!cv_allowrocketjump.value || game.demoversion < 129)
         {
             // 1x p_inter.c:3171: vertical thrust from the angle between the source (the inflictor for
             // a suicide) and the target; with no source there is none.  finesine[0] is not zero.
@@ -1151,6 +1155,14 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
     // 1x p_inter.c:2180: coop helper dogs are replaced after a while
     if (type == MT_DOGS || type == P_HelperType())
         mp->ExtraDogKilled(this);
+
+    // 1x p_inter.c:2209: before version 131 the corpse shrinks here (A_Fall does it from 131 on)
+    if (!gib_corpse && game.demoversion < 131)
+    {
+        height *= 0.25;
+        if (game.demoversion >= 112)
+            radius *= 0.9375;
+    }
 
     if (gib_corpse)
     {

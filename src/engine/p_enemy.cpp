@@ -565,7 +565,11 @@ bool DActor::P_Move(int dropoff_kind)
             // if the special is not a door
             // that can be opened,
             // return false
-            if (mp->ActivateLine(ld, this, 0, SPAC_USE))
+            // 1x p_enemy.c:1450 counts the line as "good" when P_UseSpecialLine returns < 2, that is
+            // when the line was NOT operated (2 means a door was opened or a switch operated), so a
+            // monster that just opened a door picks a new direction
+            bool act_ = !mp->ActivateLine(ld, this, 0, SPAC_USE);
+            if (act_)
             {
                 good = true;
                 if (ld == ccc->block_line)
@@ -1871,6 +1875,8 @@ void A_Fall(DActor *actor)
 
     // So change this if corpse objects
     // are meant to be obstacles.
+    if (game.demoversion < 131)
+        return; // 1x p_enemy.c:4225: old versions did the rest in P_KillMobj
     actor->flags |= MF_DROPOFF;
     actor->height *= 0.25;
     actor->radius *= 0.9375; // TODO huh?
