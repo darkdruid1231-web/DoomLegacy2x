@@ -78,18 +78,21 @@ class Address
         }
         if (h.empty())
             return;
-        in_addr a;
-        if (inet_pton(AF_INET, h.c_str(), &a) == 1)
-        {
-            host = ntohl(a.s_addr);
-            valid = true;
-            return;
-        }
+        // A dotted address is parsed without the resolver (AI_NUMERICHOST), a name is looked up.
+        // inet_pton is not used: MinGW only declares it for _WIN32_WINNT >= 0x0600.
         struct addrinfo hints, *res = nullptr;
         memset(&hints, 0, sizeof(hints));
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_DGRAM;
-        if (getaddrinfo(h.c_str(), nullptr, &hints, &res) == 0 && res)
+        hints.ai_flags = AI_NUMERICHOST;
+        if (getaddrinfo(h.c_str(), nullptr, &hints, &res) != 0)
+        {
+            res = nullptr;
+            hints.ai_flags = 0;
+            if (getaddrinfo(h.c_str(), nullptr, &hints, &res) != 0)
+                res = nullptr;
+        }
+        if (res)
         {
             host = ntohl(reinterpret_cast<sockaddr_in *>(res->ai_addr)->sin_addr.s_addr);
             valid = true;
