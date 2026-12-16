@@ -36,10 +36,13 @@ Confirmed absent in 2x: `switches` `crosshairscale` `overlay` `play_mode` `nextm
 
 The first regular-expression diff listed about 90 names; many were false positives because 2x declares cvars in several forms (for example `fraglimit`, `timelimit`, `deathmatch`, `dropoff`, `viewsize`). About 25 were checked by hand. The rest still need checking.
 
-### File formats and protocol (task 118)
+### Savegames (task 118, nice to have)
 
-- 1x savegames: 2x writes its own archive format and no reader for the 1x format was found.
-- Network protocol: 2x uses ENet and LNet, 1x its own UDP protocol and `mserv`. The two cannot join each other's games.
+2x writes its own archive format and no reader for the 1x format was found. Reading 1x saves is wanted but low priority.
+
+### Network protocol: out of scope
+
+2x uses ENet and LNet, 1x its own UDP protocol and `mserv`. The two cannot join each other's games. Decision: network compatibility with 1x is **not needed**, so this is not a gap.
 
 ### Lost in the merge (task 117)
 
@@ -58,7 +61,7 @@ Each layer catches things the one before it cannot.
 1. **Inventory test (task 111).** Fail when a 1x command, cvar, option, FS function, DeHackEd keyword or linedef special has no 2x counterpart. An allow-list records deliberate exclusions. It keeps this file's lists from going stale.
 2. **Demo replay (task 112).** Play `demo1` to `demo4` from `DOOM1.WAD`, plus demos recorded in 1x, in both engines headless, and compare the per-tic state dump. This exercises the whole game.
 3. **One scenario per special, weapon and attack (task 113).** Extend `src/tests/parity` with generated maps. Run `gcov` on the 1x reference to show which 1x lines no scenario reaches.
-4. **Round trips (task 114).** `config.cfg`, `.deh` and `.bex` patches, FS scripts, and a decision on savegames.
+4. **Round trips (task 114).** `config.cfg`, `.deh` and `.bex` patches, FS scripts. Savegames are task 118.
 5. **Image comparison (task 115).** Screenshot the same frames in software mode in both engines and diff with a tolerance, using the existing `-dump*` options.
 6. **Heretic and Hexen (task 116).** All of the above needs their IWADs.
 
@@ -69,9 +72,9 @@ Each layer catches things the one before it cannot.
 | Content: WADs, DeHackEd, FraggleScript, demos | Mostly done; steps 2 to 4 above prove it | medium |
 | Launch and config: command line, console, cvars | Tasks 108 to 111 | small, a day or two |
 | Visual and audio | Task 115, plus music commands in task 109 | large |
-| Savegames | New reader for the 1x format (task 114, 118) | large, needs a decision |
-| Network | Reimplement the 1x protocol next to ENet | large; probably not worth it |
+| Savegames | New reader for the 1x format (task 118) | large; nice to have, low priority |
+| Network | Not required (decided) | none |
 
 ## Task index
 
-108 command-line options, 109 console commands, 110 cvars, 111 inventory test, 112 demo replay, 113 per-special scenarios, 114 round trips, 115 renderer image comparison, 116 Heretic and Hexen IWADs, 117 Chex light colours, 118 protocol and savegame decision.
+108 command-line options, 109 console commands, 110 cvars, 111 inventory test, 112 demo replay, 113 per-special scenarios, 114 round trips, 115 renderer image comparison, 116 Heretic and Hexen IWADs, 117 Chex light colours, 118 1x savegame reader (nice to have).
