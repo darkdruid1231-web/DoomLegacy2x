@@ -384,13 +384,9 @@ bool GameInfo::CL_StartGame()
     con.ClearHUD();
     automap.Close();
 
-    // Derive cluster from the map the server sent us into
-    if (currentcluster == NULL && !mapinfo.empty())
-    {
-        MapInfo *m = FindMapInfo(1); // fallback; real path uses the enter-map packet
-        if (m)
-            currentcluster = FindCluster(m->cluster);
-    }
+    // The game-start packet already stored the map we were sent. Do not guess map 1.
+    if (currentcluster == NULL && initial_map)
+        currentcluster = FindCluster(initial_map->cluster);
 
     SetState(GS_LEVEL);
     return true;

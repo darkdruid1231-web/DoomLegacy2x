@@ -44,18 +44,15 @@
 
 #include "w_wad.h"
 
-// Simple rate limit (tics). Returns true if the action is allowed.
-// The counters are global for now; the network fix makes them per connection.
-static bool RateAllow(LConnection *c, int &last_tic, int min_interval)
+// Per-connection rate limit (tics). Returns true if the action is allowed.
+static bool RateAllow(int &last_tic, int min_interval)
 {
-    (void)c;
-    int now = game.tic;
+    int now = (int)game.tic;
     if (now - last_tic < min_interval)
         return false;
     last_tic = now;
     return true;
 }
-static int chat_last = 0, suicide_last = 0, options_last = 0;
 
 #ifndef min
 #define min(x, y) (((x) < (y)) ? (x) : (y))
@@ -486,20 +483,22 @@ void LConnection::rpcKick_s2c(U8 pnum, const char *str)
 
 void LConnection::rpcSendOptions_c2s(U8 pnum, lnet::BitStream *buf)
 {
-    if (!buf)
+    if (!buf || !buf->getBuffer())
         return;
+    // The payload is what the caller wrote, from the start of the buffer.
+    // getBitPosition() is only the cursor: a stream left in the middle would
+    // send a prefix, and one left at the end of a write would send nothing
+    // if we copied "from here".
+    size_t nbytes = (buf->getWrittenBits() + 7) / 8;
+    if (nbytes > 512)
+        nbytes = 512;
     uint8_t out[1024];
     lnet::BitStream bs(out, sizeof(out));
     bs.write(U8(PKT_OPTIONS_C2S));
     bs.write(pnum);
-    // Copy remaining payload from the provided stream
-    int bits = buf->getBitPosition();
-    buf->setBitPosition(0);
-    for (int i = 0; i < (bits + 7) / 8 && i < 512; i++)
-    {
-        U8 b = buf->readUInt8();
-        bs.write(b);
-    }
+    const uint8_t *src = buf->getBuffer();
+    for (size_t i = 0; i < nbytes; i++)
+        bs.write(src[i]);
     sendPacket(out, (bs.getBitPosition() + 7) / 8);
 }
 
@@ -555,9 +554,14 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             stream->readString(msg, sizeof(msg));
             if (!isConnectionToServer() && !OwnsPlayer(from))
                 break;
-            if (!RateAllow(this, chat_last, 8))
+            if (!RateAllow(rate_chat_tic, 8))
+            {
+                last_action_limited = true;
                 break; // chat rate limit
-            netInterface->DeliverChat(from, to, msg);
+            }
+            last_action_limited = false;
+            if (netInterface)
+                netInterface->DeliverChat(from, to, msg);
         }
         break;
 
@@ -578,16 +582,30 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         break;
 
         case PKT_OPTIONS_C2S:
-            if (!isConnectionToServer() && stream->getRemainingBits() >= 8 && RateAllow(this, options_last, 10))
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 8)
             {
+                if (!RateAllow(rate_options_tic, 10))
+                {
+                    last_action_limited = true;
+                    break;
+                }
+                last_action_limited = false;
                 U8 pnum = stream->readUInt8();
                 netInterface->SV_GotOptions(this, pnum, stream);
             }
             break;
 
         case PKT_SUICIDE_C2S:
-            if (!isConnectionToServer() && stream->getRemainingBits() >= 8 && RateAllow(this, suicide_last, 35))
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 8)
+            {
+                if (!RateAllow(rate_suicide_tic, 35))
+                {
+                    last_action_limited = true;
+                    break;
+                }
+                last_action_limited = false;
                 netInterface->SV_GotSuicide(this, stream->readUInt8());
+            }
             break;
 
         case PKT_POV_CHANGE_C2S:

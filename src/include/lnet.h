@@ -40,16 +40,17 @@ class BitStream
     size_t bufferSize;
     size_t bitPosition;
     size_t numBits;
+    size_t writtenBits; ///< high-water mark of writes; not moved by setBitPosition
     bool ownBuffer;
 
   public:
     BitStream()
-        : buffer(nullptr), bufferSize(0), bitPosition(0), numBits(0), ownBuffer(false)
+        : buffer(nullptr), bufferSize(0), bitPosition(0), numBits(0), writtenBits(0), ownBuffer(false)
     {
     }
 
     BitStream(uint8_t *data, size_t size, bool owner = false)
-        : buffer(data), bufferSize(size * 8), bitPosition(0), numBits(size * 8), ownBuffer(owner)
+        : buffer(data), bufferSize(size * 8), bitPosition(0), numBits(size * 8), writtenBits(0), ownBuffer(owner)
     {
     }
 
@@ -97,6 +98,7 @@ class BitStream
 
         bitPosition += bits;
         numBits = std::max(numBits, bitPosition);
+        writtenBits = std::max(writtenBits, bitPosition);
     }
 
     // Read raw bits into data
@@ -386,6 +388,13 @@ class BitStream
         return numBits;
     }
 
+    // Bits actually written. A stream over a fixed buffer reports getNumBits()
+    // as the buffer capacity, and getBitPosition() moves when the caller rewinds.
+    size_t getWrittenBits() const
+    {
+        return writtenBits;
+    }
+
     // Get total bytes (rounded up)
     size_t getNumBytes() const
     {
@@ -415,6 +424,7 @@ class BitStream
     {
         bitPosition = 0;
         numBits = 0;
+        writtenBits = 0;
         if (buffer && ownBuffer)
         {
             memset(buffer, 0, bufferSize / 8);
@@ -457,6 +467,7 @@ class BitStream
         bufferSize = size * 8;
         numBits = size * 8;
         bitPosition = 0;
+        writtenBits = 0;
         ownBuffer = false;
     }
 
@@ -469,6 +480,7 @@ class BitStream
         bufferSize = size * 8;
         numBits = 0;
         bitPosition = 0;
+        writtenBits = 0;
         ownBuffer = true;
         memset(buffer, 0, size);
     }
@@ -517,6 +529,7 @@ class BitStream
 
         bitPosition += bits;
         numBits = std::max(numBits, bitPosition);
+        writtenBits = std::max(writtenBits, bitPosition);
     }
 
   private:

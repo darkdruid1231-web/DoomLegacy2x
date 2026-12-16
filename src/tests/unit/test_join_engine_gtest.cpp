@@ -16,6 +16,8 @@
 #include "n_connection.h"
 #include "i_system.h"
 #include "n_interface.h"
+#include "lnet.h"
+#include <cstring>
 
 void Command_ExitGame_f();
 
@@ -387,4 +389,49 @@ TEST_F(Talk, ABotNeedsNoLocalPlayerOnTheClient)
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         EXPECT_NE(game.Players[n], LocalPlayers[i].info);
     delete bot;
+}
+
+namespace
+{
+void SendChat(LConnection &c, const char *msg)
+{
+    uint8_t raw[128];
+    lnet::BitStream w(raw, sizeof(raw));
+    w.write(int8_t(1));
+    w.write(int8_t(0));
+    w.writeString(msg);
+    size_t n = (w.getWrittenBits() + 7) / 8;
+    lnet::BitStream r(raw, n);
+    c.handlePacket(PKT_CHAT, &r);
+}
+} // namespace
+
+TEST(RateLimit, ChatIsPerConnection)
+{
+    game.tic = 5000;
+    LConnection a, b;
+
+    SendChat(a, "one");
+    EXPECT_FALSE(a.last_action_limited);
+    SendChat(a, "two");
+    EXPECT_TRUE(a.last_action_limited);
+    SendChat(b, "other");
+    EXPECT_FALSE(b.last_action_limited);
+
+    game.tic = 5000 + 8;
+    SendChat(a, "later");
+    EXPECT_FALSE(a.last_action_limited);
+}
+
+TEST(OptionsPacket, CopiesWrittenPayloadNotTheCursor)
+{
+    LConnection c;
+    uint8_t raw[64];
+    memset(raw, 0xAB, sizeof(raw));
+    lnet::BitStream bs(raw, sizeof(raw));
+    bs.write(uint32_t(0x11223344));
+    bs.setBitPosition(8); // old code used this cursor as the payload length
+    c.rpcSendOptions_c2s(3, &bs);
+    EXPECT_EQ(size_t(6), c.last_sent_size);
+    EXPECT_EQ(size_t(8), bs.getBitPosition()); // the caller's cursor is left alone
 }
