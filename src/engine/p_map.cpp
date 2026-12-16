@@ -1458,6 +1458,20 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
 
     // found a target?
     sinpitch = trace.sin_pitch; // unchanged if no target was found
+    // PTR_AimTraverse stores dz/(ray length). On the flat traces monsters and
+    // unpitched players use, that ray length is the XY distance, so the value is the
+    // slope 1.x returns from P_AimLineAttack (finesine[0] is 25, not 0, so the trace
+    // is not exactly horizontal). LineAttack treats the value as sin(pitch) and the
+    // shot then climbs by tan(asin(slope)) and flies over the target. Recover the
+    // XY slope and hand back the sine of that pitch.
+    if (target_actor)
+    {
+        float c = sqrtf(1.0f - aimsine * aimsine);
+        if (c < 1.0e-4f)
+            c = 1.0e-4f;
+        float slope = sinpitch / c;
+        sinpitch = slope / sqrtf(1.0f + slope * slope);
+    }
     return target_actor;
 }
 
