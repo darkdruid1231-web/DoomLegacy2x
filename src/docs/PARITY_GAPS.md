@@ -133,12 +133,12 @@ thrust while airborne (1x `EN_move_doom`), old-demo bug compatibility (`compat::
 e.g. the sleeping sergeant sight bug) is applied while a pre-129 demo plays and restored after,
 and the player's thinker runs first at level start so monsters see it after it moved, as in 1x.
 
-DEMO1 now matches 1x (state and RNG) for the whole demo, all 730 tics (`parity_demo1` checks them all). Ported on the way:
+Those fixes got DEMO1 through the opening of E1M5. `parity_demo1` now checks the first 599 tics. Ported on the way:
 old-version blood spawn, vertical thrust and corpse handling (version < 131 shrinks the corpse in P_KillMobj),
 vanilla demos never climbing onto a thing, non-solid movers skipping thing checks, and the 1x
 `P_Move` "good" quirk for doors, plus the weapon bob rules (no bob on the firing tic, bob friction before version 145) and the corpse health rules.
 
-DEMO1 matches fully (730 tics). After the first-tic spawn fix, DEMO2 holds to tic 230 and DEMO3's RNG to tic 198. Further comparison and fixes for DEMO2/DEMO3 and 1x-recorded demos are the next step.
+Against this 1.48.18 build the previous tree diverges on DEMO1 at tic 89. The fixes below carry DEMO1 through tic 599 (`parity_demo1`); at tic 600 the player position differs by about one unit. DEMO2 matches through tic 628 (`parity_demo2`) and diverges at tic 629: a non-ambush zombieman wakes from a gunshot's `soundtarget` in 1x and not in 2x. DEMO3's RNG matches through tic 198 (`parity_demo3`) and diverges at tic 199, where 2x explodes a missile and 1x does not. Shareware `DOOM1.WAD` has no DEMO4. Fixes: the blockmap thing iterator keeps the rest of the cell when a pickup unlinks itself, autoaim can target a barrel, and a monster only treats a linedef as opened when `ActivateLine` actually uses it.
 
 
 ## Independent deep-dive findings (December 2026)

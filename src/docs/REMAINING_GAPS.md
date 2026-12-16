@@ -7,13 +7,15 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 
 | Demo   | Map  | Status                                      |
 |--------|------|---------------------------------------------|
-| DEMO1  | E1M5 | Full match (730 tics, state + RNG)          |
-| DEMO2  | E1M3 | Holds through tic 230                       |
-| DEMO3  | E1M7 | RNG matches through tic 198                 |
-| DEMO4  | —    | Not yet compared                            |
+| DEMO1  | E1M5 | Matches through tic 599; diverges at 600    |
+| DEMO2  | E1M3 | Matches through tic 628; diverges at 629    |
+| DEMO3  | E1M7 | RNG matches through tic 198; diverges at 199 |
+| DEMO4  | —    | Not in shareware DOOM1.WAD                  |
 | 1x-recorded demos | — | Not yet compared                     |
 
-Next step: obtain the first differing tic’s state dumps for DEMO2 and DEMO3 and continue the iterative fix cycle.
+DEMO2 was compared tic by tic against 1.48.18. Three gameplay fixes moved the first mismatch from tic 231 to tic 629: a blockmap walk that dropped the rest of a cell when a pickup unlinked itself, autoaim ignoring barrels, and a monster treating an unusable linedef special as a door it had opened. At tic 629 a non-ambush zombieman on the upper floor of E1M3 wakes in 1x because its sector's soundtarget was set by a shot; 2x's sector has no soundtarget and `CheckSight` is false, so it stays asleep. The alert stops at a step whose opening `line_opening_t::Get` measures at the shooter's feet.
+
+DEMO3 still diverges at tic 199: 2x calls `ExplodeMissile` (one `P_Random`) and 1x does not. Monster positions still match on that tic; the missile is not in the state dump.
 
 ## Priority 2 — Software renderer fidelity (expanded from task 115)
 
@@ -68,7 +70,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 
 ## How to prove the next layer
 
-1. Finish DEMO2/DEMO3/DEMO4 + 1x-recorded demos.
+1. DEMO2 still diverges at tic 629 (gunshot `soundtarget` does not reach the upper floor) and DEMO3 at tic 199 (an extra missile explosion). Shareware has no DEMO4. 1x-recorded demos are still open.
 2. The software corona, skin (including sound replacements), 1.48.18 skygen and water/fog paths are in, including the screen-copy water span. Image comparison (task 115) is still open.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.

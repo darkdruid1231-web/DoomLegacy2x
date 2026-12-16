@@ -562,14 +562,10 @@ bool DActor::P_Move(int dropoff_kind)
         while (ccc->spechit.size())
         {
             line_t *ld = ccc->spechit.back();
-            // if the special is not a door
-            // that can be opened,
-            // return false
-            // 1x p_enemy.c:1450 counts the line as "good" when P_UseSpecialLine returns < 2, that is
-            // when the line was NOT operated (2 means a door was opened or a switch operated), so a
-            // monster that just opened a door picks a new direction
-            bool act_ = !mp->ActivateLine(ld, this, 0, SPAC_USE);
-            if (act_)
+            // 1x p_enemy.c:1118: good when P_UseSpecialLine returns true, which is a door (or
+            // switch) the monster actually operated. A special it cannot use stays blocked, so
+            // the chase picks another direction instead of standing on the line.
+            if (mp->ActivateLine(ld, this, 0, SPAC_USE))
             {
                 good = true;
                 if (ld == ccc->block_line)

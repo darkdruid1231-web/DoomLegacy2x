@@ -1373,7 +1373,11 @@ static bool PTR_AimTraverse(intercept_t *in)
                                      th->Inherits<PlayerPawn>() != NULL))
         return true;
 
-    if (!(th->flags & MF_VALIDTARGET) || !(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE))
+    // 1x p_map.c:2801: any shootable thing can be aimed at, including barrels. MF_VALIDTARGET is
+    // only monsters and players, so requiring it made autoaim look past a barrel and the flat
+    // shot then went over it.
+    DActor *aimed = th->Inherits<DActor>();
+    if (!(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE) || (aimed && aimed->type == MT_POD))
         return true; // corpse or something
 
     // 1x p_map.c:3194: friends do not aim at friends (except players), at least not first

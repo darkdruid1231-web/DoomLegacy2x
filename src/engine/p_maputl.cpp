@@ -689,10 +689,17 @@ bool blockmap_t::LinesIterator(int x, int y, line_iterator_t func)
 */
 bool blockmap_t::ThingsIterator(int x, int y, thing_iterator_t func)
 {
-    // iterate through the actor list
-    for (Actor *mobj = cells[y * width + x].actors; mobj; mobj = mobj->bnext)
+    // Save bnext before the call. A pickup unlinks the thing it touches and clears that
+    // thing's bnext (Actor::UnsetPosition). 1x leaves bnext intact, so its iterator still
+    // reaches the rest of the cell; clearing it here used to skip a solid corpse that had
+    // just dropped its weapon into the same cell.
+    for (Actor *mobj = cells[y * width + x].actors; mobj;)
+    {
+        Actor *next = mobj->bnext;
         if (!func(mobj))
             return false;
+        mobj = next;
+    }
 
     return true;
 }
