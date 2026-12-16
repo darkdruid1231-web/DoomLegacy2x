@@ -1,55 +1,28 @@
 // Emacs style mode select   -*- C++ -*-
 //-----------------------------------------------------------------------------
 //
-// r_corona.cpp - Software renderer corona support
+// r_corona.cpp - Software renderer coronas
 //
-// Full implementation using the same sprite light table as the GL path.
-// Draws an alpha-blended radial corona for sprites that have SPLGT_CORONA.
+// Uses the same per-sprite light definitions as the hardware renderer
+// (hw_lightdefs.cpp, from 1.x p_lights.c sprite_light[]). A sprite with no
+// SPLGT_CORONA entry is not drawn. Colour comes from that entry, not a
+// hardcoded blue torch.
 //-----------------------------------------------------------------------------
 
 #include "doomdef.h"
 #include "command.h"
 #include "cvars.h"
+#include "g_game.h"
+#include "hardware/hw_lightdefs.h"
 #include "r_data.h"
 #include "r_draw.h"
-#include "r_main.h"
-#include "r_things.h"
-#include "console.h"
-#include "z_zone.h"
 #include "v_video.h"
+#include "z_zone.h"
 
 extern consvar_t cv_grcoronas;
+extern consvar_t cv_grcoronasize;
+extern short color8to16[256];
 
-// Sprite numbers that have coronas in the default table (from hw_lightdefs.cpp)
-static const int corona_sprites[] = {
-    7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-    0
-};
-// Approximate corona colors (R,G,B) matching 1x defaults
-static const unsigned char corona_colors[][3] = {
-    {0,0,0}, {0,0,0}, {0,0,0}, {0,0,0}, {0,0,0}, {0,0,0},
-    {0x70,0x70,0xff}, // 7 blue torch
-    {0x60,0xff,0x60}, // 8 green
-    {0xff,0x70,0x50}, // 9 red
-    {0x70,0x70,0xff}, // 10 small blue
-    {0x70,0xff,0x70}, // 11 small green
-    {0xff,0x70,0x50}, // 12 small red
-    {0xb0,0xb0,0xff}, // 13 tech lamp
-    {0xb0,0xb0,0xff}, // 14
-    {0xf0,0xf0,0xb0}, // 15 column
-    {0xf0,0xf0,0xb0}, // 16 candle
-    {0xf0,0xf0,0xb0}, // 17 candelabra
-};
-
-static bool SpriteHasCoronaLight(int sprnum)
-{
-    for (int i = 0; corona_sprites[i]; i++)
-        if (corona_sprites[i] == sprnum)
-            return true;
-    return false;
-}
-
-// Generated 64x64 radial corona (intensity 0-255)
 static byte *corona_img = NULL;
 static const int CSZ = 64;
 
@@ -72,62 +45,113 @@ static void InitCoronaImage()
     }
 }
 
-// Draw an alpha-blended corona centered on the sprite.
-// spritenum is accepted so the caller can pass the thing's sprite; the stub still
-// paints the blue torch until the per-sprite light table is wired in.
+// 1.x Sprite_Corona_Light_fade: fire and lamp lights flicker, others hold.
+static int CoronaFlicker(int ltype, unsigned objid)
+{
+    int t = (int)game.tic + (int)(objid & 63);
+    switch (ltype)
+    {
+    case SPLT_FIRE:
+        return 180 + ((t * 17) & 63); // 180..243
+    case SPLT_LAMP:
+        return 200 + ((t * 3) & 31);
+    case SPLT_PULSE:
+        return 140 + ((t * 11) & 95);
+    case SPLT_RANDOM:
+        return ((objid * 13 + t * 7) & 1) ? 220 : 80;
+    default:
+        return 255;
+    }
+}
+
+static void Blend8(byte *p, int cr, int cg, int cb, int a)
+{
+    if (!vid.palette)
+        return;
+    RGB_t src = vid.palette[*p];
+    int r = src.r + ((cr - src.r) * a >> 8);
+    int g = src.g + ((cg - src.g) * a >> 8);
+    int b = src.b + ((cb - src.b) * a >> 8);
+    *p = NearestColor((byte)r, (byte)g, (byte)b);
+}
+
+static void Blend16(unsigned short *p, int cr, int cg, int cb, int a)
+{
+    unsigned dc = *p;
+    int dr = (dc >> 10) & 31;
+    int dg = (dc >> 5) & 31;
+    int db = dc & 31;
+    int sr = cr >> 3, sg = cg >> 3, sb = cb >> 3;
+    dr += (sr - dr) * a >> 8;
+    dg += (sg - dg) * a >> 8;
+    db += (sb - db) * a >> 8;
+    *p = (unsigned short)((dr << 10) | (dg << 5) | db);
+    (void)color8to16;
+}
+
 void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t xscale,
                           unsigned objid)
 {
-    (void)spritenum;
-    (void)objid;
     if (!cv_grcoronas.value)
+        return;
+    SpriteCoronaInfo info;
+    if (!LookupSpriteCorona(spritenum, info))
         return;
 
     InitCoronaImage();
 
-    // Screen position of sprite center
     int cx = (x1 + x2) / 2;
     int cy = (yb + yt) / 2;
 
-    // Scale with distance (simple: smaller when farther)
+    float sizef = cv_grcoronasize.Get().Float();
+    if (sizef < 0.25f)
+        sizef = 0.25f;
+    if (sizef > 4.0f)
+        sizef = 4.0f;
+
     int scale = 32;
     if (xscale > 0)
-        scale = xscale.floor() / 4;
-    if (scale < 8) scale = 8;
-    if (scale > 128) scale = 128;
+        scale = (int)(xscale.floor() * info.radius / 80.0f * sizef);
+    if (scale < 6)
+        scale = 6;
+    if (scale > 160)
+        scale = 160;
+
+    int flick = CoronaFlicker(info.ltype, objid);
+    int alpha = info.a * flick / 255;
+    if (alpha < 8)
+        return;
 
     int half = scale / 2;
     int x0 = cx - half;
     int y0 = cy - half;
-
-    // Alpha-blend the corona into the framebuffer (8-bit path assumed for software)
-    byte *dest = vid.screens[0];
-    int destw = vid.width;
-    int desth = vid.height;
+    int bpp = vid.BytesPerPixel;
 
     for (int y = 0; y < scale; y++)
     {
         int sy = y0 + y;
-        if (sy < 0 || sy >= desth)
+        if (sy < 0 || sy >= vid.height)
             continue;
         int iy = y * CSZ / scale;
         for (int x = 0; x < scale; x++)
         {
             int sx = x0 + x;
-            if (sx < 0 || sx >= destw)
+            if (sx < 0 || sx >= vid.width)
                 continue;
             int ix = x * CSZ / scale;
-            byte a = corona_img[iy * CSZ + ix];
+            int a = corona_img[iy * CSZ + ix] * alpha / 255;
             if (a < 8)
                 continue;
-            // Colored additive blend using the sprite's corona color
-            int spr = 7; // default; real path would store spritenum on vissprite
-            const unsigned char *col = corona_colors[spr];
-            byte *p = dest + sy * destw + sx;
-            int add = a >> 3;
-            int nv = *p + (col[0] * add >> 8);
-            if (nv > 255) nv = 255;
-            *p = (byte)nv;
+            if (bpp == 1)
+            {
+                byte *p = vid.screens[0] + sy * vid.width + sx;
+                Blend8(p, info.r, info.g, info.b, a);
+            }
+            else if (bpp == 2 && ylookup && columnofs)
+            {
+                unsigned short *p = (unsigned short *)(ylookup[sy] + columnofs[sx]);
+                Blend16(p, info.r, info.g, info.b, a);
+            }
         }
     }
 }

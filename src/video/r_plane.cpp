@@ -34,7 +34,7 @@
 #include "r_defs.h"
 #include "r_draw.h"
 #include "r_plane.h"
-extern int R_FogWaterAlpha(bool is_water);
+#include "r_fogwater.h"
 #include "r_render.h"
 #include "r_sky.h"
 #include "r_splats.h" //faB(21jan):testing
@@ -186,6 +186,23 @@ void R_MapPlane(int y, int x1, int x2) // t1
     // x/yoffs anyway?? (Besides, it serves my purpose well for portals!)
     ds_xfrac = /*viewx +*/ ((finecosine[angle] * length) + xoffs) * ds_tex_xscale;
     ds_yfrac = /*-viewy*/ (yoffs - (finesine[angle] * length)) * ds_tex_yscale;
+
+    // Swimmable 3D water (linedef 301/304) ripples the surface. 1.x did this only
+    // inside OLDWATER, which is never defined, so the software water was flat.
+    if (currentplane && currentplane->ffloor && (currentplane->ffloor->flags & FF_SWIMMABLE))
+    {
+        int effect = currentplane->ffloor->fw_effect ? R_GetFWEffect(currentplane->ffloor->fw_effect)
+                                                     : FW_clear;
+        if (!R_FW_IsFog(effect))
+        {
+            extern int sw_water_phase;
+            int wobble = (sw_water_phase + y * 5) & 8191;
+            fixed_t shift;
+            shift.setvalue(finesine[wobble].value() >> 11);
+            ds_xfrac += shift;
+            ds_yfrac += shift;
+        }
+    }
 
 #ifdef OLDWATER
     if (itswater)
@@ -639,11 +656,14 @@ void R_DrawWaterSpan_8(void)
 static int wateranim;
 #endif // Oldwater
 
+int sw_water_phase = 0;
+
 void Rend::R_DrawPlanes()
 {
     visplane_t *pl;
     int x, i;
     Material *skytex = m->skytexture;
+    sw_water_phase = (int)(game.tic * 40);
 
     //
     // DRAW NON-WATER VISPLANES FIRST
@@ -687,7 +707,6 @@ void Rend::R_DrawPlanes()
             else
                 dc_colormap = base_colormap;
                 dc_texturemid = skytexturemid;
-                dc_texheight = skytex->tex[0].t->height;
                 for (x = pl->minx; x <= pl->maxx; x++)
                 {
                     dc_yl = pl->top[x];
@@ -700,8 +719,18 @@ void Rend::R_DrawPlanes()
                                         (ANGLETOSKYSHIFT - fixed_t::FBITS));
                         dc_x = x;
                         extern byte *R_SkyGen_GetColumn(int col);
+                        extern int R_SkyGen_Height();
                         byte *gencol = R_SkyGen_GetColumn(skycol.value() >> fixed_t::FBITS);
-                        dc_source = gencol ? gencol : skytex->GetColumn(skycol);
+                        if (gencol)
+                        {
+                            dc_source = gencol;
+                            dc_texheight = R_SkyGen_Height(); // 240, not the 256-row sky mask
+                        }
+                        else
+                        {
+                            dc_source = skytex->GetColumn(skycol);
+                            dc_texheight = skytex->tex[0].t->height;
+                        }
                         skycolfunc();
                     }
                 }
@@ -768,16 +797,22 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
     spanfunc = basespanfunc;
     if (pl->ffloor)
     {
-        if (pl->ffloor->flags & FF_TRANSLUCENT)
+        int effect = pl->ffloor->fw_effect ? R_GetFWEffect(pl->ffloor->fw_effect) : FW_clear;
+        int alpha = pl->ffloor->fw_effect ? R_GetFWAlpha(pl->ffloor->fw_effect) : pl->ffloor->alpha;
+        bool fog = (pl->ffloor->flags & FF_FOG) || (pl->ffloor->fw_effect && R_FW_IsFog(effect));
+        bool translucent = (pl->ffloor->flags & FF_TRANSLUCENT) && !fog && alpha > 0 && alpha < 250;
+        if (translucent)
         {
             spanfunc = R_DrawTranslucentSpan_8;
-            ds_transmap = transtables[1];
+            // Closest of the three software translucency tables (50%, 20%, 10%).
+            int which = alpha >= 96 ? 0 : alpha >= 40 ? 1 : 2;
+            ds_transmap = transtables[which];
             if (pl->extra_colormap && pl->extra_colormap->fog)
                 light = (pl->lightlevel >> LIGHTSEGSHIFT);
             else
                 light = LIGHTLEVELS - 1;
         }
-        else if (pl->ffloor->flags & FF_FOG)
+        else if (fog)
         {
             spanfunc = R_DrawFogSpan_8;
             light = (pl->lightlevel >> LIGHTSEGSHIFT);

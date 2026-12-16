@@ -406,6 +406,53 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
     return false;
 }
 
+bool LookupSpriteCorona(int sprite, SpriteCoronaInfo &out)
+{
+    FrameLight fl;
+    if (g_anyOverride && GetSpriteLightOverride(sprite, fl))
+    {
+        if (!fl.corona)
+            return false;
+        out.r = (unsigned char)(fl.cr * 255.0f);
+        out.g = (unsigned char)(fl.cg * 255.0f);
+        out.b = (unsigned char)(fl.cb * 255.0f);
+        out.a = (unsigned char)(fl.calpha * 255.0f);
+        out.radius = fl.cradius;
+        out.ltype = fl.ltype;
+        out.zoff = fl.zoff;
+        return out.a > 2 && out.radius > 0.0f;
+    }
+    if (g_anyOverride)
+        return false; // a script touched lights and this sprite is not one of them
+
+    for (size_t i = 0; i < sizeof(s_sprLightMap) / sizeof(s_sprLightMap[0]); i++)
+    {
+        if (s_sprLightMap[i].sprite != sprite)
+            continue;
+        for (size_t k = 0; k < sizeof(s_defSprLights) / sizeof(s_defSprLights[0]); k++)
+        {
+            const DefSprLight &d = s_defSprLights[k];
+            if (d.num != s_sprLightMap[i].num)
+                continue;
+            if (!(d.flags & SPLGT_CORONA))
+                return false;
+            // 1x Chex: no corona on the Doom torches, candle or candelabra.
+            if (D_IsChexQuest() && ((d.num >= 7 && d.num <= 12) || d.num == 16 || d.num == 17))
+                return false;
+            out.r = (unsigned char)(d.ccol & 0xFF);
+            out.g = (unsigned char)((d.ccol >> 8) & 0xFF);
+            out.b = (unsigned char)((d.ccol >> 16) & 0xFF);
+            out.a = (unsigned char)((d.ccol >> 24) & 0xFF);
+            out.radius = d.cradius;
+            out.ltype = d.flags & SPLT_FIELD;
+            out.zoff = (D_IsChexQuest() && d.num == 15) ? 3.0f : d.zoff;
+            return out.a > 2 && out.radius > 0.0f;
+        }
+        return false;
+    }
+    return false;
+}
+
 bool GetActorLight(const DActor *da, FrameLight &out)
 {
     std::map<mobjtype_t, LightEmitterDef>::const_iterator it =

@@ -25,7 +25,7 @@ The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exis
 
 ### Cvars (task 110): done
 
-1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, `watereffect`, `skygen`, `maxsplats`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. The features behind the ignored cvars (splat limit, water/fog effects, sky generation) are still not implemented.
+1x names that 2x renamed (`allowmlook`, `mouse2sensx/y`, `dynamiclighting`, `staticlighting`, `corona`, `coronasize`) act on the 2x cvar. 1x cvars with no 2x feature (`vid_wait`, ...) are accepted and ignored, so 1x config files load without "Unknown command". Test: `legacycvar_engine_gtest`. `watereffect`, `fogeffect`, `skygen` and `maxsplats` are real: water/fog drive the software effect table, skygen builds a 240-row sky, and maxsplats caps the wall-splat pool.
 
 ### Name inventory (task 111): done
 
@@ -147,9 +147,9 @@ These were verified by direct comparison of 1x 1.48.18 sources against the curre
 
 ### Software renderer
 - `r_splats.cpp` matches 1x size and function; `maxsplats` cvar is ignored.
-- `r_skygen.cpp` implements skygen (column composite, simplified blob extender, drawer swap); full 1x edge_by_slope math is a refinement.
-- `r_things.cpp` missing software corona subsystem and software skin support.
-- `cv_watereffect` / `cv_fogeffect` are now real (OnChange stubs; effect tables not ported).
+- `r_skygen.cpp` implements skygen (column composite, simplified blob extender). The drawer samples the generated 240-row columns. Full 1x blob enclosures remain a refinement.
+- Software coronas use the per-sprite light table (colour, radius, flicker). `S_SKIN` skins supply a sprite and a colour translation in software mode.
+- `cv_watereffect` / `cv_fogeffect` select 1.x effects. Linedefs 300–304 fill the effect table and the software plane drawer uses it.
 - See `REMAINING_GAPS.md` Priority 2 for details.
 
 ### Linedef specials

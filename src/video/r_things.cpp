@@ -29,6 +29,7 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_pawn.h"
+#include "g_player.h"
 
 #include "r_bsp.h"
 #include "r_data.h"
@@ -203,16 +204,40 @@ fixed_t proj_tz, proj_tx;
 /// this does the actual work of drawing the sprite in the SW renderer
 void spritepres_t::Project(Actor *p)
 {
+    sprite_t *usespr = spr;
+    skin_t *sk = NULL;
+    int drawcolor = color;
+    if (PlayerPawn *pp = dynamic_cast<PlayerPawn *>(p))
+    {
+        if (pp->player)
+        {
+            if (pp->player->options.color > 0 && pp->player->options.color < MAXSKINCOLORS)
+                drawcolor = pp->player->options.color;
+            sk = R_SkinByIndex(pp->player->options.skin);
+        }
+        if (!sk)
+            sk = pp->skin;
+        // Index 0 is the built-in marine. A custom skin replaces the sprite and face.
+        if (sk && sk->index > 0)
+        {
+            if (sk->sprite && sk->sprite->numframes > 0)
+                usespr = sk->sprite;
+            pp->skin = sk;
+        }
+    }
+
+    if (!usespr || usespr->numframes <= 0)
+        return;
 
     int frame = state->frame & TFF_FRAMEMASK;
 
-    if (frame >= spr->numframes)
+    if (frame >= usespr->numframes)
     {
-        frame = spr->numframes - 1; // Thing may require more frames than the defaultsprite has...
+        frame = usespr->numframes - 1; // Thing may require more frames than the defaultsprite has...
         // I_Error("spritepres_t::Project: invalid sprite frame %d (%d)\n", frame, spr->numframes);
     }
 
-    spriteframe_t *sprframe = &spr->spriteframes[frame];
+    spriteframe_t *sprframe = &usespr->spriteframes[frame];
 
     Material *mat;
     bool flip;
@@ -395,9 +420,12 @@ void spritepres_t::Project(Actor *p)
         }
     }
 
-    // color translation
-    if (color)
-        vis->translationmap = translationtables[color];
+    // Skin translation wins over the player colour ramp. Otherwise the green
+    // player sprites are remapped with the usual colour tables.
+    if (sk && sk->translation)
+        vis->translationmap = sk->translation;
+    else if (drawcolor > 0 && drawcolor < MAXSKINCOLORS)
+        vis->translationmap = translationtables[drawcolor];
     else
         vis->translationmap = NULL;
 
@@ -540,11 +568,6 @@ void vissprite_t::DrawVisSprite()
     if (translationmap)
     {
         // translate green skin to another color
-        // Software skin support: prefer a skin colormap when available
-        extern byte *R_GetSkinColormap(int skin);
-        byte *skinmap = R_GetSkinColormap(0); // skin index not yet stored on vissprite
-        if (skinmap)
-            dc_translation = skinmap;
         colfunc = transcolfunc;
         /*
       // Support for translated and translucent sprites. SSNTails 11-11-2002

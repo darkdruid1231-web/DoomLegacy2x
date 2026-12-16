@@ -49,11 +49,9 @@ Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for probl
 ## Deep-dive additions (December 2026)
 
 ### Software renderer
-- Software coronas: skeleton in `r_corona.cpp` (hooked into DrawVisSprite). Remaining: full alpha draw + light-table lookup.
-- Software skins: colormap hook in `r_skin.cpp`. Remaining: per-skin translation tables.
-- Implement `skygen` (or document as dropped).
+- Software coronas, skins, skygen sampling and 3D-floor water/fog are in. Still open: the full 1x skygen blob enclosure pass.
 - ~~Wire `maxsplats`~~ Done (cv_maxsplats limits wall splat pool).
-- Implement or drop `watereffect` / `fogeffect`.
+- `watereffect` / `fogeffect` drive the software water and fog table (linedefs 300–304).
 
 ### Linedef specials
 - ~~Implement MBF21 tagged scrollers (1024/1025/1026)~~ Done.

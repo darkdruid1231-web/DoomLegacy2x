@@ -94,6 +94,9 @@ struct side_t
 
     /// LineDef the SideDef belongs to.
     struct line_t *line;
+
+    /// Index into the fog/water effect table (0 = none). Set for linedef 300-304.
+    int fw_effect;
 };
 
 /// \brief Move clipping aid for LineDefs.
@@ -286,6 +289,7 @@ struct ffloor_t
 
     int lastlight;
     int alpha;
+    int fw_effect; ///< index into the software fog/water table, 0 = none
 };
 
 /// Sector floor properties

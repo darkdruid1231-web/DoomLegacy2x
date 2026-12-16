@@ -161,7 +161,8 @@ consvar_t cv_skygen = {"skygen", "auto", CV_SAVE | CV_CALL, skygen_cons_t, SkyGe
 extern void R_UpdateFogWater();
 static void FogWater_OnChange() { R_UpdateFogWater(); }
 CV_PossibleValue_t fogwater_cons_t[] = {
-    {0, "Clear"}, {1, "Fog Dust"}, {2, "Fog"}, {0, NULL}}; // subset of 1x; extend as needed
+    {0, "Colormap"}, {1, "Clear"},    {2, "Cast"},     {3, "Fog Fluid"}, {4, "Inside"},
+    {5, "Fog Lite"}, {6, "Fog Dust"}, {7, "Fog Sheet"}, {0, NULL}};
 consvar_t cv_watereffect = {"watereffect", "Clear", CV_SAVE | CV_CALL, fogwater_cons_t, FogWater_OnChange};
 consvar_t cv_fogeffect = {"fogeffect", "Fog Dust", CV_SAVE | CV_CALL, fogwater_cons_t, FogWater_OnChange};
 consvar_t cv_bloodtime = {

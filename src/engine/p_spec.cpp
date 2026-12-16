@@ -880,13 +880,16 @@ void Map::AddFakeFloor(sector_t *sec, sector_t *sec2, line_t *master, int flags)
 
     ffloor->flags = ffloortype_e(flags);
     ffloor->master = master;
+    ffloor->fw_effect = 0;
 
-    if (flags & FF_TRANSLUCENT)
+    if (master && master->sideptr[0] && master->sideptr[0]->fw_effect > 0)
     {
-        // TODO: derive per-floor alpha from texture name encoding once p_setup.cpp
-        // decodes the "#NNN" convention into a dedicated field.
-        ffloor->alpha = 0x70;
+        extern int R_GetFWAlpha(int index);
+        ffloor->fw_effect = master->sideptr[0]->fw_effect;
+        ffloor->alpha = R_GetFWAlpha(ffloor->fw_effect);
     }
+    else if (flags & FF_TRANSLUCENT)
+        ffloor->alpha = 0x70;
 
     if (sec2->numattached == 0)
     {

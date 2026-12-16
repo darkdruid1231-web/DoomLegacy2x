@@ -751,6 +751,8 @@ void Map::LoadSideDefs(int lump)
 
 void Map::LoadSideDefs2(int lump)
 {
+    extern void R_Clear_FW_effect();
+    R_Clear_FW_effect();
     byte *data = (byte *)fc.CacheLumpNum(lump, PU_STATIC);
 
     for (int i = 0; i < numsides; i++)
@@ -817,16 +819,18 @@ void Map::LoadSideDefs2(int lump)
                 switch (ld->args[1])
                 {
                         // Legacy: alpha value for translucent 3D-floors/water, TODO not good
-                    case 19:
-                    case 20:
-                        if (ttex[0] == '#')
-                            sd->toptexture = sd->bottomtexture =
-                                0; // FIXME 3D floor translucency ((ttex[1] - '0')*100 + (ttex[2] -
-                                   // '0')*10 + ttex[3] - '0') + 1;
-                        else
-                            sd->toptexture = sd->bottomtexture = 0;
+                    case 19: // 300 solid translucent floor
+                    case 20: // 301 translucent swimmable water
+                    case 21: // 302 3D fog
+                    case 23: // 304 opaque water
+                    {
+                        // Upper texture "#aaaX" is an alpha and a fog/water effect, not a picture.
+                        extern int R_Create_FW_effect(int special_linedef, const char *tstr);
+                        sd->fw_effect = R_Create_FW_effect(281 + ld->args[1], ttex);
+                        sd->toptexture = sd->bottomtexture = 0;
                         sd->midtexture = materials.Get8char(mtex);
                         break;
+                    }
 
                     default:
                         goto normal;

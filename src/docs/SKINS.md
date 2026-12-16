@@ -1,6 +1,6 @@
 # Software skins
 
-2x loads `S_SKIN` lumps at startup (`R_InitSkins` in `d_main.cpp`) and builds colormap tables used by the software sprite drawer.
+2x loads `S_SKIN` lumps from `R_InitSkins` in `r_sprite.cpp` (reached from `R_InitSprites` during `R_ServerInit`). That loader registers the sprite and face and, when the lump asks for one, a 256-byte colour translation built by `R_BuildSkinTranslation`.
 
 ## S_SKIN lump format
 
@@ -36,7 +36,7 @@ Create a WAD containing:
 - Replacement sprites `PLAYA1`, `PLAYA2`, … (or whatever frames you override)
 - Optional face patches `STFST00`, `STFST01`, …
 
-Load the WAD. At init, `R_LoadSkinLump` reads the `S_SKIN` and builds a 256-byte colormap. The software drawer prefers `R_GetSkinColormap(skin)` over the generic translation map when a skin is active.
+Load the WAD. At init, `R_AddSkins` reads every `S_SKIN` (and `S_SKIN1`, …) lump and builds the colormap. In software mode the player sprite is the skin's sprite, and `translation` (or `color red` / `blue` / `brown` / …) replaces the player-colour ramp for that skin.
 
 ## Console / config
 
@@ -48,18 +48,10 @@ skin redplayer
 
 ## Current 2x support
 
-- `R_InitSkins()` scans for `S_SKIN` lumps after the file cache is ready.
-- `R_LoadSkinLump()` builds a colormap (identity by default; simple keyword remaps are applied).
-- The sprite drawer calls `R_GetSkinColormap` and uses the result when non-NULL.
-- Full 1x keyword parsing (all translation ranges, sound replacements, etc.) is still being expanded; the load path and drawer hook are live.
+- `R_InitSkins()` creates the marine skin, then `R_AddSkins` scans each loaded file for `S_SKIN` lumps.
+- `name`, `sprite` and `face` select the skin. `sprite` must be four characters (`PLAY` or a replacement prefix whose lumps are between `S_START` and `S_END`).
+- `translation 112:127=32:47` remaps a palette range. `color red` (also brown, gray, blue, yellow, lightred) remaps the green player ramp the same way the built-in colour tables do.
+- A skin translation is what the software sprite drawer uses. With no translation, the player's colour (`options.color`) still remaps the green ramp.
+- Sound replacements inside `S_SKIN` are not applied yet.
 
-## Adding a skin at runtime
-
-Skins are normally loaded from WADs at startup. To register a colormap programmatically:
-
-```cpp
-byte *map = /* 256-byte translation */;
-R_SetSkinColormap(skinIndex, map);
-```
-
-`skinIndex` is 1-based (0 = no skin).
+Skin 0 is the built-in marine and does not replace the player sprite. `options.skin` selects a later skin by index.

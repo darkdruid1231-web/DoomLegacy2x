@@ -1,61 +1,95 @@
 // Emacs style mode select   -*- C++ -*-
-// r_skin.cpp - Software skin loading and colormap support
+// Skin colour translation. The S_SKIN loader lives in r_sprite.cpp; this builds
+// the colormap that loader stores on skin_t.
 #include "doomdef.h"
-#include "r_data.h"
-#include "r_draw.h"
-#include "w_wad.h"
+#include "r_sprite.h"
 #include "z_zone.h"
-#include "console.h"
+#include <cctype>
 #include <cstring>
 
-static byte *skin_colormaps[8] = {NULL};
-static int num_skins = 0;
-
-byte *R_GetSkinColormap(int skin)
+static int RampStart(const char *name)
 {
-    if (skin <= 0 || skin >= 8)
+    if (!strcasecmp(name, "red"))
+        return 0x20;
+    if (!strcasecmp(name, "brown"))
+        return 0x40;
+    if (!strcasecmp(name, "gray") || !strcasecmp(name, "grey"))
+        return 0x60;
+    if (!strcasecmp(name, "lightred"))
+        return 0xb0;
+    if (!strcasecmp(name, "blue") || !strcasecmp(name, "lightblue"))
+        return 0xc0;
+    if (!strcasecmp(name, "yellow"))
+        return 0xe0;
+    return -1;
+}
+
+static void MapGreen(byte *map, int dest)
+{
+    for (int i = 0; i < 16; i++)
+        map[112 + i] = (byte)(dest + i);
+}
+
+static bool ApplyRange(byte *map, const char *spec)
+{
+    int a, b, c, d;
+    if (sscanf(spec, "%d:%d=%d:%d", &a, &b, &c, &d) != 4)
+        return false;
+    if (a < 0 || b > 255 || c < 0 || d > 255 || b < a || d < c)
+        return false;
+    int srcn = b - a;
+    int dstn = d - c;
+    for (int i = 0; i <= srcn; i++)
+    {
+        int di = dstn ? (i * dstn / srcn) : 0;
+        map[a + i] = (byte)(c + di);
+    }
+    return true;
+}
+
+byte *R_BuildSkinTranslation(const char *text)
+{
+    if (!text)
         return NULL;
-    return skin_colormaps[skin];
-}
-
-void R_SetSkinColormap(int skin, byte *map)
-{
-    if (skin > 0 && skin < 8)
-        skin_colormaps[skin] = map;
-}
-
-// Parse a simple S_SKIN lump and create a translation colormap.
-// Full 1x parses many keywords; this handles the common "sprite" and
-// translation ranges enough to produce a usable colormap.
-void R_LoadSkinLump(int lump)
-{
-    if (num_skins >= 7)
-        return;
-    int len = fc.LumpLength(lump);
-    if (len <= 0 || len > 4096)
-        return;
-    char *data = (char *)Z_Malloc(len + 1, PU_STATIC, NULL);
-    fc.ReadLump(lump, data);
-    data[len] = 0;
-
-    // Create a default identity colormap; real translation would remap ranges.
     byte *map = (byte *)Z_Malloc(256, PU_STATIC, NULL);
     for (int i = 0; i < 256; i++)
         map[i] = (byte)i;
+    bool any = false;
 
-    // Look for a simple "translation" or color keyword (stub parse)
-    if (strstr(data, "red") || strstr(data, "RED"))
+    const char *p = text;
+    while (*p)
     {
-        // Example: shift greens toward red-ish indices
-        for (int i = 112; i < 128; i++)
-            map[i] = (byte)(i - 80);
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            p++;
+        char key[32], val[64];
+        int k = 0, v = 0;
+        while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && k < 31)
+            key[k++] = *p++;
+        key[k] = 0;
+        while (*p == ' ' || *p == '\t' || *p == '=')
+            p++;
+        while (*p && *p != '\n' && *p != '\r' && v < 63)
+            val[v++] = *p++;
+        val[v] = 0;
+        while (v > 0 && (val[v - 1] == ' ' || val[v - 1] == '\t'))
+            val[--v] = 0;
+        if (!key[0])
+            continue;
+        int ramp = -1;
+        if (!strcasecmp(key, "translation") || !strcasecmp(key, "color") || !strcasecmp(key, "colour"))
+            ramp = RampStart(val);
+        if (ramp >= 0)
+        {
+            MapGreen(map, ramp);
+            any = true;
+        }
+        else if (!strcasecmp(key, "translation") && ApplyRange(map, val))
+            any = true;
     }
-
-    num_skins++;
-    skin_colormaps[num_skins] = map;
-    CONS_Printf("Loaded skin %d from lump %d\n", num_skins, lump);
-    Z_Free(data);
+    if (!any)
+    {
+        Z_Free(map);
+        return NULL;
+    }
+    return map;
 }
-
-// Skin lumps are loaded by R_InitSkins in r_sprite.cpp (the S_SKIN loader).
-// This file only holds the colormap tables that loader fills in.

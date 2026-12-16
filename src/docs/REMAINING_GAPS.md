@@ -20,10 +20,10 @@ Next step: obtain the first differing tic’s state dumps for DEMO2 and DEMO3 an
 Independent comparison of 1x `r_*.c` vs 2x `video/r_*.cpp`:
 
 - **r_splats**: Fully ported (~660 lines both sides). `cv_splats` on/off works. `cv_maxsplats` is now wired (wall splat pool limit, matching 1x; floor splats still use MAXLEVELSPLATS).
-- **r_sky**: `cv_skygen` is real and active. `r_skygen.cpp` composites source columns, does dominant-color fill, runs a ported `edge_by_slope` blob extender, and places stars. The software sky drawer prefers generated columns. Full 1x blob structure (enclosures, importance, multi-pass) remains a refinement.
-- **r_things**: Software coronas draw a colored alpha-blended radial blob using per-sprite colors from the default light table. Software skins load `S_SKIN` lumps into colormap tables at init. See `src/docs/SKINS.md` for usage examples.
+- **r_sky**: `cv_skygen` is real and active. `r_skygen.cpp` composites source columns, does dominant-color fill, runs a ported `edge_by_slope` blob extender, and places stars. Generated columns are 240 rows and the sky drawer samples with that height (not a 256-row mask). Full 1x blob structure (enclosures, importance, multi-pass) remains a refinement.
+- **r_things**: Software coronas use the same per-sprite light table as the hardware renderer (`LookupSpriteCorona` / `hw_lightdefs`), including colour, radius and flicker. Sprites with no corona are skipped. Software skins are loaded by the S_SKIN loader in `r_sprite.cpp` (sprite, face, and colour translation). See `src/docs/SKINS.md`.
 - **r_segs**: Core wall, thick-side, masked, and splat paths exist. 1x’s custom drawmem/pool16 helpers and deeper fog/opening management are simplified or absent.
-- **watereffect / fogeffect**: Cvars are real. `r_fogwater.cpp` maintains a per-sector `fweff` table (`R_Create_FW_effect`, `R_GetFWAlpha`) and supplies alpha to the plane drawer.
+- **watereffect / fogeffect**: Cvars use the 1.x effect list (Clear, Fog Dust, Fog Sheet, …). `r_fogwater.cpp` keeps the `fweff` table. Linedef specials 300/301/302/304 read a `#aaaX` upper texture into that table, and the software plane drawer uses the alpha (translucent span) or a fog span. Swimmable water also ripples.
 
 Image comparison (task 115) will fail in more places than simple tolerance; the missing paths above must be ported or deliberately dropped.
 
@@ -51,7 +51,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 | Item | Status | Notes |
 |------|--------|-------|
 | Heretic/Hexen IWADs (116) | Untested | Code present (`p_henemy.cpp`, `p_hpspr.cpp`, `p_xenemy.cpp`); never run against real IWADs |
-| Chex light colours (117) | Missing | Restore in `hw_lightdefs.cpp` `GetSpriteLightOverride` |
+| Chex light colours (117) | Done | Plasma, rocket and BFG colours are in `hw_lightdefs.cpp`; Chex also suppresses the Doom torch/candle coronas |
 | 1x savegame reader (118) | Missing | 2x uses own format; 1x `p_saveg.c` is 4145 lines |
 | Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
 | Round-trips (114) | Open | config.cfg, .deh/.bex, FraggleScript |
@@ -69,7 +69,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 ## How to prove the next layer
 
 1. Finish DEMO2/DEMO3/DEMO4 + 1x-recorded demos.
-2. Port or explicitly drop the missing software paths (corona, skins, skygen, water/fog effects, maxsplats).
+2. The software corona, skin, skygen sampling and water/fog paths are in. Image comparison (task 115) is still open, as is the full skygen blob pass.
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.
 5. Verify Heretic/Hexen with real IWADs.
@@ -97,7 +97,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 ### Network (highest priority)
 - ~~`SV_Close()`~~ Implemented and called from `SV_SetServerState(false)`.
 - ~~`rpcSendOptions_c2s`~~ Implemented (sends PKT_OPTIONS_C2S with payload).
-- Client derives cluster from map info when entering a level.
+- Client derives its cluster from the map in the game-start packet (`initial_map`), not from map 1.
 - Local player add/remove now matches splitscreen count (excess players removed).
 - Bots: `B_RegulateBots` is called on the server path when starting; client mirrors the request.
 - Client wait uses existing `cv_wait_players` (set by `-server N` via `NetWait_ParseCommandLine`).
@@ -108,7 +108,7 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 ### Other incomplete areas
 - 1x savegame format reader missing.
 - Some 1x menu pages/cvars deliberately not exposed (console still works).
-- Software renderer refinements: full 1x skygen blob structures, per-skin translation tables, colored-patch corona details.
+- Software renderer refinements still open: full 1x skygen blob enclosures (sampling height is fixed), and the old screen-copy water span (`OLDWATER`) is not used — 3D-floor water/fog is.
 - Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
@@ -127,4 +127,4 @@ Image comparison (task 115) will fail in more places than simple tolerance; the 
 - POV change now verifies the target is owned by the connection or that spying is allowed.
 - Options reject empty or >32-char names after ownership check.
 - Ticcmd path has a decode failure check (good); other variable-length packets do not.
-- Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics).
+- Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics), not by one global counter.

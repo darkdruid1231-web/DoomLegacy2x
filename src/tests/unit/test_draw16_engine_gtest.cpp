@@ -7,10 +7,15 @@
 #include <string.h>
 
 #include "r_draw.h"
+#include "r_fogwater.h"
 #include "r_main.h"
+#include "r_sprite.h"
+#include "hardware/hw_lightdefs.h"
+#include "info.h"
 #include "screen.h"
 #include "swpixel.h"
 #include "v_video.h"
+#include "z_zone.h"
 
 extern short color8to16[256];
 
@@ -127,6 +132,66 @@ TEST_F(Draw16, SkyColumnDrawsTheSkyNotAConstant)
     R_DrawSkyColumn_16();
     for (int y = 0; y <= 7; y++)
         EXPECT_EQ(Expected(10 + y), fb[y * W + 5]) << "row " << y;
+}
+
+TEST_F(Draw16, SkyColumnWrapsAGenerated240RowColumn)
+{
+    // A 256-row mask would read src[240] here. The generated sky is 240 rows.
+    dc_x = 1;
+    dc_yl = 0;
+    dc_yh = 3;
+    dc_iscale = fixed_t(1);
+    dc_texturemid = fixed_t(238);
+    dc_texheight = 240;
+    src[238] = 10;
+    src[239] = 11;
+    src[0] = 12;
+    src[1] = 13;
+    src[240] = 99;
+    R_DrawSkyColumn_16();
+    EXPECT_EQ(Expected(238), fb[0 * W + 1]);
+    EXPECT_EQ(Expected(239), fb[1 * W + 1]);
+    EXPECT_EQ(Expected(0), fb[2 * W + 1]);
+    EXPECT_EQ(Expected(1), fb[3 * W + 1]);
+}
+
+TEST(SoftwareLights, CoronaColourFollowsTheSprite)
+{
+    SpriteCoronaInfo red, blue;
+    EXPECT_TRUE(LookupSpriteCorona(SPR_TRED, red));
+    EXPECT_TRUE(LookupSpriteCorona(SPR_TBLU, blue));
+    EXPECT_GT(red.r, red.b);
+    EXPECT_GT(blue.b, blue.r);
+    EXPECT_FALSE(LookupSpriteCorona(SPR_PLAY, red));
+}
+
+TEST(SoftwareSkins, TranslationRangeAndNamedColour)
+{
+    byte *range = R_BuildSkinTranslation("name = redplayer\ntranslation = 112:127=32:47\n");
+    ASSERT_TRUE(range != NULL);
+    EXPECT_EQ(32, range[112]);
+    EXPECT_EQ(47, range[127]);
+    EXPECT_EQ(0, range[0]);
+    Z_Free(range);
+
+    byte *named = R_BuildSkinTranslation("color = blue\n");
+    ASSERT_TRUE(named != NULL);
+    EXPECT_EQ(0xc0, named[112]);
+    EXPECT_EQ(0xc0 + 15, named[127]);
+    Z_Free(named);
+
+    EXPECT_EQ(NULL, R_BuildSkinTranslation("name = plain\nsprite = PLAY\n"));
+}
+
+TEST(FogWater, HashTextureBuildsAnEffect)
+{
+    R_Clear_FW_effect();
+    int id = R_Create_FW_effect(301, "#128F");
+    EXPECT_GT(id, 4);
+    EXPECT_EQ(128, R_GetFWAlpha(id));
+    EXPECT_EQ(FW_fogdust, R_GetFWEffect(id));
+    EXPECT_TRUE(R_FW_IsFog(R_GetFWEffect(id)));
+    EXPECT_EQ(1, R_Create_FW_effect(301, "WATER0"));
 }
 
 TEST_F(Draw16, SpanMapsFlatThroughColormapToHighcolor)
