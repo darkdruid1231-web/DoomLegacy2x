@@ -23,6 +23,7 @@
 /// extended GL node formats (XGLN, XGL2, XGL3 and their compressed ZGLN, ZGL2, ZGL3 forms), which
 /// are loaded as GL v5 data (minisegs, partner segs, vertices that are not in the VERTEXES lump).
 
+#include <vector>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -187,7 +188,7 @@ class Reader
     Sint32 S32() { return Sint32(U32()); }
 };
 
-void BadNodes(const char *what)
+[[noreturn]] void BadNodes(const char *what)
 {
     I_Error("Extended nodes: %s.\n", what);
 }
@@ -421,14 +422,9 @@ static void LoadZGL(Map *m, Reader &r, node_format_e format)
         Uint32 linedef;
         Uint8 side;
     };
-    xseg_t *xs = (xseg_t *)malloc((numsegs + 1) * sizeof(xseg_t));
-    mapgl5seg_t *buf = (mapgl5seg_t *)malloc((numsegs + 1) * sizeof(mapgl5seg_t));
-    if (!xs || !buf)
-    {
-        free(xs);
-        free(buf);
-        BadNodes("out of memory");
-    }
+    // vectors release the scratch buffers on every path, including the BadNodes errors
+    std::vector<xseg_t> xs(numsegs + 1);
+    std::vector<mapgl5seg_t> buf(numsegs + 1);
     for (Uint32 i = 0; i < numsegs; i++)
     {
         xs[i].v1 = r.U32();
@@ -453,8 +449,6 @@ static void LoadZGL(Map *m, Reader &r, node_format_e format)
             {
                 if (v[e] >= totalVerts)
                 {
-                    free(xs);
-                    free(buf);
                     BadNodes("seg with a bad vertex");
                 }
                 if (v[e] >= orgVerts)
@@ -464,14 +458,10 @@ static void LoadZGL(Map *m, Reader &r, node_format_e format)
             Uint32 ld = xs[i].linedef;
             if (ld != 0xFFFFFFFF && ld >= 0xFFFF)
             {
-                free(xs);
-                free(buf);
                 BadNodes("linedef number too large");
             }
             if (xs[i].partner != 0xFFFFFFFF && xs[i].partner >= numsegs)
             {
-                free(xs);
-                free(buf);
                 BadNodes("seg with a bad partner");
             }
             buf[i].start_vertex = LONG(v[0]);
@@ -482,15 +472,11 @@ static void LoadZGL(Map *m, Reader &r, node_format_e format)
             if (ld != 0xFFFFFFFF &&
                 (ld >= Uint32(m->numlines) || !m->lines[ld].sideptr[xs[i].side ? 1 : 0]))
             {
-                free(xs);
-                free(buf);
                 BadNodes("seg with a bad linedef or side");
             }
         }
     }
-    m->LoadGLSegsData((byte *)buf, numsegs * sizeof(mapgl5seg_t), 5);
-    free(xs);
-    free(buf);
+    m->LoadGLSegsData((byte *)buf.data(), numsegs * sizeof(mapgl5seg_t), 5);
 
     Uint32 numnodes = r.U32();
     if (r.bad || !r.HaveRecords(numnodes, wide_nodes ? 40 : 32))
