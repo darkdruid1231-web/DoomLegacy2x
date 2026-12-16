@@ -141,7 +141,12 @@ static bool SendAll(int s, const std::vector<uint8_t> &b)
     size_t off = 0;
     while (off < b.size())
     {
-        int n = int(send(s, (const char *)&b[off], int(b.size() - off), 0));
+#ifdef MSG_NOSIGNAL
+        const int send_flags = MSG_NOSIGNAL; // a master that closed the link must not kill the game with SIGPIPE
+#else
+        const int send_flags = 0;
+#endif
+        int n = int(send(s, (const char *)&b[off], int(b.size() - off), send_flags));
         if (n <= 0)
             return false;
         off += n;

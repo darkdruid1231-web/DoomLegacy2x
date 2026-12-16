@@ -270,6 +270,8 @@ target_include_directories(test_netaddr_gtest PRIVATE
 target_link_libraries(test_netaddr_gtest PRIVATE gtest)
 add_test(NAME netaddr_gtest COMMAND test_netaddr_gtest)
 
+# the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
+if(UNIX)
 # test_mserv_client_gtest — master server client against a fake master on loopback.
 add_executable(test_mserv_client_gtest unit/test_mserv_client_gtest.cpp ../net/n_mserv.cpp)
 target_include_directories(test_mserv_client_gtest PRIVATE
@@ -282,6 +284,7 @@ target_link_libraries(test_mserv_client_gtest PRIVATE
     pthread
 )
 add_test(NAME mserv_client_gtest COMMAND test_mserv_client_gtest)
+endif()
 
 # ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on

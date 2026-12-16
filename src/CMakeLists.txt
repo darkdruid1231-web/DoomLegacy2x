@@ -437,6 +437,8 @@ target_link_options(test_setcontrol_engine_gtest PRIVATE "-Wl,--allow-multiple-d
 target_compile_definitions(test_setcontrol_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME setcontrol_engine_gtest COMMAND test_setcontrol_engine_gtest)
 
+# the test opens POSIX sockets itself (arpa/inet.h): not built on Windows
+if(UNIX)
 # ---------------------------------------------------------------------------
 # test_discovery_engine_gtest — server discovery between two LNetInterface on loopback.
 # ---------------------------------------------------------------------------
@@ -468,6 +470,7 @@ target_link_libraries(test_discovery_engine_gtest PRIVATE
 target_link_options(test_discovery_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
 target_compile_definitions(test_discovery_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME discovery_engine_gtest COMMAND test_discovery_engine_gtest)
+endif()
 
 # ---------------------------------------------------------------------------
 # test_join_engine_gtest — the join flow between a server and clients on loopback.
