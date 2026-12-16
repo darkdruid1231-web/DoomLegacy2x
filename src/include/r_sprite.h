@@ -140,6 +140,8 @@ struct skin_t : public cacheitem_t
     char faceprefix[4];             ///< 3 chars+'\0', default is "STF"
     Material *faces[SKIN_NUMFACES]; ///< marine face graphics
     Material *faceback;             ///< face background
+    int index;                      ///< index in the skin list (0 = marine)
+    byte *translation;              ///< optional 256-byte colour remap, or NULL
 
     // specific sounds per skin
     // short       soundsid[NUMSKINSOUNDS]; // sound # in S_sfx table
@@ -150,6 +152,10 @@ struct skin_t : public cacheitem_t
 };
 
 skin_t *GetSkin();
+skin_t *R_SkinByIndex(int index);
+byte *R_GetSkinColormap(int skin);
+/// Build a 256-byte remap from an S_SKIN lump. NULL when it names no translation.
+byte *R_BuildSkinTranslation(const char *text);
 void SetPlayerSkin(int playernum, char *skinname);
 void R_AddSkins(int wadnum);
 
