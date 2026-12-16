@@ -32,6 +32,8 @@
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "n_netfil.h"
+#include "n_netrepair.h"
 #include "n_netwait.h"
 #include "b_bot.h"
 #include "doomdef.h"
@@ -91,7 +93,7 @@ extern Menu MainMenuDef, SinglePlayerDef, MultiPlayerDef, SetupPlayerDef, EpiDef
     ControlDef2, GameOptionDef, NetOptionDef, VideoOptionsDef, OpenGLOptionDef, MouseOptionsDef,
     Mouse2OptionsDef, ServerOptionsDef, QualitySettingsDef, InputSettingsDef,
     LocalPlayDef, OnlinePlayDef, PlayerSetupDef, HostGameDef,
-    OGL_PostFXDef, OGL_DeferredDef;
+    OGL_PostFXDef, OGL_DeferredDef, ConnectOptionDef;
 
 static short (*setup_gc)[2] =
     commoncontrols; // pointer to the gamecontrols of the player being edited
@@ -1532,9 +1534,18 @@ static menuitem_t HostGame_MI[] = {
 
 Menu HostGameDef(NULL, "Host Game", &OnlinePlayDef, ITEMS(HostGame_MI), 85, 40);
 
+// 1x m_menu.c ConnectOptionMenu: what a joining client accepts from the server (task 120)
+static menuitem_t ConnectOption_MI[] = {
+    menuitem_t(IT_CVAR, NULL, "Download files", &cv_download_files, 0),
+    menuitem_t(IT_CVAR, NULL, "Download savegame", &cv_download_savegame, 0),
+    menuitem_t(IT_CVAR, NULL, "Netgame repair", &cv_netrepair, 0)};
+
+Menu ConnectOptionDef(NULL, "Connect Options", &OnlinePlayDef, ITEMS(ConnectOption_MI), 85, 40);
+
 static menuitem_t OnlinePlay_MI[] = {
     menuitem_t(IT_LINK,            NULL, "Host Game", &HostGameDef, 'h'),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "Join Game", M_JoinGame,  'j')};
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Join Game", M_JoinGame,  'j'),
+    menuitem_t(IT_LINK, NULL, "Connect Options...", &ConnectOptionDef, 0)};
 
 Menu OnlinePlayDef(NULL, "Online Play", &MultiPlayerDef, ITEMS(OnlinePlay_MI), 85, 40);
 
@@ -2290,6 +2301,9 @@ static menuitem_t Sound_MI[] = {
     menuitem_t(IT_CV_BIGSLIDER | IT_PATCH, "M_SFXVOL", "Sound Volume", &cv_soundvolume, 's'),
     menuitem_t(IT_CV_BIGSLIDER | IT_PATCH, "M_MUSVOL", "Music Volume", &cv_musicvolume, 'm'),
     menuitem_t(IT_CV_BIGSLIDER | IT_PATCH, "M_CDVOL", "CD Volume", &cd_volume, 'c'),
+    // 1x m_menu.c SoundMenu (task 120)
+    menuitem_t(IT_CVAR, NULL, "Music source", &cv_music_source, 0),
+    menuitem_t(IT_CVAR, NULL, "Random sound pitch", &cv_rndsoundpitch, 0),
 };
 
 Menu SoundDef("M_SVOL", "Sound Volume", &OptionsDef, ITEMS(Sound_MI), 80, 50);
@@ -2532,7 +2546,8 @@ static menuitem_t InputSettings_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Mouse Move", &cv_mousemove[0], 0),
     menuitem_t(IT_CVAR, NULL, "Invert Mouse", &cv_invertmouse[0], 0),
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Mouse x-speed", &cv_mousesensx[0], 0),
-    menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Mouse y-speed", &cv_mousesensy[0], 0)
+    menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Mouse y-speed", &cv_mousesensy[0], 0),
+    menuitem_t(IT_CVAR, NULL, "Grab input", &cv_grabinput, 0) // 1x MouseOptionsMenu
 };
 
 Menu InputSettingsDef("M_OPTTTL", "INPUT SETTINGS", &OptionsDef, ITEMS(InputSettings_MI), 50, 40);
