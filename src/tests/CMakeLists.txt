@@ -25,6 +25,10 @@ target_include_directories(test_sprite_logic PRIVATE
 )
 add_test(NAME sprite_logic COMMAND test_sprite_logic)
 
+# SDL.h (reached through many project headers) renames main() to SDL_main() on
+# Windows, which makes MinGW look for WinMain.  Every test here has its own main().
+add_compile_definitions(SDL_MAIN_HANDLED)
+
 # ---------------------------------------------------------------------------
 # Shared helper macro: all tests that link against util need SDL_MAIN_HANDLED
 # so SDL_main.h does not rename main()→SDL_main() and trigger the MinGW
@@ -171,6 +175,8 @@ target_link_libraries(test_netstate_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_netstate_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
 
 # ---------------------------------------------------------------------------
@@ -185,6 +191,8 @@ target_link_libraries(test_netticcmd_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
@@ -199,6 +207,8 @@ target_link_libraries(test_tables_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_tables_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME tables_gtest COMMAND test_tables_gtest)
 
 # ---------------------------------------------------------------------------
