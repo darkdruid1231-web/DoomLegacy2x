@@ -837,9 +837,9 @@ add_test(NAME parity_combat
 add_test(NAME parity_demo1
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 599)
 set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
-# DEMO2 matches 1x through tic 1166 (diverges at 1167). DEMO3's RNG matches through tic 198.
+# DEMO2 matches 1x for 3042 dumps (first life plus second life through tic 1824).
 add_test(NAME parity_demo2
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 1166)
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 3042)
 set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 198)

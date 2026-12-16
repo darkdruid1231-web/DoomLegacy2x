@@ -846,12 +846,11 @@ static bool PIT_AddLineIntercepts(line_t *ld)
     }
     else
     {
-        // 1x (p_maputl.c PIT_AddLineIntercepts) tests short traces against the
-        // infinite extension of the line, so a short trace can "cross" a line
-        // that lies beside it. Kept for parity.
-        divline_t ldl(ld);
-        s1 = ldl.PointOnSide(trace.start.x, trace.start.y);
-        s2 = ldl.PointOnSide(trace.start.x + trace.delta.x, trace.start.y + trace.delta.y);
+        // 1x p_maputl.c:780. A short trace uses P_PointOnLineSide, whose >>16
+        // product is what still counts a diagonal wall as crossed when the mover
+        // is already against it. The exact cross product misses that second slide.
+        s1 = P_PointOnLineSide(trace.start.x, trace.start.y, ld);
+        s2 = P_PointOnLineSide(trace.start.x + trace.delta.x, trace.start.y + trace.delta.y, ld);
     }
 
     if (s1 == s2)
