@@ -20,6 +20,22 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#define mkdir(p, m) _mkdir(p)
+// MinGW has no mkdtemp: make a unique directory under the temp folder instead.
+static char *mkdtemp(char *tmpl)
+{
+    static int n = 0;
+    const char *base = getenv("TEMP");
+    static char path[600];
+    snprintf(path, sizeof(path), "%s/nftest%d_%d", base ? base : ".", (int)getpid(), n++);
+    if (_mkdir(path) != 0)
+        return NULL;
+    strcpy(tmpl, path);
+    return tmpl;
+}
+#endif
 #include <deque>
 
 #include "lnet.h"
@@ -145,7 +161,7 @@ struct NetFileTransfer : public ::testing::Test
 
     void SetUp()
     {
-        char t[] = "/tmp/nftestXXXXXX";
+        char t[640] = "/tmp/nftestXXXXXX";
         ASSERT_TRUE(mkdtemp(t) != NULL);
         root = t;
         char cwd[1024];
@@ -167,7 +183,15 @@ struct NetFileTransfer : public ::testing::Test
         delete client;
         delete server;
         ASSERT_EQ(0, chdir(oldcwd.c_str()));
+#ifdef _WIN32
+        std::string win = root;
+        for (char &c : win)
+            if (c == '/')
+                c = '\\';
+        std::string cmd = "rmdir /s /q \"" + win + "\"";
+#else
         std::string cmd = "rm -rf " + root;
+#endif
         ASSERT_EQ(0, system(cmd.c_str()));
     }
 

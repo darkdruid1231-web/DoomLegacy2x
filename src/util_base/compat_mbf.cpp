@@ -513,7 +513,7 @@ Mbf21ArgFlags ConvertMbf21ArgFlags(unsigned bits)
 
 unsigned ProjectileAngle(int a)
 {
-    return static_cast<uint32_t>((static_cast<int64_t>(a) << 16) / 360);
+    return static_cast<uint32_t>((static_cast<int64_t>(a) * 65536) / 360);
 }
 
 int FixedDegreesToSlope(int a)

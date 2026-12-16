@@ -93,7 +93,7 @@ struct FakeMaster
             rd.Feed(tmp, n);
         }
         received.push_back(m);
-        auto send_msg = [&](const std::vector<uint8_t> &b) { send(c, b.data(), b.size(), 0); };
+        auto send_msg = [&](const std::vector<uint8_t> &b) { send(c, b.data(), b.size(), MSG_NOSIGNAL); };
         if (m.type == GET_SHORT_SERVER)
         {
             for (auto &e : list)

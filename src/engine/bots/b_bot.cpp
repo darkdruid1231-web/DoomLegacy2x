@@ -243,9 +243,11 @@ void Command_AddBot_f()
     // 2x has no list of skins yet: the marine is the only one (1x bot_skinname)
     lp->skin = botcfg::SkinIndex(bi.skinrand, cv_bot_skin.value != 0, 1);
 
-    PlayerInfo *p = game.AddPlayer(new PlayerInfo(lp));
+    PlayerInfo *np = new PlayerInfo(lp);
+    PlayerInfo *p = game.AddPlayer(np);
     if (!p)
     {
+        delete np; // AddPlayer does not take a player it refuses
         CONS_Printf("You can only have %d players.\n", game.maxplayers);
         return;
     }

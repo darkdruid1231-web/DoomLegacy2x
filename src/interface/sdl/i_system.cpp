@@ -700,8 +700,13 @@ void I_SysInit()
     headless::Init();
     if (headless::Active())
     {
+#ifdef _WIN32
+        _putenv_s("SDL_VIDEODRIVER", "dummy");
+        _putenv_s("SDL_AUDIODRIVER", "dummy");
+#else
         setenv("SDL_VIDEODRIVER", "dummy", 1);
         setenv("SDL_AUDIODRIVER", "dummy", 1);
+#endif
     }
 
     // Initialize Audio as well, otherwise DirectX can not use audio

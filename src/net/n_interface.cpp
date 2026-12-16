@@ -172,6 +172,16 @@ LNetInterface::LNetInterface(const Address &bind)
 
 LNetInterface::~LNetInterface()
 {
+    // the connections are owned by the interface (SV_Reset and CL_Reset delete them the same way)
+    for (size_t i = 0; i < client_con.size(); i++)
+        delete client_con[i];
+    client_con.clear();
+    delete server_con;
+    server_con = nullptr;
+    delete master_con;
+    master_con = nullptr;
+    SL_Clear();
+
     if (adapter)
     {
         adapter->reset();

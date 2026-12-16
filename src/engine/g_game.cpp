@@ -34,6 +34,8 @@
 #include "g_player.h"
 #include "g_type.h"
 
+#include <algorithm>
+#include <vector>
 #include "n_connection.h"
 #include "n_interface.h"
 
@@ -828,6 +830,13 @@ void GameInfo::ClearPlayers()
         {
             p->pawn->player = NULL;
             p->pawn->Remove();
+        }
+
+        // a connection that outlives the player must not keep a pointer to it
+        if (p->connection)
+        {
+            std::vector<PlayerInfo *> &cp = p->connection->player;
+            cp.erase(std::remove(cp.begin(), cp.end(), p), cp.end());
         }
         delete p;
     }

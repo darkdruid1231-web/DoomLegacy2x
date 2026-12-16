@@ -25,6 +25,10 @@ target_include_directories(test_sprite_logic PRIVATE
 )
 add_test(NAME sprite_logic COMMAND test_sprite_logic)
 
+# SDL.h (reached through many project headers) renames main() to SDL_main() on
+# Windows, which makes MinGW look for WinMain.  Every test here has its own main().
+add_compile_definitions(SDL_MAIN_HANDLED)
+
 # ---------------------------------------------------------------------------
 # Shared helper macro: all tests that link against util need SDL_MAIN_HANDLED
 # so SDL_main.h does not rename main()→SDL_main() and trigger the MinGW
@@ -171,6 +175,8 @@ target_link_libraries(test_netstate_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_netstate_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
 
 # ---------------------------------------------------------------------------
@@ -185,6 +191,8 @@ target_link_libraries(test_netticcmd_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
@@ -199,6 +207,8 @@ target_link_libraries(test_tables_gtest PRIVATE
     util_base
     gtest
 )
+# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
+target_compile_definitions(test_tables_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME tables_gtest COMMAND test_tables_gtest)
 
 # ---------------------------------------------------------------------------
@@ -268,8 +278,13 @@ target_include_directories(test_netaddr_gtest PRIVATE
     ${CMAKE_SOURCE_DIR}/include
 )
 target_link_libraries(test_netaddr_gtest PRIVATE gtest)
+if(WIN32)
+  target_link_libraries(test_netaddr_gtest PRIVATE ws2_32)
+endif()
 add_test(NAME netaddr_gtest COMMAND test_netaddr_gtest)
 
+# the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
+if(UNIX)
 # test_mserv_client_gtest — master server client against a fake master on loopback.
 add_executable(test_mserv_client_gtest unit/test_mserv_client_gtest.cpp ../net/n_mserv.cpp)
 target_include_directories(test_mserv_client_gtest PRIVATE
@@ -282,6 +297,7 @@ target_link_libraries(test_mserv_client_gtest PRIVATE
     pthread
 )
 add_test(NAME mserv_client_gtest COMMAND test_mserv_client_gtest)
+endif()
 
 # ---------------------------------------------------------------------------
 # test_enet_adapter_gtest — EnetNetworkAdapter with one server and two clients on
@@ -296,6 +312,9 @@ target_link_libraries(test_enet_adapter_gtest PRIVATE
     ${ENET_LIBRARIES}
     gtest
 )
+if(WIN32)
+  target_link_libraries(test_enet_adapter_gtest PRIVATE ws2_32 winmm)
+endif()
 add_test(NAME enet_adapter_gtest COMMAND test_enet_adapter_gtest)
 
 # ---------------------------------------------------------------------------
@@ -931,4 +950,41 @@ if(UNIX)
              COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.sh
                      $<TARGET_FILE:doomlegacy>)
     set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endif()
+
+# The shell-script based smoke/parity tests cannot be launched by CTest on Windows
+# (the .sh is not an executable there); disable them rather than report BAD_COMMAND.
+if(WIN32)
+  foreach(_t
+      umapinfo_smoke
+      chex_smoke
+      fsflags_system
+      fsfuncs_system
+      parity_patrol
+      parity_combat
+      parity_mbf_all
+      parity_mbf_enemies
+      parity_mbf_friends
+      parity_mbf_slide
+      parity_mbf_corpse
+      parity_botnodes_e1m1
+      parity_botnodes_e1m3
+      parity_botnodes_e1m8
+      hostage_smoke
+      extnodes_smoke
+      parity_botpath_e1m1
+      parity_botpath_e1m3
+      parity_botpath_e1m8
+      parity_botcmd
+      parity_botcmd_combat
+      parity_botcmd_missile
+      parity_botcmd_weapons
+      parity_botcmd_doors
+      phobia_regression
+      gl_vs_soft_parity
+  )
+    if(TEST ${_t})
+      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
 endif()
