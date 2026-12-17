@@ -640,9 +640,13 @@ int Map::RespawnPlayers()
         {
             respawnqueue.pop_front();
             count++;
-            // 1x spawns the player start while loading the things, which is first in the thinker
-            // list (monsters see the player after it moved): keep that order for the level start
-            if (p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 && !cv_deathmatch.value)
+            // A demo's monsters must see the player after it has moved, which is what
+            // 1x does when the player start is the first thing. Pull the pawn to the
+            // front only while a demo plays. In a normal game the pawn is spawned
+            // after the map things, so a monster's hit thrusts it before its own
+            // move and the slide shows up the same tic (1x P_Ticker).
+            if (demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 &&
+                !cv_deathmatch.value)
             {
                 Thinker *t = p->pawn;
                 t->next->prev = t->prev;

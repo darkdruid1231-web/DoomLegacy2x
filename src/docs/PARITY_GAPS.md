@@ -130,8 +130,8 @@ Each layer catches things the one before it cannot.
 headless, vanilla demo cmds are doubled to 2x units, player lookup is 1-based, the vanilla cmd runs
 one tic after it is read (as in 1x), `lastlook` rolls follow 1x's version gate, the player cannot
 thrust while airborne (1x `EN_move_doom`), old-demo bug compatibility (`compat::SetDemoDefaults`,
-e.g. the sleeping sergeant sight bug) is applied while a pre-129 demo plays and restored after,
-and the player's thinker runs first at level start so monsters see it after it moved, as in 1x.
+e.g. the sleeping sergeant sight bug) is applied while a pre-129 demo plays and restored after.
+While a demo is playing, the player's thinker is moved to the front of the list so monsters see it after it moved. A normal game leaves the pawn where it was spawned, after the map things, so a monster's hit thrusts the player before its own move and the slide is in that same tic. Quitting still inside a demo puts the user's cvars back before `config.cfg` is written; otherwise the next launch keeps the demo's settings (`helpfriend` off, `distfriend` 0) and the non-demo parity maps diverge at the first chase.
 
 Those fixes got DEMO1 through the opening of E1M5. `parity_demo1` now checks the first 599 tics. Ported on the way:
 old-version blood spawn, vertical thrust and corpse handling (version < 131 shrinks the corpse in P_KillMobj),
