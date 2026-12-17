@@ -40,7 +40,8 @@
 #define SDL_SetVideoMode(w, h, b, flags) SDL_CreateWindow("", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags)
 #define SDL_Flip(surface) // SDL2 uses SDL_RenderPresent instead
 #define SDL_SetColors(surface, colors, first, n) 0
-#define SDL_SetGamma(r, g, b) // SDL2 removed this
+// SDL_SetGamma was removed in SDL2. I_SetGamma builds a ramp and calls
+// SDL_SetWindowGammaRamp; this macro only covers leftover SDL1 call sites.
 #define SDL_GetVideoInfo() SDL_GetDesktopDisplayMode()
 #define vidInfo (*vidInfo_ptr)
 static SDL_DisplayMode* vidInfo_ptr = NULL;
@@ -511,7 +512,32 @@ void I_SetPalette(RGB_t *palette)
 
 void I_SetGamma(float r, float g, float b)
 {
+#ifdef SDL2
+    // SDL 1.2 SDL_SetGamma. SDL2's replacement is a 256-entry ramp on the window.
+    // 1.0 is identity. The ramp is applied by the display, not by glReadPixels,
+    // which is also how 1.48.18's SDL_SetGamma behaves.
+    SDL_Window *win = NULL;
+    if (rendermode == render_opengl && oglrenderer)
+        win = oglrenderer->GetScreen();
+    else
+        win = sdlWindow;
+    if (!win)
+        return;
+    if (!(r > 0.f))
+        r = 0.f;
+    if (!(g > 0.f))
+        g = 0.f;
+    if (!(b > 0.f))
+        b = 0.f;
+    Uint16 rr[256], gg[256], bb[256];
+    SDL_CalculateGammaRamp(r, rr);
+    SDL_CalculateGammaRamp(g, gg);
+    SDL_CalculateGammaRamp(b, bb);
+    if (SDL_SetWindowGammaRamp(win, rr, gg, bb) != 0 && r == g && g == b)
+        SDL_SetWindowBrightness(win, r);
+#else
     SDL_SetGamma(r, g, b);
+#endif
 }
 
 // All three display modes (Windowed/Fullscreen/Borderless) share the same resolution list.
@@ -622,8 +648,8 @@ void I_GetDisplayUsableBounds(int &w, int &h)
     I_GetDesktopResolution(w, h);
 }
 
-// -framedump is a software capture. Stay windowed and, when -width/-height are
-// given, use that size even if it is not in the desktop mode list (320x200).
+// -framedump stays windowed and, when -width/-height are given, uses that size
+// even if it is not in the desktop mode list (320x200). Software and OpenGL.
 static bool FrameDumpCapture()
 {
     return M_CheckParm("-framedump") != 0;

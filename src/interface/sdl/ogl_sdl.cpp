@@ -29,6 +29,7 @@
 #include "command.h"
 #include "cvars.h"
 #include "hardware/hwr_render.h"
+#include "i_video.h"
 #include "screen.h"
 #include "v_video.h"
 
@@ -155,12 +156,8 @@ void OglSdlShutdown()
 
 void OglSdlSetGamma(float r, float g, float b)
 {
-#ifdef SDL2
-    // SDL2 removed SDL_SetGamma, need to use OpenGL directly
-    // For now, this is a no-op
-#else
-    SDL_SetGamma(r, g, b);
-#endif
+    // Same ramp as I_SetGamma (SDL_SetWindowGammaRamp on SDL2, SDL_SetGamma on SDL1).
+    I_SetGamma(r, g, b);
 }
 
 /*
