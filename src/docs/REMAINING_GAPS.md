@@ -31,6 +31,8 @@ Independent comparison of 1x `r_*.c` vs 2x `video/r_*.cpp`:
 
 Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 within MAE 1 and about 4% of pixels over an 8-level threshold (column edges and one status-bar face pixel). colortst tic 8 is MAE 1.48 and 3.6% of the view: the right-edge strip (x=280–319, y=0–62) was gray because linedefs 242/260/280–306 never became the Hexen extension the sidedef loader and the fog-sheet drawer understand, and a missing colormap lump did not fall back to extra colormap 0 the way 1.48.18 does. Gamma 0 is the raw palette. Still open: DEMO1 tic 40's floor (MAE 7.6), and a 5-pixel-wide colortst column at x=196. Tolerances are in `tests/parity/compare_frames.py`. `e1m1_corona` and `e1m1_skygen` (skygen mode 12) match the same E1M1 frame. `fogtst.zip` and `waterfail.wad` do not run in this 1.48.18 build against shareware.
 
+OpenGL, same scenes, SDL2 against 1.48.18 (`parity_gl_frame_*`, Xvfb + llvmpipe). The new SDL path is not a darker or emptier picture. E1M1 tic 15 is MAE 14.3 (43% of pixels over 8): same room, pistol and status bar; the error is floor and lower-wall texels, not a missing feature. DEMO1 tic 250 is MAE 19.8 after the ceiling glow was removed (the near-ceiling mean was about 211 against 1.48.18's 43, and is about 46 now). colortst tic 8 is view MAE 11.2 with the red colormap on the same walls and floor; before the tint fix those walls were gray (view MAE 13.6, 65% of the view). The E1M1 opening contains no sky and no torch, so corona and skygen match that frame on both engines. Still different, and left as sampling rather than a dropped feature: 1.48.18 Bilinear versus 2.x linear-mag/nearest-mip, and sprite edges in the demo. SDL2 gamma works again (`SDL_SetWindowGammaRamp`; identity at the default). NL filtering uses a nearest mag filter. Screenshots from the GL window work. Bloom, SSAO, deferred, FXAA, god rays and volumetric fog are 2.x-only and default off. `gr_quality` defaults to Medium, which is a sharper filter than 1.48.18's Bilinear when the user has not set `gr_filtermode`.
+
 ## Priority 3 — Linedef specials
 
 Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `P_ShootSpecialLine`, `P_SpawnSpecials`, `P_SpawnScrollers`, `P_SpawnPushers`). `ConvertLineDef` in `p_xlat.cpp` rewrites those numbers for Doom and Doom II. Heretic keeps its own conversion table. `linedef_gtest` fails if a Doom special 0–306 converts to a type 2.x does not execute.
@@ -76,7 +78,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 ## How to prove the next layer
 
 1. DEMO1, DEMO2 and DEMO3 match the shareware lumps (each one idle tic short of 1.x). Shareware has no DEMO4. 1x-recorded demos are still open.
-2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`).
+2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`). OpenGL frames of the same scenes are in `parity_gl_frame_*` (E1M1 MAE 14.3, DEMO1 19.8, colortst view 11.2). The SDL2 gamma ramp, NL mag filter, sector colormap tint and the weapon-flash point light are fixed. Floor texel alignment and demo sprite edges still differ.
 3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
 5. Verify Heretic/Hexen with real IWADs.
@@ -116,6 +118,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 - 1x savegame format reader missing.
 - Some 1x menu pages/cvars deliberately not exposed (console still works).
 - Software renderer: skygen and the screen-copy water span run. Frame comparison covers E1M1, a DEMO1 tic, colortst, coronas and skygen. The colortst fog-sheet strip matches; a 5-pixel column at x=196 and some demo floors still differ.
+- OpenGL (SDL2): the back buffer is captured and compared with 1.48.18. Colored sector light, the gamma ramp and NL filtering work. E1M1 floor texels and DEMO1 sprite edges still differ (`parity_gl_frame_*`). The E1M1 opening does not show a sky or a torch.
 - Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 

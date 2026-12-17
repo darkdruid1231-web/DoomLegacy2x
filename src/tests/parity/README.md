@@ -62,6 +62,21 @@ a segfault), so the fog and water coverage is the colortst frame.
 ctest `parity_frame_*` skips with exit 77 when `DOOM1.WAD` or `DL_1X_DIR` is missing, same
 as `parity_demo*`. `frame_compare_script` checks the report math and needs neither.
 
+### OpenGL frames
+
+`--renderer gl` grabs the same scenes from the OpenGL back buffer. 2.x `-framedump` calls
+`glReadPixels` before the swap and stores the rows right-side up. 1.48.18 is hooked at
+`SDL_GL_SwapBuffers` when `DL_FRAMEGL=1` (the software `SDL_UpdateRect` hook stays quiet).
+Both run under Xvfb with `LIBGL_ALWAYS_SOFTWARE=1`. The dummy SDL video driver is not used.
+The report and the 3-panel PNG are the same as software: `1.x GL | 2.x GL | amplified diff`.
+
+The matched config uses 1.48.18's default filter value 1 (Bilinear there, LN here), dynamic
+and static light on, fog on, coronas at each engine's default, and the 2.x-only post effects
+off. ctest `parity_gl_frame_*` skips with exit 77 when `DOOM1.WAD`, `DL_1X_DIR`, or a display
+(Xvfb) is missing. E1M1 at tic 15 is MAE 14.3 (43% of pixels over 8). DEMO1 at tic 250 is
+MAE 19.8. colortst at tic 8 is view MAE 11.2. The E1M1 opening has no sky and no torch in
+frame, so the corona and skygen shots match that frame.
+
 ### Targeted trace
 
 When a demo diverges, cap the replay at the first bad tic and log only that window
