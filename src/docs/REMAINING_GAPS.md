@@ -29,7 +29,7 @@ Independent comparison of 1x `r_*.c` vs 2x `video/r_*.cpp`:
 - **r_segs**: Core wall, thick-side, masked, and splat paths exist. 1x’s custom drawmem/pool16 helpers and deeper fog/opening management are simplified or absent.
 - **watereffect / fogeffect**: Cvars use the 1.x effect list (Clear, Fog Dust, Fog Sheet, …). `r_fogwater.cpp` keeps the `fweff` table. Linedef specials 300/301/302/304 read a `#aaaX` upper texture into that table, and the software plane drawer uses the alpha (translucent span) or a fog span. Swimmable non-fog floors are drawn after the sprites by the 1.x screen-copy water span: the finished view is blitted and each water texel lightens or darkens that copy. Fog floors stay on the fog span.
 
-Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 within MAE 1 and about 4% of pixels over an 8-level threshold (column edges and one status-bar face pixel). Gamma 0 is the raw palette. Still open: DEMO1 tic 40's floor (MAE 7.6), and the colortst right-edge strip (linedef 283 fog sheet stays gray; 1.x tints it red). Tolerances are in `tests/parity/compare_frames.py`.
+Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 within MAE 1 and about 4% of pixels over an 8-level threshold (column edges and one status-bar face pixel). colortst tic 8 is MAE 1.48 and 3.6% of the view: the right-edge strip (x=280–319, y=0–62) was gray because linedefs 242/260/280–306 never became the Hexen extension the sidedef loader and the fog-sheet drawer understand, and a missing colormap lump did not fall back to extra colormap 0 the way 1.48.18 does. Gamma 0 is the raw palette. Still open: DEMO1 tic 40's floor (MAE 7.6), and a 5-pixel-wide colortst column at x=196. Tolerances are in `tests/parity/compare_frames.py`. `e1m1_corona` and `e1m1_skygen` (skygen mode 12) match the same E1M1 frame. `fogtst.zip` and `waterfail.wad` do not run in this 1.48.18 build against shareware.
 
 ## Priority 3 — Linedef specials
 
@@ -73,7 +73,7 @@ Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 w
 ## How to prove the next layer
 
 1. DEMO1, DEMO2 and DEMO3 match the shareware lumps (each one idle tic short of 1.x). Shareware has no DEMO4. 1x-recorded demos are still open.
-2. Software frames: E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 (MAE under 1, about 4% of pixels over 8 levels). Gamma 0 no longer shifts the palette. The colortst fog-sheet strip and some demo floors are still open (`parity_frame_*`).
+2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`).
 3. Implement or document MBF21 1024+ scrollers.
 4. Decide menu surface and fix the listed finale/HUD polish items.
 5. Verify Heretic/Hexen with real IWADs.
@@ -112,7 +112,7 @@ Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 w
 ### Other incomplete areas
 - 1x savegame format reader missing.
 - Some 1x menu pages/cvars deliberately not exposed (console still works).
-- Software renderer: skygen and the screen-copy water span run. Frame comparison covers E1M1, a DEMO1 tic and colortst. The 283 fog-sheet tint and some demo floors still differ.
+- Software renderer: skygen and the screen-copy water span run. Frame comparison covers E1M1, a DEMO1 tic, colortst, coronas and skygen. The colortst fog-sheet strip matches; a 5-pixel column at x=196 and some demo floors still differ.
 - Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 

@@ -54,8 +54,11 @@ python3 src/tests/parity/compare_frames.py report a.ppm b.ppm --thr 8 --mae 6 --
 ```
 
 Scenes: `e1m1_open` (tic 15, HUD included; MAE ≤ 2, ≤ 6% of pixels), `demo1_e1m5` (DEMO1 tic 250;
-MAE ≤ 2.5, ≤ 8%), `colortst` (legacy colour map loaded as E1M1, status bar masked; the
-right-edge fog sheet is still untinted, so the limit is MAE ≤ 4 and ≤ 16% of the view).
+MAE ≤ 2.5, ≤ 8%), `colortst` (legacy colour, fog and water as E1M1, status bar masked;
+MAE ≤ 2.5, ≤ 8%), `e1m1_corona` (same spawn with software coronas forced on; MAE ≤ 2.5, ≤ 8%),
+`e1m1_skygen` (same spawn with `skygen 12`; MAE ≤ 3, ≤ 10% of the view). `fogtst.zip` and
+`waterfail.wad` do not run in 1.48.18 against shareware `DOOM1.WAD` (Doom II texture names, then
+a segfault), so the fog and water coverage is the colortst frame.
 ctest `parity_frame_*` skips with exit 77 when `DOOM1.WAD` or `DL_1X_DIR` is missing, same
 as `parity_demo*`. `frame_compare_script` checks the report math and needs neither.
 

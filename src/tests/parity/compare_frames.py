@@ -63,8 +63,34 @@ SCENES = {
         "warp1": ["-skill", "3", "-warp", "1", "1"],
         "warp2": ["-skill", "3", "-warp", "11"],
         "thr": 8,
-        "mae": 4.0,
-        "pct": 16.0,
+        "mae": 2.5,
+        "pct": 8.0,
+        "view_only": True,
+    },
+    "e1m1_corona": {
+        "blurb": "E1M1 spawn with software coronas on (torches and lamps)",
+        "tic": 15,
+        "w": 320,
+        "h": 200,
+        "warp1": ["-skill", "3", "-warp", "1", "1"],
+        "warp2": ["-skill", "3", "-warp", "11"],
+        "cfg": "gr_coronas 1\ngr_coronasize 1\n",
+        "thr": 8,
+        "mae": 2.5,
+        "pct": 8.0,
+        "view_only": False,
+    },
+    "e1m1_skygen": {
+        "blurb": "E1M1 spawn with skygen extend_bg (deterministic generated sky)",
+        "tic": 15,
+        "w": 320,
+        "h": 200,
+        "warp1": ["-skill", "3", "-warp", "1", "1"],
+        "warp2": ["-skill", "3", "-warp", "11"],
+        "cfg": "skygen 12\n",
+        "thr": 8,
+        "mae": 3.0,
+        "pct": 10.0,
         "view_only": True,
     },
 }
@@ -430,7 +456,8 @@ def _run(args, sc, scene):
         # Loaded before the map, so the spawn frame is not covered by the
         # loading-message overlay and a stray mouse delta cannot turn the player.
         open(cfg, "w").write(
-            "con_hudtime 0\nuse_mouse 0\ngrabinput 0\ngamma 0\nviewsize 10\nfullscreen 0\n")
+            "con_hudtime 0\nuse_mouse 0\ngrabinput 0\ngamma 0\nviewsize 10\nfullscreen 0\n"
+            + (sc.get("cfg") or ""))
         os.mkdir(os.path.join(work, "h1"))
         os.mkdir(os.path.join(work, "h2"))
         files1 = [args.legacy1]

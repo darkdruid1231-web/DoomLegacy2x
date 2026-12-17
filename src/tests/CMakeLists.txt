@@ -870,7 +870,7 @@ add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
-foreach(scene e1m1_open demo1_e1m5 colortst)
+foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
                 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
@@ -1025,6 +1025,8 @@ if(WIN32)
       parity_frame_e1m1_open
       parity_frame_demo1_e1m5
       parity_frame_colortst
+      parity_frame_e1m1_corona
+      parity_frame_e1m1_skygen
       parity_combat
       parity_mbf_all
       parity_mbf_enemies
