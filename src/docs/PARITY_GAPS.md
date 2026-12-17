@@ -46,7 +46,7 @@ Chex Quest plasma, rocket and BFG light colours restored in `hw_lightdefs.cpp` (
 ## Partly implemented in 2x
 
 - **Heretic.** 1x ships complete Heretic (`p_heretic.c`, `p_henemy.c`, `p_hpspr.c`). 2x has the code, but it has never run against a Heretic or Hexen WAD (task 116).
-- **Linedef specials.** 2x translates Doom and Boom specials into a Hexen-style table, so a number-by-number comparison with the 286 `case` labels in 1x `p_spec.c` is not possible. An earlier audit found no gaps; no test enumerates them (task 113).
+- **Linedef specials.** `ConvertLineDef` (`engine/p_xlat.cpp`) turns Doom, Boom, MBF and Legacy numbers into specials 2.x runs. Checked against 1.48.18: script lines 272–279, lights, friction, wind, current, push, scrollers 214–218 and 245–255, crushers, the raise-and-change plat, the floor toggle and the turbo stairs. 271 is unused (1.48.18 has no MBF sky transfer). Vertical pushers 292–295 are not executed. Test: `linedef_gtest`.
 - **Software frames (task 115):** `parity_frame_e1m1_open`, `parity_frame_demo1_e1m5`, `parity_frame_colortst`, `parity_frame_e1m1_corona` and `parity_frame_e1m1_skygen` grab one 320×200 8-bit frame from 1.48.18 and from 2.x (`compare_frames.py`, `-framedump`). E1M1 at tic 15 (walls, floor, ceiling, weapon, HUD) is MAE 0.86, 3.5% of pixels over 8 levels. DEMO1 at tic 250 is MAE 0.94, 4.5%. colortst at tic 8 (colour, fog, water) is MAE 1.48, 3.6% of the view. Gamma 0 leaves PLAYPAL unchanged. Doom specials 242, 260 and 280–306 are rewritten into the Hexen extension before the sidedef loader runs, so 1.48.18's colormap, water, fog and fog-sheet paths actually attach. A colormap name that is not a lump uses extra colormap 0, which is what 1.48.18's `R_ColormapNumForName` returns. Still open: some DEMO1 tics (tic 40 is MAE 7.6, mostly the floor), a 5-pixel colortst column at x=196, sound mixing, intermission and finale screens. `fogtst.zip` and `waterfail.wad` segfault in this 1.48.18 build on shareware `DOOM1.WAD`.
 
 ## Menus (tasks 119 to 122)
@@ -153,9 +153,10 @@ These were verified by direct comparison of 1x 1.48.18 sources against the curre
 - See `REMAINING_GAPS.md` Priority 2 for details.
 
 ### Linedef specials
-- Legacy specials 280–306 are implemented in `p_spec.cpp`.
-- MBF21 scrollers 1024/1025/1026 are now implemented in `SpawnLineSpecials`.
-- XDOOM conversion table covers 270 slots.
+- Audited against 1.48.18. `linedef_gtest` covers specials 0–306, every non-zero XDOOM row, and scrollers 1024–1026.
+- 272–279 start FraggleScript. 270, 271 and 296–299 do nothing. 284–288 are translucency. 292–295 are not executed.
+- Legacy specials 242, 260, 280–283 and 289–306 are the Legacy extension in `p_spec.cpp`.
+- MBF21 scrollers 1024/1025/1026 are in `SpawnLineSpecials`.
 
 ### Polish / partial implementations
 Finale, intermission, and HUD contain multiple FIXMEs and TODOs (cast overflow, E2PAL first-time only, missing fades, splitscreen, mana vials, etc.). These are cosmetic for standard Doom but should be tracked. Full list in `REMAINING_GAPS.md` Priority 4.

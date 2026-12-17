@@ -33,11 +33,14 @@ Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 w
 
 ## Priority 3 — Linedef specials
 
-- XDOOM lump (legacy.wad) provides a 270-entry conversion table for standard Doom specials (245 non-zero).
-- Legacy-specific specials 280–306 (water, 3D-floor variants, fog, light, invisible floor) **are implemented** in `p_spec.cpp`.
-- Boom generalized lines are handled in `p_genlin.cpp`.
-- MBF21 tagged scrollers (1024/1025/1026) are now implemented in `SpawnLineSpecials` (matching 1x: tag-based wall scrollers using side offsets, optional control/accel).
-- Specials 271–279 and various zeros inside the XDOOM table need spot verification; most appear covered by the conversion or by generalized handling.
+Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `P_ShootSpecialLine`, `P_SpawnSpecials`, `P_SpawnScrollers`, `P_SpawnPushers`). `ConvertLineDef` in `p_xlat.cpp` rewrites those numbers for Doom and Doom II. Heretic keeps its own conversion table. `linedef_gtest` fails if a Doom special 0–306 converts to a type 2.x does not execute.
+
+- **271** is unused. 1.48.18 has no MBF sky-transfer case. **272–279** are FraggleScript triggers (walk, use and gun; one-shot and repeat; 273 and 275 are one-sided). They become extension 150, subtype 128. A monster can cross 272–275 only when the line has the all-trigger flag. Use and gun script lines are player-only. A gun line does not change the switch texture.
+- **270** and **296–299** are unused. **284–288** stay render-only translucency: the drawer reads `doomspecial`, and the special itself is cleared so a crossing does nothing. **292–295** (vertical wind and current) are not executed. The pusher thinker applies horizontal wind, current and point push.
+- XDOOM zeros that 1.48.18 does run are rewritten: floor and ceiling light **213/261**, friction **223**, wind **224**, current **225**, point push **226**, scrollers **214–218** and **245–255**, instant movers **290/291**. Left alone, 223–225 and 245–250 were a ZDoom floor scroller, a ceiling scroller, an elevator or a donut.
+- XDOOM targets that had no handler now run. **205** is the crusher: fast crush is `CEILSPEED*2` and does not crawl when blocked, and the damage is 10. **230** is the raise-and-change plat at `PLATSPEED/2` (height byte 3 is 24, 4 is 32). **231** toggles the floor between the floor and the ceiling, and a second press wakes the plat that is waiting. Turbo stairs **100/127/257/259** use speed 4, a step of 16, and crush. Wall scrolls **48** and **85** move by one unit. Doom **151/166/186** lower the floor as well as raising the ceiling. A Doom teleport byte unpacks into a target and the teleport flags, so monster-only and line-to-line teleports work. Hexen special 70 still passes its arguments separately.
+- **242, 260, 280–283, 289, 300–306** were already rewritten into the Legacy extension. Boom generalized lines and MBF21 scrollers 1024–1026 are unchanged.
+- 1.48.18 clears linedef 264 even when the teleport does not happen. 2.x clears it only when the teleport works.
 
 ## Priority 4 — Menus and UI polish (tasks 119–122)
 
@@ -74,7 +77,7 @@ Image comparison (task 115) is in. E1M1 tic 15 and DEMO1 tic 250 match 1.48.18 w
 
 1. DEMO1, DEMO2 and DEMO3 match the shareware lumps (each one idle tic short of 1.x). Shareware has no DEMO4. 1x-recorded demos are still open.
 2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`).
-3. Implement or document MBF21 1024+ scrollers.
+3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
 5. Verify Heretic/Hexen with real IWADs.
 
