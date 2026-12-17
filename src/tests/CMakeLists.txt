@@ -90,6 +90,22 @@ target_link_libraries(test_compat_gtest PRIVATE
 add_test(NAME compat_gtest COMMAND test_compat_gtest)
 
 # ---------------------------------------------------------------------------
+# test_linedef_gtest — Doom/Boom/MBF/Legacy linedef conversion against 1.48.18.
+# Reads the XDOOM lump and calls ConvertLineDef. No IWAD, no map load.
+# ---------------------------------------------------------------------------
+add_executable(test_linedef_gtest
+    unit/test_linedef_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/engine/p_xlat.cpp)
+target_include_directories(test_linedef_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_compile_definitions(test_linedef_gtest PRIVATE
+    XDOOM_LMP="${CMAKE_SOURCE_DIR}/resources/XDOOM.lmp")
+target_link_libraries(test_linedef_gtest PRIVATE gtest)
+add_test(NAME linedef_gtest COMMAND test_linedef_gtest)
+
+# ---------------------------------------------------------------------------
 # test_compat_mbf_gtest — MBF dropoff / staylift / pursuit / helpfriend.
 # Characterisation tests from Doom Legacy 1.48.18 (legacy_one p_map.c,
 # p_enemy.c).  Pure logic, links util_base only.
