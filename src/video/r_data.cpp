@@ -876,7 +876,9 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
 {
     glBindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
 
-    GLint magf = mag_filter ? mag_filter : (cv_grfiltermode.value ? GL_LINEAR : GL_NEAREST);
+    // 0 NN, 1 LN, 2 NL, 3 LL. Bit 0 selects the mag filter, so NL stays nearest
+    // (a non-zero test made mode 2 bilinear and blurred the default Medium preset).
+    GLint magf = mag_filter ? mag_filter : ((cv_grfiltermode.value & 1) ? GL_LINEAR : GL_NEAREST);
     // HACK, relies on the order of the GL numeric constants which should be always the same
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
