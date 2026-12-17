@@ -1,0 +1,116 @@
+# AGENTS.md
+
+Doom Legacy 2.x (`src/`). Out-of-tree CMake build, C++11. Networking is **ENet**
+(`LNetInterface` in `src/net/n_interface.cpp`, `EnetNetworkAdapter` in
+`src/net/EnetNetworkAdapter.cpp`). TNL was replaced by ENet. `TNL_STUB_BUILD`
+(set in `src/CMakeLists.txt`) only keeps the old OpenTNL type names compiling.
+There is no TNL library to enable. `src/lnet/` is an include-only stub.
+
+Open work: `src/docs/REMAINING_GAPS.md`. Historical parity notes: `src/docs/PARITY_GAPS.md`.
+Tool detail: `src/tests/parity/README.md`.
+
+## Branch and commits
+
+- Work on `feature/1x-parity-port`. Commit and push directly to that branch. Do not open pull requests.
+- Never commit `DOOM1.WAD`, commercial IWADs (`doom.wad`, `doom2.wad`, Heretic, Hexen, Chex, …), or reference binaries (a 1.48.18 `doomlegacy`, or that tree's `legacy.wad`).
+- 2.x's own `src/resources/legacy.wad` is source. The shareware IWAD and the 1.48.18 binary stay outside the repo.
+
+## Build
+
+In-tree builds are rejected.
+
+```bash
+cd src
+mkdir -p build && cd build
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..
+ninja
+```
+
+Windows is MSYS2 UCRT64 + Ninja. Do not use the MinGW Makefiles generator. See `src/docs/compiling.md`.
+
+## Tests
+
+```bash
+cd src/build
+ctest --output-on-failure
+```
+
+WAD and 1.48.18 tests exit **77** when their inputs are missing (`SKIP_RETURN_CODE 77`). That is a skip, not a failure. CTest passes `${CMAKE_BINARY_DIR}/DOOM1.WAD` and the build directory. To run them instead of skipping:
+
+1. Put shareware `DOOM1.WAD` in the build directory (`src/build/DOOM1.WAD`). Do not commit it.
+2. Put 2.x `legacy.wad` next to the binary (`src/build/legacy.wad`, from `src/resources/legacy.wad` or `src/build_wad.sh`). `doomlegacy` is already there after `ninja`.
+3. Point `DL_1X_DIR` at a 1.48.18 build that contains `doomlegacy` and the real 1.x `legacy.wad`. 1.x and OpenGL captures need a display (`DISPLAY`, or Xvfb).
+
+```bash
+export DL_1X_DIR=/path/to/ref1x
+export DISPLAY=:77
+ctest --output-on-failure -R 'parity_|fsflags|fsfuncs'
+```
+
+`fsflags_system` and `fsfuncs_system` need only the IWAD, `doomlegacy`, and `legacy.wad` in the build directory. `parity_patrol`, `parity_combat`, `parity_mbf_*`, `parity_demo1`–`parity_demo3`, `parity_botnodes_*`, `parity_botpath_*`, and `parity_botcmd*` also need `DL_1X_DIR`. `MBF_ONLY` selects an MBF subset (`parity_mbf_enemies` is `2,3`, `parity_mbf_friends` is `4,5`, `parity_mbf_slide` is `1,2,3`, `parity_mbf_corpse` is `1,2,4`). `BOT_SCENARIO` selects the bot map (`combat`, `missile`, `weapons`, `doors`).
+
+`phobia_regression` skips unless `DOOMLEGACY_IWAD` and `DOOMLEGACY_PHOBIA` are set. Shell tests are disabled on Windows.
+
+## Parity tools (`src/tests/parity/`)
+
+### Windowed demo / gameplay trace
+
+2.x does nothing unless the window is set. Outside the window the hot path is one branch. A command-line flag wins over the environment variable. Pass `-tracefile`: the engine redirects stderr to `stderr.txt` soon after startup.
+
+```bash
+doomlegacy -headless -maxtics 50 -statedump s2.txt \
+    -tracedemo 40:42 -tracefile t2.txt -tracemonsters \
+    -iwad DOOM1.WAD -file legacy.wad -playdemo demo1
+```
+
+Same switches: `DL_TRACEDDEMO`, `DL_TRACEFILE`, `DL_TRACEMONSTERS`.
+
+`-tracedemo <start>:<end>` (or one tic) logs, one line each, only in that inclusive window: `RNG`, `DMG`, `AIM` / `LATK`, and player `MOVE` / `SLIDE`. `-tracemonsters` adds monster moves.
+
+`diff_trace.py` reads state dumps and, when given, trace logs. Exit 0 if the dumps agree, 1 on the first divergence, 2 if a run produces no dump. Placeholders: `{maxtics}` `{dump}` `{lo}` `{hi}` `{trace}`.
+
+```bash
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t1.txt t2.txt
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t2.txt
+python3 src/tests/parity/diff_trace.py bisect --hi 1953 --cmd-a '...' --cmd-b '...' --trace-cmd '...'
+python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b s2.txt --cmd-a '...' --cmd-b '...'
+```
+
+`compare` prints the fields that differ on the first bad tic, then the first trace line that differs (two logs), or the one log for that tic and one tic on either side. `bisect` replays only as far as the first mismatch (exponential, then binary, on `{maxtics}`). `watch` starts the full cap and kills both as soon as a flushed tic differs (2.x fflush each tic).
+
+`compare_dumps.py` is the state-dump diff (first diverging tic: RNG index or actor state). `run_demo_test.sh <DOOM1.WAD> <2x dir> [demo] [tics]` is the ctest wrapper for `parity_demo1` (5025), `parity_demo2` (3835), and `parity_demo3` (2133). It skips with 77 without `DL_1X_DIR`, the IWAD, both binaries, and both `legacy.wad` files. `run_state_compare.sh` is the patrol/combat/MBF driver behind `run_parity_test.sh`.
+
+### Software and OpenGL frames
+
+2.x: `-framedump FILE -frametic N` with `-width` / `-height`, `-warp`, or `-timedemo`. No flag, no work. One tic per presented frame, no sleep. OpenGL reads the back buffer with `glReadPixels` before the swap (rows right-side up).
+
+1.48.18 has no framebuffer flag. `src/tests/parity/framehook.c` is an `LD_PRELOAD` on `SDL_UpdateRect` that writes the same PPM when `leveltime` hits `DL_FRAMETIC`. `DL_FAST=1` advances the SDL clock instead of sleeping. OpenGL hooks `SDL_GL_SwapBuffers` when `DL_FRAMEGL=1` (the software hook stays quiet). Both GL runs use Xvfb and `LIBGL_ALWAYS_SOFTWARE=1`, not the dummy SDL video driver.
+
+`compare_frames.py` subcommands: `run`, `report`, `selftest`. `--png` writes one image, `1.x | 2.x | amplified diff`. Exit 0 pass, 1 over tolerance, 2 run error, 77 missing input.
+
+```bash
+python3 src/tests/parity/compare_frames.py run --scene e1m1_open --iwad DOOM1.WAD \
+    --bin1 "$DL_1X_DIR/doomlegacy" --legacy1 "$DL_1X_DIR/legacy.wad" \
+    --bin2 "$D2/doomlegacy" --legacy2 "$D2/legacy.wad" --png e1m1.png
+python3 src/tests/parity/compare_frames.py report a.ppm b.ppm --thr 8 --mae 6 --pct 8
+python3 src/tests/parity/compare_frames.py selftest
+```
+
+`--renderer gl` is the OpenGL path. Scenes: `e1m1_open`, `demo1_e1m5`, `colortst`, `e1m1_corona`, `e1m1_skygen`. Tolerances are in the script (software MAE about 2–3; GL is looser). `run_frame_test.sh <scene> <DOOM1.WAD> <2x dir> <common/wads> [soft|gl]` is the ctest wrapper. It uses `xvfb-run` when `DISPLAY` is unset.
+
+ctest names:
+
+- `parity_frame_e1m1_open`, `parity_frame_demo1_e1m5`, `parity_frame_colortst`, `parity_frame_e1m1_corona`, `parity_frame_e1m1_skygen`
+- `parity_gl_frame_*` for the same scenes (skip 77 without `DOOM1.WAD`, `DL_1X_DIR`, or Xvfb/GL)
+- `frame_compare_script` runs `compare_frames.py selftest` and needs neither
+
+### 1.48.18 reference build
+
+`src/tests/parity/ref1x.patch` against Doom Legacy 1.48.18: `console.c` echoes messages to stdout, `p_tick.c` writes the per-tic dump (`DL_STATEDUMP=file`, `DL_MAXTICS=N`) plus the bot-node, bot-path, and command-dump hooks. Apply and build:
+
+```bash
+patch -p1 -d <1x>/ < src/tests/parity/ref1x.patch
+make -j4 MAKE_OPTIONS_PRESENT=1 OS=LINUX SMIF=SDL HAVE_MIXER=1
+```
+
+Needs `libsdl1.2-dev` and `libsdl-mixer1.2-dev`. Run that binary with the real 1.x `legacy.wad`. 2.x headless: `doomlegacy -headless -maxtics N -statedump f [-rndindex N] ...`.
