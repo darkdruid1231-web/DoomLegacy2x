@@ -835,6 +835,11 @@ void I_Quit()
         return;
     quitting = true;
 
+    // A demo still in progress has overwritten the user's cvars. Put them
+    // back before the config is written, or the next launch plays with the
+    // demo's settings (MBF off, distfriend 0, ...).
+    game.RestoreDemoSettings();
+
     game.SV_Reset(true);
 
     M_SaveConfig(NULL);

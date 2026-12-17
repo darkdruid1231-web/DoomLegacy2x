@@ -651,6 +651,17 @@ void G_TimeDemo(char *name)
     G_DeferedPlayDemo(name);
 }
 
+// A demo replaces the user's cvars for playback. Put them back so a quit
+// does not write the demo's settings into config.cfg.
+void GameInfo::RestoreDemoSettings()
+{
+    if (!demo_saved)
+        return;
+    ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
+    compat::Get() = demo_saved_compat;
+    demo_saved = false;
+}
+
 // reset engine variable set for the demos
 // called from stopdemo command, map command, and g_checkdemoStatus.
 void GameInfo::StopDemo()
@@ -664,13 +675,8 @@ void GameInfo::StopDemo()
 
     Downgrade(LEGACY_VERSION);
 
-    // give the user their settings back
-    if (demo_saved)
-    {
-        ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
-        compat::Get() = demo_saved_compat;
-        demo_saved = false;
-    }
+    // give the user their settings back (also before a quit saves config.cfg)
+    RestoreDemoSettings();
 
     // end the demo's game and go back to the intro loop, which continues with the next page
     // (1x G_CheckDemoStatus -> D_AdvanceDemo)
