@@ -994,7 +994,8 @@ void Rend::R_Prep3DFloors(sector_t *sector)
     sector->lightlist[0].height = sector->ceilingheight + 1;
     sector->lightlist[0].lightlevel = &sector->lightlevel;
     sector->lightlist[0].caster = NULL;
-    sector->lightlist[0].extra_colormap = sector->extra_colormap;
+    // GL does not run R_FakeFlat, which is what copies midmap onto extra_colormap.
+    sector->lightlist[0].extra_colormap = sector->extra_colormap ? sector->extra_colormap : sector->midmap;
 
     maxheight = fixed_t::FMAX;
     for (i = 1; i < count; i++)

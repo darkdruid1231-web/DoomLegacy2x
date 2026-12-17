@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare one software frame from Doom Legacy 1.48.18 and 2.x.
+"""Compare one frame from Doom Legacy 1.48.18 and 2.x (software or OpenGL).
 
 The report is a short text block (resolution, MAE, RMSE, percent of pixels over a
 threshold, per-channel error, 3-band and 3x3 breakdown, diff bounding box). A single
@@ -8,7 +8,7 @@ the scene fails and --png-on-fail is set.
 
   compare_frames.py selftest
   compare_frames.py report a.ppm b.ppm [--thr 8] [--mae 6] [--pct 5] [--view-only] [--png out.png]
-  compare_frames.py run --scene e1m1_open --iwad DOOM1.WAD \\
+  compare_frames.py run --renderer gl --scene e1m1_open --iwad DOOM1.WAD \\
       --bin1 DIR/doomlegacy --legacy1 DIR/legacy.wad \\
       --bin2 DIR/doomlegacy --legacy2 DIR/legacy.wad [--wads common/wads] [--png out.png]
 
@@ -40,6 +40,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.0,
         "pct": 6.0,
+        "gl_mae": 16.5,
+        "gl_pct": 48.0,
         "view_only": False,
     },
     "demo1_e1m5": {
@@ -51,6 +53,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
+        "gl_mae": 22.0,
+        "gl_pct": 86.0,
         "view_only": False,
     },
     "colortst": {
@@ -65,6 +69,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
+        "gl_mae": 14.0,
+        "gl_pct": 54.0,
         "view_only": True,
     },
     "e1m1_corona": {
@@ -78,6 +84,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
+        "gl_mae": 16.5,
+        "gl_pct": 48.0,
         "view_only": False,
     },
     "e1m1_skygen": {
@@ -91,9 +99,34 @@ SCENES = {
         "thr": 8,
         "mae": 3.0,
         "pct": 10.0,
+        "gl_mae": 12.0,
+        "gl_pct": 42.0,
         "view_only": True,
     },
 }
+
+# OpenGL captures use the same scenes. 1.48.18's default filter is Bilinear (value 1);
+# 2.x value 1 is LN (linear mag, nearest mip), the closest of its four modes. Coronas
+# stay at each engine's default (1.x All, 2.x On). PostFX stays off. Shadows are a 2.x
+# addition, so the matched shot turns them off. vid_wait/vsync off so llvmpipe does not
+# wait for a retrace. gl_mae/gl_pct are the llvmpipe captures (E1M1 full MAE 14.3,
+# DEMO1 19.8, colortst view 11.2).
+GL_CFG = (
+    "gr_filtermode 1\n"
+    "gr_anisotropy 1\n"
+    "dynamiclighting 1\n"
+    "staticlighting 1\n"
+    "gr_fog 1\n"
+    "gr_shadows 0\n"
+    "gr_bloom 0\n"
+    "gr_ssao 0\n"
+    "gr_deferred 0\n"
+    "gr_fxaa 0\n"
+    "gr_godrays 0\n"
+    "gr_volfog 0\n"
+    "vsync 0\n"
+    "vid_wait 0\n"
+)
 
 
 def read_ppm(path):
@@ -415,23 +448,40 @@ def tail(path, n=40):
     return "\n".join(lines[-n:])
 
 
-def launch(cmd, env, cwd, timeout):
+def launch(cmd, env, cwd, timeout, logpath):
     try:
-        p = subprocess.run(cmd, env=env, cwd=cwd, timeout=timeout,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(logpath, "w") as log:
+            p = subprocess.run(cmd, env=env, cwd=cwd, timeout=timeout,
+                               stdout=log, stderr=subprocess.STDOUT)
         return p.returncode
     except subprocess.TimeoutExpired:
         return "timeout"
 
 
-def capture_one(engine, cmd, env, cwd, ppm, timeout, quiet=False):
-    rc = launch(cmd, env, cwd, timeout)
+def capture_one(engine, cmd, env, cwd, ppm, timeout, quiet=False, logpath=None):
+    logpath = logpath or os.path.join(cwd, engine + ".log")
+    rc = launch(cmd, env, cwd, timeout, logpath)
     if os.path.isfile(ppm) and os.path.getsize(ppm) > 32:
         return True, rc
     if not quiet:
-        log = tail(os.path.join(cwd, "stderr.txt")) + "\n" + tail(os.path.join(cwd, "stdout.txt"))
-        sys.stderr.write("%s failed (%s)\n%s\n" % (engine, rc, log[-2000:]))
+        sys.stderr.write("%s failed (%s)\n%s\n" % (engine, rc, tail(logpath, 60)[-2000:]))
     return False, rc
+
+
+def gl_unavailable(logpath):
+    text = tail(logpath, 80)
+    for key in (
+        "Could not create OpenGL context",
+        "Could not set OpenGL vidmode",
+        "Hicolor OpenGL mode not available",
+        "Could not initialize SDL",
+        "No available video device",
+        "Could not open display",
+        "failed to load driver",
+    ):
+        if key in text:
+            return True
+    return False
 
 
 def _run(args, sc, scene):
@@ -455,8 +505,13 @@ def _run(args, sc, scene):
         cfg = os.path.join(work, "empty.cfg")
         # Loaded before the map, so the spawn frame is not covered by the
         # loading-message overlay and a stray mouse delta cannot turn the player.
+        gl = getattr(args, "renderer", "soft") == "gl"
+        if gl and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+            print("skipped: OpenGL capture needs a display (Xvfb)")
+            return 77
         open(cfg, "w").write(
             "con_hudtime 0\nuse_mouse 0\ngrabinput 0\ngamma 0\nviewsize 10\nfullscreen 0\n"
+            + (GL_CFG if gl else "")
             + (sc.get("cfg") or ""))
         os.mkdir(os.path.join(work, "h1"))
         os.mkdir(os.path.join(work, "h2"))
@@ -479,6 +534,8 @@ def _run(args, sc, scene):
         ppm2 = os.path.join(work, "b.ppm")
         base = ["-iwad", args.iwad, "-width", str(w), "-height", str(h), "-nosound",
                 "-window", "-config", cfg]
+        if gl:
+            base.append("-opengl")
         cmd1 = [args.bin1] + base + ["-home", os.path.join(work, "h1"), "-file"] + files1 + extra1
         cmd1 += ["+gamma", "0", "+viewsize", "10", "+fullscreen", "0"]
         cmd2 = [args.bin2] + base + ["-nomouse", "-home", os.path.join(work, "h2"), "-file"] + files2 + extra2
@@ -496,6 +553,11 @@ def _run(args, sc, scene):
         env2.pop("LD_PRELOAD", None)
         env2["SDL_AUDIODRIVER"] = "dummy"
         env2["SDL_RENDER_DRIVER"] = "software"
+        if gl:
+            env1["DL_FRAMEGL"] = "1"
+            for e in (env1, env2):
+                e["LIBGL_ALWAYS_SOFTWARE"] = "1"
+                e["GALLIUM_DRIVER"] = "llvmpipe"
 
         def attempt(env, cmd, ppm, tag, dummy, quiet):
             e = env.copy()
@@ -503,21 +565,38 @@ def _run(args, sc, scene):
                 e["SDL_VIDEODRIVER"] = "dummy"
             else:
                 e.pop("SDL_VIDEODRIVER", None)
-            return capture_one(tag, cmd, e, work, ppm, args.timeout, quiet=quiet)
+            logpath = os.path.join(work, "%s-%s.log" % (tag, "dummy" if dummy else "x"))
+            got, _rc = capture_one(tag, cmd, e, work, ppm, args.timeout, quiet=quiet, logpath=logpath)
+            return got, logpath
 
-        if not attempt(env2, cmd2, ppm2, "2x", True, True)[0]:
-            if not attempt(env2, cmd2, ppm2, "2x", False, False)[0]:
+        # OpenGL needs a real GLX context. The dummy video driver cannot provide one.
+        first_dummy = not gl
+        ok2, log2 = attempt(env2, cmd2, ppm2, "2x", first_dummy, True)
+        if not ok2:
+            ok2, log2 = attempt(env2, cmd2, ppm2, "2x", False, False)
+            if not ok2:
+                if gl and gl_unavailable(log2):
+                    print("skipped: OpenGL context is not available")
+                    return 77
                 print("capture failed in %s" % work)
                 os.environ["DL_FRAME_KEEP"] = "1"
                 return 2
-        if not attempt(env1, cmd1, ppm1, "1x", True, True)[0]:
-            if not attempt(env1, cmd1, ppm1, "1x", False, False)[0]:
+        ok1, log1 = attempt(env1, cmd1, ppm1, "1x", first_dummy, True)
+        if not ok1:
+            ok1, log1 = attempt(env1, cmd1, ppm1, "1x", False, False)
+            if not ok1:
+                if gl and gl_unavailable(log1):
+                    print("skipped: OpenGL context is not available")
+                    return 77
                 print("capture failed in %s" % work)
                 os.environ["DL_FRAME_KEEP"] = "1"
                 return 2
         png = args.png
-        rc = compare_pair(ppm1, ppm2, sc["thr"], sc["mae"], sc["pct"], sc["view_only"],
-                          "%s (%s)" % (scene, sc["blurb"]), str(tic), None)
+        mae_lim = sc["gl_mae"] if gl else sc["mae"]
+        pct_lim = sc["gl_pct"] if gl else sc["pct"]
+        title = "%s (%s%s)" % (scene, "GL " if gl else "", sc["blurb"])
+        rc = compare_pair(ppm1, ppm2, sc["thr"], mae_lim, pct_lim, sc["view_only"],
+                          title, str(tic), None)
         if args.png or (args.png_on_fail and rc != 0):
             out = args.png or args.png_on_fail
             wa, ha, a = read_ppm(ppm1)
@@ -614,6 +693,7 @@ def main(argv):
     r.add_argument("--tic", default="?")
     u = sub.add_parser("run")
     u.add_argument("--scene", required=True, choices=sorted(SCENES))
+    u.add_argument("--renderer", choices=("soft", "gl"), default="soft")
     u.add_argument("--iwad", required=True)
     u.add_argument("--bin1", required=True)
     u.add_argument("--legacy1", required=True)

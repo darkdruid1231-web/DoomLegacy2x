@@ -66,6 +66,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "g_player.h"
 #include "p_maputl.h"
 
+#include "frame_dump.h"
 #include "hardware/oglhelpers.hpp"
 #include "hardware/oglrenderer.hpp"
 #include "m_statedump.h"
@@ -115,6 +116,43 @@ consvar_t cv_grshadows        = {"gr_shadows",        "On", CV_SAVE, CV_OnOff, N
 consvar_t cv_grdebugwall      = {"gr_debugwall",     "0",   CV_SAVE, NULL, NULL, 1};
 consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, NULL, 1};
 consvar_t cv_monball_light    = {"monball_light",     "On", CV_SAVE, CV_OnOff, NULL, 1};
+
+// Software R_FakeFlat copies midmap onto extra_colormap while it draws, and a Boom
+// 242 control sector's colormap rides on heightsec. OpenGL never calls R_FakeFlat, so
+// a 282 coloured-light sector (midmap set, extra_colormap still null) drew grey.
+static fadetable_t *GLColormap(Map *mp, sector_t *sec)
+{
+    if (!sec)
+        return NULL;
+    fadetable_t *f = sec->midmap ? sec->midmap : sec->extra_colormap;
+    if (sec->heightsec >= 0 && sec->heightsec_type == sector_t::CS_boom && mp &&
+        sec->heightsec < mp->numsectors)
+    {
+        sector_t *ctrl = &mp->sectors[sec->heightsec];
+        if (ctrl->midmap)
+            f = ctrl->midmap;
+        else if (!f)
+            f = ctrl->extra_colormap;
+    }
+    return f;
+}
+
+// rgba is R+(G<<8)+(B<<16)+(alpha<<24), alpha 0..25. Lerp white toward the tint.
+static void ColormapTint(fadetable_t *ec, float &cmr, float &cmg, float &cmb)
+{
+    if (!ec || ec->rgba == 0)
+        return;
+    float tr = ((ec->rgba) & 0xff) / 255.0f;
+    float tg = ((ec->rgba >> 8) & 0xff) / 255.0f;
+    float tb = ((ec->rgba >> 16) & 0xff) / 255.0f;
+    float ta = ((ec->rgba >> 24) & 0xff) / 25.0f;
+    if (ta > 1.0f)
+        ta = 1.0f;
+    float inv = 1.0f - ta;
+    cmr = inv + ta * tr;
+    cmg = inv + ta * tg;
+    cmb = inv + ta * tb;
+}
 
 /// Convert Doom light level (0-255) to OpenGL color component (0.0-1.0).
 /// Same curve as 1.x (hw_main.c Init_LumLut): quintic with f(0)=0, f(1)=1,
@@ -202,17 +240,9 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
     if (!mp)
         return;
 
-    // Player weapon flash: add a white point light at the camera.
-    PlayerPawn *ppawn = dynamic_cast<PlayerPawn *>(pov);
-    if (ppawn && ppawn->extralight > 0)
-    {
-        FrameLight fl;
-        fl.x = x;  fl.y = y;  fl.z = z;
-        fl.r = 1.0f;  fl.g = 1.0f;  fl.b = 1.0f;
-        fl.radius = ppawn->extralight * 96.0f;
-        fl.isProjectile = false;
-        framelights.push_back(fl);
-    }
+    // 1.x brightens the whole view by extralight<<4 (a colormap step), which the weapon
+    // sprite already does. A white point light at the camera washed the ceiling out
+    // (DEMO1 tic 250 went from ~43 to ~211) and is not how 1.48.18 draws the flash.
 
     // Walk every sector's thing list for static emitters and projectile lights.
     for (int i = 0; i < mp->numsectors; i++)
@@ -670,7 +700,6 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             // Deferred: collect as triangles; drawn in BatchFlush after all surfaces.
             dbg_ovl_polys++;
             float kk = 1.0f - (d * d) / (R * R);
-            float cr = std::min(fl.r * kk, 1.0f), cg = std::min(fl.g * kk, 1.0f), cb = std::min(fl.b * kk, 1.0f);
             float scl = 0.5f / R;
             float ghx = ny, ghy = -nx;
             OvlVert pv[64];
@@ -689,7 +718,14 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
                     s2 = 0.5f + (px - fl.x) * scl;
                     t2 = 0.5f + (py - fl.y) * scl;
                 }
-                pv[i] = {px, py, pz, cr, cg, cb, 1.0f, s2, t2};
+                // Per vertex, or a whole ceiling polygon is one flat colour and the
+                // clamped light texture smears the hotspot across the room.
+                float dx = px - fl.x, dy = py - fl.y, dz = pz - fl.z;
+                float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+                float atten = kk * (1.0f - dist / R);
+                if (atten < 0.0f)
+                    atten = 0.0f;
+                pv[i] = {px, py, pz, fl.r * atten, fl.g * atten, fl.b * atten, atten, s2, t2};
             }
             std::vector<OvlVert> *dst = &ovl_batch;
             if (batch_ordered)
@@ -726,7 +762,6 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
         }
         dbg_ovl_polys++;
         float k = 1.0f - (d * d) / (R * R); // 1.x DL_HIGH_QUALITY alpha falloff
-        glColor4f(std::min(fl.r * k, 1.0f), std::min(fl.g * k, 1.0f), std::min(fl.b * k, 1.0f), 1.0f);
         float sc = 0.5f / R;
         float hx = ny, hy = -nx; // horizontal direction along a wall
         glBegin(GL_POLYGON);
@@ -744,6 +779,12 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
                 s = 0.5f + (px - fl.x) * sc;
                 t = 0.5f + (py - fl.y) * sc;
             }
+            float dx = px - fl.x, dy = py - fl.y, dz = pz - fl.z;
+            float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+            float atten = k * (1.0f - dist / R);
+            if (atten < 0.0f)
+                atten = 0.0f;
+            glColor4f(fl.r * atten, fl.g * atten, fl.b * atten, atten);
             glTexCoord2f(s, t);
             glVertex3f(px, py, pz);
         }
@@ -1613,6 +1654,35 @@ void OGLRenderer::FinishFrame()
             SD_ShotDone();
         }
     }
+    // -framedump only. One cached check when the flag is absent.
+    if (FrameDump_Active())
+    {
+        unsigned tic = 0;
+        if (FrameDump_ConsumeGL(&tic))
+        {
+            int w = SCREEN_W(screen);
+            int h = SCREEN_H(screen);
+#ifdef SDL2
+            if (screen)
+                SDL_GL_GetDrawableSize(screen, &w, &h);
+#endif
+            std::vector<unsigned char> px;
+            const unsigned char *data = NULL;
+            if (w > 0 && h > 0)
+            {
+                while (glGetError() != GL_NO_ERROR)
+                    ;
+                px.resize((size_t)w * (size_t)h * 3);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                glReadBuffer(GL_BACK);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+                if (glGetError() == GL_NO_ERROR)
+                    data = px.data();
+            }
+            FrameDump_CommitGL(data, w, h, tic);
+        }
+    }
 #ifdef SDL2
     SDL_GL_SwapWindow(screen); // Double buffered OpenGL goodness.
 #else
@@ -1712,12 +1782,54 @@ bool OGLRenderer::WriteScreenshot(const char *fname)
     return success;
 }
 #else
-// SDL2 screenshot not yet implemented
+// SDL2 has no SDL surface for the GL window. Read the back buffer (bottom-up
+// BGR is BMP order) and write a 24-bit BMP.
 bool OGLRenderer::WriteScreenshot(const char *fname)
 {
-    (void)fname;
-    CONS_Printf("Screenshot not yet implemented for SDL2\n");
-    return false;
+    if (!screen || !fname)
+        return false;
+    int w = 0, h = 0;
+    SDL_GL_GetDrawableSize(screen, &w, &h);
+    if (w <= 0 || h <= 0)
+        return false;
+
+    std::string finalname = fname;
+    if (finalname.size() < 4 ||
+        (strcasecmp(finalname.c_str() + finalname.size() - 4, ".bmp") != 0))
+        finalname += ".bmp";
+
+    std::vector<unsigned char> px((size_t)w * (size_t)h * 3);
+    GLint prev_fbo = 0, prev_read = 0, prev_pack = 4;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_fbo);
+    glGetIntegerv(GL_READ_BUFFER, &prev_read);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glReadBuffer(GL_BACK);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+    GLenum err = glGetError();
+    glPixelStorei(GL_PACK_ALIGNMENT, prev_pack);
+    glReadBuffer(prev_read);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, prev_fbo);
+    if (err != GL_NO_ERROR)
+        return false;
+
+    FILE *f = fopen(finalname.c_str(), "wb");
+    if (!f)
+        return false;
+    unsigned char hd[54] = {'B', 'M'};
+    unsigned sz = 54 + (unsigned)px.size();
+    unsigned off = 54, dib = 40;
+    memcpy(hd + 2, &sz, 4);
+    memcpy(hd + 10, &off, 4);
+    memcpy(hd + 14, &dib, 4);
+    memcpy(hd + 18, &w, 4);
+    memcpy(hd + 22, &h, 4);
+    hd[26] = 1;
+    hd[28] = 24;
+    bool ok = fwrite(hd, 1, 54, f) == 54 && fwrite(px.data(), 1, px.size(), f) == px.size();
+    fclose(f);
+    return ok;
 }
 #endif
 
@@ -3575,20 +3687,15 @@ void OGLRenderer::RenderGlSsecPolygon(
     // is 0-25.  We lerp from white (no tint) toward the tint color.
     float cmr = 1.0f, cmg = 1.0f, cmb = 1.0f;
     {
-        fadetable_t *ec = ss->sector->extra_colormap;
-        if (ec && ec->rgba != 0)
+        // A 3D floor's lightlist band overrides the sector colormap (1.x plane light).
+        fadetable_t *ec = GLColormap(mp, ss->sector);
+        if (ss->sector->lightlist && ss->sector->numlights > 0)
         {
-            float tr = ((ec->rgba      ) & 0xff) / 255.0f;
-            float tg = ((ec->rgba >> 8 ) & 0xff) / 255.0f;
-            float tb = ((ec->rgba >> 16) & 0xff) / 255.0f;
-            float ta = ((ec->rgba >> 24) & 0xff) / 25.0f;
-            if (ta > 1.0f) ta = 1.0f;
-            // True lerp: (1-ta)*white + ta*tint_color — matches legacy_one's Extracolormap_to_Surf
-            float invAlpha = 1.0f - ta;
-            cmr = invAlpha + ta * tr;
-            cmg = invAlpha + ta * tg;
-            cmb = invAlpha + ta * tb;
+            int li = R_GetPlaneLight(ss->sector, isFloor ? ss->sector->floorheight : ss->sector->ceilingheight, false);
+            if (li >= 0 && li < ss->sector->numlights && ss->sector->lightlist[li].extra_colormap)
+                ec = ss->sector->lightlist[li].extra_colormap;
         }
+        ColormapTint(ec, cmr, cmg, cmb);
     }
 
     if (batching && !flatShaderActive && !r_wireframe && mat->tex.size() <= 1 && numverts >= 3 && numverts <= 512)
@@ -3719,7 +3826,7 @@ void OGLRenderer::RenderGLSubsector(int num)
                                ((hexcolor >> 8) & 0xFF) / 255.0f,
                                (hexcolor & 0xFF) / 255.0f, 1.0f};
         {
-            fadetable_t *ec = s->extra_colormap;
+            fadetable_t *ec = GLColormap(mp, s);
             if (ec && ec->rgba != 0)
             {
                 float ta = ((ec->rgba >> 24) & 0xff) / 25.0f;
@@ -3999,20 +4106,10 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
 
     // Compute colormap tint from front sector's extra_colormap.
     {
-        fadetable_t *ec = ls->extra_colormap;
-        if (ec && ec->rgba != 0)
-        {
-            float tr = ((ec->rgba      ) & 0xff) / 255.0f;
-            float tg = ((ec->rgba >> 8 ) & 0xff) / 255.0f;
-            float tb = ((ec->rgba >> 16) & 0xff) / 255.0f;
-            float ta = ((ec->rgba >> 24) & 0xff) / 25.0f;
-            if (ta > 1.0f) ta = 1.0f;
-            // True lerp: (1-ta)*white + ta*tint_color — matches legacy_one's Extracolormap_to_Surf
-            float invAlpha = 1.0f - ta;
-            u.cmr = m.cmr = l.cmr = invAlpha + ta * tr;
-            u.cmg = m.cmg = l.cmg = invAlpha + ta * tg;
-            u.cmb = m.cmb = l.cmb = invAlpha + ta * tb;
-        }
+        ColormapTint(GLColormap(mp, ls), u.cmr, u.cmg, u.cmb);
+        m.cmr = l.cmr = u.cmr;
+        m.cmg = l.cmg = u.cmg;
+        m.cmb = l.cmb = u.cmb;
     }
 
     // Store front sector lightlevel for wall lighting
@@ -4260,6 +4357,8 @@ void OGLRenderer::RenderGLSeg(int num)
                 // 1.x HWR_SplitWall: no orientation offset for walls lit from a lightlist
                 piece.lightlevel = *fs->lightlist[idx].lightlevel;
             }
+            // The band's colormap is the 3D floor that casts it, not the front sector.
+            ColormapTint(fs->lightlist[idx].extra_colormap, piece.cmr, piece.cmg, piece.cmb);
             DrawSingleQuad(&piece);
         }
     };

@@ -7,11 +7,14 @@
 
 #include "g_map.h"
 #include "g_player.h"
+#include "i_video.h"
 #include "screen.h"
 
 static bool parsed = false;
 static const char *out_path = NULL;
 static int frametic = 1;
+static bool gl_arm = false;
+static unsigned gl_tic = 0;
 
 static void Parse()
 {
@@ -116,10 +119,59 @@ void FrameDump_AfterFrame(bool level)
     unsigned tic = (unsigned)ViewPlayers[0]->mp->maptic;
     if (tic < (unsigned)frametic)
         return;
-    if (tic == (unsigned)frametic && WritePPM(tic))
+    if (tic != (unsigned)frametic)
+    {
+        fprintf(stderr, "framedump: missed at map tic %u (wanted %d)\n", tic, frametic);
+        fflush(stderr);
+        exit(2);
+    }
+    // The GL back buffer is read in FinishFrame, after postfx and before the swap.
+    if (rendermode == render_opengl)
+    {
+        gl_arm = true;
+        gl_tic = tic;
+        return;
+    }
+    if (WritePPM(tic))
         exit(0);
-    fprintf(stderr, "framedump: %s at map tic %u (wanted %d)\n",
-            tic == (unsigned)frametic ? "could not write" : "missed", tic, frametic);
+    fprintf(stderr, "framedump: could not write at map tic %u (wanted %d)\n", tic, frametic);
     fflush(stderr);
     exit(2);
+}
+
+bool FrameDump_ConsumeGL(unsigned *tic)
+{
+    if (!gl_arm)
+        return false;
+    gl_arm = false;
+    if (tic)
+        *tic = gl_tic;
+    return true;
+}
+
+void FrameDump_CommitGL(const unsigned char *bottom_up, int w, int h, unsigned tic)
+{
+    Parse();
+    bool ok = bottom_up && out_path && w > 0 && h > 0;
+    FILE *f = ok ? fopen(out_path, "wb") : NULL;
+    if (!f)
+        ok = false;
+    if (ok)
+    {
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+        const size_t stride = (size_t)w * 3;
+        for (int y = h - 1; y >= 0 && ok; y--)
+            ok = fwrite(bottom_up + (size_t)y * stride, 1, stride, f) == stride;
+        fclose(f);
+    }
+    if (!ok)
+    {
+        fprintf(stderr, "framedump: could not write GL frame at map tic %u\n", tic);
+        fflush(stderr);
+        exit(2);
+    }
+    WriteMeta(w, h, 24, tic);
+    fprintf(stderr, "framedump: %s tic %u %dx%d gl\n", out_path, tic, w, h);
+    fflush(stderr);
+    exit(0);
 }

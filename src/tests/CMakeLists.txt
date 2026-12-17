@@ -893,6 +893,14 @@ foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
                 ${CMAKE_SOURCE_DIR}/../common/wads)
     set_tests_properties(parity_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
+# OpenGL frames, same scenes. Skips (77) without DOOM1.WAD, DL_1X_DIR, or Xvfb/GL.
+foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
+    add_test(NAME parity_gl_frame_${scene}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+                ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
+                ${CMAKE_SOURCE_DIR}/../common/wads gl)
+    set_tests_properties(parity_gl_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+endforeach()
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -1043,6 +1051,11 @@ if(WIN32)
       parity_frame_colortst
       parity_frame_e1m1_corona
       parity_frame_e1m1_skygen
+      parity_gl_frame_e1m1_open
+      parity_gl_frame_demo1_e1m5
+      parity_gl_frame_colortst
+      parity_gl_frame_e1m1_corona
+      parity_gl_frame_e1m1_skygen
       parity_combat
       parity_mbf_all
       parity_mbf_enemies
