@@ -581,6 +581,18 @@ void GameInfo::PlayDemo(char *defdemoname)
         startep = 0;
     }
 
+    // A demo still playing from before would be torn down by SV_SpawnServer/SV_StartGame
+    // below, which would free the buffer just loaded: end it first (1x Command_Playdemo_f).
+    if (demoplayback)
+    {
+        // G_TimeDemo() has already set these for the demo being started; 1x stops the old
+        // demo in Command_Timedemo_f before it does that.
+        const bool timing = timingdemo, single = singletics;
+        StopDemo();
+        timingdemo = timing;
+        singletics = single;
+    }
+
     demobuffer = buf;
     demo_len = len;
     demo_p = buf + hn;
@@ -589,37 +601,37 @@ void GameInfo::PlayDemo(char *defdemoname)
     demo_old.resize(demofmt::MAX_DEMO_PLAYERS);
 
     // start the game the demo was recorded in
-    if (!SV_SpawnServer(false))
+    demo_starting = true;
+    bool started = SV_SpawnServer(false);
+    if (started)
     {
-        Z_Free(demobuffer);
-        demobuffer = NULL;
-        fail();
-        return;
+        // keep the user's settings, the demo sets its own (1x playdemo_save_settings)
+        FillDemoOptions(demo_saved_opts);
+        demo_saved_compat = compat::Get();
+        demo_saved = true;
+
+        Downgrade(h.demo_version);
+        if (vanilla)
+        {
+            // vanilla rules: no Boom/MBF behaviour, and none of the settings 1x added later
+            demofmt::DemoOptions vo;
+            vo.respawnmonsterstime = demo_saved_opts.respawnmonsterstime;
+            vo.itemrespawntime = demo_saved_opts.itemrespawntime;
+            ApplyDemoOptions(vo, h.demo_version, false);
+        }
+        else
+            ApplyDemoOptions(h.options, h.demo_version);
+        cv_deathmatch.Set(h.deathmatch);
+        cv_respawnmonsters.Set(h.respawn);
+        cv_fastmonsters.Set(h.fast);
+        cv_nomonsters.Set(h.nomonsters);
+
+        demoplayback = true; // before the start, so the first tic is already read from the demo
+        started = SV_StartGame(skill_t(h.skill), startmap, startep);
     }
+    demo_starting = false;
 
-    // keep the user's settings, the demo sets its own (1x playdemo_save_settings)
-    FillDemoOptions(demo_saved_opts);
-    demo_saved_compat = compat::Get();
-    demo_saved = true;
-
-    Downgrade(h.demo_version);
-    if (vanilla)
-    {
-        // vanilla rules: no Boom/MBF behaviour, and none of the settings 1x added later
-        demofmt::DemoOptions vo;
-        vo.respawnmonsterstime = demo_saved_opts.respawnmonsterstime;
-        vo.itemrespawntime = demo_saved_opts.itemrespawntime;
-        ApplyDemoOptions(vo, h.demo_version, false);
-    }
-    else
-        ApplyDemoOptions(h.options, h.demo_version);
-    cv_deathmatch.Set(h.deathmatch);
-    cv_respawnmonsters.Set(h.respawn);
-    cv_fastmonsters.Set(h.fast);
-    cv_nomonsters.Set(h.nomonsters);
-
-    demoplayback = true; // before the start, so the first tic is already read from the demo
-    if (!SV_StartGame(skill_t(h.skill), startmap, startep))
+    if (!started)
     {
         demoplayback = false;
         Z_Free(demobuffer);
@@ -679,11 +691,14 @@ void GameInfo::StopDemo()
     RestoreDemoSettings();
 
     // end the demo's game and go back to the intro loop, which continues with the next page
-    // (1x G_CheckDemoStatus -> D_AdvanceDemo)
+    // (1x G_CheckDemoStatus -> D_AdvanceDemo).  The loop may be held on this page by an open
+    // menu, so it must be a page that can be drawn.
     if (currentcluster)
         currentcluster->Finish(0);
     SV_Reset(false);
     SetState(GS_INTRO);
+    if (!pagename)
+        pagename = "TITLEPIC";
     pagetic = 0;
     paused = false;
 }

@@ -237,6 +237,9 @@ class GameInfo
     bool RunDemoTic(); ///< feeds the demo cmds into (playback) or out of (recording) the players;
                        ///< false when the demo ended and the game was torn down
     void StopDemo();
+    /// true while PlayDemo starts the game the demo was recorded in: that start must not
+    /// be mistaken for a real game replacing the demo.
+    bool demo_starting;
     /// Put back the cvars a demo overwrote, before a quit saves config.cfg.
     void RestoreDemoSettings();
     bool CheckDemoStatus();

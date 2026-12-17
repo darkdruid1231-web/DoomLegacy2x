@@ -312,6 +312,39 @@ target_compile_definitions(test_bot_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME bot_engine_gtest COMMAND test_bot_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_attract_demo_gtest — the attract loop: a demo is not a game in progress, the menu
+# ends it, and starting a demo over one is not mistaken for a real game (no WAD needed).
+# ---------------------------------------------------------------------------
+add_executable(test_attract_demo_gtest tests/unit/test_attract_demo_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_attract_demo_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_attract_demo_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_attract_demo_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_attract_demo_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME attract_demo_gtest COMMAND test_attract_demo_gtest)
+
+# ---------------------------------------------------------------------------
 # test_memsafety_engine_gtest — memory bugs found with AddressSanitizer (no WAD needed).
 # ---------------------------------------------------------------------------
 add_executable(test_memsafety_engine_gtest tests/unit/test_memsafety_engine_gtest.cpp ${INTERFACE_SOURCES})
