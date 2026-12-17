@@ -34,6 +34,31 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 
 Dump format: see `include/headless.h`.
 
+### Software frames (task 115)
+
+`compare_frames.py` grabs one software frame from 1.48.18 and from 2.x and prints a short
+block: resolution, MAE, RMSE, percent of pixels over a channel threshold, per-channel error,
+top/mid/bottom bands, a 3x3 grid, and the bounding box of the largest diff cluster.
+`--png` writes one image, `1.x | 2.x | amplified diff`.
+
+2.x: `-framedump file.ppm -frametic N -width W -height H` (with `-warp` or `-timedemo`). No
+flag, no work. The run is one tic per presented frame and does not sleep. 1.48.18 has no
+framebuffer flag; `framehook.c` is an `LD_PRELOAD` on `SDL_UpdateRect` that writes the same
+PPM when `leveltime` hits `DL_FRAMETIC`. `DL_FAST=1` advances the SDL clock instead of sleeping.
+
+```
+python3 src/tests/parity/compare_frames.py run --scene e1m1_open --iwad DOOM1.WAD \
+    --bin1 "$DL_1X_DIR/doomlegacy" --legacy1 "$DL_1X_DIR/legacy.wad" \
+    --bin2 "$D2/doomlegacy" --legacy2 "$D2/legacy.wad" --png e1m1.png
+python3 src/tests/parity/compare_frames.py report a.ppm b.ppm --thr 8 --mae 6 --pct 8
+```
+
+Scenes: `e1m1_open` (tic 15, HUD included; MAE ≤ 2, ≤ 6% of pixels), `demo1_e1m5` (DEMO1 tic 250;
+MAE ≤ 2.5, ≤ 8%), `colortst` (legacy colour map loaded as E1M1, status bar masked; the
+right-edge fog sheet is still untinted, so the limit is MAE ≤ 4 and ≤ 16% of the view).
+ctest `parity_frame_*` skips with exit 77 when `DOOM1.WAD` or `DL_1X_DIR` is missing, same
+as `parity_demo*`. `frame_compare_script` checks the report math and needs neither.
+
 ### Targeted trace
 
 When a demo diverges, cap the replay at the first bad tic and log only that window

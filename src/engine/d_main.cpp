@@ -27,6 +27,7 @@
 #include <strings.h>
 #include "p_fab.h"
 #include "headless.h"
+#include "frame_dump.h"
 #include "m_statedump.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -300,6 +301,14 @@ void D_DoomLoop()
     // main game loop
     while (1)
     {
+        // One tic, one presented frame, no sleep. Only when -framedump is set.
+        if (FrameDump_Active())
+        {
+            game.TryRunTics(1);
+            if (!game.dedicated)
+                game.Display();
+            continue;
+        }
 #ifdef SDL2
         Uint32 frame_start = SDL_GetTicks();
 #endif
@@ -791,6 +800,7 @@ bool D_DoomMain()
         printf("%s\n", D_MakeTitleString(LEGACY_VERSION_BANNER));
         printf("Usage: legacy [-opengl] [-newui] [-iwad xxx.wad] [-file pwad.wad stuff.zip ...] "
                "[-warp <map>] [-skill <1-5>]\n");
+        printf("  -framedump file -frametic N   write one software PPM at map tic N and quit\n");
         return false;
     }
 

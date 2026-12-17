@@ -47,7 +47,7 @@ Chex Quest plasma, rocket and BFG light colours restored in `hw_lightdefs.cpp` (
 
 - **Heretic.** 1x ships complete Heretic (`p_heretic.c`, `p_henemy.c`, `p_hpspr.c`). 2x has the code, but it has never run against a Heretic or Hexen WAD (task 116).
 - **Linedef specials.** 2x translates Doom and Boom specials into a Hexen-style table, so a number-by-number comparison with the 286 `case` labels in 1x `p_spec.c` is not possible. An earlier audit found no gaps; no test enumerates them (task 113).
-- **Not examined at all:** software renderer output (fuzz, translucency, fog, sky, splats), status bar, sound mixing, intermission and finale screens (task 115).
+- **Software frames (task 115):** `parity_frame_e1m1_open`, `parity_frame_demo1_e1m5` and `parity_frame_colortst` grab one 320×200 8-bit frame from 1.48.18 and from 2.x (`compare_frames.py`, `-framedump`). E1M1 at tic 15 (walls, floor, ceiling, weapon, HUD) is MAE 0.86, 3.5% of pixels over 8 levels. DEMO1 at tic 250 is MAE 0.94, 4.5%. Gamma 0 now leaves PLAYPAL unchanged; the old curve shifted every channel by about 1. Still open: some DEMO1 tics (tic 40 is MAE 7.6, mostly the floor), the colortst right-edge colour strip (1.x red, 2.x gray; linedef 283 fog sheet), sound mixing, intermission and finale screens.
 
 ## Menus (tasks 119 to 122)
 
@@ -106,7 +106,7 @@ Each layer catches things the one before it cannot.
 2. **Demo replay (task 112).** Play `demo1` to `demo4` from `DOOM1.WAD`, plus demos recorded in 1x, in both engines headless, and compare the per-tic state dump. This exercises the whole game.
 3. **One scenario per special, weapon and attack (task 113).** Extend `src/tests/parity` with generated maps. Run `gcov` on the 1x reference to show which 1x lines no scenario reaches.
 4. **Round trips (task 114).** `config.cfg`, `.deh` and `.bex` patches, FS scripts. Savegames are task 118.
-5. **Image comparison (task 115).** Screenshot the same frames in software mode in both engines and diff with a tolerance, using the existing `-dump*` options.
+5. **Image comparison (task 115).** `tests/parity/compare_frames.py` grabs the same software frame from both engines. The existing `-dumpshotdir` path shells out to ImageMagick, so 2.x has `-framedump file -frametic N` instead. ctest: `parity_frame_*` (exit 77 without `DOOM1.WAD` or `DL_1X_DIR`).
 6. **Heretic and Hexen (task 116).** All of the above needs their IWADs.
 
 ## Defining "backwards compatible"

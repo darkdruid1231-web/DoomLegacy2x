@@ -782,6 +782,8 @@ add_test(NAME trace_window_gtest COMMAND test_trace_window_gtest)
 if(Python3_Interpreter_FOUND)
     add_test(NAME diff_trace_script
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/test_diff_trace.py)
+    add_test(NAME frame_compare_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/compare_frames.py selftest)
 endif()
 
 # trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
@@ -867,6 +869,14 @@ set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
+foreach(scene e1m1_open demo1_e1m5 colortst)
+    add_test(NAME parity_frame_${scene}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+                ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
+                ${CMAKE_SOURCE_DIR}/../common/wads)
+    set_tests_properties(parity_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endforeach()
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -1012,6 +1022,9 @@ if(WIN32)
       parity_demo1
       parity_demo2
       parity_demo3
+      parity_frame_e1m1_open
+      parity_frame_demo1_e1m5
+      parity_frame_colortst
       parity_combat
       parity_mbf_all
       parity_mbf_enemies

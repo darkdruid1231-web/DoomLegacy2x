@@ -21,6 +21,7 @@
 /// \brief SDL system interface. Everything that does not fit into the other i_ files.
 
 #include "headless.h"
+#include "frame_dump.h"
 #include "s_sound.h"
 #include <fcntl.h>
 #include <stdarg.h>
@@ -665,8 +666,10 @@ ticcmd_t *I_BaseTiccmd()
 /// returns time in 1/TICRATE second tics
 tic_t I_GetTics()
 {
-    // headless: virtual clock, one tic per call, so the loop never sleeps
-    if (headless::Active())
+    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.
+    // The framedump loop itself does not use this value to decide how many tics to run;
+    // the wipe inside a frame does, and it still completes a normal wipe.
+    if (headless::Active() || FrameDump_FastClock())
     {
         static tic_t virt = 0;
         return virt++;
@@ -690,6 +693,8 @@ unsigned int I_GetTime()
 /// sleeps for a while, giving CPU time to other processes
 void I_Sleep(unsigned int ms)
 {
+    if (FrameDump_FastClock())
+        return;
     SDL_Delay(ms);
 }
 

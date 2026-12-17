@@ -17,6 +17,7 @@ g_pawn.cpp
 g_decorate.cpp
 p_tick.cpp
 headless.cpp
+frame_dump.cpp
 p_setup.cpp
 g_umapinfo.cpp
 chex.cpp

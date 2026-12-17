@@ -69,6 +69,7 @@
 #include "z_zone.h"
 
 #include "i_video.h" // rendermode! fix!
+#include "frame_dump.h"
 
 #include "interfaces/i_game.h"
 
@@ -486,6 +487,8 @@ void GameInfo::Display()
     switch (screenwipe)
     {
         case 0:               // normal update
+            if (FrameDump_Active())
+                FrameDump_AfterFrame(state == GS_LEVEL);
             I_FinishUpdate(); // page flip or blit buffer
             break;
 

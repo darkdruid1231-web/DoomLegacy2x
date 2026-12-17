@@ -21,6 +21,7 @@
 /// \brief SDL video interface
 
 #include "headless.h"
+#include "m_argv.h"
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
@@ -621,13 +622,20 @@ void I_GetDisplayUsableBounds(int &w, int &h)
     I_GetDesktopResolution(w, h);
 }
 
+// -framedump is a software capture. Stay windowed and, when -width/-height are
+// given, use that size even if it is not in the desktop mode list (320x200).
+static bool FrameDumpCapture()
+{
+    return M_CheckParm("-framedump") != 0;
+}
+
 int I_SetVideoMode(int modeNum)
 {
     Uint32 flags = surfaceFlags;
     vid.modenum = modeNum;
 
 #ifdef SDL2
-    int dispmode = cv_fullscreen.value; // 0=Windowed, 1=Fullscreen, 2=Borderless
+    int dispmode = FrameDumpCapture() ? 0 : cv_fullscreen.value; // 0=Windowed, 1=Fullscreen, 2=Borderless
 
     BuildDisplayModeLists();
 
@@ -686,6 +694,23 @@ int I_SetVideoMode(int modeNum)
                     tag, vid.width, vid.height, log_bpp);
     }
 
+    if (FrameDumpCapture())
+    {
+        int pw = M_CheckParm("-width");
+        int ph = M_CheckParm("-height");
+        if (pw && ph && pw + 1 < myargc && ph + 1 < myargc)
+        {
+            int w = atoi(myargv[pw + 1]);
+            int h = atoi(myargv[ph + 1]);
+            if (w >= 32 && h >= 32 && w <= MAXVIDWIDTH && h <= MAXVIDHEIGHT)
+            {
+                vid.width = w;
+                vid.height = h;
+                CONS_Printf("I_SetVideoMode: framedump %d x %d\n", vid.width, vid.height);
+            }
+        }
+    }
+
     if (rendermode == render_soft)
     {
         // Destroy old window, renderer, texture and surface
@@ -727,7 +752,8 @@ int I_SetVideoMode(int modeNum)
             I_Error("Could not set vidmode: %s\n", SDL_GetError());
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1,
+            (headless::Active() || FrameDumpCapture()) ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
             I_Error("Could not create renderer: %s\n", SDL_GetError());
 
@@ -866,10 +892,13 @@ bool I_StartupGraphics()
                     vid.BitsPerPixel);
 
         Uint32 flags = SDL_WINDOW_SHOWN;
-        if (cv_fullscreen.value == 1)
-            flags |= SDL_WINDOW_FULLSCREEN;
-        else if (cv_fullscreen.value == 2)
-            flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        if (!FrameDumpCapture())
+        {
+            if (cv_fullscreen.value == 1)
+                flags |= SDL_WINDOW_FULLSCREEN;
+            else if (cv_fullscreen.value == 2)
+                flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        }
 
         sdlWindow = SDL_CreateWindow("Doom Legacy",
             SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -882,7 +911,8 @@ bool I_StartupGraphics()
         }
 
         // Create renderer for software rendering
-        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, headless::Active() ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
+        sdlRenderer = SDL_CreateRenderer(sdlWindow, -1,
+            (headless::Active() || FrameDumpCapture()) ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
         if (sdlRenderer == NULL)
         {
             CONS_Printf("Could not create renderer: %s\n", SDL_GetError());
