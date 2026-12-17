@@ -1246,7 +1246,9 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
         int w = specialsector;
         const char *str = text[TXT_DEATHMSG_SPECUNKNOW];
 
-        if (w & SS_DAMAGEMASK)
+        // A trick-constructed pawn leaves subsector null. A voodoo doll copies
+        // specialsector and then drops the link. Either one segfaults here.
+        if ((w & SS_DAMAGEMASK) && subsector && subsector->sector)
         {
             sector_t *sec = subsector->sector;
             if (sec->damage <= 5)

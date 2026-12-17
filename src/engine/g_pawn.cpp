@@ -200,6 +200,9 @@ PlayerPawn::PlayerPawn() : Pawn()
 
     extralight = fixedcolormap = 0;
     pendingweapon = readyweapon = wp_none;
+    // Die treats leftover bits as a damaging sector and then reads subsector.
+    // The other constructor zeros this; the trick constructor must too.
+    specialsector = 0;
     SetupPsprites();
 }
 
