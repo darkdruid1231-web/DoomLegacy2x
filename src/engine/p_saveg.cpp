@@ -2311,6 +2311,11 @@ void GameInfo::LoadGame(int slot)
 
     Z_Free(savebuffer); // the compressed buffer is no longer needed
 
+    // A demo that is still playing holds the buffer and the cvars it overwrote, and its
+    // ticcmds would drive the loaded game: end it first (1x Command_Load_f: D_DisableDemo).
+    if (demoplayback)
+        StopDemo();
+
     Downgrade(LEGACY_VERSION); // reset the game version
     SV_Reset();
     ReadResourceLumps();

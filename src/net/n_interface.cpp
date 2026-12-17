@@ -439,6 +439,12 @@ void LNetInterface::CL_Connect(const Address &addr)
         return;
     }
 
+    // An attract demo still playing would keep ticking its own level behind the connection
+    // and hold the cvars it overwrote: end it before joining (1x SV_SpawnServer/CL_Reset do
+    // the same through D_DisableDemo).
+    if (demoplayback)
+        game.StopDemo();
+
     game.server = false;
     game.netgame = true;
     game.multiplayer = true;

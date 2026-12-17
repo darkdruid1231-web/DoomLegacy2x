@@ -538,7 +538,10 @@ void GameInfo::TryRunTics(tic_t elapsed)
 /// is there a game running?
 bool GameInfo::Playing()
 {
-    return (state > GS_INTRO);
+    // A demo plays in GS_LEVEL like a real game, but it is not one: the menu must not answer
+    // "already playing" for it, and a new game may replace it (1x: Game_Playing() is
+    // serverrunning/connected, which a demo never sets).
+    return (state > GS_INTRO) && !demoplayback;
     // return (net->netstate == LNetInterface::CL_Connected);
 }
 
@@ -572,6 +575,13 @@ void GameInfo::SV_Reset(bool clear_mapinfo)
 /// If given a negative lump number, does not read any MAPINFO (for loading games).
 bool GameInfo::SV_SpawnServer(bool force_mapinfo)
 {
+    // A demo that is still playing runs in GS_LEVEL: the new server replaces it instead of
+    // letting it feed its ticcmds into the new game (1x SV_SpawnServer calls D_DisableDemo).
+    // PlayDemo() stops an earlier demo before it gets here and sets demo_starting, so
+    // starting a demo is not affected.
+    if (demoplayback && !demo_starting)
+        StopDemo();
+
     if (Playing())
     {
         I_Error("Tried to spawn a server while playing.\n");
@@ -641,6 +651,12 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
 {
     if (clustermap.empty() || mapinfo.empty())
         return false;
+
+    // A demo drives its own game start (PlayDemo sets demo_starting).  Any other start is a
+    // real game replacing a demo that is still playing: end it, or its ticcmds would keep
+    // driving the new game (1x G_DeferedInitNew: D_DisableDemo before the new game).
+    if (demoplayback && !demo_starting)
+        StopDemo();
 
     CONS_Printf("Starting a game\n");
 

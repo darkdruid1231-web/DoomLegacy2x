@@ -217,7 +217,9 @@ void Command_AddBot_f()
         CONS_Printf("Only the server can add a bot\n");
         return;
     }
-    if (!game.Playing())
+    // 1x only checks `server`.  A level must be running, but a demo plays one too, and the
+    // server regulates the bots there just the same: game.Playing() is false for a demo.
+    if (game.state <= GameInfo::GS_INTRO)
     {
         CONS_Printf("There is no game to add a bot to.\n");
         return;

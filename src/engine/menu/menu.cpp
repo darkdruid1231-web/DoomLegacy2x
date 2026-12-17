@@ -3438,6 +3438,13 @@ void Menu::Open()
     if (active)
         return;
 
+    // The menu is opened from Menu::Responder, which runs before game.Responder: an attract
+    // demo must end here, or it would keep playing (and block New Game) under the menu.
+    // StopDemo() leaves the intro loop to draw the title behind the menu (1x
+    // M_StartControlPanel -> G_StopDemo).  CheckDemoStatus() would I_Quit() a -playdemo run.
+    if (demoplayback && !timingdemo && !singledemo)
+        game.StopDemo();
+
     active = true;
     I_UngrabMouse();
 
