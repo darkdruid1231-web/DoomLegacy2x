@@ -493,6 +493,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
                 LocalPlayers[i].ApplyPrediction(&LocalPlayers[i].info->cmd);
         }
 
+        headless::StampNetMove();
+
         // Send ticcmds to server (client only)
         if (!server)
             CL_SendTiccmds();
@@ -627,9 +629,11 @@ void GameInfo::SV_SetServerState(bool open)
         net->SV_Open(false);
         netgame = multiplayer = true;
     }
-    // NOTE: net->SV_Close() is not called here because the implementation is stubbed out.
-    // When SV_Close() is properly implemented in n_interface.cpp it should be called in this
-    // else-branch to release the server port on normal game-end.
+    else
+    {
+        net->SV_Close();
+        netgame = multiplayer = false;
+    }
 }
 
 /// starts or restarts the game. assumes that we have set up the clustermap.
@@ -742,9 +746,8 @@ void InitNetwork()
     // parse network game options,
     if (M_CheckParm("-server") || game.dedicated)
     {
-        // TODO give a number of clients to wait for before starting game?
-        // if (M_IsNextParm())
-        //   doomcom->numnodes = atoi(M_GetNextParm());
+        // Number of clients to wait for before starting ( -server N )
+        // NetWait_ParseCommandLine already sets cv_wait_players from the argument.
     }
     else if (M_CheckParm("-connect"))
     {

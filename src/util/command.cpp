@@ -31,6 +31,8 @@
 
 #include "tnl_stub.h"
 
+#include <set>
+#include <string>
 #include "command.h"
 #include "console.h"
 #include "interfaces/i_cvar.h"
@@ -934,8 +936,7 @@ void consvar_t::GotNetVar(unsigned short id, const char *str)
     cvar->Setvalue(str);
 }
 
-// Stub BitStream version for networking (uses lnet::BitStream)
-// This is needed when USE_NETWORKING is enabled
+// BitStream version for networking (lnet::BitStream over ENet).
 void consvar_t::SaveNetVars(BitStream &s)
 {
     for (consvar_t *cvar = cvar_list; cvar; cvar = cvar->next)
@@ -946,18 +947,22 @@ void consvar_t::SaveNetVars(BitStream &s)
         }
 }
 
-void consvar_t::LoadNetVars(BitStream &s)
+bool consvar_t::LoadNetVars(BitStream &s)
 {
     for (consvar_t *cvar = cvar_list; cvar; cvar = cvar->next)
         if (cvar->flags & CV_NETVAR)
         {
             // the for loop is just used for count
+            if (s.getRemainingBits() < 16)
+                return false;
             unsigned short id;
             s.read(&id);
             char temp[256];
-            s.readString(temp);
+            if (!s.readString(temp, sizeof(temp)))
+                return false;
             GotNetVar(id, temp);
         }
+    return true;
 }
 
 /*
@@ -1139,12 +1144,56 @@ fixed_t consvar_t::Get() const
 //
 //  Returns false if the passed command was not recognised as
 //  console variable.
+/// 1x cvars that were renamed in 2x: an old config.cfg or console line still works.
+static const struct
+{
+    const char *old_name;
+    const char *new_name;
+} legacy_cvar_alias[] = {
+    {"allowmlook", "allowfreelook"},        {"mouse2sensx", "mousesensx2"},
+    {"mouse2sensy", "mousesensy2"},         {"dynamiclighting", "gr_dynamiclighting"},
+    {"staticlighting", "gr_staticlighting"}, {"corona", "gr_coronas"},
+    {"coronasize", "gr_coronasize"},
+};
+
+/// 1x cvars with no counterpart in 2x (platform specific, or for features it does not have).  They are
+/// accepted so that an old config.cfg loads without errors; the first use of each prints a note.
+static const char *const legacy_cvar_ignored[] = {
+    "black",         "bright",       "blockmap_gen",   "cd_update",     "config",        "corona_draw",
+    "corona_draw_mode", "corrclipwidth", "crosshairscale", "darkback",  "dmm",           "doomwaddir",
+    "drawmode",          "game",           "gammafunc",     "gr_corona_draw", "gr_polygon_shape",
+    "gr_polytile",   "gr_translucenthud", "jigglecdvolume", "joydeadzone", "joydouble",
+    "menusound",     "mouse2type",   "mousedouble",    "mousemotion",   "musserver_arg", "musserver_cmd",
+    "musserver_opt", "nextepmap",    "nextmap",        "oof_2s",        "overlay",       "perspectivecrunch",
+    "play_mode",     "screenshotdir", "screenshottype", "sdl2_textchar",        "snd_opt",
+    "sndserver_arg", "sndserver_cmd", "sprites_limit", "switches",      "textout",       "tiltview",
+    "vid_ticrate",   "vid_wait",     "viewfit",        };
+
 bool consvar_t::Command()
 {
     // check variables
     consvar_t *v = FindVar(COM.Argv(0));
     if (!v)
+    {
+        for (const auto &a : legacy_cvar_alias)
+            if (!strcasecmp(COM.Argv(0), a.old_name))
+            {
+                v = FindVar(a.new_name);
+                break;
+            }
+    }
+    if (!v)
+    {
+        for (const char *name : legacy_cvar_ignored)
+            if (!strcasecmp(COM.Argv(0), name))
+            {
+                static std::set<std::string> noted;
+                if (noted.insert(name).second)
+                    CONS_Printf("'%s' is a setting of an older version that is not used here; ignored.\n", name);
+                return true;
+            }
         return false;
+    }
 
     // perform a variable print or set
     if (COM.Argc() == 1)

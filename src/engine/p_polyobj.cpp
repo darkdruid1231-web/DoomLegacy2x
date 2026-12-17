@@ -43,6 +43,53 @@ using namespace std;
 
 #define PO_MAXLINES 64
 
+// Polyblock nodes live for the whole session. Z_FreeTags(PU_LEVEL) is not used between maps,
+// and the blockmap destructor returns its chains here so the next map can reuse them.
+static polyblock_t *polyblock_freelist = NULL;
+
+static polyblock_t *PO_AllocBlock()
+{
+    polyblock_t *n;
+    if (polyblock_freelist)
+    {
+        n = polyblock_freelist;
+        polyblock_freelist = n->next;
+    }
+    else
+        n = static_cast<polyblock_t *>(Z_Malloc(sizeof(polyblock_t), PU_LEVEL, 0));
+
+    n->polyobj = NULL;
+    n->prev = NULL;
+    n->next = NULL;
+    return n;
+}
+
+static void PO_FreeBlock(polyblock_t *n)
+{
+    n->polyobj = NULL;
+    n->prev = NULL;
+    n->next = polyblock_freelist;
+    polyblock_freelist = n;
+}
+
+void PO_RecycleBlockChain(polyblock_t *chain)
+{
+    while (chain)
+    {
+        polyblock_t *next = chain->next;
+        PO_FreeBlock(chain);
+        chain = next;
+    }
+}
+
+static vertex_t VertexFromOrigin(const mappoint_t &origin)
+{
+    vertex_t v;
+    v.x = origin.x;
+    v.y = origin.y;
+    return v;
+}
+
 IMPLEMENT_CLASS(polyobject_t, Thinker);
 polyobject_t::polyobject_t()
 {
@@ -309,22 +356,49 @@ bool Map::EV_ActivatePolyobj(
     }
 
     bool ret = false;
+    unsigned seen[PO_MAXLINES];
+    int nseen = 0;
 
-    do
+    while (p)
     {
-        if (p->thinker && !override)
-            return ret; // already moving, ignore action TODO continue would be more logical
+        // mirror_id 0 means "no mirror". A cycle (A mirrors B, B mirrors A) stops here.
+        bool again = false;
+        for (int i = 0; i < nseen; i++)
+            if (seen[i] == p->id)
+                again = true;
+        if (again || nseen >= PO_MAXLINES)
+            break;
+        seen[nseen++] = p->id;
 
-        polyobject_t *obj;
+        polyobj_t *next = NULL;
+        if (p->mirror_id && p->mirror_id != p->id)
+            next = PO_FindPolyobj(p->mirror_id);
+
+        if (p->thinker && !override)
+        {
+            // This one is already moving. Mirrors still get the action.
+            p = next;
+            continue;
+        }
+
+        if (p->thinker && override)
+        {
+            // Override stops the movement that is in progress, then starts the new one.
+            SN_StopSequence(&p->origin);
+            RemoveThinker(p->thinker);
+            p->thinker = NULL;
+        }
+
+        polyobject_t *obj = NULL;
         switch (type)
         {
             case polyobject_t::po_rotate:
                 obj = new polyrotator_t(p, speed / (1 << 19), dist); // HACK, to fineangle
-                speed = -speed;
+                speed = -speed; // the mirror turns the other way
                 break;
             case polyobject_t::po_move:
                 obj = new polymover_t(p, speed, angle, dist);
-                angle += ANG180;
+                angle += ANG180; // the mirror travels back along the same line
                 break;
             case polyobject_t::po_door_swing:
                 obj = new polydoor_swing_t(p, speed / (1 << 19), angle >> ANGLETOFINESHIFT, delay);
@@ -334,15 +408,18 @@ bool Map::EV_ActivatePolyobj(
                 obj = new polydoor_slide_t(p, speed, angle, dist, delay);
                 angle += ANG180;
                 break;
+            default:
+                return ret;
         }
 
         ret = true;
         AddThinker(obj);
         p->thinker = obj;
+        // SEQ_DOOR + the poly's sequence number. No SNDSEQ entry means silence.
         SN_StartSequence(&p->origin, SEQ_DOOR + p->sound_seq);
 
-        p = PO_FindPolyobj(p->mirror_id);
-    } while (p);
+        p = next;
+    }
 
     return ret;
 }
@@ -415,15 +492,35 @@ bool polyobj_t::Move(fixed_t dx, fixed_t dy)
 
     mp->blockmap->PO_Unlink(this);
     mp->blockmap->PO_Link(this);
+    RelinkSubsector();
+    return true;
+}
+
+void polyobj_t::RelinkSubsector()
+{
+    if (!mp)
+        return;
 
     subsector_t *sub = mp->GetSubsector(center.x, center.y);
+    if (!sub || sub == subsector)
+        return;
+
+    if (subsector && subsector->poly == this)
+        subsector->poly = NULL;
+
+    // Hexen renders one polyobj per subsector. A second one takes the slot.
     if (sub->poly && sub->poly != this)
+    {
         CONS_Printf("Multiple polyobjs (%u, %u) in subsector %li!\n",
                     id,
                     sub->poly->id,
                     (long)(sub - mp->subsectors));
+        if (sub->poly->subsector == sub)
+            sub->poly->subsector = NULL;
+    }
+
     sub->poly = this;
-    return true;
+    subsector = sub;
 }
 
 static vertex_t RotateVertex(vertex_t v, angle_t a)
@@ -437,7 +534,7 @@ static vertex_t RotateVertex(vertex_t v, angle_t a)
 bool polyobj_t::Rotate(angle_t da)
 {
     vertex_t temp[num_points];
-    vertex_t orig = {origin.x, origin.y}; // TODO stupid mappoint_t
+    vertex_t orig = VertexFromOrigin(origin);
 
     for (int i = 0; i < num_points; i++)
     {
@@ -475,7 +572,8 @@ bool polyobj_t::Rotate(angle_t da)
 
     mp->blockmap->PO_Unlink(this);
     mp->blockmap->PO_Link(this);
-    // Rotate can move center, so TODO subsector re-link
+    // Rotation moves the center, so the renderer link has to follow it.
+    RelinkSubsector();
     return true;
 }
 
@@ -498,12 +596,16 @@ bool polyobj_t::Build()
         else
         {
             points.insert(lines[k]->v1);
-            points.insert(lines[k]->v2); // TODO with LINE_PO_EXPLICIT, the polyobj can in principle
-                                         // consist of disjoint lines... bad?
+            points.insert(lines[k]->v2);
+            // LINE_PO_EXPLICIT may be several disjoint pieces. That is legal in Hexen;
+            // the vertex set keeps one copy of each shared vertex.
         }
 
-    // TEST Generate new segs, one per line to make things easy. TODO what about old ones? rendered
-    // or not? in BSP?
+    // One seg per linedef, drawn from the subsector poly link (r_bsp). BSP segs that share
+    // these vertices move with them; they are the map geometry, not a second copy to free.
+    // A second Build (should not happen) must not leak the previous seg block.
+    if (segs)
+        Z_Free(segs);
     segs = static_cast<seg_t *>(Z_Malloc(n_lines * sizeof(seg_t), PU_LEVEL, 0));
     // cppcheck-suppress memsetClassFloat -- IEEE 754 guarantees all-zero bits == 0.0 on all supported platforms
     memset(segs, 0, n_lines * sizeof(seg_t)); // basic initialization to zero
@@ -515,8 +617,26 @@ bool polyobj_t::Build()
         s->v1 = l->v1;
         s->v2 = l->v2;
         s->linedef = l;
-        s->side = 0; // TODO check if ok
-        s->sidedef = l->sideptr[0];
+        // Hexen poly segs are one-sided and show the front. A line with only a back side
+        // still has something to draw; a line with neither is not a polyobj wall.
+        if (l->sideptr[0])
+        {
+            s->side = 0;
+            s->sidedef = l->sideptr[0];
+        }
+        else if (l->sideptr[1])
+        {
+            s->side = 1;
+            s->sidedef = l->sideptr[1];
+        }
+        else
+        {
+            bad = true;
+            CONS_Printf("Error: Polyobj %d: linedef %d has no sidedef.\n", id, k);
+            Z_Free(segs);
+            segs = NULL;
+            return false;
+        }
 
         float dx = (s->v2->x - s->v1->x).Float();
         float dy = (s->v2->y - s->v1->y).Float();
@@ -537,7 +657,9 @@ bool polyobj_t::Build()
     current_points =
         static_cast<vertex_t **>(Z_Malloc(num_points * sizeof(vertex_t *), PU_LEVEL, 0));
 
-    vertex_t orig = {origin.x, origin.y}; // TODO stupid mappoint_t
+    vertex_t orig = VertexFromOrigin(origin);
+    center.x = 0;
+    center.y = 0;
     set<vertex_t *>::iterator i = points.begin();
     for (int k = 0; k < num_points; k++, i++)
     {
@@ -545,7 +667,9 @@ bool polyobj_t::Build()
         base_points[k] = *(*i);
         base_points[k] -= orig;
 
-        current_points[k] = *i;       // TODO if not spawned?
+        // These are the map vertices. An unspawned poly stays where it was built;
+        // PO_Init's spawn Move() shifts the same vertices to the spawn spot.
+        current_points[k] = *i;
         center += *current_points[k]; // calculate the average of the vertex coords
     }
 
@@ -559,20 +683,49 @@ bool polyobj_t::Build()
 //   blockmap_t methods
 //====================================================================================
 
+void blockmap_t::PO_ReleaseAll()
+{
+    if (!cells)
+        return;
+
+    int n = width * height;
+    for (int i = 0; i < n; i++)
+    {
+        PO_RecycleBlockChain(cells[i].polys);
+        cells[i].polys = NULL;
+    }
+}
+
 void blockmap_t::PO_Unlink(polyobj_t *p)
 {
+    if (!cells || p->bbox[BOXRIGHT] < p->bbox[BOXLEFT] || p->bbox[BOXTOP] < p->bbox[BOXBOTTOM])
+        return;
+
     // remove the polyobj from each blockmap section its bounding box touches
     for (int j = p->bbox[BOXBOTTOM]; j <= p->bbox[BOXTOP]; j++)
     {
+        if (j < 0 || j >= height)
+            continue;
         int index = j * width;
         for (int i = p->bbox[BOXLEFT]; i <= p->bbox[BOXRIGHT]; i++)
         {
-            polyblock_t *link = cells[index + i].polys;
+            if (i < 0 || i >= width)
+                continue;
+
+            polyblock_t **head = &cells[index + i].polys;
+            polyblock_t *link = *head;
             while (link && link->polyobj != p)
                 link = link->next;
+            if (!link)
+                continue;
 
-            if (link)
-                link->polyobj = NULL; // free the link TODO use a freelist instead, like msecnode_t?
+            if (link->prev)
+                link->prev->next = link->next;
+            else
+                *head = link->next;
+            if (link->next)
+                link->next->prev = link->prev;
+            PO_FreeBlock(link);
         }
     }
 }
@@ -597,33 +750,12 @@ void blockmap_t::PO_Link(polyobj_t *p)
     {
         for (int i = p->bbox[BOXLEFT]; i <= p->bbox[BOXRIGHT]; i++)
         {
-            polyblock_t *link = cells[j + i].polys;
-            if (!link)
-            {
-                // allocate a new link
-                cells[j + i].polys = link =
-                    static_cast<polyblock_t *>(Z_Malloc(sizeof(polyblock_t), PU_LEVEL, 0));
-                link->next = NULL;
-                link->prev = NULL;
-                link->polyobj = p;
-                continue;
-            }
-
-            while (link->next && link->polyobj)
-                link = link->next;
-
-            if (!link->polyobj)
-            {
-                // reclaim unused link
-                link->polyobj = p;
-                continue;
-            }
-
-            // allocate new link to the end of the chain
-            link->next = static_cast<polyblock_t *>(Z_Malloc(sizeof(polyblock_t), PU_LEVEL, 0));
-            link->next->next = NULL;
-            link->next->prev = link;
-            link->next->polyobj = p;
+            polyblock_t *link = PO_AllocBlock();
+            link->polyobj = p;
+            link->next = cells[j + i].polys;
+            if (link->next)
+                link->next->prev = link;
+            cells[j + i].polys = link;
         }
     }
 }

@@ -29,6 +29,7 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_pawn.h"
+#include "g_player.h"
 
 #include "r_bsp.h"
 #include "r_data.h"
@@ -164,6 +165,11 @@ struct vissprite_t
     /// 0 for none, bit 1 for top, bit 2 for bottom
     int cut;
 
+    /// Sprite number (SPR_*) for software coronas. 0 if this vissprite has none.
+    int spritenum;
+    /// Stable id so corona flicker stays attached to one thing.
+    unsigned coronaid;
+
   public:
     vissprite_t *SplitSprite(Actor *thing, int cut_y, lightlist_t *ll);
     void DrawVisSprite();
@@ -180,7 +186,10 @@ static vissprite_t *R_NewVisSprite()
         return &overflowsprite;
 
     vissprite_p++;
-    return vissprite_p - 1;
+    vissprite_t *vis = vissprite_p - 1;
+    vis->spritenum = 0;
+    vis->coronaid = 0;
+    return vis;
 }
 
 // Called at frame start.
@@ -195,16 +204,40 @@ fixed_t proj_tz, proj_tx;
 /// this does the actual work of drawing the sprite in the SW renderer
 void spritepres_t::Project(Actor *p)
 {
+    sprite_t *usespr = spr;
+    skin_t *sk = NULL;
+    int drawcolor = color;
+    if (PlayerPawn *pp = dynamic_cast<PlayerPawn *>(p))
+    {
+        if (pp->player)
+        {
+            if (pp->player->options.color > 0 && pp->player->options.color < MAXSKINCOLORS)
+                drawcolor = pp->player->options.color;
+            sk = R_SkinByIndex(pp->player->options.skin);
+        }
+        if (!sk)
+            sk = pp->skin;
+        // Index 0 is the built-in marine. A custom skin replaces the sprite and face.
+        if (sk && sk->index > 0)
+        {
+            if (sk->sprite && sk->sprite->numframes > 0)
+                usespr = sk->sprite;
+            pp->skin = sk;
+        }
+    }
+
+    if (!usespr || usespr->numframes <= 0)
+        return;
 
     int frame = state->frame & TFF_FRAMEMASK;
 
-    if (frame >= spr->numframes)
+    if (frame >= usespr->numframes)
     {
-        frame = spr->numframes - 1; // Thing may require more frames than the defaultsprite has...
+        frame = usespr->numframes - 1; // Thing may require more frames than the defaultsprite has...
         // I_Error("spritepres_t::Project: invalid sprite frame %d (%d)\n", frame, spr->numframes);
     }
 
-    spriteframe_t *sprframe = &spr->spriteframes[frame];
+    spriteframe_t *sprframe = &usespr->spriteframes[frame];
 
     Material *mat;
     bool flip;
@@ -342,6 +375,8 @@ void spritepres_t::Project(Actor *p)
 
     // texture to use
     vis->mat = mat;
+    vis->spritenum = state ? state->sprite : 0;
+    vis->coronaid = (unsigned)p->pos.x.value() ^ (unsigned)p->pos.y.value();
 
     // determine the lightlevel & special effects
 
@@ -385,9 +420,12 @@ void spritepres_t::Project(Actor *p)
         }
     }
 
-    // color translation
-    if (color)
-        vis->translationmap = translationtables[color];
+    // Skin translation wins over the player colour ramp. Otherwise the green
+    // player sprites are remapped with the usual colour tables.
+    if (sk && sk->translation)
+        vis->translationmap = sk->translation;
+    else if (drawcolor > 0 && drawcolor < MAXSKINCOLORS)
+        vis->translationmap = translationtables[drawcolor];
     else
         vis->translationmap = NULL;
 
@@ -1401,6 +1439,11 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     mfloorclip = clipbot;
     mceilingclip = cliptop;
     spr->DrawVisSprite();
+
+    // Software coronas are per-sprite (after the sprite, so the light sits on top of it).
+    extern void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t xscale,
+                                     unsigned objid);
+    R_DrawSoftwareCorona(spr->spritenum, spr->x1, spr->x2, spr->yt, spr->yb, spr->xscale, spr->coronaid);
 }
 
 //
@@ -1408,6 +1451,11 @@ void Rend::R_DrawSprite(vissprite_t *spr)
 //
 void Rend::R_DrawMasked()
 {
+    // Software coronas are drawn per-sprite in R_DrawSprite.
+    // Swimmable water planes are deferred so they can distort a copy of the
+    // finished view (1.x OLDWATER: sprites first, then the water span).
+    visplane_t *waterplanes[256];
+    int nwater = 0;
     drawnode_t *r2;
     drawnode_t *next;
 
@@ -1418,7 +1466,10 @@ void Rend::R_DrawMasked()
         if (r2->plane)
         {
             next = r2->prev;
-            R_DrawSinglePlane(r2->plane, true);
+            if (r2->plane->watersurface && nwater < 256)
+                waterplanes[nwater++] = r2->plane;
+            else
+                R_DrawSinglePlane(r2->plane, true);
             R_DoneWithNode(r2);
             r2 = next;
         }
@@ -1446,4 +1497,6 @@ void Rend::R_DrawMasked()
         }
     }
     R_ClearDrawNodes();
+    if (nwater)
+        R_DrawDeferredWater(waterplanes, nwater);
 }

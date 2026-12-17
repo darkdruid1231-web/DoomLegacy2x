@@ -62,23 +62,11 @@ bool DActor::Morph(mobjtype_t form)
     if (!(flags & MF_MONSTER))
         return false;
 
-    // TODO replace MF2_BOSS and the switch here with NOMORPH flag
-    if (flags2 & MF2_BOSS)
+    // MF2_BOSS is the old "no morph" bit (see the flag comment). MF3_NOMORPH marks morph
+    // forms and the class bosses, which are not all MF2_BOSS. UpdateMorph clears the
+    // flag before morphing back, so a chicken can become the original monster again.
+    if ((flags2 & MF2_BOSS) || (flags3 & MF3_NOMORPH))
         return false;
-
-    switch (type)
-    {
-        case MT_CHICKEN:
-        case MT_HHEAD:
-        case MT_PIG:
-        case MT_FIGHTER_BOSS:
-        case MT_CLERIC_BOSS:
-        case MT_MAGE_BOSS:
-            return false;
-
-        default:
-            break;
-    }
 
     const ActorInfo *ai = aid[form];
     if (!ai)
@@ -121,6 +109,7 @@ bool DActor::Morph(mobjtype_t form)
 
     flags = info->flags | (flags & MF_SHADOW); // keep invisibility
     flags2 = info->flags2;
+    flags3 = info->flags3 | (flags3 & MF3_FRIEND);
 
     if (game.skill != sk_nightmare)
         reactiontime = info->reactiontime;
@@ -184,9 +173,11 @@ bool DActor::UpdateMorph(int tics)
             break;
     }
 
-    // FIXME remove nomorph flag!
+    // The morphed form carries MF3_NOMORPH. Drop it so Morph() will accept the original type.
+    flags3 &= ~MF3_NOMORPH;
     if (!Morph(orig))
     {
+        flags3 |= MF3_NOMORPH;
         special1 = 5 * TICRATE; // Next try in 5 seconds
         return false;
     }
@@ -196,11 +187,46 @@ bool DActor::UpdateMorph(int tics)
     return true;
 }
 
+static void SetMorphView(PlayerPawn *p)
+{
+    if (!p->player || cv_viewheight.value <= 0)
+        return;
+
+    // Same eye line CalcViewHeight uses, so a chicken looks out of a chicken.
+    fixed_t eyes = (p->height * cv_viewheight.value) / 56;
+    if (eyes < 4)
+        eyes = 4;
+    p->player->viewheight = eyes;
+    p->player->deltaviewheight = 0;
+    p->player->viewz = p->Feet() + eyes - p->floorclip;
+}
+
+static void ApplyPlayerFlags(PlayerPawn *p, const ActorInfo *ai, bool morphed)
+{
+    Uint32 clip = 0;
+    if (p->cheats & CF_NOCLIP)
+        clip = MF_NOCLIPLINE | MF_NOCLIPTHING;
+
+    p->flags = ai->flags | MF_PLAYER | MF_PICKUP | MF_SHOOTABLE | MF_DROPOFF | clip;
+    p->flags &= ~MF_COUNTKILL;
+    if (morphed)
+        p->flags &= ~(MF_MONSTER | MF_NOTDMATCH);
+    p->flags2 = ai->flags2 | MF2_WINDTHRUST | MF2_SLIDE | MF2_TELESTOMP | MF2_PUSHWALL;
+    p->flags3 = ai->flags3;
+}
+
+static pclass_t MorphClass(mobjtype_t form)
+{
+    if (form == MT_PIG || form == MT_PIGPLAYER)
+        return PCLASS_PIG;
+    return PCLASS_NONE; // Heretic chicken has no class of its own
+}
+
 bool PlayerPawn::Morph(mobjtype_t form)
 {
     if (morphTics)
     {
-        if ((morphTics < MORPHTICS - TICRATE) && !powers[pw_weaponlevel2])
+        if ((morphTics > 0) && (morphTics < MORPHTICS - TICRATE) && !powers[pw_weaponlevel2])
             GivePower(pw_weaponlevel2); // Make a super beast
         return false;
     }
@@ -215,14 +241,16 @@ bool PlayerPawn::Morph(mobjtype_t form)
         return false;
     }
 
-    // see if we have room to morph
+    // Morph never telefrags. No room means the morph does not happen.
+    fixed_t old_r = radius;
+    fixed_t old_h = height;
     radius = ai->radius;
     height = ai->height;
 
     if (!TestLocation())
     { // Didn't fit
-        radius = info->radius;
-        height = info->height;
+        radius = old_r;
+        height = old_h;
         return false;
     }
 
@@ -231,24 +259,74 @@ bool PlayerPawn::Morph(mobjtype_t form)
     S_StartSound(fog, sfx_teleport);
 
     morphTics = MORPHTICS;
+    premorph_weapon = readyweapon;
+    attackphase = 0; // beak / snout counter, not the stored weapon
 
     mass = ai->mass;
     health = maxhealth = ai->spawnhealth;
     speed = ai->speed;
-    pclass = PCLASS_PIG;
+    pclass = MorphClass(form);
+    ApplyPlayerFlags(this, ai, true);
 
-    attackphase = readyweapon; // store current weapon
     armorfactor[0] = armorpoints[0] = 0;
     powers[pw_invisibility] = 0;
     powers[pw_weaponlevel2] = 0;
     weaponinfo = wpnlev1info;
 
+    int col = pres ? pres->color : 0;
+    delete pres;
+    pres = new spritepres_t(ai, col);
+    SetMorphView(this);
+
     ActivateMorphWeapon();
     return true;
 }
 
+void PlayerPawn::EndMorph(bool fill_health, bool raise_weapon)
+{
+    if (!morphTics && premorph_weapon == wp_none)
+        return;
+
+    weapontype_t w = premorph_weapon;
+    premorph_weapon = wp_none;
+    morphTics = 0;
+    attackphase = 0;
+
+    if (info)
+    {
+        radius = info->radius;
+        height = info->height;
+        mass = info->mass;
+        speed = info->speed;
+        maxhealth = info->spawnhealth;
+        if (fill_health || health > maxhealth)
+            health = maxhealth;
+        pclass = info->pclass;
+        ApplyPlayerFlags(this, info, false);
+
+        int col = pres ? pres->color : 0;
+        delete pres;
+        pres = new spritepres_t(info, col);
+        SetMorphView(this);
+    }
+
+    powers[pw_weaponlevel2] = 0;
+    weaponinfo = wpnlev1info;
+
+    if (w >= 0 && w < NUMWEAPONS)
+    {
+        if (raise_weapon)
+            PostMorphWeapon(w);
+        else
+            readyweapon = w;
+    }
+}
+
 bool PlayerPawn::UndoMorph()
 {
+    if (!info)
+        return false;
+
     // store the current values
     fixed_t r = radius;
     fixed_t h = height;
@@ -258,11 +336,11 @@ bool PlayerPawn::UndoMorph()
 
     if (!TestLocation())
     {
-        // Didn't fit, continue morph for two more seconds
+        // Didn't fit. Heretic waits two seconds and tries again. No telefrag.
         morphTics = 2 * TICRATE;
         radius = r;
         height = h;
-        // TODO some sound to indicate unsuccesful morph?
+        S_StartSound(this, game.mode == gm_hexen ? SFX_PIG_ACTIVE1 : sfx_chicact);
         return false;
     }
 
@@ -271,18 +349,8 @@ bool PlayerPawn::UndoMorph()
         pos.x + 20 * Cos(yaw), pos.y + 20 * Sin(yaw), pos.z + TELEFOGHEIGHT, MT_TFOG);
     S_StartSound(fog, sfx_teleport);
 
-    morphTics = 0;
-
-    mass = info->mass;
-    health = maxhealth = info->spawnhealth;
-    speed = info->speed;
-    pclass = info->pclass;
-
     reactiontime = 18;
-    powers[pw_weaponlevel2] = 0;
-    weaponinfo = wpnlev1info;
-
-    PostMorphWeapon(weapontype_t(attackphase));
+    EndMorph(true, true);
     return true;
 }
 
@@ -340,10 +408,12 @@ void P_AutoUseHealth(PlayerPawn *p, int saveHealth)
     }
 }
 
-static void P_TeleportToPlayerStarts(Actor *v, int n, int ep)
+mapthing_t *P_SelectPlayerStart(Map *m, int n, int ep)
 {
-    Map *m = v->mp;
-    mapthing_t *mt = NULL;
+    if (!m || m->playerstarts.empty())
+        return NULL;
+
+    vector<mapthing_t *> hits;
     multimap<int, mapthing_t *>::iterator s, t;
 
     if (n)
@@ -353,21 +423,31 @@ static void P_TeleportToPlayerStarts(Actor *v, int n, int ep)
     }
     else
     {
-        // TODO teleport to random ep 0 start, not first
         s = m->playerstarts.begin();
         t = m->playerstarts.end();
     }
 
     for (; s != t; s++)
     {
-        mt = (*s).second;
-        if (mt->args[0] == ep)
-            break;
+        mapthing_t *mt = s->second;
+        if (mt && mt->args[0] == ep)
+            hits.push_back(mt);
     }
 
-    // if nothing suitable is found, just pick any start
-    if (s == t)
-        mt = (*m->playerstarts.begin()).second;
+    if (hits.empty())
+        return m->playerstarts.begin()->second; // nothing for this episode: any start
+
+    // A numbered start is stable. Banishment (player number 0) picks at random.
+    if (n || hits.size() == 1)
+        return hits[0];
+    return hits[P_Random() % hits.size()];
+}
+
+static void P_TeleportToPlayerStarts(Actor *v, int n, int ep)
+{
+    mapthing_t *mt = P_SelectPlayerStart(v->mp, n, ep);
+    if (!mt)
+        return;
 
     v->Teleport(vec_t<fixed_t>(mt->x, mt->y, 0), ANG45 * (mt->angle / 45));
 }
@@ -430,9 +510,24 @@ void P_TeleportOther(Actor *v)
         if (!(v->flags & MF_MONSTER) || v->flags2 & MF2_BOSS || v->flags2 & MF2_CANTLEAVEFLOORPIC)
             return;
 
-        // For death actions, teleporting is as good as killing
-        // FIXME possible bug: see A_SorcDeath
-        if (v->special)
+        // Teleporting a live monster is as good as killing it, so its death action runs.
+        // The Hexen sorcerer stores a script number in special, then A_SorcSpinBalls moves
+        // that number to special3 and clears special. ExecuteLineSpecial would treat the
+        // script number as a linedef special. Start the script the way A_SorcDeath does.
+        DActor *d = v->Inherits<DActor>();
+        if (d && d->type == MT_SORCBOSS)
+        {
+            unsigned script = d->special ? d->special : (unsigned)d->special3;
+            if (script)
+            {
+                byte zargs[5] = {0, 0, 0, 0, 0};
+                m->RemoveFromTIDmap(v);
+                m->ACS_StartScript(script, zargs, v, NULL, 0);
+            }
+            v->special = 0;
+            d->special3 = 0;
+        }
+        else if (v->special)
         {
             m->RemoveFromTIDmap(v);
             m->ExecuteLineSpecial(v->special, v->args, NULL, 0, v);

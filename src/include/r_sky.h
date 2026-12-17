@@ -24,6 +24,8 @@
 #ifndef r_sky_h
 #define r_sky_h 1
 
+#include "doomtype.h"
+
 // The sky map is 256*128*4 maps.
 #define ANGLETOSKYSHIFT 22
 
@@ -31,5 +33,17 @@ extern int skytexturemid;
 
 // call after skytexture is set to adapt for old/new skies
 void R_SetupSkyDraw(class Material *skytex);
+
+// skygen (r_skygen.cpp). Generated columns are SKYGEN_HEIGHT rows, not 256.
+#define SKYGEN_HEIGHT 240
+class Material;
+byte *R_Generate_Sky(Material *skytex);
+void R_SkyGen_Refresh();
+byte *R_SkyGen_GetColumn(int col);
+int R_SkyGen_Height();
+/// 1.48.18 blob generator. `column_major` is tw columns of th bytes each.
+byte *R_SkyGen_FromColumns(const byte *column_major, int tw, int th, int mode);
+void R_SkyGen_ResetRandom();
+int R_SkyGen_Random();
 
 #endif

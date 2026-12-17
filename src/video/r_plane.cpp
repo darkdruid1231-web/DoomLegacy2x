@@ -34,6 +34,7 @@
 #include "r_defs.h"
 #include "r_draw.h"
 #include "r_plane.h"
+#include "r_fogwater.h"
 #include "r_render.h"
 #include "r_sky.h"
 #include "r_splats.h" //faB(21jan):testing
@@ -147,10 +148,11 @@ unsigned long nombre = 100000;
 //
 // BASIC PRIMITIVE
 //
-#ifdef OLDWATER
 static int bgofs;
 static int wtofs = 0;
-#endif
+static bool itswater = false;
+static byte *water_screen = NULL;
+static int water_screen_bytes = 0;
 
 // current span texture properties
 static fixed_t ds_tex_xscale, ds_tex_yscale;
@@ -186,23 +188,41 @@ void R_MapPlane(int y, int x1, int x2) // t1
     ds_xfrac = /*viewx +*/ ((finecosine[angle] * length) + xoffs) * ds_tex_xscale;
     ds_yfrac = /*-viewy*/ (yoffs - (finesine[angle] * length)) * ds_tex_yscale;
 
-#ifdef OLDWATER
+    // Swimmable 3D water (linedef 301/304) ripples the surface. 1.x did this only
+    // inside OLDWATER, which is never defined, so the software water was flat.
+    if (currentplane && currentplane->ffloor && (currentplane->ffloor->flags & FF_SWIMMABLE))
+    {
+        int effect = currentplane->ffloor->fw_effect ? R_GetFWEffect(currentplane->ffloor->fw_effect)
+                                                     : FW_clear;
+        if (!R_FW_IsFog(effect))
+        {
+            extern int sw_water_phase;
+            int wobble = (sw_water_phase + y * 5) & 8191;
+            fixed_t shift;
+            shift.setvalue(finesine[wobble].value() >> 11);
+            ds_xfrac += shift;
+            ds_yfrac += shift;
+        }
+    }
+
     if (itswater)
     {
-        // ripples da water texture
-        int fuck = (wtofs + (distance << 6).Floor()) & 8191;
-        bgofs = (finesine[fuck] / (distance >> 9)).floor();
-
-        angle = (angle + 2048) & 8191; // 90�
+        // 1.x r_plane.c OLDWATER: ripple the copied view by a distance-scaled sine.
+        int dist = distance.value();
+        int denom = dist >> 9;
+        if (denom == 0)
+            denom = 1;
+        int wobble = (wtofs + ((dist << 6) >> 16)) & 8191;
+        bgofs = finesine[wobble].value() / denom;
+        bgofs >>= 16;
+        angle = (angle + 2048) & 8191;
         ds_xfrac += bgofs * finecosine[angle];
         ds_yfrac += bgofs * finesine[angle];
-
         if (y + bgofs >= viewheight)
             bgofs = viewheight - y - 1;
         if (y + bgofs < 0)
             bgofs = -y;
     }
-#endif
 
     if (currentplane->extra_colormap && !fixedcolormap)
         ds_colormap = currentplane->extra_colormap->colormap;
@@ -372,6 +392,7 @@ visplane_t *Rend::R_FindPlane(fixed_t height,
     check->yoffs = yoff;
     check->extra_colormap = planecolormap;
     check->ffloor = ffloor;
+    check->watersurface = false;
     check->viewz = viewz;
     check->viewangle = viewangle;
 
@@ -524,122 +545,90 @@ void R_MakeSpans(int x, int t1, int b1, int t2, int b2)
     }
 }
 
-#ifdef OLDWATER
-static int waterofs;
-
-// la texture flat anim�e de l'eau contient en fait des index
-// de colormaps , plutot qu'une transparence, il s'agit d'ombrer et
-// d'eclaircir pour donner l'effet de bosses de l'eau.
-#ifdef couille
-void R_DrawWaterSpan(void)
+// 1.x R_DrawWaterSpan_8: the water flat's texel selects how much to lighten
+// the already-drawn view, sampled from the screen copy with a ripple offset.
+// There is no screens[2] (NUMSCREENS is 2); the copy lives in water_screen.
+void R_SetWaterScreen(byte *copy)
 {
-    fixed_t xfrac;
-    fixed_t yfrac;
-    byte *dest;
-    int count;
-    int spot;
-
-    // byte*               brighten = transtables+(84<<8);
-    byte *brighten = colormaps;
-
-    // #ifdef RANGECHECK
-    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || (unsigned)ds_y >= vid.height)
-    {
-        I_Error("R_DrawWaterSpan: %i to %i at %i", ds_x1, ds_x2, ds_y);
-    }
-    //      dscount++;
-    // #endif
-
-    xfrac = ds_xfrac;
-    yfrac = (ds_yfrac + waterofs) & 0x3fffff;
-
-    dest = ylookup[ds_y] + columnofs[ds_x1];
-
-    // We do not check for zero spans here?
-    count = ds_x2 - ds_x1;
-
-    // *dest++ = 192;
-    // --count;
-    do // while(count--)
-    {
-        // Current texture index in u,v.
-        spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
-
-        // Lookup pixel from flat texture tile,
-        //  re-index using light/colormap.
-        *dest++ = *(brighten + (ds_source[spot] << 8) + (*dest));
-        // Next step in u,v.
-        xfrac += ds_xstep;
-        yfrac += ds_ystep;
-
-    } while (count--); //
-    // if (count==-1)
-    //     *dest = 200;
+    water_screen = copy;
 }
-#endif // couille
+
+int R_OldWaterShade(int screenpix, int flatpix)
+{
+    int v = screenpix + ((flatpix - 128) >> 3);
+    if (v < 0)
+        v = 0;
+    if (v > 255)
+        v = 255;
+    return v;
+}
 
 void R_DrawWaterSpan_8(void)
 {
-    fixed_t xfrac;
-    fixed_t yfrac;
-    byte *dest;
-    byte *dsrc;
-    int count;
-    int spot;
+    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || ds_y < 0 || ds_y >= vid.height)
+        return;
+    if (!water_screen || !ds_source || !ylookup)
+        return;
 
-    // byte*               brighten = transtables+(84<<8);
-    byte *brighten = colormaps - (8 * 256);
+    int bpp = vid.BytesPerPixel < 1 ? 1 : vid.BytesPerPixel;
+    int rowbytes = vid.width * bpp;
+    int sy = ds_y + bgofs;
+    if (sy < 0)
+        sy = 0;
+    if (sy >= vid.height)
+        sy = vid.height - 1;
 
-    // #ifdef RANGECHECK
-    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || ds_y >= vid.height)
+    fixed_t xfrac = ds_xfrac;
+    fixed_t yfrac = ds_yfrac;
+    int count = ds_x2 - ds_x1 + 1;
+    byte *dest = ylookup[ds_y] + columnofs[ds_x1];
+    byte *src = water_screen + sy * rowbytes + columnofs[ds_x1];
+    unsigned xmask = ((1u << ds_xbits) - 1u) << 16;
+    unsigned ymask = (1u << ds_ybits) - 1u;
+    int xshift = 16 - ds_ybits;
+
+    while (count--)
     {
-        I_Error("R_DrawWaterSpan: %i to %i at %i", ds_x1, ds_x2, ds_y);
-    }
-    //      dscount++;
-    // #endif
-
-    xfrac = ds_xfrac;
-    yfrac = (ds_yfrac + waterofs) & 0x3fffff;
-
-    // methode a : le fond est d�form�
-    dest = ylookup[ds_y] + columnofs[ds_x1];
-    dsrc = screens[2] + ((ds_y + bgofs) * vid.width) + columnofs[ds_x1];
-
-    // m�thode b : la surface est d�form�e !
-    // dest = ylookup[ds_y+bgofs] + columnofs[ds_x1];
-    // dsrc = screens[2] + (ds_y*vid.width) + columnofs[ds_x1];
-
-    // We do not check for zero spans here?
-    count = ds_x2 - ds_x1;
-
-    // *dest++ = 192;
-    // --count;
-
-    do // while(count--)
-    {
-        // Current texture index in u,v.
-        spot = ((yfrac >> (16 - 6)) & (63 * 64)) + ((xfrac >> 16) & 63);
-
-        // Lookup pixel from flat texture tile,
-        //  re-index using light/colormap.
-        *dest++ = *(brighten + (ds_source[spot] << 8) + (*dsrc++));
-        // Next step in u,v.
+        int spot = (int)(((xfrac.value() & xmask) >> xshift) | (yfrac.floor() & (int)ymask));
+        int flat = ds_source[spot];
+        if (bpp == 1)
+            *dest = (byte)R_OldWaterShade(*src, flat);
+        else if (bpp == 2)
+        {
+            unsigned short pix = *(unsigned short *)src;
+            int bias = (flat - 128) >> 4;
+            int r = ((pix >> 10) & 31) + bias;
+            int g = ((pix >> 5) & 31) + bias;
+            int b = (pix & 31) + bias;
+            if (r < 0)
+                r = 0;
+            if (g < 0)
+                g = 0;
+            if (b < 0)
+                b = 0;
+            if (r > 31)
+                r = 31;
+            if (g > 31)
+                g = 31;
+            if (b > 31)
+                b = 31;
+            *(unsigned short *)dest = (unsigned short)((r << 10) | (g << 5) | b);
+        }
+        dest += bpp;
+        src += bpp;
         xfrac += ds_xstep;
         yfrac += ds_ystep;
-
-    } while (count--); //
-    // if (count==-1)
-    //     *dest = 200;
+    }
 }
 
-static int wateranim;
-#endif // Oldwater
+int sw_water_phase = 0;
 
 void Rend::R_DrawPlanes()
 {
     visplane_t *pl;
     int x, i;
     Material *skytex = m->skytexture;
+    sw_water_phase = (int)(game.tic * 40);
 
     //
     // DRAW NON-WATER VISPLANES FIRST
@@ -683,7 +672,6 @@ void Rend::R_DrawPlanes()
             else
                 dc_colormap = base_colormap;
                 dc_texturemid = skytexturemid;
-                dc_texheight = skytex->tex[0].t->height;
                 for (x = pl->minx; x <= pl->maxx; x++)
                 {
                     dc_yl = pl->top[x];
@@ -695,7 +683,19 @@ void Rend::R_DrawPlanes()
                         skycol.setvalue((viewangle + xtoviewangle[x]) >>
                                         (ANGLETOSKYSHIFT - fixed_t::FBITS));
                         dc_x = x;
-                        dc_source = skytex->GetColumn(skycol);
+                        extern byte *R_SkyGen_GetColumn(int col);
+                        extern int R_SkyGen_Height();
+                        byte *gencol = R_SkyGen_GetColumn(skycol.value() >> fixed_t::FBITS);
+                        if (gencol)
+                        {
+                            dc_source = gencol;
+                            dc_texheight = R_SkyGen_Height(); // 240, not the 256-row sky mask
+                        }
+                        else
+                        {
+                            dc_source = skytex->GetColumn(skycol);
+                            dc_texheight = skytex->tex[0].t->height;
+                        }
                         skycolfunc();
                     }
                 }
@@ -709,44 +709,7 @@ void Rend::R_DrawPlanes()
             R_DrawSinglePlane(pl, true);
         }
 
-        //
-        // DRAW WATER VISPLANES AFTER
-        //
-
-#ifdef OLDWATER
-    R_DrawSprites(); // draw sprites before water. just a damn hack
-
-    // added:24-02-98: SALE GROS HACK POURRI
-    if (!watertodraw)
-        goto skipwaterdraw;
-
-    VID_BlitLinearScreen(screens[0], screens[2], vid.width, vid.height, vid.width, vid.width);
-
-    spanfunc = R_DrawWaterSpan_8;
-    itswater = true;
-    // always the same flat!!!
-    ds_source = W_CacheLumpNum(firstwaterflat + ((wateranim >> 3) & 7), PU_STATIC);
-
-    for (i = 0; i < MAXVISPLANES; i++, pl++)
-        for (pl = visplanes[i]; pl; pl = pl->next)
-        {
-            if (pl->picnum != 1998)
-                continue;
-
-            R_DrawSinglePlane(pl, false);
-        }
-    Z_ChangeTag(ds_source, PU_CACHE);
-    itswater = false;
-    spanfunc = basespanfunc;
-
-skipwaterdraw:
-
-    waterofs += (1 << 14);
-    wateranim++;
-    wtofs += 75;
-    // if (!wateranim)
-    //     waterofs -= (32<<16);
-#endif // OLDWATER
+        // Screen-copy water is drawn later, after sprites, by R_DrawDeferredWater.
 }
 
 void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
@@ -762,16 +725,22 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
     spanfunc = basespanfunc;
     if (pl->ffloor)
     {
-        if (pl->ffloor->flags & FF_TRANSLUCENT)
+        int effect = pl->ffloor->fw_effect ? R_GetFWEffect(pl->ffloor->fw_effect) : FW_clear;
+        int alpha = pl->ffloor->fw_effect ? R_GetFWAlpha(pl->ffloor->fw_effect) : pl->ffloor->alpha;
+        bool fog = (pl->ffloor->flags & FF_FOG) || (pl->ffloor->fw_effect && R_FW_IsFog(effect));
+        bool translucent = (pl->ffloor->flags & FF_TRANSLUCENT) && !fog && alpha > 0 && alpha < 250;
+        if (translucent)
         {
             spanfunc = R_DrawTranslucentSpan_8;
-            ds_transmap = transtables[1];
+            // Closest of the three software translucency tables (50%, 20%, 10%).
+            int which = alpha >= 96 ? 0 : alpha >= 40 ? 1 : 2;
+            ds_transmap = transtables[which];
             if (pl->extra_colormap && pl->extra_colormap->fog)
                 light = (pl->lightlevel >> LIGHTSEGSHIFT);
             else
                 light = LIGHTLEVELS - 1;
         }
-        else if (pl->ffloor->flags & FF_FOG)
+        else if (fog)
         {
             spanfunc = R_DrawFogSpan_8;
             light = (pl->lightlevel >> LIGHTSEGSHIFT);
@@ -827,6 +796,9 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
     if (light < 0)
         light = 0;
 
+    if (itswater)
+        spanfunc = R_DrawWaterSpan_8;
+
     planezlight = zlight[light];
 
     // set the MAXIMUM value for unsigned
@@ -863,4 +835,30 @@ void R_PlaneBounds(visplane_t *plane)
     }
     plane->high = hi;
     plane->low = low;
+}
+
+void R_DrawDeferredWater(visplane_t **planes, int n)
+{
+    if (!planes || n <= 0 || !vid.screens[0])
+        return;
+    int bpp = vid.BytesPerPixel < 1 ? 1 : vid.BytesPerPixel;
+    int bytes = vid.width * vid.height * bpp;
+    if (bytes <= 0)
+        return;
+    if (water_screen_bytes < bytes)
+    {
+        free(water_screen);
+        water_screen = (byte *)malloc(bytes);
+        water_screen_bytes = water_screen ? bytes : 0;
+    }
+    if (!water_screen)
+        return;
+    VID_BlitLinearScreen(vid.screens[0], water_screen, vid.width * bpp, vid.height, vid.width * bpp,
+                         vid.width * bpp);
+    itswater = true;
+    wtofs += 75;
+    for (int i = 0; i < n; i++)
+        if (planes[i])
+            R.R_DrawSinglePlane(planes[i], true);
+    itswater = false;
 }

@@ -35,7 +35,9 @@ include_directories(
 add_compile_definitions(_XSAVEINTRIN_H_INCLUDED _CPUID_H_INCLUDED _XGETBV_DEFINED WIN32_LEAN_AND_MEAN NOMINMAX)
 # SDL2 only
 add_compile_definitions(SDL SDL2)
-# Use TNL stub (no actual TNL library)
+# The old OpenTNL types are still named in the engine. TNL_STUB_BUILD compiles those names
+# as empty stand-ins. The game network is ENet (see net/ and lnet); nothing else is required
+# to build or run it.
 add_compile_definitions(TNL_STUB_BUILD)
 # Math constants (M_PI not in C++11 by default)
 add_compile_definitions(_USE_MATH_DEFINES)
@@ -241,7 +243,7 @@ target_link_libraries(doomlegacy PRIVATE
 
 # Workaround for multiple definition errors with dummy Shader classes
 # The Shader/ShaderProg classes are compiled in both video and grammars with NO_SHADERS
-target_link_options(doomlegacy PRIVATE "-Wl,--allow-multiple-definition")
+target_link_options(doomlegacy PRIVATE "-Wl,--allow-multiple-definition" "-Wl,--export-dynamic")
 
 # ---------------------------------------------------------------------------
 # test_menu_navigation — WidgetPanel navigation logic (HandleNavKey).
@@ -374,9 +376,41 @@ target_compile_definitions(test_mbfsave_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME mbfsave_engine_gtest COMMAND test_mbfsave_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_polyobj_morph_gtest — polyobject move/rotate/crush/link and morph (no IWAD).
+# ---------------------------------------------------------------------------
+add_executable(test_polyobj_morph_gtest tests/unit/test_polyobj_morph_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_polyobj_morph_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_polyobj_morph_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_polyobj_morph_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_polyobj_morph_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME polyobj_morph_gtest COMMAND test_polyobj_morph_gtest)
+
+# ---------------------------------------------------------------------------
 # test_draw16_engine_gtest — highcolor software drawers (#68, no WAD needed).
 # ---------------------------------------------------------------------------
-add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp ${INTERFACE_SOURCES})
+add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp tests/unit/test_dehacked_crash_gtest.cpp ${INTERFACE_SOURCES})
 target_include_directories(test_draw16_engine_gtest PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/engine
@@ -436,6 +470,36 @@ target_link_libraries(test_setcontrol_engine_gtest PRIVATE
 target_link_options(test_setcontrol_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
 target_compile_definitions(test_setcontrol_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME setcontrol_engine_gtest COMMAND test_setcontrol_engine_gtest)
+
+# test_legacycvar_engine_gtest — renamed and ignored 1x cvars (no WAD needed).
+add_executable(test_legacycvar_engine_gtest tests/unit/test_legacycvar_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_legacycvar_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_legacycvar_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL2_LIBRARIES}
+    ${SDL2MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_legacycvar_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_legacycvar_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME legacycvar_engine_gtest COMMAND test_legacycvar_engine_gtest)
 
 # the test opens POSIX sockets itself (arpa/inet.h): not built on Windows
 if(UNIX)

@@ -32,6 +32,7 @@
 #include "dstrings.h"
 #include "g_damage.h"
 #include "m_random.h"
+#include "parity_trace_game.h"
 
 #include "g_actor.h"
 #include "g_decorate.h"
@@ -437,7 +438,8 @@ bool DActor::Touch(Actor *p)
 
         // damage / explode
         damage = ((P_Random() % 8) + 1) * damage;
-        if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD))
+        if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD) &&
+            game.demoversion >= 129) // 1x p_map.c:1167: older versions spray no blood from missiles
         {
             /* Hexen:
             if (P_Random() < 192)
@@ -557,7 +559,11 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         vel.y += apy;
 
         // pz (do it better for explosions)
-        if (!cv_allowrocketjump.value)
+        if (game.demoversion < 124)
+        {
+            // 1x p_inter.c:3172: no vertical thrust in old demos
+        }
+        else if (!cv_allowrocketjump.value || game.demoversion < 129)
         {
             // 1x p_inter.c:3171: vertical thrust from the angle between the source (the inflictor for
             // a suicide) and the target; with no source there is none.  finesine[0] is not zero.
@@ -592,6 +598,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     health -= damage;
     if (health <= 0)
         Die(inflictor, source, dtype);
+
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        PT_Damage(this, inflictor, source, damage, health);
 
     return true;
 }
@@ -878,8 +887,11 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 break;
 
             case MT_EGGFX:
-                Morph(MT_CHICKEN);
-                return false; // Always return
+                Morph(MT_CHICPLAYER); // player chicken, not the monster
+                return false;         // Always return
+            case MT_XEGGFX:
+                Morph(MT_PIGPLAYER);
+                return false;
             case MT_WHIRLWIND:
                 return P_TouchWhirlwind(this);
 
@@ -951,7 +963,7 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         temp = armorpoints[armor_field];
         if (temp > 0)
         {
-            int saved = int(damage * armorfactor[armor_field]);
+            int saved = int(damage * armorfactor[armor_field] + 0.1f); // 1x: damage/3 and damage/2; the factor 0.333 is a bit short
 
             if (temp <= saved)
             {
@@ -1152,6 +1164,14 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
     if (type == MT_DOGS || type == P_HelperType())
         mp->ExtraDogKilled(this);
 
+    // 1x p_inter.c:2209: before version 131 the corpse shrinks here (A_Fall does it from 131 on)
+    if (!gib_corpse && game.demoversion < 131)
+    {
+        height *= 0.25;
+        if (game.demoversion >= 112)
+            radius *= 0.9375;
+    }
+
     if (gib_corpse)
     {
         if (flags & MF_NOBLOOD)
@@ -1226,7 +1246,9 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
         int w = specialsector;
         const char *str = text[TXT_DEATHMSG_SPECUNKNOW];
 
-        if (w & SS_DAMAGEMASK)
+        // A trick-constructed pawn leaves subsector null. A voodoo doll copies
+        // specialsector and then drops the link. Either one segfaults here.
+        if ((w & SS_DAMAGEMASK) && subsector && subsector->sector)
         {
             sector_t *sec = subsector->sector;
             if (sec->damage <= 5)
@@ -1268,6 +1290,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     powers[pw_weaponlevel2] = 0;
     DropWeapon(); // put weapon away
 
+    // A corpse stays in the morphed body. Freezing the timer stops UndoMorph from
+    // giving the corpse its old health and weapon when the chicken timer runs out.
+    if (morphTics > 0)
+        morphTics = -morphTics;
+
     // (since A_Fall is not called for PlayerPawns)
     // actor is on ground, it can be walked over
     if (!cv_solidcorpse.value)
@@ -1277,6 +1304,16 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
         height >>= 2;
         radius -= (radius >> 4);
         health = maxhealth >> 1;
+    }
+
+    // 1x p_inter.c P_KillMobj: before v1.31 the corpse is shrunk here, the player
+    // included. Height is quartered; from v1.12 the radius loses a sixteenth too.
+    // A tall corpse is blocked by a two-sided step that the short one slides along.
+    if (!was_corpse && !cv_solidcorpse.value && doom_family && game.demoversion < 131)
+    {
+        height >>= 2;
+        if (game.demoversion >= 112)
+            radius -= (radius >> 4);
     }
 
     // So change this if corpse objects

@@ -2144,14 +2144,6 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_server1, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_server2, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_server3, 0),
-    // 1x m_menu.c:2670 bot options
-    menuitem_t(IT_CVAR, NULL, "Bot skill", &cv_bot_skill, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot speed", &cv_bot_speed, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot skin", &cv_bot_skin, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot respawn", &cv_bot_respawn_time, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot seed", &cv_bot_randseed, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot gen", &cv_bot_gen, 0),
-    menuitem_t(IT_CVAR, NULL, "Bot grab", &cv_bot_grab, 0),
 };
 
 Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI), 28, 40);
@@ -2176,6 +2168,7 @@ static menuitem_t NetOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Allow autoaim", &cv_allowautoaim, 0),
     menuitem_t(IT_CVAR, NULL, "Allow freelook", &cv_allowmlook, 0),
     menuitem_t(IT_CVAR, NULL, "Allow pause", &cv_allowpause, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow turbo", &cv_allowturbo, 0),
     menuitem_t(IT_CVAR, NULL, "Frag's Weapon Falling", &cv_fragsweaponfalling, 0),
 
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Game Options...", M_GameOption, 0),
@@ -2197,37 +2190,88 @@ void M_NetOption(int choice)
 //                        Game OPTIONS MENU
 //===========================================================================
 
+// The Game Options menu tree follows 1x m_menu.c: a short page (GameOptionsMenu) with links to
+// Adv Options 1 and 2, Bot Options and Network Options. The 2x only options are on Adv Options 3.
+extern Menu GameOptionDef, AdvOption1Def, AdvOption2Def, AdvOption3Def, BotOptionDef;
+
 static menuitem_t GameOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Item respawn", &cv_itemrespawn, 0),
     menuitem_t(IT_CVAR, NULL, "Item respawn time", &cv_itemrespawntime, 0),
     menuitem_t(IT_CVAR, NULL, "Monster respawn", &cv_respawnmonsters, 0),
     menuitem_t(IT_CVAR, NULL, "Monster respawn time", &cv_respawnmonsterstime, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster behavior", &cv_monbehavior, 0),
     menuitem_t(IT_CVAR, NULL, "Fast monsters", &cv_fastmonsters, 0),
-    // TODO cv_nomonsters?
-    menuitem_t(IT_CVAR, NULL, "Gravity", &cv_gravity, 0),
-    menuitem_t(IT_CVAR, NULL, "Allow Jump", &cv_allowjump, 0),
-    menuitem_t(IT_CVAR, NULL, "Jumpspeed", &cv_jumpspeed, 0),
-    menuitem_t(IT_CVAR, NULL, "Allow rocket jump", &cv_allowrocketjump, 0),
     menuitem_t(IT_CVAR, NULL, "Solid corpses", &cv_solidcorpse, 0),
     menuitem_t(IT_CVAR, NULL, "Tired Run", &cv_tired_run, 0),
     menuitem_t(IT_CVAR, NULL, "Drown", &cv_drown, 0),
-    menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
+    menuitem_t(IT_LINK, NULL, "Adv Options >>", &AdvOption1Def, 0),
+    menuitem_t(IT_LINK, NULL, "Bot Options >>", &BotOptionDef, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options >>", M_NetOption, 0)};
+
+Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
+
+// 1x AdvOption1Menu
+static menuitem_t AdvOption1_MI[] = {
+    menuitem_t(IT_CVAR, NULL, "Gravity", &cv_gravity, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster gravity", &cv_monstergravity, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster friction", &cv_monsterfriction, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster door stuck", &cv_doorstuck, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster remember", &cv_monster_remember, 0),
+    menuitem_t(IT_CVAR, NULL, "Mon avoid hazard", &cv_mbf_monster_avoid_hazard, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster backing", &cv_mbf_monster_backing, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster pursuit", &cv_mbf_pursuit, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster dropoff", &cv_mbf_dropoff, 0),
+    menuitem_t(IT_CVAR, NULL, "Monster staylift", &cv_mbf_staylift, 0),
+    menuitem_t(IT_LINK, NULL, "Next", &AdvOption2Def, 0)};
+
+Menu AdvOption1Def("M_OPTTTL", "ADV1 OPTIONS", &GameOptionDef, ITEMS(AdvOption1_MI), 60, 40);
+
+// 1x AdvOption2Menu
+static menuitem_t AdvOption2_MI[] = {
+    menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
+    menuitem_t(IT_CVAR, NULL, "Distance friend", &cv_mbf_distfriend, 0),
+    menuitem_t(IT_CVAR, NULL, "Help friend", &cv_mbf_help_friend, 0),
+    menuitem_t(IT_CVAR, NULL, "Dogs", &cv_mbf_dogs, 0),
+    menuitem_t(IT_CVAR, NULL, "Dog jumping", &cv_mbf_dog_jumping, 0),
+    menuitem_t(IT_CVAR, NULL, "Monkeys", &cv_mbf_monkeys, 0),
+    menuitem_t(IT_CVAR, NULL, "Falloff", &cv_mbf_falloff, 0),
     menuitem_t(IT_CVAR, NULL, "Voodoo mode", &cv_voodoo_mode, 0),
     menuitem_t(IT_CVAR, NULL, "Insta-death", &cv_instadeath, 0),
     menuitem_t(IT_CVAR, NULL, "Zero tags", &cv_zerotag, 0),
-    menuitem_t(IT_CVAR, NULL, "Monsters remember", &cv_monster_remember, 0),
+    menuitem_t(IT_LINK, NULL, "Next", &AdvOption3Def, 0),
+    menuitem_t(IT_LINK, NULL, "Game Options >>", &GameOptionDef, 0)};
+
+Menu AdvOption2Def("M_OPTTTL", "ADV2 OPTIONS", &AdvOption1Def, ITEMS(AdvOption2_MI), 60, 40);
+
+// Options that only 2x has.
+static menuitem_t AdvOption3_MI[] = {
+    menuitem_t(IT_CVAR, NULL, "Allow Jump", &cv_allowjump, 0),
+    menuitem_t(IT_CVAR, NULL, "Jumpspeed", &cv_jumpspeed, 0),
+    menuitem_t(IT_CVAR, NULL, "Allow rocket jump", &cv_allowrocketjump, 0),
+    menuitem_t(IT_CVAR, NULL, "Voodoo dolls", &cv_voodoodolls, 0),
     menuitem_t(IT_CVAR, NULL, "Weapon recoil", &cv_weapon_recoil, 0),
     menuitem_t(IT_CVAR, NULL, "Teleport mons", &cv_tele_control, 0),
     menuitem_t(IT_CVAR, NULL, "Slow react", &cv_slow_react, 0),
     menuitem_t(IT_CVAR, NULL, "Add hostage", &cv_add_hostage, 0),
     menuitem_t(IT_CVAR, NULL, "Hostage action", &cv_hostage_action, 0),
     menuitem_t(IT_CVAR, NULL, "Door Delay", &cv_doordelay, 0),
-    menuitem_t(IT_CVAR, NULL, "Enable friend", &cv_enable_friend, 0),
-    menuitem_t(IT_CVAR, NULL, "Helper dogs", &cv_mbf_dogs, 0),
-    menuitem_t(IT_CVAR, NULL, "Dogs jump", &cv_mbf_dog_jumping, 0),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "Network Options...", M_NetOption, 110)};
+    menuitem_t(IT_LINK, NULL, "Game Options >>", &GameOptionDef, 0)};
 
-Menu GameOptionDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(GameOptions_MI), 60, 40);
+Menu AdvOption3Def("M_OPTTTL", "ADV3 OPTIONS", &AdvOption2Def, ITEMS(AdvOption3_MI), 60, 40);
+
+// 1x BotOptionMenu
+static menuitem_t BotOption_MI[] = {
+    menuitem_t(IT_CVAR, NULL, "Bot skill", &cv_bot_skill, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot speed", &cv_bot_speed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot skin", &cv_bot_skin, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot respawn", &cv_bot_respawn_time, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot seed", &cv_bot_randseed, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot gen", &cv_bot_gen, 0),
+    menuitem_t(IT_CVAR, NULL, "Bot grab", &cv_bot_grab, 0),
+    menuitem_t(IT_CVAR, NULL, "Bots", &cv_bots, 0)};
+
+Menu BotOptionDef("M_OPTTTL", "BOT OPTIONS", &GameOptionDef, ITEMS(BotOption_MI), 60, 40);
+
 
 //===========================================================================
 //                        SOUND VOLUME MENU

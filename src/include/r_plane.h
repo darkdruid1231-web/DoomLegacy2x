@@ -69,6 +69,8 @@ struct visplane_t
 
     ffloor_t *ffloor;
     bool sky; // sky plane?
+    /// Drawn after the scene is copied, with the 1.x screen-copy water span.
+    bool watersurface;
 };
 
 extern visplane_t *floorplane;
@@ -96,6 +98,13 @@ extern fixed_t *yslope;
 extern fixed_t distscale[MAXVIDWIDTH];
 
 void R_InitPlanes();
+/// Blit the view and draw these visplanes with the screen-copy water span.
+void R_DrawDeferredWater(struct visplane_t **planes, int n);
+/// 1.x water-flat modulation of a copied screen pixel (128 is unchanged).
+int R_OldWaterShade(int screenpix, int flatpix);
+/// Point the water span at a caller-owned copy of the view (tests and the blit).
+void R_SetWaterScreen(byte *copy);
+void R_DrawWaterSpan_8(void);
 void R_MapPlane(int y, int x1, int x2);
 void R_MakeSpans(int x, int t1, int b1, int t2, int b2);
 

@@ -109,12 +109,13 @@ void R_DrawColumn_16(void)
     DrawColumn16(dc_texheight - 1);
 }
 
-//  LAME cutnpaste : same as R_DrawColumn_16 but wraps around 256
-//  instead of 128 for the tall sky textures (256x240)
-//
+// Tall and generated skies. 1x hard-coded a 256-row mask (r_draw16.c) while a
+// generated column is SKYGEN_HEIGHT (240) rows; sample with dc_texheight so a
+// row past 239 wraps inside the column instead of reading the next one.
 void R_DrawSkyColumn_16(void)
 {
-    DrawColumn16(255); // sky columns wrap at 256 (1x r_draw16.c)
+    int rows = dc_texheight > 0 ? dc_texheight : 256;
+    DrawColumn16(rows - 1);
 }
 
 //

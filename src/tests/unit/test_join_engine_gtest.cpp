@@ -16,6 +16,11 @@
 #include "n_connection.h"
 #include "i_system.h"
 #include "n_interface.h"
+#include "lnet.h"
+#include "g_pawn.h"
+#include <cstring>
+#include <functional>
+#include <set>
 
 void Command_ExitGame_f();
 
@@ -387,4 +392,345 @@ TEST_F(Talk, ABotNeedsNoLocalPlayerOnTheClient)
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         EXPECT_NE(game.Players[n], LocalPlayers[i].info);
     delete bot;
+}
+
+namespace
+{
+void SendChat(LConnection &c, const char *msg)
+{
+    uint8_t raw[128];
+    lnet::BitStream w(raw, sizeof(raw));
+    w.write(int8_t(1));
+    w.write(int8_t(0));
+    w.writeString(msg);
+    size_t n = (w.getWrittenBits() + 7) / 8;
+    lnet::BitStream r(raw, n);
+    c.handlePacket(PKT_CHAT, &r);
+}
+} // namespace
+
+TEST(RateLimit, ChatIsPerConnection)
+{
+    game.tic = 5000;
+    LConnection a, b;
+
+    SendChat(a, "one");
+    EXPECT_FALSE(a.last_action_limited);
+    SendChat(a, "two");
+    EXPECT_TRUE(a.last_action_limited);
+    SendChat(b, "other");
+    EXPECT_FALSE(b.last_action_limited);
+
+    game.tic = 5000 + 8;
+    SendChat(a, "later");
+    EXPECT_FALSE(a.last_action_limited);
+}
+
+TEST(OptionsPacket, CopiesWrittenPayloadNotTheCursor)
+{
+    LConnection c;
+    uint8_t raw[64];
+    memset(raw, 0xAB, sizeof(raw));
+    lnet::BitStream bs(raw, sizeof(raw));
+    bs.write(uint32_t(0x11223344));
+    bs.setBitPosition(8); // old code used this cursor as the payload length
+    c.rpcSendOptions_c2s(3, &bs);
+    EXPECT_EQ(size_t(6), c.last_sent_size);
+    EXPECT_EQ(size_t(8), bs.getBitPosition()); // the caller's cursor is left alone
+}
+
+TEST(RateLimit, TruncatedChatIsNotDeliveredOrCharged)
+{
+    game.tic = 8000;
+    LConnection a;
+    uint8_t raw[4] = {1, 0, 'h', 'i'}; // from, to, "hi" with no NUL
+    lnet::BitStream cut(raw, sizeof(raw));
+    a.handlePacket(PKT_CHAT, &cut);
+    EXPECT_TRUE(a.last_decode_failed);
+    EXPECT_FALSE(a.last_action_limited);
+
+    uint8_t ok[16];
+    lnet::BitStream w(ok, sizeof(ok));
+    w.write(int8_t(1));
+    w.write(int8_t(0));
+    w.writeString("hi");
+    lnet::BitStream whole(ok, (w.getBitPosition() + 7) / 8);
+    a.handlePacket(PKT_CHAT, &whole);
+    EXPECT_FALSE(a.last_decode_failed);
+    EXPECT_FALSE(a.last_action_limited);
+}
+
+TEST(RpcDecode, ShortPacketsAreRejected)
+{
+    LConnection c; // client side: kick, message and netvar are read here
+    uint8_t one[1] = {3};
+    lnet::BitStream kick(one, 1);
+    c.handlePacket(PKT_KICK_S2C, &kick);
+    EXPECT_TRUE(c.last_decode_failed);
+
+    uint8_t id[2] = {1, 0}; // netvar id, no string
+    lnet::BitStream nv(id, 2);
+    c.handlePacket(PKT_NETVAR_S2C, &nv);
+    EXPECT_TRUE(c.last_decode_failed);
+
+    lnet::BitStream msg(one, 1);
+    c.handlePacket(PKT_MESSAGE_S2C, &msg);
+    EXPECT_TRUE(c.last_decode_failed);
+
+    uint8_t few[4] = {};
+    lnet::BitStream tic(few, sizeof(few));
+    c.handlePacket(PKT_TICCMD_C2S, &tic);
+    EXPECT_TRUE(c.last_decode_failed);
+
+    lnet::BitStream state(few, 2);
+    c.handlePacket(PKT_GAME_STATE, &state);
+    EXPECT_TRUE(c.last_decode_failed);
+
+    lnet::BitStream pause(one, 1); // player number, no flag bit
+    c.handlePacket(PKT_PAUSE, &pause);
+    EXPECT_TRUE(c.last_decode_failed);
+}
+
+TEST(PlayerOptionsWire, RoundTripAndACutOffTail)
+{
+    PlayerOptions a("Alpha");
+    a.color = 4;
+    a.skin = 2;
+    a.messagefilter = 1;
+    uint8_t buf[256];
+    lnet::BitStream w(buf, sizeof(buf));
+    a.Write(&w);
+    lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
+    PlayerOptions b;
+    ASSERT_TRUE(b.Read(&r));
+    EXPECT_EQ("Alpha", b.name);
+    EXPECT_EQ(4, b.color);
+    EXPECT_EQ(2, b.skin);
+    EXPECT_EQ(1, b.messagefilter);
+
+    uint8_t shortb[4] = {'A', 0}; // name only
+    lnet::BitStream bad(shortb, 2);
+    PlayerOptions d;
+    EXPECT_FALSE(d.Read(&bad));
+
+    PlayerOptions longname(std::string(40, 'Z'));
+    lnet::BitStream w2(buf, sizeof(buf));
+    longname.Write(&w2);
+    lnet::BitStream r2(buf, (w2.getBitPosition() + 7) / 8);
+    EXPECT_FALSE(d.Read(&r2));
+}
+
+TEST(JoinDecode, AShortRequestAddsNobody)
+{
+    game.ClearPlayers();
+    cv_allownewplayers.Set(1);
+    cv_maxplayers.Set(32);
+    game.maxplayers = 32;
+
+    LConnection c;
+    uint8_t buf[128];
+    lnet::BitStream w(buf, sizeof(buf));
+    w.write(LEGACY_VERSION);
+    w.writeString(LEGACY_VERSIONSTRING);
+    w.write(unsigned(1)); // one player, and then the packet ends
+    lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
+    const char *err = "";
+    EXPECT_FALSE(c.readConnectRequest(&r, &err));
+    EXPECT_TRUE(game.Players.empty());
+    EXPECT_TRUE(c.player.empty());
+}
+
+TEST_F(Join, AShortRosterDoesNotDropTheOtherPlayers)
+{
+    PlayerInfo *keep = new PlayerInfo();
+    keep->name = "Keep";
+    ASSERT_TRUE(game.AddPlayer(keep));
+    keep->playerstate = PST_INMAP;
+    uint8_t raw[3] = {1, 9, 'Z'}; // one entry, player 9, name with no NUL
+    lnet::BitStream s(raw, sizeof(raw));
+    client->CL_HandleRoster(&s);
+    EXPECT_EQ(PST_INMAP, keep->playerstate);
+    EXPECT_EQ("Keep", keep->name);
+    EXPECT_EQ(1u, game.Players.size());
+}
+
+// One server and three clients on loopback. One server Update has to take a ticcmd from
+// each of them; chat, options, suicide and a viewpoint change follow. Disconnecting the
+// third and putting that slot back the way a savegame load does (no connection, still in
+// the map) lets the same player number come back even when the server is full.
+TEST(ThreeClients, JoinPlayAndRejoinOverENet)
+{
+    const uint16_t port = 47751;
+    const char *names[3] = {"Alpha", "Bravo", "Charlie"};
+    game.ClearPlayers();
+    game.server = true;
+    game.maxplayers = 32;
+    game.netgame = false;
+    game.state = GameInfo::GS_NULL;
+    game.tic = 10000;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+    {
+        LocalPlayers[i].info = NULL;
+        LocalPlayers[i].pnumber = 0;
+    }
+    cv_allownewplayers.Set(1);
+    cv_maxplayers.Set(32);
+    cv_hiddenplayers.Set(0);
+
+    ASSERT_EQ(0, enet_initialize());
+    LNetInterface *server = new LNetInterface(Address(IPProtocol, Address::Any, port));
+    server->game_port = port;
+    server->SV_Open(true);
+
+    struct Cl
+    {
+        LNetInterface *net = nullptr;
+        int joined = 0;
+        int number = 0;
+        PlayerInfo *pi = nullptr;
+    } cl[3];
+
+    auto pump = [&](int ms) {
+        for (int i = 0; i < ms / 10; i++)
+        {
+            server->Update();
+            for (int k = 0; k < 3; k++)
+                if (cl[k].net)
+                    cl[k].net->Update();
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    };
+    auto until = [&](const std::function<bool()> &pred, int ms) {
+        for (int i = 0; i < ms / 10 && !pred(); i++)
+            pump(10);
+        return pred();
+    };
+
+    for (int k = 0; k < 3; k++)
+    {
+        cl[k].net = new LNetInterface(Address(IPProtocol, Address::Any, 0));
+        cl[k].net->on_joined = [&cl, k] { cl[k].joined++; };
+        LocalPlayers[0].name = names[k];
+        cl[k].net->CL_Connect(Address("127.0.0.1", port));
+        game.server = true;
+        ASSERT_TRUE(until([&] { return cl[k].joined == 1; }, 4000)) << names[k];
+        ASSERT_EQ(size_t(k + 1), server->client_con.size());
+        cl[k].pi = server->client_con[k]->player[0];
+        cl[k].number = cl[k].pi->number;
+        EXPECT_EQ(names[k], cl[k].pi->name);
+    }
+    EXPECT_NE(cl[0].number, cl[1].number);
+    EXPECT_NE(cl[1].number, cl[2].number);
+    EXPECT_EQ(3u, game.Players.size());
+
+    // Three ticcmds are queued, then the server reads the socket once.
+    for (int k = 0; k < 3; k++)
+        cl[k].pi->hasPendingCmd = false;
+    for (int k = 0; k < 3; k++)
+    {
+        ticcmd_t cmd;
+        cmd.Clear();
+        cmd.forward = char(10 + k);
+        cl[k].net->server_con->rpcTiccmd_c2s(cl[k].number, &cmd, 1);
+        cl[k].net->adapter->flush();
+    }
+    for (int k = 0; k < 3; k++)
+        cl[k].net->Update();
+    server->Update();
+    for (int k = 0; k < 3; k++)
+    {
+        EXPECT_TRUE(cl[k].pi->hasPendingCmd) << names[k];
+        EXPECT_EQ(char(10 + k), cl[k].pi->pendingCmd.forward);
+    }
+
+    std::vector<std::string> said;
+    server->chat_hook = [&](const std::string &l) { said.push_back(l); };
+    LocalPlayers[0].info = cl[0].pi; // the host has to be someone, or the line is not shown
+    for (int k = 0; k < 3; k++)
+        cl[k].net->SendChat(cl[k].number, 0, names[k]);
+    ASSERT_TRUE(until([&] { return said.size() >= 3; }, 3000));
+    std::set<std::string> got(said.begin(), said.end());
+    EXPECT_TRUE(got.count("\3Alpha All: Alpha\n"));
+    EXPECT_TRUE(got.count("\3Bravo All: Bravo\n"));
+    EXPECT_TRUE(got.count("\3Charlie All: Charlie\n"));
+
+    for (int k = 0; k < 3; k++)
+    {
+        PlayerOptions o(std::string(names[k]) + "2");
+        uint8_t raw[256];
+        lnet::BitStream bs(raw, sizeof(raw));
+        o.Write(&bs);
+        cl[k].net->server_con->rpcSendOptions_c2s(cl[k].number, &bs);
+        cl[k].net->adapter->flush();
+    }
+    ASSERT_TRUE(until(
+        [&] {
+            return cl[0].pi->name == "Alpha2" && cl[1].pi->name == "Bravo2" && cl[2].pi->name == "Charlie2";
+        },
+        3000));
+
+    std::vector<int> killed;
+    server->on_suicide = [&](PlayerInfo *p) { killed.push_back(p->number); };
+    for (int k = 0; k < 3; k++)
+    {
+        cl[k].net->RequestSuicide(cl[k].number);
+        cl[k].net->adapter->flush();
+    }
+    ASSERT_TRUE(until([&] { return killed.size() >= 3; }, 3000));
+    EXPECT_EQ(3u, std::set<int>(killed.begin(), killed.end()).size());
+
+    PlayerPawn *body[3];
+    for (int k = 0; k < 3; k++)
+    {
+        body[k] = new PlayerPawn();
+        cl[k].pi->pawn = body[k];
+        cl[k].pi->pov = body[k];
+        body[k]->player = cl[k].pi;
+    }
+    cl[0].net->server_con->rpcRequestPOVchange_c2s(cl[1].number);
+    cl[0].net->adapter->flush();
+    ASSERT_TRUE(until([&] { return cl[0].pi->pov == body[1]; }, 3000));
+
+    // Charlie leaves. The slot stays allocated (PST_REMOVE) until a tic removes it.
+    PlayerInfo *charlie = cl[2].pi;
+    int charlie_num = cl[2].number;
+    cl[2].net->QuitNetGame();
+    cl[2].net->CL_Reset();
+    ASSERT_TRUE(until([&] { return server->client_con.size() == 2; }, 3000));
+    EXPECT_EQ(PST_REMOVE, charlie->playerstate);
+    EXPECT_EQ(nullptr, charlie->connection);
+
+    // A loaded save keeps that player in the map with no connection. The server is full
+    // (three names, max three), so a new player would be refused. The same name comes back
+    // into the same slot.
+    charlie->playerstate = PST_INMAP;
+    LocalPlayers[0].info = NULL;
+    // CheckJoin reads the cvar. Set() would also try to broadcast it, and this test's server
+    // is not game.net.
+    game.maxplayers = 3;
+    cv_maxplayers.value = 3;
+    LocalPlayers[0].name = charlie->name;
+    int rejoined = 0;
+    cl[2].net->on_joined = [&] { rejoined++; };
+    cl[2].net->CL_Connect(Address("127.0.0.1", port));
+    game.server = true;
+    ASSERT_TRUE(until([&] { return rejoined == 1; }, 4000));
+    ASSERT_EQ(3u, server->client_con.size());
+    EXPECT_EQ(3u, game.Players.size());
+    PlayerInfo *back = nullptr;
+    for (size_t i = 0; i < server->client_con.size(); i++)
+        for (size_t j = 0; j < server->client_con[i]->player.size(); j++)
+            if (server->client_con[i]->player[j]->number == charlie_num)
+                back = server->client_con[i]->player[j];
+    EXPECT_EQ(charlie, back);
+    EXPECT_EQ(charlie_num, charlie->number);
+    EXPECT_EQ("Charlie2", charlie->name);
+
+    LocalPlayers[0].info = NULL;
+    for (int k = 0; k < 3; k++)
+        delete cl[k].net;
+    delete server;
+    enet_deinitialize();
+    game.ClearPlayers();
+    game.net = nullptr;
 }

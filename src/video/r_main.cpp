@@ -26,6 +26,7 @@
 
 #include "command.h"
 #include "cvars.h"
+#include "r_splats.h"
 
 #include "g_actor.h"
 #include "g_game.h"
@@ -141,6 +142,29 @@ consvar_t cv_translucency = {
     "translucency", "1", CV_CALL | CV_SAVE, translucency_cons_t, Translucency_OnChange};
 // how much tics to last for the last (third) frame of blood (S_BLOODx)
 consvar_t cv_splats = {"splats", "1", CV_SAVE, CV_OnOff};
+// 1x r_splats.c / p_mobj.c: limit the wall splat pool (floor splats still use MAXLEVELSPLATS)
+CV_PossibleValue_t maxsplats_cons_t[] = {{1, "MIN"}, {MAXLEVELSPLATS, "MAX"}, {0, NULL}};
+consvar_t cv_maxsplats = {"maxsplats", "512", CV_SAVE, maxsplats_cons_t, NULL};
+
+// 1x r_sky.c: sky generation modes. Effect not yet implemented; cvar is accepted and saved.
+extern void R_SkyGen_Refresh();
+static void SkyGen_OnChange()
+{
+    R_SkyGen_Refresh();
+}
+CV_PossibleValue_t skygen_cons_t[] = {
+    {0, "auto"}, {1, "subst"}, {10, "bg_stars"}, {11, "extend_stars"},
+    {12, "extend_bg"}, {13, "extend_fill"}, {248, "vanilla"}, {250, "stretch"}, {0, NULL}};
+consvar_t cv_skygen = {"skygen", "auto", CV_SAVE | CV_CALL, skygen_cons_t, SkyGen_OnChange};
+
+// 1x r_main.c / r_data.c: water and fog visual effects. Tables not yet ported.
+extern void R_UpdateFogWater();
+static void FogWater_OnChange() { R_UpdateFogWater(); }
+CV_PossibleValue_t fogwater_cons_t[] = {
+    {0, "Colormap"}, {1, "Clear"},    {2, "Cast"},     {3, "Fog Fluid"}, {4, "Inside"},
+    {5, "Fog Lite"}, {6, "Fog Dust"}, {7, "Fog Sheet"}, {0, NULL}};
+consvar_t cv_watereffect = {"watereffect", "Clear", CV_SAVE | CV_CALL, fogwater_cons_t, FogWater_OnChange};
+consvar_t cv_fogeffect = {"fogeffect", "Fog Dust", CV_SAVE | CV_CALL, fogwater_cons_t, FogWater_OnChange};
 consvar_t cv_bloodtime = {
     "bloodtime", "20", CV_CALL | CV_SAVE, bloodtime_cons_t, BloodTime_OnChange};
 consvar_t cv_psprites = {"playersprites", "1", 0, CV_OnOff};

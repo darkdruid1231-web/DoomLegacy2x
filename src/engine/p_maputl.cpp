@@ -664,9 +664,8 @@ bool blockmap_t::LinesIterator(int x, int y, line_iterator_t func)
 
     line_t *lines = parent_map->lines;
 
-    // iterate through the blocklist
-    for (Uint16 *p = cell->blocklist; *p != MAPBLOCK_END;
-         p++) // index skips the initial zero marker
+    // The list starts with the wad's leading 0, which is linedef 0.
+    for (Uint16 *p = cell->blocklist; *p != MAPBLOCK_END; p++)
     {
         line_t *ld = &lines[*p];
 
@@ -689,10 +688,17 @@ bool blockmap_t::LinesIterator(int x, int y, line_iterator_t func)
 */
 bool blockmap_t::ThingsIterator(int x, int y, thing_iterator_t func)
 {
-    // iterate through the actor list
-    for (Actor *mobj = cells[y * width + x].actors; mobj; mobj = mobj->bnext)
+    // Save bnext before the call. A pickup unlinks the thing it touches and clears that
+    // thing's bnext (Actor::UnsetPosition). 1x leaves bnext intact, so its iterator still
+    // reaches the rest of the cell; clearing it here used to skip a solid corpse that had
+    // just dropped its weapon into the same cell.
+    for (Actor *mobj = cells[y * width + x].actors; mobj;)
+    {
+        Actor *next = mobj->bnext;
         if (!func(mobj))
             return false;
+        mobj = next;
+    }
 
     return true;
 }
@@ -839,12 +845,11 @@ static bool PIT_AddLineIntercepts(line_t *ld)
     }
     else
     {
-        // 1x (p_maputl.c PIT_AddLineIntercepts) tests short traces against the
-        // infinite extension of the line, so a short trace can "cross" a line
-        // that lies beside it. Kept for parity.
-        divline_t ldl(ld);
-        s1 = ldl.PointOnSide(trace.start.x, trace.start.y);
-        s2 = ldl.PointOnSide(trace.start.x + trace.delta.x, trace.start.y + trace.delta.y);
+        // 1x p_maputl.c:780. A short trace uses P_PointOnLineSide, whose >>16
+        // product is what still counts a diagonal wall as crossed when the mover
+        // is already against it. The exact cross product misses that second slide.
+        s1 = P_PointOnLineSide(trace.start.x, trace.start.y, ld);
+        s2 = P_PointOnLineSide(trace.start.x + trace.delta.x, trace.start.y + trace.delta.y, ld);
     }
 
     if (s1 == s2)

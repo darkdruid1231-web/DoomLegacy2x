@@ -215,6 +215,17 @@ class LConnection : public GhostConnection
     /// Server only: the ENet peer of this client.  (The index above shifts when an earlier
     /// client leaves, the pointer does not.)
     struct _ENetPeer *peer = nullptr;
+
+    /// Per-connection rate-limit cursors (game tic of the last accepted packet).
+    int rate_chat_tic = -1000000;
+    int rate_suicide_tic = -1000000;
+    int rate_options_tic = -1000000;
+    /// Set by handlePacket when chat, suicide or options was dropped for rate.
+    bool last_action_limited = false;
+    /// Set when a variable-length packet ended early or a string did not fit. The packet is ignored.
+    bool last_decode_failed = false;
+    /// Server: this connection has been taken out of the interface and must be deleted by the caller.
+    bool severed = false;
 };
 
 /// Flags in the join request (1x d_clisrv.c:1325 join_flags_e, NF_download_savegame).

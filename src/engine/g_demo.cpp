@@ -115,7 +115,29 @@ bool GameInfo::Downgrade(int version)
 
     // SoM: 3/17/2000: Demo compatability
     // boom (and mbf) from the demo version, see compat::SetFromLegacyDemoVersion
-    compat::SetFromLegacyDemoVersion(compat::Get(), version);
+    // Old-demo bug compatibility (1x G_demo_defaults: sleeping sergeant, move step bug, ...) applies
+    // only while an old demo plays; the state before it is restored afterwards.
+    {
+        static compat::State saved;
+        static bool have_saved = false;
+        if (version < 129)
+        {
+            if (!have_saved)
+            {
+                saved = compat::Get();
+                have_saved = true;
+            }
+            compat::SetFromLegacyDemoVersion(compat::Get(), version);
+            compat::SetDemoDefaults(compat::Get(), version);
+        }
+        else if (have_saved)
+        {
+            compat::Get() = saved;
+            have_saved = false;
+        }
+        else
+            compat::SetFromLegacyDemoVersion(compat::Get(), version);
+    }
     if (version < 129)
     {
         allow_pushers = 0;
@@ -328,15 +350,24 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
     }
     demo_p += n;
     FromDemoCmd(demo_old[playernum], *cmd);
+    if (demo_header.format != demofmt::DEMO_FORMAT_2X)
+    {
+        // 1x walks in half the units of 2x (see tests/parity/README.md, bot ticcmds)
+        cmd->forward *= 2;
+        cmd->side *= 2;
+    }
 }
 
 /// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
 /// delta per tic, 2x wants the absolute angle.
+/// Turn of the vanilla demo cmd built before the pawn existed, for the spawn to apply (1x turns before moving)
+short demo_spawn_turn = 0;
+
 static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
 {
     PlayerPawn *pawn = p ? p->pawn : NULL;
-    c.forward = d.forward;
-    c.side = d.side;
+    c.forward = d.forward * 2; // 2x walks with twice the units of 1x
+    c.side = d.side * 2;
     c.yaw = short((pawn ? (pawn->yaw >> 16) : 0) + d.angle);
     c.pitch = pawn ? (pawn->pitch >> 16) : 0;
     c.buttons = d.buttons & (demofmt::VBT_ATTACK | demofmt::VBT_USE);
@@ -375,6 +406,12 @@ bool GameInfo::RunDemoTic()
             if (demo_header.format == demofmt::DEMO_FORMAT_VANILLA)
             {
                 demofmt::DemoCmd d;
+                // the first tic of the demo: 13 header bytes plus the cmds of the players before this one
+                int before = 0;
+                for (int m = 0; m < n; m++)
+                    if (demo_header.player_in_game[m])
+                        before++;
+                const bool first_tic = (demo_p - demobuffer) == 13 + 4 * before;
                 int r = demofmt::ReadVanillaTic(demo_p, demobuffer + demo_len - demo_p, d);
                 if (r <= 0)
                 {
@@ -382,24 +419,43 @@ bool GameInfo::RunDemoTic()
                     return false;
                 }
                 demo_p += r;
-                player_iter_t it = Players.find(n);
+                player_iter_t it = Players.find(n + 1); // player numbers start at 1
                 if (it != Players.end())
                 {
                     VanillaToTiccmd(d, it->second, c);
-                    it->second->cmd = c;
+                    // 1x builds each demo cmd one tic before it is run: delay it by one tic.
+                    static ticcmd_t pending[demofmt::MAX_DEMO_PLAYERS];
+                    static short pending_turn[demofmt::MAX_DEMO_PLAYERS];
+                    static bool have_pending[demofmt::MAX_DEMO_PLAYERS];
+                    if (!have_pending[n] || first_tic)
+                    {
+                        pending[n] = ticcmd_t();
+                        pending_turn[n] = 0;
+                        have_pending[n] = true;
+                    }
+                    // the delayed cmd keeps the turn relative to the facing now
+                    short facing = it->second->pawn ? short(it->second->pawn->yaw >> 16) : short(c.yaw - d.angle);
+                    ticcmd_t cur = pending[n];
+                    cur.yaw = short(facing + pending_turn[n]);
+                    if (!it->second->pawn)
+                        demo_spawn_turn = pending_turn[n]; // the spawn sets the yaw: turn it then
+                    cur.pitch = c.pitch;
+                    it->second->cmd = cur;
+                    pending[n] = c;
+                    pending_turn[n] = d.angle;
                 }
                 continue;
             }
             ReadDemoTiccmd(&c, n);
             if (!demoplayback) // ended
                 return false;
-            player_iter_t it = Players.find(n);
+            player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it != Players.end())
                 it->second->cmd = c;
         }
         else
         {
-            player_iter_t it = Players.find(n);
+            player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it == Players.end())
                 continue;
             WriteDemoTiccmd(&it->second->cmd, n);
@@ -505,6 +561,14 @@ void GameInfo::PlayDemo(char *defdemoname)
             snprintf(mapname, sizeof(mapname), "MAP%02d", h.map);
         else
             snprintf(mapname, sizeof(mapname), "E%dM%d", h.episode, h.map);
+        // -playdemo on the command line runs before any game was started: no map list yet
+        if (mapinfo.empty() && Read_MAPINFO() <= 0)
+        {
+            CONS_Printf("\2ERROR: bad MAPINFO lump, cannot start the demo.\n");
+            Z_Free(buf);
+            fail();
+            return;
+        }
         MapInfo *mi = FindMapInfo(mapname);
         if (!mi || !mi->found)
         {
@@ -587,6 +651,17 @@ void G_TimeDemo(char *name)
     G_DeferedPlayDemo(name);
 }
 
+// A demo replaces the user's cvars for playback. Put them back so a quit
+// does not write the demo's settings into config.cfg.
+void GameInfo::RestoreDemoSettings()
+{
+    if (!demo_saved)
+        return;
+    ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
+    compat::Get() = demo_saved_compat;
+    demo_saved = false;
+}
+
 // reset engine variable set for the demos
 // called from stopdemo command, map command, and g_checkdemoStatus.
 void GameInfo::StopDemo()
@@ -600,13 +675,8 @@ void GameInfo::StopDemo()
 
     Downgrade(LEGACY_VERSION);
 
-    // give the user their settings back
-    if (demo_saved)
-    {
-        ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
-        compat::Get() = demo_saved_compat;
-        demo_saved = false;
-    }
+    // give the user their settings back (also before a quit saves config.cfg)
+    RestoreDemoSettings();
 
     // end the demo's game and go back to the intro loop, which continues with the next page
     // (1x G_CheckDemoStatus -> D_AdvanceDemo)

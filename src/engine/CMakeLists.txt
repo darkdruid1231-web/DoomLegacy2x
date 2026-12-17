@@ -17,7 +17,9 @@ g_pawn.cpp
 g_decorate.cpp
 p_tick.cpp
 headless.cpp
+frame_dump.cpp
 p_setup.cpp
+p_xlat.cpp
 g_umapinfo.cpp
 chex.cpp
 p_extnodes.cpp
@@ -52,6 +54,7 @@ p_user.cpp
 p_inter.cpp
 m_cheat.cpp
 m_statedump.cpp
+parity_trace.cpp
 p_fab.cpp
 p_hacks.cpp
 d_items.cpp

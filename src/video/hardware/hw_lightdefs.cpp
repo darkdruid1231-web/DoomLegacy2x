@@ -253,6 +253,13 @@ struct DefSprLight { int num; int flags; float zoff; unsigned ccol, dcol; float 
 #define RGB3(r, g, b) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | 0x40000000u) /* alpha 0x40 as in 1.x */
 #define RGB3A(r, g, b, a) ((unsigned)(r) | ((unsigned)(g) << 8) | ((unsigned)(b) << 16) | ((unsigned)(a) << 24))
 static const DefSprLight s_defSprLights[] = {
+    // Weapons (1x p_lights.c LT_PLASMA / LT_ROCKET / LT_BFG)
+    {  1, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x50, 0x77, 0xff, 0x60), RGB3A(0x60, 0x77, 0xf7, 0x20), 24,  80 }, // plasma
+    {  2, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x50, 0x77, 0xff, 0x60), RGB3A(0x60, 0x77, 0xf7, 0x40), 24, 120 }, // plasma exp
+    {  3, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0xf0, 0x60, 0x60, 0x60), RGB3A(0xf7, 0xf7, 0x20, 0x40), 20, 120 }, // rocket
+    {  4, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0xf0, 0x60, 0x60, 0x60), RGB3A(0xf7, 0xf7, 0x20, 0x60), 20, 200 }, // rocket exp
+    {  5, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x77, 0xf7, 0x77, 0x60), RGB3A(0x60, 0xf0, 0x60, 0x80), 120, 200 }, // BFG
+    {  6, SPLGT_DYNAMIC | SPLGT_CORONA, 0, RGB3A(0x77, 0xf7, 0x77, 0x60), RGB3A(0x60, 0xf0, 0x60, 0x60), 120, 400 }, // BFG exp
     {  7, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x70, 0x70, 0xff, 0x80), RGB3(0x50, 0x50, 0xff), 75, 100 }, // blue torch
     {  8, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0x60, 0xff, 0x60, 0x50), RGB3(0x70, 0xff, 0x70), 75, 100 }, // green torch
     {  9, SPLGT_DYNAMIC | SPLGT_CORONA | SPLT_FIRE, 27, RGB3A(0xff, 0x70, 0x50, 0x70), RGB3(0xff, 0x70, 0x50), 75, 100 }, // red torch
@@ -395,6 +402,53 @@ bool GetSpriteLightOverride(int sprite, FrameLight &out)
                 out.ltype = SPLT_LAMP;
         }
         return true;
+    }
+    return false;
+}
+
+bool LookupSpriteCorona(int sprite, SpriteCoronaInfo &out)
+{
+    FrameLight fl;
+    if (g_anyOverride && GetSpriteLightOverride(sprite, fl))
+    {
+        if (!fl.corona)
+            return false;
+        out.r = (unsigned char)(fl.cr * 255.0f);
+        out.g = (unsigned char)(fl.cg * 255.0f);
+        out.b = (unsigned char)(fl.cb * 255.0f);
+        out.a = (unsigned char)(fl.calpha * 255.0f);
+        out.radius = fl.cradius;
+        out.ltype = fl.ltype;
+        out.zoff = fl.zoff;
+        return out.a > 2 && out.radius > 0.0f;
+    }
+    if (g_anyOverride)
+        return false; // a script touched lights and this sprite is not one of them
+
+    for (size_t i = 0; i < sizeof(s_sprLightMap) / sizeof(s_sprLightMap[0]); i++)
+    {
+        if (s_sprLightMap[i].sprite != sprite)
+            continue;
+        for (size_t k = 0; k < sizeof(s_defSprLights) / sizeof(s_defSprLights[0]); k++)
+        {
+            const DefSprLight &d = s_defSprLights[k];
+            if (d.num != s_sprLightMap[i].num)
+                continue;
+            if (!(d.flags & SPLGT_CORONA))
+                return false;
+            // 1x Chex: no corona on the Doom torches, candle or candelabra.
+            if (D_IsChexQuest() && ((d.num >= 7 && d.num <= 12) || d.num == 16 || d.num == 17))
+                return false;
+            out.r = (unsigned char)(d.ccol & 0xFF);
+            out.g = (unsigned char)((d.ccol >> 8) & 0xFF);
+            out.b = (unsigned char)((d.ccol >> 16) & 0xFF);
+            out.a = (unsigned char)((d.ccol >> 24) & 0xFF);
+            out.radius = d.cradius;
+            out.ltype = d.flags & SPLT_FIELD;
+            out.zoff = (D_IsChexQuest() && d.num == 15) ? 3.0f : d.zoff;
+            return out.a > 2 && out.radius > 0.0f;
+        }
+        return false;
     }
     return false;
 }

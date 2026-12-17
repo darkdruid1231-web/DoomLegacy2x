@@ -213,8 +213,8 @@ struct consvar_t
 
     /// save all CV_NETVAR variables into a buffer
     static void SaveNetVars(BitStream &s);
-    /// load all CV_NETVAR variables from a buffer
-    static void LoadNetVars(BitStream &s);
+    /// load all CV_NETVAR variables from a buffer. False if a value is cut off.
+    static bool LoadNetVars(BitStream &s);
 
     /// save all CV_NETVAR variables using abstraction (TNL-independent)
     static void SaveNetVars(DoomLegacy::ISerializer &s);

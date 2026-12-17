@@ -196,9 +196,13 @@ PlayerPawn::PlayerPawn() : Pawn()
 
     cheats = refire = 0;
     morphTics = 0;
+    premorph_weapon = wp_none;
 
     extralight = fixedcolormap = 0;
     pendingweapon = readyweapon = wp_none;
+    // Die treats leftover bits as a damaging sector and then reads subsector.
+    // The other constructor zeros this; the trick constructor must too.
+    specialsector = 0;
     SetupPsprites();
 }
 
@@ -307,6 +311,7 @@ PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, 
     player = NULL;
 
     morphTics = 0;
+    premorph_weapon = wp_none;
 
     // inventory.resize(1, inventory_t(arti_none, 0)); // at least 1 empty slot
 
@@ -437,7 +442,7 @@ void PlayerPawn::PlayerThink()
     if (flags & MF_CORPSE)
     {
         DeathThink();
-        if (falltics > 0 && --falltics == 0)
+        if (falltics > 0 && --falltics == 0 && game.demoversion >= 131) // before 131 A_Fall does not touch the health
         {
             // 1x A_Fall (p_enemy.c:4231): a corpse not yet gibbed keeps some of the damage
             if (health >= 0)
@@ -515,8 +520,8 @@ void PlayerPawn::PlayerThink()
 
     int w;
 
-    // Check for weapon change.
-    if ((w = (cmd->buttons & ticcmd_t::WEAPONMASK)))
+    // Check for weapon change. A morphed player keeps the beak or the snout.
+    if (!morphTics && (w = (cmd->buttons & ticcmd_t::WEAPONMASK)))
     {
         // The actual changing of the weapon is done
         //  when the weapon psprite can do it
@@ -543,11 +548,11 @@ void PlayerPawn::PlayerThink()
     if (cmd->item)
         UseArtifact(artitype_t(cmd->item - 1));
 
-    // morph counter
-    if (morphTics)
+    // morph counter. Negative morphTics is a corpse: still morphed, timer frozen.
+    if (morphTics > 0)
     {
-        // Chicken attack counter
-        if (attackphase)
+        // Chicken attack counter. The saved weapon is premorph_weapon, not this.
+        if (attackphase > 0)
             attackphase -= 3;
         // Attempt to undo the chicken
         if (--morphTics == 0)
@@ -855,9 +860,10 @@ void PlayerPawn::Move()
             bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
-        if (cmd->forward)
+        // 1x p_user.c:367,382: no control while airborne (EN_move_doom)
+        if (cmd->forward && og)
             movepushforward = thrust(cmd->forward, yaw);
-        if (cmd->side)
+        if (cmd->side && og)
             movepushside = thrust(cmd->side, yaw - ANG90);
     }
     else
@@ -994,7 +1000,7 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
             bob_momx = bob_momy = 0;
         else
         {
-            const int friction_bob = 0xe800 * 15 / 16; // 1x FRICTION_NORM*15/16
+            const int friction_bob = game.demoversion < 145 ? 0xe800 : 0xe800 * 15 / 16; // 1x p_mobj.c:621
             bob_momx = (int)(((long long)bob_momx * friction_bob) >> 16);
             bob_momy = (int)(((long long)bob_momy * friction_bob) >> 16);
         }
@@ -1063,11 +1069,8 @@ void PlayerPawn::Reset()
     extralight = 0;           // cancel gun flashes
     fixedcolormap = 0;        // cancel ir goggles
 
-    if (morphTics)
-    {
-        readyweapon = weapontype_t(attackphase); // Restore weapon
-        morphTics = 0;
-    }
+    if (morphTics || premorph_weapon != wp_none)
+        EndMorph(health > 0, false);
 }
 
 // returns the next owned weapon in group g
@@ -1148,12 +1151,23 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 
     th->yaw = ang;
 
-    th->Thrust(ang, th->info->speed * sqrtf(1 - sine * sine));
+    // 1x p_mobj.c:3941 P_SPMAngle. AimLineAttack returns the sine of the aim
+    // slope so hitscans can use it. A missile wants the slope itself: full
+    // horizontal speed and momz = slope * speed. From v1.28 the horizontal
+    // speed is also scaled by the cosine of the player's look angle.
+    float c2 = 1.f - sine * sine;
+    if (c2 < 1.0e-6f)
+        c2 = 1.0e-6f;
+    float slope = sine / sqrtf(c2);
+    fixed_t xyspeed = th->info->speed;
+    if (game.demoversion >= 128)
+        xyspeed = fixed_t(xyspeed.Float() * Cos(pitch).Float());
+    th->Thrust(ang, xyspeed);
 
     if (th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER))
-        sine = 0;
+        slope = 0;
 
-    th->vel.z = sine * th->info->speed;
+    th->vel.z = slope * th->info->speed;
 
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
@@ -1318,8 +1332,10 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
-    // Fab: jumping in lava/slime does instant damage (no jump cheat)
-    bool instantdamage = (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 2);
+    // 1x p_spec.c:2957: landing in slime does instant damage only from v1.25,
+    // and only on odd tics (leveltime % 2), so a jump is penalized less often.
+    bool instantdamage =
+        game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 1);
 
     // More realistic damage: check all sectors we touch!
     msecnode_t *node = touching_sectorlist;

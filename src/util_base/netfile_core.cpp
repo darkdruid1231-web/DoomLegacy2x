@@ -37,21 +37,35 @@ void WriteFileList(lnet::BitStream &s, const std::vector<FileListEntry> &files)
     }
 }
 
-void ReadFileList(lnet::BitStream &s, std::vector<FileListEntry> &files)
+bool ReadFileList(lnet::BitStream &s, std::vector<FileListEntry> &files)
 {
     files.clear();
+    if (s.getRemainingBits() < 32)
+        return false;
     int32_t n = 0;
     s.read(&n);
     if (n < 0 || n > MAX_LIST_FILES)
-        return; // not a plausible list: treat as empty rather than trusting it
+        return false; // not a plausible list
     for (int i = 0; i < n; i++)
     {
         FileListEntry e;
         uint8_t dl = 0;
         char name[MAX_NAME];
         int32_t size = 0;
+        if (s.getRemainingBits() < 8)
+            return false;
         s.read(&dl);
-        s.readString(name, sizeof(name));
+        if (!s.readString(name, sizeof(name)))
+        {
+            files.clear();
+            return false;
+        }
+        // size plus the 16 md5 bytes
+        if (s.getRemainingBits() < (4 + 16) * 8)
+        {
+            files.clear();
+            return false;
+        }
         s.read(&size);
         s.read(e.md5, 16);
         e.downloadable = dl != 0;
@@ -59,6 +73,7 @@ void ReadFileList(lnet::BitStream &s, std::vector<FileListEntry> &files)
         e.size = size < 0 ? 0 : size;
         files.push_back(e);
     }
+    return true;
 }
 
 //=============================================================================

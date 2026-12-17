@@ -63,7 +63,8 @@ class GameType : public NetObject
 
     /// called when server accepts client connection
     virtual void WriteServerInfo(BitStream &s);
-    virtual void ReadServerInfo(BitStream &s);
+    /// False when a netvar, file name or the map lump name is cut off.
+    virtual bool ReadServerInfo(BitStream &s);
 
     /// ISerializer overloads for TNL-free serialization
     virtual void WriteServerInfo(DoomLegacy::ISerializer &s);

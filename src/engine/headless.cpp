@@ -2,6 +2,8 @@
 //
 //   -headless            SDL dummy video/audio, virtual clock, no rendering
 //   -maxtics N           quit after N map tics (default: run forever)
+//   -netmove             local players walk forward (multi-client tests)
+//   -netpace MS          sleep MS milliseconds at the end of each map tic
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
@@ -223,6 +225,26 @@ static void AddBotAtTic(Map *m)
         COM.AppendText("addbot\n");
 }
 
+void StampNetMove()
+{
+    if (!active || !M_CheckParm("-netmove"))
+        return;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info)
+            LocalPlayers[i].info->cmd.forward = 40;
+}
+
+/// -netpace MS sleeps that many milliseconds at the end of each map tic, so a headless
+/// server does not finish its -maxtics before the clients have sent any input.
+static void Pace()
+{
+    static int ms = -1;
+    if (ms < 0)
+        ms = (M_CheckParm("-netpace") && M_IsNextParm()) ? atoi(M_GetNextParm()) : 0;
+    if (ms > 0)
+        I_Sleep(unsigned(ms));
+}
+
 void OnTic(Map *m)
 {
     if (!active)
@@ -244,6 +266,11 @@ void OnTic(Map *m)
     for (size_t i = 0; i < lines.size(); i++)
         fprintf(out, "%s\n",
                 FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+    // Flush every tic so a parity bisect can stop the process at the first mismatch
+    // instead of waiting for the whole demo to exit.
+    fflush(out);
+
+    Pace();
 
     if (ShouldQuit(maxtics, ++tics_run))
     {

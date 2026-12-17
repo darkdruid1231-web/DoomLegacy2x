@@ -22,6 +22,9 @@
 
 #include <ctype.h>
 #include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "dehacked.h"
 #include "compat.h"
@@ -50,7 +53,11 @@
 
 #include "command.h"
 #include "cvars.h"
+#include "d_main.h"
+#include "g_decorate.h"
+#include "g_level.h"
 #include "g_mapinfo.h"
+#include "m_menu.h"
 
 dehacked_t DEH; // one global instance
 
@@ -753,6 +760,11 @@ void DetectReport(const char *who, unsigned bits, bool from_deh)
 // The 'to' state must already be mapped.
 static void SetAction(int to, const char *mnemonic)
 {
+    if (!mnemonic || !mnemonic[0])
+    {
+        DEH.error("Missing codepointer\n");
+        return;
+    }
     if (isdigit(mnemonic[0]) ||
         isdigit(mnemonic[1])) // no mnemonic has a digit as the first or second char
     {
@@ -1089,6 +1101,11 @@ void dehacked_t::Read_Frame(const char *str)
 
         // set the value in appropriate field
         char *word = p.GetToken(" \t");
+        if (!word)
+        {
+            error("Frame %s : empty field\n", str ? str : "?");
+            continue;
+        }
 
         if (s > 0)
         {
@@ -1096,10 +1113,14 @@ void dehacked_t::Read_Frame(const char *str)
             if (!strcasecmp(word, "Sprite"))
             {
                 word = p.GetToken(" \t");
-                if (!strcasecmp(word, "number"))
+                if (!word)
+                    error("Frame %s : Sprite field is incomplete\n", str);
+                else if (!strcasecmp(word, "number"))
                     state->sprite = DEH_SpriteToEnum(value);
                 else if (!strcasecmp(word, "subnumber"))
                     state->frame = value;
+                else
+                    error("Frame %s : unknown Sprite field '%s'\n", str, word);
             }
             else if (!strcasecmp(word, "Duration"))
                 state->tics = value;
@@ -1593,93 +1614,178 @@ extern byte cheat_ammo_seq[];
 extern byte cheat_ammonokey_seq[];
 extern byte cheat_noclip_seq[];
 extern byte cheat_commercial_noclip_seq[];
-extern byte cheat_powerup_seq[7][10];
 extern byte cheat_clev_seq[];
 extern byte cheat_mypos_seq[];
 extern byte cheat_amap_seq[];
 
-static void change_cheat_code(byte *old, byte *n)
+// Lengths of the arrays in m_cheat.cpp. A replacement that does not fit is refused.
+enum
 {
-    for (; *n && *n != 0xff; old++, n++)
-        if (*old == 1 || *old == 0xff) // no more place in the cheat
+    CHEAT_MUS_CAP = 32,
+    CHEAT_CHOPPERS_CAP = 32,
+    CHEAT_GOD_CAP = 32,
+    CHEAT_AMMO_CAP = 32,
+    CHEAT_AMMONOKEY_CAP = 32,
+    CHEAT_NOCLIP_CAP = 32,
+    CHEAT_COMMERCIAL_NOCLIP_CAP = 32,
+    CHEAT_CLEV_CAP = 32,
+    CHEAT_MYPOS_CAP = 32,
+    CHEAT_AMAP_CAP = 32
+};
+
+// 1.x dehacked.c change_cheat_code. `cap` is the array size so a longer code is
+// refused instead of writing past the terminator into the next global.
+static void change_cheat_code(byte *old, int cap, byte *n)
+{
+    if (!old || !n || cap < 2)
+    {
+        DEH.error("Cheat : missing code\n");
+        return;
+    }
+    int need = 0;
+    while (n[need] && n[need] != 0xff)
+        need++;
+    if (need <= 0 || need >= cap)
+    {
+        DEH.error("Cheat too long\n");
+        return;
+    }
+    // A '1' marker is a parameter slot that must survive. The old 0xff is only
+    // the current end, so a longer code may write past it inside `cap`.
+    for (int i = 0; i < need; i++)
+    {
+        if (old[i] == 1)
         {
             DEH.error("Cheat too long\n");
             return;
         }
-        else
-            *old = *n;
+    }
+    for (int i = 0; i < need; i++)
+        old[i] = n[i];
 
-    // newcheatseq < oldcheat
-    n = old;
-    // search special cheat with 100
-    for (; *n != 0xff; n++)
-        if (*n == 1)
+    int w = need;
+    for (int i = need; i < cap; i++)
+    {
+        if (old[i] == 1)
         {
-            *old++ = 1;
-            *old++ = 0;
-            *old++ = 0;
+            if (w + 3 >= cap)
+            {
+                DEH.error("Cheat too long\n");
+                return;
+            }
+            old[w++] = 1;
+            old[w++] = 0;
+            old[w++] = 0;
             break;
         }
-    *old = 0xff;
-
-    return;
+        if (old[i] == 0xff)
+            break;
+    }
+    old[w] = 0xff;
 }
 
-// deprecated
+// 1.x read_cheat: "<words> = <value>". The value is everything after '='.
+// The name is tokenised from the left side, which is what Freedoom's
+// "No Clipping 1 = idclip" needs. A missing token is a warning, not a crash.
 void dehacked_t::Read_Cheat()
 {
     while (p.NewLine(false))
     {
         p.PassWS();
-        if (!p.LineLen())
-            break; // a whitespace-only line ends the record
+        if (!p.LineLen() || !p.Peek())
+            break;
 
-        // FIXME how does this work?
-        p.GetToken("=");
-        byte *value = (byte *)p.GetToken(" \n"); // skip the space
-        p.GetToken(" \n");                       // finish the string
-        char *word = p.GetToken(" \t");
+        char *line = p.Pointer();
+        char *eq = strchr(line, '=');
+        if (!eq)
+        {
+            error("Cheat : missing '='\n");
+            continue;
+        }
+        *eq = '\0';
+        char *valuestr = eq + 1;
+        while (*valuestr == ' ' || *valuestr == '\t')
+            valuestr++;
+        char *vend = valuestr;
+        while (*vend && *vend != '\n' && *vend != '\r')
+            vend++;
+        *vend = '\0';
+        while (vend > valuestr && (vend[-1] == ' ' || vend[-1] == '\t'))
+            *--vend = '\0';
+        if (!valuestr[0])
+        {
+            error("Cheat : missing value\n");
+            continue;
+        }
 
+        char *word = line;
+        while (*word == ' ' || *word == '\t')
+            word++;
+        if (!word[0])
+        {
+            error("Cheat : missing name\n");
+            continue;
+        }
+        char *rest = word;
+        while (*rest && *rest != ' ' && *rest != '\t')
+            rest++;
+        if (*rest)
+        {
+            *rest++ = '\0';
+            while (*rest == ' ' || *rest == '\t')
+                rest++;
+        }
+        else
+            rest = NULL;
+
+        byte *value = (byte *)valuestr;
         if (!strcasecmp(word, "Change"))
-            change_cheat_code(cheat_mus_seq, value);
+            change_cheat_code(cheat_mus_seq, CHEAT_MUS_CAP, value);
         else if (!strcasecmp(word, "Chainsaw"))
-            change_cheat_code(cheat_choppers_seq, value);
+            change_cheat_code(cheat_choppers_seq, CHEAT_CHOPPERS_CAP, value);
         else if (!strcasecmp(word, "God"))
-            change_cheat_code(cheat_god_seq, value);
+            change_cheat_code(cheat_god_seq, CHEAT_GOD_CAP, value);
         else if (!strcasecmp(word, "Ammo"))
         {
-            word = p.GetToken(" \t");
-            if (word && !strcasecmp(word, "&"))
-                change_cheat_code(cheat_ammo_seq, value);
+            // "Ammo & Keys" is idkfa; "Ammo" alone is idfa (1.x read_cheat).
+            if (rest && rest[0] == '&')
+                change_cheat_code(cheat_ammo_seq, CHEAT_AMMO_CAP, value);
             else
-                change_cheat_code(cheat_ammonokey_seq, value);
+                change_cheat_code(cheat_ammonokey_seq, CHEAT_AMMONOKEY_CAP, value);
         }
         else if (!strcasecmp(word, "No"))
         {
-            word = p.GetToken(" \t");
-            if (word)
-                word = p.GetToken(" \t");
-
-            if (word && !strcasecmp(word, "1"))
-                change_cheat_code(cheat_noclip_seq, value);
+            // "No Clipping 1" -> the third word selects the Doom 1 slot (1.x read_cheat).
+            char *third = NULL;
+            if (rest)
+            {
+                third = rest;
+                while (*third && *third != ' ' && *third != '\t')
+                    third++;
+                if (*third)
+                {
+                    third++;
+                    while (*third == ' ' || *third == '\t')
+                        third++;
+                    char *tend = third;
+                    while (*tend && *tend != ' ' && *tend != '\t')
+                        tend++;
+                    *tend = '\0';
+                }
+                else
+                    third = NULL;
+            }
+            if (third && third[0] && !strcmp(third, "1"))
+                change_cheat_code(cheat_noclip_seq, CHEAT_NOCLIP_CAP, value);
             else
-                change_cheat_code(cheat_commercial_noclip_seq, value);
+                change_cheat_code(cheat_commercial_noclip_seq, CHEAT_COMMERCIAL_NOCLIP_CAP, value);
         }
-        /* // FIXME! this could be replaced with a possibility to create new cheat codes (easy)
-        else if (!strcasecmp(word,"Invincibility")) change_cheat_code(cheat_powerup_seq[0],value);
-        else if (!strcasecmp(word,"Berserk"))       change_cheat_code(cheat_powerup_seq[1],value);
-        else if (!strcasecmp(word,"Invisibility"))  change_cheat_code(cheat_powerup_seq[2],value);
-        else if (!strcasecmp(word,"Radiation"))     change_cheat_code(cheat_powerup_seq[3],value);
-        else if (!strcasecmp(word,"Auto-map"))      change_cheat_code(cheat_powerup_seq[4],value);
-        else if (!strcasecmp(word,"Lite-Amp"))      change_cheat_code(cheat_powerup_seq[5],value);
-        else if (!strcasecmp(word,"BEHOLD"))        change_cheat_code(cheat_powerup_seq[6],value);
-        */
         else if (!strcasecmp(word, "Level"))
-            change_cheat_code(cheat_clev_seq, value);
+            change_cheat_code(cheat_clev_seq, CHEAT_CLEV_CAP, value);
         else if (!strcasecmp(word, "Player"))
-            change_cheat_code(cheat_mypos_seq, value);
+            change_cheat_code(cheat_mypos_seq, CHEAT_MYPOS_CAP, value);
         else if (!strcasecmp(word, "Map"))
-            change_cheat_code(cheat_amap_seq, value);
+            change_cheat_code(cheat_amap_seq, CHEAT_AMAP_CAP, value);
         else
             error("Cheat : unknown word '%s'\n", word);
     }
@@ -1695,6 +1801,11 @@ void dehacked_t::Read_CODEPTR()
             break; // a whitespace-only line ends the record
 
         char *word = p.GetToken(" \t");
+        if (!word)
+        {
+            error("[CODEPTR]: empty line\n");
+            continue;
+        }
         if (strcasecmp(word, "Frame"))
         {
             error("[CODEPTR]: Unknown command '%s'\n", word);
@@ -1714,28 +1825,398 @@ void dehacked_t::Read_CODEPTR()
     }
 }
 
-// Parses the BEX [STRINGS] section
+// BEX HUSTR_E1M1 / HUSTR_12 / PHUSTR_n / THUSTR_n -> map lump + which name set.
+static bool BexLevelLump(const char *key, char *lump, int lumpsz, char *series)
+{
+    if (!key || !series)
+        return false;
+    const char *r = NULL;
+    if (!strncasecmp(key, "HUSTR_", 6))
+    {
+        *series = 'H';
+        r = key + 6;
+    }
+    else if (!strncasecmp(key, "PHUSTR_", 7))
+    {
+        *series = 'P';
+        r = key + 7;
+    }
+    else if (!strncasecmp(key, "THUSTR_", 7))
+    {
+        *series = 'T';
+        r = key + 7;
+    }
+    else
+        return false;
+    if (*series == 'H' && (r[0] == 'E' || r[0] == 'e') && isdigit((unsigned char)r[1]) &&
+        (r[2] == 'M' || r[2] == 'm') && isdigit((unsigned char)r[3]) && r[4] == '\0')
+    {
+        snprintf(lump, lumpsz, "E%cM%c", r[1], r[3]);
+        return true;
+    }
+    if (!isdigit((unsigned char)r[0]))
+        return false;
+    char *end = NULL;
+    long n = strtol(r, &end, 10);
+    if (!end || *end || n < 1 || n > 32)
+        return false;
+    snprintf(lump, lumpsz, "MAP%02ld", n);
+    return true;
+}
+
+static const int DEH_MAPNAMES = 200;
+static struct
+{
+    char lump[8];
+    char name[96];
+    char series;
+} deh_mapnames[DEH_MAPNAMES];
+static int deh_nmapnames = 0;
+
+static const int DEH_KEYED = 64;
+static struct
+{
+    char key[16];
+    char *text;
+} deh_keyed[DEH_KEYED];
+static int deh_nkeyed = 0;
+static int deh_quiet = 0;
+
+void dehacked_t::StoreMapName(const char *lump, const char *name, char series)
+{
+    if (!lump || !lump[0] || !name)
+        return;
+    for (int i = 0; i < deh_nmapnames; i++)
+        if (deh_mapnames[i].series == series && !strcasecmp(deh_mapnames[i].lump, lump))
+        {
+            snprintf(deh_mapnames[i].name, sizeof deh_mapnames[i].name, "%s", name);
+            return;
+        }
+    if (deh_nmapnames >= DEH_MAPNAMES)
+    {
+        error("BEX level-name table is full, skipping %s\n", lump);
+        return;
+    }
+    snprintf(deh_mapnames[deh_nmapnames].lump, sizeof deh_mapnames[deh_nmapnames].lump, "%s", lump);
+    snprintf(deh_mapnames[deh_nmapnames].name, sizeof deh_mapnames[deh_nmapnames].name, "%s", name);
+    deh_mapnames[deh_nmapnames].series = series;
+    deh_nmapnames++;
+}
+
+const char *dehacked_t::StoredMapName(const char *lump) const
+{
+    return StoredMapName(lump, 'H');
+}
+
+const char *dehacked_t::StoredMapName(const char *lump, char series) const
+{
+    if (!lump)
+        return NULL;
+    for (int i = 0; i < deh_nmapnames; i++)
+        if (deh_mapnames[i].series == series && !strcasecmp(deh_mapnames[i].lump, lump))
+            return deh_mapnames[i].name;
+    return NULL;
+}
+
+static void StoreKeyed(const char *key, const char *value)
+{
+    if (!key || !key[0])
+        return;
+    for (int i = 0; i < deh_nkeyed; i++)
+        if (!strcasecmp(deh_keyed[i].key, key))
+        {
+            Z_Free(deh_keyed[i].text);
+            deh_keyed[i].text = Z_StrDup(value ? value : "");
+            return;
+        }
+    if (deh_nkeyed >= DEH_KEYED)
+        return;
+    snprintf(deh_keyed[deh_nkeyed].key, sizeof deh_keyed[deh_nkeyed].key, "%s", key);
+    deh_keyed[deh_nkeyed].text = Z_StrDup(value ? value : "");
+    deh_nkeyed++;
+}
+
+const char *dehacked_t::StoredKeyed(const char *key) const
+{
+    if (!key)
+        return NULL;
+    for (int i = 0; i < deh_nkeyed; i++)
+        if (!strcasecmp(deh_keyed[i].key, key))
+            return deh_keyed[i].text;
+    return NULL;
+}
+
+int dehacked_t::QuietCount() const
+{
+    return deh_quiet;
+}
+
+// Names Boom defines that this engine has no screen, menu or actor for.
+static bool BexKnownUnused(const char *key)
+{
+    if (!key)
+        return false;
+    if (!strncasecmp(key, "STARTUP", 7))
+        return true;
+    if (!strncasecmp(key, "TAG_", 4))
+        return true;
+    if (!strncasecmp(key, "HUSTR_PLR", 9))
+        return true;
+    if (!strncasecmp(key, "OB_STEALTH", 10))
+        return true;
+    if (!strcasecmp(key, "OB_RAILGUN") || !strcasecmp(key, "OB_MPBFG_MBF"))
+        return true;
+    if (!strncasecmp(key, "QUITMSG", 7) && key[7] && atoi(key + 7) >= 8)
+        return true;
+    return false;
+}
+
+// Boom %o = victim, %k = killer, %g = he/she. 2.x printf gets the names in that order.
+static void BexObituaryFormats(const char *in, char *out, int cap, bool killer_arg)
+{
+    int n = 0;
+    for (const char *r = in; *r && n < cap - 1; r++)
+    {
+        if (r[0] == '%' && r[1])
+        {
+            char c = r[1];
+            if (c == 'o' || c == 'O')
+            {
+                out[n++] = '%';
+                if (n < cap - 1)
+                    out[n++] = 's';
+                r++;
+                continue;
+            }
+            if (c == 'k' || c == 'K')
+            {
+                if (killer_arg)
+                {
+                    out[n++] = '%';
+                    if (n < cap - 1)
+                        out[n++] = 's';
+                }
+                r++;
+                continue;
+            }
+            if (c == 'g' || c == 'G')
+            {
+                const char *they = "they";
+                for (int i = 0; they[i] && n < cap - 1; i++)
+                    out[n++] = they[i];
+                r++;
+                continue;
+            }
+        }
+        out[n++] = *r;
+    }
+    out[n] = 0;
+}
+
+static int PlayerObituarySlot(const char *key)
+{
+    struct row
+    {
+        const char *key;
+        int slot;
+    };
+    static const row rows[] = {
+        {"OB_MPFIST", TXT_DEATHMSG_FIST},
+        {"OB_MPCHAINSAW", TXT_DEATHMSG_CHAINSAW},
+        {"OB_MPPISTOL", TXT_DEATHMSG_GUN},
+        {"OB_MPSHOTGUN", TXT_DEATHMSG_SHOTGUN},
+        {"OB_MPSSHOTGUN", TXT_DEATHMSG_SUPSHOTGUN},
+        {"OB_MPCHAINGUN", TXT_DEATHMSG_MACHGUN},
+        {"OB_MPROCKET", TXT_DEATHMSG_ROCKET},
+        {"OB_MPR_SPLASH", TXT_DEATHMSG_GIBROCKET},
+        {"OB_MPPLASMARIFLE", TXT_DEATHMSG_PLASMA},
+        {"OB_MPBFG_BOOM", TXT_DEATHMSG_BFGBALL},
+        {"OB_MPBFG_SPLASH", TXT_DEATHMSG_BFGBALL},
+        {"OB_MPTELEFRAG", TXT_DEATHMSG_TELEFRAG},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+        if (!strcasecmp(key, rows[i].key))
+            return rows[i].slot;
+    return -1;
+}
+
+static bool MonsterObituary(const char *key, int *mt, bool *melee)
+{
+    struct row
+    {
+        const char *key;
+        int mt;
+        bool melee;
+    };
+    static const row rows[] = {
+        {"OB_ZOMBIE", MT_POSSESSED, false}, {"OB_SHOTGUY", MT_SHOTGUY, false},
+        {"OB_VILE", MT_VILE, false},         {"OB_UNDEAD", MT_UNDEAD, false},
+        {"OB_FATSO", MT_FATSO, false},       {"OB_CHAINGUY", MT_CHAINGUY, false},
+        {"OB_SKULL", MT_SKULL, false},       {"OB_IMP", MT_TROOP, false},
+        {"OB_CACO", MT_HEAD, false},         {"OB_BARON", MT_BRUISER, false},
+        {"OB_KNIGHT", MT_KNIGHT, false},     {"OB_SPIDER", MT_SPIDER, false},
+        {"OB_BABY", MT_BABY, false},         {"OB_CYBORG", MT_CYBORG, false},
+        {"OB_WOLFSS", MT_WOLFSS, false},     {"OB_DEMONHIT", MT_SERGEANT, true},
+        {"OB_SPECTREHIT", MT_SHADOWS, true}, {"OB_UNDEADHIT", MT_UNDEAD, true},
+        {"OB_IMPHIT", MT_TROOP, true},       {"OB_CACOHIT", MT_HEAD, true},
+        {"OB_BARONHIT", MT_BRUISER, true},   {"OB_KNIGHTHIT", MT_KNIGHT, true},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+        if (!strcasecmp(key, rows[i].key))
+        {
+            *mt = rows[i].mt;
+            *melee = rows[i].melee;
+            return true;
+        }
+    return false;
+}
+
+static bool IsStoryKey(const char *key)
+{
+    static const char *keys[] = {
+        "E1TEXT", "E2TEXT", "E3TEXT", "E4TEXT", "C1TEXT", "C2TEXT", "C3TEXT", "C4TEXT",
+        "C5TEXT", "C6TEXT", "P1TEXT", "P2TEXT", "P3TEXT", "P4TEXT", "P5TEXT", "P6TEXT",
+        "T1TEXT", "T2TEXT", "T3TEXT", "T4TEXT", "T5TEXT", "T6TEXT", "BGFLATE1", "BGFLATE2",
+        "BGFLATE3", "BGFLATE4", "BGFLAT06", "BGFLAT11", "BGFLAT20", "BGFLAT30", "BGFLAT15",
+        "BGFLAT31", "DOSY", "TXT_D1E1", "TXT_D1E2", "TXT_D1E3", "TXT_D1E4", "TXT_D2E1",
+        "SKILL_BABY", "SKILL_EASY", "SKILL_NORMAL", "SKILL_HARD", "SKILL_NIGHTMARE"};
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
+        if (!strcasecmp(key, keys[i]))
+            return true;
+    return false;
+}
+
+static void ApplyBexString(dehacked_t *deh, const char *key, const char *value)
+{
+    if (!key || !key[0])
+    {
+        deh->error("[STRINGS]: missing mnemonic\n");
+        return;
+    }
+    if (!value)
+        value = "";
+    char series = 'H';
+    char lump[8];
+    if (BexLevelLump(key, lump, (int)sizeof lump, &series))
+    {
+        deh->StoreMapName(lump, value, series);
+        return;
+    }
+    if (BexKnownUnused(key))
+    {
+        deh_quiet++;
+        return;
+    }
+    if (IsStoryKey(key))
+    {
+        StoreKeyed(key, value);
+        if (!strcasecmp(key, "DOSY"))
+            text[TXT_QUIT_OS_Y] = Z_StrDup(value);
+        return;
+    }
+    int slot = PlayerObituarySlot(key);
+    if (slot >= 0)
+    {
+        char fmt[1024];
+        BexObituaryFormats(value, fmt, (int)sizeof fmt, true);
+        text[slot] = Z_StrDup(fmt);
+        StoreKeyed(key, fmt);
+        return;
+    }
+    int mt = 0;
+    bool melee = false;
+    if (MonsterObituary(key, &mt, &melee))
+    {
+        char fmt[1024];
+        BexObituaryFormats(value, fmt, (int)sizeof fmt, false);
+        StoreKeyed(key, fmt);
+        return;
+    }
+    for (string_mnemonic_t *m = BEX_StringMnemonics; m->name; m++)
+    {
+        if (strcasecmp(key, m->name))
+            continue;
+        if (m->num < 0 || m->num >= NUMTEXT)
+        {
+            deh->error("[STRINGS]: '%s' is not used\n", key);
+            return;
+        }
+        text[m->num] = Z_StrDup(value);
+        return;
+    }
+    deh->error("[STRINGS]: Unknown mnemonic '%s'\n", key);
+}
+
+// Parses the BEX [STRINGS] section. 1.x bex_strings: blank line ends the
+// section, a trailing backslash continues the value, an unknown mnemonic is
+// reported and skipped.
 void dehacked_t::Read_STRINGS()
 {
     while (p.NewLine(false))
     {
         p.PassWS();
-        if (!p.LineLen())
-            break; // a whitespace-only line ends the record
+        if (!p.LineLen() || !p.Peek())
+            break;
 
-        char *word = p.GetToken(" \t");
-        string_mnemonic_t *m;
-        for (m = BEX_StringMnemonics; m->name && strcasecmp(word, m->name); m++)
-            ;
-        if (!m->name)
+        char *line = p.Pointer();
+        char *eq = strchr(line, '=');
+        if (!eq)
         {
-            error("[STRINGS]: Unknown mnemonic '%s'\n", word);
+            error("[STRINGS]: missing '=' in '%s'\n", line);
             continue;
         }
+        *eq = '\0';
+        char *key = line;
+        while (*key == ' ' || *key == '\t')
+            key++;
+        char *kend = key;
+        while (*kend && *kend != ' ' && *kend != '\t')
+            kend++;
+        *kend = '\0';
 
-        // FIXME backslash-continued lines...
-        char *newtext = p.GetToken("=");
-        text[m->num] = Z_StrDup(newtext);
+        char stxt[2001];
+        int len = 0;
+        char *cp = eq + 1;
+        for (;;)
+        {
+            while (*cp == ' ' || *cp == '\t')
+                cp++;
+            if (*cp == '"')
+                cp++;
+            while (*cp && *cp != '\n' && len < 2000)
+                stxt[len++] = *cp++;
+            while (len > 0 && (stxt[len - 1] == ' ' || stxt[len - 1] == '\t'))
+                len--;
+            if (len > 0 && stxt[len - 1] == '"')
+                len--;
+            stxt[len] = '\0';
+            if (!(len > 0 && stxt[len - 1] == '\\'))
+                break;
+            stxt[--len] = '\0';
+            if (len > 0 && stxt[len - 1] == '"')
+                stxt[--len] = '\0';
+            if (!p.NewLine(false))
+                break;
+            cp = p.Pointer();
+            if (!cp)
+                break;
+        }
+        // Boom writes "\n" as two characters. The finale printer wants a real newline.
+        {
+            char *w = stxt;
+            for (char *r = stxt; *r; r++)
+            {
+                if (*r == '\\' && r[1])
+                {
+                    r++;
+                    *w++ = (*r == 'n') ? '\n' : (*r == 't') ? '\t' : *r;
+                }
+                else
+                    *w++ = *r;
+            }
+            *w = 0;
+        }
+        ApplyBexString(this, key, stxt);
     }
 }
 
@@ -1806,6 +2287,7 @@ void dehacked_t::Read_PARS()
 {
     while (p.NewLine(false))
     {
+        char *start = p.Pointer();
         p.PassWS();
         if (!p.LineLen())
             break; // blank line ends section
@@ -1815,13 +2297,31 @@ void dehacked_t::Read_PARS()
             break;
 
         if (strcasecmp(word, "par") != 0)
-            break; // not a par line, section is done
+        {
+            // The next section's header (Freedoom puts [STRINGS] after the pars).
+            p.SetPointer(start);
+            p.UnreadLine();
+            break;
+        }
 
         char *s1 = p.GetToken(" \t");
         char *s2 = p.GetToken(" \t");
         char *s3 = p.GetToken(" \t");
 
-        if (s1 && s2 && s3)
+        auto is_num = [](const char *s) -> bool {
+            if (!s || !s[0])
+                return false;
+            if (*s == '+' || *s == '-')
+                s++;
+            if (!*s)
+                return false;
+            for (; *s; s++)
+                if (!isdigit((unsigned char)*s))
+                    return false;
+            return true;
+        };
+        // A trailing "# comment" is not a third number. Doom 2 lines are "par map seconds".
+        if (s1 && s2 && s3 && is_num(s1) && is_num(s2) && is_num(s3))
         {
             // Doom1 format: par episode level seconds
             int ep = atoi(s1), lv = atoi(s2), sec = atoi(s3);
@@ -1854,29 +2354,154 @@ void dehacked_t::Read_PARS()
 // Must be called after GameInfo::Read_MAPINFO() has populated the map table.
 void dehacked_t::ApplyPars()
 {
-    if (!has_pars)
-        return;
+    if (has_pars)
+    {
+        // Doom1 maps: lumpname = "E<ep>M<lv>"
+        for (int ep = 1; ep <= 3; ep++)
+            for (int lv = 1; lv <= 9; lv++)
+                if (deh_pars[ep][lv])
+                {
+                    char name[8];
+                    snprintf(name, sizeof(name), "E%dM%d", ep, lv);
+                    MapInfo *mi = game.FindMapInfo(name);
+                    if (mi)
+                        mi->partime = deh_pars[ep][lv];
+                }
 
-    // Doom1 maps: lumpname = "E<ep>M<lv>"
-    for (int ep = 1; ep <= 3; ep++)
-        for (int lv = 1; lv <= 9; lv++)
-            if (deh_pars[ep][lv])
+        // Doom2 maps: find by number (MAP01 = 1, etc.)
+        for (int i = 0; i < 32; i++)
+            if (deh_cpars[i])
             {
-                char name[8];
-                snprintf(name, sizeof(name), "E%dM%d", ep, lv);
-                MapInfo *mi = game.FindMapInfo(name);
+                MapInfo *mi = game.FindMapInfo(i + 1);
                 if (mi)
-                    mi->partime = deh_pars[ep][lv];
+                    mi->partime = deh_cpars[i];
             }
+    }
 
-    // Doom2 maps: find by number (MAP01 = 1, etc.)
-    for (int i = 0; i < 32; i++)
-        if (deh_cpars[i])
+    // HUSTR for Doom 1/2, PHUSTR for Plutonia, THUSTR for TNT. Fall back to HUSTR.
+    char prefer = 'H';
+    int group = D_BexStoryGroup();
+    if (group == 2)
+        prefer = 'T';
+    else if (group == 3)
+        prefer = 'P';
+    for (int i = 0; i < deh_nmapnames; i++)
+    {
+        bool seen = false;
+        for (int j = 0; j < i; j++)
+            if (!strcasecmp(deh_mapnames[j].lump, deh_mapnames[i].lump))
+            {
+                seen = true;
+                break;
+            }
+        if (seen)
+            continue;
+        const char *nm = StoredMapName(deh_mapnames[i].lump, prefer);
+        if (!nm)
+            nm = StoredMapName(deh_mapnames[i].lump, 'H');
+        MapInfo *mi = nm ? game.FindMapInfo(deh_mapnames[i].lump) : NULL;
+        if (mi)
+            mi->nicename = nm;
+    }
+
+    if (game.mode == gm_doom1 || game.mode == gm_doom2)
+    {
+        struct spec_t
         {
-            MapInfo *mi = game.FindMapInfo(i + 1);
-            if (mi)
-                mi->partime = deh_cpars[i];
+            const char *textkey;
+            const char *flatkey;
+            int cluster;
+            bool enter;
+            int group;
+        };
+        static const spec_t specs[] = {
+            {"E1TEXT", "BGFLATE1", 1, false, 0}, {"E2TEXT", "BGFLATE2", 2, false, 0},
+            {"E3TEXT", "BGFLATE3", 3, false, 0}, {"E4TEXT", "BGFLATE4", 4, false, 0},
+            {"C1TEXT", "BGFLAT06", 1, false, 1}, {"C2TEXT", "BGFLAT11", 2, false, 1},
+            {"C3TEXT", "BGFLAT20", 3, false, 1}, {"C4TEXT", "BGFLAT30", 4, false, 1},
+            {"C5TEXT", "BGFLAT15", 5, true, 1},  {"C6TEXT", "BGFLAT31", 6, true, 1},
+            {"T1TEXT", "BGFLAT06", 1, false, 2}, {"T2TEXT", "BGFLAT11", 2, false, 2},
+            {"T3TEXT", "BGFLAT20", 3, false, 2}, {"T4TEXT", "BGFLAT30", 4, false, 2},
+            {"T5TEXT", "BGFLAT15", 5, true, 2},  {"T6TEXT", "BGFLAT31", 6, true, 2},
+            {"P1TEXT", "BGFLAT06", 1, false, 3}, {"P2TEXT", "BGFLAT11", 2, false, 3},
+            {"P3TEXT", "BGFLAT20", 3, false, 3}, {"P4TEXT", "BGFLAT30", 4, false, 3},
+            {"P5TEXT", "BGFLAT15", 5, true, 3},  {"P6TEXT", "BGFLAT31", 6, true, 3},
+        };
+        for (size_t s = 0; s < sizeof specs / sizeof specs[0]; s++)
+        {
+            if (specs[s].group != group)
+                continue;
+            MapCluster *c = game.FindCluster(specs[s].cluster);
+            if (!c)
+                continue;
+            const char *t = StoredKeyed(specs[s].textkey);
+            if (t)
+                (specs[s].enter ? c->entertext : c->exittext) = t;
+            const char *flat = StoredKeyed(specs[s].flatkey);
+            if (flat && flat[0])
+                c->finalepic = flat;
         }
+
+        if (group == 0)
+        {
+            const char *epn[] = {"TXT_D1E1", "TXT_D1E2", "TXT_D1E3", "TXT_D1E4"};
+            for (int i = 0; i < 4 && i < (int)game.episodes.size(); i++)
+            {
+                const char *n = StoredKeyed(epn[i]);
+                if (n && game.episodes[i])
+                    game.episodes[i]->name = n;
+            }
+        }
+        else if (group == 1 && !game.episodes.empty() && game.episodes[0])
+        {
+            const char *n = StoredKeyed("TXT_D2E1");
+            if (n)
+                game.episodes[0]->name = n;
+        }
+    }
+
+    struct ob_t
+    {
+        const char *key;
+        int mt;
+        bool melee;
+    };
+    static const ob_t obs[] = {
+        {"OB_ZOMBIE", MT_POSSESSED, false}, {"OB_SHOTGUY", MT_SHOTGUY, false},
+        {"OB_VILE", MT_VILE, false},         {"OB_UNDEAD", MT_UNDEAD, false},
+        {"OB_FATSO", MT_FATSO, false},       {"OB_CHAINGUY", MT_CHAINGUY, false},
+        {"OB_SKULL", MT_SKULL, false},       {"OB_IMP", MT_TROOP, false},
+        {"OB_CACO", MT_HEAD, false},         {"OB_BARON", MT_BRUISER, false},
+        {"OB_KNIGHT", MT_KNIGHT, false},     {"OB_SPIDER", MT_SPIDER, false},
+        {"OB_BABY", MT_BABY, false},         {"OB_CYBORG", MT_CYBORG, false},
+        {"OB_WOLFSS", MT_WOLFSS, false},     {"OB_DEMONHIT", MT_SERGEANT, true},
+        {"OB_SPECTREHIT", MT_SHADOWS, true}, {"OB_UNDEADHIT", MT_UNDEAD, true},
+        {"OB_IMPHIT", MT_TROOP, true},       {"OB_CACOHIT", MT_HEAD, true},
+        {"OB_BARONHIT", MT_BRUISER, true},   {"OB_KNIGHTHIT", MT_KNIGHT, true},
+    };
+    for (size_t i = 0; i < sizeof obs / sizeof obs[0]; i++)
+    {
+        const char *t = StoredKeyed(obs[i].key);
+        if (!t)
+            continue;
+        ActorInfo *ai = aid[(mobjtype_t)obs[i].mt];
+        if (!ai)
+            continue;
+        if (obs[i].melee)
+            ai->hitobituary = t;
+        else
+            ai->obituary = t;
+    }
+
+    extern menuitem_t Skill_MI[];
+    const char *skills[] = {"SKILL_BABY", "SKILL_EASY", "SKILL_NORMAL", "SKILL_HARD",
+                            "SKILL_NIGHTMARE"};
+    for (int i = 0; i < 5; i++)
+    {
+        const char *t = StoredKeyed(skills[i]);
+        if (t)
+            Skill_MI[i].text = t;
+    }
 }
 
 // BEX [HELPER] section parser (1x dehacked.c:3460, from PrBoom): substitutes any thing for the
@@ -1991,18 +2616,36 @@ static const char *DEH_cmds[DEH_NUM + 1] = {"thing",
                                             "iwad",     // WhackEd2: "IWAD"
                                             NULL};
 
+bool dehacked_t::LoadDehackedText(const char *text, int len)
+{
+    p.Clear();
+    if (!text || len <= 0 || !p.Open(text, len))
+        return false;
+    return ParseLoaded();
+}
+
 // Parse a DeHackEd lump
 // (there is special trick for converting .deh files into WAD lumps)
 bool dehacked_t::LoadDehackedLump(int lump)
 {
+    p.Clear();
     if (!p.Open(lump))
         return false;
+    return ParseLoaded();
+}
 
+bool dehacked_t::ParseLoaded()
+{
     p.DeleteChars('\r'); // annoying cr's.
 
     num_errors = 0;
+    deh_quiet = 0;
 
-    // original values
+    // original values. A second lump replaces the saved originals from the current tables.
+    if (d_actions)
+        Z_Free(d_actions);
+    if (w_actions)
+        Z_Free(w_actions);
     d_actions = (actionf_p1 *)Z_Malloc(int(NUMSTATES) * sizeof(actionf_p1), PU_STATIC, NULL);
     w_actions = (actionf_p2 *)Z_Malloc(int(NUMWEAPONSTATES) * sizeof(actionf_p2), PU_STATIC, NULL);
 
@@ -2185,13 +2828,18 @@ bool dehacked_t::LoadDehackedLump(int lump)
             }
         }
         else
-            error("No word in this line:\n%s\n", p.GetToken("\0"));
+        {
+            char *rest = p.GetToken("\0");
+            error("No word in this line:\n%s\n", rest ? rest : "");
+        }
     }
 
     if (num_errors > 0)
-    {
         CONS_Printf("DEH: %d warning(s).\n", num_errors);
-    }
+    if (deh_quiet && devparm)
+        CONS_Printf("DEH: %d unused BEX names skipped (STARTUP, TAG, HUSTR_PLR, OB_STEALTH, "
+                    "QUITMSG8+)\n",
+                    deh_quiet);
 
     // 1x dehacked.c:4453-4470
     DetectReport("DEH/BEX", deh_key_detect, true);

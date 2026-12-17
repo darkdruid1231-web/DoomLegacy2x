@@ -24,21 +24,50 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - Up to 4-player splitscreen 🚧
 <img width="586" height="333" alt="Screenshot 2026-03-19 000707" src="https://github.com/user-attachments/assets/1334a695-84d0-4c8c-9645-d57717f4554b" />
 
-- Deathmatch, co-op, (CTF, domination, assault in future)
+- Deathmatch, co-op, teamplay (CTF, domination, assault in future)
 - Level hubs in future (return to visited maps)
+- Chex Quest support (`chex.wad`): Chex-specific monsters, green blood splats, lighting and HUD ✅
+- Boom / MBF / MBF21 compatibility, selected per WAD (see below) ✅
+- Bots: a port of the 1x bot AI (node graph, path finding, item and target selection, combat, doors and switches) ✅
+
+### Compatibility
+- Automatic detection of Vanilla, Boom, MBF, MBF21, Heretic and Hexen content (lump scan of WAD, PK3 and PAK files); the result is reported when the WAD loads
+- MBF: friendly monsters, helper dogs, `dropoff`/`pursuit`/`monkeys`/`staylift`/`helpfriend` options, bouncing and touchy things, torque, and 1x-style target-search class lists
+- MBF21: the full set of monster and weapon action pointers, thing and weapon flags, and DeHackEd fields
+- Gameplay options carried over from 1x: `instadeath`, `voodoo_mode`, `drown`, `tiredrun`, `allowjump`, `allowturbo`, `allowexitlevel`, `pickupflash`, `doordelay`, `slow_react`, `invul_skymap`, `zerotag`, `weaponrecoil` and others
+- Deviations from 1x are deliberate and documented in the tests that cite the 1x source
+
+### Networking
+- Dedicated server and client join flow over ENet: connection handshake, netvars, roster, mid-level join with savegame transfer, pawn state replication
+- Download of missing WADs and savegames from the server, `netrepair`, `wait_players`, `kick`
+- Master server client (`sv_public`, server list), LAN discovery, server-side and client-side bots
 
 ### Editing / Modding
 - WAD, PK3/ZIP, PAK, and directory resource files ✅
-- ZDoom-style MAPINFO, partial DECORATE, SNDINFO, SNDSEQ, ANIMDEFS ✅
-- DeHackEd / BEX support ✅
-- FraggleScript scripting ✅
+- ZDoom-style MAPINFO, UMAPINFO, partial DECORATE, SNDINFO, SNDSEQ, ANIMDEFS ✅
+- DeHackEd / BEX support (including DEHEXTRA) ✅
+- ZDoom extended node formats (XNOD, ZNOD, XGLN) ✅
+- FraggleScript scripting, including path nodes, `setcorona` and the 1x debug commands (`t_running`, `t_runscript`) ✅
 - LIGHTDEFS lump for data-driven per-actor light definitions ✅
 
 ## Building
 
 Full compile instructions: [`docs/compiling.md`](src/docs/compiling.md)
 
-The CI pipeline builds Windows only using MSYS2 UCRT64 with Ninja — this is the supported and tested build path.
+CI (`.github/workflows/build.yml`) runs three jobs on every push: a Linux build with the full test suite, a Windows build (MSYS2 UCRT64, MinGW, Ninja) with the test suite, and a Linux AddressSanitizer + UndefinedBehaviorSanitizer build that runs the whole suite with leak detection. The Windows MSYS2 path below and a Linux Ninja build are both supported.
+
+### Linux
+
+Install a C++ compiler, CMake, Ninja, pkg-config, SDL2, SDL2_mixer, GLEW, OpenGL, libpng, libjpeg, zlib, freetype, OpenAL, ENet, flex and lemon (the package list used by CI is in the workflow file), then:
+
+```bash
+cd src
+mkdir -p build && cd build
+cmake -G Ninja ..
+ninja
+```
+
+The build must be out of tree.
 
 ### Windows (MSYS2/UCRT64)
 
@@ -81,6 +110,12 @@ Incremental builds: just run `ninja` again from the `build/` directory.
 
 # Play back a demo
 ./doomlegacy -iwad doom.wad -playdemo demo1
+
+# Chex Quest
+./doomlegacy -iwad chex.wad
+
+# Headless run for testing (no window, virtual clock): run N tics and dump the state
+./doomlegacy -headless -maxtics 300 -statedump out.txt -iwad doom1.wad -warp 1 1
 ```
 
 A Doom IWAD is required (`doom.wad`, `doom2.wad`, `doom1.wad`, etc.).
@@ -108,7 +143,10 @@ src/
   audio/        SDL_mixer sound and music
   video/        Rendering: OpenGL renderer, software renderer, hardware/
     hardware/   GL-specific: oglrenderer, shaders, G-buffer, shadow maps, post-FX
-  net/          Networking (TNL + LNet)
+  net/          Networking (LNet over ENet: connections, master server client, file transfer)
+  lnet/         Network layer backends
+  engine/bots/  Bot AI (ported from 1x)
+  engine/scripting/  FraggleScript
   interface/    SDL input/video abstraction
   util/         Static utility library
   include/      All public headers
@@ -139,6 +177,14 @@ ctest              # run all registered tests
 
 Some tests require a WAD file in the build directory — copy or symlink `doom.wad` or `doom2.wad` there first.
 
+About a hundred tests are registered (unit tests with GoogleTest, engine-level tests that link the real engine, and system tests). Tests that need a WAD that is missing report as skipped, not failed.
+
+### 1x parity tests
+
+Much of the compatibility work is checked against Doom Legacy 1.48.18 ("1x"). A patched reference build of 1x and the 2x engine are run headless on the same scenario PWADs (patrol, combat, MBF monsters, bots with pickups, doors and missiles) and their per-tic state dumps are compared: RNG index, actor positions, bot node graphs, found paths and the ticcmds a bot builds. Set `DL_1X_DIR` to the 1x reference build to enable them; without it they skip. Setup and the list of scenarios are in [`src/tests/parity/README.md`](src/tests/parity/README.md).
+
+These tests are driven by shell scripts, so they run on Linux only and are disabled in the Windows build. The Windows build skips the tests that need POSIX sockets as well.
+
 ### Smoke test
 
 ```bash
@@ -159,7 +205,10 @@ All docs are in [`src/docs/`](src/docs/):
 | `editing.md` | WAD/mod editing reference |
 | `legacy.md` | General gameplay manual |
 | `TODO.md` | Known issues and planned work |
+| `PARITY_GAPS.md` | Where 2x differs from Doom Legacy 1x, and how to prove parity |
 | `BUGS.md` | Known bugs |
+
+Also: [`src/tests/parity/README.md`](src/tests/parity/README.md) (1x parity tooling) and [`tools/phobiata/README.md`](tools/phobiata/README.md).
 
 ## License
 

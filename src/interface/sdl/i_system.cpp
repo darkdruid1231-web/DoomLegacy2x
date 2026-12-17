@@ -21,6 +21,7 @@
 /// \brief SDL system interface. Everything that does not fit into the other i_ files.
 
 #include "headless.h"
+#include "frame_dump.h"
 #include "s_sound.h"
 #include <fcntl.h>
 #include <stdarg.h>
@@ -119,6 +120,7 @@ extern SDL_Window* GetSDLWindow();
 
 #include "i_sound.h"
 #include "i_system.h"
+#include "m_argv.h"
 #include "i_video.h"
 #include "z_ascache.h"
 
@@ -664,8 +666,10 @@ ticcmd_t *I_BaseTiccmd()
 /// returns time in 1/TICRATE second tics
 tic_t I_GetTics()
 {
-    // headless: virtual clock, one tic per call, so the loop never sleeps
-    if (headless::Active())
+    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.
+    // The framedump loop itself does not use this value to decide how many tics to run;
+    // the wipe inside a frame does, and it still completes a normal wipe.
+    if (headless::Active() || FrameDump_FastClock())
     {
         static tic_t virt = 0;
         return virt++;
@@ -689,6 +693,8 @@ unsigned int I_GetTime()
 /// sleeps for a while, giving CPU time to other processes
 void I_Sleep(unsigned int ms)
 {
+    if (FrameDump_FastClock())
+        return;
     SDL_Delay(ms);
 }
 
@@ -732,6 +738,12 @@ void I_JoystickInit()
 {
     // Joystick subsystem was initialized at the same time as video,
     // because otherwise it won't work. (don't know why, though ...)
+
+    if (M_CheckParm("-nojoy")) // 1x switch
+    {
+        CONS_Printf(" joysticks disabled by -nojoy.\n");
+        return;
+    }
 
     int numjoysticks = SDL_NumJoysticks();
     CONS_Printf(" %d joystick(s) found.\n", numjoysticks);
@@ -827,6 +839,11 @@ void I_Quit()
     if (quitting)
         return;
     quitting = true;
+
+    // A demo still in progress has overwritten the user's cvars. Put them
+    // back before the config is written, or the next launch plays with the
+    // demo's settings (MBF off, distfriend 0, ...).
+    game.RestoreDemoSettings();
 
     game.SV_Reset(true);
 

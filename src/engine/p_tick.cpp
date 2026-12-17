@@ -22,6 +22,7 @@
 /// \brief Part of Map class implementation. Thinkers, Map::Ticker().
 
 #include "headless.h"
+#include "parity_trace.h"
 #include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -142,6 +143,10 @@ void Map::Ticker()
 
     if (game.server)
     {
+        // The headless dump numbers this tic after maptic increments, so events
+        // that happen now are tagged with the number the dump will write.
+        ParityTrace_BeginTic(maptic + 1);
+
         // Apply pending ticcmds from network clients before running thinkers
         ApplyPendingTiccmds();
 
@@ -157,6 +162,10 @@ void Map::Ticker()
             if (pawn)
                 FS_RunLevelScript();
         }
+
+        // 1x has the players spawned before the first tic runs (p_setup.c), so they act in it
+        if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
+            i = RespawnPlayers();
 
         RunThinkers();
 
@@ -191,6 +200,8 @@ void Map::Ticker()
 
     PointerCleanup(); // this must be done AFTER players have left the Map, BEFORE they enter
                       // another
+
+    ParityTrace_EndTic();
 
     // for par times etc.
     maptic++;

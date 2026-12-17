@@ -26,6 +26,7 @@
 #include "m_random.h"
 #include "doomdef.h"
 #include "doomtype.h"
+#include "parity_trace.h"
 #include <stdlib.h>
 
 #ifdef _WIN32
@@ -66,7 +67,13 @@ static byte brndindex = 0; // bots and other automation (1x m_random.c:60)
 // P_Random is used throughout all the p_xxx game code.
 byte P_Random()
 {
-    return rndtable[++prndindex];
+    const unsigned idx = ++prndindex;
+    const byte v = rndtable[idx];
+    // One predicted branch when tracing is off. The return address is read only
+    // on the cold side, and only inside the requested tic window.
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        ParityTrace_Random(idx, v, PARITY_RETURN_ADDR());
+    return v;
 }
 
 // lot of code used P_Random()-P_Random() since C don't define
@@ -83,7 +90,11 @@ int P_SignedRandom()
 byte P_Random2(char *a, int b)
 {
     CONS_Printf("P_Random at : %sp %d\n", a, b);
-    return rndtable[++prndindex];
+    const unsigned idx = ++prndindex;
+    const byte v = rndtable[idx];
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        ParityTrace_Random(idx, v, PARITY_RETURN_ADDR());
+    return v;
 }
 
 int P_SignedRandom2(char *a, int b)

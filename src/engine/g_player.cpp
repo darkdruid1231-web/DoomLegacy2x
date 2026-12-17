@@ -135,14 +135,22 @@ void PlayerOptions::Write(BitStream *stream)
     stream->write(messagefilter);
 }
 
-/// server reads remote player preferences sent by client
-void PlayerOptions::Read(BitStream *stream)
+/// server reads remote player preferences sent by client.
+/// The name is at most 32 characters. A longer name, or a packet that ends before the fixed
+/// tail, is a failed decode: truncating in place would still have consumed the rest of the
+/// string, but cutting the tail off used to leave color and weapons read as zeros.
+bool PlayerOptions::Read(BitStream *stream)
 {
-    char temp[256];
-
-    stream->readString(temp);
-    temp[32] = '\0'; // limit name length
+    static_assert(sizeof(int) == 4, "player options are written as 32-bit ints");
+    char temp[33];
+    if (!stream->readString(temp, sizeof(temp)))
+        return false;
     name = temp;
+
+    // ptype, color, skin, autoaim, weapon switch, one byte per weapon, message filter
+    const size_t tail = (4 + 4 + 4 + 1 + 1 + NUMWEAPONS + 4) * 8;
+    if (stream->getRemainingBits() < tail)
+        return false;
 
     stream->read(&ptype);
     stream->read(&color);
@@ -154,6 +162,7 @@ void PlayerOptions::Read(BitStream *stream)
         stream->read(&weaponpref[i]);
 
     stream->read(&messagefilter);
+    return true;
 }
 
 /// Write player preferences to ISerializer (TNL-independent)

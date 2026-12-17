@@ -90,6 +90,22 @@ target_link_libraries(test_compat_gtest PRIVATE
 add_test(NAME compat_gtest COMMAND test_compat_gtest)
 
 # ---------------------------------------------------------------------------
+# test_linedef_gtest — Doom/Boom/MBF/Legacy linedef conversion against 1.48.18.
+# Reads the XDOOM lump and calls ConvertLineDef. No IWAD, no map load.
+# ---------------------------------------------------------------------------
+add_executable(test_linedef_gtest
+    unit/test_linedef_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/engine/p_xlat.cpp)
+target_include_directories(test_linedef_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_compile_definitions(test_linedef_gtest PRIVATE
+    XDOOM_LMP="${CMAKE_SOURCE_DIR}/resources/XDOOM.lmp")
+target_link_libraries(test_linedef_gtest PRIVATE gtest)
+add_test(NAME linedef_gtest COMMAND test_linedef_gtest)
+
+# ---------------------------------------------------------------------------
 # test_compat_mbf_gtest — MBF dropoff / staylift / pursuit / helpfriend.
 # Characterisation tests from Doom Legacy 1.48.18 (legacy_one p_map.c,
 # p_enemy.c).  Pure logic, links util_base only.
@@ -194,6 +210,17 @@ target_link_libraries(test_netticcmd_gtest PRIVATE
 # SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
 target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
+
+# ---------------------------------------------------------------------------
+# test_rpc_decode_gtest — variable-length string reads fail closed when the
+# packet ends early or the text does not fit. Header-only BitStream, no engine.
+# ---------------------------------------------------------------------------
+add_executable(test_rpc_decode_gtest unit/test_rpc_decode_gtest.cpp)
+target_include_directories(test_rpc_decode_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_rpc_decode_gtest PRIVATE gtest)
+add_test(NAME rpc_decode_gtest COMMAND test_rpc_decode_gtest)
 
 # ---------------------------------------------------------------------------
 # test_tables_gtest — finetangent lookups outside the table (software renderer, #68).
@@ -394,6 +421,27 @@ add_test(NAME umapinfo_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_umapinfo_test.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# 1x command-line switches: -nomonsters and -deh.
+# Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME inventory_names
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/inventory/inventory.py check ${CMAKE_SOURCE_DIR})
+endif()
+
+add_test(NAME switches_smoke
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
+if(UNIX)
+add_test(NAME enet_multiclient
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(enet_multiclient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+endif()
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
@@ -755,6 +803,29 @@ target_include_directories(test_headless_gtest PRIVATE
 target_link_libraries(test_headless_gtest PRIVATE gtest)
 add_test(NAME headless_gtest COMMAND test_headless_gtest)
 
+# trace_window_gtest — the -tracedemo tic window stays cold outside its range.
+add_executable(test_trace_window_gtest
+    unit/test_trace_window_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/util/parity_trace_core.cpp)
+target_include_directories(test_trace_window_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_trace_window_gtest PRIVATE gtest ${CMAKE_DL_LIBS})
+add_test(NAME trace_window_gtest COMMAND test_trace_window_gtest)
+
+# diff_trace_script — field-only dump summary, trace diff, and bisect maxtics cap.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME diff_trace_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/test_diff_trace.py)
+    add_test(NAME frame_compare_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/compare_frames.py selftest)
+endif()
+
+# trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
+add_test(NAME trace_flag_cli
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_trace_flag_test.sh $<TARGET_FILE:doomlegacy>)
+set_tests_properties(trace_flag_cli PROPERTIES TIMEOUT 60)
+
 # test_lightrules_gtest — sector light timing rules.  1x p_lights.c.
 add_executable(test_lightrules_gtest unit/test_lightrules_gtest.cpp)
 target_include_directories(test_lightrules_gtest PRIVATE
@@ -820,6 +891,35 @@ add_test(NAME parity_patrol
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_combat
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+# Stock DEMO1 replayed in both engines (vanilla demo format, 1x EN_demotic_109 path).
+# 5025 dumps: the shareware lump is 5026 command tics; 1.x writes one extra idle tic.
+add_test(NAME parity_demo1
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 5025)
+set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# DEMO2 matches 1x for 3835 dumps (the shareware lump is 3836 command tics;
+# 2.x leaves the level one dump before 1.x, with no state difference before that).
+add_test(NAME parity_demo2
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 3835)
+set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+add_test(NAME parity_demo3
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
+set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
+foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
+    add_test(NAME parity_frame_${scene}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+                ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
+                ${CMAKE_SOURCE_DIR}/../common/wads)
+    set_tests_properties(parity_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endforeach()
+# OpenGL frames, same scenes. Skips (77) without DOOM1.WAD, DL_1X_DIR, or Xvfb/GL.
+foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
+    add_test(NAME parity_gl_frame_${scene}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+                ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
+                ${CMAKE_SOURCE_DIR}/../common/wads gl)
+    set_tests_properties(parity_gl_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+endforeach()
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -957,10 +1057,25 @@ endif()
 if(WIN32)
   foreach(_t
       umapinfo_smoke
+      switches_smoke
+      enet_multiclient
       chex_smoke
       fsflags_system
       fsfuncs_system
       parity_patrol
+      parity_demo1
+      parity_demo2
+      parity_demo3
+      parity_frame_e1m1_open
+      parity_frame_demo1_e1m5
+      parity_frame_colortst
+      parity_frame_e1m1_corona
+      parity_frame_e1m1_skygen
+      parity_gl_frame_e1m1_open
+      parity_gl_frame_demo1_e1m5
+      parity_gl_frame_colortst
+      parity_gl_frame_e1m1_corona
+      parity_gl_frame_e1m1_skygen
       parity_combat
       parity_mbf_all
       parity_mbf_enemies
@@ -982,6 +1097,7 @@ if(WIN32)
       parity_botcmd_doors
       phobia_regression
       gl_vs_soft_parity
+      trace_flag_cli
   )
     if(TEST ${_t})
       set_tests_properties(${_t} PROPERTIES DISABLED TRUE)

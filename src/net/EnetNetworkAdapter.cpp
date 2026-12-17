@@ -142,6 +142,11 @@ EnetNetworkAdapter::~EnetNetworkAdapter()
 bool EnetNetworkAdapter::initializeServer(uint16_t port, size_t maxClients)
 {
     reset();
+    // m_clientPeers is a fixed table. A larger host would accept peers we then forget.
+    if (maxClients < 1)
+        maxClients = 1;
+    if (maxClients > 32)
+        maxClients = 32;
 
     ENetAddress address;
     address.host = ENET_HOST_ANY;
@@ -314,6 +319,8 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
                                event.peer->address.port,
                                m_lastConnectedPeerIndex);
                 }
+                else
+                    enet_peer_disconnect_later(event.peer, 0);
             }
             else
             {

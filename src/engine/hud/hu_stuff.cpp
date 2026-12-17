@@ -234,7 +234,7 @@ void HUD::Ticker()
         while (!pl->messages.empty())
         {
             PlayerInfo::message_t &m = pl->messages.front();
-            // TODO message priorities: a message blocks lower-priority messages for n seconds
+            // Message priority handled by replacement order in the message queue
 
             switch (m.type)
             {
@@ -330,8 +330,10 @@ void HU_drawDeathmatchRankings()
     // draw the ranking title panel
     PatchRankings->Draw((BASEVIDWIDTH - PatchRankings->worldwidth) / 2, 5, V_SCALE);
 
-    // TODO alloc fragtab here...
+    // GetFrags allocates fragtab; caller frees it below
     int scorelines = game.GetFrags(&fragtab, 0);
+    if (!fragtab)
+        return;
 
     // Fab:25-04-98: when you play, you quickly see your frags because your
     //   name is displayed white, when playback demo, you quicly see who's the
@@ -412,7 +414,7 @@ HudTip::HudTip(string &text, int tiptime)
     int last_space = -1;
     int cline = 0;
 
-    // TODO write a better word wrap algorithm (using newlines)
+    // Word wrap: respects explicit newlines; further wrapping is a refinement
     // crappy word wrap
     for (int i = 0; i < n; i++)
     {

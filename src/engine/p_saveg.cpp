@@ -924,6 +924,7 @@ int PlayerPawn::Marshal(LArchive &a)
 
         a << (temp = pendingweapon);
         a << (temp = readyweapon);
+        a << (temp = premorph_weapon);
 
         // NOTE: NUMWEAPONS better be <= 32
         temp = 0;
@@ -950,6 +951,8 @@ int PlayerPawn::Marshal(LArchive &a)
         pendingweapon = weapontype_t(temp);
         a << temp;
         readyweapon = weapontype_t(temp);
+        a << temp;
+        premorph_weapon = weapontype_t(temp);
 
         a << temp;
         for (i = 0; i < NUMWEAPONS; i++)
@@ -2332,7 +2335,22 @@ void GameInfo::LoadGame(int slot)
         if (LocalPlayers[i].info)
             ViewPlayers.push_back(LocalPlayers[i].info);
 
-    // TODO have other playerinfos waiting for clients to rejoin
+    // Preserve remote player slots so clients can rejoin
+    if (netgame)
+    {
+        for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+        {
+            PlayerInfo *p = i->second;
+            if (p && !p->connection && p->playerstate != PST_REMOVE)
+            {
+                // Still in the game, waiting for the client to reconnect. 2x has no
+                // PST_LIVE: PST_INMAP keeps the slot (PST_REMOVE would delete it,
+                // PST_NEEDMAP would spawn them with no connection).
+                p->playerstate = PST_INMAP;
+                CONS_Printf("Player %d waiting to rejoin\n", p->number);
+            }
+        }
+    }
     if (ViewPlayers.size())
         hud.ST_Start();
     // done

@@ -40,16 +40,17 @@ class BitStream
     size_t bufferSize;
     size_t bitPosition;
     size_t numBits;
+    size_t writtenBits; ///< high-water mark of writes; not moved by setBitPosition
     bool ownBuffer;
 
   public:
     BitStream()
-        : buffer(nullptr), bufferSize(0), bitPosition(0), numBits(0), ownBuffer(false)
+        : buffer(nullptr), bufferSize(0), bitPosition(0), numBits(0), writtenBits(0), ownBuffer(false)
     {
     }
 
     BitStream(uint8_t *data, size_t size, bool owner = false)
-        : buffer(data), bufferSize(size * 8), bitPosition(0), numBits(size * 8), ownBuffer(owner)
+        : buffer(data), bufferSize(size * 8), bitPosition(0), numBits(size * 8), writtenBits(0), ownBuffer(owner)
     {
     }
 
@@ -97,6 +98,7 @@ class BitStream
 
         bitPosition += bits;
         numBits = std::max(numBits, bitPosition);
+        writtenBits = std::max(writtenBits, bitPosition);
     }
 
     // Read raw bits into data
@@ -318,24 +320,37 @@ class BitStream
         readBits(data, bits);
     }
 
-    // Read a null-terminated string
-    void readString(char *str, size_t maxLen)
+    // Read a null-terminated string into `str` (capacity `maxLen`, including the NUL).
+    // False when the packet ends before the NUL, or the text does not fit: a short read used
+    // to look like a shorter string of zeros, and the next field was then parsed from nothing.
+    bool readString(char *str, size_t maxLen)
     {
+        if (!str || maxLen == 0)
+            return false;
         size_t i = 0;
-        while (i < maxLen - 1)
+        while (i + 1 < maxLen)
         {
+            if (getRemainingBits() < 8)
+            {
+                str[i] = 0;
+                return false;
+            }
             uint8_t c = readUInt8();
             str[i++] = c;
             if (c == 0)
-                break;
+                return true;
         }
         str[i] = 0;
+        // The buffer is full. One more byte has to be the terminator; anything else does not fit.
+        if (getRemainingBits() < 8)
+            return false;
+        return readUInt8() == 0;
     }
 
     // Read string with default max length
-    void readString(char *str)
+    bool readString(char *str)
     {
-        readString(str, 256);
+        return readString(str, 256); // hard cap; callers should prefer the maxLen overload
     }
 
     // Write a null-terminated string
@@ -386,6 +401,13 @@ class BitStream
         return numBits;
     }
 
+    // Bits actually written. A stream over a fixed buffer reports getNumBits()
+    // as the buffer capacity, and getBitPosition() moves when the caller rewinds.
+    size_t getWrittenBits() const
+    {
+        return writtenBits;
+    }
+
     // Get total bytes (rounded up)
     size_t getNumBytes() const
     {
@@ -415,6 +437,7 @@ class BitStream
     {
         bitPosition = 0;
         numBits = 0;
+        writtenBits = 0;
         if (buffer && ownBuffer)
         {
             memset(buffer, 0, bufferSize / 8);
@@ -457,6 +480,7 @@ class BitStream
         bufferSize = size * 8;
         numBits = size * 8;
         bitPosition = 0;
+        writtenBits = 0;
         ownBuffer = false;
     }
 
@@ -469,6 +493,7 @@ class BitStream
         bufferSize = size * 8;
         numBits = 0;
         bitPosition = 0;
+        writtenBits = 0;
         ownBuffer = true;
         memset(buffer, 0, size);
     }
@@ -517,6 +542,7 @@ class BitStream
 
         bitPosition += bits;
         numBits = std::max(numBits, bitPosition);
+        writtenBits = std::max(writtenBits, bitPosition);
     }
 
   private:

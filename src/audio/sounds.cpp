@@ -25,6 +25,7 @@
 ///  kept as a sample, DOOM2 sounds.
 
 #include "doomdef.h"
+#include <cctype>
 
 #include "g_game.h"
 #include "g_mapinfo.h"
@@ -33,6 +34,8 @@
 #include "parser.h"
 #include "s_sound.h"
 #include "sounds.h"
+#include "g_pawn.h"
+#include "r_sprite.h"
 
 // Doom/Heretic music names corresponding to musicenum_t
 // NOTE: padded with \0 to stringlen=8, to allow dehacked patching
@@ -802,6 +805,69 @@ static void RegisterDehSound(const dehsfx_t &d)
     info->priority = d.priority;
 }
 
+struct skinsfx_t
+{
+    int id;
+    char lump[9];
+};
+static vector<skinsfx_t> SkinSounds;
+
+static void RegisterSkinSound(const skinsfx_t &s)
+{
+    if (SoundID.find(s.id) != SoundID.end())
+        return;
+    char tag[S_TAGLEN + 1];
+    snprintf(tag, sizeof(tag), "SKINSFX%d", s.id);
+    sfxinfo_t *info = new sfxinfo_t(tag, s.id);
+    SoundStore.push_back(info);
+    SoundInfo[info->tag] = info;
+    SoundID[s.id] = info;
+    snprintf(info->lumpname, sizeof(info->lumpname), "%s", s.lump);
+}
+
+int S_AddSkinSound(const char *name_without_ds)
+{
+    if (!name_without_ds || !name_without_ds[0])
+        return 0;
+    char lump[9];
+    snprintf(lump, sizeof(lump), "DS%.6s", name_without_ds);
+    for (char *c = lump; *c; c++)
+        *c = (char)toupper((unsigned char)*c);
+    for (size_t i = 0; i < SkinSounds.size(); i++)
+        if (!strcasecmp(SkinSounds[i].lump, lump))
+            return SkinSounds[i].id;
+    skinsfx_t s;
+    s.id = 100000 + (int)SkinSounds.size();
+    snprintf(s.lump, sizeof(s.lump), "%s", lump);
+    SkinSounds.push_back(s);
+    RegisterSkinSound(s);
+    return s.id;
+}
+
+int S_ResolveSkinSound(int sfx_id, const int *soundsid)
+{
+    if (sfx_id <= 0 || !soundsid)
+        return sfx_id;
+    soundID_iter_t it = SoundID.find(sfx_id);
+    if (it == SoundID.end())
+        return sfx_id;
+    int slot = R_SkinSoundSlot(it->second->lumpname);
+    if (slot < 0)
+        return sfx_id;
+    int repl = soundsid[slot];
+    return repl > 0 ? repl : sfx_id;
+}
+
+static int S_ApplySkinSound(Actor *origin, int sfx_id)
+{
+    if (!origin || sfx_id <= 0)
+        return sfx_id;
+    Pawn *pw = dynamic_cast<Pawn *>(origin);
+    if (!pw || !pw->skin)
+        return sfx_id;
+    return S_ResolveSkinSound(sfx_id, pw->skin->soundsid);
+}
+
 void S_AddDehSound(int sfx_id, const char *lump, int priority)
 {
     for (dehsfx_t &d : DehSounds)
@@ -839,6 +905,8 @@ void S_ClearSounds()
     def_multi = 0;
     def_priority = 64;
     def_pitch = 128;
+    for (size_t i = 0; i < SkinSounds.size(); i++)
+        RegisterSkinSound(SkinSounds[i]);
 }
 
 int S_GetSoundID(const char *tag)
@@ -863,6 +931,14 @@ const char *S_GetSoundTag(int sfx_id)
     }
 
     return i->second->tag;
+}
+
+const char *S_GetSoundLump(int sfx_id)
+{
+    soundID_iter_t i = SoundID.find(sfx_id);
+    if (i == SoundID.end())
+        return NULL;
+    return i->second->lumpname;
 }
 
 //======================================
@@ -1133,7 +1209,7 @@ int S_StartSound(Actor *a, int sfx_id, float vol)
         return -1; // no sound
 
     // check for bogus sound #
-    if (sfx_id < 0 || sfx_id >= NUMSFX)
+    if (sfx_id < 0)
     {
         CONS_Printf("Bad sfx number: %d\n", sfx_id);
         return -1;
@@ -1143,14 +1219,8 @@ int S_StartSound(Actor *a, int sfx_id, float vol)
     s.isactor = true;
     s.act = a;
 
-    /* FIXME skins are temporarily removed until a better system is made
-      if (sfx->skinsound!=-1 && origin && origin->skin)
-      {
-      // it redirect player sound to the sound in the skin table
-      sfx_id = ((skin_t *)origin->skin)->soundsid[sfx->skinsound];
-      sfx    = &S_sfx[sfx_id];
-      }
-    */
+    // 1.x s_sound.c: a skin replaces plpain/oof/jump/... for this actor.
+    sfx_id = S_ApplySkinSound(a, sfx_id);
 
 #ifdef HW3SOUND
     if (hws_mode != HWS_DEFAULT_MODE)

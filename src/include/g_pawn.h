@@ -135,7 +135,8 @@ class PlayerPawn : public Pawn
     //@}
 
     int refire;     ///< Refired shots are less accurate. to Pawn?
-    int morphTics;  ///< Player is in a morphed state if >0
+    int morphTics;  ///< Nonzero while morphed. Positive: tics left. Negative: frozen (dead).
+    weapontype_t premorph_weapon; ///< Weapon held before the morph. wp_none when not morphed.
     int fly_zspeed; ///< For smoothing the z motion while flying
 
     /// First person sprites (weapon and muzzle flash)
@@ -233,6 +234,8 @@ class PlayerPawn : public Pawn
     // in p_user.cpp
     virtual bool Morph(mobjtype_t form);
     bool UndoMorph();
+    /// Drop the morph and restore the original body. No space check: the caller already decided.
+    void EndMorph(bool fill_health, bool raise_weapon);
 
     void UseArtifact(artitype_t arti);
 

@@ -56,6 +56,7 @@ class dehacked_t
     void Read_MAP();
     void Read_CLUSTERDEF();
     void Read_EPISODE();
+    bool ParseLoaded();
 
   public:
     bool loaded;
@@ -63,7 +64,19 @@ class dehacked_t
 
     dehacked_t();
     bool LoadDehackedLump(int lump);
+    /// Parse a DEHACKED/BEX text buffer (the lump loader and the regression test).
+    bool LoadDehackedText(const char *text, int len);
     void error(const char *first, ...);
+    int ErrorCount() const { return num_errors; }
+    /// BEX HUSTR_E1M1 / HUSTR_1 level name (series 'H'), or NULL.
+    const char *StoredMapName(const char *lump) const;
+    /// series is 'H', 'P' (PHUSTR) or 'T' (THUSTR).
+    const char *StoredMapName(const char *lump, char series) const;
+    /// Story or flat text (E1TEXT, BGFLATE1, …) after BEX escapes, or NULL.
+    const char *StoredKeyed(const char *key) const;
+    /// BEX names this engine does not use (STARTUP*, TAG_*, …). Not warnings.
+    int QuietCount() const;
+    void StoreMapName(const char *lump, const char *name, char series = 'H');
     void ApplyPars();  // apply stored [PARS] overrides to MapInfo objects (call after Read_MAPINFO)
 
     int idfa_armor;

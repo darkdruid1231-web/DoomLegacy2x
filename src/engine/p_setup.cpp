@@ -41,6 +41,7 @@
 #include "g_blockmap.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "m_random.h"
 #include "g_level.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -432,6 +433,12 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
             playerstarts.insert(pair<int, mapthing_t *>(ednum, t));
 
+            // 1x spawns the player where its start is in the thing list, and demos older than
+            // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
+            // order, to keep the later ones in step.  (The player of a single player demo.)
+            if (ednum == 1 && game.demoversion < 129)
+                P_Random();
+
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
             // CheckRespawnSpot blocks re-use for PLAYERSPAWN_HALF_DELAY ticks after each spawn.
             t->tid = -100; // respawn timer
@@ -683,6 +690,9 @@ void Map::LoadLineDefs(int lump)
             ld->sideptr[1]->line = ld;
 
         ld->transmap = -1; // no transmap by default
+        // 1.48.18 draws 284-288 as translucent middles (50% and the neighbouring tables).
+        if (ld->doomspecial >= 284 && ld->doomspecial <= 288)
+            ld->transmap = ld->doomspecial - 284;
     }
 
     // 1x p_setup.c:1250-1397: some linedef types give the standard away
@@ -744,6 +754,8 @@ void Map::LoadSideDefs(int lump)
 
 void Map::LoadSideDefs2(int lump)
 {
+    extern void R_Clear_FW_effect();
+    R_Clear_FW_effect();
     byte *data = (byte *)fc.CacheLumpNum(lump, PU_STATIC);
 
     for (int i = 0; i < numsides; i++)
@@ -810,16 +822,18 @@ void Map::LoadSideDefs2(int lump)
                 switch (ld->args[1])
                 {
                         // Legacy: alpha value for translucent 3D-floors/water, TODO not good
-                    case 19:
-                    case 20:
-                        if (ttex[0] == '#')
-                            sd->toptexture = sd->bottomtexture =
-                                0; // FIXME 3D floor translucency ((ttex[1] - '0')*100 + (ttex[2] -
-                                   // '0')*10 + ttex[3] - '0') + 1;
-                        else
-                            sd->toptexture = sd->bottomtexture = 0;
+                    case 19: // 300 solid translucent floor
+                    case 20: // 301 translucent swimmable water
+                    case 21: // 302 3D fog
+                    case 23: // 304 opaque water
+                    {
+                        // Upper texture "#aaaX" is an alpha and a fog/water effect, not a picture.
+                        extern int R_Create_FW_effect(int special_linedef, const char *tstr);
+                        sd->fw_effect = R_Create_FW_effect(281 + ld->args[1], ttex);
+                        sd->toptexture = sd->bottomtexture = 0;
                         sd->midtexture = materials.Get8char(mtex);
                         break;
+                    }
 
                     default:
                         goto normal;
@@ -842,8 +856,11 @@ void Map::LoadSideDefs2(int lump)
 
 blockmap_t::~blockmap_t()
 {
-    Z_Free(cells);
-    Z_Free(lists);
+    PO_ReleaseAll();
+    if (cells)
+        Z_Free(cells);
+    if (lists)
+        Z_Free(lists);
 }
 
 // Load a blockmap from a lump.
@@ -911,8 +928,9 @@ blockmap_t::blockmap_t(int lump)
             continue;
         }
 
-        // build new blockmap index
-        cells[i].blocklist = &lists[offs + 1]; // skip the zero marker
+        // Vanilla and 1.x start at the leading 0, so linedef 0 is tested in every
+        // block. A trace that straddles its infinite line slides off it.
+        cells[i].blocklist = &lists[offs];
 
         if (lists[offs] != 0x0000)
         {
@@ -1053,13 +1071,14 @@ blockmap_t::blockmap_t(Map *mp)
 
     // convert the vector array into old-style blocklists (no packing for now...)
 
-    // find out blocklist size
-    int list_size = 1; // "empty block" list (only end marker)
+    // find out blocklist size. Every list starts with the vanilla 0 marker,
+    // which the iterator treats as linedef 0.
+    int list_size = 2; // empty block: 0, end marker
     for (int i = 0; i < numcells; i++)
     {
         int temp = xxx[i].size();
         if (temp)
-            list_size += temp + 1; // line numbers + end marker
+            list_size += temp + 2; // leading 0 + line numbers + end marker
     }
 
     lists = static_cast<Uint16 *>(Z_Malloc(list_size * sizeof(Uint16), PU_LEVEL, 0));
@@ -1068,8 +1087,9 @@ blockmap_t::blockmap_t(Map *mp)
     cells = static_cast<blockmapcell_t *>(Z_Malloc(numcells * sizeof(blockmapcell_t), PU_LEVEL, 0));
     memset(cells, 0, numcells * sizeof(blockmapcell_t));
 
-    int idx = 0;                 // next free slot
-    lists[idx++] = MAPBLOCK_END; // "empty block" list
+    int idx = 0; // next free slot
+    lists[idx++] = 0;
+    lists[idx++] = MAPBLOCK_END; // empty block still tests linedef 0
     for (int i = 0; i < numcells; i++)
     {
         int temp = xxx[i].size();
@@ -1077,8 +1097,8 @@ blockmap_t::blockmap_t(Map *mp)
             cells[i].blocklist = &lists[0];
         else
         {
-            // add a new blocklist
             cells[i].blocklist = &lists[idx];
+            lists[idx++] = 0;
             for (int k = 0; k < temp; k++)
                 lists[idx++] = xxx[i][k];
             lists[idx++] = MAPBLOCK_END;
@@ -1988,56 +2008,9 @@ bool Map::Setup(tic_t start, bool spawnthings)
     return true;
 }
 
-// TEMP linedef conversion tables
+// TEMP linedef conversion tables. ConvertLineDef lives in p_xlat.cpp.
 xtable_t *linedef_xtable = NULL;
 int linedef_xtable_size = 0;
-
-/// Does the Doom => Hexen linedef type conversion for the given linedef.
-void ConvertLineDef(line_t *ld)
-{
-    int j, trig;
-    bool passuse = ld->flags & ML_PASSUSE;
-    bool alltrigger = ld->flags & ML_ALLTRIGGER;
-    ld->flags &= 0x1ff; // only basic Doom flags are kept
-    ld->doomspecial = ld->special; // remember the original type for zero-tag checks
-
-    if (ld->special < linedef_xtable_size)
-    {
-        // we use a pregenerated binary lookup table in legacy.wad
-        xtable_t *p = &linedef_xtable[ld->special];
-
-        if (p->type)
-            ld->special = p->type; // some specials are unaffected
-
-        for (j = 0; j < 5; j++)
-            ld->args[j] = p->args[j];
-
-        trig = p->trigger;
-
-        // flags
-        ld->flags |= (trig & 0x0f) << (ML_SPAC_SHIFT - 1); // activation and repeat
-
-        if (passuse && (GET_SPAC(ld->flags) == SPAC_USE))
-        {
-            ld->flags &= ~ML_SPAC_MASK;
-            ld->flags |= SPAC_PASSUSE << ML_SPAC_SHIFT;
-        }
-
-        if (trig & T_ALLOWMONSTER)
-            ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
-    }
-    else if (ld->special >= GenCrusherBase)
-    {
-        // Boom generalized linedefs
-        ld->flags |= ML_BOOM_GENERALIZED;
-        if (passuse)
-            ld->flags |= SPAC_PASSUSE << ML_SPAC_SHIFT;
-    }
-
-    // put flags back
-    if (alltrigger)
-        ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
-}
 
 /// Converts the relevant parts of a Doom/Heretic map to Hexen format,
 /// writes the lumps on disk.

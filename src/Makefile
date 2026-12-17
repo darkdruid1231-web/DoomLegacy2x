@@ -43,10 +43,10 @@ ifdef LINUX
  RM = rm
 # compiler
  platform  = -DLINUX
- interface = -DSDL $(shell sdl-config --cflags)
-# linker
- LIBS	= $(shell sdl-config --libs) -lSDL_mixer -lpng -ljpeg -lz -ldl -L. -ltnl -ltomcrypt  # -lSDL_ttf
- OPENGLLIBS = -lGL -lGLU
+ interface = -DSDL -DSDL2 $(shell pkg-config --cflags sdl2 SDL2_mixer freetype2)
+# linker. TNL is the in-tree stub (TNL_STUB_BUILD), same as the CMake build.
+ LIBS	= $(shell pkg-config --libs sdl2 SDL2_mixer freetype2 libenet) -lpng -ljpeg -lz -ldl -lopenal
+ OPENGLLIBS = -lGL -lGLU -lGLEW
  LDFLAGS = -Wall
 # executable
  exename = doomlegacy2
@@ -96,10 +96,15 @@ export CXX = g++
 # NO_MIXER   : do not include SDL_mixer in the build
 
 
-export CF += -std=c++0x -Wall $(platform) $(interface) $(linkage)
+TOP := $(abspath .)
+export TOP
+export CF += -std=c++0x -fpermissive -Wall $(platform) $(interface) $(linkage) \
+	-DTNL_STUB_BUILD -DHAVE_OPENAL -DHAVE_TTF -D_USE_MATH_DEFINES \
+	-I$(TOP)/include -I$(TOP)/include/core -I$(TOP)/include_stubs -I$(TOP)/include/hardware \
+	-I$(TOP)/thirdparty/zdbsp -I$(TOP)/thirdparty/umapinfo
 
-INCLUDES = -Iinclude
-CFLAGS = $(CF) $(INCLUDES)
+INCLUDES = -I$(TOP)/include -I$(TOP)/include/core -I$(TOP)/include_stubs -I$(TOP)/include/hardware
+CFLAGS = $(CF)
 
 # linker
 export LD = $(CXX)
@@ -123,6 +128,12 @@ export engine_objects = \
 	$(objdir)/g_pawn.o \
 	$(objdir)/g_decorate.o \
 	$(objdir)/p_tick.o \
+	$(objdir)/gl_bsp.o \
+	$(objdir)/bsp_compiler.o \
+	$(objdir)/headless.o \
+	$(objdir)/g_umapinfo.o \
+	$(objdir)/chex.o \
+	$(objdir)/p_extnodes.o \
 	$(objdir)/p_setup.o \
 	$(objdir)/p_saveg.o \
 	$(objdir)/p_effects.o \
@@ -169,14 +180,20 @@ export engine_objects = \
 	$(objdir)/st_stuff.o \
 	$(objdir)/hu_stuff.o \
 	$(objdir)/m_cheat.o \
+	$(objdir)/m_statedump.o \
 	$(objdir)/p_fab.o \
 	$(objdir)/p_hacks.o \
 	$(objdir)/d_items.o \
 	$(objdir)/d_main.o \
 	$(objdir)/dstrings.o \
 	$(objdir)/acbot.o \
+	$(objdir)/b_look.o \
+	$(objdir)/b_game.o \
 	$(objdir)/b_bot.o \
-	$(objdir)/b_path.o
+	$(objdir)/b_path.o \
+	$(objdir)/widget.o \
+	$(objdir)/menudef.o \
+	$(objdir)/SoftwareRenderBackend.o
 
 export util_objects = \
 	$(objdir)/command.o \
@@ -187,18 +204,38 @@ export util_objects = \
 	$(objdir)/m_archive.o \
 	$(objdir)/m_bbox.o \
 	$(objdir)/m_dll.o \
-	$(objdir)/m_fixed.o \
 	$(objdir)/m_misc.o \
 	$(objdir)/m_random.o \
-	$(objdir)/m_swap.o \
 	$(objdir)/md5.o \
 	$(objdir)/parser.o \
-	$(objdir)/tables.o \
 	$(objdir)/vfile.o \
 	$(objdir)/wad.o \
 	$(objdir)/w_wad.o \
+	$(objdir)/z_ascache.o \
 	$(objdir)/z_cache.o \
 	$(objdir)/z_zone.o
+
+# m_fixed, m_swap and tables live in util_base/ (the CMake util_base library).
+export util_base_objects = \
+	$(objdir)/compat.o \
+	$(objdir)/compat_deh.o \
+	$(objdir)/compat_detect.o \
+	$(objdir)/compat_mbf.o \
+	$(objdir)/demo_format.o \
+	$(objdir)/mserv.o \
+	$(objdir)/netchat.o \
+	$(objdir)/netfile.o \
+	$(objdir)/netfile_core.o \
+	$(objdir)/netrepair.o \
+	$(objdir)/netserver.o \
+	$(objdir)/netstate.o \
+	$(objdir)/netticcmd.o \
+	$(objdir)/netwait.o \
+	$(objdir)/palettecopy.o \
+	$(objdir)/botcfg.o \
+	$(objdir)/m_fixed.o \
+	$(objdir)/m_swap.o \
+	$(objdir)/tables.o
 
 export audio_objects = \
 	$(objdir)/qmus2mid.o \
@@ -223,17 +260,31 @@ export video_objects = \
 	$(objdir)/r_plane.o \
 	$(objdir)/r_segs.o \
 	$(objdir)/r_sky.o \
+	$(objdir)/r_skygen.o \
 	$(objdir)/r_splats.o \
 	$(objdir)/r_sprite.o \
 	$(objdir)/r_things.o \
+	$(objdir)/r_corona.o \
+	$(objdir)/r_skin.o \
+	$(objdir)/r_fogwater.o \
 	$(objdir)/r_anim.o \
 	$(objdir)/oglrenderer.o \
 	$(objdir)/oglshaders.o \
-	$(objdir)/oglhelpers.o
+	$(objdir)/oglhelpers.o \
+	$(objdir)/hw_gbuffer.o \
+	$(objdir)/hw_postfx.o \
+	$(objdir)/hw_lightdefs.o \
+	$(objdir)/hw_quadbatch.o \
+	$(objdir)/hw_shadowmap.o
 
 export net_objects = \
 	$(objdir)/n_interface.o \
 	$(objdir)/n_connection.o \
+	$(objdir)/n_netfil.o \
+	$(objdir)/n_netrepair.o \
+	$(objdir)/n_netwait.o \
+	$(objdir)/n_mserv.o \
+	$(objdir)/EnetNetworkAdapter.o \
 	$(objdir)/sv_main.o \
 	$(objdir)/sv_cmds.o \
 	$(objdir)/cl_main.o
@@ -256,11 +307,11 @@ export grammar_objects = \
 	$(objdir)/parser_driver.o
 
 
-objects = $(engine_objects) $(util_objects) $(audio_objects) $(video_objects) \
+objects = $(engine_objects) $(util_objects) $(util_base_objects) $(audio_objects) $(video_objects) \
 	$(net_objects) $(sdl_objects) $(grammar_objects)
 
 
-SUBDIRS = engine util audio video net grammars tools
+SUBDIRS = engine util util_base audio video net grammars tools
 
 
 # explicit rules
@@ -298,7 +349,7 @@ sdl	:
 	$(MAKE) -C interface/sdl
 
 versionstring:
-	$(CC) -c $(CFLAGS) -DSVN_REV=\"`svn info | grep Revision | sed -e 's/Revision: //'`\" engine/d_main.cpp -o objs/d_main.o
+	$(CC) -c $(CFLAGS) -DSVN_REV=\"$(shell svn info 2>/dev/null | sed -n 's/Revision: //p')\" engine/d_main.cpp -o objs/d_main.o
 
 
 
@@ -319,14 +370,18 @@ tnl	:
 endif
 
 
+# Not named "thirdparty": that directory exists, so make would treat the target as up to date.
+thirdparty-libs:
+	$(MAKE) -C thirdparty
+
 ifdef DYNAMIC
 # main program
-$(exename) : engine util audio video net sdl grammars versionstring
-	$(LD) $(LDFLAGS) $(objects) $(LIBS) -o $@
+$(exename) : engine util util_base audio video net sdl grammars thirdparty-libs versionstring
+	$(LD) $(LDFLAGS) $(objects) thirdparty/libzdbsp.a thirdparty/libumapinfo.a $(LIBS) -o $@
 else
 # all in one
-$(exename) : engine util audio video net sdl grammars versionstring
-	$(LD) $(LDFLAGS) $(objects) $(LIBS) $(OPENGLLIBS) -o $@
+$(exename) : engine util util_base audio video net sdl grammars thirdparty-libs versionstring
+	$(LD) $(LDFLAGS) $(objects) thirdparty/libzdbsp.a thirdparty/libumapinfo.a $(LIBS) $(OPENGLLIBS) -o $@
 endif
 
 #============================================================================

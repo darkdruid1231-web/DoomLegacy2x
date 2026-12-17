@@ -103,7 +103,7 @@ bool NetFile_ClientDownloading() { return client.Downloading(); }
 
 netfile_result_e NetFile_ClientCheck(LConnection *srv, std::string &err)
 {
-    bool allowed = !M_CheckParm("-nodownload") && cv_download_files.value;
+    bool allowed = !M_CheckParm("-nodownload") && !M_CheckParm("-nofiles") && cv_download_files.value;
     return Conv(client.Check(srv, allowed, err));
 }
 

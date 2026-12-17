@@ -346,6 +346,8 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
         {
             p->attackdown = true;
             p->FireWeapon();
+            if (game.mode != gm_heretic && game.mode != gm_hexen)
+                return; // 1x p_pspr.c:650: firing skips the weapon bob
         }
     }
     else
@@ -674,7 +676,8 @@ static void P_GunShot(PlayerPawn *p, bool accurate)
     if (!accurate)
     {
         angle += P_SignedRandom() << 18;
-        sine += RandomGauss() / 16; // TEST vertical scatter
+        if (game.demoversion >= 129) // 1x has no vertical scatter, so old demos must not have it
+            sine += RandomGauss() / 16; // TEST vertical scatter
     }
 
     PuffType = MT_PUFF;

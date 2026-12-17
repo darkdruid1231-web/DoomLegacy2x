@@ -27,6 +27,7 @@
 #include <strings.h>
 #include "p_fab.h"
 #include "headless.h"
+#include "frame_dump.h"
 #include "m_statedump.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -38,6 +39,7 @@
 #include "chex.h"
 #include "compat.h"
 #include "command.h"
+#include "cvars.h"
 #include "console.h"
 
 #include "d_event.h"
@@ -129,6 +131,19 @@ bool D_OldDoomBossRules()
 bool D_IsChexQuest()
 {
     return mission == gmi_chex1;
+}
+
+// Which BEX story/map-name set to apply. 0 = Doom 1 (E*TEXT, HUSTR_E*),
+// 1 = Doom 2 (C*TEXT, HUSTR_n), 2 = TNT (T*TEXT, THUSTR_*), 3 = Plutonia.
+int D_BexStoryGroup()
+{
+    switch (mission)
+    {
+        case gmi_tnt: return 2;
+        case gmi_plut: return 3;
+        case gmi_doom2: return 1;
+        default: return 0;
+    }
 }
 
 static bool modified_game = false;
@@ -286,6 +301,14 @@ void D_DoomLoop()
     // main game loop
     while (1)
     {
+        // One tic, one presented frame, no sleep. Only when -framedump is set.
+        if (FrameDump_Active())
+        {
+            game.TryRunTics(1);
+            if (!game.dedicated)
+                game.Display();
+            continue;
+        }
 #ifdef SDL2
         Uint32 frame_start = SDL_GetTicks();
 #endif
@@ -446,7 +469,7 @@ static void D_IdentifyVersion()
     // The -iwad parameter just means that we MUST have this wad file
     // in order to continue. It is also loaded right after legacy.wad.
 
-#define NUM_IWADS 11
+#define NUM_IWADS 13
     struct
     {
         const char *wadname;
@@ -465,6 +488,8 @@ static void D_IdentifyVersion()
         {"heretic1.wad", gm_heretic, gmi_heretic},
         {"chex1.wad", gm_doom1, gmi_chex1},
         {"chex.wad", gm_doom1, gmi_chex1},
+        {"freedoom2.wad", gm_doom2, gmi_doom2},
+        {"freedoom1.wad", gm_doom1, gmi_ultimate},
     };
 
     // default
@@ -550,8 +575,8 @@ static void D_IdentifyVersion()
         {
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
-                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad or chex.wad\n"
-                    "from any shareware or commercial version of Doom, Heretic or Hexen!\n");
+                    "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad, chex.wad,\n"
+                    "freedoom1.wad or freedoom2.wad.\n");
         }
     }
 
@@ -688,6 +713,68 @@ void D_SetPaths()
 //
 // D_DoomMain
 //
+/// 1x d_main.c:3366-3440: the switches that set game cvars.  They affect only the game started at the
+/// command line (the cvars are NETVARs, so a server sends them to its clients).
+static void D_ApplyGameSwitches()
+{
+    if (M_CheckParm("-splitscreen"))
+        cv_splitscreen.Set(1);
+    if (M_CheckParm("-nomonsters"))
+        cv_nomonsters.Set(1);
+    if (M_CheckParm("-respawn"))
+        cv_respawnmonsters.Set(1);
+    if (M_CheckParm("-coopmonsters"))
+        cv_monbehavior.Set(1);
+    if (M_CheckParm("-infight"))
+        cv_monbehavior.Set(2);
+    if (M_CheckParm("-teamplay"))
+        cv_teamplay.Set(1);
+    if (M_CheckParm("-teamskin"))
+        cv_teamplay.Set(2);
+    // setting deathmatch also sets itemrespawn
+    if (M_CheckParm("-altdeath"))
+        cv_deathmatch.Set(2);
+    else if (M_CheckParm("-deathmatch"))
+        cv_deathmatch.Set(1);
+    if (M_CheckParm("-fast"))
+        cv_fastmonsters.Set(1);
+
+    if (M_CheckParm("-timer"))
+    {
+        if (M_IsNextParm())
+            cv_timelimit.Set(M_GetNextParm());
+        else
+            CONS_Printf("Switch  -timer <minutes>\n");
+    }
+    if (M_CheckParm("-avg")) // "Austin Virtual Gaming": 20 minute games
+        cv_timelimit.Set(20);
+
+    // not meant to be saved in the config, still supported at the command line
+    if (M_CheckParm("-turbo"))
+    {
+        if (M_IsNextParm())
+            COM.AppendText(va("turbo %s\n", M_GetNextParm()));
+        else
+            CONS_Printf("Switch  -turbo <10-255>\n");
+    }
+
+    if (M_CheckParm("-window")) // 1x d_main.c:3228: do not use fullscreen
+        cv_fullscreen.Set(0);
+    if (M_CheckParm("-nomouse"))
+        cv_usemouse[0].Set(0);
+
+    // 1x switches that belong to other platforms or to features 2x does not have: accepted, with a note
+    static const char *const ignored[] = {"-predicting", "-nodinput", "-sounddriver", "-ds3d",    "-winmidi",
+                                          "-winvoodoo",  "-doomatic", "-gettickcount", "-cdrom",  "-cddev",
+                                          "-display",    "-statcopy", "-native",     "-highcolor", "-truecolor",
+                                          "-bpp",        "-screendeg", "-left",      "-right",    "-lang",
+                                          "-game",       "-devgame",  "-wart",       "-v",        "-v2"};
+    for (const char *sw : ignored)
+        if (M_CheckParm(sw))
+            CONS_Printf("The 1x switch %s is not used by this version.\n", sw);
+}
+
+
 bool D_DoomMain()
 {
     sprintf(LEGACY_VERSION_BANNER,
@@ -713,6 +800,7 @@ bool D_DoomMain()
         printf("%s\n", D_MakeTitleString(LEGACY_VERSION_BANNER));
         printf("Usage: legacy [-opengl] [-newui] [-iwad xxx.wad] [-file pwad.wad stuff.zip ...] "
                "[-warp <map>] [-skill <1-5>]\n");
+        printf("  -framedump file -frametic N   write one software PPM at map tic N and quit\n");
         return false;
     }
 
@@ -828,6 +916,17 @@ bool D_DoomMain()
         }
     }
 
+    // 1x d_main.c:2910: -dehacked / -deh <files> load DeHackEd patches (the file cache recognizes them)
+    for (int p = 1; p < myargc; p++)
+    {
+        if (!strcasecmp(myargv[p], "-deh") || !strcasecmp(myargv[p], "-dehacked"))
+        {
+            for (p++; p < myargc && myargv[p][0] != '-' && myargv[p][0] != '+'; p++)
+                D_AddFile(myargv[p]);
+            p--;
+        }
+    }
+
     // Load autoload files into startup list (before file cache initialization)
     for (int i = 0; i < num_autoload_files; i++)
     {
@@ -856,14 +955,14 @@ bool D_DoomMain()
         I_Error("A WAD file was not found\n");
 
     // see that legacy.wad version matches program version (only if legacy.wad was loaded)
-    if (!M_CheckParm("-noversioncheck") && fc.FindNumForName("VERSION", true) != -1)
+    if (!M_CheckParm("-noversioncheck") && !M_CheckParm("-nocheckwadversion") && fc.FindNumForName("VERSION", true) != -1)
         D_CheckWadVersion();
 
     // Initialize renderer data (textures, sprites) now that the file cache is ready.
     // R_ServerInit was removed from SV_Init because SV_Init is called early (before
     // the file cache) to register CVars for config loading.
     extern void R_ServerInit();
-    R_ServerInit();
+    R_ServerInit(); // R_InitSprites -> R_InitSkins (the S_SKIN loader in r_sprite.cpp)
 
     // Start async resource loader after file cache is ready
     AsyncCache_Init();
@@ -927,6 +1026,8 @@ bool D_DoomMain()
     // Parse MENUDEF lumps (mod-declared menus) now that all WADs are loaded.
     MenuDef_LoadAll();
 
+    D_ApplyGameSwitches();
+
     bool public_server = game.dedicated || M_CheckParm("-server");
     bool autostart = public_server; // server starts automatically
     int episode = 1;
@@ -962,15 +1063,18 @@ bool D_DoomMain()
     }
 
     // 1x d_main.c: -playdemo / -timedemo play a demo and quit, -record records the game started
+    bool demo_given = false; // the demo replaces the title screen loop
     p = M_CheckParm("-playdemo");
     if (p && M_IsNextParm())
     {
+        demo_given = true;
         singledemo = true; // quit after playing a demo from cmdline
         G_DeferedPlayDemo(myargv[p + 1]);
         autostart = false;
     }
     else if ((p = M_CheckParm("-timedemo")) && M_IsNextParm())
     {
+        demo_given = true;
         singledemo = true;
         G_TimeDemo(myargv[p + 1]);
         autostart = false;
@@ -985,8 +1089,12 @@ bool D_DoomMain()
     {
         if (warp_map > 0)
         {
-            // Direct warp to specific map - bypass the newgame command
+            // Direct warp to specific map - bypass the newgame command.
+            // A dedicated server or -server must still open the socket: SV_StartGame alone
+            // left netgame clear, so the wait for players never ran and nobody could join.
             game.SV_SpawnServer(false);
+            if (public_server)
+                game.SV_SetServerState(true);
             game.SV_StartGame(sk, warp_map, 0);
         }
         else
@@ -994,7 +1102,7 @@ bool D_DoomMain()
             BeginGame(episode, sk, public_server);
         }
     }
-    else
+    else if (!demo_given)
         game.StartIntro(); // start up intro loop
 
     // push all "+" parameter into the command buffer (they are not yet executed!)

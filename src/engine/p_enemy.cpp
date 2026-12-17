@@ -562,9 +562,9 @@ bool DActor::P_Move(int dropoff_kind)
         while (ccc->spechit.size())
         {
             line_t *ld = ccc->spechit.back();
-            // if the special is not a door
-            // that can be opened,
-            // return false
+            // 1x p_enemy.c:1118: good when P_UseSpecialLine returns true, which is a door (or
+            // switch) the monster actually operated. A special it cannot use stays blocked, so
+            // the chase picks another direction instead of standing on the line.
             if (mp->ActivateLine(ld, this, 0, SPAC_USE))
             {
                 good = true;
@@ -1871,6 +1871,8 @@ void A_Fall(DActor *actor)
 
     // So change this if corpse objects
     // are meant to be obstacles.
+    if (game.demoversion < 131)
+        return; // 1x p_enemy.c:4225: old versions did the rest in P_KillMobj
     actor->flags |= MF_DROPOFF;
     actor->height *= 0.25;
     actor->radius *= 0.9375; // TODO huh?

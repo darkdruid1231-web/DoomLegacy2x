@@ -281,8 +281,11 @@ void crusher_t::Think()
     }
     else if (res == res_crushed)
     {
-        // slow down slow crushers on obstacle (unless they are really fast)
-        if (game.mode != gm_hexen && downspeed < CEILSPEED * 3)
+        // Slow crushers ease off when blocked. Vanilla fast crush (specials 6/77/164/183)
+        // keeps CEILSPEED*2; 1.48.18 only applies the 1/8 crawl to the slow types and to
+        // generalized crushers whose speed is below CEILSPEED*3. NoSlowdown marks the
+        // vanilla fast type so a speed of 2 is not treated as slow.
+        if (!(type & NoSlowdown) && game.mode != gm_hexen && downspeed < CEILSPEED * 3)
             speed = -CEILSPEED / 8;
     }
 }

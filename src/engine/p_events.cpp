@@ -33,6 +33,7 @@
 
 #include "p_effects.h"
 #include "p_polyobj.h"
+#include "p_setup.h"
 #include "p_spec.h"
 
 extern mobjtype_t TranslateThingType[];
@@ -473,8 +474,19 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             break;
         case 70: // Teleport
             if (!side)
-                // Only teleport when crossing the front side of a line
-                success = EV_Teleport(tag, line, mo, args[1], args[2]);
+            {
+                // Only teleport when crossing the front side of a line.
+                // Doom-format XDOOM stores the target and the TP_* flags in one
+                // byte. Hexen special 70 keeps type and flags in separate args.
+                if (line && line->doomspecial)
+                {
+                    int ttype = 0, tflags = 0;
+                    UnpackDoomTeleport(args[1], ttype, tflags);
+                    success = EV_Teleport(tag, line, mo, ttype, tflags);
+                }
+                else
+                    success = EV_Teleport(tag, line, mo, args[1], args[2]);
+            }
             break;
         case 71: // Teleport, no fog (silent)
             if (!side)
@@ -693,6 +705,16 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
         break;
         case 201: // ZDoom Generic_Ceiling
         {
+            // Doom 151/166/186 raise the ceiling to the highest neighbor and
+            // lower the floor to the lowest. The XDOOM byte only describes the ceiling.
+            if (line && (line->doomspecial == 151 || line->doomspecial == 166 ||
+                         line->doomspecial == 186))
+            {
+                bool up = EV_DoCeiling(tag, line, ceiling_t::HnC, CEILSPEED, 0, 0);
+                bool down = EV_DoFloor(tag, line, floor_t::LnF, -FLOORSPEED, 0, 0);
+                success = up || down;
+                break;
+            }
             bool neg_height = args[4] & 0x20;
             success = EV_DoCeiling(tag,
                                    line,
@@ -710,8 +732,62 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             success = EV_DoPlat(
                 tag, line, ZDoom_GenLift(args[3]), SPEED(args[1]), TICS(args[2]), HEIGHT(args[4]));
             break;
-        case 217: // ZDoom Stairs_BuildUpDoom (TODO only partial implementation)
-            success = EV_BuildStairs(tag, 0, SPEED(args[1]), HEIGHT(args[2]), 0);
+        case 217: // ZDoom Stairs_BuildUpDoom
+        {
+            // Turbo Doom stairs (100/127/257/259) crush while they build when Boom
+            // rules are on. 1.48.18 uses FLOORSPEED*4 and a step of 16; the damage
+            // is the usual 10. Other stairs do not crush.
+            int crush = 0;
+            if (line && (line->doomspecial == 100 || line->doomspecial == 127 ||
+                         line->doomspecial == 257 || line->doomspecial == 259))
+                crush = 10;
+            success = EV_BuildStairs(tag, 0, SPEED(args[1]), HEIGHT(args[2]), crush);
+        }
+        break;
+        case 205: // ZDoom Generic_Crusher (tag, down speed, up speed, silent, damage)
+        {
+            // args[3] bit 0 is silent. Bit 1 is the vanilla fast crusher, which
+            // does not crawl at CEILSPEED/8 when something is in the way.
+            int flags = 0;
+            if (args[3] & 1)
+                flags |= ceiling_t::Silent;
+            if (args[3] & 2)
+                flags |= crusher_t::NoSlowdown;
+            success = EV_DoCrusher(
+                tag, flags, SPEED(args[2]), SPEED(args[1]), args[4], HEIGHT(8));
+        }
+        break;
+        case 230: // Plat_UpByValueStayTx (tag, speed, height in 8-unit steps)
+        {
+            // Doom 14/15/66/67 and Boom 143/144/148/149. Height 3 is 24, height 4
+            // is 32. 1.48.18 copies the front floor texture when the plat starts.
+            success = EV_DoFloor(tag,
+                                 line,
+                                 floor_t::RelHeight | floor_t::SetTexture,
+                                 SPEED(args[1]),
+                                 0,
+                                 8 * HEIGHT(args[2]));
+            if (success && line && line->frontsector)
+            {
+                int s = -1;
+                while ((s = FindSectorFromTag(tag, s)) >= 0)
+                    sectors[s].floorpic = line->frontsector->floorpic;
+            }
+        }
+        break;
+        case 231: // Plat_ToggleCeiling: floor toggles between floor and ceiling
+            success = EV_DoPlat(tag, line, plat_t::CeilingToggle, PLATSPEED, 0, 0);
+            break;
+        case 228: // ZDoom Plat_RaiseAndStayTx0
+            // Doom 20/22/47/68/95. 1x EV_DoPlat(PLATT_raiseToNearestAndChange):
+            // rise to the next higher neighbor, copy the front sector's floor
+            // texture, clear the sector special, and stay there.
+            success = EV_DoPlat(tag,
+                                line,
+                                plat_t::NHnF | plat_t::SetTexture | plat_t::ZeroSpecial,
+                                SPEED(args[1]),
+                                0,
+                                0);
             break;
         case 215:      // ZDoom Teleport_Line
             if (!side) // Only teleport when crossing the front side of a line
@@ -748,8 +824,26 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             switch (args[0])
             {
                 case LINE_LEGACY_FS:
-                    if (side == 0 || args[1] == 0) // 1-sided?
-                        success = FS_RunScript(tag, mo);
+                    // 1.48.18 lets a monster cross 272-275 only when the line has
+                    // ALLTRIGGER (already mapped to ML_MONSTERS_CAN_ACTIVATE).
+                    // Use and gun script lines are player-only.
+                    if (line && mo && !(mo->flags & MF_PLAYER) &&
+                        GET_SPAC(line->flags) != SPAC_CROSS)
+                        break;
+                    if (side == 0 || args[1] == 0)
+                    {
+                        // T_RunScript returns void. A one-shot still clears, and a
+                        // use line still changes its switch, when the script is missing.
+                        // A gun line does not change the switch texture.
+                        FS_RunScript(tag, mo);
+                        if (line && GET_SPAC(line->flags) == SPAC_IMPACT)
+                        {
+                            if (!(line->flags & ML_REPEAT_SPECIAL))
+                                line->special = 0;
+                        }
+                        else
+                            success = true;
+                    }
                     break;
 
                 default:

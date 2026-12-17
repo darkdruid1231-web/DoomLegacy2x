@@ -93,6 +93,7 @@
 #include "m_bbox.h"
 #include "m_random.h"
 #include "p_maputl.h"
+#include "parity_trace_game.h"
 
 #include "p_enemy.h"
 
@@ -176,6 +177,46 @@ const fixed_t MAXWATERSTEP = 37;   ///< Same, but in water.
  */
 pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allowdropoff, int dropoff_kind)
 {
+    // Snapshots the move only when a trace window is hot. Destructor logs the result
+    // of whichever return fires, so a disabled trace does not format anything.
+    struct TryTr
+    {
+        Actor *self;
+        fixed_t x0, y0, nx, ny;
+        bool on;
+        bool have;
+        bool ok;
+        position_check_t *ccc;
+        TryTr(Actor *a, fixed_t nx_, fixed_t ny_)
+            : self(a), x0(0), y0(0), nx(nx_), ny(ny_), on(false), have(false), ok(false), ccc(NULL)
+        {
+            if (!parity_trace_hot || !PT_WantMove(a))
+                return;
+            on = true;
+            x0 = a->pos.x;
+            y0 = a->pos.y;
+        }
+        void mark(bool ok_, position_check_t *c)
+        {
+            if (!on)
+                return;
+            have = true;
+            ok = ok_;
+            ccc = c;
+        }
+        ~TryTr()
+        {
+            if (have)
+                PT_TryMove(self, x0, y0, nx, ny, ok, ccc);
+        }
+    } tr(this, nx, ny);
+#define TRY_RETURN(okv)                                          \
+    do                                                           \
+    {                                                            \
+        tr.mark((okv), ccc);                                     \
+        return pair<bool, position_check_t *>((okv), ccc);       \
+    } while (0)
+
     vec_t<fixed_t> newpos(nx, ny, pos.z);
 
     // TODO the problems with the collision check code are
@@ -198,19 +239,21 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         {
             // try to climb on top of it
             // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
-            if ((game.mode >= gm_heretic || Inherits<PlayerPawn>()) && ccc->block_thing->Top() - Feet() <= MAXSTEP &&
+            // a vanilla demo (version < 111) never climbs onto a thing (1x p_map.c:1226)
+            if ((game.mode >= gm_heretic || (Inherits<PlayerPawn>() && game.demoversion >= 111)) &&
+                ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
                 // height &&
                 ccc->op.top - ccc->block_thing->Top() >= height)
                 floor_thing = ccc->block_thing;
             else
-                return pair<bool, position_check_t *>(false, ccc);
+                TRY_RETURN(false);
         }
         else
         {
             // must be a blocking line
             CheckLineImpact(ccc->spechit);
-            return pair<bool, position_check_t *>(false, ccc);
+            TRY_RETURN(false);
         }
     }
 
@@ -222,7 +265,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         if (ccc->op.Range() < height)
         {
             CheckLineImpact(ccc->spechit);
-            return pair<bool, position_check_t *>(false, ccc);
+            TRY_RETURN(false);
         }
 
         ccc->floatok = true; // if we float to the correct height first, we will fit
@@ -233,12 +276,12 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             if (Top() > ccc->op.top)
             {
                 vel.z = -8;
-                return pair<bool, position_check_t *>(false, ccc);
+                TRY_RETURN(false);
             }
             else if (Feet() < ccc->op.bottom && ccc->op.Drop() > MAXSTEP)
             {
                 vel.z = 8;
-                return pair<bool, position_check_t *>(false, ccc);
+                TRY_RETURN(false);
             }
         }
 
@@ -248,7 +291,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         {
             CheckLineImpact(ccc->spechit);
             ccc->skyimpact = ccc->op.top_sky;
-            return pair<bool, position_check_t *>(false, ccc); // must lower itself to fit
+            TRY_RETURN(false); // must lower itself to fit
         }
 
         // do we hit the lower texture without being able to climb the step?
@@ -263,7 +306,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             {
                 CheckLineImpact(ccc->spechit);
                 ccc->skyimpact = ccc->op.bottom_sky;
-                return pair<bool, position_check_t *>(false, ccc); // too big a step up
+                TRY_RETURN(false); // too big a step up
             }
         }
 
@@ -272,13 +315,13 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             compat::BouncerStepTooHigh((flags3 & MF3_BOUNCES) != 0,
                                        (flags & (MF_MISSILE | MF_NOGRAVITY)) != 0,
                                        P_ActorSentient(this), (ccc->op.bottom - pos.z).Float()))
-            return pair<bool, position_check_t *>(false, ccc);
+            TRY_RETURN(false);
 
         // MBF: falling objects do not go up too many steps (1x p_map.c:2349)
         if (P_MbfAI() && (eflags & MFE_FALLING) &&
             (ccc->op.bottom - pos.z).value() >
                 SlideFixedMul(vel.x.value(), vel.x.value()) + SlideFixedMul(vel.y.value(), vel.y.value()))
-            return pair<bool, position_check_t *>(false, ccc);
+            TRY_RETURN(false);
 
         // 1x p_map.c:2210-2337: the dropoff line only stays noted for a move over a real dropoff
         if (ccc->dropoffline &&
@@ -286,8 +329,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             ccc->dropoffline = NULL;
 
         // are we afraid of the dropoff?
-        // (1x P_TryMove dropoff decision, see compat::DecideDropoff)
-        if (!allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
+        // 1x P_TryMove only applies this when a contacted line lowered tmr_dropoffz
+        // (tmr_dropoffline). A higher neighbor that raises the floor opening is not a ledge.
+        if (ccc->dropoffline && !allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
             if (ccc->op.Drop() > MAXSTEP)
             {
                 compat::State &cs = compat::Get();
@@ -311,14 +355,13 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                 compat::DropoffResult dr = compat::DecideDropoff(cs, setup, in);
                 ccc->felldown = dr.felldown;
                 if (dr.result == compat::DROPOFF_RESULT_BLOCK)
-                    return pair<bool, position_check_t *>(
-                        false, ccc); // don't go over a dropoff (unless blasted)
+                    TRY_RETURN(false); // don't go over a dropoff (unless blasted)
             }
 
         // are we unable to leave the floor texture? (water monsters)
         if (flags2 & MF2_CANTLEAVEFLOORPIC &&
             (ccc->op.bottompic != subsector->sector->floorpic || ccc->op.bottom != Feet()))
-            return pair<bool, position_check_t *>(false, ccc);
+            TRY_RETURN(false);
     }
 
     // the move is ok, so link the thing into its new position
@@ -371,8 +414,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         }
     }
 
-    return pair<bool, position_check_t *>(true, ccc);
+    TRY_RETURN(true);
 }
+#undef TRY_RETURN
 
 //=====================================================================
 //              Actor position checking and setting
@@ -575,19 +619,19 @@ static bool PIT_CheckThing(Actor *thing)
     const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
-    if (z_reach_check)
+    // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
+    // Missiles still use the overhead test at p_map.c:853, so a fireball
+    // flies over a corpse whose height was shrunk.
+    const bool solid_any_height = game.demoversion < 111 && game.mode < gm_heretic &&
+                                  !(tmthing->flags & MF_MISSILE);
+    if (z_reach_check && !solid_any_height)
     {
-        // outside Z reach?
-        if (tmthing->Feet() >= thing->Top())
-        {
-            // over
-            return true;
-        }
-        else if (tmthing->Top() <= thing->Feet())
-        {
-            // under thing
-            return true;
-        }
+        // 1x p_map.c PIT_CheckThing: overhead and under are strict. A missile
+        // whose feet are exactly on a barrel's top still hits it.
+        if (tmthing->Feet() > thing->Top())
+            return true; // over
+        if (tmthing->Top() < thing->Feet())
+            return true; // under
     }
 
     // things overlap geometrically
@@ -773,7 +817,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // The bounding box is extended by MAXRADIUS because Actors are grouped into mapblocks
         // based on their origin point, and can overlap into adjacent blocks by up to MAXRADIUS
         // units.
-        if (!(flags & MF_NOCLIPTHING) &&
+        // 1x p_map.c:1919 (DarkWolf95): a thing that is neither solid nor a missile (a falling
+        // corpse) is not checked against other things
+        if (!(flags & MF_NOCLIPTHING) && (game.mode >= gm_heretic || (flags & (MF_SOLID | MF_MISSILE))) &&
             !mp->blockmap->IterateThingsRadius(p.x, p.y, radius + MAXRADIUS, PIT_CheckThing))
             ret = false;
     }
@@ -1049,6 +1095,32 @@ static void P_HitSlideLine(line_t *ld)
 // This is a kludgy mess.
 void Actor::SlideMove()
 {
+    // One line for the whole slide, including the stairstep fallback. Built only
+    // when the trace window is hot and this actor is one we were asked to follow.
+    struct SlideTr
+    {
+        Actor *self;
+        fixed_t x0, y0, tx, ty;
+        bool on;
+        bool ok;
+        line_t *line;
+        SlideTr(Actor *a) : self(a), x0(0), y0(0), tx(0), ty(0), on(false), ok(false), line(NULL)
+        {
+            if (!parity_trace_hot || !PT_WantMove(a))
+                return;
+            on = true;
+            x0 = a->pos.x;
+            y0 = a->pos.y;
+            tx = x0 + a->vel.x;
+            ty = y0 + a->vel.y;
+        }
+        ~SlideTr()
+        {
+            if (on)
+                PT_Slide(self, x0, y0, tx, ty, ok, line);
+        }
+    } slide_tr(this);
+
     slidemo = this;
     int hitcount = 0;
 
@@ -1122,7 +1194,11 @@ retry:
             tsm_bestslidefrac = 65536;
 
         if (tsm_bestslidefrac <= 0)
+        {
+            slide_tr.ok = true;
+            slide_tr.line = tsm_bestslideline;
             return;
+        }
 
         tsm_xmove = SlideFixedMul(momx, tsm_bestslidefrac);
         tsm_ymove = SlideFixedMul(momy, tsm_bestslidefrac);
@@ -1144,10 +1220,14 @@ retry:
 
         if (!TryMove(pos.x + vel.x, pos.y + vel.y, true).first)
             goto retry;
+        slide_tr.ok = true;
+        slide_tr.line = tsm_bestslideline;
         return;
     }
 
 stairstep:
+    slide_tr.ok = false;
+    slide_tr.line = tsm_bestslideline;
     // Allow things to drop off.
     if (!TryMove(pos.x, pos.y + vel.y, true).first)
         TryMove(pos.x + vel.x, pos.y, true);
@@ -1368,7 +1448,11 @@ static bool PTR_AimTraverse(intercept_t *in)
                                      th->Inherits<PlayerPawn>() != NULL))
         return true;
 
-    if (!(th->flags & MF_VALIDTARGET) || !(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE))
+    // 1x p_map.c:2801: any shootable thing can be aimed at, including barrels. MF_VALIDTARGET is
+    // only monsters and players, so requiring it made autoaim look past a barrel and the flat
+    // shot then went over it.
+    DActor *aimed = th->Inherits<DActor>();
+    if (!(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE) || (aimed && aimed->type == MT_POD))
         return true; // corpse or something
 
     // 1x p_map.c:3194: friends do not aim at friends (except players), at least not first
@@ -1444,6 +1528,23 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
 
     // found a target?
     sinpitch = trace.sin_pitch; // unchanged if no target was found
+    // PTR_AimTraverse stores dz/(ray length). On the flat traces monsters and
+    // unpitched players use, that ray length is the XY distance, so the value is the
+    // slope 1.x returns from P_AimLineAttack (finesine[0] is 25, not 0, so the trace
+    // is not exactly horizontal). LineAttack treats the value as sin(pitch) and the
+    // shot then climbs by tan(asin(slope)) and flies over the target. Recover the
+    // XY slope and hand back the sine of that pitch.
+    float slope = 0.f;
+    if (target_actor)
+    {
+        float c = sqrtf(1.0f - aimsine * aimsine);
+        if (c < 1.0e-4f)
+            c = 1.0e-4f;
+        slope = sinpitch / c;
+        sinpitch = slope / sqrtf(1.0f + slope * slope);
+    }
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        PT_Aim(this, slope, sinpitch, target_actor);
     return target_actor;
 }
 
@@ -1590,11 +1691,18 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     // do the trace
     LineTrace(ang, distance, sine, damage >= 0);
 
+    // Reads the trace globals at the return, so every exit logs the same way.
+    auto traced = [&](Actor *ret) -> Actor * {
+        if (PARITY_UNLIKELY(parity_trace_hot))
+            PT_LineAttack(this, sine, target_actor, target_line, hitsky, damage);
+        return ret;
+    };
+
     if (hitsky)
-        return NULL;
+        return traced(NULL);
 
     if (damage < 0)
-        return target_actor;
+        return traced(target_actor);
 
     vec_t<fixed_t> ipoint;
 
@@ -1622,13 +1730,20 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
       return true;
         */
 
+        // 1x p_map.c:3571: before version 125 the blood comes first, without wall splats
+        const bool old_blood = game.demoversion < 125 && !(target_actor->flags & MF_NOBLOOD);
+        if (old_blood)
+            mp->SpawnBlood(trace.Point(trace.frac - 10.0 / trace.length), damage);
+        else if (game.demoversion < 125 && game.mode < gm_heretic)
+            mp->SpawnPuff(trace.Point(trace.frac - 10.0 / trace.length), PuffType, true); // NOBLOOD target
+
         // hit thing, do damage
         target_actor->Damage(this, this, damage, dtype);
 
         // position a bit closer
         ipoint = trace.Point(trace.frac - 10.0 / trace.length);
 
-        if (!(target_actor->flags & MF_NOBLOOD || target_actor->flags2 & MF2_INVULNERABLE))
+        if (!old_blood && !(target_actor->flags & MF_NOBLOOD || target_actor->flags2 & MF2_INVULNERABLE))
         {
 
             /* TODO heretic blood splatter
@@ -1646,7 +1761,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         }
 
         if (game.mode < gm_heretic)
-            return target_actor;
+            return traced(target_actor);
 
         if (PuffType == MT_BLASTERPUFF1)
             PuffType = MT_BLASTERPUFF2; // Make blaster big puff
@@ -1662,7 +1777,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     if (PuffType != MT_NONE)
         mp->SpawnPuff(ipoint, PuffType, target_actor != NULL);
 
-    return target_actor;
+    return traced(target_actor);
 
 }
 
@@ -1996,7 +2111,10 @@ static bool PIT_RadiusAttack(Actor *thing)
     // added:22-02-98: now checks also z dist for rockets exploding
     //                 above yer head...
     fixed_t dz = abs(thing->Center() - Bomb.b->pos.z);
-    fixed_t dist = temp > dz ? temp : dz;
+    // 1x p_map.c:4163: the z distance counts from version 112 on
+    fixed_t dist = temp;
+    if (game.demoversion >= 112 && dz > temp)
+        dist = dz;
 
     if (dist < 0)
         dist = 0;
@@ -2018,7 +2136,12 @@ static bool PIT_RadiusAttack(Actor *thing)
             !(Bomb.b->flags3 & MF3_FORCERADIUSDMG))
             return true;
 
-        int damage = (Bomb.damage * ((Bomb.radius - dist) / Bomb.radius)).floor() + 1;
+        // 1x p_map.c:4071,4162: the distance is truncated to whole units and the old splash
+        // damage is simply damage - distance
+        const int idist = dist.floor();
+        const int irad = Bomb.radius.floor();
+        int damage = (Bomb.damage != irad && irad > 0) ? (Bomb.damage * (Bomb.damage - idist) / irad) + 1 // MBF21
+                                                      : Bomb.damage - idist;
 
         // Hexen p_map.c PIT_RadiusAttack: players take a quarter of the blast
         if (game.mode == gm_hexen && thing->Inherits<PlayerPawn>())
@@ -2032,7 +2155,7 @@ static bool PIT_RadiusAttack(Actor *thing)
         }
         // must be in direct path
         if (thing->Damage(Bomb.b, Bomb.owner, damage, Bomb.dtype) && !(thing->flags & MF_NOBLOOD) &&
-            (Bomb.dtype & dt_TYPEMASK) < dt_LIVING)
+            (Bomb.dtype & dt_TYPEMASK) < dt_LIVING && game.demoversion >= 129) // 1x p_map.c:4205
             thing->mp->SpawnBloodSplats(thing->pos, damage, apx, apy);
     }
 

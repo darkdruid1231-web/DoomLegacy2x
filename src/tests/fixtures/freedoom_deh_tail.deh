@@ -1,0 +1,31 @@
+Patch File for DeHackEd v3.0
+Doom version = 19
+Patch format = 6
+
+# Reduced from Freedoom 0.13's DEHACKED lump. Frame edits come first. The
+# [STRINGS] section ends on TXT_D2E1 (an episode title Freedoom rewrites and
+# this engine has no slot for). A blank line, then the Cheat block whose
+# "No Clipping 1 = idclip" line used to segfault: the reader called
+# strcasecmp on a null token.
+
+Frame 47
+Duration = 4
+
+Frame 999999
+Duration = 1
+
+[STRINGS]
+# A comment here must not end the section. Freedoom's lump is full of these.
+GOTARMOR = Put on a force field vest.
+HUSTR_E1M1 = E1M1: Outer Prison
+QUITMSG = line one \
+line two
+TXT_D2E1 = Phase 2
+NOT_A_BEX_KEY = skipped
+= orphan
+
+Cheat 0
+No Clipping 1 = idclip
+No Clipping 2 = idspispopd
+No Clipping
+Bogus = xyzzy

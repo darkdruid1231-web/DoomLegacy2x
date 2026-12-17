@@ -56,6 +56,17 @@ void HWR_SetSpriteLightType(int num, int flags);
 /// If a script override applies to the sprite, fill `out` (position excluded).
 bool GetSpriteLightOverride(int sprite, FrameLight &out);
 
+/// Software coronas. Always considers the 1.x built-in sprite lights, then any
+/// setcorona() override. Hardware GetSpriteLightOverride stays script-gated.
+struct SpriteCoronaInfo
+{
+    unsigned char r, g, b, a;
+    float radius;
+    int ltype;
+    float zoff;
+};
+bool LookupSpriteCorona(int sprite, SpriteCoronaInfo &out);
+
 /// Called once at startup to populate the table from the hardcoded defaults.
 void InitLightDefs();
 

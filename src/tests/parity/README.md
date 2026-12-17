@@ -34,6 +34,92 @@ dummy drivers, no rendering; 300 tics take ~0.3 s).
 
 Dump format: see `include/headless.h`.
 
+### Software frames (task 115)
+
+`compare_frames.py` grabs one software frame from 1.48.18 and from 2.x and prints a short
+block: resolution, MAE, RMSE, percent of pixels over a channel threshold, per-channel error,
+top/mid/bottom bands, a 3x3 grid, and the bounding box of the largest diff cluster.
+`--png` writes one image, `1.x | 2.x | amplified diff`.
+
+2.x: `-framedump file.ppm -frametic N -width W -height H` (with `-warp` or `-timedemo`). No
+flag, no work. The run is one tic per presented frame and does not sleep. 1.48.18 has no
+framebuffer flag; `framehook.c` is an `LD_PRELOAD` on `SDL_UpdateRect` that writes the same
+PPM when `leveltime` hits `DL_FRAMETIC`. `DL_FAST=1` advances the SDL clock instead of sleeping.
+
+```
+python3 src/tests/parity/compare_frames.py run --scene e1m1_open --iwad DOOM1.WAD \
+    --bin1 "$DL_1X_DIR/doomlegacy" --legacy1 "$DL_1X_DIR/legacy.wad" \
+    --bin2 "$D2/doomlegacy" --legacy2 "$D2/legacy.wad" --png e1m1.png
+python3 src/tests/parity/compare_frames.py report a.ppm b.ppm --thr 8 --mae 6 --pct 8
+```
+
+Scenes: `e1m1_open` (tic 15, HUD included; MAE ≤ 2, ≤ 6% of pixels), `demo1_e1m5` (DEMO1 tic 250;
+MAE ≤ 2.5, ≤ 8%), `colortst` (legacy colour, fog and water as E1M1, status bar masked;
+MAE ≤ 2.5, ≤ 8%), `e1m1_corona` (same spawn with software coronas forced on; MAE ≤ 2.5, ≤ 8%),
+`e1m1_skygen` (same spawn with `skygen 12`; MAE ≤ 3, ≤ 10% of the view). `fogtst.zip` and
+`waterfail.wad` do not run in 1.48.18 against shareware `DOOM1.WAD` (Doom II texture names, then
+a segfault), so the fog and water coverage is the colortst frame.
+ctest `parity_frame_*` skips with exit 77 when `DOOM1.WAD` or `DL_1X_DIR` is missing, same
+as `parity_demo*`. `frame_compare_script` checks the report math and needs neither.
+
+### OpenGL frames
+
+`--renderer gl` grabs the same scenes from the OpenGL back buffer. 2.x `-framedump` calls
+`glReadPixels` before the swap and stores the rows right-side up. 1.48.18 is hooked at
+`SDL_GL_SwapBuffers` when `DL_FRAMEGL=1` (the software `SDL_UpdateRect` hook stays quiet).
+Both run under Xvfb with `LIBGL_ALWAYS_SOFTWARE=1`. The dummy SDL video driver is not used.
+The report and the 3-panel PNG are the same as software: `1.x GL | 2.x GL | amplified diff`.
+
+The matched config uses 1.48.18's default filter value 1 (Bilinear there, LN here), dynamic
+and static light on, fog on, coronas at each engine's default, and the 2.x-only post effects
+off. ctest `parity_gl_frame_*` skips with exit 77 when `DOOM1.WAD`, `DL_1X_DIR`, or a display
+(Xvfb) is missing. E1M1 at tic 15 is MAE 14.3 (43% of pixels over 8). DEMO1 at tic 250 is
+MAE 19.8. colortst at tic 8 is view MAE 11.2. The E1M1 opening has no sky and no torch in
+frame, so the corona and skygen shots match that frame.
+
+### Targeted trace
+
+When a demo diverges, cap the replay at the first bad tic and log only that window
+instead of adding prints and replaying the whole demo.
+
+2.x (no work unless the flag is set; outside the window the hot path is one branch):
+
+```
+doomlegacy -headless -maxtics 50 -statedump s2.txt -tracedemo 40:42 -tracefile t2.txt \
+    -iwad DOOM1.WAD -file legacy.wad -playdemo demo1
+```
+
+`-tracedemo <start>:<end>` (or a single tic) logs, one line each, only in that inclusive
+window: `RNG` (index, value, caller), `DMG` (target, source, inflictor, damage, health),
+`AIM` / `LATK` (slope or sine, hit), and player `MOVE` / `SLIDE` (start xy, target xy,
+result, blocking line or thing). `-tracemonsters` adds monster moves. The same three
+switches are `DL_TRACEDDEMO`, `DL_TRACEFILE` and `DL_TRACEMONSTERS`; a flag on the command
+line wins. Pass `-tracefile` — the engine redirects stderr to `stderr.txt` shortly after
+startup.
+
+`diff_trace.py` reads the dumps (and trace logs, when you have them):
+
+```
+# fields that differ on the first bad tic, then the first trace line that differs
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t1.txt t2.txt
+
+# one trace: the mismatch tic and one tic on either side
+python3 src/tests/parity/diff_trace.py compare s1.txt s2.txt --trace t2.txt
+
+# replay only as far as the first mismatch (exponential, then binary, on {maxtics})
+python3 src/tests/parity/diff_trace.py bisect --hi 1953 \
+    --cmd-a 'DL_STATEDUMP={dump} DL_MAXTICS={maxtics} "$D1/doomlegacy" -iwad "$IWAD" -playdemo demo1' \
+    --cmd-b '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} -iwad "$IWAD" -file "$D2/legacy.wad" -playdemo demo1' \
+    --trace-cmd '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} -tracedemo {lo}:{hi} -tracefile {trace} -iwad "$IWAD" -file "$D2/legacy.wad" -playdemo demo1'
+
+# or start the full cap and kill both as soon as a flushed tic differs (2.x fflush each tic)
+python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b s2.txt \
+    --cmd-a '...' --cmd-b '"$D2/doomlegacy" -headless -maxtics {maxtics} -statedump {dump} ...'
+```
+
+Placeholders in the commands: `{maxtics}` `{dump}` `{lo}` `{hi}` `{trace}`.
+Exit 0 when the dumps agree, 1 on the first divergence, 2 if a run produces no dump.
+
 Status of the patrol scenario (`run_state_compare.sh <DOOM1.WAD> <1x> <2x> 3000 --tol 1.0`): the RNG index
 is identical to 1x over 3000 tics and the zombie follows the same path; positions drift by about
 0.1 map units over 2800 tics because 2x multiplies the friction in floating point where 1x uses

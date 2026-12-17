@@ -36,6 +36,9 @@
 #define D_MAIN_H
 
 #include "d_event.h"
+
+/// 0 Doom 1, 1 Doom 2, 2 TNT, 3 Plutonia. Picks which BEX story texts apply.
+int D_BexStoryGroup();
 // doomtype
 #include "w_wad.h"
 // for MAX_WADFILES

@@ -36,10 +36,14 @@
 #include "r_things.h"
 
 #include "info.h"
+#include "sounds.h"
 #include "st_lib.h"
 #include "tables.h"
 #include "w_wad.h"
 #include "z_zone.h"
+#include <cstdio>
+#include <cstring>
+#include <strings.h>
 
 #include "hardware/md3.h"
 
@@ -91,6 +95,10 @@ skin_t::skin_t(const char *n, const char *spritename, const char *fprefix) : cac
               skin->soundsid[S_sfx[i].skinsound] = i;
           }
     */
+    index = 0;
+    translation = NULL;
+    for (int i = 0; i < NUMSKINSOUNDS; i++)
+        soundsid[i] = 0;
     sprite = sprites.Get(spritename);
 
     char lumpname[9];
@@ -139,6 +147,8 @@ skin_t::skin_t(const char *n, const char *spritename, const char *fprefix) : cac
 
 skin_t::~skin_t()
 {
+    if (translation)
+        Z_Free(translation);
     sprite->Release();
 
     for (int i = 0; i < SKIN_NUMFACES; i++)
@@ -148,6 +158,9 @@ skin_t::~skin_t()
 }
 
 static skin_t *the_skin; // TEMP
+static const int MAX_SKINS = 32;
+static skin_t *skin_list[MAX_SKINS];
+static int skin_count = 0;
 
 //
 // Initialize the basic skins
@@ -165,11 +178,28 @@ void R_InitSkins()
 #endif
 
     // make the standard Doom2 marine as the default skin
-    the_skin = new skin_t("default", "PLAY", "STF");
+    skin_count = 0;
+    the_skin = new skin_t("marine", "PLAY", "STF");
+    the_skin->index = 0;
+    skin_list[0] = the_skin;
+    skin_count = 1;
 
     int nwads = fc.Size();
     for (int i = 0; i < nwads; i++)
         R_AddSkins(i);
+}
+
+skin_t *R_SkinByIndex(int index)
+{
+    if (index < 0 || index >= skin_count || !skin_list[index])
+        return skin_list[0];
+    return skin_list[index];
+}
+
+byte *R_GetSkinColormap(int skin)
+{
+    skin_t *s = R_SkinByIndex(skin);
+    return (s && s->index == skin) ? s->translation : NULL;
 }
 
 skin_t *GetSkin()
@@ -227,7 +257,133 @@ void SetPlayerSkin(int playernum, char *skinname)
 //
 // Find skin sprites, sounds & optional status bar face, & add them
 //
+int R_SkinSoundSlot(const char *name_or_lump)
+{
+    if (!name_or_lump || !name_or_lump[0])
+        return -1;
+    const char *n = name_or_lump;
+    if ((n[0] == 'd' || n[0] == 'D') && (n[1] == 's' || n[1] == 'S'))
+        n += 2;
+    static const char *const names[skin_t::NUMSKINSOUNDS] = {
+        "plpain", "slop", "oof", "pldeth", "pdiehi", "noway", "punch", "radio", "jump", "ouch"};
+    for (int i = 0; i < skin_t::NUMSKINSOUNDS; i++)
+        if (!strcasecmp(n, names[i]))
+            return i;
+    return -1;
+}
+
+static void AddOneSkin(const char *text)
+{
+    if (skin_count >= MAX_SKINS)
+        return;
+    char name[32] = "skin";
+    char sprite[8] = "PLAY";
+    char face[4] = "STF";
+    snprintf(name, sizeof(name), "skin %d", skin_count);
+
+    // Line-oriented. Keywords are the same ones 1.x reads (name, sprite, face)
+    // plus a translation range, which the software drawer applies as a colormap.
+    const char *p = text;
+    while (*p)
+    {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            p++;
+        if (*p == '/' && p[1] == '/')
+        {
+            while (*p && *p != '\n')
+                p++;
+            continue;
+        }
+        char key[32], val[64];
+        int k = 0, v = 0;
+        while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && k < 31)
+            key[k++] = *p++;
+        key[k] = 0;
+        while (*p == ' ' || *p == '\t' || *p == '=')
+            p++;
+        while (*p && *p != '\n' && *p != '\r' && v < 63)
+            val[v++] = *p++;
+        val[v] = 0;
+        while (v > 0 && (val[v - 1] == ' ' || val[v - 1] == '\t'))
+            val[--v] = 0;
+        if (!key[0] || !val[0])
+            continue;
+        if (!strcasecmp(key, "name"))
+            strncpy(name, val, sizeof(name) - 1);
+        else if (!strcasecmp(key, "sprite") && strlen(val) >= 4)
+        {
+            memcpy(sprite, val, 4);
+            sprite[4] = 0;
+        }
+        else if (!strcasecmp(key, "face") && strlen(val) >= 3)
+        {
+            memcpy(face, val, 3);
+            face[3] = 0;
+        }
+    }
+
+    skin_t *sk = new skin_t(name, sprite, face);
+    sk->index = skin_count;
+    sk->translation = R_BuildSkinTranslation(text);
+    // Second pass: ds<sound> = ds<lump> replacements (1.x r_things.c R_AddSkins).
+    p = text;
+    while (*p)
+    {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            p++;
+        if (*p == '/' && p[1] == '/')
+        {
+            while (*p && *p != '\n')
+                p++;
+            continue;
+        }
+        char key[32], val[64];
+        int k = 0, v = 0;
+        while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && k < 31)
+            key[k++] = *p++;
+        key[k] = 0;
+        while (*p == ' ' || *p == '\t' || *p == '=')
+            p++;
+        while (*p && *p != '\n' && *p != '\r' && v < 63)
+            val[v++] = *p++;
+        val[v] = 0;
+        while (v > 0 && (val[v - 1] == ' ' || val[v - 1] == '\t'))
+            val[--v] = 0;
+        int slot = R_SkinSoundSlot(key);
+        if (slot < 0 || !val[0])
+            continue;
+        const char *repl = val;
+        if ((repl[0] == 'd' || repl[0] == 'D') && (repl[1] == 's' || repl[1] == 'S'))
+            repl += 2;
+        if (repl[0])
+            sk->soundsid[slot] = S_AddSkinSound(repl);
+    }
+    skin_list[skin_count++] = sk;
+    CONS_Printf("added skin '%s' (sprite %s)\n", name, sprite);
+}
+
 void R_AddSkins(int wadnum)
+{
+    unsigned n = fc.GetNumLumps(wadnum);
+    for (unsigned i = 0; i < n; i++)
+    {
+        int lump = (wadnum << 16) + i;
+        const char *lname = fc.FindNameForNum(lump);
+        if (!lname || strncmp(lname, "S_SKIN", 6) != 0)
+            continue;
+        int len = fc.LumpLength(lump);
+        if (len <= 0 || len > 8192)
+            continue;
+        char *data = (char *)Z_Malloc(len + 1, PU_STATIC, NULL);
+        fc.ReadLump(lump, data);
+        data[len] = 0;
+        AddOneSkin(data);
+        Z_Free(data);
+    }
+}
+
+#if 0
+void R_AddSkins_old(int wadnum)
 {
     int lump = 0;
     int numskins = 0;
@@ -365,6 +521,7 @@ void R_AddSkins(int wadnum)
       return;
     */
 }
+#endif
 
 //==========================================================================
 //                              sprite_t

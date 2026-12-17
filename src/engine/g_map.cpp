@@ -426,7 +426,9 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
             is_bot = true;
     if (!is_bot)
     {
-        pi->cmd.yaw = p->yaw >> 16;
+        extern short demo_spawn_turn;
+        pi->cmd.yaw = (p->yaw >> 16) + demo_spawn_turn;
+        demo_spawn_turn = 0;
         pi->cmd.pitch = 0;
     }
 
@@ -638,6 +640,22 @@ int Map::RespawnPlayers()
         {
             respawnqueue.pop_front();
             count++;
+            // A demo's monsters must see the player after it has moved, which is what
+            // 1x does when the player start is the first thing. Pull the pawn to the
+            // front only while a demo plays. In a normal game the pawn is spawned
+            // after the map things, so a monster's hit thrusts it before its own
+            // move and the slide shows up the same tic (1x P_Ticker).
+            if (demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 &&
+                !cv_deathmatch.value)
+            {
+                Thinker *t = p->pawn;
+                t->next->prev = t->prev;
+                t->prev->next = t->next;
+                t->next = thinkercap.next;
+                t->prev = &thinkercap;
+                thinkercap.next->prev = t;
+                thinkercap.next = t;
+            }
         }
         else
         {

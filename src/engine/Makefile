@@ -43,6 +43,9 @@ $(objdir)/%.o	: hud/%.cpp
 $(objdir)/%.o	: menu/%.cpp
 	$(CC) -c $(CFLAGS) $< -o $@
 
+$(objdir)/%.o	: menu/backends/%.cpp
+	$(CC) -c $(CFLAGS) $< -o $@
+
 $(objdir)/%.o	: scripting/%.cpp
 	$(CC) -c $(CFLAGS) $< -o $@
 

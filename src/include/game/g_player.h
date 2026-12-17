@@ -86,7 +86,8 @@ class PlayerOptions
     int Unserialize(LArchive &a);
 
     void Write(class BitStream *stream);
-    void Read(class BitStream *stream);
+    /// False when the packet ends early or the name does not fit (32 characters plus a NUL).
+    bool Read(class BitStream *stream);
 
     // ISerializer-based methods (TNL-independent)
     void Write(DoomLegacy::ISerializer &s);

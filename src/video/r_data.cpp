@@ -876,7 +876,9 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
 {
     glBindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
 
-    GLint magf = mag_filter ? mag_filter : (cv_grfiltermode.value ? GL_LINEAR : GL_NEAREST);
+    // 0 NN, 1 LN, 2 NL, 3 LL. Bit 0 selects the mag filter, so NL stays nearest
+    // (a non-zero test made mode 2 bilinear and blurred the default Medium preset).
+    GLint magf = mag_filter ? mag_filter : ((cv_grfiltermode.value & 1) ? GL_LINEAR : GL_NEAREST);
     // HACK, relies on the order of the GL numeric constants which should be always the same
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
@@ -1083,7 +1085,8 @@ Material *material_cache_t::BuildMaterial(Texture *t, cachesource_t<Material> &s
     // duplicate name, we keep the already-inserted PWAD version.
     if (textures.Exists(name.c_str()))
     {
-        CONS_Printf("Overlap in Texture names '%s'!\n", name.c_str());
+        extern void R_NoteTextureOverlap(const char *name);
+        R_NoteTextureOverlap(name.c_str());
         t->SetName((name + "_xxx").c_str());
     }
 
@@ -1217,6 +1220,9 @@ Material *material_cache_t::GetLumpnum(int n)
     return Get(fc.FindNameForNum(n), TEX_lod);
 }
 
+// fadetables[0] is the base COLORMAP. Defined with the colormap table below.
+static fadetable_t *R_FirstExtraColormap();
+
 // semi-hack for linedeftype 242 and the like, where the
 // "texture name" field can hold a colormap name instead.
 Material *material_cache_t::GetMaterialOrColormap(const char *name, fadetable_t *&cmap)
@@ -1237,9 +1243,31 @@ Material *material_cache_t::GetMaterialOrColormap(const char *name, fadetable_t 
         return NULL;
     }
 
-    cmap = NULL;
+    // 1.48.18 checks the texture directories first. A name that is neither a
+    // colormap lump nor a wall texture still goes through R_ColormapNumForName,
+    // which returns 0 on failure. R_FakeFlat then uses extra colormap 0 when
+    // one exists. fadetables[0] is the base COLORMAP; extras begin at [1], and
+    // the first of those is 1.x's colormap 0 (in colortst, the #FF0000Z sheet).
+    char name8[9];
+    strncpy(name8, name, 8);
+    name8[8] = '\0';
+    strupr(name8);
+    Material *wall = NULL;
+    if (name8[0] && name8[0] != '-')
+    {
+        if (!(wall = new_tex.Find(name8)))
+            if (!(wall = doom_tex.Find(name8)))
+                wall = flat_tex.Find(name8);
+    }
+    // A previous miss is cached as a link (negative usefulness), not a real texture.
+    // Treating that link as a texture cleared the colormap the first miss had stored.
+    if (wall && wall->GetUsefulness() < 0)
+        wall = NULL;
+    if (!wall)
+        cmap = R_FirstExtraColormap();
+    else
+        cmap = NULL;
 
-    // it could be a texture, let's check
     return Get8char(name, TEX_wall);
 }
 
@@ -1382,6 +1410,8 @@ static pk3_ns_t PK3_GetNamespace(const char *fullpath, char *stem, size_t stem_s
   material_cache_t::BuildMaterial takes care of inserting the newly created Texture into the texture
   cache, changing the name if it is already taken.
 */
+void R_ReportTextureOverlaps();
+
 int material_cache_t::ReadTextures()
 {
     int i, lump;
@@ -2041,7 +2071,35 @@ int material_cache_t::ReadTextures()
     Read_NTEXTURE(fc.FindNumForName("NTEXTURE"));
     Read_NTEXTURE(fc.FindNumForName("NSPRITES"));
 
+    R_ReportTextureOverlaps();
     return num_textures;
+}
+
+static std::vector<std::string> s_texture_overlaps;
+
+void R_NoteTextureOverlap(const char *name)
+{
+    if (name && name[0])
+        s_texture_overlaps.push_back(name);
+}
+
+void R_ReportTextureOverlaps()
+{
+    if (s_texture_overlaps.empty())
+        return;
+    std::string line = "Texture name overlaps: " + std::to_string(s_texture_overlaps.size()) + " (";
+    size_t show = s_texture_overlaps.size() < 8 ? s_texture_overlaps.size() : 8;
+    for (size_t i = 0; i < show; i++)
+    {
+        if (i)
+            line += ", ";
+        line += s_texture_overlaps[i];
+    }
+    if (s_texture_overlaps.size() > show)
+        line += ", ...";
+    line += ")";
+    CONS_Printf("%s\n", line.c_str());
+    s_texture_overlaps.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -2362,6 +2420,12 @@ extracolormap_t extra_colormaps[MAXCOLORMAPS];
 
 /// the fadetable "cache"
 static vector<fadetable_t *> fadetables;
+
+// 1.48.18 extra colormap 0. The base COLORMAP occupies fadetables[0].
+static fadetable_t *R_FirstExtraColormap()
+{
+    return fadetables.size() > 1 ? fadetables[1] : NULL;
+}
 
 /// lumplist for C_START - C_END pairs in wads
 static int numcolormaplumps;

@@ -14,9 +14,13 @@ r_main.cpp
 r_plane.cpp
 r_segs.cpp
 r_sky.cpp
+r_skygen.cpp
 r_splats.cpp
 r_sprite.cpp
 r_things.cpp
+r_corona.cpp
+r_skin.cpp
+r_fogwater.cpp
 r_anim.cpp
 hardware/oglrenderer.cpp
 hardware/md3.cpp

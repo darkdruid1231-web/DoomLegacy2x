@@ -23,6 +23,7 @@
 
 #include "friction.h"
 #include "g_actor.h"
+#include "parity_trace.h"
 
 #include "command.h"
 #include "cvars.h"
@@ -122,6 +123,8 @@ IMPLEMENT_CLASS(Actor, Thinker);
 
 Actor::~Actor()
 {
+    if (parity_trace_armed)
+        ParityTrace_Forget(this);
     if (cclass >= 0 && mp)
         mp->ClassRemove(this);
     if (pres)
@@ -702,15 +705,18 @@ void Actor::XYMovement()
 
     fixed_t ptryx, ptryy;
 
-    // 1x p_mobj.c:831-868 (EV_legacy >= 145), Doom family: the momentum is cut into equal steps, a fast
-    // thing (info->speed over twice its radius, the fireballs) into twice as many; the first step takes
-    // the remainder of an odd momentum.
-    const bool steps_1x = (game.mode < gm_heretic);
+    // 1x p_mobj.c:714-748. From v1.45 the momentum is cut into equal steps before the
+    // loop, and a thing faster than twice its radius (mancubus fireballs) into twice
+    // as many. Older demos keep the original in-loop test, which ignores a large
+    // negative step while doom_movestep_bug is set (vanilla comp_moveblock).
+    const bool doom_family = (game.mode < gm_heretic);
+    const bool equal_steps = doom_family && game.demoversion >= 145;
     int numsteps = 1;
     fixed_t xmove_rep = xmove, ymove_rep = ymove;
-    if (steps_1x)
+    if (equal_steps)
     {
-        if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        if (xmove > MAXMOVE / 2 || xmove < -MAXMOVE / 2 || ymove > MAXMOVE / 2 ||
+            ymove < -MAXMOVE / 2)
         {
             xmove >>= 1;
             ymove >>= 1;
@@ -725,7 +731,8 @@ void Actor::XYMovement()
         }
         xmove_rep = xmove;
         ymove_rep = ymove;
-        if (numsteps > 1)
+        // 1x p_mobj.c:742: the odd-momentum remainder is only applied from v1.47
+        if (game.demoversion >= 147 && numsteps > 1)
         {
             xmove = vel.x - xmove_rep * (numsteps - 1);
             ymove = vel.y - ymove_rep * (numsteps - 1);
@@ -734,12 +741,34 @@ void Actor::XYMovement()
 
     do
     {
-        if (steps_1x)
+        if (equal_steps)
         {
             ptryx = pos.x + xmove;
             ptryy = pos.y + ymove;
             xmove = xmove_rep;
             ymove = ymove_rep;
+        }
+        else if (doom_family)
+        {
+            // 1x p_mobj.c:779. xmove/2 truncates toward 0; the shift used on the
+            // leftover rounds toward -infinity, and a large negative step is not
+            // split while the vanilla moveblock bug is on.
+            const bool split_negative = !compat::Get().doom_movestep_bug &&
+                                        (xmove < -MAXMOVE / 2 || ymove < -MAXMOVE / 2);
+            if (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2 || split_negative)
+            {
+                ptryx = pos.x + xmove / 2;
+                ptryy = pos.y + ymove / 2;
+                xmove >>= 1;
+                ymove >>= 1;
+                numsteps += numsteps;
+            }
+            else
+            {
+                ptryx = pos.x + xmove;
+                ptryy = pos.y + ymove;
+                numsteps = 1;
+            }
         }
         // TODO try size should depend on mobj radius
         else if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
@@ -843,11 +872,11 @@ void Actor::XYMovement()
             else
             {
                 vel.x = vel.y = 0;
-                if (steps_1x)
+                if (doom_family)
                     break; // 1x zero_mom: the remaining steps are not taken
             }
         }
-    } while (steps_1x ? (--numsteps > 0) : (xmove != 0 || ymove != 0));
+    } while (doom_family ? (--numsteps > 0) : (xmove != 0 || ymove != 0));
 
     // here some code was moved to PlayerPawn::XYMovement
 
@@ -1581,7 +1610,12 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
         reactiontime = info->reactiontime;
 
     movedir = movecount = threshold = 0;
-    lastlook = -1;
+    // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
+    // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
+    if (game.demoversion >= 129 || type == MT_CHASECAM)
+        lastlook = -1;
+    else
+        lastlook = P_Random() % (game.demoversion == 109 ? 4 : 32);
     pursuecount = 0;
     strafecount = 0; // 1x p_enemy.c:4890 (respawn)
     tipcount = 0;
@@ -1934,7 +1968,12 @@ bool DActor::CheckMissileSpawn()
 
     if (!TryMove(pos.x, pos.y, true).first)
     {
-        ExplodeMissile();
+        // 1x P_CheckMissileSpawn explodes once when the spawn nudge is blocked.
+        // PIT_CheckThing only damages; the explosion is this call. Touch already
+        // ran ExplodeMissile when a thing was hit, and a second call runs
+        // A_Explode again (P_Random once, splash twice).
+        if (!exploded)
+            ExplodeMissile();
         return false;
     }
     return true;

@@ -20083,6 +20083,12 @@ static struct Mbf21DefaultThingFlags
         mobjinfo[MT_SPIDER].flags2 |= MF2_BOSS; // already set, listed for the radius attack rule
         mobjinfo[MT_CYBORG].flags2 |= MF2_BOSS;
         mobjinfo[MT_IMP].flags3 |= MF3_RANGEHALF; // Heretic imp
+        // Morph forms and the Hexen class bosses. MF2_BOSS already refuses a morph; these
+        // types are not all bosses (chicken, pig, iron lich, fighter/cleric/mage boss).
+        const mobjtype_t nomorph[] = {MT_CHICKEN,     MT_CHICPLAYER,   MT_HHEAD,       MT_PIG,
+                                      MT_PIGPLAYER,   MT_FIGHTER_BOSS, MT_CLERIC_BOSS, MT_MAGE_BOSS};
+        for (size_t i = 0; i < sizeof(nomorph) / sizeof(nomorph[0]); i++)
+            mobjinfo[nomorph[i]].flags3 |= MF3_NOMORPH;
         // 1x ENABLE_HOSTAGE: hostages are friendly (MF_FRIEND)
         for (int t = MT_WORKERM; t <= MT_HOSTAGEV; t++)
             mobjinfo[t].flags3 |= MF3_FRIEND;

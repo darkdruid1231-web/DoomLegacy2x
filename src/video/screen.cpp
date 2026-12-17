@@ -86,10 +86,16 @@ const byte *R_BuildGammaTable()
 {
     static byte gammatable[256];
 
-    // calculate gammatable anew each time
+    // Gamma 0 is the palette as stored. The (i+1)/256 curve is not an identity, and 1.48
+    // software screenshots match the raw PLAYPAL at the default gamma.
     float gamma = 1 - 0.125 * cv_video_gamma.value;
     for (int i = 0; i < 256; i++)
-        gammatable[i] = round(255.0 * pow((i + 1) / 256.0, gamma));
+    {
+        if (cv_video_gamma.value == 0)
+            gammatable[i] = (byte)i;
+        else
+            gammatable[i] = (byte)round(255.0 * pow((i + 1) / 256.0, gamma));
+    }
 
     return gammatable;
 }
