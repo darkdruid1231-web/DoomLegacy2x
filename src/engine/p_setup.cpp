@@ -690,6 +690,9 @@ void Map::LoadLineDefs(int lump)
             ld->sideptr[1]->line = ld;
 
         ld->transmap = -1; // no transmap by default
+        // 1.48.18 draws 284-288 as translucent middles (50% and the neighbouring tables).
+        if (ld->doomspecial >= 284 && ld->doomspecial <= 288)
+            ld->transmap = ld->doomspecial - 284;
     }
 
     // 1x p_setup.c:1250-1397: some linedef types give the standard away
@@ -2110,6 +2113,52 @@ void ConvertLineDef(line_t *ld)
             ld->args[2] = 8;
             break;
         }
+    }
+
+    // XDOOM stops at the generalized Boom lines. Legacy's own numbers (242, 260,
+    // 280-306) stay as Doom specials, and the sidedef loader and spawner only
+    // recognise them after they have been rewritten into the Hexen extension
+    // (special 150 plus a subtype). 1.48.18 reads those numbers directly.
+    switch (ld->doomspecial)
+    {
+    case 242: // Boom 242: fake floor / ceiling, colormap in the texture fields
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_EXOTIC_TEXTURE;
+        ld->args[1] = 1;
+        break;
+    case 260: // Boom 260: translucent middle
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_EXOTIC_TEXTURE;
+        ld->args[1] = 2;
+        break;
+    case 280: // swimmable water, colormap in the texture fields
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_EXOTIC_TEXTURE;
+        ld->args[1] = 3;
+        break;
+    case 282: // generate a colormap for every tagged sector
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_EXOTIC_TEXTURE;
+        ld->args[1] = 4;
+        break;
+    case 283: // fog sheet: keep the special so the masked drawer can see it
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_RENDERER;
+        ld->args[1] = 0;
+        break;
+    case 281: // solid 3D floor
+    case 289: // solid 3D floor, no shadow
+    case 300: // translucent 3D floor
+    case 301: // translucent swimmable water
+    case 302: // 3D fog
+    case 303: // light effect
+    case 304: // opaque water
+    case 305: // double light
+    case 306: // invisible barrier
+        ld->special = LINE_LEGACY_EXT;
+        ld->args[0] = LINE_LEGACY_FAKEFLOOR;
+        ld->args[1] = ld->doomspecial - 281;
+        break;
     }
 }
 
