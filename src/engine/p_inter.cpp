@@ -887,8 +887,11 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 break;
 
             case MT_EGGFX:
-                Morph(MT_CHICKEN);
-                return false; // Always return
+                Morph(MT_CHICPLAYER); // player chicken, not the monster
+                return false;         // Always return
+            case MT_XEGGFX:
+                Morph(MT_PIGPLAYER);
+                return false;
             case MT_WHIRLWIND:
                 return P_TouchWhirlwind(this);
 
@@ -1284,6 +1287,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     powers[pw_flight] = 0;
     powers[pw_weaponlevel2] = 0;
     DropWeapon(); // put weapon away
+
+    // A corpse stays in the morphed body. Freezing the timer stops UndoMorph from
+    // giving the corpse its old health and weapon when the chicken timer runs out.
+    if (morphTics > 0)
+        morphTics = -morphTics;
 
     // (since A_Fall is not called for PlayerPawns)
     // actor is on ground, it can be walked over

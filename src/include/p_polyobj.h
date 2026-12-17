@@ -53,6 +53,7 @@ struct polyobj_t
     vertex_t **current_points; ///< current vertices
     vertex_t center;           ///< average of the current vertices, the "location" of the polyobj
     int bbox[4];               ///< bounding box in blockmap coordinates
+    struct subsector_t *subsector; ///< subsector currently rendering this polyobj
 
     class polyobject_t *thinker; ///< pointer to a Thinker, if the polyobj is moving
 
@@ -65,6 +66,8 @@ struct polyobj_t
     /// Rotate polyobj around its origin by da.
     bool Rotate(angle_t da);
     void PushActor(Actor *a, seg_t *seg);
+    /// Point the renderer at the subsector that contains center. Clears the previous link.
+    void RelinkSubsector();
 };
 
 /// \brief Polyblockmap list element.
@@ -76,6 +79,9 @@ struct polyblock_t
     polyblock_t *prev;
     polyblock_t *next;
 };
+
+/// Return every node in the chain to the polyblock freelist. The chain is not walked again.
+void PO_RecycleBlockChain(polyblock_t *chain);
 
 /// Polyobject ABC
 class polyobject_t : public Thinker

@@ -551,4 +551,9 @@ class Map
 /// exit, else the map number. Includes the end of the original Chex Quest after E1M5.
 int ResolveExitMap(const class MapInfo *info, int next);
 
+/// Pick a player start. playernum 0 searches every start and, when several match the episode,
+/// picks one at random (Hexen banishment / chaos device with no player number). A positive
+/// playernum keeps the first match. NULL when the map has no starts.
+mapthing_t *P_SelectPlayerStart(class Map *m, int playernum, int episode);
+
 #endif

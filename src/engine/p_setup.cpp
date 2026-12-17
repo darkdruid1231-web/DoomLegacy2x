@@ -856,8 +856,11 @@ void Map::LoadSideDefs2(int lump)
 
 blockmap_t::~blockmap_t()
 {
-    Z_Free(cells);
-    Z_Free(lists);
+    PO_ReleaseAll();
+    if (cells)
+        Z_Free(cells);
+    if (lists)
+        Z_Free(lists);
 }
 
 // Load a blockmap from a lump.

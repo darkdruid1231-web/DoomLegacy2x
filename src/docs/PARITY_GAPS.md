@@ -160,5 +160,8 @@ These were verified by direct comparison of 1x 1.48.18 sources against the curre
 - Legacy specials 242, 260, 280–283 and 289–306 are the Legacy extension in `p_spec.cpp`.
 - MBF21 scrollers 1024/1025/1026 are in `SpawnLineSpecials`.
 
+### Polyobjects and morph
+Hexen polyobjects (move, rotate, swing and slide doors, crush, mirror, override, subsector and blockmap relink, ACS wait) and Heretic/Hexen morph (monster unmorph, player beak/snout, view height, death freeze, no telefrag) are implemented. `polyobj_morph_gtest` builds a map in memory; it does not load a commercial Heretic or Hexen IWAD. Still open: one polyobj per subsector, static blockmap line lists (the poly chain is what follows a moved poly), sound only when SNDSEQ defines the sequence, and wraiths, serpents and minotaurs that are morphed stay morphed.
+
 ### Polish / partial implementations
 Finale, intermission, and HUD contain multiple FIXMEs and TODOs (cast overflow, E2PAL first-time only, missing fades, splitscreen, mana vials, etc.). These are cosmetic for standard Doom but should be tracked. Full list in `REMAINING_GAPS.md` Priority 4.

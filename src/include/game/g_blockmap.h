@@ -112,6 +112,8 @@ class blockmap_t
     void PO_Unlink(polyobj_t *p);
     /// Add the polyobj to the blockmap.
     void PO_Link(polyobj_t *p);
+    /// Return every polyblock in this blockmap to the freelist. Called from the destructor.
+    void PO_ReleaseAll();
     /// Check if the polyobj collides with any Actors, push and damage the Actors accordingly.
     bool PO_ClipActors(polyobj_t *p);
 

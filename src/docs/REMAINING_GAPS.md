@@ -65,7 +65,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 | Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
 | Round-trips (114) | Open | config.cfg, .deh/.bex, FraggleScript |
 | Menu parity test (122) | Open | Automated cvar exposure check |
-| Polyobjects / morph | Partial | Multiple TODOs in `p_polyobj.cpp` and `p_user.cpp` |
+| Polyobjects / morph | Done | Move, rotate, crush, block, mirror, subsector and blockmap relink, morph/unmorph. `polyobj_morph_gtest`. Edge cases below. |
 | Network protocol | Out of scope | ENet/LNet vs 1x UDP |
 
 ## Deliberate deviations (not bugs)
@@ -119,7 +119,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 - Some 1x menu pages/cvars deliberately not exposed (console still works).
 - Software renderer: skygen and the screen-copy water span run. Frame comparison covers E1M1, a DEMO1 tic, colortst, coronas and skygen. The colortst fog-sheet strip matches; a 5-pixel column at x=196 and some demo floors still differ.
 - OpenGL (SDL2): the back buffer is captured and compared with 1.48.18. Colored sector light, the gamma ramp and NL filtering work. E1M1 floor texels and DEMO1 sprite edges still differ (`parity_gl_frame_*`). The E1M1 opening does not show a sky or a torch.
-- Scattered TODOs in MD3, polyobjects, map, actor (mostly edge cases).
+- Scattered TODOs in MD3, map and actor (mostly edge cases). Polyobject and morph TODOs in `p_polyobj.cpp` / `p_user.cpp` are done (`polyobj_morph_gtest`).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
 ### What already works for multiplayer

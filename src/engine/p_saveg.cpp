@@ -924,6 +924,7 @@ int PlayerPawn::Marshal(LArchive &a)
 
         a << (temp = pendingweapon);
         a << (temp = readyweapon);
+        a << (temp = premorph_weapon);
 
         // NOTE: NUMWEAPONS better be <= 32
         temp = 0;
@@ -950,6 +951,8 @@ int PlayerPawn::Marshal(LArchive &a)
         pendingweapon = weapontype_t(temp);
         a << temp;
         readyweapon = weapontype_t(temp);
+        a << temp;
+        premorph_weapon = weapontype_t(temp);
 
         a << temp;
         for (i = 0; i < NUMWEAPONS; i++)

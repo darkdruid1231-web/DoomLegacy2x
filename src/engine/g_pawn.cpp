@@ -196,6 +196,7 @@ PlayerPawn::PlayerPawn() : Pawn()
 
     cheats = refire = 0;
     morphTics = 0;
+    premorph_weapon = wp_none;
 
     extralight = fixedcolormap = 0;
     pendingweapon = readyweapon = wp_none;
@@ -307,6 +308,7 @@ PlayerPawn::PlayerPawn(fixed_t nx, fixed_t ny, fixed_t nz, int type) : Pawn(nx, 
     player = NULL;
 
     morphTics = 0;
+    premorph_weapon = wp_none;
 
     // inventory.resize(1, inventory_t(arti_none, 0)); // at least 1 empty slot
 
@@ -515,8 +517,8 @@ void PlayerPawn::PlayerThink()
 
     int w;
 
-    // Check for weapon change.
-    if ((w = (cmd->buttons & ticcmd_t::WEAPONMASK)))
+    // Check for weapon change. A morphed player keeps the beak or the snout.
+    if (!morphTics && (w = (cmd->buttons & ticcmd_t::WEAPONMASK)))
     {
         // The actual changing of the weapon is done
         //  when the weapon psprite can do it
@@ -543,11 +545,11 @@ void PlayerPawn::PlayerThink()
     if (cmd->item)
         UseArtifact(artitype_t(cmd->item - 1));
 
-    // morph counter
-    if (morphTics)
+    // morph counter. Negative morphTics is a corpse: still morphed, timer frozen.
+    if (morphTics > 0)
     {
-        // Chicken attack counter
-        if (attackphase)
+        // Chicken attack counter. The saved weapon is premorph_weapon, not this.
+        if (attackphase > 0)
             attackphase -= 3;
         // Attempt to undo the chicken
         if (--morphTics == 0)
@@ -1064,11 +1066,8 @@ void PlayerPawn::Reset()
     extralight = 0;           // cancel gun flashes
     fixedcolormap = 0;        // cancel ir goggles
 
-    if (morphTics)
-    {
-        readyweapon = weapontype_t(attackphase); // Restore weapon
-        morphTics = 0;
-    }
+    if (morphTics || premorph_weapon != wp_none)
+        EndMorph(health > 0, false);
 }
 
 // returns the next owned weapon in group g
