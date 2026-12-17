@@ -296,6 +296,30 @@ TEST(NetFileList, HostileListsAreHarmless)
     EXPECT_EQ(0u, b[0].size);         // negative size clamped
 }
 
+TEST(NetFileList, ACutOffListIsRejected)
+{
+    uint8_t buf[64] = {};
+    lnet::BitStream w(buf, sizeof(buf));
+    w.write((int32_t)1);
+    w.write((uint8_t)1);
+    w.write((uint8_t)'a'); // name with no NUL, and no size or md5
+    size_t n = (w.getBitPosition() + 7) / 8;
+    lnet::BitStream r(buf, n);
+    std::vector<FileListEntry> b;
+    b.push_back(FileListEntry());
+    EXPECT_FALSE(ReadFileList(r, b));
+    EXPECT_TRUE(b.empty());
+
+    lnet::BitStream w2(buf, sizeof(buf));
+    w2.write((int32_t)1);
+    w2.write((uint8_t)1);
+    w2.writeString("a.wad"); // size and md5 never arrive
+    n = (w2.getBitPosition() + 7) / 8;
+    lnet::BitStream r2(buf, n);
+    EXPECT_FALSE(ReadFileList(r2, b));
+    EXPECT_TRUE(b.empty());
+}
+
 TEST_F(NetFileTransfer, DownloadsAMissingWad)
 {
     std::string iwad = Blob(3000, 1), mod = Blob(12345, 2);

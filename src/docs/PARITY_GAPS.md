@@ -39,6 +39,8 @@ The commands first listed as missing (`nextsong`, `playlist`, `vid_*`, ...) exis
 
 2x uses ENet and LNet, 1x its own UDP protocol and `mserv`. The two cannot join each other's games. Decision: network compatibility with 1x is **not needed**, so this is not a gap.
 
+ENet games with more than two clients (join, ticcmds, chat, options, suicide, viewpoint, disconnect, and rejoin into a saved slot) are covered by `ThreeClients.JoinPlayAndRejoinOverENet` and, against shareware, by `enet_multiclient`. Heretic and Hexen netgames have not been run. See `REMAINING_GAPS.md`.
+
 ### Lost in the merge (task 117)
 
 Chex Quest plasma, rocket and BFG light colours restored in `hw_lightdefs.cpp` (`s_defSprLights` entries 1–6 matching 1x `p_lights.c`).

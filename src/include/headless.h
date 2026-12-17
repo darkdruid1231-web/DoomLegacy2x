@@ -47,6 +47,7 @@ bool Active();        ///< -headless was given
 void Init();          ///< parse the command line (call before I_SysInit)
 void OnGameStart();   ///< -rndindex
 void OnTic(Map *m);   ///< end of Map::Ticker on the server: dump state, quit when done
+void StampNetMove();  ///< -netmove: local players walk forward (multi-client loopback tests)
 
 } // namespace headless
 

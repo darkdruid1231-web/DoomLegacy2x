@@ -57,18 +57,22 @@ void GameType::WriteServerInfo(BitStream &s)
     // TODO how long it has been running, how long to go,  gamestate, tick, serverplayer?
 }
 
-void GameType::ReadServerInfo(BitStream &s)
+bool GameType::ReadServerInfo(BitStream &s)
 {
-    consvar_t::LoadNetVars(s);
+    if (!consvar_t::LoadNetVars(s))
+        return false;
 
     // the server's file list; the client downloads what it lacks
     std::vector<netfile::FileListEntry> files;
-    netfile::ReadFileList(s, files);
+    if (!netfile::ReadFileList(s, files))
+        return false;
     NetFile_ClientSetNeed(files);
 
     char name[128];
-    s.readString(name, sizeof(name)); // HACK, mapinfo lump name
+    if (!s.readString(name, sizeof(name)))
+        return false;
     game.mapinfo_lump = name;
+    return true;
 }
 
 // ISerializer overloads - TNL-free serialization

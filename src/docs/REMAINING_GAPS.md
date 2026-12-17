@@ -103,16 +103,21 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 
 ## Remaining stubs and multiplayer gaps (December 2026)
 
-### Network (highest priority)
+### Network
+Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` only keeps the old OpenTNL type names compiling. There is no separate TNL library to enable.
+
 - ~~`SV_Close()`~~ Implemented and called from `SV_SetServerState(false)`.
 - ~~`rpcSendOptions_c2s`~~ Implemented (sends PKT_OPTIONS_C2S with payload).
 - Client derives its cluster from the map in the game-start packet (`initial_map`), not from map 1.
 - Local player add/remove now matches splitscreen count (excess players removed).
 - Bots: `B_RegulateBots` is called on the server path when starting; client mirrors the request.
 - Client wait uses existing `cv_wait_players` (set by `-server N` via `NetWait_ParseCommandLine`).
-- Multiplayer save/rejoin: remote player slots are preserved on load and marked waiting for reconnect.
-- Build defaults to a TNL stub; full networking needs extra CMake setup.
-- Lightly tested (Doom IWADs only; >2 clients and Heretic/Hexen untested).
+- `-dedicated`/`-server` with `-warp` opens the socket before the map starts. Previously that path never called `SV_SetServerState`, so nobody could join.
+- The server reads every datagram waiting on the socket each tic (capped at 256). One packet per tic left the other clients' ticcmds queued, and the single pending-command slot kept only the one that was read.
+- The listen host accepts up to `sv_maxplayers` (32). It used to stop at 16.
+- Game-state packets are up to 8 KB, which fits 32 players, and the receive buffer matches that. A 1450-byte buffer was cutting the packet off once it held about 15 pawns.
+- Multiplayer save/rejoin: remote slots are kept on load. A joining client with the same name takes that slot back (the address hash includes the UDP port, so a new connection does not match it). A full server still accepts that rejoin. A mid-game disconnect is `PST_REMOVE` and the next join is a new player.
+- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen netgames are still untested.
 
 ### Other incomplete areas
 - 1x savegame format reader missing.
@@ -123,18 +128,19 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
 ### What already works for multiplayer
-- Join server, play, download missing files, chat, suicide, basic RPCs (Doom IWADs).
+- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen netgames are still untested.
 
 
-## RPC edge cases (explored December 2026)
+## RPC edge cases (December 2026)
 
 ### Fixed
-- Options, suicide, POV-change, message, and kick handlers now check `getRemainingBits()` before reading, avoiding truncated-packet reads.
-
-### Still open
-- String reads now use explicit `sizeof` caps at call sites (256-byte hard limit).
-- `PKT_DISCONNECT` now marks players `PST_REMOVE`, clears the connection pointer, and clears the local player list before terminating.
-- POV change now verifies the target is owned by the connection or that spying is allowed.
-- Options reject empty or >32-char names after ownership check.
-- Ticcmd path has a decode failure check (good); other variable-length packets do not.
-- Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics), not by one global counter.
+- Options, suicide, POV-change, message, and kick handlers check `getRemainingBits()` before reading.
+- `readString` fails when the packet ends before the NUL or the text does not fit in the buffer. A short read used to look like a shorter string of zeros, and the next field was then parsed from nothing. Chat, message, netvar, kick, the connect reject reason, the roster, server info, netvars and the file list all stop on that failure. A short roster does not mark the players it has not listed yet as gone. A short join request adds nobody.
+- Player options fail the decode when the name is longer than 32 characters or the fixed tail is missing, before the rate limit is charged.
+- Ticcmd and game-state decodes still fail closed on a short packet.
+- String reads use an explicit cap at the call (256 bytes, 32 for a player name, 64 for a roster name).
+- `PKT_DISCONNECT` marks players `PST_REMOVE`, clears the connection pointer, and does not touch the connection after a client has deleted it.
+- POV change verifies the target is owned by the connection or that spying is allowed.
+- Options reject empty or over-32-character names after the ownership check.
+- Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics).
+- Tests: `rpc_decode_gtest`, `join_engine_gtest` (`RpcDecode`, `PlayerOptionsWire`, `JoinDecode`, `ThreeClients`), `netfile_gtest` (`ACutOffListIsRejected`).

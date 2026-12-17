@@ -49,7 +49,8 @@ struct FileListEntry
 /// Wire format: S32 count, then per file u8 downloadable, string name, S32 size, 16 md5 bytes.
 void WriteFileList(lnet::BitStream &s, const std::vector<FileListEntry> &files);
 /// Bounds checked: count and names are limited, never trusts the sender.
-void ReadFileList(lnet::BitStream &s, std::vector<FileListEntry> &files);
+/// False (and `files` empty) when the list is cut off or the count is not plausible.
+bool ReadFileList(lnet::BitStream &s, std::vector<FileListEntry> &files);
 
 /// Everything the transfer code needs from the rest of the program.
 struct NetFileEnv

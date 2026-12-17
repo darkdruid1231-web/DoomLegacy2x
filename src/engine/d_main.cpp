@@ -1089,8 +1089,12 @@ bool D_DoomMain()
     {
         if (warp_map > 0)
         {
-            // Direct warp to specific map - bypass the newgame command
+            // Direct warp to specific map - bypass the newgame command.
+            // A dedicated server or -server must still open the socket: SV_StartGame alone
+            // left netgame clear, so the wait for players never ran and nobody could join.
             game.SV_SpawnServer(false);
+            if (public_server)
+                game.SV_SetServerState(true);
             game.SV_StartGame(sk, warp_map, 0);
         }
         else

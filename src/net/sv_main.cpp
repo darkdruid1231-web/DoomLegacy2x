@@ -493,6 +493,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
                 LocalPlayers[i].ApplyPrediction(&LocalPlayers[i].info->cmd);
         }
 
+        headless::StampNetMove();
+
         // Send ticcmds to server (client only)
         if (!server)
             CL_SendTiccmds();

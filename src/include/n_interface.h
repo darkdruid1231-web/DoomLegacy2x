@@ -217,8 +217,8 @@ class LNetInterface
     void DeliverChat(int from, int to, const std::string &msg);
     /// Pause or unpause the game here and, on the server, tell the clients (1x Got_NetXCmd_Pause).
     void ApplyPause(int by, bool on);
-    /// Server: a client changed its player options (name, colour...).
-    void SV_GotOptions(LConnection *c, int pnum, BitStream *stream);
+    /// Server: a client changed its player options (name, colour...). The options are already decoded.
+    void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
     /// Server: a client wants its pawn killed.
     void SV_GotSuicide(LConnection *c, int pnum);
     /// Server: a client wants to look through another player's eyes.
@@ -267,7 +267,8 @@ class serverinfo_t
 
     serverinfo_t(const Address &a);
     void Draw(int x, int y);
-    void Read(BitStream &s);
+    /// False when a string or a fixed field is missing. Leaves the previous fields that did fit.
+    bool Read(BitStream &s);
     static void Write(BitStream &s);
 };
 

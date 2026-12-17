@@ -212,6 +212,17 @@ target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
+# test_rpc_decode_gtest — variable-length string reads fail closed when the
+# packet ends early or the text does not fit. Header-only BitStream, no engine.
+# ---------------------------------------------------------------------------
+add_executable(test_rpc_decode_gtest unit/test_rpc_decode_gtest.cpp)
+target_include_directories(test_rpc_decode_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_rpc_decode_gtest PRIVATE gtest)
+add_test(NAME rpc_decode_gtest COMMAND test_rpc_decode_gtest)
+
+# ---------------------------------------------------------------------------
 # test_tables_gtest — finetangent lookups outside the table (software renderer, #68).
 # ---------------------------------------------------------------------------
 add_executable(test_tables_gtest unit/test_tables_gtest.cpp)
@@ -423,6 +434,14 @@ add_test(NAME switches_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
+# Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
+if(UNIX)
+add_test(NAME enet_multiclient
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(enet_multiclient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+endif()
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
@@ -1039,6 +1058,7 @@ if(WIN32)
   foreach(_t
       umapinfo_smoke
       switches_smoke
+      enet_multiclient
       chex_smoke
       fsflags_system
       fsfuncs_system

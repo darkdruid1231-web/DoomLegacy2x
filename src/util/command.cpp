@@ -936,8 +936,7 @@ void consvar_t::GotNetVar(unsigned short id, const char *str)
     cvar->Setvalue(str);
 }
 
-// Stub BitStream version for networking (uses lnet::BitStream)
-// This is needed when USE_NETWORKING is enabled
+// BitStream version for networking (lnet::BitStream over ENet).
 void consvar_t::SaveNetVars(BitStream &s)
 {
     for (consvar_t *cvar = cvar_list; cvar; cvar = cvar->next)
@@ -948,18 +947,22 @@ void consvar_t::SaveNetVars(BitStream &s)
         }
 }
 
-void consvar_t::LoadNetVars(BitStream &s)
+bool consvar_t::LoadNetVars(BitStream &s)
 {
     for (consvar_t *cvar = cvar_list; cvar; cvar = cvar->next)
         if (cvar->flags & CV_NETVAR)
         {
             // the for loop is just used for count
+            if (s.getRemainingBits() < 16)
+                return false;
             unsigned short id;
             s.read(&id);
             char temp[256];
-            s.readString(temp);
+            if (!s.readString(temp, sizeof(temp)))
+                return false;
             GotNetVar(id, temp);
         }
+    return true;
 }
 
 /*

@@ -35,7 +35,9 @@ include_directories(
 add_compile_definitions(_XSAVEINTRIN_H_INCLUDED _CPUID_H_INCLUDED _XGETBV_DEFINED WIN32_LEAN_AND_MEAN NOMINMAX)
 # SDL2 only
 add_compile_definitions(SDL SDL2)
-# Use TNL stub (no actual TNL library)
+# The old OpenTNL types are still named in the engine. TNL_STUB_BUILD compiles those names
+# as empty stand-ins. The game network is ENet (see net/ and lnet); nothing else is required
+# to build or run it.
 add_compile_definitions(TNL_STUB_BUILD)
 # Math constants (M_PI not in C++11 by default)
 add_compile_definitions(_USE_MATH_DEFINES)

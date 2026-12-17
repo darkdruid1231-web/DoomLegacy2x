@@ -67,23 +67,33 @@ serverinfo_t::serverinfo_t(const Address &a)
 }
 
 /// reads server information from a packet
-void serverinfo_t::Read(BitStream &s)
+bool serverinfo_t::Read(BitStream &s)
 {
     char temp[256];
 
+    if (s.getRemainingBits() < 32)
+        return false;
     s.read(&version);
-    s.readString(temp);
+    if (!s.readString(temp, sizeof(temp)))
+        return false;
     versionstring = temp;
 
-    s.readString(temp);
+    if (!s.readString(temp, sizeof(temp)))
+        return false;
     name = temp;
 
+    if (s.getRemainingBits() < 64)
+        return false;
     s.read(&players);
     s.read(&maxplayers);
 
-    s.readString(temp);
+    if (!s.readString(temp, sizeof(temp)))
+        return false;
     gt_name = temp;
+    if (s.getRemainingBits() < 32)
+        return false;
     s.read(&gt_version);
+    return true;
 }
 
 /// writes the current server information from to a packet
@@ -310,7 +320,8 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
                     break;
                 }
                 char temp[256];
-                stream->readString(temp);
+                if (!stream->readString(temp, sizeof(temp)))
+                    break;
                 if (devparm)
                     CONS_Printf(" versionstring '%s'\n", temp);
 
@@ -403,7 +414,8 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
                 if (cn != s->cn)
                     return;
 
-                s->Read(*stream);
+                if (!s->Read(*stream))
+                    return;
 
                 if (autoconnect)
                     CL_Connect(address);
@@ -497,7 +509,8 @@ void LNetInterface::SV_Open(bool wait)
 
     adapter = new EnetNetworkAdapter();
     uint16_t port = game_port;
-    if (!adapter->initializeServer(port, 16))
+    // sv_maxplayers goes up to 32. The old cap of 16 dropped every client after the 16th.
+    if (!adapter->initializeServer(port, netserver::MAX_MAXPLAYERS))
     {
         CONS_Printf("Failed to initialize ENet server\n");
         delete adapter;
@@ -530,7 +543,7 @@ void LNetInterface::SV_Close()
         adapter = nullptr;
     }
     client_con.clear();
-    netstate = 0; // closed
+    netstate = SV_Unconnected;
     CONS_Printf("Server closed\n");
 }
 
@@ -629,11 +642,12 @@ void LNetInterface::Update()
             // becomes CL_Connected when the server accepts (PKT_CONNECT_ACCEPT).
             if (server_con && adapter && adapter->isConnected() && !request_sent)
             {
-                uint8_t buf[1024];
+                uint8_t buf[4096];
                 lnet::BitStream bs(buf, sizeof(buf));
                 bs.write(U8(PKT_CONNECT_REQUEST));
                 server_con->writeConnectRequest(&bs);
-                adapter->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+                // getBuffer(): a long request grows off the stack buffer
+                adapter->sendPacket(bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
                 request_sent = true;
                 // The wait for the answer starts now: a client that was busy starting up (video,
                 // WADs) has already used up the time it had to bring the link up.
@@ -659,9 +673,11 @@ void LNetInterface::Update()
         return;
     }
 
-    // Clients whose ENet connection went away (the packet does not always arrive first)
-    if (adapter && (netstate == SV_Running || netstate == SV_WaitingClients))
-    {
+    // Clients whose ENet connection went away (the packet does not always arrive first).
+    // receivePacket also reports disconnects, so this runs again inside the packet drain.
+    auto reap_disconnects = [this]() {
+        if (!adapter || (netstate != SV_Running && netstate != SV_WaitingClients))
+            return;
         ENetPeer *gone;
         while (adapter->popDisconnectedPeer(gone))
             for (size_t i = 0; i < client_con.size(); i++)
@@ -672,7 +688,8 @@ void LNetInterface::Update()
                     delete c;
                     break;
                 }
-    }
+    };
+    reap_disconnects();
 
     // Server discovery packets that came in on the game port
     if (adapter)
@@ -690,23 +707,33 @@ void LNetInterface::Update()
         }
     }
 
-    // Process incoming packets if adapter exists
+    // Every datagram waiting on the socket. One packet per Update left two of three clients'
+    // ticcmds sitting in ENet until later tics, and the single pending-cmd slot kept only the
+    // one that was read. 8192 covers a full 32-player game-state packet (ENet reassembles it).
     if (adapter)
     {
-        uint8_t buffer[1450];
-        size_t len = adapter->receivePacket(buffer, sizeof(buffer));
-        if (len > 0 && buffer[0] != 0)
+        uint8_t buffer[8192];
+        for (int budget = 0; budget < 256; budget++)
         {
-            // Determine packet type (first byte)
+            size_t len = adapter->receivePacket(buffer, sizeof(buffer));
+            // A disconnect event is swallowed inside receivePacket. Reap it before the next packet,
+            // and also when this call returned no packet (the disconnect was the last event).
+            reap_disconnects();
+            if (len == 0)
+                break;
+            if (buffer[0] == 0)
+                continue;
+
             uint8_t packetType = buffer[0];
 
-            // Route packet to appropriate connection
             if (netstate == CL_Connecting && server_con &&
                 (packetType == PKT_CONNECT_ACCEPT || packetType == PKT_CONNECT_REJECT))
             {
                 lnet::BitStream bs(buffer, len);
                 bs.readUInt8();
                 server_con->handlePacket(static_cast<PacketType>(packetType), &bs);
+                if (!server_con)
+                    break; // the accept or the reject deleted this connection
             }
             else if (netstate == CL_Connected && server_con)
             {
@@ -716,17 +743,15 @@ void LNetInterface::Update()
                     lnet::BitStream bs(buffer, len);
                     bs.readUInt8(); // consume packet type
                     server_con->handlePacket(static_cast<PacketType>(packetType), &bs);
+                    if (!server_con)
+                        break;
                 }
             }
             else if (netstate == SV_Running || netstate == SV_WaitingClients)
             {
-                // Server: route to specific client connection
-                // Find client by peer index stored in LConnection
                 ENetPeer *peer = adapter->getLastReceivedPeer();
                 if (peer)
                 {
-                    // Find which client has the matching peer index
-                    // The peer index corresponds to the order clients connected
                     bool known = false;
                     for (size_t i = 0; i < client_con.size(); i++)
                     {
@@ -734,9 +759,12 @@ void LNetInterface::Update()
                         // earlier client disconnects
                         if (client_con[i]->peer == peer)
                         {
+                            LConnection *c = client_con[i];
                             lnet::BitStream bs(buffer, len);
                             bs.readUInt8(); // consume packet type
-                            client_con[i]->handlePacket(static_cast<PacketType>(packetType), &bs);
+                            c->handlePacket(static_cast<PacketType>(packetType), &bs);
+                            if (c->severed)
+                                delete c;
                             known = true;
                             break;
                         }
@@ -923,11 +951,12 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
         return;
     }
 
-    uint8_t buf[1024];
+    uint8_t buf[4096];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_CONNECT_ACCEPT));
     c->writeConnectAccept(&bs);
-    EnetNetworkAdapter::sendToPeer(peer, buf, (bs.getBitPosition() + 7) / 8);
+    // Netvars and the file list can grow past the stack buffer; send the stream's own bytes.
+    EnetNetworkAdapter::sendToPeer(peer, bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
 
     c->onConnectionEstablished(); // adds it to client_con
     c->SendAllNetVars();
@@ -938,7 +967,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
 
 void LNetInterface::SV_SendRoster(LConnection *only)
 {
-    uint8_t buf[1400];
+    uint8_t buf[4096];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_ROSTER_S2C));
     uint8_t n = 0;
@@ -957,11 +986,12 @@ void LNetInterface::SV_SendRoster(LConnection *only)
         bs.write(int32_t(i->second->options.skin));
     }
     size_t len = (bs.getBitPosition() + 7) / 8;
+    const uint8_t *raw = bs.getBuffer();
     if (only)
-        only->sendPacket(buf, len);
+        only->sendPacket(raw, len);
     else
         for (size_t k = 0; k < client_con.size(); k++)
-            client_con[k]->sendPacket(buf, len);
+            client_con[k]->sendPacket(raw, len);
 }
 
 void LNetInterface::SV_SendEnterMap(PlayerInfo *p, int mapnumber)
@@ -1051,18 +1081,40 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
     if (stream->getRemainingBits() < 8)
         return;
     uint8_t n = stream->readUInt8();
-    std::set<int> listed;
-    for (unsigned i = 0; i < n && stream->getRemainingBits() >= 16; i++)
+    struct RosterEntry
     {
+        int number;
+        std::string name;
+        uint8_t flags;
+        int32_t color, skin;
+    };
+    std::vector<RosterEntry> entries;
+    entries.reserve(n);
+    for (unsigned i = 0; i < n; i++)
+    {
+        if (stream->getRemainingBits() < 8)
+            return; // a short roster must not mark everyone else as gone
         int number = stream->readUInt8();
         char name[64];
-        stream->readString(name, sizeof(name));
+        if (!stream->readString(name, sizeof(name)))
+            return;
         if (stream->getRemainingBits() < 8 * 9)
-            break;
-        uint8_t flags = stream->readUInt8();
-        int32_t color, skin;
-        stream->read(&color);
-        stream->read(&skin);
+            return;
+        RosterEntry e;
+        e.number = number;
+        e.name = name;
+        e.flags = stream->readUInt8();
+        stream->read(&e.color);
+        stream->read(&e.skin);
+        entries.push_back(e);
+    }
+    std::set<int> listed;
+    for (size_t i = 0; i < entries.size(); i++)
+    {
+        int number = entries[i].number;
+        const char *name = entries[i].name.c_str();
+        uint8_t flags = entries[i].flags;
+        int32_t color = entries[i].color, skin = entries[i].skin;
         listed.insert(number);
 
         bool mine = false;
@@ -1132,18 +1184,16 @@ void LNetInterface::SendPlayerOptions(int pnum, class LocalPlayerInfo &p)
     server_con->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
 }
 
-// Server: d_netcmd.c Got_NetXCmd_NameAndColor
-void LNetInterface::SV_GotOptions(LConnection *c, int pnum, BitStream *stream)
+// Server: d_netcmd.c Got_NetXCmd_NameAndColor. The caller has already decoded `o`.
+void LNetInterface::SV_GotOptions(LConnection *c, int pnum, const PlayerOptions &o)
 {
     PlayerInfo *p = nullptr;
     for (size_t i = 0; i < c->player.size(); i++)
         if (c->player[i]->number == pnum)
             p = c->player[i];
-    if (!p || stream->getRemainingBits() < 8)
+    if (!p)
         return; // not the client's player: ignore
 
-    PlayerOptions o;
-    o.Read(stream);
     // Basic sanity: reject empty or overly long names
     if (o.name.empty() || o.name.size() > 32)
         return;
@@ -1384,7 +1434,8 @@ void LNetInterface::BroadcastGameState()
         snaps.push_back(sn);
     }
 
-    uint8_t buf[2048];
+    // 32 pawns with the Heretic/Hexen extension are about 4.8 KB. The receive buffer is 8192.
+    uint8_t buf[8192];
     size_t len = netstate::Encode(PKT_GAME_STATE, static_cast<uint32_t>(game.tic), snaps, buf,
                                   sizeof(buf));
     if (len)

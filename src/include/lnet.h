@@ -320,24 +320,37 @@ class BitStream
         readBits(data, bits);
     }
 
-    // Read a null-terminated string
-    void readString(char *str, size_t maxLen)
+    // Read a null-terminated string into `str` (capacity `maxLen`, including the NUL).
+    // False when the packet ends before the NUL, or the text does not fit: a short read used
+    // to look like a shorter string of zeros, and the next field was then parsed from nothing.
+    bool readString(char *str, size_t maxLen)
     {
+        if (!str || maxLen == 0)
+            return false;
         size_t i = 0;
-        while (i < maxLen - 1)
+        while (i + 1 < maxLen)
         {
+            if (getRemainingBits() < 8)
+            {
+                str[i] = 0;
+                return false;
+            }
             uint8_t c = readUInt8();
             str[i++] = c;
             if (c == 0)
-                break;
+                return true;
         }
         str[i] = 0;
+        // The buffer is full. One more byte has to be the terminator; anything else does not fit.
+        if (getRemainingBits() < 8)
+            return false;
+        return readUInt8() == 0;
     }
 
     // Read string with default max length
-    void readString(char *str)
+    bool readString(char *str)
     {
-        readString(str, 256); // hard cap; callers should prefer the maxLen overload
+        return readString(str, 256); // hard cap; callers should prefer the maxLen overload
     }
 
     // Write a null-terminated string

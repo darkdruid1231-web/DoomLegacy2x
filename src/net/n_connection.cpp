@@ -136,15 +136,39 @@ void LConnection::writeConnectRequest(lnet::BitStream *stream)
     stream->write(flags);
 }
 
+/// A saved remote player with no connection is waiting for that client to come back.
+/// The address hash includes the UDP port, which is new on every connect, so the name is what
+/// matches. Local players and bots are not slots a remote client may take.
+static bool SlotWaitingForRejoin(const PlayerInfo *p)
+{
+    if (!p || p->connection || p->bot || p->playerstate == PST_REMOVE)
+        return false;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == p)
+            return false;
+    return true;
+}
+
 // server
 bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **errorString)
 {
     static char temp[256];
     *errorString = temp;
 
+    // Decode the whole request before creating anyone. A short packet used to add the players
+    // whose options happened to parse and leave the rest as zeros.
+    if (stream->getRemainingBits() < 32)
+    {
+        snprintf(temp, sizeof(temp), "truncated join");
+        return false;
+    }
     int version;
     stream->read(&version);
-    stream->readString(temp);
+    if (!stream->readString(temp, sizeof(temp)))
+    {
+        snprintf(temp, sizeof(temp), "truncated join");
+        return false;
+    }
 
     if (version != LEGACY_VERSION || strcmp(temp, LEGACY_VERSIONSTRING))
     {
@@ -156,15 +180,73 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         return false;
     }
 
-    // how many players want to get in?
+    if (stream->getRemainingBits() < 32)
+    {
+        snprintf(temp, sizeof(temp), "truncated join");
+        return false;
+    }
     unsigned n;
     stream->read(&n);
+    if (n == 0 || n > 32)
+    {
+        snprintf(temp, sizeof(temp), "Bad player count in the join request");
+        return false;
+    }
 
-    // d_clisrv.c:4454-4470: closed, or no room for all of them: the whole request is refused
+    std::vector<PlayerOptions> opts(n);
+    for (unsigned i = 0; i < n; i++)
+    {
+        if (!opts[i].Read(stream))
+        {
+            snprintf(temp, sizeof(temp), "truncated join");
+            return false;
+        }
+    }
+    if (stream->getRemainingBits() < 8)
+    {
+        snprintf(temp, sizeof(temp), "truncated join");
+        return false;
+    }
+    uint8_t flags = 0;
+    stream->read(&flags);
+
+    // Players already in the save, waiting with no connection, keep their numbers.
+    std::vector<PlayerInfo *> waiting;
+    for (GameInfo::player_iter_t it = game.Players.begin(); it != game.Players.end(); ++it)
+        if (SlotWaitingForRejoin(it->second))
+            waiting.push_back(it->second);
+    std::vector<PlayerInfo *> slot(n, nullptr);
+    std::vector<bool> taken(waiting.size(), false);
+    int fresh = 0;
+    for (unsigned i = 0; i < n; i++)
+    {
+        if (opts[i].name.empty())
+        {
+            fresh++;
+            continue;
+        }
+        bool found = false;
+        for (size_t j = 0; j < waiting.size(); j++)
+        {
+            if (!taken[j] && waiting[j]->name == opts[i].name)
+            {
+                slot[i] = waiting[j];
+                taken[j] = true;
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            fresh++;
+    }
+
+    // d_clisrv.c:4454-4470: closed, or no room for the new ones: the whole request is refused.
+    // A pure rejoin adds nobody, so a full server still takes its own players back.
+    if (fresh > 0)
     {
         std::string refusal;
         if (!netserver::CheckJoin(cv_allownewplayers.value != 0, false, int(game.Players.size()),
-                                  int(n > 1000 ? 1000 : n), cv_maxplayers.value, refusal))
+                                  fresh, cv_maxplayers.value, refusal))
         {
             snprintf(temp, sizeof(temp), "%s", refusal.c_str());
             return false;
@@ -173,22 +255,30 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
 
     // The joining players take their slots at once, also while the server waits for players:
     // the accept packet tells the client its player numbers (d_clisrv.c:4470 SV_AddNode).
-    // CheckJoin has made sure that they all fit.
     for (unsigned i = 0; i < n; i++)
     {
-        PlayerInfo *p = new PlayerInfo();
-        p->options.Read(stream);
+        PlayerInfo *p = slot[i];
+        if (p)
+        {
+            p->options = opts[i];
+            p->name = opts[i].name;
+            p->connection = this;
+            p->client_hash = remoteAddress.hash();
+            player.push_back(p);
+            CONS_Printf("Player %d rejoined (%s)\n", p->number, p->name.c_str());
+            continue;
+        }
+        p = new PlayerInfo();
+        p->options = opts[i];
         p->connection = this;
         p->client_hash = remoteAddress.hash();
-
         p->name = p->options.name;
-
         player.push_back(p);
         if (!game.AddPlayer(p))
             I_Error("shouldn't happen! rotten!\n");
     }
 
-    stream->read(&join_flags);
+    join_flags = flags;
     return true;
 }
 
@@ -214,9 +304,14 @@ void LConnection::writeConnectAccept(lnet::BitStream *stream)
 // client
 bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorString)
 {
+    (void)errorString;
+    if (stream->getRemainingBits() < 32)
+        return false;
     unsigned n;
     stream->read(&n);
     if (n == 0 || n > joining_players.size())
+        return false;
+    if (stream->getRemainingBits() < n * 32)
         return false;
 
     CONS_Printf("Server accepts %d players.\n", n);
@@ -228,11 +323,15 @@ bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorS
 
     // read server properties
     serverinfo_t s(remoteAddress);
-    s.Read(*stream);
+    if (!s.Read(*stream))
+        return false;
 
     // TODO check if we have the correct gametype DLL!
-    game.gtype->ReadServerInfo(*stream);
+    if (!game.gtype || !game.gtype->ReadServerInfo(*stream))
+        return false;
 
+    if (stream->getRemainingBits() < 8)
+        return false;
     stream->read(&join_command);
     if (join_command == netfile::JOIN_WAIT_GAME_START)
         CONS_Printf("The server is in a level and will not send it: joining without it.\n");
@@ -379,6 +478,8 @@ void LConnection::onConnectionTerminated(int reason, const char *error)
 
 void LConnection::ConnectionTerminated(bool established)
 {
+    if (severed)
+        return;
     NetFile_ServerAbort(this);
     NetRepair_ServerForget(this);
     if (isConnectionToServer())
@@ -409,6 +510,7 @@ void LConnection::ConnectionTerminated(bool established)
         {
             CONS_Printf("Unsuccesful connect attempt\n");
         }
+        severed = true; // the caller deletes this; it is no longer in client_con
     }
 }
 
@@ -537,10 +639,16 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
 
 void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 {
+    last_decode_failed = false;
     switch (type)
     {
         case PKT_TEST:
         {
+            if (stream->getRemainingBits() < 8)
+            {
+                last_decode_failed = true;
+                break;
+            }
             U8 num = stream->readUInt8();
             CONS_Printf("rpcTest received: %d\n", num);
         }
@@ -548,10 +656,21 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
         case PKT_CHAT:
         {
+            // from, to, then a NUL-terminated message. A cut-off message is not delivered and
+            // does not use up the rate limit.
+            if (stream->getRemainingBits() < 16)
+            {
+                last_decode_failed = true;
+                break;
+            }
             S8 from = stream->readInt8();
             S8 to = stream->readInt8();
             char msg[256];
-            stream->readString(msg, sizeof(msg));
+            if (!stream->readString(msg, sizeof(msg)))
+            {
+                last_decode_failed = true;
+                break;
+            }
             if (!isConnectionToServer() && !OwnsPlayer(from))
                 break;
             if (!RateAllow(rate_chat_tic, 8))
@@ -567,6 +686,12 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
         case PKT_PAUSE:
         {
+            // player number plus the on/off flag bit
+            if (stream->getRemainingBits() < 9)
+            {
+                last_decode_failed = true;
+                break;
+            }
             U8 pnum = stream->readUInt8();
             bool on = stream->readFlag();
             if (!isConnectionToServer())
@@ -577,21 +702,36 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 if (!OwnsPlayer(pnum))
                     pnum = player.empty() ? 0 : player[0]->number;
             }
-            netInterface->ApplyPause(pnum, on);
+            if (netInterface)
+                netInterface->ApplyPause(pnum, on);
         }
         break;
 
         case PKT_OPTIONS_C2S:
-            if (!isConnectionToServer() && stream->getRemainingBits() >= 8)
+            if (isConnectionToServer())
+                break;
+            if (stream->getRemainingBits() < 8)
             {
+                last_decode_failed = true;
+                break;
+            }
+            {
+                U8 pnum = stream->readUInt8();
+                // Decode before the rate limit, so a short packet is not charged as a change.
+                PlayerOptions opts;
+                if (!opts.Read(stream))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 if (!RateAllow(rate_options_tic, 10))
                 {
                     last_action_limited = true;
                     break;
                 }
                 last_action_limited = false;
-                U8 pnum = stream->readUInt8();
-                netInterface->SV_GotOptions(this, pnum, stream);
+                if (netInterface)
+                    netInterface->SV_GotOptions(this, pnum, opts);
             }
             break;
 
@@ -606,6 +746,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 last_action_limited = false;
                 netInterface->SV_GotSuicide(this, stream->readUInt8());
             }
+            else if (!isConnectionToServer())
+                last_decode_failed = true;
             break;
 
         case PKT_POV_CHANGE_C2S:
@@ -615,6 +757,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 stream->read(&pnum);
                 netInterface->SV_GotPOVChange(this, pnum);
             }
+            else if (!isConnectionToServer())
+                last_decode_failed = true;
             break;
 
         case PKT_TICCMD_C2S:
@@ -622,7 +766,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             // Read ticcmd from client (with player number and sequence)
             netticcmd::Packet pk;
             if (!netticcmd::Decode(*stream, pk))
+            {
+                last_decode_failed = true;
                 break; // truncated packet
+            }
             NetRepair_ServerCheck(this, pk.tic, (int16_t)pk.checksum);
 
             // Forward to server for processing (includes player number and sequence)
@@ -637,7 +784,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             uint32_t serverTic = 0;
             std::vector<netstate::PlayerSnap> snaps;
             if (!netstate::Decode(*stream, serverTic, snaps))
+            {
+                last_decode_failed = true;
                 break; // truncated packet
+            }
 
             for (size_t si = 0; si < snaps.size(); si++)
             {
@@ -830,7 +980,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_DISCONNECT:
-            // Mark players for removal and drop the connection
+        {
+            // A client receiving this is deleted inside onConnectionTerminated. Do not touch
+            // the connection after that call.
+            bool client = isConnectionToServer();
             for (size_t i = 0; i < player.size(); i++)
             {
                 if (player[i])
@@ -840,8 +993,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 }
             }
             onConnectionTerminated(ReasonSelfDisconnect, "Received disconnect");
-            player.clear();
+            if (!client)
+                player.clear();
             break;
+        }
 
         case PKT_CONNECT_ACCEPT:
             if (isConnectionToServer() && !netInterface->server_con_established)
@@ -862,28 +1017,55 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             if (isConnectionToServer())
             {
                 char msg[256];
-                stream->readString(msg, sizeof(msg));
+                if (!stream->readString(msg, sizeof(msg)))
+                {
+                    last_decode_failed = true;
+                    snprintf(msg, sizeof(msg), "connection rejected");
+                }
                 CONS_Printf("The server refused the connection: %s\n", msg);
-                onConnectTerminated(ReasonConnectionRejected, msg);
+                onConnectTerminated(ReasonConnectionRejected, msg); // deletes this on the client
             }
             break;
 
         case PKT_NETVAR_S2C:
             if (isConnectionToServer())
             {
+                if (stream->getRemainingBits() < 16)
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 U16 id = stream->readUInt16();
                 char str[256];
-                stream->readString(str, sizeof(str));
+                if (!stream->readString(str, sizeof(str)))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 consvar_t::GotNetVar(id, str);
             }
             break;
 
         case PKT_MESSAGE_S2C:
-            if (isConnectionToServer() && stream->getRemainingBits() >= 16)
+            if (isConnectionToServer())
             {
+                if (stream->getRemainingBits() < 16)
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 S8 pnum = stream->readInt8();
                 char msg[256];
-                stream->readString(msg, sizeof(msg));
+                if (!stream->readString(msg, sizeof(msg)))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
+                if (stream->getRemainingBits() < 16)
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 S8 priority = stream->readInt8();
                 S8 mtype = stream->readInt8();
                 GameInfo::player_iter_t pi = game.Players.find(pnum);
@@ -895,12 +1077,22 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_KICK_S2C:
-            if (isConnectionToServer() && stream->getRemainingBits() >= 8)
+            if (isConnectionToServer())
             {
+                if (stream->getRemainingBits() < 8)
+                {
+                    last_decode_failed = true;
+                    break;
+                }
                 U8 pnum = stream->readUInt8();
                 char msg[256];
-                stream->readString(msg, sizeof(msg));
-                netInterface->CL_GotKick(pnum, msg);
+                if (!stream->readString(msg, sizeof(msg)))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
+                if (netInterface)
+                    netInterface->CL_GotKick(pnum, msg);
             }
             break;
 
