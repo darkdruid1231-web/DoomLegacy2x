@@ -57,4 +57,16 @@ enum trigger_e
 extern xtable_t *linedef_xtable;
 extern int linedef_xtable_size;
 
+struct line_t;
+void ConvertLineDef(line_t *ld);
+
+/// Doom-format XDOOM packs a teleport into one byte: the low 2 bits are the
+/// teleport target (thing in sector, or line), and the bits above that are
+/// the TP_* flags (no player, silent, relative direction, flip).
+inline void UnpackDoomTeleport(int packed, int &type, int &flags)
+{
+    type = packed & 3;
+    flags = packed >> 2;
+}
+
 #endif

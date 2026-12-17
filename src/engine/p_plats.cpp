@@ -270,8 +270,10 @@ int Map::EV_DoPlat(unsigned tag, line_t *line, int type, fixed_t speed, int wait
         return 1;
     }
 
-    //  Activate all <type> plats that are in_stasis
-    if (type & plat_t::Perpetual)
+    // Wake plats waiting in stasis. Perpetual lifts, and the Boom floor toggle
+    // (211/212), sit in stasis between activations. 1.48.18 P_ActivateInStasis
+    // restarts a toggle instead of building a second plat.
+    if ((type & plat_t::Perpetual) || (type & plat_t::TMASK) == plat_t::CeilingToggle)
         rtn += ActivateInStasisPlat(tag);
 
     while ((secnum = FindSectorFromTag(tag, secnum)) >= 0)

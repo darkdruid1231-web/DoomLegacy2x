@@ -404,6 +404,9 @@ class crusher_t : public ceiling_t
     {
         // flags (also uses ceiling_t flags)
         CrushOnce = 0x01,
+        // Vanilla fast crush (CEILSPEED*2) does not drop to CEILSPEED/8 when blocked.
+        // Generalized crushers at that speed still do; they leave this clear.
+        NoSlowdown = 0x02,
     };
 
   private:

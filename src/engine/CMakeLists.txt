@@ -19,6 +19,7 @@ p_tick.cpp
 headless.cpp
 frame_dump.cpp
 p_setup.cpp
+p_xlat.cpp
 g_umapinfo.cpp
 chex.cpp
 p_extnodes.cpp
