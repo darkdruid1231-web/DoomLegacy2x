@@ -642,10 +642,24 @@ static bool PIT_CheckThing(Actor *thing)
     {
         // 1x p_map.c PIT_CheckThing: overhead and under are strict. A missile
         // whose feet are exactly on a barrel's top still hits it.
-        if (tmthing->Feet() > thing->Top())
-            return true; // over
-        if (tmthing->Top() < thing->Feet())
-            return true; // under
+        if (game.mode == gm_hexen)
+        {
+            // Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own reach test)
+            if (!(thing->flags & MF_SPECIAL))
+            {
+                if (tmthing->Feet() >= thing->Top())
+                    return true; // over
+                if (tmthing->Top() < thing->Feet())
+                    return true; // under
+            }
+        }
+        else
+        {
+            if (tmthing->Feet() > thing->Top())
+                return true; // over
+            if (tmthing->Top() < thing->Feet())
+                return true; // under
+        }
     }
 
     // things overlap geometrically
