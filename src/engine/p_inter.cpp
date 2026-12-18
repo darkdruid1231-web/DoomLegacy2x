@@ -607,9 +607,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         vel.y += apy;
 
         // pz (do it better for explosions)
-        if (game.demoversion < 124)
+        if (game.demoversion < 124 || game.mode == gm_hexen)
         {
-            // 1x p_inter.c:3172: no vertical thrust in old demos
+            // 1x p_inter.c:3172: no vertical thrust in old demos; Hexen P_DamageMobj never has any
         }
         else if (!cv_allowrocketjump.value || game.demoversion < 129)
         {
