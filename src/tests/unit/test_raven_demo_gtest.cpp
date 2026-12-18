@@ -322,6 +322,21 @@ TEST(HexenRandom, UsesTheHexenTable)
     EXPECT_EQ(236, P_Random());
 }
 
+TEST(HexenRandom, UnitsHelpersMatchTheFixedPointShifts)
+{
+    M_UseHexenRandomTable();
+    P_SetRandIndex(0);
+    // rndtable[1]=1, [2]=243, [3]=19 : (1 - 128) << 12 is -127/16 map units
+    EXPECT_FLOAT_EQ(-127.0f / 16.0f, P_RandomUnits(128, 12));
+    // 243 << 11 is 243/32
+    EXPECT_FLOAT_EQ(243.0f / 32.0f, P_RandomUnits(0, 11));
+    P_SetRandIndex(0);
+    byte a = P_Random(), b = P_Random(); // rolls 1 and 2
+    P_SetRandIndex(0);
+    EXPECT_FLOAT_EQ(float((a - b) * 4096) / 65536.0f, P_SubRandomUnits(12));
+    EXPECT_EQ(2, P_GetRandIndex()); // exactly two rolls
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

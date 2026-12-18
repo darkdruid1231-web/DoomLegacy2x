@@ -421,9 +421,9 @@ bool DActor::Touch(Actor *p)
                 // Hexen p_map.c PIT_CheckThing: the blood (P_RipperBlood) comes first, then the damage roll
                 if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)))
                 {
-                    fixed_t bx = pos.x + P_SignedRandom() / 16.0f;
-                    fixed_t by = pos.y + P_SignedRandom() / 16.0f;
-                    fixed_t bz = pos.z + P_SignedRandom() / 16.0f;
+                    fixed_t bx = pos.x + P_SubRandomUnits(12);
+                    fixed_t by = pos.y + P_SubRandomUnits(12);
+                    fixed_t bz = pos.z + P_SubRandomUnits(12);
                     DActor *th = mp->SpawnDActor(bx, by, bz, MT_BLOOD);
                     if (th)
                     {
@@ -1190,7 +1190,12 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
         mp->ExtraDogKilled(this);
 
     // 1x p_inter.c:2209: before version 131 the corpse shrinks here (A_Fall does it from 131 on)
-    if (!gib_corpse && game.demoversion < 131)
+    if (!gib_corpse && game.mode >= gm_heretic)
+    {
+        // Heretic and Hexen p_inter.c P_KillMobj: the corpse is a quarter as tall at once, same radius
+        height *= 0.25;
+    }
+    else if (!gib_corpse && game.demoversion < 131)
     {
         height *= 0.25;
         if (game.demoversion >= 112)

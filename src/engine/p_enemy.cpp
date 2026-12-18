@@ -292,10 +292,22 @@ static void P_RecursiveSound(sector_t *sec, int soundblocks)
         if (!(check->flags & ML_TWOSIDED))
             continue;
 
-        line_opening_t *open = line_opening_t::Get(check, soundtarget); // TODO not accurate, but...
+        if (game.mode >= gm_heretic)
+        {
+            // Heretic/Hexen P_LineOpening: just the two sectors' heights, no mover involved
+            sector_t *a = check->sideptr[0]->sector, *b = check->sideptr[1]->sector;
+            fixed_t top = a->ceilingheight < b->ceilingheight ? a->ceilingheight : b->ceilingheight;
+            fixed_t bottom = a->floorheight > b->floorheight ? a->floorheight : b->floorheight;
+            if (top - bottom <= 0)
+                continue; // closed door
+        }
+        else
+        {
+            line_opening_t *open = line_opening_t::Get(check, soundtarget); // TODO not accurate, but...
 
-        if (open->Range() <= 0)
-            continue; // closed door
+            if (open->Range() <= 0)
+                continue; // closed door
+        }
 
         sector_t *other;
 

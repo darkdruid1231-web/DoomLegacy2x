@@ -1968,7 +1968,12 @@ bool DActor::CheckMissileSpawn()
     // TODO if very fast, move forward less (ideally just one radius...)
     // move a little forward so an angle can
     // be computed if it immediately explodes
-    pos += vel >> 1;
+    // Raven's ultra-fast ripper missiles (mage wand, cleric flame) are nudged by an eighth of a tic's
+    // move, not half (Hexen and Heretic p_mobj.c P_SpawnPlayerMissile); everything else by half
+    const bool fast_ripper =
+        owner && ((game.mode == gm_hexen && (type == MT_MWAND_MISSILE || type == MT_CFLAME_MISSILE)) ||
+                  (game.mode == gm_heretic && type == MT_BLASTERFX1));
+    pos += fast_ripper ? (vel >> 3) : (vel >> 1);
 
     if (!TryMove(pos.x, pos.y, true).first)
     {
