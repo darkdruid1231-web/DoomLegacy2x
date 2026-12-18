@@ -553,6 +553,12 @@ static void CheckForPushSpecial(line_t *line, int side, Actor *thing)
 void Actor::CheckLineImpact(vector<line_t *> &spechit)
 {
     int n = spechit.size();
+    if (game.mode == gm_hexen)
+    {
+        // vanilla pushline: a blasted thing is hurt whenever its move fails, with or without special lines
+        if (!(flags & MF_NOCLIPLINE) && (eflags & MFE_BLASTED))
+            Damage(NULL, NULL, int(mass / 32.0f));
+    }
     if (!n || (flags & MF_NOCLIPLINE))
         return;
 
@@ -560,7 +566,7 @@ void Actor::CheckLineImpact(vector<line_t *> &spechit)
     if (owner && !(owner->flags & MF_PLAYER))
         return;
 
-    if (eflags & MFE_BLASTED)
+    if (game.mode != gm_hexen && (eflags & MFE_BLASTED))
     {
         Damage(NULL, NULL, int(mass / 32.0f));
     }
