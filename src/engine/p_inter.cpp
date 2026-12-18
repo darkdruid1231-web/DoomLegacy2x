@@ -1164,6 +1164,8 @@ void Actor::Die(Actor *inflictor, Actor *source, int dtype)
 
     flags |= (MF_CORPSE | MF_DROPOFF); // it's dead now.
     flags &= ~MF_PICKUP;
+    if (game.mode >= gm_heretic)
+        flags &= ~MF_FLOAT; // Heretic and Hexen P_KillMobj: a dead floater no longer homes in on its target's height
 
     // dead target is no more shootable (Heretic and Hexen always, as their P_KillMobj)
     if (!cv_solidcorpse.value || game.mode >= gm_heretic)
@@ -1259,6 +1261,12 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
          (game.mode >= gm_heretic && health < -(info->spawnhealth >> 1))) &&
         info->xdeathstate)
     {
+        SetState(info->xdeathstate);
+        pres->SetAnim(presentation_t::Death2);
+    }
+    else if (game.mode == gm_hexen && type == MT_FIREDEMON && pos.z <= floorz + 2 && info->xdeathstate)
+    {
+        // Hexen P_KillMobj: a fire demon that dies on the ground takes its xdeath (it would stay in its fall state)
         SetState(info->xdeathstate);
         pres->SetAnim(presentation_t::Death2);
     }
