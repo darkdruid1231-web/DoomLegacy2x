@@ -1443,7 +1443,9 @@ void PlayerPawn::PlayerInSpecialSector()
             {
                 Damage(NULL, NULL, 10, dt_heat);
                 S_StartSound(this, SFX_LAVA_SIZZLE);
-                if (game.mode != gm_hexen) // vanilla Hexen spawns no smoke here
+                // Enhancement: vanilla Hexen spawns no smoke here and the smoke eats RNG rolls,
+                // so keep it off while a demo plays or records (vanilla parity), on in normal play.
+                if (game.mode != gm_hexen || !(demoplayback || demorecording))
                     mp->SpawnSmoke(pos);
                 break;
             }
