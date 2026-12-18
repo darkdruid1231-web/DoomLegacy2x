@@ -727,8 +727,9 @@ static bool PIT_CheckLine(line_t *ld)
         (!(tmthing->flags &
            MF_MISSILE) && // missile and Camera can cross uncrossable lines with a backsector
          (ld->flags & ML_BLOCKING ||                                       // block everything
-          (ld->flags & ML_BLOCKMONSTERS && tmthing->flags & MF_MONSTER &&
-           !(tmthing->flags3 & MF3_FRIEND))))) // block monsters only, but not friends (MBF)
+          (ld->flags & ML_BLOCKMONSTERS &&
+           (game.mode == gm_hexen ? !tmthing->Inherits<PlayerPawn>() // Hexen: everything but a player
+                                  : (tmthing->flags & MF_MONSTER && !(tmthing->flags3 & MF3_FRIEND))))))) // block monsters only, but not friends (MBF)
     {
         // stopped
         if (PC_data.mode & Actor::PC_TOUCH_LINES)
