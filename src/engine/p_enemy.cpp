@@ -1791,7 +1791,17 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 
     // add a little bounce
     if (!onfloor)
-        item->vel = vec_t<fixed_t>(RandomS(), RandomS(), Random(5, 9));
+    {
+        if (game.mode >= gm_heretic)
+        {
+            // vanilla Raven: x, y, then z, one roll each pair
+            item->vel.x = P_SubRandomUnits(8);
+            item->vel.y = P_SubRandomUnits(8);
+            item->vel.z = P_RandomUnits(-320, 10);
+        }
+        else
+            item->vel = vec_t<fixed_t>(RandomS(), RandomS(), Random(5, 9));
+    }
 
     item->flags |= MF_DROPPED;
     item->health = amount;

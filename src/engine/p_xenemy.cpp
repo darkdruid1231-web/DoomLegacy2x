@@ -1137,37 +1137,20 @@ void A_SerpentHeadPop(DActor *actor)
 
 void A_SerpentSpawnGibs(DActor *actor)
 {
-    DActor *mo;
+    static const mobjtype_t gibs[3] = {MT_SERPENT_GIB1, MT_SERPENT_GIB2, MT_SERPENT_GIB3};
 
-    mo = actor->mp->SpawnDActor(actor->pos.x + Random(-8, 8),
-                                actor->pos.y + Random(-8, 8),
-                                actor->floorz + 1,
-                                MT_SERPENT_GIB1);
-    if (mo)
+    for (int k = 0; k < 3; k++)
     {
-        mo->vel.x = Random(-0.125, 0.125);
-        mo->vel.y = Random(-0.125, 0.125);
-        mo->floorclip = 6;
-    }
-    mo = actor->mp->SpawnDActor(actor->pos.x + Random(-8, 8),
-                                actor->pos.y + Random(-8, 8),
-                                actor->floorz + 1,
-                                MT_SERPENT_GIB2);
-    if (mo)
-    {
-        mo->vel.x = Random(-0.125, 0.125);
-        mo->vel.y = Random(-0.125, 0.125);
-        mo->floorclip = 6;
-    }
-    mo = actor->mp->SpawnDActor(actor->pos.x + Random(-8, 8),
-                                actor->pos.y + Random(-8, 8),
-                                actor->floorz + 1,
-                                MT_SERPENT_GIB3);
-    if (mo)
-    {
-        mo->vel.x = Random(-0.125, 0.125);
-        mo->vel.y = Random(-0.125, 0.125);
-        mo->floorclip = 6;
+        float r1 = P_RandomUnits(128, 12); // y offset is rolled first
+        float r2 = P_RandomUnits(128, 12);
+        DActor *mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, actor->floorz + 1,
+                                            gibs[k]);
+        if (mo)
+        {
+            mo->vel.x = P_RandomUnits(128, 6);
+            mo->vel.y = P_RandomUnits(128, 6);
+            mo->floorclip = 6;
+        }
     }
 }
 
@@ -1268,26 +1251,19 @@ void A_CentaurAttack2(DActor *actor)
 
 void A_CentaurDropStuff(DActor *actor)
 {
-    DActor *mo;
-    angle_t angle;
-
-    mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 45, MT_CENTAUR_SHIELD);
-    if (mo)
+    // Same rolls as vanilla: z, then the x and y thrust factors, for the shield and then the sword.
+    for (int k = 0; k < 2; k++)
     {
-        angle = actor->yaw + ANG90;
-        mo->vel.z = Random(8, 12);
-        mo->vel.x = Random(-3, 5) * Cos(angle);
-        mo->vel.y = Random(-3, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 45, MT_CENTAUR_SWORD);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = Random(8, 12);
-        mo->vel.x = Random(-3, 5) * Cos(angle);
-        mo->vel.y = Random(-3, 5) * Sin(angle);
-        mo->owner = actor;
+        DActor *mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 45,
+                                            k ? MT_CENTAUR_SWORD : MT_CENTAUR_SHIELD);
+        if (mo)
+        {
+            angle_t angle = k ? actor->yaw - ANG90 : actor->yaw + ANG90;
+            mo->vel.z = P_RandomUnits(-512, 10);
+            mo->vel.x = P_RandomUnits(96, 11) * Cos(angle);
+            mo->vel.y = P_RandomUnits(96, 11) * Sin(angle);
+            mo->owner = actor;
+        }
     }
 }
 
@@ -1508,9 +1484,11 @@ void A_BishopPainBlur(DActor *actor)
         actor->SetState(S_BISHOP_BLUR1);
         return;
     }
-    mo = actor->mp->SpawnDActor(actor->pos.x + RandomS() * 16,
-                                actor->pos.y + RandomS() * 16,
-                                actor->pos.z + RandomS() * 8,
+    // vanilla order: z, y, x rolls (two P_Random each)
+    float r1 = P_SubRandomUnits(11);
+    float r2 = P_SubRandomUnits(12);
+    float r3 = P_SubRandomUnits(12);
+    mo = actor->mp->SpawnDActor(actor->pos.x + r3, actor->pos.y + r2, actor->pos.z + r1,
                                 MT_BISHOPPAINBLUR);
     if (mo)
     {
@@ -1714,9 +1692,10 @@ void A_DragonFX2(DActor *actor)
 
     for (int i = 1 + (P_Random() & 3); i; i--)
     {
-        DActor *mo = actor->mp->SpawnDActor(actor->pos.x + Random(-32, 32),
-                                            actor->pos.y + Random(-32, 32),
-                                            actor->pos.z + Random(-8, 8),
+        float r1 = P_RandomUnits(128, 12);
+        float r2 = P_RandomUnits(128, 14);
+        float r3 = P_RandomUnits(128, 14);
+        DActor *mo = actor->mp->SpawnDActor(actor->pos.x + r3, actor->pos.y + r2, actor->pos.z + r1,
                                             MT_DRAGON_FX2);
 
         if (mo)
@@ -1800,55 +1779,21 @@ void A_DemonAttack2(DActor *actor)
 
 void A_DemonDeath(DActor *actor)
 {
-    DActor *mo;
-    angle_t angle;
     vec_t<fixed_t> pp = actor->pos;
     pp.z += 45;
 
-    mo = actor->mp->SpawnDActor(pp, MT_DEMONCHUNK1);
-    if (mo)
+    // Vanilla: the first chunk goes to the left (+90 degrees), the others to the right.
+    for (int k = 1; k <= 5; k++)
     {
-        angle = actor->yaw + ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMONCHUNK2);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMONCHUNK3);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMONCHUNK4);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMONCHUNK5);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
+        DActor *mo = actor->mp->SpawnDActor(pp, mobjtype_t(MT_DEMONCHUNK1 + k - 1));
+        if (mo)
+        {
+            angle_t angle = (k == 1) ? actor->yaw + ANG90 : actor->yaw - ANG90;
+            mo->vel.z = 8;
+            mo->vel.x = P_RandomUnits(-64, 10) * Cos(angle);
+            mo->vel.y = P_RandomUnits(-64, 10) * Sin(angle);
+            mo->owner = actor;
+        }
     }
 }
 
@@ -1860,55 +1805,21 @@ void A_DemonDeath(DActor *actor)
 
 void A_Demon2Death(DActor *actor)
 {
-    DActor *mo;
-    angle_t angle;
     vec_t<fixed_t> pp = actor->pos;
     pp.z += 45;
 
-    mo = actor->mp->SpawnDActor(pp, MT_DEMON2CHUNK1);
-    if (mo)
+    // Vanilla: the first chunk goes to the left (+90 degrees), the others to the right.
+    for (int k = 1; k <= 5; k++)
     {
-        angle = actor->yaw + ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMON2CHUNK2);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMON2CHUNK3);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMON2CHUNK4);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
-    }
-    mo = actor->mp->SpawnDActor(pp, MT_DEMON2CHUNK5);
-    if (mo)
-    {
-        angle = actor->yaw - ANG90;
-        mo->vel.z = 8;
-        mo->vel.x = Random(1, 5) * Cos(angle);
-        mo->vel.y = Random(1, 5) * Sin(angle);
-        mo->owner = actor;
+        DActor *mo = actor->mp->SpawnDActor(pp, mobjtype_t(MT_DEMON2CHUNK1 + k - 1));
+        if (mo)
+        {
+            angle_t angle = (k == 1) ? actor->yaw + ANG90 : actor->yaw - ANG90;
+            mo->vel.z = 8;
+            mo->vel.x = P_RandomUnits(-64, 10) * Cos(angle);
+            mo->vel.y = P_RandomUnits(-64, 10) * Sin(angle);
+            mo->owner = actor;
+        }
     }
 }
 
@@ -2057,8 +1968,8 @@ void A_WraithFX2(DActor *actor)
                 angle = actor->yaw - (P_Random() << 22);
             }
             mo->vel.z = 0;
-            mo->vel.x = Random(1, 1.5) * Cos(angle);
-            mo->vel.y = Random(1, 1.5) * Sin(angle);
+            mo->vel.x = P_RandomUnits(-512, 7) * Cos(angle);
+            mo->vel.y = P_RandomUnits(-512, 7) * Sin(angle);
             mo->owner = actor;
             mo->floorclip = 10;
         }
@@ -2118,9 +2029,9 @@ void A_WraithFX4(DActor *actor)
         mo = actor->mp->SpawnDActor(actor->pos, MT_WRAITHFX4);
         if (mo)
         {
-            mo->pos.x += Random(-8, 8);
-            mo->pos.y += Random(-8, 8);
-            mo->pos.z += Random(0, 4);
+            mo->pos.x += P_RandomUnits(128, 12);
+            mo->pos.y += P_RandomUnits(128, 12);
+            mo->pos.z += P_RandomUnits(0, 10);
             mo->owner = actor;
         }
     }
@@ -2129,9 +2040,9 @@ void A_WraithFX4(DActor *actor)
         mo = actor->mp->SpawnDActor(actor->pos, MT_WRAITHFX5);
         if (mo)
         {
-            mo->pos.x += Random(-4, 4);
-            mo->pos.y += Random(-4, 4);
-            mo->pos.z += Random(0, 4);
+            mo->pos.x += P_RandomUnits(128, 11);
+            mo->pos.y += P_RandomUnits(128, 11);
+            mo->pos.z += P_RandomUnits(0, 10);
             mo->owner = actor;
         }
     }
@@ -2176,9 +2087,9 @@ void A_DropMace(DActor *actor)
     mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->Center(), MT_ETTIN_MACE);
     if (mo)
     {
-        mo->vel.x = Random(-4, 4);
-        mo->vel.y = Random(-4, 4);
-        mo->vel.z = Random(10, 14);
+        mo->vel.x = P_RandomUnits(128, 11);
+        mo->vel.y = P_RandomUnits(128, 11);
+        mo->vel.z = P_RandomUnits(-640, 10);
         mo->owner = actor;
     }
 }
@@ -3433,31 +3344,39 @@ void A_FreezeDeathChunks(DActor *actor)
 
     for (i = 12 + (P_Random() & 15); i >= 0; i--)
     {
-        mo = actor->mp->SpawnDActor(actor->pos.x + Random(-1, 1) * actor->radius,
-                                    actor->pos.y + Random(-1, 1) * actor->radius,
-                                    actor->pos.z + Random() * actor->height,
+        // vanilla order: z, y, x rolls, then the frame, then the two momentum rolls
+        int r1 = P_Random();
+        int r2 = P_Random();
+        int r3 = P_Random();
+        mo = actor->mp->SpawnDActor(actor->pos.x + (r3 - 128) * actor->radius / 128,
+                                    actor->pos.y + (r2 - 128) * actor->radius / 128,
+                                    actor->pos.z + r1 * actor->height / 255,
                                     MT_ICECHUNK);
         mo->SetState(mo->info->spawnstate + (P_Random() % 3));
         if (mo)
         {
             mo->vel.z = ((mo->pos.z - actor->pos.z) / actor->height) << 2;
-            mo->vel.x = RandomS() * 2;
-            mo->vel.y = RandomS() * 2;
+            mo->vel.x = P_SubRandomUnits(9);
+            mo->vel.y = P_SubRandomUnits(9);
             A_IceSetTics(mo); // set a random tic wait
         }
     }
     for (i = 12 + (P_Random() & 15); i >= 0; i--)
     {
-        mo = actor->mp->SpawnDActor(actor->pos.x + Random(-1, 1) * actor->radius,
-                                    actor->pos.y + Random(-1, 1) * actor->radius,
-                                    actor->pos.z + Random() * actor->height,
+        // vanilla order: z, y, x rolls, then the frame, then the two momentum rolls
+        int r1 = P_Random();
+        int r2 = P_Random();
+        int r3 = P_Random();
+        mo = actor->mp->SpawnDActor(actor->pos.x + (r3 - 128) * actor->radius / 128,
+                                    actor->pos.y + (r2 - 128) * actor->radius / 128,
+                                    actor->pos.z + r1 * actor->height / 255,
                                     MT_ICECHUNK);
         mo->SetState(mo->info->spawnstate + (P_Random() % 3));
         if (mo)
         {
             mo->vel.z = ((mo->pos.z - actor->pos.z) / actor->height) << 2;
-            mo->vel.x = RandomS() * 2;
-            mo->vel.y = RandomS() * 2;
+            mo->vel.x = P_SubRandomUnits(9);
+            mo->vel.y = P_SubRandomUnits(9);
             A_IceSetTics(mo); // set a random tic wait
         }
     }

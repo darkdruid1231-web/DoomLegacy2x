@@ -204,7 +204,10 @@ void A_PotteryExplode(DActor *actor)
         if (mo)
         {
             mo->SetState(mo->info->spawnstate + (P_Random() % 5));
-            mo->vel = vec_t<fixed_t>(Random(3.75, 9), RandomS() * 4, RandomS() * 4);
+            float vz = ((P_Random() & 7) + 5) * 0.75f;
+            float vx = P_SubRandomUnits(10);
+            float vy = P_SubRandomUnits(10);
+            mo->vel = vec_t<fixed_t>(vx, vy, vz);
         }
     }
 
@@ -282,13 +285,17 @@ void A_CorpseExplode(DActor *actor)
     DActor *mo;
     int i;
 
+    // vanilla roll order per bit: frame, z velocity, x and y velocity
     for (i = (P_Random() & 3) + 3; i; i--)
     {
         mo = actor->mp->SpawnDActor(actor->pos, MT_CORPSEBIT);
         if (mo)
         {
             mo->SetState(mo->info->spawnstate + (P_Random() % 3));
-            mo->vel = vec_t<fixed_t>(((P_Random() & 7) + 5) * 0.75f, RandomS() * 4, RandomS() * 4);
+            float vz = ((P_Random() & 7) + 5) * 0.75f;
+            float vx = P_SubRandomUnits(10);
+            float vy = P_SubRandomUnits(10);
+            mo->vel = vec_t<fixed_t>(vx, vy, vz);
         }
     }
     // Spawn a skull
@@ -296,7 +303,10 @@ void A_CorpseExplode(DActor *actor)
     if (mo)
     {
         mo->SetState(S_CORPSEBIT_4);
-        mo->vel = vec_t<fixed_t>(((P_Random() & 7) + 5) * 0.75f, RandomS() * 4, RandomS() * 4);
+        float vz = ((P_Random() & 7) + 5) * 0.75f;
+        float vx = P_SubRandomUnits(10);
+        float vy = P_SubRandomUnits(10);
+        mo->vel = vec_t<fixed_t>(vx, vy, vz);
         S_StartSound(mo, SFX_FIRED_DEATH);
     }
     actor->Remove();
@@ -312,13 +322,15 @@ void A_LeafSpawn(DActor *actor)
 {
     for (int i = (P_Random() & 3) + 1; i; i--)
     {
-        vec_t<fixed_t> temp(P_SignedRandom(), P_SignedRandom(), P_Random());
-        temp >>= 2;
-        temp += actor->pos;
-        DActor *mo = actor->mp->SpawnDActor(temp, mobjtype_t(MT_LEAF1 + (P_Random() & 1)));
+        // vanilla (as compiled by chocolate-doom): type, z, y, x
+        mobjtype_t type = mobjtype_t(MT_LEAF1 + (P_Random() & 1));
+        float z = P_RandomUnits(0, 14);
+        float y = P_SubRandomUnits(14);
+        float x = P_SubRandomUnits(14);
+        DActor *mo = actor->mp->SpawnDActor(actor->pos.x + x, actor->pos.y + y, actor->pos.z + z, type);
         if (mo)
         {
-            mo->Thrust(actor->yaw, Random(3, 5));
+            mo->Thrust(actor->yaw, P_RandomUnits(-384, 9));
             mo->owner = actor;
             mo->special1 = 0;
         }
@@ -336,7 +348,7 @@ void A_LeafThrust(DActor *actor)
     if (P_Random() > 96)
         return;
 
-    actor->vel.z += Random(1, 3);
+    actor->vel.z += P_RandomUnits(-128, 9);
 }
 
 //============================================================================
@@ -357,12 +369,12 @@ void A_LeafCheck(DActor *actor)
     if (P_Random() > 64)
     {
         if (!actor->vel.x && !actor->vel.y)
-            actor->Thrust(actor->owner->yaw, Random(1, 3));
+            actor->Thrust(actor->owner->yaw, P_RandomUnits(-128, 9));
         return;
     }
     actor->SetState(S_LEAF1_8);
-    actor->vel.z = Random(1, 3);
-    actor->Thrust(actor->owner->yaw, Random(2, 4));
+    actor->vel.z = P_RandomUnits(-128, 9);
+    actor->Thrust(actor->owner->yaw, P_RandomUnits(-256, 9));
     actor->flags |= MF_MISSILE;
 }
 
@@ -936,7 +948,7 @@ void P_SpawnDirt(DActor *actor, fixed_t radius)
 {
     angle_t angle = P_Random() << 5; // <<24 >>19
     vec_t<fixed_t> r(actor->pos);
-    r += vec_t<fixed_t>(radius * finecosine[angle], radius * finesine[angle], Random(1, 3));
+    r += vec_t<fixed_t>(radius * finecosine[angle], radius * finesine[angle], P_RandomUnits(-128, 9));
     //	x = actor->x + ((P_Random()-P_Random())%radius)<<FRACBITS;
     //	y = actor->y + ((P_Random()-P_Random()<<FRACBITS)%radius);
 
@@ -964,7 +976,7 @@ void P_SpawnDirt(DActor *actor, fixed_t radius)
     }
     Actor *mo = actor->mp->SpawnDActor(r, dtype);
     if (mo)
-        mo->vel.z = Random(0, 4);
+        mo->vel.z = P_RandomUnits(0, 10);
 }
 
 //===========================================================================
@@ -1056,13 +1068,20 @@ void A_SoAExplode(DActor *actor)
     DActor *mo;
     for (int i = 0; i < 10; i++)
     {
-        vec_t<fixed_t> temp(Random(-8, 8), Random(-8, 8), Random() * actor->height);
+        // vanilla order: z, y, x offsets, then the velocity rolls
+        int r1 = P_Random();
+        int r2 = P_Random();
+        int r3 = P_Random();
+        vec_t<fixed_t> temp((r3 - 128) / 16.0f, (r2 - 128) / 16.0f, r1 * actor->height / 256);
         temp += actor->pos;
         mo = actor->mp->SpawnDActor(temp, MT_ZARMORCHUNK);
         if (mo)
         {
             mo->SetState(mo->info->spawnstate + i);
-            mo->vel = vec_t<fixed_t>((P_Random() & 7) + 5, RandomS() * 4, RandomS() * 4);
+            float vz = (P_Random() & 7) + 5;
+            float vx = P_SubRandomUnits(10);
+            float vy = P_SubRandomUnits(10);
+            mo->vel = vec_t<fixed_t>(vx, vy, vz);
         }
     }
 

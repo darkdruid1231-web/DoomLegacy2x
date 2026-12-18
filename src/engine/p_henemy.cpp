@@ -915,8 +915,9 @@ void A_MinotaurAtk3(DActor *actor)
 void A_MntrFloorFire(DActor *actor)
 {
     actor->pos.z = actor->floorz;
-    DActor *mo = actor->mp->SpawnDActor(
-        actor->pos.x + RandomS() * 4, actor->pos.y + RandomS() * 4, ONFLOORZ, MT_MNTRFX3);
+    float r1 = P_SubRandomUnits(10); // y is rolled first
+    float r2 = P_SubRandomUnits(10);
+    DActor *mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, ONFLOORZ, MT_MNTRFX3);
     mo->target = actor->target;
     mo->vel.x = 1; // Force block checking
     mo->CheckMissileSpawn();
@@ -1500,9 +1501,9 @@ void A_SkullPop(DActor *actor)
     DActor *mo = p->mp->SpawnDActor(p->pos.x, p->pos.y, p->pos.z + 48, MT_BLOODYSKULL);
 
     mo->owner = p;
-    mo->vel.x = RandomS() * 2;
-    mo->vel.y = RandomS() * 2;
-    mo->vel.z = Random(2, 2.25);
+    mo->vel.x = P_SubRandomUnits(9);
+    mo->vel.y = P_SubRandomUnits(9);
+    mo->vel.z = P_RandomUnits(-2048, 6);
 
     // Attach player mobj to bloody skull
     // Nope.

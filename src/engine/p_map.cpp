@@ -2298,15 +2298,15 @@ static bool PIT_ChangeSector(Actor *thing)
     {
         thing->Damage(NULL, NULL, crushdamage, dt_crushing); // was 10
 
-        if (!(thing->mp->maptic % 16) && !(thing->flags & MF_NOBLOOD) &&
+        if ((game.mode == gm_hexen || !(thing->mp->maptic % 16)) && !(thing->flags & MF_NOBLOOD) &&
             !(thing->flags2 & MF2_INVULNERABLE))
         {
             // spray blood in a random direction
             DActor *mo =
                 thing->mp->SpawnDActor(thing->pos.x, thing->pos.y, thing->Center(), MT_BLOOD);
 
-            mo->vel.x = RandomS() * 16;
-            mo->vel.y = RandomS() * 16;
+            mo->vel.x = P_SubRandomUnits(12);
+            mo->vel.y = P_SubRandomUnits(12);
         }
     }
 

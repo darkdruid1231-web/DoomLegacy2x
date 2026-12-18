@@ -221,7 +221,11 @@ void A_FSwordFlames(DActor *actor)
 {
     for (int i = 1 + (P_Random() & 3); i; i--)
     {
-        vec_t<fixed_t> temp(Random(-8, 8), Random(-8, 8), Random(-4, 4));
+        // vanilla order: z, y, x
+        float r1 = P_RandomUnits(128, 11);
+        float r2 = P_RandomUnits(128, 12);
+        float r3 = P_RandomUnits(128, 12);
+        vec_t<fixed_t> temp(r3, r2, r1);
         temp += actor->pos;
         actor->mp->SpawnDActor(temp, MT_FSWORD_FLAME);
     }
