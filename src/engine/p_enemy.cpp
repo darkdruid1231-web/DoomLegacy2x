@@ -351,6 +351,9 @@ bool DActor::CheckMeleeRange()
     if (pl == NULL)
         return false;
 
+    if (game.mode == gm_hexen) // Hexen P_CheckMeleeRange: the plain range, no -20 + target radius
+        return CheckMeleeRangeAt(MeleeRange());
+
     return CheckMeleeRangeAt(MeleeRange() - 20 + pl->radius);
 }
 
