@@ -680,6 +680,42 @@ bool blockmap_t::LinesIterator(int x, int y, line_iterator_t func)
     return true; // everything was checked
 }
 
+bool blockmap_t::SightBlockLines(int x, int y, bool (*func)(line_t *))
+{
+    blockmapcell_t *cell = &cells[y * width + x];
+
+    for (polyblock_t *p = cell->polys; p; p = p->next)
+    {
+        if (p->polyobj && p->polyobj->validcount != validcount)
+        {
+            polyobj_t *temp = p->polyobj;
+            int n = temp->lines.size();
+            for (int i = 0; i < n; i++)
+            {
+                line_t *ld = temp->lines[i];
+                if (ld->validcount == validcount)
+                    continue;
+                ld->validcount = validcount;
+                if (!func(ld))
+                    return false;
+            }
+            temp->validcount = validcount;
+        }
+    }
+
+    line_t *lines = parent_map->lines;
+    for (Uint16 *p = cell->blocklist; *p != MAPBLOCK_END; p++)
+    {
+        line_t *ld = &lines[*p];
+        if (ld->validcount == validcount)
+            continue;
+        ld->validcount = validcount;
+        if (!func(ld))
+            return false;
+    }
+    return true;
+}
+
 /// \brief Iterate a blockmap cell for Actor's
 /// \ingroup g_iterators
 /*!
