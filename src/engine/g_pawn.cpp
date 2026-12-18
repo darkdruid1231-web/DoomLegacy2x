@@ -1053,7 +1053,8 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     if (player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED &&
-        vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0))
+        vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0) &&
+        !(demoplayback && (player->demo_raw_forward || player->demo_raw_side))) // vanilla tests the unscaled cmd
     {
         // if in a walking frame, stop moving
         if (pres->GetAnim() <= presentation_t::LAST_LOOPING)

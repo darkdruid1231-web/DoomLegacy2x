@@ -931,7 +931,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
 
     // 1x p_mobj.c:658: a player that is still giving commands is not stopped here, it is slowed by
     // the friction like any other moving thing (PlayerPawn::XYFriction did the stop test already)
-    const bool cmd_player = (game.mode < gm_heretic) && Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
+    const bool cmd_player = Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
     if (!cmd_player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
     {
         vel.x = vel.y = 0;

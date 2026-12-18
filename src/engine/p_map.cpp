@@ -1078,6 +1078,22 @@ static void P_HitSlideLine(line_t *ld)
     if (side == 1)
         lineangle += ANG180;
 
+    if (game.mode == gm_hexen)
+    {
+        // vanilla Hexen P_HitSlideLine: truncated fine-angle table lookups, no boom fudge
+        angle_t mva = R_PointToAngle2(0, 0, fixed_t(tsm_xmove, true), fixed_t(tsm_ymove, true));
+        angle_t dlt = mva - lineangle;
+        if (dlt > ANG180)
+            dlt += ANG180;
+        int la = lineangle >> ANGLETOFINESHIFT;
+        int da = dlt >> ANGLETOFINESHIFT;
+        int ml = compat::ApproxDistance(tsm_xmove, tsm_ymove);
+        int nl = SlideFixedMul(ml, finecosine[da].value());
+        tsm_xmove = SlideFixedMul(nl, finecosine[la].value());
+        tsm_ymove = SlideFixedMul(nl, finesine[la].value());
+        return;
+    }
+
     int movelen = compat::ApproxDistance(tsm_xmove, tsm_ymove);
     angle_t moveangle = R_PointToAngle2(0, 0, fixed_t(tsm_xmove, true), fixed_t(tsm_ymove, true));
 
