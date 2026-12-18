@@ -1523,8 +1523,8 @@ int Actor::HitFloor()
                     p = big_splash(MT_XLAVASMOKE, MT_XLAVASPLASH, SFX_LAVA_SIZZLE, -512, 7, false);
                 }
 
-                // Hexen lava damage: 5 heat damage every 32 tics for players.
-                if (Inherits<PlayerPawn>() && !(mp->maptic & 31))
+                // Hexen lava damage: 5 heat damage on a player landing, except on every 32nd tic (vanilla tests leveltime & 31 the other way round from the floor damage)
+                if (Inherits<PlayerPawn>() && (mp->maptic & 31))
                     Damage(NULL, NULL, 5, dt_heat);
                 break;
 
