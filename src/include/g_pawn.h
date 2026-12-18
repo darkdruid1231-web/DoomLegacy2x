@@ -53,6 +53,10 @@ enum pclass_t
     NUMCLASSES
 };
 
+/// Acceleration (units per tic) that a Hexen player gets from running, hexen p_user.c P_MovePlayer:
+/// P_Thrust(cmd * 2048) with the class' MaxPlayerMove (fighter 60, cleric 50, mage 45) as the cmd.
+float HexenRunThrust(int pclass);
+
 /// \brief Pawn type definition. Each instant defines a DECORATE class.
 /// \ingroup g_thing
 /*!

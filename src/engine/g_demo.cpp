@@ -389,14 +389,13 @@ static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &
     }
 }
 
-/// Hexen's forwardmove / sidemove of a full run, per class (hexen p_user.c ForwardMove / SideMove).
+/// Hexen's MaxPlayerMove per class (hexen g_game.c): a full run, forward and sideways alike.
 /// 2x takes 100 for a full run, whatever the class (see PlayerPawn::Move).
 static const int hexen_run_forward[3] = {60, 50, 45};
-static const int hexen_run_side[3] = {59, 40, 37};
 
 static int ScaleToFullRun(int v, int run)
 {
-    int r = v * 100 / run;
+    int r = (v * 200 + (v >= 0 ? run : -run)) / (2 * run); // v * 100 / run, rounded
     return r > 100 ? 100 : (r < -100 ? -100 : r);
 }
 
@@ -425,7 +424,7 @@ void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, R
     if (hexen)
     {
         c.forward = ScaleToFullRun(d.forward, hexen_run_forward[pclass]);
-        c.side = ScaleToFullRun(d.side, hexen_run_side[pclass]);
+        c.side = ScaleToFullRun(d.side, hexen_run_forward[pclass]); // sidemove is thrust like forwardmove
     }
     else
     {
@@ -476,11 +475,10 @@ void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, R
             st.centering = true;
         else
         {
-            st.lookdir += 5 * look;
-            if (st.lookdir > 110)
-                st.lookdir = 110;
-            else if (st.lookdir < -110)
-                st.lookdir = -110;
+            // a step past +90 or -110 is not taken (p_user.c), it does not stop at the limit
+            int next = st.lookdir + 5 * look;
+            if (next <= 90 && next >= -110)
+                st.lookdir = next;
         }
     }
     if (st.centering)

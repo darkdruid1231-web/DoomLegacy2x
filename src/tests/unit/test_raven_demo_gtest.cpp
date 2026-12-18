@@ -11,6 +11,7 @@
 #include "demo_format.h"
 #include "d_items.h"
 #include "d_ticcmd.h"
+#include "g_pawn.h"
 #include "g_game.h"
 
 TEST(RavenDemo, HexenHeaderHasEightPlayerFlagClassPairs)
@@ -135,13 +136,23 @@ TEST(RavenDemo, SideStepsScaleByClass)
 {
     RavenDemoState st;
     ticcmd_t c;
-    // the strafe-run values the IWAD demos use: fighter 59, cleric 40, mage 37
+    // hexen P_MovePlayer thrusts sidemove * 2048 like forwardmove, so a side step is scaled by the
+    // same run value as walking forward (60 / 50 / 45), not by its own.  The strafe-run values the
+    // IWAD demos use are fighter 59, cleric 40, mage 37.
     RavenDemoToTiccmd(Cmd(0, 59), gm_hexen, 0, st, 0, c);
-    EXPECT_EQ(100, c.side);
+    EXPECT_EQ(98, c.side); // 59 / 60
     RavenDemoToTiccmd(Cmd(0, -40), gm_hexen, 1, st, 0, c);
-    EXPECT_EQ(-100, c.side);
+    EXPECT_EQ(-80, c.side); // 40 / 50
     RavenDemoToTiccmd(Cmd(0, -37), gm_hexen, 2, st, 0, c);
-    EXPECT_EQ(-100, c.side);
+    EXPECT_EQ(-82, c.side); // 37 / 45
+}
+
+TEST(RavenDemo, HexenRunThrustIsTwentyFourtyEightPerCmdUnit)
+{
+    // hexen P_MovePlayer: P_Thrust(forwardmove * 2048); a full run is the class' MaxPlayerMove
+    EXPECT_FLOAT_EQ(60 * 2048 / 65536.0f, HexenRunThrust(PCLASS_FIGHTER)); // 1.875
+    EXPECT_FLOAT_EQ(50 * 2048 / 65536.0f, HexenRunThrust(PCLASS_CLERIC));
+    EXPECT_FLOAT_EQ(45 * 2048 / 65536.0f, HexenRunThrust(PCLASS_MAGE));
 }
 
 TEST(RavenDemo, HereticMovesLikeDoom)
@@ -250,7 +261,7 @@ TEST(RavenDemo, HereticWeaponNumbers)
 
 TEST(RavenDemo, LookAccumulatesAndCentres)
 {
-    // hexen P_PlayerThink: lookdir += 5 * look, limited to +-110; TOCENTER (-8) centres the view
+    // hexen P_PlayerThink: lookdir += 5 * look, refused past +90 and -110; TOCENTER (-8) centres the view
     RavenDemoState st;
     ticcmd_t c;
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0x02), gm_hexen, 0, st, 0, c);
@@ -260,7 +271,16 @@ TEST(RavenDemo, LookAccumulatesAndCentres)
     EXPECT_EQ(5, st.lookdir);
     for (int i = 0; i < 40; i++)
         RavenDemoToTiccmd(Cmd(0, 0, 0, 0x07), gm_hexen, 0, st, 0, c);
-    EXPECT_EQ(110, st.lookdir);               // limit
+    EXPECT_EQ(75, st.lookdir) << "a step that would pass +90 is not taken (it does not stop at the limit)";
+    for (int i = 0; i < 10; i++)
+        RavenDemoToTiccmd(Cmd(0, 0, 0, 0x01), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(90, st.lookdir);
+    for (int i = 0; i < 40; i++)
+        RavenDemoToTiccmd(Cmd(0, 0, 0, 0x09), gm_hexen, 0, st, 0, c); // -7
+    EXPECT_EQ(-85, st.lookdir);
+    for (int i = 0; i < 10; i++)
+        RavenDemoToTiccmd(Cmd(0, 0, 0, 0x0F), gm_hexen, 0, st, 0, c); // -1
+    EXPECT_EQ(-110, st.lookdir);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0x08), gm_hexen, 0, st, 0, c);
     for (int i = 0; i < 30 && st.lookdir; i++)
         RavenDemoToTiccmd(Cmd(0), gm_hexen, 0, st, 0, c); // the centring goes on without a look nibble

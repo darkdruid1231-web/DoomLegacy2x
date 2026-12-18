@@ -770,6 +770,14 @@ void PlayerPawn::MorphThink()
 //    Movement
 //=================================================
 
+float HexenRunThrust(int pclass)
+{
+    static const int max_move[NUMCLASSES] = {0, 60, 50, 45, 60}; // MaxPlayerMove, the pig runs like the fighter
+    if (pclass < 0 || pclass >= NUMCLASSES || !max_move[pclass])
+        pclass = PCLASS_FIGHTER;
+    return max_move[pclass] * 2048 / 65536.0f;
+}
+
 void PlayerPawn::Move()
 {
     ticcmd_t *cmd = &player->cmd;
@@ -868,6 +876,9 @@ void PlayerPawn::Move()
     }
     else
     {
+        // hexen thrusts cmd * 2048 for every class and both axes (p_user.c P_MovePlayer): a full cmd
+        // is the class' run, not something that depends on the actor's speed
+        magic = HexenRunThrust(pclass) * mf;
         if (cmd->forward)
         {
             movepushforward = magic * cmd->forward / 100.0f;
