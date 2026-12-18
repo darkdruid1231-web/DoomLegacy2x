@@ -1443,7 +1443,8 @@ void PlayerPawn::PlayerInSpecialSector()
             {
                 Damage(NULL, NULL, 10, dt_heat);
                 S_StartSound(this, SFX_LAVA_SIZZLE);
-                mp->SpawnSmoke(pos);
+                if (game.mode != gm_hexen) // vanilla Hexen spawns no smoke here
+                    mp->SpawnSmoke(pos);
                 break;
             }
         }
