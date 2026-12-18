@@ -463,6 +463,28 @@ bool DActor::Touch(Actor *p)
 
         // damage / explode
         damage = ((P_Random() % 8) + 1) * damage;
+        if (game.mode == gm_hexen)
+        {
+            // Hexen p_map.c PIT_CheckThing: the splatter roll comes before the damage
+            if (damage)
+            {
+                if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)) &&
+                    P_Random() < 192)
+                {
+                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_BLOODSPLATTER);
+                    if (bs)
+                    {
+                        bs->target = p;
+                        bs->vel.x = P_SubRandomUnits(10);
+                        bs->vel.y = P_SubRandomUnits(10);
+                        bs->vel.z = fixed_t(3);
+                    }
+                }
+                p->Damage(this, owner, damage, dtype);
+            }
+            ExplodeMissile();
+            return true;
+        }
         if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD) &&
             game.demoversion >= 129) // 1x p_map.c:1167: older versions spray no blood from missiles
         {
