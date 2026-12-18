@@ -331,7 +331,10 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         // are we afraid of the dropoff?
         // 1x P_TryMove only applies this when a contacted line lowered tmr_dropoffz
         // (tmr_dropoffline). A higher neighbor that raises the floor opening is not a ledge.
-        if (ccc->dropoffline && !allowdropoff && !(flags & MF_DROPOFF) && !(eflags & MFE_BLASTED))
+        // Vanilla Heretic and Hexen apply it for any ledge under the new position (tmfloorz -
+        // tmdropoffz > 24), not only when a contacted line is a dropoff line.
+        if ((ccc->dropoffline || game.mode >= gm_heretic) && !allowdropoff && !(flags & MF_DROPOFF) &&
+            !(eflags & MFE_BLASTED))
             if (ccc->op.Drop() > MAXSTEP)
             {
                 compat::State &cs = compat::Get();
@@ -1729,6 +1732,40 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
       if (shootthing->readyweapon == wp_staff)
       return true;
         */
+
+        if (game.mode == gm_hexen)
+        {
+            // Vanilla Hexen PTR_ShootTraverse: puff, then the blood splatters, then the damage.
+            ipoint = trace.Point(trace.frac - 10.0 / trace.length);
+            if (PuffType != MT_NONE)
+                mp->SpawnPuff(ipoint, PuffType, true);
+
+            if (damage && !(target_actor->flags & MF_NOBLOOD) &&
+                !(target_actor->flags2 & MF2_INVULNERABLE))
+            {
+                if (PuffType == MT_AXEPUFF || PuffType == MT_AXEPUFF_GLOW)
+                {
+                    float r1 = P_RandomUnits(128, 11); // y is rolled first
+                    float r2 = P_RandomUnits(128, 11);
+                    DActor *mo = mp->SpawnDActor(ipoint.x + r2, ipoint.y + r1, ipoint.z, MT_AXEBLOOD);
+                    if (mo)
+                        mo->owner = target_actor;
+                }
+                if (P_Random() < 192)
+                {
+                    DActor *mo = mp->SpawnDActor(ipoint, MT_XBLOODSPLATTER);
+                    if (mo)
+                    {
+                        mo->owner = target_actor;
+                        mo->vel.x = P_SubRandomUnits(10);
+                        mo->vel.y = P_SubRandomUnits(10);
+                        mo->vel.z = 3;
+                    }
+                }
+            }
+            target_actor->Damage(this, this, damage, dtype);
+            return traced(target_actor);
+        }
 
         // 1x p_map.c:3571: before version 125 the blood comes first, without wall splats
         const bool old_blood = game.demoversion < 125 && !(target_actor->flags & MF_NOBLOOD);

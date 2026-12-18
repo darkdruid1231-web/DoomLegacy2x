@@ -1717,8 +1717,6 @@ void Map::UpdateSpecials()
     if (cv_timelimit.value && maptic > unsigned(cv_timelimit.value))
         ExitMap(NULL, 0);
 
-    if (info->lightning)
-        effects->LightningFlash();
 }
 
 //==========================================================================

@@ -25,6 +25,7 @@
 #include "parity_trace.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "p_effects.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "m_statedump.h"
@@ -186,6 +187,9 @@ void Map::Ticker()
 
         UpdateSpecials();
         R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
+        // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
+        if (info->lightning)
+            effects->LightningFlash();
         RespawnSpecials();
         ExtraDogTicker();
         if (teleport_delay)

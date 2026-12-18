@@ -1319,7 +1319,7 @@ void Actor::ZMovementAfterStep()
         fixed_t gravityadd = -cv_gravity.Get();
 
         if (flags2 & MF2_LOGRAV)
-            gravityadd >> 3; // feels just one-eight gravity
+            gravityadd >>= 3; // feels just one-eight gravity
 
         // if waist under water, slow down the fall
         if (eflags & MFE_UNDERWATER)
@@ -1720,19 +1720,19 @@ void DActor::Think()
             }
 
         if ((flags2 & MF2_CEILINGHUGGER) || (flags2 & MF2_FLOORHUGGER))
-            return;
+            goto after_missile_floor;
 
         if (flags2 & (MF2_FULLBOUNCE | MF2_FLOORBOUNCE))
         {
             // NOTE: originally ceilingbounce zeroed vz, now it reflects it
             FloorBounceMissile();
-            return;
+            goto after_missile_floor;
         }
 
         if (type == MT_HOLY_FX)
         { // The spirit struck the ground
             vel.z = 0;
-            return;
+            goto after_missile_floor;
         }
 
         if (!(flags & MF_NOCLIPLINE))
@@ -1740,7 +1740,7 @@ void DActor::Think()
             ExplodeMissile();
         }
 
-        return;
+        goto after_missile_floor;
     }
     else if (flags2 & MF2_FLOATBOB)
     {
@@ -1751,6 +1751,17 @@ void DActor::Think()
     if (info->crashstate && (flags & MF_CORPSE) && (eflags & MFE_JUSTHITFLOOR))
         SetState(info->crashstate);
 
+    goto skip_missile_floor;
+
+after_missile_floor:
+    // Vanilla Raven games go on to the state cycle (tics--) after a missile hit the floor
+    // or ceiling; the older engine returned here.
+    if (game.mode < gm_heretic || (eflags & MFE_REMOVE))
+        return;
+    goto cycle_states;
+
+skip_missile_floor:
+cycle_states:
     // cycle through states,
     // calling action functions at transitions
     if (tics != -1)

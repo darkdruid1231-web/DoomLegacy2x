@@ -154,7 +154,9 @@ class AnimatedMaterial
 
             tic_t tics = frames[currentframe].tics;
             if (tics > 255)
+            {
                 tics = (tics >> 16) + P_Random() % ((tics & 0xFF00) >> 8); // Random tics
+            }
 
             nextchange += tics;
         }
