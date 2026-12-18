@@ -1703,6 +1703,17 @@ void Map::SetupSky()
 bool Map::Setup(tic_t start, bool spawnthings)
 {
     extern bool precache;
+    extern void BloodTime_OnChange();
+    BloodTime_OnChange(); // the blood duration depends on the game (vanilla Hexen: always 8 tics)
+    if (game.mode == gm_hexen)
+    {
+        // vanilla Hexen's blood: a light thing that splashes (info.c MT_BLOOD), unlike Doom's
+        ActorInfo *bi = aid[MT_BLOOD];
+        bi->radius = 20;
+        bi->height = 16;
+        bi->mass = 5;
+        bi->flags = MF_NOBLOCKMAP;
+    }
 
     CONS_Printf("Loading map %s...\n", lumpname.c_str());
     con.Drawer();     // let the user know what we are going to do

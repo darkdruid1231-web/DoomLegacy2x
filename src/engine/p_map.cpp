@@ -1509,7 +1509,9 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
 
     target_actor = NULL;
 
-    float aimsine = Sin(pitch).Float(); // initial try, TODO bad heuristics for ffloors...
+    // Hexen p_map.c P_AimLineAttack: the aim window ignores the look pitch and starts at half height + 8
+    const bool hexen_aim = (game.mode == gm_hexen);
+    float aimsine = hexen_aim ? 0.0f : Sin(pitch).Float(); // initial try, TODO bad heuristics for ffloors...
 
     // added:15-02-98: Fab comments...
     //  Doom's base engine says that at a distance of 160,
@@ -1523,10 +1525,12 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
     // start point
     vec_t<fixed_t> s(pos);
     s.z = Feet() + SHOOTFRAC * height - floorclip;
+    if (hexen_aim)
+        s.z = Feet() + height / 2 + 8;
 
     // Since monsters shouldn't change their "pitch" angle, why not use the same routine for them
     // also?
-    fixed_t temp = distance * Cos(pitch); // XY length
+    fixed_t temp = distance * (hexen_aim ? 1.0f : Cos(pitch).Float()); // XY length
     vec_t<fixed_t> delta(temp * Cos(ang), temp * Sin(ang), distance * aimsine);
 
     mp->blockmap->PathTraverse(s, s + delta, PT_ADDLINES | PT_ADDTHINGS, PTR_AimTraverse);
@@ -1842,6 +1846,8 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
     // start point
     vec_t<fixed_t> s(pos);
     s.z = Feet() + SHOOTFRAC * height - floorclip;
+    if (game.mode == gm_hexen)
+        s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
     float temp = sqrt(1 - sine * sine) * distance; // XY length
 
