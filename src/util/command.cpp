@@ -540,7 +540,7 @@ static void COM_Exec_f()
         return;
     }
 
-    CONS_Printf("Executing %s\n", COM.Argv(1));
+    CONS_Debug(dbg::CAT_GAME, "Executing %s\n", COM.Argv(1));
 
     // insert text file into the command buffer
     COM.PrependText((char *)buf);
@@ -833,7 +833,7 @@ bool consvar_t::Reg()
         // first check to see if it has already been defined
         if (FindVar(name))
         {
-            CONS_Printf("Variable %s is already defined\n", name);
+            CONS_Debug(dbg::CAT_GAME, "Variable %s is already defined\n", name);
             return false;
         }
 

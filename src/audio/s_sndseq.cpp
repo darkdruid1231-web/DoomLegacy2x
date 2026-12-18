@@ -149,7 +149,7 @@ int S_Read_SNDSEQ(int lump)
     if (!p.Open(lump))
         return -1;
 
-    CONS_Printf("Reading SNDSEQ...\n");
+    CONS_Debug(dbg::CAT_SOUND, "Reading SNDSEQ...\n");
 
     p.RemoveComments(';');
     while (p.NewLine())
@@ -305,7 +305,7 @@ int S_Read_SNDSEQ(int lump)
         }
     }
 
-    CONS_Printf(" %zu sequences found.\n", SoundSeqs.size());
+    CONS_Debug(dbg::CAT_SOUND, "%zu sequences found.\n", SoundSeqs.size());
     return SoundSeqs.size();
 }
 

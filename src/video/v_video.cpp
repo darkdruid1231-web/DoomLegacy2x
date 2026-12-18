@@ -363,26 +363,63 @@ void Material::DrawStretchedBottom(float x, float bottom_y, float w, float h)
         return;
     }
 
-    // SW: clip the top of the image to the screen edge.
+    // SW: the image keeps its proportions, covers the whole band (x, bottom_y - h .. bottom_y, w wide)
+    // and is centred in it, what sticks out is cut off.  A big picture is first shrunk with area
+    // averaging: sampling single pixels of it turns thin lines into a smear.
     TextureRef &tr = tex[0];
-    int ix       = (int)x;
-    int x2       = min(ix + (int)w, vid.width);
-    int img_top  = (int)(bottom_y - h);       // top of image in screen coords; may be negative
-    int dest_y   = max(0, img_top);           // first visible dest row
-    int dest_y2  = min((int)bottom_y, vid.height);
-    if (x2 <= ix || dest_y2 <= dest_y)
+    const int iw = tr.t->width, ih = tr.t->height;
+    if (iw <= 0 || ih <= 0 || w < 1.0f)
         return;
 
-    fixed_t colfrac = (float)tr.t->width  / (float)(x2 - ix);
-    fixed_t rowfrac = (float)tr.t->height / h;
+    const float scale = max(w / iw, h / ih);
+    const int dw = max(1, int(iw * scale + 0.5f));
+    const int dh = max(1, int(ih * scale + 0.5f));
+    const int left = int(x) + (int(w) - dw) / 2;                 // may be negative
+    const int top = int(bottom_y - h) + (int(h) - dh) / 2;      // may be negative
 
-    // Source row corresponding to the first visible dest row.
-    fixed_t row_start = (float)(dest_y - img_top) * (float)tr.t->height / h;
+    // the part of the band that is on the screen
+    const int band_x1 = max(0, int(x)), band_x2 = min(int(x + w), vid.width);
+    const int band_y1 = max(0, int(bottom_y - h)), band_y2 = min(int(bottom_y), vid.height);
+    if (band_x2 <= band_x1 || band_y2 <= band_y1)
+        return;
 
+    if (PNGTexture *png = dynamic_cast<PNGTexture *>(tr.t))
+    {
+        const byte *src = png->GetFitted(dw, dh);
+        if (src)
+        {
+            for (int sy = band_y1; sy < band_y2; sy++)
+            {
+                const int iy = sy - top;
+                if (iy < 0 || iy >= dh)
+                    continue;
+                const byte *row = src + size_t(iy) * dw;
+                byte *dest = swpixel::At(0, band_x1, sy);
+                for (int sx = band_x1; sx < band_x2; sx++, dest += swpixel::Bpp())
+                {
+                    const int ix = sx - left;
+                    if (ix >= 0 && ix < dw)
+                        swpixel::Put(dest, row[ix]);
+                }
+            }
+            return;
+        }
+    }
+
+    // other texture types: the plain stretch
+    int ix = (int)x;
+    int x2 = min(ix + (int)w, vid.width);
+    int img_top = (int)(bottom_y - h);
+    int dest_y = max(0, img_top);
+    int dest_y2 = min((int)bottom_y, vid.height);
+    if (x2 <= ix || dest_y2 <= dest_y)
+        return;
+    fixed_t colfrac = (float)iw / (float)(x2 - ix);
+    fixed_t rowfrac = (float)ih / h;
+    fixed_t row_start = (float)(dest_y - img_top) * (float)ih / h;
     byte *dest_tl = swpixel::At(0, ix, dest_y);
     byte *dest_tr = dest_tl + (x2 - ix) * swpixel::Bpp();
     byte *dest_bl = dest_tl + (dest_y2 - dest_y) * swpixel::RowBytes();
-
     tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), row_start, colfrac, rowfrac, 0);
 }
 

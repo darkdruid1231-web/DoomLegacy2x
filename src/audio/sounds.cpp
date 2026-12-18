@@ -970,7 +970,7 @@ int S_Read_SNDINFO(int lump)
     if (!p.Open(lump))
         return -1;
 
-    CONS_Printf("Reading SNDINFO...\n");
+    CONS_Debug(dbg::CAT_SOUND, "Reading SNDINFO...\n");
 
     p.RemoveComments(';');
     while (p.NewLine())
@@ -1107,7 +1107,7 @@ int S_Read_SNDINFO(int lump)
         }
     }
 
-    CONS_Printf(" %d sounds found.\n", soundnumber - 1);
+    CONS_Debug(dbg::CAT_SOUND, "%d sounds found.\n", soundnumber - 1);
     for (const dehsfx_t &d : DehSounds)
         RegisterDehSound(d);
     return (soundnumber - 1);

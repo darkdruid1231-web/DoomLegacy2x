@@ -349,12 +349,12 @@ soundcache_t soundCache;
 void S_PrecacheSounds()
 {
     // Initialize external data (all sounds) at start, keep static.
-    CONS_Printf("Precaching sounds... ");
+    CONS_Debug(dbg::CAT_SOUND, "Precaching sounds\n");
     soundID_iter_t i;
     for (i = SoundID.begin(); i != SoundID.end(); i++)
         soundCache.Get(i->second->lumpname); // one extra reference => never released
 
-    CONS_Printf("done.\n");
+    CONS_Debug(dbg::CAT_SOUND, "Sounds precached\n");
 }
 
 //===========================================================
@@ -502,7 +502,7 @@ SoundSystem::SoundSystem()
 // allocates channel buffer, sets S_sfx lookup.
 void SoundSystem::Startup()
 {
-    CONS_Printf("Initializing the sound module...\n");
+    CONS_Debug(dbg::CAT_SOUND, "Initializing the sound module...\n");
 
     cv_soundvolume.Reg();
     cv_musicvolume.Reg();
@@ -638,7 +638,7 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
         return true;
     }
 
-    CONS_Printf("StartMusic: %s\n", name);
+    CONS_Debug(dbg::CAT_SOUND, "StartMusic: %s\n", name);
     // so music needs to be changed.
 
     // shutdown old music
@@ -980,13 +980,13 @@ void SoundSystem::UpdateSounds()
     // clean up unused data.
     if (game.tic >= nextcleanup)
     {
-        CONS_Printf("Sound cache cleanup...\n");
+        CONS_Debug(dbg::CAT_SOUND, "Sound cache cleanup...\n");
 
         // FIXME decide if regular cleanups are even needed. i think not.
         // rather we could do a cleanup when memory is low based on usefulness
         int i = 0; // sc.Cleanup();
         if (i > 0)
-            CONS_Printf("Flushed %d sounds\n", i);
+            CONS_Debug(dbg::CAT_SOUND, "Flushed %d sounds\n", i);
         // sc.Inventory();
         nextcleanup = game.tic + 35 * 500;
     }

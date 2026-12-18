@@ -256,9 +256,19 @@ class PNGTexture : public LumpTexture
     bool ReadData(bool read_image, bool col_major);
     virtual void GLGetData();
 
+    int fit_w, fit_h;          ///< size of \p fitted
+    bool fitting;              ///< ReadData() is making \p fitted
+    std::vector<byte> fitted;  ///< GetFitted() result: row-major palette indexes
+
   public:
     PNGTexture(const char *name, int lump);
     virtual byte *GetData();
+
+    /// The picture shrunk (or grown) to \p dw x \p dh with area averaging, then put in the palette:
+    /// row-major, no transparency.  For big pictures drawn small by the software renderer, where
+    /// picking single pixels of the original turns thin lines into a smear.  Kept until another size
+    /// is asked for.
+    const byte *GetFitted(int dw, int dh);
 };
 
 /// \brief Class for JPEG/JFIF Textures

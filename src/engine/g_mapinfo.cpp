@@ -910,7 +910,7 @@ int GameInfo::Read_MAPINFO()
         cl = t->second;
         if (cl->maps.empty())
         {
-            CONS_Printf(" Cluster %d has no maps!\n", cl->number);
+            CONS_Debug(dbg::CAT_MAP, "Cluster %d has no maps!\n", cl->number);
             clustermap.erase(t);
             delete cl;
         }
