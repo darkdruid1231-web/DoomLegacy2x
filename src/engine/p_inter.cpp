@@ -318,6 +318,13 @@ bool DActor::Touch(Actor *p)
                 return true; // block but do not explode missile
             }
 
+            if (game.mode == gm_hexen)
+            {
+                // Hexen: P_XYMovement just explodes a bouncing missile that hits a creature, with no damage roll
+                ExplodeMissile();
+                return true;
+            }
+
             goto explode; // Struck a player/creature
         }
         else if (p->flags2 & MF2_REFLECTIVE)
@@ -376,7 +383,19 @@ bool DActor::Touch(Actor *p)
         }
 
         // Don't damage the same species as the originator.
-        if (owner)
+        if (game.mode == gm_hexen && owner)
+        {
+            // Hexen p_map.c PIT_CheckThing: same type as the shooter (not the shooter itself, not a player)
+            // explodes without damage
+            DActor *ow = owner->Inherits<DActor>();
+            DActor *t = p->Inherits<DActor>();
+            if (ow && t && ow->type == t->type && !p->Inherits<PlayerPawn>())
+            {
+                ExplodeMissile();
+                return true;
+            }
+        }
+        else if (owner)
         {
             DActor *ow = owner->Inherits<DActor>();
             DActor *t = p->Inherits<DActor>();

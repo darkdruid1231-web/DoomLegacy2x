@@ -792,6 +792,7 @@ void Actor::XYMovement()
             xmove = ymove = 0;
         }
 
+        const bool was_missile = (flags & MF_MISSILE) != 0;
         pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, true);
         if (!check.first)
         {
@@ -818,10 +819,10 @@ void Actor::XYMovement()
                         vel.x = vel.y = 0;
                 }
             }
-            else if (flags & MF_MISSILE)
+            else if (was_missile)
             {
-                if (ccc->block_thing)
-                    return; // explosions already handled at Actor::Touch()
+                if (ccc->block_thing || !(flags & MF_MISSILE))
+                    return; // explosions already handled at Actor::Touch(), or while the move was tried
 
                 // must have been blocked by a line
 

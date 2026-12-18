@@ -1313,7 +1313,13 @@ static bool PTR_BounceTraverse(intercept_t *in)
         line_opening_t *open = line_opening_t::Get(li, slidemo);
 
         // will it fit through?
-        if (open->top >= slidemo->Top() && open->bottom <= slidemo->Feet())
+        if (game.mode == gm_hexen)
+        {
+            // Raven PTR_BounceTraverse: the opening must be as tall as the mover and clear its head
+            if (open->top - open->bottom >= slidemo->height && open->top - slidemo->pos.z >= slidemo->height)
+                return true;
+        }
+        else if (open->top >= slidemo->Top() && open->bottom <= slidemo->Feet())
             return true; // this line doesn't block movement
     }
 
@@ -1330,7 +1336,11 @@ static bool PTR_BounceTraverse(intercept_t *in)
 ///
 void Actor::BounceWall(fixed_t nx, fixed_t ny)
 {
-    vec_t<fixed_t> delta(nx - pos.x, ny - pos.y, 0);
+    // Raven p_map.c P_BounceWall: the lead corner and the trace follow the momentum, and the result is
+    // written back to the momentum
+    (void)nx;
+    (void)ny;
+    vec_t<fixed_t> delta(vel.x, vel.y, 0);
     vec_t<fixed_t> corner;
 
     fixed_t leadx, leady;
@@ -1373,8 +1383,8 @@ void Actor::BounceWall(fixed_t nx, fixed_t ny)
     if (movelen < 1)
         movelen = 2;
 
-    delta.x = movelen * finecosine[newangle];
-    delta.y = movelen * finesine[newangle];
+    vel.x = movelen * finecosine[newangle];
+    vel.y = movelen * finesine[newangle];
 }
 
 //==========================================================================
@@ -2213,6 +2223,30 @@ static bool PIT_RadiusAttack(Actor *thing)
 
     // Bosses take no damage from concussion.
     // if (thing->flags2 & MF2_BOSS) return true;
+
+    if (game.mode == gm_hexen)
+    {
+        // Hexen p_map.c PIT_RadiusAttack: horizontal distance only (L-infinity, whole units), a height
+        // window of twice the distance, no wall test, a quarter of the damage for players, no blood
+        const int idistance = Bomb.radius.floor();
+        if (abs(int((thing->pos.z - Bomb.b->pos.z).floor())) > 2 * idistance)
+            return true;
+        fixed_t hdx = abs(thing->pos.x - Bomb.b->pos.x);
+        fixed_t hdy = abs(thing->pos.y - Bomb.b->pos.y);
+        int hdist = ((hdx > hdy ? hdx : hdy) - thing->radius).floor();
+        if (hdist < 0)
+            hdist = 0;
+        if (hdist >= idistance)
+            return true;
+        if (thing->mp->CheckSight(thing, Bomb.b))
+        {
+            int hdamage = (Bomb.damage * (idistance - hdist) / idistance) + 1;
+            if (thing->Inherits<PlayerPawn>())
+                hdamage >>= 2;
+            thing->Damage(Bomb.b, Bomb.owner, hdamage, Bomb.dtype);
+        }
+        return true;
+    }
 
     // TODO uses a weird L-infinity norm, dist = max(dx,dy,dz), L2-norm would be better
     fixed_t dx = abs(thing->pos.x - Bomb.b->pos.x);
