@@ -21,6 +21,8 @@
 /// \file
 /// \brief Part of GameInfo class implementation.
 
+#include <map>
+#include <string>
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
@@ -222,6 +224,13 @@ GameInfo::~GameInfo(){
 //  INTRO LOOP
 //================
 
+/// The title page of the current game. Heretic and Hexen ship it as TITLE; TITLEPIC is only
+/// Doom's, and legacy.wad carries a Doom-palette TITLEPIC that is garbage under their palette.
+static const char *TitlePageName(gamemode_t mode)
+{
+    return (mode == gm_hexen || mode == gm_heretic) ? "TITLE" : "TITLEPIC";
+}
+
 /// starts the intro sequence
 void GameInfo::StartIntro()
 {
@@ -229,7 +238,7 @@ void GameInfo::StartIntro()
 
     demosequence = -1;
     pagetic = 0;
-    pagename = "TITLEPIC"; // drawn while the loop waits on an open menu
+    pagename = TitlePageName(mode); // drawn while the loop waits on an open menu
     paused = false;
     con.Toggle(true);
 }
@@ -252,7 +261,28 @@ void D_PageDrawer(const char *lumpname)
     }
 
     vid.scaledofs = vid.centerofs; // centering the scaled picture
-    Material *t = materials.Get(lumpname);
+    Material *t = NULL;
+    if (game.mode >= gm_heretic)
+    {
+        // legacy.wad carries Doom-palette pages (CREDIT, HELP1, ...) with the names of the Raven
+        // ones. The cached Material of that name can be the Doom one, so build the page from the
+        // winning lump itself (the last loaded file's, as for every lump).
+        static std::map<std::string, Material *> raven_pages;
+        Material *&m = raven_pages[lumpname];
+        if (!m)
+        {
+            int lump = fc.FindNumForName(lumpname);
+            Texture *tex = (lump >= 0) ? textures.LoadLump(lumpname, lump) : NULL;
+            if (tex)
+            {
+                tex->AddRef();
+                m = new Material((std::string("IWAD_") + lumpname).c_str(), tex, 1.0f, 1.0f, TEX_lod);
+            }
+        }
+        t = m;
+    }
+    if (!t)
+        t = materials.Get(lumpname);
     if (t)
     {
         // In OGL mode: fill the full screen bypassing the HUD 4:3 correction.
@@ -285,7 +315,7 @@ void GameInfo::PlayAttractDemo(const char *lumpname)
     }
     else
     {
-        pagename = "TITLEPIC";
+        pagename = TitlePageName(mode);
         pagetic = 200;
     }
 }

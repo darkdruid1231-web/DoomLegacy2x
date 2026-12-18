@@ -1929,11 +1929,12 @@ static PlayerPawn *usething;
 static bool PTR_UseTraverse(intercept_t *in)
 {
     line_t *line = in->line;
-    CONS_Printf("Line %li: s = %d, tag = %d, flags = %x\n",
-                (long)(line - usething->mp->lines),
-                line->special,
-                line->tag,
-                line->flags);
+    if (devparm)
+        CONS_Printf("Line %li: s = %d, tag = %d, flags = %x\n",
+                    (long)(line - usething->mp->lines),
+                    line->special,
+                    line->tag,
+                    line->flags);
     if (!line->special)
     {
         line_opening_t *open = line_opening_t::Get(line, usething);
