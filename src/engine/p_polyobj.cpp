@@ -562,8 +562,9 @@ bool polyobj_t::Rotate(angle_t da)
     }
 
     // otherwise update center and angle, and relink into world at new location
+    // The center is already turned by 'angle' about the origin: turn it by this step only.
     center -= orig;
-    center = RotateVertex(center, angle + da);
+    center = RotateVertex(center, da);
     center += orig;
 
     angle += da;

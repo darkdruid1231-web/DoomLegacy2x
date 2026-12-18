@@ -356,6 +356,69 @@ int ReadVanillaTic(const uint8_t *in, size_t len, DemoCmd &out)
     return VANILLA_TIC;
 }
 
+size_t ReadRavenHeader(const uint8_t *in, size_t len, bool hexen, DemoHeader &h)
+{
+    const size_t need = hexen ? RAVEN_HEADER_HEXEN : RAVEN_HEADER_HERETIC;
+    if (len < need)
+        return 0;
+    // Doom versions (109..) and Legacy (144) are not skill levels; there is no map 0
+    if (in[0] > 4 || in[2] == 0)
+        return 0;
+    DemoHeader r;
+    r.format = DEMO_FORMAT_RAVEN;
+    r.skill = in[0];
+    r.episode = in[1];
+    r.map = in[2];
+    if (hexen)
+    {
+        for (int i = 0; i < RAVEN_PLAYERS_HEXEN; i++)
+        {
+            r.player_in_game[i] = in[3 + 2 * i] != 0;
+            r.player_class[i] = in[4 + 2 * i];
+        }
+    }
+    else
+    {
+        for (int i = 0; i < RAVEN_PLAYERS_HERETIC; i++)
+            r.player_in_game[i] = in[3 + i] != 0;
+    }
+    r.multiplayer = r.player_in_game[1];
+    h = r;
+    return need;
+}
+
+int ReadRavenTic(const uint8_t *in, size_t len, DemoCmd &out)
+{
+    if (len < 1)
+        return -1;
+    if (in[0] == DEMOMARKER)
+        return 0;
+    if (len < RAVEN_TIC)
+        return -1;
+    out.forward = int8_t(in[0]);
+    out.side = int8_t(in[1]);
+    out.angle = int16_t(in[2] << 8);
+    out.aiming = 0;
+    out.buttons = in[3];
+    out.buttons_hi = 0;
+    out.item = 0;
+    out.lookfly = in[4];
+    out.arti = in[5];
+    return RAVEN_TIC;
+}
+
+int RavenLook(uint8_t lookfly)
+{
+    int look = lookfly & 15;
+    return look > 7 ? look - 16 : look;
+}
+
+int RavenFly(uint8_t lookfly)
+{
+    int fly = lookfly >> 4;
+    return fly > 7 ? fly - 16 : fly;
+}
+
 int VanillaWeaponTo2x(int vanilla_weapon)
 {
     // vanilla: fist, pistol, shotgun, chaingun, missile, plasma, bfg, chainsaw, supershotgun

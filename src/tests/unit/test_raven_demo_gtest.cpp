@@ -1,0 +1,272 @@
+// Heretic and Hexen demos (the DEMO1..DEMO3 lumps of their IWADs).  The layout is the original
+// engine's G_DoPlayDemo / G_ReadDemoTiccmd (heretic g_game.c, hexen g_game.c):
+//   Heretic: skill, episode, map, 4 x playeringame
+//   Hexen:   skill, episode, map, 8 x (playeringame, class)
+//   tic:     forwardmove, sidemove, angleturn >> 8, buttons, lookfly, arti      (6 bytes)
+//   end:     0x80
+// The header bytes of the three Hexen demos below are the real ones; the tic stream of each demo
+// is exactly 6 * n + 1 bytes long.
+#include <gtest/gtest.h>
+
+#include "demo_format.h"
+#include "d_items.h"
+#include "d_ticcmd.h"
+#include "g_game.h"
+
+TEST(RavenDemo, HexenHeaderHasEightPlayerFlagClassPairs)
+{
+    // DEMO2: skill 2, map 4, one player, a mage (class 2)
+    uint8_t d[19 + 1] = {2, 1, 4, 1, 2};
+    d[19] = 0x80;
+    demofmt::DemoHeader h;
+    ASSERT_EQ(19u, demofmt::ReadRavenHeader(d, sizeof(d), true, h));
+    EXPECT_EQ(demofmt::DEMO_FORMAT_RAVEN, h.format);
+    EXPECT_EQ(2, h.skill);
+    EXPECT_EQ(1, h.episode);
+    EXPECT_EQ(4, h.map);
+    EXPECT_TRUE(h.player_in_game[0]);
+    EXPECT_EQ(2, h.player_class[0]);
+    EXPECT_FALSE(h.player_in_game[1]);
+    EXPECT_FALSE(h.multiplayer);
+}
+
+TEST(RavenDemo, HexenDemoOneIsAFighterOnMapOne)
+{
+    uint8_t d[19] = {2, 1, 1, 1, 0}; // class 0 = fighter
+    demofmt::DemoHeader h;
+    ASSERT_EQ(19u, demofmt::ReadRavenHeader(d, sizeof(d), true, h));
+    EXPECT_EQ(1, h.map);
+    EXPECT_EQ(0, h.player_class[0]);
+}
+
+TEST(RavenDemo, HereticHeaderHasFourPlayerFlags)
+{
+    const uint8_t d[] = {1, 2, 3, 1, 0, 0, 0, 0xAA};
+    demofmt::DemoHeader h;
+    ASSERT_EQ(7u, demofmt::ReadRavenHeader(d, sizeof(d), false, h));
+    EXPECT_EQ(1, h.skill);
+    EXPECT_EQ(2, h.episode);
+    EXPECT_EQ(3, h.map);
+    EXPECT_TRUE(h.player_in_game[0]);
+    EXPECT_FALSE(h.player_in_game[1]);
+}
+
+TEST(RavenDemo, RejectsShortAndNonsenseHeaders)
+{
+    uint8_t d[19] = {2, 1, 1, 1, 0};
+    demofmt::DemoHeader h;
+    EXPECT_EQ(0u, demofmt::ReadRavenHeader(d, 18, true, h));  // truncated
+    EXPECT_EQ(0u, demofmt::ReadRavenHeader(d, 6, false, h));
+    d[0] = 109;                                                // a Doom demo version, not a skill
+    EXPECT_EQ(0u, demofmt::ReadRavenHeader(d, sizeof(d), true, h));
+    d[0] = 144;                                                // a Doom Legacy demo
+    EXPECT_EQ(0u, demofmt::ReadRavenHeader(d, sizeof(d), true, h));
+    d[0] = 2;
+    d[2] = 0;                                                  // there is no map 0
+    EXPECT_EQ(0u, demofmt::ReadRavenHeader(d, sizeof(d), true, h));
+}
+
+TEST(RavenDemo, TicsAreSixBytesWithTurnInTheHighByte)
+{
+    // fighter running, turning, attacking, jumping (arti 0x80)
+    const uint8_t t[] = {0x3c, 0xE5, 0x02, 0x01, 0x21, 0x8A};
+    demofmt::DemoCmd c;
+    ASSERT_EQ(6, demofmt::ReadRavenTic(t, sizeof(t), c));
+    EXPECT_EQ(60, c.forward);
+    EXPECT_EQ(-27, c.side);
+    EXPECT_EQ(int16_t(0x0200), c.angle);
+    EXPECT_EQ(1, c.buttons);
+    EXPECT_EQ(0x21, c.lookfly);
+    EXPECT_EQ(0x8A, c.arti);
+    const uint8_t m[] = {0x80};
+    EXPECT_EQ(0, demofmt::ReadRavenTic(m, 1, c));        // DEMOMARKER
+    EXPECT_EQ(-1, demofmt::ReadRavenTic(t, 5, c));       // truncated
+}
+
+TEST(RavenDemo, LookAndFlyAreSignedNibbles)
+{
+    EXPECT_EQ(0, demofmt::RavenLook(0x00));
+    EXPECT_EQ(3, demofmt::RavenLook(0x03));
+    EXPECT_EQ(-1, demofmt::RavenLook(0x0F));
+    EXPECT_EQ(-2, demofmt::RavenLook(0x0E));
+    EXPECT_EQ(-8, demofmt::RavenLook(0x08)); // TOCENTER
+    EXPECT_EQ(1, demofmt::RavenFly(0x10));
+    EXPECT_EQ(-1, demofmt::RavenFly(0xF0));
+    EXPECT_EQ(-8, demofmt::RavenFly(0x80));  // stop flying
+    EXPECT_EQ(0, demofmt::RavenFly(0x0F));   // the look nibble does not leak
+}
+
+//==========================================================================
+//  demo cmd -> 2x ticcmd
+//==========================================================================
+
+namespace
+{
+demofmt::DemoCmd Cmd(int fwd, int side = 0, int buttons = 0, int lookfly = 0, int arti = 0)
+{
+    demofmt::DemoCmd c;
+    c.forward = fwd;
+    c.side = side;
+    c.buttons = buttons;
+    c.lookfly = lookfly;
+    c.arti = arti;
+    return c;
+}
+} // namespace
+
+TEST(RavenDemo, RunningIsFullSpeedForEveryHexenClass)
+{
+    // the demo gives the original engine's forwardmove: fighter 60, cleric 50, mage 45 run
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(60), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(100, c.forward);
+    RavenDemoToTiccmd(Cmd(50), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(100, c.forward);
+    RavenDemoToTiccmd(Cmd(45), gm_hexen, 2, st, 0, c);
+    EXPECT_EQ(100, c.forward);
+    RavenDemoToTiccmd(Cmd(-45), gm_hexen, 2, st, 0, c);
+    EXPECT_EQ(-100, c.forward);
+    RavenDemoToTiccmd(Cmd(30), gm_hexen, 0, st, 0, c); // half of a fighter's run
+    EXPECT_EQ(50, c.forward);
+}
+
+TEST(RavenDemo, SideStepsScaleByClass)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 40), gm_hexen, 0, st, 0, c); // fighter strafe-run is 40
+    EXPECT_EQ(100, c.side);
+    RavenDemoToTiccmd(Cmd(0, -29), gm_hexen, 2, st, 0, c); // mage 29
+    EXPECT_EQ(-100, c.side);
+}
+
+TEST(RavenDemo, HereticMovesLikeDoom)
+{
+    // heretic forwardmove 0x32 (50) is a run, 2x wants twice the 1x units like for Doom
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(50), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ(100, c.forward);
+}
+
+TEST(RavenDemo, TurnIsADeltaOnTheFacing)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    demofmt::DemoCmd d = Cmd(0);
+    d.angle = 0x0200;
+    RavenDemoToTiccmd(d, gm_hexen, 0, st, 0x1000, c);
+    EXPECT_EQ(0x1200, c.yaw);
+}
+
+TEST(RavenDemo, AttackUseAndJump)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 1), gm_hexen, 0, st, 0, c);
+    EXPECT_TRUE(c.buttons & ticcmd_t::BT_ATTACK);
+    EXPECT_FALSE(c.buttons & ticcmd_t::BT_USE);
+    RavenDemoToTiccmd(Cmd(0, 0, 2), gm_hexen, 0, st, 0, c);
+    EXPECT_TRUE(c.buttons & ticcmd_t::BT_USE);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 0x80), gm_hexen, 0, st, 0, c); // AFLAG_JUMP
+    EXPECT_TRUE(c.buttons & ticcmd_t::BT_JUMP);
+    EXPECT_EQ(0, c.item);
+}
+
+TEST(RavenDemo, FlyUpAndDown)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0x30), gm_hexen, 0, st, 0, c);
+    EXPECT_TRUE(c.buttons & ticcmd_t::BT_JUMP);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0xE0), gm_hexen, 0, st, 0, c);
+    EXPECT_TRUE(c.buttons & ticcmd_t::BT_FLYDOWN);
+}
+
+TEST(RavenDemo, HexenArtifactsMapToTwoXItems)
+{
+    // the three artifacts the IWAD demos use, and the puzzle range
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 10), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(arti_poisonbag, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 2), gm_hexen, 2, st, 0, c);
+    EXPECT_EQ(arti_health, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 9), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(arti_blastradius, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 15), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(arti_teleport, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 16), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(arti_puzzskull, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 32), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(arti_puzzgear4, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 0x40 | 10), gm_hexen, 0, st, 0, c); // AFLAG_SUICIDE is not an item
+    EXPECT_EQ(0, c.item);
+}
+
+TEST(RavenDemo, HereticArtifactsKeepTheirOrder)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 3), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ(arti_health, c.item);
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 10), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ(arti_teleport, c.item);
+}
+
+TEST(RavenDemo, HexenWeaponSlotsFollowTheClass)
+{
+    // BT_CHANGE | slot << 3; a 2x weapon change is (weapon + 1) << 4
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (2 << 3)), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ((wp_hammer_of_retribution + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (1 << 3)), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ((wp_serpent_staff + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (3 << 3)), gm_hexen, 2, st, 0, c);
+    EXPECT_EQ((wp_bloodscourge + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (0 << 3)), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ((wp_fpunch + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 1), gm_hexen, 0, st, 0, c); // no BT_CHANGE: no change
+    EXPECT_EQ(0, c.buttons & ticcmd_t::WEAPONMASK);
+}
+
+TEST(RavenDemo, HereticWeaponNumbers)
+{
+    RavenDemoState st;
+    ticcmd_t c;
+    // heretic: staff, goldwand, crossbow, blaster, skullrod, phoenixrod, mace, gauntlets, beak
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (3 << 3)), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ((wp_blaster + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (4 << 3)), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ((wp_skullrod + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+    RavenDemoToTiccmd(Cmd(0, 0, 4 | (7 << 3)), gm_heretic, 0, st, 0, c);
+    EXPECT_EQ((wp_gauntlets + 1) << ticcmd_t::WEAPONSHIFT, c.buttons & ticcmd_t::WEAPONMASK);
+}
+
+TEST(RavenDemo, LookAccumulatesAndCentres)
+{
+    // hexen P_PlayerThink: lookdir += 5 * look, limited to +-110; TOCENTER (-8) centres the view
+    RavenDemoState st;
+    ticcmd_t c;
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0x02), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(10, st.lookdir);
+    EXPECT_GT(c.pitch, 0);                    // looking up
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0x0F), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(5, st.lookdir);
+    for (int i = 0; i < 40; i++)
+        RavenDemoToTiccmd(Cmd(0, 0, 0, 0x07), gm_hexen, 0, st, 0, c);
+    EXPECT_EQ(110, st.lookdir);               // limit
+    RavenDemoToTiccmd(Cmd(0, 0, 0, 0x08), gm_hexen, 0, st, 0, c);
+    for (int i = 0; i < 30 && st.lookdir; i++)
+        RavenDemoToTiccmd(Cmd(0), gm_hexen, 0, st, 0, c); // the centring goes on without a look nibble
+    EXPECT_EQ(0, st.lookdir);
+    EXPECT_EQ(0, c.pitch);
+}
+
+int main(int argc, char **argv)
+{
+    ::testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}
