@@ -221,22 +221,23 @@ TEST(RavenDemo, FlyUpAndDown)
 }
 
 TEST(RavenDemo, HexenArtifactsMapToTwoXItems)
+    // ticcmd item is the artifact type + 1: PlayerPawn::Think uses UseArtifact(item - 1)
 {
     // the three artifacts the IWAD demos use, and the puzzle range
     RavenDemoState st;
     ticcmd_t c;
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 10), gm_hexen, 0, st, 0, c);
-    EXPECT_EQ(arti_poisonbag, c.item);
+    EXPECT_EQ(arti_poisonbag + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 2), gm_hexen, 2, st, 0, c);
-    EXPECT_EQ(arti_health, c.item);
+    EXPECT_EQ(arti_health + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 9), gm_hexen, 1, st, 0, c);
-    EXPECT_EQ(arti_blastradius, c.item);
+    EXPECT_EQ(arti_blastradius + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 15), gm_hexen, 1, st, 0, c);
-    EXPECT_EQ(arti_teleport, c.item);
+    EXPECT_EQ(arti_teleport + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 16), gm_hexen, 1, st, 0, c);
-    EXPECT_EQ(arti_puzzskull, c.item);
+    EXPECT_EQ(arti_puzzskull + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 32), gm_hexen, 1, st, 0, c);
-    EXPECT_EQ(arti_puzzgear4, c.item);
+    EXPECT_EQ(arti_puzzgear4 + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 0x40 | 10), gm_hexen, 0, st, 0, c); // AFLAG_SUICIDE is not an item
     EXPECT_EQ(0, c.item);
 }
@@ -246,9 +247,9 @@ TEST(RavenDemo, HereticArtifactsKeepTheirOrder)
     RavenDemoState st;
     ticcmd_t c;
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 3), gm_heretic, 0, st, 0, c);
-    EXPECT_EQ(arti_health, c.item);
+    EXPECT_EQ(arti_health + 1, c.item);
     RavenDemoToTiccmd(Cmd(0, 0, 0, 0, 10), gm_heretic, 0, st, 0, c);
-    EXPECT_EQ(arti_teleport, c.item);
+    EXPECT_EQ(arti_teleport + 1, c.item);
 }
 
 TEST(RavenDemo, HexenWeaponSlotsFollowTheClass)

@@ -464,7 +464,8 @@ void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, R
     if (!(d.arti & demofmt::RAVEN_AFLAG_SUICIDE))
     {
         int a = d.arti & demofmt::RAVEN_AFLAG_MASK;
-        c.item = a ? (hexen ? HexenArtifactTo2x(a) : a) : 0; // Heretic's order is the 2x order
+        int t = a ? (hexen ? HexenArtifactTo2x(a) : a) : 0; // Heretic's order is the 2x order
+        c.item = t ? t + 1 : 0; // ticcmd item is the artifact type + 1 (see PlayerPawn::Think)
     }
 
     // look: P_PlayerThink of Hexen and Heretic
