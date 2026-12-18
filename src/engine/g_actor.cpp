@@ -535,7 +535,7 @@ void Actor::Think()
         // monster standing on the floor does not drift towards its target
         // time to fall...
         // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
-        Actor *onmo = (game.mode < gm_heretic && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
+        Actor *onmo = ((game.mode < gm_heretic || game.mode == gm_hexen) && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
         if (onmo)
         {
             fixed_t head = onmo->Top();
