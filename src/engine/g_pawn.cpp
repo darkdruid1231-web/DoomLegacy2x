@@ -772,10 +772,20 @@ void PlayerPawn::MorphThink()
 
 float HexenRunThrust(int pclass)
 {
-    static const int max_move[NUMCLASSES] = {0, 60, 50, 45, 60}; // MaxPlayerMove, the pig runs like the fighter
-    if (pclass < 0 || pclass >= NUMCLASSES || !max_move[pclass])
-        pclass = PCLASS_FIGHTER;
+    // MaxPlayerMove of Hexen (g_game.c); no class is Heretic, which runs at 50 like Doom
+    static const int max_move[NUMCLASSES] = {50, 60, 50, 45, 49};
+    if (pclass < 0 || pclass >= NUMCLASSES)
+        pclass = PCLASS_NONE;
     return max_move[pclass] * 2048 / 65536.0f;
+}
+
+float HexenThrust(int cmd, int pclass, int raw, bool onground)
+{
+    if (!onground)
+        return 1 / 256.0f; // FRACUNIT >> 8
+    if (raw)
+        return raw * 2048 / 65536.0f;
+    return HexenRunThrust(pclass) * cmd / 100.0f;
 }
 
 void PlayerPawn::Move()
@@ -878,17 +888,32 @@ void PlayerPawn::Move()
     {
         // hexen thrusts cmd * 2048 for every class and both axes (p_user.c P_MovePlayer): a full cmd
         // is the class' run, not something that depends on the actor's speed
-        magic = HexenRunThrust(pclass) * mf;
-        if (cmd->forward)
+        const float tf = cv_tired_run.value ? tiredrun::Factor(tired_before, cv_tired_run.value) / 1024.0f : 1.0f;
+        const int raw_f = demoplayback ? player->demo_raw_forward : 0;
+        const int raw_s = demoplayback ? player->demo_raw_side : 0;
+        // hexen and heretic P_MovePlayer: full thrust only on the ground (or flying)
+        const bool og = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
+        const bool hexen = (game.mode == gm_hexen);
+        if (cmd->forward || raw_f)
         {
-            movepushforward = magic * cmd->forward / 100.0f;
-            Thrust(yaw, movepushforward);
+            if (og)
+            {
+                movepushforward = HexenThrust(cmd->forward, pclass, raw_f) * mf * tf;
+                Thrust(yaw, movepushforward);
+            }
+            else if (hexen) // heretic gives nothing at all
+                Thrust(yaw, HexenThrust(cmd->forward, pclass, raw_f, false));
         }
 
-        if (cmd->side)
+        if (cmd->side || raw_s)
         {
-            movepushside = magic * cmd->side / 100.0f;
-            Thrust(yaw - ANG90, movepushside);
+            if (og)
+            {
+                movepushside = HexenThrust(cmd->side, pclass, raw_s) * mf * tf;
+                Thrust(yaw - ANG90, movepushside);
+            }
+            else if (hexen) // hexen's quirk: the small push is along the facing, not sideways
+                Thrust(yaw, HexenThrust(cmd->side, pclass, raw_s, false));
         }
     }
 

@@ -1612,7 +1612,11 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
     movedir = movecount = threshold = 0;
     // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
     // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
-    if (game.demoversion >= 129 || type == MT_CHASECAM)
+    if (game.mode == gm_hexen && type != MT_CHASECAM)
+        lastlook = P_Random() % 8; // Hexen p_mobj.c:1194, MAXPLAYERS is 8
+    else if (game.mode == gm_heretic && type != MT_CHASECAM)
+        lastlook = P_Random() % 4;
+    else if (game.demoversion >= 129 || type == MT_CHASECAM)
         lastlook = -1;
     else
         lastlook = P_Random() % (game.demoversion == 109 ? 4 : 32);

@@ -1312,6 +1312,10 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
         m->ClassUpdate(p, Map::CL_FRIENDS); // 1x p_mobj.c:4031: transfer the friendliness flag
     }
 
+    // randomize initial tics (Hexen does this before it makes dormant things stand still)
+    if (p->tics > 0)
+        p->tics = 1 + (P_Random() % p->tics);
+
     if (m->hexen_format && (mt->flags & MTF_DORMANT))
     {
         p->flags2 |= MF2_DORMANT;
@@ -1319,10 +1323,6 @@ Actor *ActorInfo::Spawn(Map *m, mapthing_t *mt, bool initial) const
             p->SetState(S_ICEGUY_DORMANT, true);
         p->tics = -1;
     }
-
-    // randomize initial tics
-    if (p->tics > 0)
-        p->tics = 1 + (P_Random() % p->tics);
 
     // the rest could be done within Map
     if (initial)

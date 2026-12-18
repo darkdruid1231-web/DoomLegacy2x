@@ -57,6 +57,11 @@ enum pclass_t
 /// P_Thrust(cmd * 2048) with the class' MaxPlayerMove (fighter 60, cleric 50, mage 45) as the cmd.
 float HexenRunThrust(int pclass);
 
+/// Thrust of one axis: \p cmd (100 = the class' full run) or, when a demo gave the original value,
+/// that \p raw value exactly (a cmd is a char, 100 per run cannot hold every original value).
+/// Not on the ground (and not flying) only 1/256 is left of it, hexen P_MovePlayer.
+float HexenThrust(int cmd, int pclass, int raw, bool onground = true);
+
 /// \brief Pawn type definition. Each instant defines a DECORATE class.
 /// \ingroup g_thing
 /*!

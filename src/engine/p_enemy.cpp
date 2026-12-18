@@ -1126,24 +1126,33 @@ bool DActor::LookForEnemies(bool allaround)
     // 1x p_enemy.c:2171-2211: lastlook is a player slot 0..MAX_PLAYERS-1, initialised with a P_Random
     // roll; the walk ends at the slot before the start, or after two players in the game (all of them for
     // Boom monsters that remember).
-    static const int MAX_SLOTS = 32; // 1x MAX_PLAYERS
+    // Heretic and Hexen (p_enemy.c P_LookForPlayers): lastlook is rolled at spawn, the walk uses only
+    // slots 0..3, and the "back at the start" test only counts for players that are in the game.
+#define raven (game.mode == gm_heretic || game.mode == gm_hexen)
+#define MAX_SLOTS (raven ? 4 : 32) // 1x MAX_PLAYERS
     if (lastlook < 0)
         lastlook = P_Random() % MAX_SLOTS;
 
     {
         int stop = (lastlook - 1) & (MAX_SLOTS - 1);
         int stopc = (!P_MbfAI() && P_BoomAI() && cv_monster_remember.value != 0) ? MAX_SLOTS : 2;
+        int missing = 0;
 
         for (;; lastlook = (lastlook + 1) & (MAX_SLOTS - 1))
         {
-            if (lastlook == stop)
+            if (!raven && lastlook == stop)
                 goto noplayerfound; // done looking
 
             PlayerInfo *k = mp->FindPlayer(lastlook + 1);
             if (!k)
+            {
+                if (++missing > MAX_SLOTS)
+                    goto noplayerfound; // nobody at all
                 continue; // not in the game
+            }
+            missing = 0;
 
-            if (--stopc < 0)
+            if (--stopc < 0 || (raven && lastlook == stop))
                 goto noplayerfound;
 
             if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
@@ -1194,6 +1203,8 @@ bool DActor::LookForEnemies(bool allaround)
         }
     }
 
+#undef raven
+#undef MAX_SLOTS
 noplayerfound:
     // 1x done_looking (p_enemy.c:2264): Boom monsters without MBF go back to their last enemy
     if (lastenemy && compat::LastEnemyAfterPlayers(P_MbfAI(), P_BoomAI(), cv_monster_remember.value != 0,

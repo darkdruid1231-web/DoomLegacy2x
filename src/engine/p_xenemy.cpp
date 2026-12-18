@@ -2215,16 +2215,18 @@ void A_FiredSpawnRock(DActor *actor)
             break;
     }
 
-    x = actor->pos.x + Random(-8, 8);
-    y = actor->pos.y + Random(-8, 8);
-    z = actor->pos.z + Random(0, 8);
+    // Hexen p_enemy.c A_FiredSpawnRock: the offsets come straight off the P_Random stream (one byte
+    // each, in this order), so the sequence stays in step with the original
+    x = actor->pos.x + ((int(P_Random()) - 128) / 16.0f);
+    y = actor->pos.y + ((int(P_Random()) - 128) / 16.0f);
+    z = actor->pos.z + (int(P_Random()) / 32.0f);
     mo = actor->mp->SpawnDActor(x, y, z, rtype);
     if (mo)
     {
         mo->owner = actor;
-        mo->vel.x = Random(-2, 2);
-        mo->vel.y = Random(-2, 2);
-        mo->vel.z = Random(0, 4);
+        mo->vel.x = (int(P_Random()) - 128) / 64.0f;
+        mo->vel.y = (int(P_Random()) - 128) / 64.0f;
+        mo->vel.z = int(P_Random()) / 64.0f;
         mo->special1 = 2; // Number bounces
     }
 
@@ -2253,7 +2255,7 @@ void A_SmBounce(DActor *actor)
 {
     // give some more momentum (x,y,&z)
     actor->pos.z = actor->floorz + 1;
-    actor->vel.z = Random(2, 6);
+    actor->vel.z = 2 + int(P_Random()) / 64.0f; // Hexen: 2*FRACUNIT + (P_Random() << 10)
     actor->vel.x = P_Random() % 3;
     actor->vel.y = P_Random() % 3;
 }

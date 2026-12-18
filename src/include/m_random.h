@@ -55,6 +55,9 @@ int P_SignedRandom();
 /// Cosmetic stream (1x m_random.c:68): blood splat placement. Not part of the play simulation.
 byte N_Random();
 
+/// Switch the table to Hexen's (its demos and its RNG sequence need it).
+void M_UseHexenRandomTable();
+
 // Fix randoms for demos.
 void M_ClearRandom();
 

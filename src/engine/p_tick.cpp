@@ -32,6 +32,7 @@
 #include "z_zone.h"
 
 #include "r_defs.h"
+#include "r_main.h"
 
 // Resets the Thinker list
 void Map::InitThinkers()
@@ -174,6 +175,7 @@ void Map::Ticker()
             i = RespawnPlayers();
 
         UpdateSpecials();
+        R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
         RespawnSpecials();
         ExtraDogTicker();
         if (teleport_delay)
@@ -196,6 +198,7 @@ void Map::Ticker()
 
         for (Thinker *t = thinkercap.next; t != &thinkercap; t = t->next)
             t->ClientThink();
+        R_Update(game.tic);
     }
 
     PointerCleanup(); // this must be done AFTER players have left the Map, BEFORE they enter

@@ -591,7 +591,8 @@ void GameInfo::Drawer()
     int n = ViewPlayers.size();
     n = min(n, cv_splitscreen.value + 1);
 
-    R_Update(tic); // tell the renderer that some time has passed
+    // (animated textures advance in Map::Ticker: Hexen picks random frame lengths with P_Random, which
+    // must not depend on how often the screen is drawn)
 
     for (int i = 0; i < n; i++)
     {

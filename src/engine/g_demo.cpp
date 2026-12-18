@@ -568,15 +568,31 @@ bool GameInfo::RunDemoTic()
                 if (it != Players.end())
                 {
                     static RavenDemoState rstate[demofmt::MAX_DEMO_PLAYERS];
-                    if (demo_p - demobuffer == (ptrdiff_t)(r + (mode == gm_hexen ? demofmt::RAVEN_HEADER_HEXEN
-                                                                                  : demofmt::RAVEN_HEADER_HERETIC)))
+                    const bool first_tic =
+                        demo_p - demobuffer == (ptrdiff_t)(r + (mode == gm_hexen ? demofmt::RAVEN_HEADER_HEXEN
+                                                                                 : demofmt::RAVEN_HEADER_HERETIC));
+                    if (first_tic)
                         rstate[n] = RavenDemoState(); // the first tic
+                    // Like the Doom path above, the cmd read for a tic is run one tic later (found by
+                    // comparing with chocolate-hexen: the player otherwise acts a tic ahead of the world)
+                    static demofmt::DemoCmd prev[demofmt::MAX_DEMO_PLAYERS];
+                    static bool have_prev[demofmt::MAX_DEMO_PLAYERS];
+                    if (!have_prev[n] || first_tic)
+                    {
+                        prev[n] = demofmt::DemoCmd();
+                        have_prev[n] = true;
+                    }
+                    const demofmt::DemoCmd run = prev[n];
+                    prev[n] = d;
                     PlayerPawn *pw = it->second->pawn;
                     short facing = pw ? short(pw->yaw >> 16) : 0;
                     if (!pw)
-                        demo_spawn_turn = d.angle;
-                    RavenDemoToTiccmd(d, mode, demo_header.player_class[n], rstate[n], facing, c);
+                        demo_spawn_turn = run.angle;
+                    RavenDemoToTiccmd(run, mode, demo_header.player_class[n], rstate[n], facing, c);
                     it->second->cmd = c;
+                    // the exact values, a cmd cannot hold them (Heretic's are exact doubled)
+                    it->second->demo_raw_forward = (mode == gm_hexen) ? run.forward : 0;
+                    it->second->demo_raw_side = (mode == gm_hexen) ? run.side : 0;
                 }
                 continue;
             }

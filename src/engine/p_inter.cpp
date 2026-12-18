@@ -416,6 +416,31 @@ bool DActor::Touch(Actor *p)
         // ripping projectiles
         if (flags2 & MF2_RIP)
         {
+            if (game.mode == gm_hexen)
+            {
+                // Hexen p_map.c PIT_CheckThing: the blood (P_RipperBlood) comes first, then the damage roll
+                if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)))
+                {
+                    fixed_t bx = pos.x + P_SignedRandom() / 16.0f;
+                    fixed_t by = pos.y + P_SignedRandom() / 16.0f;
+                    fixed_t bz = pos.z + P_SignedRandom() / 16.0f;
+                    DActor *th = mp->SpawnDActor(bx, by, bz, MT_BLOOD);
+                    if (th)
+                    {
+                        th->vel.x = vel.x >> 1;
+                        th->vel.y = vel.y >> 1;
+                        th->tics += P_Random() & 3;
+                    }
+                }
+                damage = ((P_Random() & 3) + 2) * damage;
+                p->Damage(this, owner, damage, dtype);
+                if ((p->flags2 & MF2_PUSHABLE) && !(flags2 & MF2_CANNOTPUSH))
+                {
+                    p->vel.x += vel.x >> 2;
+                    p->vel.y += vel.y >> 2;
+                }
+                return false;
+            }
             damage = ((P_Random() & 3) + 2) * damage;
             // 1x p_map.c:1066: MBF21 content brings its own rip sound
             S_StartSound(this, compat::Get().mbf21 ? info->ripsound : int(sfx_ripslop));

@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "m_random.h"
 #include "p_fab.h"
 #include "headless.h"
 #include "frame_dump.h"
@@ -1011,6 +1012,9 @@ bool D_DoomMain()
     }
 
     // ------------- starting the game ----------------
+
+    if (game.mode == gm_hexen)
+        M_UseHexenRandomTable();
 
     const char *m;
 

@@ -13,6 +13,7 @@
 #include "d_ticcmd.h"
 #include "g_pawn.h"
 #include "g_game.h"
+#include "m_random.h"
 
 TEST(RavenDemo, HexenHeaderHasEightPlayerFlagClassPairs)
 {
@@ -153,6 +154,27 @@ TEST(RavenDemo, HexenRunThrustIsTwentyFourtyEightPerCmdUnit)
     EXPECT_FLOAT_EQ(60 * 2048 / 65536.0f, HexenRunThrust(PCLASS_FIGHTER)); // 1.875
     EXPECT_FLOAT_EQ(50 * 2048 / 65536.0f, HexenRunThrust(PCLASS_CLERIC));
     EXPECT_FLOAT_EQ(45 * 2048 / 65536.0f, HexenRunThrust(PCLASS_MAGE));
+    EXPECT_FLOAT_EQ(49 * 2048 / 65536.0f, HexenRunThrust(PCLASS_PIG));
+    // Heretic has no class: its run is 50, like Doom's
+    EXPECT_FLOAT_EQ(50 * 2048 / 65536.0f, HexenRunThrust(PCLASS_NONE));
+}
+
+TEST(RavenDemo, DemoThrustIsExactNotRoundedToACmdUnit)
+{
+    // a mage strafing at 37 is 82.2 cmd units: rounded to 82 it would be 0.27% short of vanilla's 37*2048
+    EXPECT_FLOAT_EQ(37 / 32.0f, HexenThrust(82, PCLASS_MAGE, 37));
+    EXPECT_FLOAT_EQ(-37 / 32.0f, HexenThrust(-82, PCLASS_MAGE, -37));
+    // without a recorded value the cmd decides, 100 being the class' full run
+    EXPECT_FLOAT_EQ(1.875f, HexenThrust(100, PCLASS_FIGHTER, 0));
+    EXPECT_FLOAT_EQ(0.9375f, HexenThrust(50, PCLASS_FIGHTER, 0));
+}
+
+TEST(RavenDemo, HexenAirborneThrustIsOneTwoFiftySixth)
+{
+    // hexen P_MovePlayer: off the ground a move key only gives FRACUNIT >> 8, whatever its size or sign
+    EXPECT_FLOAT_EQ(1 / 256.0f, HexenThrust(100, PCLASS_FIGHTER, 0, false));
+    EXPECT_FLOAT_EQ(1 / 256.0f, HexenThrust(-82, PCLASS_MAGE, -37, false));
+    EXPECT_FLOAT_EQ(1.875f, HexenThrust(100, PCLASS_FIGHTER, 0, true));
 }
 
 TEST(RavenDemo, HereticMovesLikeDoom)
@@ -286,6 +308,18 @@ TEST(RavenDemo, LookAccumulatesAndCentres)
         RavenDemoToTiccmd(Cmd(0), gm_hexen, 0, st, 0, c); // the centring goes on without a look nibble
     EXPECT_EQ(0, st.lookdir);
     EXPECT_EQ(0, c.pitch);
+}
+
+// Hexen has its own random table (hexen/m_random.c); its demos only stay in step with it
+TEST(HexenRandom, UsesTheHexenTable)
+{
+    M_UseHexenRandomTable();
+    P_SetRandIndex(0);
+    EXPECT_EQ(1, P_Random());   // rndtable[1]
+    EXPECT_EQ(243, P_Random()); // rndtable[2]
+    P_SetRandIndex(90);
+    EXPECT_EQ(4, P_Random());   // the first animation roll of MAP01 in demo2
+    EXPECT_EQ(236, P_Random());
 }
 
 int main(int argc, char **argv)
