@@ -1484,6 +1484,7 @@ int Actor::HitFloor()
             {
                 if (xy)
                 {
+                    c->owner = this; // water and sludge chunks must not hit what splashed
                     c->vel.x = P_SubRandomUnits(8);
                     c->vel.y = P_SubRandomUnits(8);
                 }
