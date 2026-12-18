@@ -667,7 +667,19 @@ static bool PIT_CheckThing(Actor *thing)
 
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
-        if (tmthing->Touch(thing))
+        // Touch may spawn or damage things, and spawning calls CheckPosition again. Vanilla
+        // P_SpawnMobj does not touch the P_CheckPosition globals, so keep this iteration's.
+        Actor *saved_tmthing = tmthing;
+        const bbox_t saved_tmb = tmb;
+        const fixed_t saved_tmx = tmx, saved_tmy = tmy;
+        const position_check_t saved_pc = PC_data;
+        const bool touched = tmthing->Touch(thing);
+        tmthing = saved_tmthing;
+        tmb = saved_tmb;
+        tmx = saved_tmx;
+        tmy = saved_tmy;
+        PC_data = saved_pc;
+        if (touched)
         {
             PC_data.block_thing = thing;
             return false;
