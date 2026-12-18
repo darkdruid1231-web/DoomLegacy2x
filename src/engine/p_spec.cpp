@@ -571,7 +571,13 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = XScrollDirs[temp / 3][0] * HScrollSpeeds[temp % 3];
             fixed_t dy = XScrollDirs[temp / 3][1] * HScrollSpeeds[temp % 3];
 
-            AddThinker(new scroll_t(scroll_t::sc_carry_floor, dx, dy, NULL, sec - sectors, false));
+            // vanilla Hexen only pushes players (PlayerPawn::PlayerInSpecialSector), nothing is carried
+            static const angle_t push_angles[8] = {ANG90,  0,        ANG270,        ANG180,
+                                                   ANG90 + ANG45, ANG45, ANG270 + ANG45, ANG180 + ANG45};
+            static const int push_tab[3] = {2048 * 5, 2048 * 10, 2048 * 25};
+            hexen_push[sec - sectors] = make_pair(push_angles[temp / 3], fixed_t(push_tab[temp % 3], true));
+            (void)dx;
+            (void)dy;
         }
         else
             switch (temp)

@@ -1392,6 +1392,21 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
+    if (game.mode == gm_hexen && !mp->hexen_push.empty() && pos.z == subsector->sector->floorheight)
+    {
+        // Hexen p_spec.c P_PlayerInSpecialSector: Scroll_xxx sectors push a player standing on the floor
+        auto it = mp->hexen_push.find(int(subsector->sector - mp->sectors));
+        if (it != mp->hexen_push.end())
+        {
+            angle_t a = it->second.first >> ANGLETOFINESHIFT;
+            fixed_t move = it->second.second;
+            if (subsector->sector->floortype == FLOOR_ICE)
+                move >>= 1; // P_Thrust on ice
+            vel.x += move * finecosine[a];
+            vel.y += move * finesine[a];
+        }
+    }
+
     // 1x p_spec.c:2957: landing in slime does instant damage only from v1.25,
     // and only on odd tics (leveltime % 2), so a jump is penalized less often.
     bool instantdamage =

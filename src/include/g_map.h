@@ -491,6 +491,9 @@ class Map
 
     // in p_polyobj.cpp
     map<unsigned, polyobj_t *> PO_map;
+    /// Hexen Scroll_xxx sector specials (201-224): sector number -> thrust angle and strength,
+    /// applied to a player standing on the floor only (vanilla P_PlayerInSpecialSector)
+    map<int, pair<angle_t, fixed_t>> hexen_push;
     typedef map<unsigned, polyobj_t *>::iterator PO_iter_t;
     void PO_Init();
     bool PO_FindLines(polyobj_t *p, line_t *line);
