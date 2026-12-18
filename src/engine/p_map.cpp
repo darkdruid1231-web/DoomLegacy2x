@@ -240,7 +240,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             // try to climb on top of it
             // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
             // a vanilla demo (version < 111) never climbs onto a thing (1x p_map.c:1226)
-            if ((game.mode >= gm_heretic || (Inherits<PlayerPawn>() && game.demoversion >= 111)) &&
+            // Heretic and Hexen: only a player, and not onto another player (p_map.c P_TryMove)
+            if (((game.mode >= gm_heretic && Inherits<PlayerPawn>() && !ccc->block_thing->Inherits<PlayerPawn>()) ||
+                 (game.mode < gm_heretic && Inherits<PlayerPawn>() && game.demoversion >= 111)) &&
                 ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
                 // height &&
