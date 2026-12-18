@@ -1102,9 +1102,55 @@ static bool IT_FindEnemies(Thinker *th)
 //
 // First looks for enemy players, then for any Actor who does not belong to the same team!
 // Armies of monsters fighting against each other!
+// Hexen P_LookForMonsters: with the only player dead, monsters pick fights with each other.
+static DActor *lfm_self = NULL;
+static Actor *lfm_found = NULL;
+static int lfm_count = 0;
+static bool lfm_giveup = false;
+
+static bool IT_LookForMonsters(Actor *mo)
+{
+    DActor *self = lfm_self;
+    if (!(mo->flags & MF_COUNTKILL) || mo == self || mo->health <= 0)
+        return true;
+    if (P_XYdist(self->pos, mo->pos) > 16 * 64)
+        return true; // out of range
+    if (P_Random() < 16)
+        return true; // skip
+    if (lfm_count++ > 64)
+    {
+        lfm_giveup = true;
+        return false; // stop searching
+    }
+    if (!self->mp->CheckSight(self, mo))
+        return true;
+    lfm_found = mo;
+    return false;
+}
+
+static bool HexenLookForMonsters(DActor *self, PlayerPawn *player)
+{
+    if (!self->mp->CheckSight(player, self))
+        return false; // the player cannot see this monster
+    lfm_self = self;
+    lfm_found = NULL;
+    lfm_count = 0;
+    lfm_giveup = false;
+    self->mp->IterateActors(IT_LookForMonsters);
+    if (lfm_found && !lfm_giveup)
+    {
+        self->target = lfm_found;
+        return true;
+    }
+    return false;
+}
+
 bool DActor::LookForEnemies(bool allaround)
 {
     int n = mp->players.size();
+
+    if (game.mode == gm_hexen && !game.netgame && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
+        return HexenLookForMonsters(this, mp->players[0]->pawn);
     if (n == 0)
         goto noplayerfound;
 
