@@ -773,7 +773,10 @@ void Actor::XYMovement()
             }
         }
         // TODO try size should depend on mobj radius
-        else if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        // Hexen p_mobj.c P_XYMovement only splits a positive step (the Doom bug), so a fast move
+        // towards negative x or y goes the whole way in one try
+        else if (game.mode == gm_hexen ? (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2)
+                                       : (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2))
         {
             ptryx = pos.x + xmove / 2;
             ptryy = pos.y + ymove / 2;
