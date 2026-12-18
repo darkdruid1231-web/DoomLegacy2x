@@ -1929,8 +1929,8 @@ static PlayerPawn *usething;
 static bool PTR_UseTraverse(intercept_t *in)
 {
     line_t *line = in->line;
-    if (devparm)
-        CONS_Printf("Line %li: s = %d, tag = %d, flags = %x\n",
+    if (dbg::Enabled(dbg::CAT_SPECIAL))
+        CONS_Debug(dbg::CAT_SPECIAL, "Line %li: s = %d, tag = %d, flags = %x\n",
                     (long)(line - usething->mp->lines),
                     line->special,
                     line->tag,

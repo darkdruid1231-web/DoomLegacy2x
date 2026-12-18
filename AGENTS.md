@@ -28,6 +28,14 @@ ninja
 
 Windows is MSYS2 UCRT64 + Ninja. Do not use the MinGW Makefiles generator. See `src/docs/compiling.md`.
 
+## Debug output
+
+Only game messages go to the screen. Developer messages use `CONS_Debug(dbg::CAT_xxx, ...)`
+(`include/debug_cats.h`): they always go to stdout and the log file, and reach the screen only while
+their category is on. Categories: `video map acs special texture sound net demo ai game`.
+Switch them on with the console command `debug <list>` (no argument lists them), `-debug acs,map`,
+or `DL_DEBUG=acs,map`. `all`, `none` and `-name` work in the list; `-devparm` means all.
+
 ## Tests
 
 ```bash

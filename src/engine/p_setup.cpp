@@ -974,7 +974,7 @@ blockmap_t::blockmap_t(Map *mp)
 
     int numcells = width * height;
     if (devparm)
-        CONS_Printf("Generating blockmap (%dx%d blocks)...", width, height);
+        CONS_Debug(dbg::CAT_MAP, "Generating blockmap (%dx%d blocks)\n", width, height);
 
     vector<Uint16> xxx[numcells];
 
@@ -1109,7 +1109,7 @@ blockmap_t::blockmap_t(Map *mp)
         I_Error("FUCK!\n");
 
     if (devparm)
-        CONS_Printf("done. %d entries, %d bytes.\n", list_size, 2 * (4 + numcells + list_size));
+        CONS_Debug(dbg::CAT_MAP, "blockmap done: %d entries, %d bytes\n", list_size, 2 * (4 + numcells + list_size));
 }
 
 void Map::LoadBlockMap(int lump)
@@ -1173,8 +1173,8 @@ void Map::GroupLines()
 
         // Every gl subsector should have at least one non-miniseg.
         if (!ss->sector)
-            if (devparm)
-                CONS_Printf("GL subsector %d (first_seg=%d, num_segs=%d) has no sector — "
+            if (dbg::Enabled(dbg::CAT_MAP))
+                CONS_Debug(dbg::CAT_MAP, "GL subsector %d (first_seg=%d, num_segs=%d) has no sector — "
                             "will propagate from partner segs.\n",
                             i, ss->first_seg, ss->num_segs);
     }
@@ -1728,7 +1728,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
     const char *acslumpname = fc.FindNameForNum(lumpnum + LUMP_BEHAVIOR);
     if (acslumpname && !strncmp(acslumpname, "BEHAVIOR", 8))
     {
-        CONS_Printf(" Hexen format.\n");
+        CONS_Debug(dbg::CAT_MAP, "Hexen format\n");
         hexen_format = true;
     }
     else
@@ -1770,7 +1770,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
 
     if (gllump == -1)
     {
-        CONS_Printf(" Map has no GL nodes.\n");
+        CONS_Debug(dbg::CAT_MAP, "Map has no GL nodes\n");
         // Will build GL nodes dynamically after regular data is loaded
         gl_version = 5; // Use v5 format
     }
@@ -1810,11 +1810,11 @@ bool Map::Setup(tic_t start, bool spawnthings)
             // Now build GL nodes dynamically (requires segs/nodes/subsectors to be loaded first)
             if (!testmode)
             {
-                if (devparm)
-                    CONS_Printf(" Building GL nodes dynamically...\n");
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, " Building GL nodes dynamically...\n");
                 BuildGLData(this);
-                if (devparm)
-                    CONS_Printf(" Finished building GL nodes.\n");
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, " Finished building GL nodes.\n");
             }
 
             // Copy GL data to main fields for renderer
@@ -1849,8 +1849,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 nodes = glnodes;
                 numnodes = numglnodes;
             }
-            if (devparm)
-                CONS_Printf(" Using dynamically built GL nodes.\n");
+            if (dbg::Enabled(dbg::CAT_MAP))
+                CONS_Debug(dbg::CAT_MAP, " Using dynamically built GL nodes.\n");
         }
     }
     else if (gllump != -1)
@@ -1863,8 +1863,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         // For prebuilt GL nodes: don't copy to main variables - keep them separate
         // The renderer should use gl* versions directly
         CONS_Printf(" Using GL nodes from WAD for rendering.\n");
-        if (devparm)
-            CONS_Printf("  GL data: %d subsectors, %d segs, %d nodes, %d glvertexes\n",
+        if (dbg::Enabled(dbg::CAT_MAP))
+            CONS_Debug(dbg::CAT_MAP, "  GL data: %d subsectors, %d segs, %d nodes, %d glvertexes\n",
                         numglsubsectors, numsegs, numnodes, numglvertexes);
 
         // Validate subsector seg references against the loaded seg count.
@@ -1982,13 +1982,13 @@ bool Map::Setup(tic_t start, bool spawnthings)
             minisegs++;
             if (!seg->partner_seg)
             {
-                if (devparm)
-                    CONS_Printf("miniseg %d w/o partner seg\n", i);
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, "miniseg %d w/o partner seg\n", i);
             }
             else if (seg->partner_seg->linedef)
             {
-                if (devparm)
-                    CONS_Printf("miniseg %d partner (%d-sided) not a miniseg\n",
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, "miniseg %d partner (%d-sided) not a miniseg\n",
                                 i,
                                 seg->partner_seg->linedef->flags & ML_TWOSIDED ? 2 : 1);
             }
@@ -1996,8 +1996,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         else if (seg->linedef->flags & ML_TWOSIDED)
             botnodes2++;
     }
-    if (devparm)
-        CONS_Printf(" %d vertices, %d subsectors, %d segs, %d + %d botnodes\n",
+    if (dbg::Enabled(dbg::CAT_MAP))
+        CONS_Debug(dbg::CAT_MAP, " %d vertices, %d subsectors, %d segs, %d + %d botnodes\n",
                     numvertexes,
                     numsubsectors,
                     numsegs,

@@ -647,7 +647,7 @@ byte *R_Generate_Sky(Material *skytex)
     if (skygen_pict)
         Z_Free(skygen_pict);
     skygen_pict = pict;
-    CONS_Printf("skygen: mode %d, source %dx%d -> %dx%d\n", cv_skygen.value ? cv_skygen.value : 12,
+    CONS_Debug(dbg::CAT_TEXTURE, "skygen: mode %d, source %dx%d -> %dx%d\n", cv_skygen.value ? cv_skygen.value : 12,
                 tw, th, SKY_WIDTH, SKY_HEIGHT);
     return skygen_pict;
 }

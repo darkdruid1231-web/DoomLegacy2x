@@ -143,8 +143,11 @@ class Console
 
     /// wrapper
     friend void CONS_Printf(const char *fmt, ...);
+    friend void CONS_PrintText(const char *txt, bool onscreen);
 };
 
+/// writes a line to stdout and the log, and when \p onscreen also to the console and the HUD
+void CONS_PrintText(const char *txt, bool onscreen);
 void CONS_Error(char *msg); // print out error msg, wait for keypress
 
 extern Console con;

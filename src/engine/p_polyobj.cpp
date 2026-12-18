@@ -887,7 +887,7 @@ void Map::PO_Init()
     // Basic Hexen polyobjs allow only one spawn instance per polyobj.
 
     NumPolyobjs = polyanchor.size();
-    CONS_Printf("%d polyobjs.\n", NumPolyobjs);
+    CONS_Debug(dbg::CAT_MAP, "%d polyobjs.\n", NumPolyobjs);
 
     // allocate and construct the polyobjects (uses placement new since Z_Malloc is the allocator)
     polyobjs = static_cast<polyobj_t *>(Z_Malloc(NumPolyobjs * sizeof(polyobj_t), PU_LEVEL, 0));

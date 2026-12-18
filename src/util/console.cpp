@@ -1006,16 +1006,10 @@ void Console::Drawer()
 //
 //  Console print! Wahooo! Lots o fun!
 //
-void CONS_Printf(const char *fmt, ...)
+/// Common part of CONS_Printf and CONS_Debug.  \p onscreen false keeps the text out of the console
+/// buffer (and so off the screen): it only goes to stdout and the log file.
+void CONS_PrintText(const char *txt, bool onscreen)
 {
-#define BUF_SIZE 1024
-    va_list ap;
-    char txt[BUF_SIZE];
-
-    va_start(ap, fmt);
-    vsnprintf(txt, BUF_SIZE, fmt, ap);
-    va_end(ap);
-
     I_OutputMsg("%s", txt); // send copies of console messages to stdout for debugging
 
     // write to log file if configured
@@ -1029,7 +1023,7 @@ void CONS_Printf(const char *fmt, ...)
         }
     }
 
-    if (!con.graphic)
+    if (!onscreen || !con.graphic)
         return;
 
     con.Print(txt); // write message in con text buffer
@@ -1040,20 +1034,67 @@ void CONS_Printf(const char *fmt, ...)
     // if not in display loop, force screen update
     if (con.refresh)
     {
-        /*
-        // this #if structure should be replaced with a platform independent function call
-  #if !defined (SDL) && (defined( __WIN32__) || defined( __OS2__))
-        // show startup screen and message using only 'software' graphics
-        // (rendermode may be hardware accelerated, but the video mode is not set yet)
-        CON_DrawBackpic (con_backpic, 0, vid.width);    // put console background
-        I_LoadingScreen ( txt );  // draw the message on it using Win32 API?
-  #else
-        */
         // here we display the console background and console text
         // (no hardware accelerated support for these versions)
         con.Drawer();
         I_FinishUpdate(); // page flip or blit buffer
     }
+}
+
+void CONS_Printf(const char *fmt, ...)
+{
+#define BUF_SIZE 1024
+    va_list ap;
+    char txt[BUF_SIZE];
+
+    va_start(ap, fmt);
+    vsnprintf(txt, BUF_SIZE, fmt, ap);
+    va_end(ap);
+
+    CONS_PrintText(txt, true);
+}
+
+void CONS_Debug(dbg::Cat cat, const char *fmt, ...)
+{
+    va_list ap;
+    char body[BUF_SIZE];
+    char txt[BUF_SIZE + 16];
+
+    va_start(ap, fmt);
+    vsnprintf(body, BUF_SIZE, fmt, ap);
+    va_end(ap);
+
+    // the category tells where a line comes from, once it is on the screen
+    snprintf(txt, sizeof(txt), "[%s] %s", dbg::Name(cat), body);
+    CONS_PrintText(txt, dbg::Enabled(cat));
+}
+
+/// debug [list]: which debug categories may show on the screen
+void Command_Debug_f()
+{
+    if (COM.Argc() < 2)
+    {
+        CONS_Printf("debug <list>: show debug messages on the screen, per category.\n"
+                    "  list: names separated by commas, 'all', 'none', or -name to switch one off.\n"
+                    "  Now on: %s\nCategories:\n",
+                    dbg::Status().c_str());
+        for (int i = 0; i < dbg::NUM_CATS; i++)
+            CONS_Printf("  %-8s %s %s\n", dbg::Name(dbg::Cat(i)), dbg::Enabled(dbg::Cat(i)) ? "[on] " : "[off]",
+                        dbg::Describe(dbg::Cat(i)));
+        return;
+    }
+
+    // everything after the command name is the list, so that "debug acs map" works as well
+    std::string list;
+    for (int i = 1; i < COM.Argc(); i++)
+        list += std::string(COM.Argv(i)) + ",";
+    std::string err;
+    if (!dbg::Parse(list.c_str(), &err))
+    {
+        CONS_Printf("\2%s\n", err.c_str());
+        return;
+    }
+    CONS_Printf("Debug messages on the screen: %s\n", dbg::Status().c_str());
 }
 
 //  Print an error message, and wait for ENTER key to continue.

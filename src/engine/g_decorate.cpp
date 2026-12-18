@@ -51,8 +51,7 @@ static const char *StandardLabels[] = {
 
 ActorInfo::~ActorInfo()
 {
-    if (devparm)
-        CONS_Printf(" deleting %s.\n", classname);
+    CONS_Debug(dbg::CAT_GAME, "DECORATE: deleting %s\n", classname);
 
     int n = labels.size();
     for (int i = 0; i < n; i++)
@@ -742,7 +741,7 @@ void PrepareGameData()
         aid.InsertDoomEd(ai, true);
     }
 
-    CONS_Printf("Reading DECORATE definitions...\n");
+    CONS_Debug(dbg::CAT_GAME, "Reading DECORATE definitions...\n");
 
     int n = fc.Size();
     for (int i = 0; i < n; i++)
@@ -753,7 +752,7 @@ void PrepareGameData()
             Read_DECORATE(lump);
     }
 
-    CONS_Printf(" %d Actor types defined.\n", aid.Size());
+    CONS_Debug(dbg::CAT_GAME, "%d Actor types defined.\n", aid.Size());
 
     extern void MakePawnAIs();
     MakePawnAIs();

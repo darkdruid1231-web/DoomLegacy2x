@@ -101,8 +101,7 @@ HUD::HUD()
 
 void HUD::Startup()
 {
-    if (devparm)
-        CONS_Printf("Starting up the Heads Up Display.\n");
+    CONS_Debug(dbg::CAT_GAME, "Starting up the Heads Up Display.\n");
 
     // client hud
     cv_stbaroverlay.Reg();

@@ -350,7 +350,7 @@ char *MapInfo::Read(int lump)
 
     if (p.Open(lump))
     {
-        CONS_Printf("Reading MapInfo...\n");
+        CONS_Debug(dbg::CAT_MAP, "Reading MapInfo...\n");
 
         enum
         {
@@ -695,7 +695,7 @@ int GameInfo::Read_MAPINFO()
         return -1;
     }
 
-    CONS_Printf("Reading MAPINFO...\n");
+    CONS_Debug(dbg::CAT_MAP, "Reading MAPINFO...\n");
 
     Parser p;
     if (!p.Open(lump))
@@ -787,7 +787,7 @@ int GameInfo::Read_MAPINFO()
             const char *temp = info->lumpname.c_str();
             if (fc.FindNumForName(temp) == -1)
             {
-                CONS_Printf(" Map '%s' not present!\n", temp);
+                CONS_Debug(dbg::CAT_MAP, "Map '%s' not present!\n", temp);
             }
             else
                 info->found = true;
@@ -889,7 +889,7 @@ int GameInfo::Read_MAPINFO()
         n = info->cluster;
         if (!clustermap.count(n))
         {
-            CONS_Printf(" New cluster %d (map %d)\n", n, info->mapnumber);
+            CONS_Debug(dbg::CAT_MAP, "New cluster %d (map %d)\n", n, info->mapnumber);
             // create the cluster
             cl = clustermap[n] = new MapCluster(n);
             cl->hub = cl->keepstuff = true; // for original Hexen
@@ -953,7 +953,7 @@ int GameInfo::Read_MAPINFO()
     }
 
     n = mapinfo.size();
-    CONS_Printf(" %d maps found.\n", n);
+    CONS_Debug(dbg::CAT_MAP, "%d maps found.\n", n);
 
     // Apply any BEX [PARS] overrides now that MapInfo is populated
     DEH.ApplyPars();

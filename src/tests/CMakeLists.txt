@@ -166,6 +166,20 @@ target_link_libraries(test_netwait_gtest PRIVATE
 add_test(NAME netwait_gtest COMMAND test_netwait_gtest)
 
 # ---------------------------------------------------------------------------
+# test_debug_cats_gtest — debug output categories (nothing on the screen unless switched on).
+# ---------------------------------------------------------------------------
+add_executable(test_debug_cats_gtest unit/test_debug_cats_gtest.cpp)
+target_include_directories(test_debug_cats_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_debug_cats_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME debug_cats_gtest COMMAND test_debug_cats_gtest)
+
+# ---------------------------------------------------------------------------
 # test_botcfg_gtest — bot configuration rules.  1x b_game.c.
 # ---------------------------------------------------------------------------
 add_executable(test_botcfg_gtest unit/test_botcfg_gtest.cpp)

@@ -266,8 +266,8 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
     // If line == NULL (thing actions, ACS), we must use args[0].
     int tag = line ? line->tag : args[0];
 
-    if (devparm)
-        CONS_Printf("ExeSpecial (%d), tag %d (%d,%d,%d,%d,%d)\n",
+    if (dbg::Enabled(dbg::CAT_SPECIAL))
+        CONS_Debug(dbg::CAT_SPECIAL, "ExeSpecial (%d), tag %d (%d,%d,%d,%d,%d)\n",
                     special,
                     tag,
                     args[0],

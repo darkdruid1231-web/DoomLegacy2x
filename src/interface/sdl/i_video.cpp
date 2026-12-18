@@ -674,7 +674,7 @@ int I_SetVideoMode(int modeNum)
     {
         // Borderless: always use desktop resolution
         I_GetDesktopResolution(vid.width, vid.height);
-        CONS_Printf("I_SetVideoMode: borderless %d x %d (%d bpp)\n",
+        CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: borderless %d x %d (%d bpp)\n",
                     vid.width, vid.height, log_bpp);
     }
     else
@@ -716,7 +716,7 @@ int I_SetVideoMode(int modeNum)
         }
 
         const char *tag = (dispmode == 1) ? "fullscreen" : "windowed";
-        CONS_Printf("I_SetVideoMode: %s %d x %d (%d bpp)\n",
+        CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: %s %d x %d (%d bpp)\n",
                     tag, vid.width, vid.height, log_bpp);
     }
 
@@ -732,7 +732,7 @@ int I_SetVideoMode(int modeNum)
             {
                 vid.width = w;
                 vid.height = h;
-                CONS_Printf("I_SetVideoMode: framedump %d x %d\n", vid.width, vid.height);
+                CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: framedump %d x %d\n", vid.width, vid.height);
             }
         }
     }
@@ -844,12 +844,12 @@ int I_SetVideoMode(int modeNum)
     if (cv_fullscreen.value == 1)
     {
         flags |= SDL_FULLSCREEN;
-        CONS_Printf("I_SetVideoMode: fullscreen %d x %d (%d bpp)\n",
+        CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: fullscreen %d x %d (%d bpp)\n",
                     vid.width, vid.height, log_bpp);
     }
     else
     {
-        CONS_Printf("I_SetVideoMode: windowed %d x %d (%d bpp)\n",
+        CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: windowed %d x %d (%d bpp)\n",
                     vid.width, vid.height, log_bpp);
     }
 

@@ -135,9 +135,12 @@ TEST(RavenDemo, SideStepsScaleByClass)
 {
     RavenDemoState st;
     ticcmd_t c;
-    RavenDemoToTiccmd(Cmd(0, 40), gm_hexen, 0, st, 0, c); // fighter strafe-run is 40
+    // the strafe-run values the IWAD demos use: fighter 59, cleric 40, mage 37
+    RavenDemoToTiccmd(Cmd(0, 59), gm_hexen, 0, st, 0, c);
     EXPECT_EQ(100, c.side);
-    RavenDemoToTiccmd(Cmd(0, -29), gm_hexen, 2, st, 0, c); // mage 29
+    RavenDemoToTiccmd(Cmd(0, -40), gm_hexen, 1, st, 0, c);
+    EXPECT_EQ(-100, c.side);
+    RavenDemoToTiccmd(Cmd(0, -37), gm_hexen, 2, st, 0, c);
     EXPECT_EQ(-100, c.side);
 }
 

@@ -363,7 +363,7 @@ void GameInfo::Ticker()
             LConnection *conn = p->connection;
 
             // assign the player to a map
-            CONS_Printf("Map request..");
+            CONS_Debug(dbg::CAT_MAP, "Map request for player %d\n", p->number);
 
             if (p->requestmap == 0)
             {
