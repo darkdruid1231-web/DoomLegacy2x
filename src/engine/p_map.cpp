@@ -621,7 +621,8 @@ static bool PIT_CheckThing(Actor *thing)
     // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other.
     // 1x p_map.c:1344-1392 (Doom): only players (they have MF2_PASSMOBJ), missiles and non-solid bouncers
     // test the height of another thing. A skull or monster collides with a thing at any height.
-    const bool z_reach_check = (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+    const bool z_reach_check = (game.mode == gm_hexen) ? !(tmthing->flags2 & MF2_NOPASSMOBJ) // Hexen p_map.c: only the mover's MF2_PASSMOBJ
+                               : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.

@@ -336,6 +336,14 @@ void DActor::BlasterMissileThink()
                             mz = pos.z - 8;
                             t = MT_MWANDSMOKE;
                         }
+                        else if (game.mode == gm_hexen && !--special1)
+                        {
+                            // Hexen P_BlasterMobjThinker has one else-branch for every type, so the
+                            // wand missile also counts down to spawning a CFLAMEFLOOR
+                            special1 = 4;
+                            mz = pos.z - 12;
+                            t = MT_CFLAMEFLOOR;
+                        }
                         break;
 
                     case MT_CFLAME_MISSILE:

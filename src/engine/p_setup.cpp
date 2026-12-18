@@ -1713,6 +1713,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
         bi->height = 16;
         bi->mass = 5;
         bi->flags = MF_NOBLOCKMAP;
+        bi->flags2 |= MF2_NOPASSMOBJ; // vanilla blood has no MF2_PASSMOBJ, so no thing is passed over or under
     }
 
     CONS_Printf("Loading map %s...\n", lumpname.c_str());
