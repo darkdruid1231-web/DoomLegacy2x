@@ -16450,7 +16450,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      4,
      5,
      0,
-     FLAGS_gravmissile | MF_NOSPLASH | MF_NOSCORCH,
+     FLAGS_gravmissile | MF_NOSCORCH, // vanilla Hexen: it splashes in liquid
      MF2_NOTELEPORT | MF2_CANNOTPUSH,
      sfx_None,
      sfx_None,

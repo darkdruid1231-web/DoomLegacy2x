@@ -471,7 +471,7 @@ bool DActor::Touch(Actor *p)
                 if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)) &&
                     P_Random() < 192)
                 {
-                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_BLOODSPLATTER);
+                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_XBLOODSPLATTER);
                     if (bs)
                     {
                         bs->target = p;
