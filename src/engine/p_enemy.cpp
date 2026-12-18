@@ -1837,10 +1837,17 @@ void DropDoomItems(DActor *actor)
 /// First A_Fall, the drop something.
 void A_NoBlocking(DActor *actor)
 {
-    A_Fall(actor);
-
     if (game.mode < gm_heretic)
+    {
+        A_Fall(actor);
         return; // Doom drops happen when the thing dies (DropDoomItems)
+    }
+
+    // Heretic and Hexen p_enemy.c A_NoBlocking: only the solid flag goes (the corpse already shrank in
+    // P_KillMobj; A_Fall's health and radius changes are Doom's). Hexen's drop list is commented out.
+    actor->flags &= ~MF_SOLID;
+    if (game.mode == gm_hexen)
+        return;
 
     // Check for monsters dropping things.
     // NOTE: hardcoded switch; ZDoom uses a drop_type/drop_chance pair in ActorInfo so DECORATE can

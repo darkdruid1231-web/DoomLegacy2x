@@ -196,31 +196,39 @@ bool MapEffect::Force()
 
 void MapEffect::LightningFlash()
 {
-    flash_duration--;
+    // Same state machine as vanilla Hexen's P_UpdateSpecials/P_LightningFlash: the delay only
+    // counts down while no flash is showing, and the next delay is rolled right after a flash starts.
+    // The order and number of P_Random calls must match for demos to stay in sync.
+    if (flash_delay && flash_duration <= 0)
+    {
+        flash_delay--;
+        return;
+    }
+
     if (flash_duration > 0)
     {
-        // flash is fading
+        flash_duration--;
         int n = flash_sectors.size();
-        for (int i = 0; i < n; i++)
+        if (flash_duration > 0)
         {
-            sector_t *s = flash_sectors[i].sec;
-            if (flash_sectors[i].orig_light < s->lightlevel - 4)
-                s->lightlevel -= 4;
+            // flash is fading
+            for (int i = 0; i < n; i++)
+            {
+                sector_t *s = flash_sectors[i].sec;
+                if (flash_sectors[i].orig_light < s->lightlevel - 4)
+                    s->lightlevel -= 4;
+            }
         }
-    }
-    else if (flash_duration == 0)
-    {
-        // flash is over, return pre-flash light levels
-        int n = flash_sectors.size();
-        for (int i = 0; i < n; i++)
-            flash_sectors[i].sec->lightlevel = flash_sectors[i].orig_light;
+        else
+        {
+            // flash is over, return pre-flash light levels
+            for (int i = 0; i < n; i++)
+                flash_sectors[i].sec->lightlevel = flash_sectors[i].orig_light;
 
-        mp->skytexture = materials.Get(mp->info->sky1.c_str(), TEX_wall); // set default sky
-    }
-
-    flash_delay--;
-    if (flash_delay > 0)
+            mp->skytexture = materials.Get(mp->info->sky1.c_str(), TEX_wall); // set default sky
+        }
         return;
+    }
 
     // new flash
     flash_duration = (P_Random() & 7) + 8;
@@ -248,13 +256,16 @@ void MapEffect::LightningFlash()
     S_StartAmbSound(NULL, SFX_THUNDER_CRASH);
 
     // how soon will we get the next flash?
-    if (P_Random() < 50)
-        flash_delay = (P_Random() & 15) + 16; // rapid second flash
-    else
+    if (!flash_delay)
     {
-        if (P_Random() < 128 && !(mp->maptic & 32))
-            flash_delay = ((P_Random() & 7) + 2) * TICRATE;
+        if (P_Random() < 50)
+            flash_delay = (P_Random() & 15) + 16; // rapid second flash
         else
-            flash_delay = ((P_Random() & 15) + 5) * TICRATE;
+        {
+            if (P_Random() < 128 && !(mp->maptic & 32))
+                flash_delay = ((P_Random() & 7) + 2) * TICRATE;
+            else
+                flash_delay = ((P_Random() & 15) + 5) * TICRATE;
+        }
     }
 }

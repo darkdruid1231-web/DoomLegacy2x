@@ -1142,8 +1142,8 @@ void Actor::Die(Actor *inflictor, Actor *source, int dtype)
     flags |= (MF_CORPSE | MF_DROPOFF); // it's dead now.
     flags &= ~MF_PICKUP;
 
-    // dead target is no more shootable
-    if (!cv_solidcorpse.value)
+    // dead target is no more shootable (Heretic and Hexen always, as their P_KillMobj)
+    if (!cv_solidcorpse.value || game.mode >= gm_heretic)
         flags &= ~MF_SHOOTABLE;
 
     // thing death actions

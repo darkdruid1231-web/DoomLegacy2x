@@ -2357,16 +2357,16 @@ void A_FiredSplotch(DActor *actor)
     mo = actor->mp->SpawnDActor(actor->pos, MT_FIREDEMON_SPLOTCH1);
     if (mo)
     {
-        mo->vel.x = Random(-4, 4);
-        mo->vel.y = Random(-4, 4);
-        mo->vel.z = Random(3, 7);
+        mo->vel.x = P_RandomUnits(128, 11);
+        mo->vel.y = P_RandomUnits(128, 11);
+        mo->vel.z = P_RandomUnits(-192, 10); // 3 + (P_Random() << 10) in 16.16
     }
     mo = actor->mp->SpawnDActor(actor->pos, MT_FIREDEMON_SPLOTCH2);
     if (mo)
     {
-        mo->vel.x = Random(-4, 4);
-        mo->vel.y = Random(-4, 4);
-        mo->vel.z = Random(3, 7);
+        mo->vel.x = P_RandomUnits(128, 11);
+        mo->vel.y = P_RandomUnits(128, 11);
+        mo->vel.z = P_RandomUnits(-192, 10); // 3 + (P_Random() << 10) in 16.16
     }
 }
 

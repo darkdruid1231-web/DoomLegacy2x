@@ -527,8 +527,10 @@ void Actor::Think()
         // Floating item bobbing motion (maybe move to DActor::Think ?)
         pos.z = floorz + FloatBobOffsets[(reactiontime++) & 63]; // floating height is added later
     }
-    else if (!(eflags & MFE_ONGROUND) || (pos.z != floorz) || vel.z != 0)
+    else if ((game.mode < gm_heretic && !(eflags & MFE_ONGROUND)) || (pos.z != floorz) || vel.z != 0)
     {
+        // Heretic and Hexen run z movement only off the floor or with z momentum, so a floating
+        // monster standing on the floor does not drift towards its target
         // time to fall...
         // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
         Actor *onmo = (game.mode < gm_heretic && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
@@ -1473,6 +1475,25 @@ int Actor::HitFloor()
         if (mass < 10)
             smallsplash = true;
 
+        // Vanilla Hexen spawns the chunk first (with its momentum rolls), then the base splash.
+        auto big_splash = [&](mobjtype_t chunk, mobjtype_t base, int sound, int zbias, int zshift,
+                              bool xy) -> DActor *
+        {
+            DActor *c = mp->SpawnDActor(pos.x, pos.y, floorz, chunk);
+            if (c)
+            {
+                if (xy)
+                {
+                    c->vel.x = P_SubRandomUnits(8);
+                    c->vel.y = P_SubRandomUnits(8);
+                }
+                c->vel.z = P_RandomUnits(zbias, zshift);
+            }
+            DActor *b = mp->SpawnDActor(pos.x, pos.y, floorz, base);
+            S_StartSound(b, sound);
+            return b;
+        };
+
         switch (floortype)
         {
             case FLOOR_WATER:
@@ -1484,9 +1505,7 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(pos, floorz, sfx_splash, MT_XSPLASHBASE, MT_XSPLASH, false);
-                    if (p)
-                        p->vel.Set(RandomS(), RandomS(), 2 + Random());
+                    p = big_splash(MT_XSPLASH, MT_XSPLASHBASE, sfx_splash, -512, 8, true);
                 }
                 break;
 
@@ -1500,10 +1519,7 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(
-                        pos, floorz, SFX_LAVA_SIZZLE, MT_XLAVASPLASH, MT_XLAVASMOKE, false);
-                    if (p)
-                        p->vel.z = 1 + 0.5 * Random();
+                    p = big_splash(MT_XLAVASMOKE, MT_XLAVASPLASH, SFX_LAVA_SIZZLE, -512, 7, false);
                 }
 
                 // Hexen lava damage: 5 heat damage every 32 tics for players.
@@ -1521,10 +1537,7 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(
-                        pos, floorz, SFX_SLUDGE_GLOOP, MT_XSLUDGESPLASH, MT_XSLUDGECHUNK, false);
-                    if (p)
-                        p->vel.Set(RandomS(), RandomS(), 1 + Random());
+                    p = big_splash(MT_XSLUDGECHUNK, MT_XSLUDGESPLASH, SFX_SLUDGE_GLOOP, -256, 8, true);
                 }
                 break;
         }

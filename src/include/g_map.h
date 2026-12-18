@@ -175,6 +175,7 @@ class Map
 
     Thinker
         thinkercap; ///< Linked list of Thinkers in the map. The head and tail of the thinker list.
+    Thinker *runner_next = NULL; ///< successor of the Thinker that is running (see RunThinkers)
 
     bool force_pointercheck;        ///< force a Thinker pointer cleanup
     vector<Thinker *> DeletionList; ///< Thinkers to be deleted are stored here
