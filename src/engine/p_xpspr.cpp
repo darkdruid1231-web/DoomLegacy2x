@@ -57,7 +57,8 @@ void Pawn::AdjustPlayerAngle(Actor *t)
 /// Helper function for melee weapons
 // Returns 1 if hit a target, 0 if not.
 static int
-MeleeBlow(PlayerPawn *player, int damage, float range, fixed_t power, angle_t sweep = ANG45 / 16)
+MeleeBlow(PlayerPawn *player, int damage, float range, fixed_t power, angle_t sweep = ANG45 / 16,
+          float wallrange = 0)
 {
     angle_t angle;
     float sine;
@@ -90,10 +91,12 @@ MeleeBlow(PlayerPawn *player, int damage, float range, fixed_t power, angle_t sw
     // didn't find any creatures, so try to strike any walls
     angle = player->yaw;
 
-    // NOTE: some attacks had MELEERANGE here, I assume they're just typos
-    player->AimLineAttack(angle, range, sine);
+    // vanilla Hexen: the axe, the mace and the punch strike walls at MELEERANGE only, the hammer at its full range
+    if (wallrange <= 0)
+        wallrange = range;
+    player->AimLineAttack(angle, wallrange, sine);
 
-    if (!player->LineAttack(angle, range, sine, damage))
+    if (!player->LineAttack(angle, wallrange, sine, damage))
         S_StartSound(player, SFX_FIGHTER_HAMMER_MISS);
 
     return 0;
@@ -728,7 +731,7 @@ void A_FAxeAttack(PlayerPawn *player, pspdef_t *psp)
         useMana = 0;
     }
 
-    int hit = MeleeBlow(player, damage, AXERANGE, power);
+    int hit = MeleeBlow(player, damage, AXERANGE, power, ANG45 / 16, MELEERANGE);
     if (!hit)
         player->attackphase = 0;
 
@@ -751,7 +754,7 @@ void A_CMaceAttack(PlayerPawn *player, pspdef_t *psp)
     int damage = 25 + (P_Random() & 15);
     PuffType = MT_HAMMERPUFF;
 
-    MeleeBlow(player, damage, 2 * MELEERANGE, 0);
+    MeleeBlow(player, damage, 2 * MELEERANGE, 0, ANG45 / 16, MELEERANGE);
 }
 
 //============================================================================

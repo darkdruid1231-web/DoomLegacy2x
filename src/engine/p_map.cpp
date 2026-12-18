@@ -1621,6 +1621,8 @@ bool trace_t::HitZPlane(sector_t *s)
   Sets target_actor or target_line if an actor or wall is hit.
   \return true if the trace continues after this intercept
 */
+static bool trace_hit_zplane = false; ///< the last LineTrace ended on a floor or ceiling
+
 static bool PTR_LineTrace(intercept_t *in)
 {
     // we need the right Map * from somewhere.
@@ -1644,7 +1646,9 @@ static bool PTR_LineTrace(intercept_t *in)
 
         sector_t *front = li->sideptr[side]->sector;
 
-        if (!trace.HitZPlane(front))
+        if (trace.HitZPlane(front))
+            trace_hit_zplane = true;
+        else
         {
             // we did hit the line
             if (li->special && interact)
@@ -1847,7 +1851,10 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         // position a bit closer
         ipoint = trace.Point(trace.frac - 4.0 / trace.length);
 
-    if (PuffType != MT_NONE)
+    // vanilla Hexen puffs only on a wall, a floor or ceiling, a thing, or the end of a flame's range
+    const bool hexen_no_puff = game.mode == gm_hexen && !target_actor && !target_line && !trace_hit_zplane &&
+                               PuffType != MT_FLAMEPUFF;
+    if (PuffType != MT_NONE && !hexen_no_puff)
         mp->SpawnPuff(ipoint, PuffType, target_actor != NULL);
 
     return traced(target_actor);
@@ -1872,6 +1879,7 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
     target_line = NULL;
     target_actor = NULL;
     hitsky = false;
+    trace_hit_zplane = false;
 
     // start point
     vec_t<fixed_t> s(pos);
@@ -1880,6 +1888,13 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
         s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
     float temp = sqrt(1 - sine * sine) * distance; // XY length
+    if (game.mode == gm_hexen)
+    {
+        // vanilla P_LineAttack: the direction comes from the fine tables (angle >> 19) and the XY
+        // length is the plain range, whatever the slope
+        ang = (ang >> ANGLETOFINESHIFT) << ANGLETOFINESHIFT;
+        temp = float(int(distance));
+    }
 
     // end point
     vec_t<fixed_t> delta(temp * Cos(ang), temp * Sin(ang), fixed_t(sine * distance));
