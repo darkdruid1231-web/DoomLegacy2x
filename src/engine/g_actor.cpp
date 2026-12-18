@@ -495,6 +495,7 @@ void Actor::Think()
     CheckWater();
 
     // XY movement
+    xy_blocked_by_thing = false;
     if (vel.x != 0 || vel.y != 0)
         XYMovement();
     else
@@ -527,7 +528,8 @@ void Actor::Think()
         // Floating item bobbing motion (maybe move to DActor::Think ?)
         pos.z = floorz + FloatBobOffsets[(reactiontime++) & 63]; // floating height is added later
     }
-    else if ((game.mode < gm_heretic && !(eflags & MFE_ONGROUND)) || (pos.z != floorz) || vel.z != 0)
+    else if ((game.mode < gm_heretic && !(eflags & MFE_ONGROUND)) || (pos.z != floorz) || vel.z != 0 ||
+             (game.mode == gm_hexen && xy_blocked_by_thing)) // vanilla Hexen: BlockingMobj
     {
         // Heretic and Hexen run z movement only off the floor or with z momentum, so a floating
         // monster standing on the floor does not drift towards its target

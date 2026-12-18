@@ -366,6 +366,7 @@ class Actor : public Thinker, public NetObject
     Uint32 flags2;
     Uint32 flags3;  ///< MBF21/Hexen extended flags.
     Uint32 eflags;
+    bool xy_blocked_by_thing = false; ///< Hexen BlockingMobj: the last XY move bumped into a thing
     int thrust_damage = -1; ///< damage the knockback is computed from; -1: the damage itself (1x thrusts before armor)
     int bot_holds;  ///< bots that still point at this Actor after it was removed (1x ref count)
 

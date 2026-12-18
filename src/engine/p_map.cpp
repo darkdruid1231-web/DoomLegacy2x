@@ -231,6 +231,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
     Actor *floor_thing = NULL;
     position_check_t *ccc = CheckPosition(newpos, PC_MOVE);
     ccc->floatok = false;
+    if (ccc->block_thing)
+        xy_blocked_by_thing = true;
 
     if (!ccc->xy_move_ok)
     {
