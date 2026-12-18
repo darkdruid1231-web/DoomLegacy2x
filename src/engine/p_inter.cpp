@@ -554,6 +554,7 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     PlayerPawn *source_pawn = source ? source->Inherits<PlayerPawn>() : NULL;
     if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
         !(inflictor->flags2 & MF2_NODMGTHRUST) &&
+        !(game.mode == gm_hexen && source_pawn) && // Hexen: a player's hits never push the target
         !(source_pawn && (source_pawn->weaponinfo[source_pawn->readyweapon].flags & WPF_NO_THRUST)))
     {
         fixed_t apx, apy, apz = 0;
