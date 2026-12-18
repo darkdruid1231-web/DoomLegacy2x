@@ -658,7 +658,7 @@ static void P_BlastMobj(Actor *source, Actor *victim, fixed_t strength)
             m->vel.z = victim->vel.z;
         }
         else
-            victim->vel.z = 1000 / victim->mass;
+            victim->vel.z = int(1000 / int(victim->mass)); // vanilla divides the integer mass
     }
 
     victim->flags2 |= MF2_SLIDE;
@@ -667,18 +667,29 @@ static void P_BlastMobj(Actor *source, Actor *victim, fixed_t strength)
 
 static bool IT_BlastRadius(Actor *a)
 {
-    if (a->flags2 & (MF2_NONBLASTABLE | MF2_DORMANT | MF2_BOSS))
+    if (a == caster || (a->flags2 & MF2_BOSS))
         return true;
 
-    if (a == caster)
-        return true;
-
-    // blastable: live monsters, corpses (ice corpses too), missiles and poison clouds
     DActor *m = a->Inherits<DActor>();
-    if (!(a->flags & (MF_CORPSE | MF_MONSTER | MF_MISSILE)) && !(m && m->type == MT_POISONCLOUD))
+    const mobjtype_t t = m ? m->type : MT_NONE;
+
+    // vanilla Hexen P_BlastRadius: who is blasted
+    if (t == MT_POISONCLOUD || t == MT_HOLY_FX || (a->flags & MF_ICECORPSE))
+        ; // always eligible
+    else if ((a->flags & MF_COUNTKILL) && a->health <= 0)
+        return true; // dead monsters stay put
+    else if (!(a->flags & MF_COUNTKILL) && !a->Inherits<PlayerPawn>() && !(a->flags & MF_MISSILE))
+        return true; // must be a monster, a player or a missile
+
+    if (a->flags2 & MF2_DORMANT)
+        return true;
+    if (t == MT_WRAITHB && (a->flags2 & MF2_DONTDRAW))
+        return true; // no underground wraiths
+    if (t == MT_XSPLASHBASE || t == MT_XSPLASH || t == MT_SERPENT || t == MT_SERPENTLEADER)
+        return true;
+    if ((a->flags & MF_MISSILE) && (t == MT_SORCBALL1 || t == MT_SORCBALL2 || t == MT_SORCBALL3))
         return true;
 
-    // dactors and playerpawns are blasted
     fixed_t dist = P_XYdist(caster->pos, a->pos);
     if (dist > 255)
         return true; // Out of range
