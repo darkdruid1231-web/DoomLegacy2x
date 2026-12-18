@@ -80,7 +80,9 @@ MeleeBlow(PlayerPawn *player, int damage, float range, fixed_t power, angle_t sw
         if (targ)
         {
             player->LineAttack(angle, range, sine, damage);
-            if (targ->flags & MF_SHOOTABLE && power > 0)
+            // vanilla Hexen tests MF_COUNTKILL (it survives the kill), so a monster that died of this blow
+            // is still thrown
+            if (((targ->flags & MF_COUNTKILL) || targ->Inherits<PlayerPawn>()) && power > 0)
                 targ->Thrust(angle, power);
 
             player->AdjustPlayerAngle(targ);
@@ -677,11 +679,9 @@ void A_FPunchAttack(PlayerPawn *player, pspdef_t *psp)
                 return;
             }
 
-            if (targ->flags & MF_SHOOTABLE)
-            //(targ->flags&MF_COUNTKILL || targ->player)
-            {
+            // vanilla Hexen tests MF_COUNTKILL, which survives the kill, so a monster this blow killed is thrown
+            if ((targ->flags & MF_COUNTKILL) || targ->Inherits<PlayerPawn>())
                 targ->Thrust(angle, power);
-            }
             player->AdjustPlayerAngle(targ);
             goto punchdone;
         }
