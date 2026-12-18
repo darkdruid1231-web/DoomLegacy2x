@@ -1311,7 +1311,7 @@ void Actor::ZMovementAfterStep()
             else if (!(flags & MF_MISSILE))
                 vel.z = 0; // if other things than missiles can bounce, we need to do it here!!!TODO
         }
-        else
+        else if (!(game.mode == gm_hexen && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Hexen keeps a rising thing's momentum (floaters steer differently in 2x)
             vel.z = 0;
 
         pos.z = floorz;
