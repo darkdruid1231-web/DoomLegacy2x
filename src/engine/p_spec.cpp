@@ -1236,7 +1236,10 @@ void Map::SpawnLineSpecials()
                 continue; // do nothing
         }
 
-        l->special = 0;
+        // vanilla Hexen leaves the texture scrollers on their lines, so a monster that is blocked next
+        // to one still counts it as a special line it touched (p_map.c spechit)
+        if (special < 100 || special > 103)
+            l->special = 0;
     }
 }
 
