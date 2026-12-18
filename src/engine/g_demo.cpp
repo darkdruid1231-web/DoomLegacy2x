@@ -593,6 +593,8 @@ bool GameInfo::RunDemoTic()
                     // the exact values, a cmd cannot hold them (Heretic's are exact doubled)
                     it->second->demo_raw_forward = (mode == gm_hexen) ? run.forward : 0;
                     it->second->demo_raw_side = (mode == gm_hexen) ? run.side : 0;
+                    it->second->demo_raw_turn = run.angle;
+                    it->second->demo_raw_turn_valid = (mode == gm_hexen);
                 }
                 continue;
             }

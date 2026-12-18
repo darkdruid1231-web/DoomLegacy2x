@@ -21,6 +21,7 @@
 /// \file
 /// \brief Hexen weapon action functions.
 
+#include <cstdlib>
 #include "g_actor.h"
 #include "g_blockmap.h"
 #include "g_decorate.h"
@@ -46,8 +47,8 @@ void Pawn::AdjustPlayerAngle(Actor *t)
 {
     const angle_t MAX_ANGLE_ADJUST = 5 * ANGLE_1;
     angle_t ang = R_PointToAngle2(pos, t->pos);
-    angle_t diff = ang - yaw;
-    if (Abs(diff) > MAX_ANGLE_ADJUST)
+    int diff = (int)ang - (int)yaw; // signed, as vanilla
+    if (std::abs(diff) > (int)MAX_ANGLE_ADJUST)
         yaw += diff > 0 ? MAX_ANGLE_ADJUST : -MAX_ANGLE_ADJUST;
     else
         yaw = ang;

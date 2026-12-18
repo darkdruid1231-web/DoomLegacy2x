@@ -792,7 +792,10 @@ void PlayerPawn::Move()
 {
     ticcmd_t *cmd = &player->cmd;
 
-    yaw = cmd->yaw << 16;
+    if (demoplayback && player->demo_raw_turn_valid) // keep the low bits, as vanilla Hexen
+        yaw += (angle_t)((int)player->demo_raw_turn << 16);
+    else
+        yaw = cmd->yaw << 16;
     pitch = cmd->pitch << 16;
 
     // 1x p_user.c:569: "come here" (dogs and bots), lasts 3 seconds
@@ -894,15 +897,22 @@ void PlayerPawn::Move()
         // hexen and heretic P_MovePlayer: full thrust only on the ground (or flying)
         const bool og = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
         const bool hexen = (game.mode == gm_hexen);
+        // vanilla P_Thrust looks the direction up in the fine tables (angle >> 19), which quantises it
+        auto fine_thrust = [&](angle_t a, fixed_t m)
+        {
+            unsigned f = a >> ANGLETOFINESHIFT;
+            vel.x += m * finecosine[f];
+            vel.y += m * finesine[f];
+        };
         if (cmd->forward || raw_f)
         {
             if (og)
             {
                 movepushforward = HexenThrust(cmd->forward, pclass, raw_f) * mf * tf;
-                Thrust(yaw, movepushforward);
+                fine_thrust(yaw, movepushforward);
             }
             else if (hexen) // heretic gives nothing at all
-                Thrust(yaw, HexenThrust(cmd->forward, pclass, raw_f, false));
+                fine_thrust(yaw, HexenThrust(cmd->forward, pclass, raw_f, false));
         }
 
         if (cmd->side || raw_s)
@@ -910,10 +920,10 @@ void PlayerPawn::Move()
             if (og)
             {
                 movepushside = HexenThrust(cmd->side, pclass, raw_s) * mf * tf;
-                Thrust(yaw - ANG90, movepushside);
+                fine_thrust(yaw - ANG90, movepushside);
             }
             else if (hexen) // hexen's quirk: the small push is along the facing, not sideways
-                Thrust(yaw, HexenThrust(cmd->side, pclass, raw_s, false));
+                fine_thrust(yaw, HexenThrust(cmd->side, pclass, raw_s, false));
         }
     }
 
