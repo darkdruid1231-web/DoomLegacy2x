@@ -2247,8 +2247,10 @@ static bool P_ThingHeightClip(Actor *thing)
 
     if (onfloor && !(thing->flags & MF_NOGRAVITY))
     {
-        // walking monsters rise and fall with the floor TODO allow 9 units altitude (Hexen)?
-        thing->pos.z = thing->floorz;
+        // walking monsters rise and fall with the floor; Hexen only follows a floor that drops
+        // less than 9 units, anything further falls (p_map.c P_ThingHeightClip)
+        if (game.mode != gm_hexen || thing->pos.z - thing->floorz < fixed_t(9))
+            thing->pos.z = thing->floorz;
     }
     else
     {
