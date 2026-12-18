@@ -1188,6 +1188,18 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 
     fixed_t mz = pos.z - floorclip + 32;
 
+    // Hexen p_mobj.c P_SpawnPlayerMissile works in the original look units (110 of them are 33
+    // degrees): the missile starts lookdir/173 higher, travels at the full horizontal speed and
+    // its vertical speed is the aim slope (or lookdir/173) times that speed.
+    const bool hexen_aim = (game.mode == gm_hexen);
+    int lookdir = 0;
+    if (hexen_aim)
+    {
+        const double unit = 0.3 * (double(ANG45) / 45.0);
+        lookdir = int(floor(double(int32_t(pitch)) / unit + 0.5));
+        mz += fixed_t((lookdir * 65536) / 173, true);
+    }
+
     DActor *th = mp->SpawnDActor(pos.x, pos.y, mz, type);
 
     if (th->info->seesound)
@@ -1205,8 +1217,10 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     if (c2 < 1.0e-6f)
         c2 = 1.0e-6f;
     float slope = sine / sqrtf(c2);
+    if (hexen_aim && !P_SPMAutoaimTarget)
+        slope = float(double((lookdir * 65536) / 173) / 65536.0);
     fixed_t xyspeed = th->info->speed;
-    if (game.demoversion >= 128)
+    if (game.demoversion >= 128 && !hexen_aim)
         xyspeed = fixed_t(xyspeed.Float() * Cos(pitch).Float());
     th->Thrust(ang, xyspeed);
 
