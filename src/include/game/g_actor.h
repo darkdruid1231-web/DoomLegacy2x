@@ -428,6 +428,7 @@ class Actor : public Thinker, public NetObject
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling
 
     virtual void XYFriction(fixed_t oldx, fixed_t oldy);
+    bool h_onmobj = false; ///< vanilla Heretic MF2_ONMOBJ: set when a player lands on a thing, never cleared
     bool xy_lowfriction = false; ///< vanilla Heretic: the thing started this XYMovement in a Friction_Low sector
     virtual void Thrust(angle_t angle, fixed_t move);
 

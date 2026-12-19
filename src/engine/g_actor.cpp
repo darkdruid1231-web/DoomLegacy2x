@@ -568,6 +568,7 @@ void Actor::Think()
             if (pp && vel.z < 0)
             {
                 eflags |= MFE_ONMOBJ;
+                h_onmobj = true;
                 vel.z = 0;
             }
             if (pp && (onmo->Inherits<PlayerPawn>() ||
@@ -688,9 +689,10 @@ float Actor::GetMoveFactor()
     float mf = 1.0f;
 
     // less control if not onground.
-    bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY));
+    bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || h_onmobj;
 
-    if (compat::Get().boom && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
+    if (game.mode < gm_heretic && compat::Get().boom && variable_friction && onground &&
+        !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE))) // vanilla Heretic and Hexen have no variable floor friction
     {
         float frict = GetSectorFriction(mf);
 
@@ -984,7 +986,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     // no friction when airborne
-    if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
+    if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)) && !h_onmobj)
     {
         return;
     }
@@ -1020,7 +1022,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     {
         // vanilla P_XYMovement: flying friction in the air, else Friction_Low (0xf900) from the sector the
         // move started in, else normal; no 'did you go anywhere' test and no other touched sectors
-        if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ))
+        if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ) && !h_onmobj)
             fri = friction_fly;
         else if (xy_lowfriction)
             fri = 0xf900 / 65536.0f;

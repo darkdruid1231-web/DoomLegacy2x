@@ -169,11 +169,11 @@ void A_BeakAttackPL1(PlayerPawn *p, pspdef_t *psp)
     angle_t angle = p->yaw;
     float sine;
 
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine);
     PuffType = MT_BEAKPUFF;
-    Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage);
-    if (targ)
-        p->yaw = R_PointToAngle2(p->pos, targ->pos);
+    p->LineAttack(angle, MELEERANGE, sine, damage);
+    if (aimed)
+        p->yaw = R_PointToAngle2(p->pos, aimed->pos);
 
     S_StartSound(p, sfx_chicpk1 + (P_Random() % 3));
     p->attackphase = 12;
@@ -191,11 +191,11 @@ void A_BeakAttackPL2(PlayerPawn *p, pspdef_t *psp)
     int damage = HITDICE(4);
     angle_t angle = p->yaw;
     float sine;
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine);
     PuffType = MT_BEAKPUFF;
-    Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage);
-    if (targ)
-        p->yaw = R_PointToAngle2(p->pos, targ->pos);
+    p->LineAttack(angle, MELEERANGE, sine, damage);
+    if (aimed)
+        p->yaw = R_PointToAngle2(p->pos, aimed->pos);
 
     S_StartSound(p, sfx_chicpk1 + (P_Random() % 3));
     p->attackphase = 12;
@@ -214,14 +214,14 @@ void A_StaffAttackPL1(PlayerPawn *p, pspdef_t *psp)
     angle_t angle = p->yaw;
     angle += P_SignedRandom() << 18;
     float sine;
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine);
     PuffType = MT_STAFFPUFF;
-    Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage);
-    if (targ)
+    p->LineAttack(angle, MELEERANGE, sine, damage);
+    if (aimed)
     {
         // S_StartSound(p, sfx_stfhit);
         //  turn to face target
-        p->yaw = R_PointToAngle2(p->pos, targ->pos);
+        p->yaw = R_PointToAngle2(p->pos, aimed->pos);
     }
 }
 
@@ -237,7 +237,7 @@ void A_StaffAttackPL2(PlayerPawn *p, pspdef_t *psp)
     angle_t angle = p->yaw;
     angle += P_SignedRandom() << 18;
     float sine;
-    p->AimLineAttack(angle, MELEERANGE, sine);
+    Actor *aimed = p->AimLineAttack(angle, MELEERANGE, sine);
     PuffType = MT_STAFFPUFF2;
 
     Actor *targ = p->LineAttack(angle, MELEERANGE, sine, damage, dt_magic);
@@ -249,9 +249,9 @@ void A_StaffAttackPL2(PlayerPawn *p, pspdef_t *psp)
             targ->vel.z += 5;
 
         // S_StartSound(p, sfx_stfpow);
-        //  turn to face target
-        p->yaw = R_PointToAngle2(p->pos, targ->pos);
     }
+    if (aimed) // turn to face the aimed target (vanilla's linetarget), not whatever the line hit
+        p->yaw = R_PointToAngle2(p->pos, aimed->pos);
 }
 
 //----------------------------------------------------------------------------
@@ -1126,10 +1126,10 @@ void A_GauntletAttack(PlayerPawn *p, pspdef_t *psp)
         PuffType = MT_GAUNTLETPUFF1;
     }
     float sine;
-    p->AimLineAttack(angle, dist, sine);
-    Actor *targ = p->LineAttack(angle, dist, sine, damage);
+    Actor *aimed = p->AimLineAttack(angle, dist, sine);
+    p->LineAttack(angle, dist, sine, damage);
 
-    if (!targ)
+    if (!aimed)
     {
         if (P_Random() > 64)
             p->extralight = !p->extralight;
@@ -1156,7 +1156,7 @@ void A_GauntletAttack(PlayerPawn *p, pspdef_t *psp)
     }
 
     // turn to face target
-    angle = R_PointToAngle2(p->pos, targ->pos);
+    angle = R_PointToAngle2(p->pos, aimed->pos);
     // cppcheck-suppress oppositeInnerCondition -- unsigned angle arithmetic: wrapping is intentional
     if (angle - p->yaw > ANG180)
     {

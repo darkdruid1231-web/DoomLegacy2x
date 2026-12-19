@@ -143,7 +143,8 @@ bool blockmap_t::IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_i
 static fixed_t tmx, tmy; // temporary tmthing position, used by some thing PIT_* functions
 
 // iterates things around (x,y) using func
-bool blockmap_t::IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func)
+/// yfirst: walk the blocks row by row (1x P_RadiusAttack); otherwise column by column (P_CheckPosition)
+bool blockmap_t::IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func, bool yfirst)
 {
     tmx = x;
     tmy = y;
@@ -152,6 +153,15 @@ bool blockmap_t::IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing
     int xh = min(BlockX(x + radius), width - 1);
     int yl = max(0, BlockY(y - radius));
     int yh = min(BlockY(y + radius), height - 1);
+
+    if (yfirst)
+    {
+        for (int by = yl; by <= yh; by++)
+            for (int bx = xl; bx <= xh; bx++)
+                if (!ThingsIterator(bx, by, func))
+                    return false;
+        return true;
+    }
 
     for (int bx = xl; bx <= xh; bx++)
         for (int by = yl; by <= yh; by++)
@@ -243,7 +253,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             // 1x (Doom): only a player (MF2_PASSMOBJ, P_CheckOnmobj) climbs onto a blocking thing
             // a vanilla demo (version < 111) never climbs onto a thing (1x p_map.c:1226)
             // Heretic and Hexen: only a player, and not onto another player (p_map.c P_TryMove)
-            if (((game.mode >= gm_heretic && Inherits<PlayerPawn>() && !ccc->block_thing->Inherits<PlayerPawn>()) ||
+            if (((game.mode == gm_hexen && Inherits<PlayerPawn>() && !ccc->block_thing->Inherits<PlayerPawn>()) ||
                  (game.mode < gm_heretic && Inherits<PlayerPawn>() && game.demoversion >= 111)) &&
                 ccc->block_thing->Top() - Feet() <= MAXSTEP &&
                 // ccc->block_thing->subsector->sector->ceilingheight - ccc->block_thing->Top() >=
@@ -2450,7 +2460,7 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
     // Heretic: MAXRADIUS is 32*FRACUNIT, so ((damage + MAXRADIUS) << FRACBITS) wraps
     // in 32 bits and the block search range is just the damage in map units.
     fixed_t search = (game.mode >= gm_heretic) ? Bomb.radius : Bomb.radius + MAXRADIUS;
-    mp->blockmap->IterateThingsRadius(pos.x, pos.y, search, PIT_RadiusAttack);
+    mp->blockmap->IterateThingsRadius(pos.x, pos.y, search, PIT_RadiusAttack, true);
 }
 
 //==========================================================================

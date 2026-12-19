@@ -130,7 +130,7 @@ class blockmap_t
     bool SightBlockLines(int x, int y, bool (*func)(line_t *));
 
     bool IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_iterator_t func);
-    bool IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func);
+    bool IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func, bool yfirst = false);
     bool RoughBlockSearch(Actor *center, int distance, thing_iterator_t func);
     bool
     PathTraverse(const vec_t<fixed_t> &p1, const vec_t<fixed_t> &p2, int flags, traverser_t trav);
