@@ -1267,7 +1267,7 @@ void A_PodPain(DActor *actor)
     for (i = 0; i < count; i++)
     {
         goo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 48, MT_PODGOO);
-        goo->target = actor;
+        goo->owner = actor; // vanilla target is the originator
         goo->vel.x = P_SubRandomUnits(9);
         goo->vel.y = P_SubRandomUnits(9);
         goo->vel.z = 0.5f + float(P_Random() << 9) / 65536.0f;
