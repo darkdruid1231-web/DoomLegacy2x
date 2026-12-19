@@ -939,7 +939,7 @@ void A_SkullRodStorm(DActor *actor)
         actor->mp->SpawnDActor(x, y, ONCEILINGZ, mobjtype_t(MT_RAINPLR1 + actor->special2 % 4));
     mo->target = actor->target;
     mo->owner = actor->owner;
-    mo->vel.x = 1; // Force collision detection
+    mo->vel.x = fixed_t(1, true); // Force collision detection
     mo->vel.z = -mo->info->speed;
     mo->special2 = actor->special2; // Transfer player number
     mo->CheckMissileSpawn();

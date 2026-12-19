@@ -704,7 +704,7 @@ void A_PoisonBagInit(DActor *actor)
     if (!mo)
         return;
 
-    mo->vel.x = 1; // missile objects must move to impact other objects
+    mo->vel.x = fixed_t(1, true); // missile objects must move to impact other objects
     mo->special1 = 24 + (P_Random() & 7);
     mo->special2 = 0;
     mo->owner = actor->owner;

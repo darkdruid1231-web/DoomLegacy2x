@@ -906,7 +906,8 @@ void A_MntrFloorFire(DActor *actor)
     float r2 = P_SubRandomUnits(10);
     DActor *mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, ONFLOORZ, MT_MNTRFX3);
     mo->target = actor->target;
-    mo->vel.x = 1; // Force block checking
+    mo->owner = actor->owner; // the shooter (vanilla's target): same species are not hurt
+    mo->vel.x = fixed_t(1, true); // Force block checking
     mo->CheckMissileSpawn();
 }
 

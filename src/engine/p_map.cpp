@@ -2507,7 +2507,8 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
 
     // Heretic: MAXRADIUS is 32*FRACUNIT, so ((damage + MAXRADIUS) << FRACBITS) wraps
     // in 32 bits and the block search range is just the damage in map units.
-    fixed_t search = (game.mode >= gm_heretic) ? Bomb.radius : Bomb.radius + MAXRADIUS;
+    fixed_t search = (game.mode == gm_heretic) ? fixed_t(damage) // the block range is the damage, whatever the distance
+                     : (game.mode >= gm_heretic) ? Bomb.radius : Bomb.radius + MAXRADIUS;
     mp->blockmap->IterateThingsRadius(pos.x, pos.y, search, PIT_RadiusAttack, true);
 }
 

@@ -400,9 +400,9 @@ bool DActor::Touch(Actor *p)
         }
 
         // Don't damage the same species as the originator.
-        if (game.mode == gm_hexen && owner)
+        if (game.mode >= gm_heretic && owner)
         {
-            // Hexen p_map.c PIT_CheckThing: same type as the shooter (not the shooter itself, not a player)
+            // Heretic and Hexen p_map.c PIT_CheckThing: same type as the shooter (not the shooter itself, not a player)
             // explodes without damage
             DActor *ow = owner->Inherits<DActor>();
             DActor *t = p->Inherits<DActor>();

@@ -958,6 +958,17 @@ foreach(spec 3_9_21 5_6_22)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 0)
     set_tests_properties(parity_heretic_synth_baby_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# Long runs (4000 tics, hard): ep_map_seed. e3m5s27 needs the Minotaur fire owner, the raw momx = 1 and the
+# Heretic radius block range.
+foreach(spec 3_5_27)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_long_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 4000 3)
+    set_tests_properties(parity_heretic_synth_long_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}
