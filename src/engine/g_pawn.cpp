@@ -1854,7 +1854,14 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
         gaveweapon = true;
         weaponowned[wt] = true;
         player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:648
-        if (player->options.originalweaponswitch ||
+        if (game.mode == gm_heretic)
+        {
+            // vanilla Heretic P_GiveWeapon: only switch to a more powerful weapon
+            static const int value[9] = {1, 3, 4, 5, 6, 7, 8, 2, 0}; // staff .. beak
+            if (value[wt - wp_staff] > value[readyweapon - wp_staff])
+                pendingweapon = wt;
+        }
+        else if (player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // Doom2 original stuff
     }

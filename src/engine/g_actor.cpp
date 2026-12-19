@@ -1361,6 +1361,9 @@ void Actor::ZMovementAfterStep()
     if (Top() > ceilingz)
     {
         // hit the ceiling
+        // vanilla Heretic P_ZMovement: any upward momentum is lost at the ceiling (a missile keeps none)
+        if (game.mode == gm_heretic && vel.z > 0)
+            vel.z = 0;
         // Did we actually hit the ceiling?
         if ((flags & MF_MISSILE) || Top() - vel.z <= ceilingz)
         {

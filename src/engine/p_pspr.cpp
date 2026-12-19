@@ -656,6 +656,15 @@ float P_BulletSlope(PlayerPawn *p)
         return sine;
 
 notargetfound:
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic P_BulletSlope: slope = lookdir / 173 (exactly 0 when level; the sine
+        // table's first entry is not 0). LineAttack takes a sine, so convert the slope.
+        const double unit = 0.3 * (double(ANG45) / 45.0);
+        int lookdir = int(floor(double(int32_t(p->pitch)) / unit + 0.5));
+        double slope = double((lookdir * 65536) / 173) / 65536.0;
+        return float(slope / sqrt(1.0 + slope * slope));
+    }
     return Sin(p->pitch).Float();
 }
 

@@ -22,6 +22,7 @@
 
 #include "command.h"
 #include "g_player.h"
+#include "g_game.h"
 #include "p_hacks.h"
 #include "voodoo.h"
 #include "cvars.h"
@@ -220,7 +221,10 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_
     bool repeat = line->flags & ML_REPEAT_SPECIAL;
     bool success = ExecuteLineSpecial(spec, line->args, line, side, thing);
 
-    if (!repeat && success)
+    // vanilla Heretic P_CrossSpecialLine clears a walk-over line whether or not the action found
+    // anything to do; a switch is only used up when it worked
+    const bool crossed = (act == SPAC_CROSS || act == SPAC_MCROSS || act == SPAC_PCROSS);
+    if (!repeat && (success || (game.mode == gm_heretic && crossed)))
         line->special = 0; // clear the special on non-retriggerable lines
 
     if ((act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_IMPACT) && success)

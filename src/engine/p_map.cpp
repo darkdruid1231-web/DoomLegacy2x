@@ -1833,6 +1833,14 @@ static bool PTR_LineTrace(intercept_t *in)
         if (!(th->flags & MF_SHOOTABLE))
             return true; // nonshootable
 
+        // vanilla Heretic PTR_ShootTraverse: the staff cannot physically hit a ghost
+        if (game.mode == gm_heretic && (th->flags & MF_SHADOW))
+        {
+            PlayerPawn *sp = shootthing->Inherits<PlayerPawn>();
+            if (sp && sp->readyweapon == wp_staff)
+                return true;
+        }
+
         // 1x p_map.c:3511: coop monsters do not damage other monsters
         if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
                                          th->Inherits<PlayerPawn>() != NULL))

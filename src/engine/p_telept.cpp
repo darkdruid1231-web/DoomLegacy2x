@@ -239,6 +239,11 @@ bool Map::EV_Teleport(unsigned tag, line_t *line, Actor *thing, int type, int fl
         return false;
 
     vec_t<fixed_t> delta(0, 0, thing->Feet() - thing->floorz); // preserve the relative altitude
+    // vanilla Heretic P_Teleport: only a flying player and a missile keep their height above the
+    // floor; every other thing (a floating monster too) is put on the destination floor
+    if (game.mode == gm_heretic && !(thing->flags & MF_MISSILE) &&
+        !(thing->Inherits<PlayerPawn>() && (thing->eflags & MFE_FLY)))
+        delta.z = 0;
 
     if (type == TP_toTID) // go to thing with correct TID (Hexen system)
     {
