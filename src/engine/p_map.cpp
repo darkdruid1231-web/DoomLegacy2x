@@ -915,6 +915,17 @@ static bool PIT_CheckOnmobjZ(Actor *thing)
 Actor *Actor::CheckOnMobj()
 {
     fixed_t z = pos.z + vel.z;
+    if (game.mode == gm_heretic && (flags & MF_FLOAT) && target &&
+        !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
+    {
+        // vanilla P_FakeZMovement also floats towards the target
+        fixed_t dist = P_AproxDistance(pos.x - target->pos.x, pos.y - target->pos.y);
+        fixed_t delta = target->pos.z + (height >> 1) - z;
+        if (delta < 0 && dist < -(delta * 3))
+            z -= FLOATSPEED;
+        else if (delta > 0 && dist < (delta * 3))
+            z += FLOATSPEED;
+    }
     if (z <= floorz)
         z = floorz;
     if (z + height > ceilingz)
@@ -1686,7 +1697,21 @@ static bool PTR_LineTrace(intercept_t *in)
 
         sector_t *front = li->sideptr[side]->sector;
 
-        if (trace.HitZPlane(front))
+        // vanilla Heretic PTR_ShootTraverse only knows lines: a ray that is below the floor or above
+        // the ceiling where it crosses a line has hit that line
+        bool forced_line = false;
+        const float frac0 = trace.frac;
+        bool zhit = trace.HitZPlane(front);
+        if (zhit && game.mode == gm_heretic)
+        {
+            trace.frac = frac0;
+            trace.lastz = trace.start.z + trace.sin_pitch * trace.length * frac0;
+            hitsky = false;
+            zhit = false;
+            forced_line = true;
+        }
+
+        if (zhit)
             trace_hit_zplane = true;
         else
         {
@@ -1698,7 +1723,7 @@ static bool PTR_LineTrace(intercept_t *in)
                     0,
                     SPAC_IMPACT); // your documentation no longer confuses me, old version
 
-            if (li->flags & ML_TWOSIDED)
+            if ((li->flags & ML_TWOSIDED) && !forced_line)
             {
                 // HitZPlane updated trace.lastz
                 // Let's see what happens with backsector geometry:
@@ -1932,7 +1957,9 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     // vanilla Hexen puffs only on a wall, a floor or ceiling, a thing, or the end of a flame's range
     const bool hexen_no_puff = game.mode == gm_hexen && !target_actor && !target_line && !trace_hit_zplane &&
                                PuffType != MT_FLAMEPUFF;
-    if (PuffType != MT_NONE && !hexen_no_puff)
+    // vanilla Heretic puffs only on a wall or a thing, never on a floor, a ceiling or at the end of the range
+    const bool heretic_no_puff = game.mode == gm_heretic && !target_actor && !target_line;
+    if (PuffType != MT_NONE && !hexen_no_puff && !heretic_no_puff)
         mp->SpawnPuff(ipoint, PuffType, target_actor != NULL);
 
     return traced(target_actor);

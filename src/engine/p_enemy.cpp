@@ -1113,7 +1113,7 @@ static bool IT_LookForMonsters(Actor *mo)
     DActor *self = lfm_self;
     if (!(mo->flags & MF_COUNTKILL) || mo == self || mo->health <= 0)
         return true;
-    if (P_XYdist(self->pos, mo->pos) > 16 * 64)
+    if (P_XYdist(self->pos, mo->pos) > (game.mode == gm_heretic ? 20 : 16) * 64)
         return true; // out of range
     if (P_Random() < 16)
         return true; // skip
@@ -1149,7 +1149,7 @@ bool DActor::LookForEnemies(bool allaround)
 {
     int n = mp->players.size();
 
-    if (game.mode == gm_hexen && !game.netgame && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
         return HexenLookForMonsters(this, mp->players[0]->pawn);
     if (n == 0)
         goto noplayerfound;

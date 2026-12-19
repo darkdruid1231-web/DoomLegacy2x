@@ -99,7 +99,7 @@ static bool Collect(Thinker *t)
 
     // the vanilla dump prints player_t::health, which stops at 0 while the mobj's goes negative
     int hp = a->health;
-    if (game.mode == gm_hexen && num == 1 && a->Inherits<PlayerPawn>() && hp < 0)
+    if (game.mode >= gm_heretic && num == 1 && a->Inherits<PlayerPawn>() && hp < 0)
         hp = 0;
     Line l = {num, a->pos.x.Float(), a->pos.y.Float(), a->pos.z.Float(), hp};
     lines.push_back(l);

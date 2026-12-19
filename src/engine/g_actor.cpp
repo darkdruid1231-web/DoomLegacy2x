@@ -538,7 +538,7 @@ void Actor::Think()
         // Vanilla Heretic: any MF2_PASSMOBJ mover checks for a thing under its fake z movement and
         // simply skips its z movement then (it does not snap onto the thing).
         bool h_onmo = false;
-        if (game.mode == gm_heretic)
+        if (game.mode == gm_heretic && !(flags & MF_CORPSE)) // P_KillMobj clears MF2_PASSMOBJ
         {
             if (Inherits<PlayerPawn>())
                 h_onmo = true;
