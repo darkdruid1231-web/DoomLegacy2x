@@ -47,10 +47,10 @@ void P_MinotaurSlam(Actor *source, Actor *target)
     fixed_t thrust = 16.0f + P_RandomUnits(0, 10); // vanilla 16 * FRACUNIT + (P_Random() << 10)
     target->vel.x += thrust * Cos(angle);
     target->vel.y += thrust * Sin(angle);
-    target->Damage(NULL, NULL, HITDICE(4)); // Hexen minotaur attack
+    target->Damage(NULL, NULL, HITDICE(6)); // Heretic p_inter.c P_MinotaurSlam
 
-    // if(target->player)
-    target->reactiontime = 14 + (P_Random() & 7);
+    if (target->Inherits<PlayerPawn>())
+        target->reactiontime = 14 + (P_Random() & 7);
     source->args[0] = 0; // Stop charging
 }
 
