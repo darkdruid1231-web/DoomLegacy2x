@@ -415,8 +415,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
     SetPosition();
 
     // Heretic fake water...
+    // (vanilla Heretic P_TryMove clips the feet of anything over a liquid floor, airborne or not)
     if ((flags2 & MF2_FOOTCLIP) && (subsector->sector->floortype >= FLOOR_LIQUID) &&
-        Feet() == subsector->sector->floorheight)
+        (game.mode == gm_heretic || Feet() == subsector->sector->floorheight))
         floorclip = FOOTCLIPSIZE;
     else
         floorclip = 0;
@@ -1749,19 +1750,35 @@ static bool PTR_LineTrace(intercept_t *in)
 
         sector_t *front = li->sideptr[side]->sector;
 
-        // vanilla Heretic PTR_ShootTraverse only knows lines: a ray that is below the floor or above
-        // the ceiling where it crosses a line has hit that line
+        // vanilla Heretic PTR_ShootTraverse only knows lines: a two sided line is hit only if its floors
+        // differ and the ray is below the higher floor, or its ceilings differ and the ray is above the
+        // lower ceiling (a ray above two equal ceilings flies on)
         bool forced_line = false;
         const float frac0 = trace.frac;
-        bool zhit = trace.HitZPlane(front);
-        if (zhit && game.mode == gm_heretic)
+        bool zhit = false;
+        if (game.mode == gm_heretic)
         {
-            trace.frac = frac0;
             trace.lastz = trace.start.z + trace.sin_pitch * trace.length * frac0;
             hitsky = false;
-            zhit = false;
+            bool hit = true;
+            if ((li->flags & ML_TWOSIDED) && li->sideptr[0] && li->sideptr[1])
+            {
+                sector_t *fs = li->sideptr[0]->sector, *bs = li->sideptr[1]->sector;
+                fixed_t openbottom = fs->floorheight > bs->floorheight ? fs->floorheight : bs->floorheight;
+                fixed_t opentop = fs->ceilingheight < bs->ceilingheight ? fs->ceilingheight : bs->ceilingheight;
+                hit = (fs->floorheight != bs->floorheight && trace.lastz < openbottom) ||
+                      (fs->ceilingheight != bs->ceilingheight && trace.lastz > opentop);
+            }
+            if (!hit)
+            {
+                if (li->special && interact)
+                    m->ActivateLine(li, shootthing, 0, SPAC_IMPACT);
+                return true; // shot continues
+            }
             forced_line = true;
         }
+        else
+            zhit = trace.HitZPlane(front);
 
         if (zhit)
             trace_hit_zplane = true;
@@ -2598,7 +2615,8 @@ static bool PIT_ChangeSector(Actor *thing)
     {
         thing->Damage(NULL, NULL, crushdamage, dt_crushing); // was 10
 
-        if ((game.mode == gm_hexen || !(thing->mp->maptic % 16)) && !(thing->flags & MF_NOBLOOD) &&
+        // vanilla Heretic sprays blood on every crush hit, Doom only every 16th tic
+        if ((game.mode >= gm_heretic || !(thing->mp->maptic % 16)) && !(thing->flags & MF_NOBLOOD) &&
             !(thing->flags2 & MF2_INVULNERABLE))
         {
             // spray blood in a random direction
