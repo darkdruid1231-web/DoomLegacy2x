@@ -415,7 +415,10 @@ void Actor::ClientThink()
 void Actor::CheckPointers()
 {
     if (owner && (owner->eflags & MFE_REMOVE))
+    {
         owner = NULL;
+        owner_removed = true;
+    }
 
     if (target && (target->eflags & MFE_REMOVE))
         target = NULL;
@@ -497,7 +500,9 @@ void Actor::Think()
     // XY movement
     xy_blocked_by_thing = false;
     if (vel.x != 0 || vel.y != 0)
+    {
         XYMovement();
+    }
     else
     {
         // MBF: a touchy thing that has come to rest arms itself (1x p_mobj.c:2560)

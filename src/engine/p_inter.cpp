@@ -893,6 +893,19 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // we're awake now...
     reactiontime = 0;
 
+    // vanilla Heretic: damage from a missile whose shooter is already removed still angers the victim
+    // (the stale mobj is not shootable, so it ends up looking for a new target)
+    if (game.mode == gm_heretic && !source && inflictor && inflictor->owner_removed && !threshold)
+    {
+        target = NULL;
+        threshold = BASETHRESHOLD;
+        if (state == info->spawnstate && info->seestate)
+        {
+            SetState(info->seestate);
+            pres->SetAnim(presentation_t::Run);
+        }
+    }
+
     // get angry
     // 1x p_inter.c:3566: MBF21 DMGIGNORED (MT_VILE) attackers never anger, NOTHRESHOLD (MT_VILE)
     // targets always retaliate

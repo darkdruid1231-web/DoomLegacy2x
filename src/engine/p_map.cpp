@@ -930,7 +930,10 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
             ret = false;
     }
 
-    pos.z = oldz;
+    // a touch can act on this actor (e.g. a charging monster switches state and adjusts its height):
+    // keep such a change, as vanilla's PIT_CheckThing does
+    if (pos.z == p.z)
+        pos.z = oldz;
 
     PC_data.xy_move_ok = ret;
     return &PC_data;

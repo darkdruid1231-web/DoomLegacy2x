@@ -382,6 +382,7 @@ class Actor : public Thinker, public NetObject
     std::list<Actor *>::iterator citer; ///< position in Map::classlist[cclass], valid when cclass >= 0
 
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
+    bool owner_removed = false; ///< the owner was removed (vanilla Heretic keeps reading the stale mobj)
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
     Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
     Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)
