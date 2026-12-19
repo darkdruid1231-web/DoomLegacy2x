@@ -306,7 +306,20 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     if (nz == FLOATRANDZ)
     {
         fixed_t space = a->ceilingz - a->height - a->floorz;
-        a->pos.z = (space > 48) ? a->floorz + 40 + (((space - 40) * P_Random()) >> 8) : a->floorz;
+        if (game.mode >= gm_heretic)
+        {
+            // vanilla Heretic and Hexen: ((space - 40) * P_Random()) >> 8 is computed in 32 bit fixed point
+            // and wraps, so a tall room often puts the thing below the floor (it settles on it)
+            if (space > 48)
+            {
+                const int32_t prod = (int32_t)((uint32_t)(space - 40).value() * (uint32_t)P_Random());
+                a->pos.z = a->floorz + 40 + fixed_t(prod >> 8, true);
+            }
+            else
+                a->pos.z = a->floorz;
+        }
+        else
+            a->pos.z = (space > 48) ? a->floorz + 40 + (((space - 40) * P_Random()) >> 8) : a->floorz;
     }
 
     if ((a->flags2 & MF2_FOOTCLIP) && (a->subsector->sector->floortype >= FLOOR_LIQUID) &&
@@ -649,12 +662,16 @@ int Map::RespawnPlayers()
                 !cv_deathmatch.value)
             {
                 Thinker *t = p->pawn;
-                t->next->prev = t->prev;
-                t->prev->next = t->next;
-                t->next = thinkercap.next;
-                t->prev = &thinkercap;
-                thinkercap.next->prev = t;
-                thinkercap.next = t;
+                Thinker *a = player_think_anchor ? player_think_anchor : &thinkercap;
+                if (a != t)
+                {
+                    t->next->prev = t->prev;
+                    t->prev->next = t->next;
+                    t->next = a->next;
+                    t->prev = a;
+                    a->next->prev = t;
+                    a->next = t;
+                }
             }
         }
         else

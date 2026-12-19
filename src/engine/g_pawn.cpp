@@ -528,7 +528,11 @@ void PlayerPawn::PlayerThink()
         //  (read: not in the middle of an attack).
 
         w = (w >> ticcmd_t::WEAPONSHIFT) - 1;
-        if (w < NUMWEAPONS && weaponowned[w])
+        // vanilla Heretic P_PlayerThink: the staff key selects the gauntlets when they are owned, and a
+        // request for the weapon in hand is ignored (Doom would lower and raise it)
+        if (game.mode == gm_heretic && w == wp_staff && weaponowned[wp_gauntlets] && readyweapon != wp_gauntlets)
+            w = wp_gauntlets;
+        if (w < NUMWEAPONS && weaponowned[w] && !(game.mode >= gm_heretic && w == readyweapon))
             pendingweapon = weapontype_t(w);
     }
 
@@ -1424,10 +1428,39 @@ void PlayerPawn::PlayerInSpecialSector()
         }
     }
 
+    if (game.mode == gm_heretic)
+    {
+        // Vanilla Heretic P_PlayerInSpecialSector looks only at the sector the player's centre is in, and only
+        // while it stands on the floor: sludge every 32 tics, lava every 16 (hit by the lava inflictor, then
+        // P_HitFloor). No touching-sector scan, no instant landing damage, no Hexen lava floor rule.
+        sec = subsector->sector;
+        if (pos.z == sec->floorheight)
+        {
+            const int kind = sec->special & SS_DAMAGEMASK;
+            if (kind == SS_damage_32 && !(mp->maptic & 31))
+                Damage(NULL, NULL, sec->damage & dt_DAMAGEMASK, sec->damage & dt_TYPEMASK);
+            else if (kind == SS_damage_16 && !(mp->maptic & 15))
+            {
+                lava_hit = true;
+                Damage(NULL, NULL, sec->damage & dt_DAMAGEMASK, dt_heat);
+                lava_hit = false;
+                HitFloor();
+            }
+        }
+        if (sec->special & SS_secret)
+        {
+            player->secrets++;
+            player->SetMessage("\a\2You found a secret area!\n");
+            sec->special &= ~SS_secret;
+        }
+        return;
+    }
+
     // 1x p_spec.c:2957: landing in slime does instant damage only from v1.25,
     // and only on odd tics (leveltime % 2), so a jump is penalized less often.
-    bool instantdamage =
-        game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 1);
+    // Vanilla Heretic and Hexen have no such thing.
+    bool instantdamage = game.mode < gm_heretic && game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) &&
+                         (mp->maptic & 1);
 
     // More realistic damage: check all sectors we touch!
     msecnode_t *node = touching_sectorlist;

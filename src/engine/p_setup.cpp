@@ -303,6 +303,10 @@ void Map::LoadNodes(int lump)
     Z_Free(data);
 }
 
+/// Index of the thing whose position the single player's lastlook roll belongs to (vanilla spawns the player
+/// in thing order), or -1.
+static int player_roll_index = -1;
+
 void Map::LoadThings(int lump, bool heed_spawnflags)
 {
     TID_map.clear();
@@ -383,6 +387,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             ffail |= MTF_NOT_IN_COOP;
     }
 
+    player_roll_index = -1;
     int i, ednum;
     for (i = 0; i < nummapthings; i++, t++)
     {
@@ -439,7 +444,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // order, to keep the later ones in step.  (The player of a single player demo.)
             if (ednum == 1 &&
                 (game.demoversion < 129 || ((game.mode == gm_hexen || game.mode == gm_heretic) && t->args[0] == 0)))
-                P_Random();
+                player_roll_index = i; // the roll comes in thing order, see Map::Setup
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
             // CheckRespawnSpot blocks re-use for PLAYERSPAWN_HALF_DELAY ticks after each spawn.
@@ -1937,8 +1942,15 @@ bool Map::Setup(tic_t start, bool spawnthings)
     if (spawnthings && game.server)
     {
         for (int i = 0; i < nummapthings; i++)
+        {
+            if (i == player_roll_index)
+            {
+                P_Random(); // the player's lastlook, drawn where its start is in the thing list
+                player_think_anchor = thinkercap.prev;
+            }
             if (mapthings[i].ai)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
+        }
 
         PlaceWeapons(); // Heretic mace
         SpawnExtraDogs();

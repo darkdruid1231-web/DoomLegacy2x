@@ -1909,7 +1909,8 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         {
             // Vanilla Heretic PTR_ShootTraverse: puff (a big one for the blaster), a blood
             // splatter 3 times in 4, then the damage.
-            ipoint = trace.Point(trace.frac - 10.0 / trace.length);
+            // vanilla backs off 10 units in the XY plane: 10 / attackrange, not 10 / the 3D length
+            ipoint = trace.Point(trace.frac - 10.0 / int(distance));
             if (PuffType == MT_BLASTERPUFF1)
             {
                 DActor *mo = mp->SpawnDActor(ipoint, MT_BLASTERPUFF2);
@@ -2017,16 +2018,19 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
         s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
     float temp = sqrt(1 - sine * sine) * distance; // XY length
-    if (game.mode == gm_hexen)
+    float dz = sine * distance;
+    if (game.mode >= gm_heretic)
     {
         // vanilla P_LineAttack: the direction comes from the fine tables (angle >> 19) and the XY
         // length is the plain range, whatever the slope
         ang = (ang >> ANGLETOFINESHIFT) << ANGLETOFINESHIFT;
         temp = float(int(distance));
+        // the vertical rise over that XY range is slope * range, and sine is sin(atan(slope))
+        dz = sine / sqrt(1 - sine * sine) * temp;
     }
 
     // end point
-    vec_t<fixed_t> delta(temp * Cos(ang), temp * Sin(ang), fixed_t(sine * distance));
+    vec_t<fixed_t> delta(temp * Cos(ang), temp * Sin(ang), fixed_t(dz));
 
     trace.mp = mp; // HACK: PTR_LineTrace needs a Map reference
     mp->blockmap->PathTraverse(s, s + delta, PT_ADDLINES | PT_ADDTHINGS, PTR_LineTrace);
@@ -2308,6 +2312,25 @@ static bool PIT_RadiusAttack(Actor *thing)
     if (!(thing->flags & MF_SHOOTABLE))
         return true;
 
+    if (game.mode == gm_heretic)
+    {
+        // Heretic p_map.c PIT_RadiusAttack: the Episode 2 and 3 bosses are immune, the distance is horizontal only
+        // (L-infinity, whole units, no height), nobody is excluded (the owner is hurt too), no wall test
+        const mobjtype_t tt = P_ActorType(thing);
+        if (tt == MT_MINOTAUR || tt == MT_SORCERER1 || tt == MT_SORCERER2)
+            return true;
+        fixed_t hdx = abs(thing->pos.x - Bomb.b->pos.x);
+        fixed_t hdy = abs(thing->pos.y - Bomb.b->pos.y);
+        int hdist = ((hdx > hdy ? hdx : hdy) - thing->radius).floor();
+        if (hdist < 0)
+            hdist = 0;
+        if (hdist >= Bomb.damage)
+            return true;
+        if (thing->mp->CheckSight(thing, Bomb.b))
+            thing->Damage(Bomb.b, Bomb.owner, Bomb.damage - hdist, Bomb.dtype);
+        return true;
+    }
+
     if (!Bomb.damage_owner && thing == Bomb.owner)
         return true;
 
@@ -2424,7 +2447,10 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
     Bomb.dtype = dtype;
     Bomb.damage_owner = downer;
 
-    mp->blockmap->IterateThingsRadius(pos.x, pos.y, Bomb.radius + MAXRADIUS, PIT_RadiusAttack);
+    // Heretic: MAXRADIUS is 32*FRACUNIT, so ((damage + MAXRADIUS) << FRACBITS) wraps
+    // in 32 bits and the block search range is just the damage in map units.
+    fixed_t search = (game.mode >= gm_heretic) ? Bomb.radius : Bomb.radius + MAXRADIUS;
+    mp->blockmap->IterateThingsRadius(pos.x, pos.y, search, PIT_RadiusAttack);
 }
 
 //==========================================================================

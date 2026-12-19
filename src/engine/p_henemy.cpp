@@ -44,7 +44,7 @@ void A_AddPlayerCorpse(DActor *actor)
 void P_MinotaurSlam(Actor *source, Actor *target)
 {
     angle_t angle = R_PointToAngle2(source->pos, target->pos);
-    fixed_t thrust = Random(16, 20);
+    fixed_t thrust = 16.0f + P_RandomUnits(0, 10); // vanilla 16 * FRACUNIT + (P_Random() << 10)
     target->vel.x += thrust * Cos(angle);
     target->vel.y += thrust * Sin(angle);
     target->Damage(NULL, NULL, HITDICE(4)); // Hexen minotaur attack
@@ -250,14 +250,9 @@ void A_ImpDeath(DActor *actor)
     actor->flags &= ~MF_SOLID;
     actor->flags2 |= MF2_FOOTCLIP;
 
-    actor->flags |= MF_CORPSE | MF_DROPOFF;
-    actor->height >>= 2;
-
+    // vanilla A_ImpDeath: P_KillMobj has already made it a corpse and shrunk it
     if (actor->pos.z <= actor->floorz)
-    {
         actor->SetState(S_IMP_CRASH1);
-        actor->flags &= ~MF_CORPSE;
-    }
 }
 
 //----------------------------------------------------------------------------
@@ -270,9 +265,6 @@ void A_ImpXDeath1(DActor *actor)
 {
     actor->flags &= ~MF_SOLID;
     actor->flags |= MF_NOGRAVITY;
-    actor->flags |= MF_CORPSE | MF_DROPOFF;
-    actor->height >>= 2;
-
     actor->flags2 |= MF2_FOOTCLIP;
     actor->special1 = 666; // Flag the crash routine
 }
@@ -287,10 +279,7 @@ void A_ImpXDeath2(DActor *actor)
 {
     actor->flags &= ~MF_NOGRAVITY;
     if (actor->pos.z <= actor->floorz)
-    {
         actor->SetState(S_IMP_CRASH1);
-        actor->flags &= ~MF_CORPSE;
-    }
 }
 
 //----------------------------------------------------------------------------
@@ -1447,7 +1436,7 @@ void A_VolcanoBlast(DActor *volcano)
         blast->yaw = angle;
         blast->vel.x = Cos(angle);
         blast->vel.y = Sin(angle);
-        blast->vel.z = Random(2.5, 6.5);
+        blast->vel.z = 2.5f + P_RandomUnits(0, 10); // vanilla (fixed)(2.5 * FRACUNIT) + (P_Random() << 10)
         S_StartSound(blast, sfx_volsht);
         blast->CheckMissileSpawn();
     }
@@ -1477,7 +1466,7 @@ void A_VolcBallImpact(DActor *ball)
         tiny->yaw = angle;
         tiny->vel.x = 0.7f * Cos(angle);
         tiny->vel.y = 0.7f * Sin(angle);
-        tiny->vel.z = Random(1, 3);
+        tiny->vel.z = 1.0f + P_RandomUnits(0, 9); // vanilla FRACUNIT + (P_Random() << 9)
         tiny->CheckMissileSpawn();
     }
 }

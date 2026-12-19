@@ -850,7 +850,7 @@ void Actor::XYMovement()
         }
 
         const bool was_missile = (flags & MF_MISSILE) != 0;
-        pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, true);
+        pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, game.mode < gm_heretic); // vanilla Raven: momentum stops at a ledge too
         if (!check.first)
         {
             // blocked move
@@ -917,6 +917,15 @@ void Actor::XYMovement()
                                                   SPLATDRAWMODE_SHADE);
                 }
 
+                if (game.mode == gm_heretic)
+                {
+                    // vanilla P_XYMovement explodes at once, before the z move of the same tic
+                    if (DActor *d = Inherits<DActor>())
+                    {
+                        d->ExplodeMissile();
+                        return;
+                    }
+                }
                 flags &= ~MF_MISSILE;
                 return;
             }

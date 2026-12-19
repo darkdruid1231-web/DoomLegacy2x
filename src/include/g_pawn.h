@@ -182,6 +182,7 @@ class PlayerPawn : public Pawn
 
     /// Current sector special (lava/slime/water...)
     int specialsector;
+    bool lava_hit = false; ///< Heretic: the damage being dealt is from a lava sector (the flame thrower roll)
 
     /// Gun flashes light up nearby areas.
     int extralight;

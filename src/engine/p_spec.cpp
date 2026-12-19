@@ -638,6 +638,8 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
                 case HERETIC_Lava_FlowEast:
                     // vanilla Heretic only pushes players (P_PlayerInSpecialSector), nothing is carried
                     hexen_push[sec - sectors] = make_pair(angle_t(0), fixed_t(2048 * 28, true));
+                    // vanilla P_SpawnSpecials: special 4 also starts a fast strobe (and draws its P_Random)
+                    SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, false);
                     // fallthru
                 case HERETIC_Lava_Wimpy:
                     sec->damage = 5 | dt_heat;

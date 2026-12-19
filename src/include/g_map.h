@@ -256,6 +256,8 @@ class Map
     //@}
 
     void InitThinkers();
+    /// Last thinker spawned before the player start in the thing list, so a demo's pawn thinks in 1x order.
+    Thinker *player_think_anchor = NULL;
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);

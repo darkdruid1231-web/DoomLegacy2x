@@ -958,6 +958,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     // TODO this is nastily duplicated in DActor::Damage, but...
     DActor *d;
+    if (lava_hit && P_Random() < 128) // Heretic's lava inflictor is a flame thrower missile
+        reactiontime += 4;
     if (inflictor && (d = inflictor->Inherits<DActor>()))
     {
         switch (d->type)
@@ -1114,6 +1116,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     if (!Actor::Damage(inflictor, source, damage, dtype))
         return false;
+    if (game.mode == gm_heretic && health > 0)
+        reactiontime = 0; // vanilla P_DamageMobj: "we're awake now", which also cancels the flame thrower freeze
 
     // 1x p_inter.c:3494: the player's target is set to the attacker, so that a friend can tell who is
     // hurting the player, and a player under 50% health goes to the front of the friends list
@@ -1379,7 +1383,8 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
 
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
     // included. The player's death animation is not state driven here, but the roll stays.
-    if (!was_corpse)
+    // (Heretic's lava inflictor gives a flame death, which returns before the roll.)
+    if (!was_corpse && !(game.mode == gm_heretic && lava_hit && morphTics == 0))
     {
         const int roll = P_Random() & 3;
         if (doom_family)
