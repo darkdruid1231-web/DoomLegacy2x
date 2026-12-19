@@ -471,7 +471,7 @@ bool Map::CheckSight(Actor *t1, Actor *t2)
     if (Rejected(this, t1, t2))
         return false;
 
-    if (game.mode == gm_hexen)
+    if (game.mode >= gm_heretic) // Heretic and Hexen share the blockmap based sight check
         return HexenCheckSight(this, t1, t2);
 
     // 1x (EN_mbf), killough 11/98: shortcut for melee situations, same subsector: obviously visible

@@ -603,6 +603,9 @@ void Actor::Think()
         {
             eflags &= ~MFE_ONMOBJ;
             ZMovement();
+            // vanilla Heretic enters the crash state on any z movement at the floor, falling or not
+            if (game.mode == gm_heretic && (flags & MF_CORPSE) && Feet() <= floorz)
+                eflags |= MFE_JUSTHITFLOOR;
         }
     }
 
@@ -1362,8 +1365,8 @@ void Actor::ZMovementAfterStep()
 
             if (eflags & MFE_SKULLFLY)
             {
-                // the skull slammed into floor
-                vel.z = -vel.z;
+                // the skull slammed into floor. Vanilla Heretic zeroes downward momentum first, so it does not bounce
+                vel.z = (game.mode == gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
             }
             else if (flags & MF_SHOOTABLE) // usually player or blasted mobj falling
             {

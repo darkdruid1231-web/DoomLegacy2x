@@ -252,7 +252,6 @@ void A_ImpDeath(DActor *actor)
 
     actor->flags |= MF_CORPSE | MF_DROPOFF;
     actor->height >>= 2;
-    actor->radius -= (actor->radius >> 4); // for solid corpses
 
     if (actor->pos.z <= actor->floorz)
     {
@@ -273,7 +272,6 @@ void A_ImpXDeath1(DActor *actor)
     actor->flags |= MF_NOGRAVITY;
     actor->flags |= MF_CORPSE | MF_DROPOFF;
     actor->height >>= 2;
-    actor->radius -= (actor->radius >> 4); // for solid corpses
 
     actor->flags2 |= MF2_FOOTCLIP;
     actor->special1 = 666; // Flag the crash routine

@@ -210,7 +210,7 @@ bool Actor::TouchSolid(Actor *p) const
 {
     if (!(p->flags & MF_SOLID))
         return false;
-    if (!compat::Get().boom)
+    if (!compat::Get().boom || game.mode == gm_heretic) // vanilla Heretic: any mover is blocked by a solid thing
         return true;
     return (flags & MF_SOLID) != 0; // (NOCLIPTHING things were already skipped)
 }

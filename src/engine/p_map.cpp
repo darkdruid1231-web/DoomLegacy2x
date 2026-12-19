@@ -629,7 +629,31 @@ static bool PIT_CheckThing(Actor *thing)
     // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other.
     // 1x p_map.c:1344-1392 (Doom): only players (they have MF2_PASSMOBJ), missiles and non-solid bouncers
     // test the height of another thing. A skull or monster collides with a thing at any height.
-    const bool z_reach_check = (game.mode >= gm_heretic) ? !(tmthing->flags2 & MF2_NOPASSMOBJ) // Heretic and Hexen p_map.c: only the mover's MF2_PASSMOBJ
+    bool heretic_passmobj = false;
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic: only these movers have MF2_PASSMOBJ; items and corpses are blocked at any height
+        if (tmthing->Inherits<PlayerPawn>() && !(tmthing->flags & MF_CORPSE))
+            heretic_passmobj = true;
+        else if (DActor *da = tmthing->Inherits<DActor>())
+        {
+            if (!(tmthing->flags & MF_CORPSE))
+                switch (da->type)
+                {
+                    case MT_POD: case MT_CHICKEN: case MT_MUMMY: case MT_MUMMYLEADER:
+                    case MT_MUMMYGHOST: case MT_MUMMYLEADERGHOST: case MT_BEAST: case MT_SNAKE:
+                    case MT_HEAD: case MT_CLINK: case MT_WIZARD: case MT_IMP: case MT_IMPLEADER:
+                    case MT_KNIGHT: case MT_KNIGHTGHOST: case MT_SORCERER1: case MT_SORCERER2:
+                    case MT_MINOTAUR:
+                        heretic_passmobj = true;
+                        break;
+                    default:
+                        break;
+                }
+        }
+    }
+    const bool z_reach_check = (game.mode == gm_heretic) ? (heretic_passmobj || (tmthing->flags & MF_MISSILE))
+                               : (game.mode >= gm_heretic) ? !(tmthing->flags2 & MF2_NOPASSMOBJ) // Hexen p_map.c: only the mover's MF2_PASSMOBJ
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
@@ -1591,7 +1615,7 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
     target_actor = NULL;
 
     // Hexen p_map.c P_AimLineAttack: the aim window ignores the look pitch and starts at half height + 8
-    const bool hexen_aim = (game.mode == gm_hexen);
+    const bool hexen_aim = (game.mode >= gm_heretic); // Heretic's aim code is the same
     float aimsine = hexen_aim ? 0.0f : Sin(pitch).Float(); // initial try, TODO bad heuristics for ffloors...
 
     // added:15-02-98: Fab comments...
@@ -1989,7 +2013,7 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
     // start point
     vec_t<fixed_t> s(pos);
     s.z = Feet() + SHOOTFRAC * height - floorclip;
-    if (game.mode == gm_hexen)
+    if (game.mode >= gm_heretic)
         s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
     float temp = sqrt(1 - sine * sine) * distance; // XY length
