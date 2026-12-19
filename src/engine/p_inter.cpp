@@ -1152,7 +1152,7 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             return false;
 
         // autosavers
-        if (damage >= health && (game.skill == sk_baby) && !morphTics)
+        if (damage >= health && (game.skill == sk_baby || (game.mode == gm_heretic && cv_deathmatch.value)) && !morphTics)
         { // Try to use some inventory health
             P_AutoUseHealth(this, damage - health + 1);
         }

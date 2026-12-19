@@ -81,7 +81,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`). OpenGL frames of the same scenes are in `parity_gl_frame_*` (E1M1 MAE 14.3, DEMO1 19.8, colortst view 11.2). The SDL2 gamma ramp, NL mag filter, sector colormap tint and the weapon-flash point light are fixed. Floor texel alignment and demo sprite edges still differ.
 3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
-5. Heretic cooperative and deathmatch netgames match vanilla as multi-player demos (deathmatch with `-deathmatch` given to both engines, 58 of 69 sweep runs agree on every tic; the rest diverge on a teleport during a wall slide, minotaur floor-fire timing and a few others); real ENet play and Hexen netgames have no vanilla comparison. Hexen has no random-input comparison yet.
+5. Heretic cooperative and deathmatch netgames match vanilla as multi-player demos (deathmatch with `-deathmatch` given to both engines, 76 of 81 sweep runs agree on every tic; the rest diverge on a teleport during a wall slide, a Clink/Minotaur state-timing offset on e3m6, and a monster direction choice on e5m2); real ENet play and Hexen netgames have no vanilla comparison. Hexen has no random-input comparison yet.
 
 
 ## HUD TODOs applied
@@ -168,7 +168,8 @@ reference header's `playeringame` marks `netgame`. What made them agree:
 
 Sweeps of 2, 3 and 4 players over eight maps with seeds 21 and 22 agree on every tic the reference
 demo runs. Deathmatch (`parity_heretic_synth_dm*`): level-start spots, fog and rolls, respawn after USE one tic later
-as in `G_Ticker`, the vanilla weapon pickup rules, integer armor, and fast crusher special 77. Known
-differences: e3m6 (minotaur floor fire timing), e2m6 np4 (teleport during a slide), and vanilla's own
+as in `G_Ticker`, the vanilla weapon pickup rules, integer armor, auto-use of inventory health in deathmatch (urns add health without the 100 cap), and fast
+crusher special 77. Known differences: e3m6 (a monster acts one tic later than vanilla), e2m6 np4
+(teleport during a slide), e5m2 np4 (a monster's chase direction), and vanilla's own
 segfault on e2m2. Not covered: real network play (the three-client smoke run only), coop respawn
 telefog, Hexen netgames, and netgames with the 2x ENet protocol itself.

@@ -360,51 +360,56 @@ bool PlayerPawn::UndoMorph()
 
 extern consvar_t cv_deathmatch;
 
+// vanilla P_AutoUseHealth adds the health directly (no cap at 100) and drops the artifact
+static void P_AutoUseOne(PlayerPawn *p, artitype_t type, int amount)
+{
+    for (vector<inventory_t>::iterator it = p->inventory.begin(); it != p->inventory.end(); ++it)
+        if (it->type == type)
+        {
+            p->health += amount;
+            if (--it->count <= 0)
+                p->inventory.erase(it);
+            return;
+        }
+}
+
 void P_AutoUseHealth(PlayerPawn *p, int saveHealth)
 {
     int i, n = p->inventory.size();
     int count;
-    int normalSlot;
-    int superSlot;
     int normalCount = 0;
     int superCount = 0;
 
     for (i = 0; i < n; i++)
     {
         if (p->inventory[i].type == arti_health)
-        {
-            normalSlot = i;
             normalCount = p->inventory[i].count;
-        }
         else if (p->inventory[i].type == arti_superhealth)
-        {
-            superSlot = i;
             superCount = p->inventory[i].count;
-        }
     }
 
     if (game.skill == sk_baby && normalCount * 25 >= saveHealth)
     { // Use quartz flasks
         count = (saveHealth + 24) / 25;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_health);
+            P_AutoUseOne(p, arti_health, 25);
     }
     else if (superCount * 100 >= saveHealth)
     { // Use mystic urns
         count = (saveHealth + 99) / 100;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_superhealth);
+            P_AutoUseOne(p, arti_superhealth, 100);
     }
     else if (game.skill == sk_baby && superCount * 100 + normalCount * 25 >= saveHealth)
     { // Use mystic urns and quartz flasks
         count = (saveHealth + 24) / 25;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_health);
+            P_AutoUseOne(p, arti_health, 25);
 
         saveHealth -= count * 25;
         count = (saveHealth + 99) / 100;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_superhealth);
+            P_AutoUseOne(p, arti_superhealth, 100);
     }
 }
 
