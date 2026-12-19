@@ -24,6 +24,7 @@
 #include "headless.h"
 #include "parity_trace.h"
 #include "g_game.h"
+#include "m_random.h"
 #include "g_map.h"
 #include "p_effects.h"
 #include "g_mapinfo.h"
@@ -226,6 +227,12 @@ void Map::Ticker()
     if (game.server)
         headless::OnTic(this);
     SD_Tick(this);
+
+    // vanilla Heretic G_Ticker runs SB_Ticker after P_Ticker, and the status bar's life chain
+    // wiggle takes a P_Random on odd tics. The roll is part of the game's random stream, so
+    // demos only stay in sync if it is made here too (after the state dump, as in vanilla).
+    if (game.mode == gm_heretic && game.server && (maptic & 1))
+        P_Random();
 
     // CONS_Printf("tick done\n");
 }

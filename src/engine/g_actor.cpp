@@ -690,6 +690,14 @@ void Actor::XYMovement()
     extern int variable_friction;
     const fixed_t MAXMOVE = 30;
 
+    // vanilla Heretic p_mobj.c P_XYMovement: wind pushes before the speed limit
+    if (game.mode == gm_heretic && (flags2 & MF2_WINDTHRUST) && subsector &&
+        (vel.x != 0 || vel.y != 0))
+    {
+        vel.x += subsector->sector->wind_x;
+        vel.y += subsector->sector->wind_y;
+    }
+
     if (vel.x > MAXMOVE)
         vel.x = MAXMOVE;
     else if (vel.x < -MAXMOVE)
@@ -775,9 +783,9 @@ void Actor::XYMovement()
             }
         }
         // TODO try size should depend on mobj radius
-        // Hexen p_mobj.c P_XYMovement only splits a positive step (the Doom bug), so a fast move
+        // Heretic and Hexen p_mobj.c P_XYMovement only split a positive step (the Doom bug), so a fast move
         // towards negative x or y goes the whole way in one try
-        else if (game.mode == gm_hexen ? (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2)
+        else if (game.mode >= gm_heretic ? (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2)
                                        : (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2))
         {
             ptryx = pos.x + xmove / 2;
@@ -1557,23 +1565,34 @@ int Actor::HitFloor()
     {
         switch (floortype)
         {
+            // vanilla Heretic P_HitFloor: the momentum rolls, in this order (x, y, z)
             case FLOOR_WATER:
                 p = mp->SpawnSplash(pos, floorz, sfx_splash, MT_SPLASHBASE, MT_HSPLASH, false);
                 if (p)
-                    p->vel.Set(RandomS(), RandomS(), 2 + Random());
+                {
+                    p->owner = this; // vanilla mo->target = thing
+                    p->vel.x = P_SubRandomUnits(8);
+                    p->vel.y = P_SubRandomUnits(8);
+                    p->vel.z = P_RandomUnits(-512, 8);
+                }
                 break;
 
             case FLOOR_LAVA:
                 p = mp->SpawnSplash(pos, floorz, sfx_burn, MT_LAVASPLASH, MT_LAVASMOKE, false);
                 if (p)
-                    p->vel.z = 1 + 0.5 * Random();
+                    p->vel.z = P_RandomUnits(-512, 7);
                 break;
 
             case FLOOR_SLUDGE:
                 p = mp->SpawnSplash(
                     pos, floorz, sfx_splash, MT_SLUDGESPLASH, MT_SLUDGECHUNK, false);
                 if (p)
-                    p->vel.Set(RandomS(), RandomS(), 1 + Random());
+                {
+                    p->owner = this;
+                    p->vel.x = P_SubRandomUnits(8);
+                    p->vel.y = P_SubRandomUnits(8);
+                    p->vel.z = P_RandomUnits(-256, 8);
+                }
                 break;
         }
     }

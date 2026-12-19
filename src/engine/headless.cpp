@@ -87,7 +87,10 @@ static bool Collect(Thinker *t)
         num = 1; // player 1 start; 1x dumps mobj->info->doomednum, which is 1 for MT_PLAYER
     else if (DActor *d = a->Inherits<DActor>())
     {
-        if (!(d->flags & MF_COUNTKILL))
+        // DL_DUMP_SHOOTABLE=1 also lists barrels, pods and other shootable things (the vanilla
+        // reference dump has no COUNTKILL filter), to find what a player collided with
+        static const bool all_shootable = getenv("DL_DUMP_SHOOTABLE") != NULL;
+        if (!(d->flags & (all_shootable ? MF_SHOOTABLE : MF_COUNTKILL)))
             return true;
         num = d->info->doomednum;
     }

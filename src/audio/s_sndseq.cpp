@@ -28,6 +28,7 @@
 #include "m_random.h"
 #include "parser.h"
 
+#include "g_game.h"
 #include "g_map.h"
 #include "s_sound.h"
 #include "sounds.h"
@@ -530,6 +531,94 @@ bool Map::SN_StopSequence(void *origin, bool quiet)
     return false;
 }
 
+// Heretic's ambient sound sequences, a port of p_spec.c P_AmbientSound. The random
+// rolls (volume, delay, next sequence) are part of the demo-synchronised game state.
+namespace
+{
+enum { AFX_PLAY, AFX_ABSVOL, AFX_RELVOL, AFX_DELAY, AFX_DELAYRAND, AFX_END };
+const int HAmbInit[] = {AFX_END};
+const int HAmb1[] = {AFX_PLAY, sfx_amb1, AFX_END};
+const int HAmb2[] = {AFX_PLAY, sfx_amb2, AFX_END};
+const int HAmb3[] = {AFX_PLAY, sfx_amb3, AFX_DELAY, 16, AFX_DELAYRAND, 31,
+                     AFX_PLAY, sfx_amb7, AFX_DELAY, 16, AFX_DELAYRAND, 31,
+                     AFX_PLAY, sfx_amb3, AFX_DELAY, 16, AFX_DELAYRAND, 31,
+                     AFX_PLAY, sfx_amb7, AFX_DELAY, 16, AFX_DELAYRAND, 31,
+                     AFX_PLAY, sfx_amb3, AFX_DELAY, 16, AFX_DELAYRAND, 31,
+                     AFX_PLAY, sfx_amb7, AFX_DELAY, 16, AFX_DELAYRAND, 31, AFX_END};
+const int HAmb4[] = {AFX_PLAY, sfx_amb4, AFX_DELAY, 15,
+                     AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 15, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 15,
+                     AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 15, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 15,
+                     AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 15, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 15,
+                     AFX_RELVOL, sfx_amb11, -3, AFX_END};
+const int HAmb5[] = {AFX_PLAY, sfx_amb5, AFX_DELAY, 35, AFX_PLAY, sfx_amb5, AFX_DELAY, 35,
+                     AFX_PLAY, sfx_amb5, AFX_DELAY, 35, AFX_PLAY, sfx_amb5, AFX_END};
+const int HAmb6[] = {AFX_PLAY, sfx_amb6, AFX_DELAY, 17, AFX_RELVOL, sfx_amb6, -8, AFX_DELAY, 17,
+                     AFX_RELVOL, sfx_amb6, -8, AFX_DELAY, 17, AFX_RELVOL, sfx_amb6, -8, AFX_END};
+const int HAmb7[] = {AFX_PLAY, sfx_bstsit, AFX_END};
+const int HAmb8[] = {AFX_PLAY, sfx_amb8, AFX_END};
+const int HAmb9[] = {AFX_PLAY, sfx_amb9, AFX_DELAY, 16, AFX_RELVOL, sfx_amb9, -4, AFX_DELAY, 16,
+                     AFX_RELVOL, sfx_amb9, -4, AFX_DELAY, 16, AFX_RELVOL, sfx_amb10, -4, AFX_DELAY, 16,
+                     AFX_RELVOL, sfx_amb10, -4, AFX_DELAY, 16, AFX_RELVOL, sfx_amb10, -4, AFX_END};
+const int HAmb10[] = {AFX_PLAY, sfx_amb4, AFX_DELAY, 8,
+                      AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 8, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 8,
+                      AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 8, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 8,
+                      AFX_RELVOL, sfx_amb11, -3, AFX_DELAY, 8, AFX_RELVOL, sfx_amb4, -3, AFX_DELAY, 8,
+                      AFX_RELVOL, sfx_amb11, -3, AFX_END};
+const int *const HAmbSeqs[] = {HAmb1, HAmb2, HAmb3, HAmb4, HAmb5, HAmb6, HAmb7, HAmb8, HAmb9, HAmb10};
+} // namespace
+
+void Map::UpdateHereticAmbientSound()
+{
+    if (AmbientSeqs.empty())
+        return;
+    if (--AmbSfxTics)
+        return;
+    if (!AmbSfxPtr)
+        AmbSfxPtr = HAmbInit;
+    for (bool done = false; !done;)
+    {
+        int cmd = *AmbSfxPtr++;
+        switch (cmd)
+        {
+        case AFX_PLAY:
+            AmbSfxVolume = P_Random() >> 2;
+            S_StartAmbSound(NULL, *AmbSfxPtr++, AmbSfxVolume / 127.0f);
+            break;
+        case AFX_ABSVOL:
+        {
+            int snd = *AmbSfxPtr++;
+            AmbSfxVolume = *AmbSfxPtr++;
+            S_StartAmbSound(NULL, snd, AmbSfxVolume / 127.0f);
+            break;
+        }
+        case AFX_RELVOL:
+        {
+            int snd = *AmbSfxPtr++;
+            AmbSfxVolume += *AmbSfxPtr++;
+            if (AmbSfxVolume < 0)
+                AmbSfxVolume = 0;
+            else if (AmbSfxVolume > 127)
+                AmbSfxVolume = 127;
+            S_StartAmbSound(NULL, snd, AmbSfxVolume / 127.0f);
+            break;
+        }
+        case AFX_DELAY:
+            AmbSfxTics = *AmbSfxPtr++;
+            done = true;
+            break;
+        case AFX_DELAYRAND:
+            AmbSfxTics = P_Random() & (*AmbSfxPtr++);
+            done = true;
+            break;
+        default: // AFX_END
+            AmbSfxTics = 6 * 35 + P_Random();
+            AmbSfxPtr = HAmbSeqs[AmbientSeqs[P_Random() % AmbientSeqs.size()]];
+            done = true;
+            break;
+        }
+    }
+}
+
 void Map::UpdateSoundSequences()
 {
     list<ActiveSndSeq *>::iterator i, j;
@@ -548,6 +637,11 @@ void Map::UpdateSoundSequences()
     }
 
     // ambient sequence
+    if (game.mode == gm_heretic)
+    {
+        UpdateHereticAmbientSound();
+        return;
+    }
     int n = AmbientSeqs.size();
 
     if (n == 0)

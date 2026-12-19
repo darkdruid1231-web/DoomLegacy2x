@@ -680,8 +680,10 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = HScrollDirs[temp / 3][0] * HScrollSpeeds[temp % 3];
             fixed_t dy = HScrollDirs[temp / 3][1] * HScrollSpeeds[temp % 3];
 
-            AddThinker(new scroll_t(
-                scroll_t::sc_carry_floor | scroll_t::sc_wind, dx, dy, NULL, sec - sectors, false));
+            // Vanilla Heretic P_XYMovement thrusts a WINDTHRUST thing by the full wind table
+            // value, once, from the sector holding its centre, so there is no scroller here.
+            sec->wind_x = dx;
+            sec->wind_y = dy;
         }
     }
     else

@@ -210,6 +210,9 @@ class Map
     list<class ActiveSndSeq *> ActiveSeqs;
     vector<int> AmbientSeqs;
     ActiveSndSeq *ActiveAmbientSeq;
+    int AmbSfxTics = 10 * 35; ///< Heretic p_spec.c P_AmbientSound state
+    int AmbSfxVolume = 0;
+    const int *AmbSfxPtr = NULL;
     //@}
 
     //-----------------------------------
@@ -485,6 +488,7 @@ class Map
     bool SN_StartSequenceName(mappoint_t *m, const char *name);
     bool SN_StopSequence(void *origin, bool quiet = false);
     void UpdateSoundSequences();
+    void UpdateHereticAmbientSound();
 
     // elsewhere, usually former R_* functions
     void PrecacheMap();

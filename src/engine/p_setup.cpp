@@ -253,6 +253,7 @@ void Map::LoadSectors2(int lump)
         // ----- end special tricks -----
 
         ss->gravity = 1.0f;
+        ss->wind_x = ss->wind_y = 0;
         ss->special = SHORT(ms->special);
 
         // set floortype-dependent attributes
@@ -486,6 +487,12 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // Mace spot (no Actor spawned)
             if (ednum == EN_HERETIC_MACESPOT)
             {
+                // vanilla P_SpawnMapThing checks skill and netgame only for things after the
+                // ambient sound and boss spot cases, so a mace spot is registered only when it
+                // would have been spawned. Otherwise P_CloseWeapons' random rolls differ.
+                if (heed_spawnflags && ((t->flags & ffail) || !(t->flags & fskill) || !(t->flags & fmode) ||
+                                        !(t->flags & fclass)))
+                    continue;
                 MaceSpots.push_back(t);
                 continue;
             }
