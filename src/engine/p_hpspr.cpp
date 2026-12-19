@@ -765,8 +765,9 @@ void A_BoltSpark(DActor *bolt)
     if (P_Random() > 50)
     {
         DActor *spark = bolt->mp->SpawnDActor(bolt->pos, MT_CRBOWFX4);
-        spark->pos.x += RandomS() * 4;
-        spark->pos.y += RandomS() * 4;
+        // vanilla: P_SubRandom() << 10 (raw units), x then y
+        spark->pos.x += P_SubRandomUnits(10);
+        spark->pos.y += P_SubRandomUnits(10);
     }
 }
 
@@ -1047,16 +1048,25 @@ void A_FirePhoenixPL2(PlayerPawn *p, pspdef_t *psp)
         return;
     }
 
+    // vanilla A_FirePhoenixPL2: table RNG offsets, and the Heretic look slope (lookdir/173)
     angle_t angle = p->yaw;
-    vec_t<fixed_t> r(
-        RandomS() * 2, RandomS() * 2, 26 + Tan(p->pitch) - p->floorclip); // TEST approximate
+    const double unit = 0.3 * (double(ANG45) / 45.0);
+    const int lookdir = int(floor(double(int32_t(p->pitch)) / unit + 0.5));
+    const int lookz = (lookdir * 65536) / 173;
+    const float rx = P_SubRandomUnits(9); // evaluation order matters: x, then y
+    const float ry = P_SubRandomUnits(9);
+    vec_t<fixed_t> r(rx, ry, 26 + fixed_t(lookz, true).Float() - p->floorclip);
+    const fixed_t slope(lookz + 65536 / 10, true);
     DActor *mo = p->mp->SpawnDActor(p->pos + r, MT_PHOENIXFX2);
     mo->owner = p;
     mo->yaw = angle;
-    fixed_t temp = mo->info->speed * Cos(p->pitch);
-    mo->vel.x = p->vel.x + temp * Cos(angle);
-    mo->vel.y = p->vel.y + temp * Sin(angle);
-    mo->vel.z = p->vel.z + mo->info->speed * Sin(p->pitch);
+    {
+        const int64_t spd = fixed_t(mo->info->speed).value();
+        const int an = angle >> ANGLETOFINESHIFT;
+        mo->vel.x = p->vel.x + fixed_t(int((spd * finecosine[an].value()) >> 16), true);
+        mo->vel.y = p->vel.y + fixed_t(int((spd * finesine[an].value()) >> 16), true);
+        mo->vel.z = fixed_t(int((spd * int64_t(slope.value())) >> 16), true);
+    }
     if (!p->refire || !(p->mp->maptic % 38))
     {
         S_StartSound(p, sfx_phopow);

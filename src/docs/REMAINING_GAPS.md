@@ -144,3 +144,11 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - Options reject empty or over-32-character names after the ownership check.
 - Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics).
 - Tests: `rpc_decode_gtest`, `join_engine_gtest` (`RpcDecode`, `PlayerOptionsWire`, `JoinDecode`, `ThreeClients`), `netfile_gtest` (`ACutOffListIsRejected`).
+
+## Float `Random()` call sites
+
+A survey of `engine/` finds 19 uses of the float generators (`Random`, `RandomS`, `RandomGauss`).
+Heretic gameplay had two, `A_BoltSpark` and `A_FirePhoenixPL2`; both now use the vanilla table RNG
+and vanilla arithmetic. The rest are Doom-only (`p_pspr.cpp` scatter, `p_enemy.cpp` drops and
+boss-brain rockets), Hexen (`p_xenemy.cpp`, no random-input comparison exists yet) or bot AI
+(`bots/acbot.cpp`). Hexen's sites are still unverified.
