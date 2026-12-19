@@ -375,7 +375,9 @@ bool DActor::Touch(Actor *p)
         }
 
     explode:
-        target = p;
+        // vanilla Raven missiles keep their seek target (special1) and shooter; only Doom-family code retargets on touch
+        if (game.mode < gm_heretic)
+            target = p;
 
         if (flags & MF_TOUCHFUNC)
         {

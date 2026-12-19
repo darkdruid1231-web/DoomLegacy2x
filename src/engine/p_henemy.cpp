@@ -430,7 +430,8 @@ void A_MummyAttack2(DActor *actor)
 
 void A_MummyFX1Seek(DActor *actor)
 {
-    actor->SeekerMissile(ANGLE_1 * 10, ANGLE_1 * 20);
+    // vanilla ANG1_X: a 'degree' of 0x01000000 (360/256 degrees), not ANGLE_1
+    actor->SeekerMissile(0x01000000 * 10, 0x01000000 * 20);
 }
 
 //----------------------------------------------------------------------------
@@ -505,8 +506,8 @@ void A_Srcr1Attack(DActor *actor)
         {
             fixed_t pz = mo->vel.z;
             angle_t angle = mo->yaw;
-            actor->SpawnMissileAngle(MT_SRCRFX1, angle - ANGLE_1 * 3, 48, pz);
-            actor->SpawnMissileAngle(MT_SRCRFX1, angle + ANGLE_1 * 3, 48, pz);
+            actor->SpawnMissileAngle(MT_SRCRFX1, angle - 0x01000000 * 3, 48, pz);
+            actor->SpawnMissileAngle(MT_SRCRFX1, angle + 0x01000000 * 3, 48, pz);
         }
         if (actor->health < actor->info->spawnhealth / 3)
         { // Maybe attack again
@@ -1024,7 +1025,7 @@ void A_WhirlwindSeek(DActor *actor)
     if (actor->target && actor->target->flags & MF_SHADOW)
         return;
 
-    actor->SeekerMissile(ANGLE_1 * 10, ANGLE_1 * 30);
+    actor->SeekerMissile(0x01000000 * 10, 0x01000000 * 30);
 }
 
 //----------------------------------------------------------------------------

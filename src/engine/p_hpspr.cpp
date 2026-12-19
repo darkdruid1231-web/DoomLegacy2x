@@ -837,7 +837,7 @@ void A_FireSkullRodPL2(PlayerPawn *p, pspdef_t *psp)
 
 void A_SkullRodPL2Seek(DActor *actor)
 {
-    actor->SeekerMissile(ANGLE_1 * 10, ANGLE_1 * 30);
+    actor->SeekerMissile(0x01000000 * 10, 0x01000000 * 30);
 }
 
 //----------------------------------------------------------------------------
@@ -1004,7 +1004,7 @@ void A_PhoenixPuff(DActor *actor)
     DActor *puff;
     angle_t angle;
 
-    actor->SeekerMissile(ANGLE_1 * 5, ANGLE_1 * 10);
+    actor->SeekerMissile(0x01000000 * 5, 0x01000000 * 10);
     puff = actor->mp->SpawnDActor(actor->pos, MT_PHOENIXPUFF);
     angle = actor->yaw + ANG90;
     angle >>= ANGLETOFINESHIFT;
