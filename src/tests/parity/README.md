@@ -223,3 +223,13 @@ chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
 `DL_HERETIC_WAD`, `DL_HEXEN_WAD` and `DL_RAVEN_REF` (the directory of dumps) set, and with a
 `legacy.wad` rebuilt by `src/build_wad.sh` next to `doomlegacy`; without them they skip (77).
 `parity_heretic_demo1`–`3` and `parity_hexen_demo1`–`3`.
+
+### Heretic random-input demos against chocolate-heretic
+
+`run_raven_synth_test.sh <2x dir> <episode> <map> <seed> [tics] [skill]` builds a demo of seeded random
+inputs (`gen_raven_demo.py`: movement, turning, fire, use, weapon changes), plays it in headless 2.x and in
+chocolate-heretic (built with `chocolate_raven_dump.patch`, run live with `HX_DUMP`), and compares RNG index and
+player state on every tic with `compare_raven_dump.py`. It reaches maps, monsters, lava and sludge, volcanoes and
+weapons that the three shipped demos never use. Needs `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC` (the patched
+binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
+`tests/CMakeLists.txt` still diverge: see `docs/REMAINING_GAPS.md`.
