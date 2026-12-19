@@ -42,7 +42,8 @@
 //
 // A port of 1x p_sight.c on raw 16.16 integers: the sight trace is a fixed-point computation in 1x, and a
 // monster's decision to wake up depends on its borderline results.  (Not ported: fake floors and
-// 3D floors, 1x p_sight.c:256, 476-510.)
+// 3D floors, 1x p_sight.c:256, 476-510. Hexen has no such floors, and takes
+// its own vanilla path in HexenCheckSight, so nothing is missing there.)
 //
 static int see_startz;                    // eye z of looker
 static int see_topslope, see_bottomslope; // slopes to top and bottom of target

@@ -1390,7 +1390,9 @@ void PlayerPawn::ProcessSpecialSector(sector_t *sector)
         else if (!powers[pw_ironfeet] || (damage >= 20 && P_Random() < 5))
             Damage(NULL, NULL, damage, dtype);
 
-        mp->SpawnSmoke(pos);
+        // Enhancement: smoke eats RNG rolls vanilla Hexen never rolls, so keep it out of demos there
+        if (game.mode != gm_hexen || !(demoplayback || demorecording))
+            mp->SpawnSmoke(pos);
     }
 }
 
