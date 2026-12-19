@@ -1465,8 +1465,8 @@ void A_VolcBallImpact(DActor *ball)
         tiny->owner = ball;
         angle_t angle = i * ANG90;
         tiny->yaw = angle;
-        tiny->vel.x = 0.7f * Cos(angle);
-        tiny->vel.y = 0.7f * Sin(angle);
+        tiny->vel.x = fixed_t(45875, true) * Cos(angle); // vanilla (int)(FRACUNIT * .7), not a float 0.7
+        tiny->vel.y = fixed_t(45875, true) * Sin(angle);
         tiny->vel.z = 1.0f + P_RandomUnits(0, 9); // vanilla FRACUNIT + (P_Random() << 9)
         tiny->CheckMissileSpawn();
     }
