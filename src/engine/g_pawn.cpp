@@ -1270,6 +1270,18 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 
     th->vel.z = slope * th->info->speed;
 
+    if (game.mode == gm_heretic)
+    {
+        // Heretic p_mobj.c P_SPMAngle: momentum is the fixed-point table value of the speed, and the slope
+        // is a fixed point number (truncated) before it multiplies the speed.
+        const int64_t spd = fixed_t(th->info->speed).value();
+        const int an = ang >> ANGLETOFINESHIFT;
+        th->vel.x = fixed_t(int((spd * finecosine[an].value()) >> 16), true);
+        th->vel.y = fixed_t(int((spd * finesine[an].value()) >> 16), true);
+        if (!(th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER)))
+            th->vel.z = fixed_t(int((spd * int64_t(int(slope * 65536.0f))) >> 16), true);
+    }
+
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
 
