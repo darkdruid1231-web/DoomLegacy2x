@@ -1717,6 +1717,14 @@ bool Map::Setup(tic_t start, bool spawnthings)
     extern bool precache;
     extern void BloodTime_OnChange();
     BloodTime_OnChange(); // the blood duration depends on the game (vanilla Hexen: always 8 tics)
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic's blood (info.c MT_BLOOD): radius 20, so it bumps pushable pods and stops at solid things
+        ActorInfo *bi = aid[MT_BLOOD];
+        bi->radius = 20;
+        bi->height = 16;
+        bi->flags = MF_NOBLOCKMAP;
+    }
     if (game.mode == gm_hexen)
     {
         // vanilla Hexen's blood: a light thing that splashes (info.c MT_BLOOD), unlike Doom's

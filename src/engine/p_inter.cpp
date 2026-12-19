@@ -893,7 +893,8 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // targets always retaliate
     const bool heretic_or_hexen = game.mode == gm_heretic || game.mode == gm_hexen;
     if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
-        source != this && !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
+        (source != this || game.mode == gm_heretic) && // vanilla Heretic P_DamageMobj has no source != target test
+        !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
         !monsterai::HereticHexenBossNeverAngers(heretic_or_hexen, (source->flags2 & MF2_BOSS) != 0) &&
         !(source->Inherits<DActor>() &&
           compat::InfightImmune(info->infight_group,
@@ -901,7 +902,8 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         compat::InfightingAllowsRetaliation(monsterinfight::Infighting(monster_infight), P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {
-        if (source->team == team && (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
+        if (source != this && source->team == team &&
+            (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
             return true;
 
         DActor *ds = source->Inherits<DActor>();

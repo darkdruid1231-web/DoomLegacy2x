@@ -713,6 +713,8 @@ void Map::RebornPlayer(PlayerInfo *p)
     // first dissociate the corpse
     if (p->pawn)
     {
+        if (!game.multiplayer)
+            reborn_corpse = p->pawn;
         p->pawn->player = NULL;
         QueueBody(p->pawn);
         p->pawn = NULL;
