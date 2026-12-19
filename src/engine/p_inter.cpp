@@ -1260,9 +1260,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
         mp->ExtraDogKilled(this);
 
     // 1x p_inter.c:2209: before version 131 the corpse shrinks here (A_Fall does it from 131 on)
-    if (!gib_corpse && game.mode >= gm_heretic)
+    if (game.mode >= gm_heretic)
     {
         // Heretic and Hexen p_inter.c P_KillMobj: the corpse is a quarter as tall at once, same radius
+        // (a gibbed one as well)
         height *= 0.25;
     }
     else if (!gib_corpse && game.demoversion < 131)
@@ -1404,7 +1405,12 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // (since A_Fall is not called for PlayerPawns)
     // actor is on ground, it can be walked over
     if (!cv_solidcorpse.value)
+    {
         flags &= ~MF_SOLID;
+        // vanilla Heretic P_KillMobj: every corpse, the player's too, is a quarter as tall at once
+        if (!was_corpse && game.mode == gm_heretic)
+            height >>= 2;
+    }
     else
     {
         height >>= 2;
