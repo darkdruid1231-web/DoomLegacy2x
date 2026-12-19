@@ -1822,7 +1822,8 @@ static bool PTR_LineTrace(intercept_t *in)
                 // ceiling and the hit is above it, or when the back sector has a sky ceiling too
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
-                if (fs->SkyCeiling() && (trace.lastz > fs->ceilingheight || (bs && bs->SkyCeiling())))
+                if (fs->SkyCeiling() &&
+                    (trace.Point(trace.frac - 4.0 / trace.length).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
                     hitsky = true;
             }
         }

@@ -1121,7 +1121,7 @@ void A_GauntletAttack(PlayerPawn *p, pspdef_t *psp)
     else
     {
         damage = HITDICE(2);
-        dist = MELEERANGE + 1;
+        dist = MELEERANGE + 1.0f / 65536; // vanilla: +1 fixed unit, not one map unit
         angle += P_SignedRandom() << 18;
         PuffType = MT_GAUNTLETPUFF1;
     }
