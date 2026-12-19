@@ -267,6 +267,9 @@ bool DActor::Touch(Actor *p)
 
         eflags &= ~MFE_SKULLFLY;
         vel.Set(0, 0, 0);
+        // vanilla Heretic/Hexen PIT_CheckThing changes state (and runs its action) right here, before z movement
+        if (game.mode >= gm_heretic)
+            SetState(info->seestate);
         return true; // stop moving
     }
 

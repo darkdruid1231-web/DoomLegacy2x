@@ -518,6 +518,9 @@ void Actor::Think()
             // the actor slammed into something
             eflags &= ~MFE_SKULLFLY;
             vel.z = 0;
+            if (game.mode >= gm_heretic) // vanilla P_XYMovement changes state right here
+                if (DActor *da = Inherits<DActor>())
+                    da->SetState(da->info->seestate);
         }
     }
 
@@ -1360,7 +1363,8 @@ void Actor::ZMovementAfterStep()
 
             if (eflags & MFE_SKULLFLY)
             {
-                vel.z = -vel.z; // skull slammed into ceiling
+                // vanilla Heretic zeroes upward momentum first, so a skull does not bounce off the ceiling
+                vel.z = (game.mode >= gm_heretic && vel.z > 0) ? fixed_t(0) : -vel.z; // skull slammed into ceiling
             }
             else if (flags & MF_SHOOTABLE) // usually player jumping
             {
@@ -1801,10 +1805,9 @@ void DActor::Think()
         return; // was removed
 
     // must have hit something
-    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY))
-        SetState(game.mode >= gm_heretic
-                     ? info->seestate
-                     : info->spawnstate); // TODO depends on monster, not gametype
+    // (Heretic/Hexen changed state already in Touch, as vanilla does)
+    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY) && game.mode < gm_heretic)
+        SetState(info->spawnstate); // TODO depends on monster, not gametype
 
     // must have exploded
     // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)
