@@ -111,6 +111,9 @@
 //===========================================
 
 static Actor *tmthing; // initiator for iteration, used by some PIT_* functions
+static Actor *vtmthing; // vanilla P_CheckPosition's tmthing: only CheckPosition changes it
+Actor *P_GetTmThing() { return vtmthing; }
+void P_SetTmThing(Actor *a) { vtmthing = a; }
 static bbox_t tmb;     // bounding box, used by line PIT_* functions
 
 /// 1x FixedMul on raw fixed point values.
@@ -878,6 +881,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 {
     PC_data.mode = mode; // should we touch or just look?
     tmthing = this;
+    vtmthing = this;
 
     // HACK: for convenience change z temporarily
     fixed_t oldz = pos.z;

@@ -383,6 +383,12 @@ class Actor : public Thinker, public NetObject
 
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
     bool owner_removed = false; ///< the owner was removed (vanilla Heretic keeps reading the stale mobj)
+    vec_t<fixed_t> stale_owner_pos;    ///< where the removed owner stood (valid when owner_removed)
+    fixed_t stale_owner_height;        ///< and how tall it was
+    /// Vanilla Heretic: target pointing at a removed mobj, which a floater still steers towards.
+    bool stale_target = false;
+    vec_t<fixed_t> stale_target_pos;
+    fixed_t stale_target_height;
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
     Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
     Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)

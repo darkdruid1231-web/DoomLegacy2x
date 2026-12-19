@@ -265,11 +265,21 @@ bool DActor::Touch(Actor *p)
 
         p->Damage(this, this, damage, dtype);
 
-        eflags &= ~MFE_SKULLFLY;
-        vel.Set(0, 0, 0);
+        // Vanilla Heretic PIT_CheckThing goes on with the global tmthing, and the damage may have woken
+        // the victim, whose chase ran its own P_CheckPosition: the skull flag, the momentum and the
+        // state change then hit that other thing and the charging one keeps charging.
+        Actor *tm = this;
+        if (game.mode == gm_heretic && P_GetTmThing())
+            tm = P_GetTmThing();
+        tm->eflags &= ~MFE_SKULLFLY;
+        tm->vel.Set(0, 0, 0);
         // vanilla Heretic/Hexen PIT_CheckThing changes state (and runs its action) right here, before z movement
         if (game.mode >= gm_heretic)
-            SetState(info->seestate);
+        {
+            DActor *tmd = tm->Inherits<DActor>();
+            if (tmd)
+                tmd->SetState(tmd->info->seestate);
+        }
         return true; // stop moving
     }
 
@@ -898,6 +908,9 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if (game.mode == gm_heretic && !source && inflictor && inflictor->owner_removed && !threshold)
     {
         target = NULL;
+        stale_target = true;
+        stale_target_pos = inflictor->stale_owner_pos;
+        stale_target_height = inflictor->stale_owner_height;
         threshold = BASETHRESHOLD;
         if (state == info->spawnstate && info->seestate)
         {
@@ -920,7 +933,8 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         compat::InfightingAllowsRetaliation(monsterinfight::Infighting(monster_infight), P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {
-        if (source != this && source->team == team &&
+        // (vanilla Heretic has no teams: whatever hurt it, even a missile that cannot be targeted, angers it)
+        if (game.mode != gm_heretic && source != this && source->team == team &&
             (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
             return true;
 

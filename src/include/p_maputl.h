@@ -161,4 +161,11 @@ struct position_check_t
 
 int P_PointOnLineSide(const fixed_t x, const fixed_t y, const line_t *line);
 
+
+/// Vanilla P_CheckPosition global tmthing: the thing of the latest position check.  Vanilla
+/// P_SpawnMobj does not change it, so spawning saves and restores it with these.
+class Actor;
+Actor *P_GetTmThing();
+void P_SetTmThing(Actor *a);
+
 #endif

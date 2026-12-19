@@ -276,9 +276,11 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     else if (nz == ONCEILINGZ)
         a->pos.z = s->ceilingheight - a->height - spawnheight; // from ceiling down
 
+    Actor *saved_tmthing = P_GetTmThing(); // vanilla P_SpawnMobj leaves the P_CheckPosition globals alone
     position_check_t *ccc =
         a->CheckPosition(a->pos, Actor::PC_LINES); // for missiles owner is not yet set => collides,
                                                    // so we only check geometry
+    P_SetTmThing(saved_tmthing);
     a->floorz = ccc->op.bottom;
     a->dropoffz = ccc->op.lowfloor;
     a->ceilingz = ccc->op.top;

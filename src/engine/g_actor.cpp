@@ -416,6 +416,8 @@ void Actor::CheckPointers()
 {
     if (owner && (owner->eflags & MFE_REMOVE))
     {
+        stale_owner_pos = owner->pos;
+        stale_owner_height = owner->height;
         owner = NULL;
         owner_removed = true;
     }
@@ -1275,11 +1277,14 @@ void Actor::ZMovement()
 void Actor::ZMovementAfterStep()
 {
 
-    if ((flags & MF_FLOAT) && target && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
+    if (target)
+        stale_target = false;
+    if ((flags & MF_FLOAT) && (target || stale_target) && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
     {
-        // float down towards target if too close
-        fixed_t dist = P_AproxDistance(pos.x - target->pos.x, pos.y - target->pos.y);
-        fixed_t delta = target->pos.z + (height >> 1) -
+        // float down towards target if too close (vanilla Heretic also steers by a removed target's last place)
+        const vec_t<fixed_t> &tp = target ? target->pos : stale_target_pos;
+        fixed_t dist = P_AproxDistance(pos.x - tp.x, pos.y - tp.y);
+        fixed_t delta = tp.z + (height >> 1) -
                         pos.z; // assumed to be taller than target so this looks good...
 
         if (delta < 0 && dist < -(delta * 3))
