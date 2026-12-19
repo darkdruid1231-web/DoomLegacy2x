@@ -279,6 +279,9 @@ class Map
     int HandlePlayers();
 
     bool DeathMatchRespawn(PlayerInfo *p);
+    void RavenDMSetup(); ///< Heretic/Hexen deathmatch spawn choices at level load
+    mapthing_t *dm_spot[4] = {NULL, NULL, NULL, NULL}; ///< the start RavenDMSetup chose for each player
+    void RavenSpawnFog(mapthing_t *m); ///< vanilla G_CheckSpot's teleport fog
     bool CoopRespawn(PlayerInfo *p);
     void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);

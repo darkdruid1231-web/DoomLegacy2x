@@ -981,6 +981,17 @@ foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np})
     set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# Deathmatch (-deathmatch on both engines): spawn spots and fog, respawn, friendly fire, weapon pickups
+foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np} 1)
+    set_tests_properties(parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}

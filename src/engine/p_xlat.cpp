@@ -126,7 +126,7 @@ void ConvertLineDef(line_t *ld)
     if (game.mode == gm_heretic && (ld->doomspecial >= 32 && ld->doomspecial <= 34))
         ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
 
-    if (game.mode == gm_heretic && ld->doomspecial == 6)
+    if (game.mode == gm_heretic && (ld->doomspecial == 6 || ld->doomspecial == 77))
     {
         // vanilla Heretic fastCrushAndRaise is the Doom one: CEILSPEED*2, down to the
         // floor + 8, damage 10, and no crawl when something is in the way

@@ -180,10 +180,15 @@ void Map::Ticker()
         if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
             i = RespawnPlayers();
 
+        // vanilla G_Ticker runs G_DoReborn at the start of the tic after the player pressed USE
+        const bool raven_demo = demoplayback && game.mode >= gm_heretic;
+        if (raven_demo && maptic > 0 && !respawnqueue.empty())
+            i = RespawnPlayers();
+
         RunThinkers();
 
         // after a player is respawned, its input should be built before it is used in RunThinkers.
-        if (!respawnqueue.empty())
+        if (!respawnqueue.empty() && !(raven_demo && maptic > 3))
             i = RespawnPlayers();
 
         UpdateSpecials();

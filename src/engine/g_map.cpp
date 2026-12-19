@@ -511,6 +511,63 @@ bool Map::CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing)
     return true;
 }
 
+// vanilla G_CheckSpot: the teleport fog 20 units in front of a player start that is about to be used
+void Map::RavenSpawnFog(mapthing_t *m)
+{
+    const unsigned an = (unsigned(ANG45) * unsigned(m->angle / 45)) >> ANGLETOFINESHIFT;
+    subsector_t *ss = GetSubsector(fixed_t(m->x), fixed_t(m->y));
+    SpawnDActor(fixed_t(m->x) + fixed_t(20) * finecosine[an], fixed_t(m->y) + fixed_t(20) * finesine[an],
+                ss->sector->floorheight + fixed_t(32), MT_TFOG);
+}
+
+// Heretic and Hexen P_SetupLevel in deathmatch: after the things, every player in the game gets a spot
+// (G_DeathMatchSpawnPlayer: a temporary mobj, then up to 20 random starts, a teleport fog and the pawn's
+// mobj). The random numbers and the fog are drawn here, in that order; the pawn is made when the player
+// comes out of the respawn queue.
+void Map::RavenDMSetup()
+{
+    const int n = dmstarts.size();
+    if (n == 0)
+        return;
+    for (std::map<int, PlayerInfo *>::iterator it = game.Players.begin(); it != game.Players.end(); ++it)
+    {
+        const int k = it->first - 1;
+        if (k < 0 || k > 3)
+            continue;
+        // vanilla: a temporary player mobj at the player's own start (its P_SpawnMobj roll), which
+        // G_CheckSpot checks every candidate with (solid things, such as earlier players, and walls block)
+        multimap<int, mapthing_t *>::iterator own = playerstarts.lower_bound(it->first);
+        if (own == playerstarts.end() || own->first != it->first)
+            continue;
+        DActor *temp = SpawnDActor(fixed_t(own->second->x), fixed_t(own->second->y), fixed_t(0), MT_PLAYER);
+        mapthing_t *chosen = NULL;
+        for (int tries = 0; tries < 20 && !chosen; tries++)
+        {
+            mapthing_t *m = dmstarts[P_Random() % n];
+            position_check_t *ccc =
+                temp->CheckPosition(vec_t<fixed_t>(fixed_t(m->x), fixed_t(m->y), temp->pos.z), Actor::PC_MOVE);
+            bool free_spot = ccc->xy_move_ok;
+            // the earlier players' pawns are not made yet here; they stand on their chosen spots
+            for (int j = 0; j < 4; j++)
+                if (j != k && dm_spot[j] && dm_spot[j]->x - m->x > -32 && dm_spot[j]->x - m->x < 32 &&
+                    dm_spot[j]->y - m->y > -32 && dm_spot[j]->y - m->y < 32)
+                    free_spot = false;
+            if (free_spot)
+            {
+                RavenSpawnFog(m);
+                chosen = m;
+            }
+        }
+        temp->Remove();
+        if (!chosen)
+            chosen = own->second;
+        P_Random(); // P_SpawnPlayer's mobj
+        dm_spot[k] = chosen;
+        player_think_anchor[k] = thinkercap.prev;
+        player_start_order[k] = 100000 + k;
+    }
+}
+
 // Spawns a player at one of the random death match spots
 // called at level load and each death
 bool Map::DeathMatchRespawn(PlayerInfo *p)
@@ -520,6 +577,50 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
         I_Error("No deathmatch start in this map !");
 
     int i, j;
+
+    if (game.mode >= gm_heretic)
+    {
+        // a spot chosen when the level was set up (RavenDMSetup)
+        const int pk = p->number - 1;
+        if (!p->pawn && pk >= 0 && pk < 4 && dm_spot[pk])
+        {
+            mapthing_t *m = dm_spot[pk];
+            dm_spot[pk] = NULL;
+            SpawnPlayer(p, m);
+            return true;
+        }
+        // vanilla G_DeathMatchSpawnPlayer for a respawn (Heretic and Hexen): up to 20 random starts, each
+        // tried with a position check (a teleport fog is spawned at the one that is free), else the
+        // player's own start (the player "will probably get stuck")
+        for (int tries = 0; tries < 20; tries++)
+        {
+            mapthing_t *m = dmstarts[P_Random() % n];
+            bool free_spot = true;
+            if (p->pawn)
+            {
+                // the corpse does not pass over things
+                position_check_t *ccc =
+                    p->pawn->CheckPosition(vec_t<fixed_t>(fixed_t(m->x), fixed_t(m->y), p->pawn->pos.z),
+                                           Actor::PC_MOVE);
+                free_spot = ccc->xy_move_ok;
+            }
+            if (free_spot)
+            {
+                RavenSpawnFog(m);
+                P_Random(); // P_SpawnPlayer's mobj: its lastlook roll (a pawn is not given one when it is made)
+                SpawnPlayer(p, m);
+                return true;
+            }
+        }
+        multimap<int, mapthing_t *>::iterator own = playerstarts.lower_bound(p->number);
+        if (own != playerstarts.end() && own->first == p->number)
+        {
+            P_Random(); // P_SpawnPlayer's lastlook roll
+            SpawnPlayer(p, own->second);
+            return true;
+        }
+        return false;
+    }
 
     // TODO  create a random n-permutation and use it!
     // cppcheck-suppress zerodivcond -- I_Error does not return
@@ -663,8 +764,7 @@ int Map::RespawnPlayers()
             // front only while a demo plays. In a normal game the pawn is spawned
             // after the map things, so a monster's hit thrusts it before its own
             // move and the slide shows up the same tic (1x P_Ticker).
-            if (demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 &&
-                !cv_deathmatch.value)
+            if (demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3)
             {
                 Thinker *t = p->pawn;
                 const int an = p->number >= 1 && p->number <= 4 ? p->number - 1 : 0;

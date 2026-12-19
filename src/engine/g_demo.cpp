@@ -689,6 +689,9 @@ void GameInfo::PlayDemo(char *defdemoname)
         // speeds (and A_Chase its fast chase) for the nightmare skill; monsters do not respawn
         if (raven && h.skill == sk_nightmare)
             h.fast = 1;
+        // the Raven demo header has no deathmatch flag either: the command line sets it, as it does in vanilla
+        if (raven && M_CheckParm("-deathmatch"))
+            h.deathmatch = 1;
     }
     if (!hn)
     {

@@ -1098,6 +1098,14 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         if (temp > 0)
         {
             int saved = int(damage * armorfactor[armor_field] + 0.1f); // 1x: damage/3 and damage/2; the factor 0.333 is a bit short
+            if (game.mode == gm_heretic)
+            {
+                // vanilla Heretic P_DamageMobj: silver shield damage>>1, enchanted shield (damage>>1)+(damage>>2)
+                if (armorfactor[armor_field] > 0.6f)
+                    saved = (damage >> 1) + (damage >> 2);
+                else
+                    saved = damage >> 1;
+            }
 
             if (temp <= saved)
             {

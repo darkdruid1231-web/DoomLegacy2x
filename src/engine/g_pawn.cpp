@@ -1853,7 +1853,10 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
 {
     ammotype_t at = wpnlev1info[wt].ammo;
 
-    if (game.multiplayer && (cv_deathmatch.value != 2) && !dropped)
+    // vanilla Heretic P_GiveWeapon: only a cooperative netgame leaves the weapon; deathmatch uses the single-player rules
+    const bool leave_weapon = (game.mode >= gm_heretic) ? (game.multiplayer && !cv_deathmatch.value)
+                                                        : (game.multiplayer && (cv_deathmatch.value != 2) && !dropped);
+    if (leave_weapon)
     {
         // leave placed weapons forever on net games
         if (weaponowned[wt])
@@ -1862,13 +1865,13 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
         weaponowned[wt] = true;
         player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:605
 
-        if (cv_deathmatch.value == 1)
+        if (cv_deathmatch.value == 1 && game.mode < gm_heretic)
             ammocontent = int(ammocontent * 5 / 2);
 
         GiveAmmo(at, ammocontent);
 
         // Boris hack preferred weapons order...
-        if (player->options.originalweaponswitch ||
+        if (game.mode >= gm_heretic || player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // do like Doom2 original
 

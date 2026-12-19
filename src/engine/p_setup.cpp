@@ -444,11 +444,12 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
             // order, to keep the later ones in step.  (The player of a single player demo.)
             if (ednum == 1 &&
-                (game.demoversion < 129 || ((game.mode == gm_hexen || game.mode == gm_heretic) && t->args[0] == 0)))
+                (game.demoversion < 129 ||
+                 ((game.mode == gm_hexen || game.mode == gm_heretic) && t->args[0] == 0 && !cv_deathmatch.value)))
                 player_roll_index[0] = i; // the roll comes in thing order, see Map::Setup
             // vanilla Heretic and Hexen spawn every player that is in the game where its start is in the list
             else if (ednum >= 2 && ednum <= 4 && (game.mode == gm_hexen || game.mode == gm_heretic) &&
-                     t->args[0] == 0 && game.Players.count(ednum))
+                     t->args[0] == 0 && !cv_deathmatch.value && game.Players.count(ednum))
                 player_roll_index[ednum - 1] = i;
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
@@ -1971,6 +1972,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         }
 
         PlaceWeapons(); // Heretic mace
+        if (game.mode >= gm_heretic && cv_deathmatch.value)
+            RavenDMSetup();
         SpawnExtraDogs();
         SpawnHostages();
     }
