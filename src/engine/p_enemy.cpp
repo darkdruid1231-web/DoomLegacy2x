@@ -1922,7 +1922,7 @@ void A_NoBlocking(DActor *actor)
         case MT_MUMMYLEADERGHOST:
             P_DropItem(actor, MT_AMGWNDWIMPY, 3, 84);
             break;
-        case MT_KNIGHT:
+        case MT_HKNIGHT:
         case MT_KNIGHTGHOST:
             P_DropItem(actor, MT_AMCBOWWIMPY, 5, 84);
             break;
