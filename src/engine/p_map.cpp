@@ -642,8 +642,8 @@ static bool PIT_CheckThing(Actor *thing)
                 {
                     case MT_POD: case MT_CHICKEN: case MT_MUMMY: case MT_MUMMYLEADER:
                     case MT_MUMMYGHOST: case MT_MUMMYLEADERGHOST: case MT_BEAST: case MT_SNAKE:
-                    case MT_HEAD: case MT_CLINK: case MT_WIZARD: case MT_IMP: case MT_IMPLEADER:
-                    case MT_KNIGHT: case MT_KNIGHTGHOST: case MT_SORCERER1: case MT_SORCERER2:
+                    case MT_HHEAD: case MT_CLINK: case MT_WIZARD: case MT_IMP: case MT_IMPLEADER:
+                    case MT_HKNIGHT: case MT_KNIGHTGHOST: case MT_SORCERER1: case MT_SORCERER2:
                     case MT_MINOTAUR:
                         heretic_passmobj = true;
                         break;

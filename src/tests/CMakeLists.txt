@@ -929,7 +929,7 @@ foreach(game heretic hexen)
 endforeach()
 # Random-input Heretic demos against chocolate-heretic, one per map and seed (maps and play the demos never reach).
 # Skips with 77 without DL_HERETIC_WAD and DL_CHOCOLATE_HERETIC (a chocolate-heretic built with chocolate_raven_dump.patch).
-foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2_5_1 2_6_2 2_7_1 2_8_1 3_1_1 3_4_1 3_5_2 3_2_2 3_3_2 3_7_1 3_8_1 3_8_2 1_7_1 1_7_2)
+foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2_5_1 2_6_2 2_7_1 2_8_1 3_1_1 3_4_1 3_5_2 3_2_2 3_3_2 3_7_1 3_8_1 3_8_2 3_9_2 1_7_1 1_7_2)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 ep)
     list(GET spec_l 1 mp)
