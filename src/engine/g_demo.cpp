@@ -683,6 +683,10 @@ void GameInfo::PlayDemo(char *defdemoname)
         // the demos in the Heretic and Hexen IWADs
         hn = demofmt::ReadRavenHeader(buf, len, mode == gm_hexen, h);
         raven = (hn != 0);
+        // the Raven demo header has no such flag: vanilla G_InitNew gives the monster missiles their fast
+        // speeds (and A_Chase its fast chase) for the nightmare skill; monsters do not respawn
+        if (raven && h.skill == sk_nightmare)
+            h.fast = 1;
     }
     if (!hn)
     {

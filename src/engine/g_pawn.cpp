@@ -1074,6 +1074,10 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
 
     const fixed_t STOPSPEED = 0.0625f;
 
+    // vanilla Heretic P_XYMovement: a falling thing has no friction, and is not stopped either
+    if (game.mode == gm_heretic && pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)) && !h_onmobj)
+        return;
+
     if (player && game.mode != gm_heretic && game.mode != gm_hexen)
     {
         // 1x p_mobj.c:594-635: the bob momentum has its own friction, and stops sooner

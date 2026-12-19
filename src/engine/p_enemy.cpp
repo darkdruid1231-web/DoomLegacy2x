@@ -166,6 +166,9 @@ void FastMonster_OnChange()
     {
         mobjinfo[MonsterMissileInfo[i].type].speed =
             MonsterMissileInfo[i].speed[cv_fastmonsters.value];
+        // the spawned things read the speed from their ActorInfo, a copy made when the game was loaded
+        if (ActorInfo *ai = aid[MonsterMissileInfo[i].type])
+            ai->speed = MonsterMissileInfo[i].speed[cv_fastmonsters.value];
     }
 
     ApplyAltSpeeds(cv_fastmonsters.value ? 1 : 0); // DeHackEd "Fast speed" overrides the above
@@ -1614,7 +1617,9 @@ void A_Chase(DActor *actor)
             actor->threshold--;
     }
 
-    if (cv_fastmonsters.value && (game.mode == gm_heretic || game.mode == gm_hexen))
+    // vanilla Heretic and Hexen test gameskill == sk_nightmare here (a Raven demo header has no fast flag)
+    const bool fast_chase = cv_fastmonsters.value || (game.mode >= gm_heretic && game.skill == sk_nightmare);
+    if (fast_chase && (game.mode == gm_heretic || game.mode == gm_hexen))
     { // Monsters move faster in nightmare mode
         actor->tics -= actor->tics / 2;
         if (actor->tics < 3)
@@ -1653,7 +1658,7 @@ void A_Chase(DActor *actor)
     if (actor->eflags & MFE_JUSTATTACKED)
     {
         actor->eflags &= ~MFE_JUSTATTACKED;
-        if (!cv_fastmonsters.value)
+        if (!fast_chase)
             actor->P_NewChaseDir();
         return;
     }
@@ -1681,7 +1686,7 @@ void A_Chase(DActor *actor)
     // check for missile attack
     if (actor->info->missilestate)
     {
-        if (!cv_fastmonsters.value && actor->movecount)
+        if (!fast_chase && actor->movecount)
             goto nomissile;
 
         if (!actor->CheckMissileRange())

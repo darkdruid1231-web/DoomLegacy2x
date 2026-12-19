@@ -938,6 +938,16 @@ foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd})
     set_tests_properties(parity_heretic_synth_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# The nightmare skill (fast monster missiles and chase, no thinking-time wait): ep_map_seed
+foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_nightmare_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 4)
+    set_tests_properties(parity_heretic_synth_nightmare_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}

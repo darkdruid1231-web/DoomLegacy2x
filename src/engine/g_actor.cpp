@@ -1363,6 +1363,37 @@ void Actor::ZMovementAfterStep()
 
     // now ceilings and floors
 
+    // vanilla Heretic P_ZMovement applies gravity before it tests the ceiling, so a rising thing that
+    // reaches the ceiling is left at zero (or at a small downward speed), not at gravity's first push
+    bool heretic_gravity_done = false;
+    const auto gravity_step = [&]()
+    {
+        fixed_t gravityadd = -cv_gravity.Get();
+
+        if (flags2 & MF2_LOGRAV)
+            gravityadd >>= 3; // feels just one-eight gravity
+
+        // if waist under water, slow down the fall
+        if (eflags & MFE_UNDERWATER)
+        {
+            if (eflags & MFE_SWIMMING)
+                gravityadd = 0; // gameplay: no gravity while swimming
+            else
+                gravityadd >>= 2;
+        }
+        else if (vel.z == 0)
+            // mobj at stop, no floor, so feel the push of gravity!
+            gravityadd <<= 1;
+
+        vel.z += gravityadd;
+    };
+    if (game.mode == gm_heretic && Top() > ceilingz && Feet() > floorz && !(flags & MF_NOGRAVITY) &&
+        !(eflags & MFE_ONMOBJ))
+    {
+        gravity_step();
+        heretic_gravity_done = true;
+    }
+
     if (Top() > ceilingz)
     {
         // hit the ceiling
@@ -1422,27 +1453,10 @@ void Actor::ZMovementAfterStep()
 
         pos.z = floorz;
     }
-    else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ)) // Gravity!
+    else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ) && !heretic_gravity_done) // Gravity!
     {
         // TODO per-sector gravity
-        fixed_t gravityadd = -cv_gravity.Get();
-
-        if (flags2 & MF2_LOGRAV)
-            gravityadd >>= 3; // feels just one-eight gravity
-
-        // if waist under water, slow down the fall
-        if (eflags & MFE_UNDERWATER)
-        {
-            if (eflags & MFE_SWIMMING)
-                gravityadd = 0; // gameplay: no gravity while swimming
-            else
-                gravityadd >>= 2;
-        }
-        else if (vel.z == 0)
-            // mobj at stop, no floor, so feel the push of gravity!
-            gravityadd <<= 1;
-
-        vel.z += gravityadd;
+        gravity_step();
     }
 
     // z friction in water
