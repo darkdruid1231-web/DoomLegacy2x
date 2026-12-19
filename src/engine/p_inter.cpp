@@ -1442,6 +1442,12 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0))
     {
         const int roll = P_Random() & 3;
+        if (game.mode == gm_heretic && health < -(info->spawnhealth >> 1) && info->xdeathstate)
+        {
+            // vanilla P_KillMobj runs the extreme death states: XDIE1 lasts 5 - roll tics, then
+            // A_SkullPop (which uses P_Random) pops the head. The pawn is not state driven here.
+            skullpop_tics = 5 - roll < 1 ? 1 : 5 - roll;
+        }
         if (doom_family)
         {
             // 1x A_Fall (p_enemy.c:4231) runs when the death animation reaches its third state:

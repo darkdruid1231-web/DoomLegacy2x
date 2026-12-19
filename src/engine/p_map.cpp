@@ -297,6 +297,20 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         if (ccc->op.Range() < height)
         {
             CheckLineImpact(ccc->spechit);
+            // Heretic P_XYMovement removes a missile (no explosion) when ceilingline's
+            // backsector has a sky ceiling, whatever the opening was.
+            // (ceilingline is only set when the line's opening top is below the
+            // ceiling of the sector at the destination point.)
+            if (game.mode == gm_heretic && ccc->block_line && ccc->block_line->backsector &&
+                ccc->block_line->backsector->SkyCeiling())
+            {
+                const line_t *bl = ccc->block_line;
+                fixed_t optop = bl->frontsector->ceilingheight < bl->backsector->ceilingheight
+                                    ? bl->frontsector->ceilingheight
+                                    : bl->backsector->ceilingheight;
+                if (optop < mp->GetSubsector(newpos.x, newpos.y)->sector->ceilingheight)
+                    ccc->skyimpact = true;
+            }
             TRY_RETURN(false);
         }
 
@@ -2589,6 +2603,14 @@ static bool PIT_ChangeSector(Actor *thing)
     if (P_ThingHeightClip(thing))
     {
         // keep checking
+        return true;
+    }
+
+    // vanilla Heretic P_ChangeSector has the giblet state commented out: the body only shrinks to nothing
+    if (game.mode == gm_heretic && thing->health <= 0)
+    {
+        thing->height = 0;
+        thing->radius = 0;
         return true;
     }
 

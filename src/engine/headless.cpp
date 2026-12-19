@@ -101,7 +101,12 @@ static bool Collect(Thinker *t)
     int hp = a->health;
     if (game.mode >= gm_heretic && num == 1 && a->Inherits<PlayerPawn>() && hp < 0)
         hp = 0;
-    Line l = {num, a->pos.x.Float(), a->pos.y.Float(), a->pos.z.Float(), hp};
+    // vanilla A_SkullPop moves the player's mobj to the flying head
+    const Actor *at = a;
+    if (PlayerPawn *pp = a->Inherits<PlayerPawn>())
+        if (pp->skull)
+            at = pp->skull;
+    Line l = {num, at->pos.x.Float(), at->pos.y.Float(), at->pos.z.Float(), hp};
     lines.push_back(l);
     return true;
 }

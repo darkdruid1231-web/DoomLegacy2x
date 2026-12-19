@@ -207,6 +207,10 @@ class PlayerPawn : public Pawn
     /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
     /// (saved in savegames).
     int falltics;
+    /// Heretic extreme death: tics until the (vanilla A_SkullPop) head pops off, 0 if none.
+    int skullpop_tics = 0;
+    /// the popped head (vanilla attaches the player's view to it; used by the headless dump only)
+    class DActor *skull = nullptr;
     /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under
     /// deep water (cvar drown), both in tics and saved in savegames.
     int tired, drown;

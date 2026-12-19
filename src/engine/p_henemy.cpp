@@ -1479,16 +1479,24 @@ void A_VolcBallImpact(DActor *ball)
 //
 //----------------------------------------------------------------------------
 
+void P_PlayerSkullPop(PlayerPawn *p);
+
 void A_SkullPop(DActor *actor)
 {
     PlayerPawn *p = actor->Inherits<PlayerPawn>();
     if (!p)
         return;
+    P_PlayerSkullPop(p);
+}
+
+void P_PlayerSkullPop(PlayerPawn *p)
+{
 
     p->flags &= ~MF_SOLID;
     DActor *mo = p->mp->SpawnDActor(p->pos.x, p->pos.y, p->pos.z + 48, MT_BLOODYSKULL);
 
     mo->owner = p;
+    p->skull = mo;
     mo->vel.x = P_SubRandomUnits(9);
     mo->vel.y = P_SubRandomUnits(9);
     mo->vel.z = P_RandomUnits(-2048, 6);

@@ -177,6 +177,8 @@ Pawn::Pawn() : Actor()
     attacker = NULL;
 }
 
+void P_PlayerSkullPop(PlayerPawn *p);
+
 PlayerPawn::PlayerPawn() : Pawn()
 {
     falltics = 0;
@@ -414,6 +416,10 @@ void PlayerPawn::Think()
     // this is where the "actor part" of the thinking begins
     // we call Actor::Think(), because a playerpawn is an actor too
     Actor::Think();
+
+    // vanilla P_MobjThinker: the state tic countdown (A_SkullPop) follows the movement
+    if (skullpop_tics > 0 && --skullpop_tics == 0)
+        P_PlayerSkullPop(this);
 }
 
 // 1x P_PlayerThink: 1x runs it for every player before the thinker list (p_tick.c:478)
@@ -1232,7 +1238,7 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     // Hexen p_mobj.c P_SpawnPlayerMissile works in the original look units (110 of them are 33
     // degrees): the missile starts lookdir/173 higher, travels at the full horizontal speed and
     // its vertical speed is the aim slope (or lookdir/173) times that speed.
-    const bool hexen_aim = (game.mode == gm_hexen);
+    const bool hexen_aim = (game.mode >= gm_heretic); // Heretic P_SpawnPlayerMissile has the same look slope
     int lookdir = 0;
     if (hexen_aim)
     {
