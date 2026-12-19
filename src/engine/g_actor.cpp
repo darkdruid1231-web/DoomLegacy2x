@@ -1015,7 +1015,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     sector_t *sec;
     float fri = normal_friction;
 
-    if (flags & (MF_NOGRAVITY | MF_NOCLIPLINE))
+    if (game.mode != gm_heretic && (flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
         // if (thing->Type() != Thinker::tt_ppawn)
         ;
     else if (game.mode == gm_heretic)
@@ -2153,7 +2153,8 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
         int dist = (P_XYdist(t->pos, pos) / info->speed).floor();
         if (dist < 1)
             dist = 1;
-        vel.z = (t->Center() - Center()) / dist;
+        // vanilla Heretic aims feet to feet, Hexen centre to centre
+        vel.z = (game.mode == gm_heretic ? (t->Feet() - Feet()) : (t->Center() - Center())) / dist;
     }
 
     return true;

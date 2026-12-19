@@ -27,6 +27,7 @@
 /// Sector specials
 /// Scrollers, friction, pushers
 
+#include <map>
 #include "m_statedump.h"
 #include "doomdef.h"
 
@@ -816,6 +817,17 @@ static struct
     {"X_009", FLOOR_SLUDGE},
     {"F_033", FLOOR_ICE}};
 
+/// Terrain type of each flat that a sector has had at load time
+static std::map<const Material *, short> flat_floortype;
+
+void sector_t::SetFloorPic(Material *m)
+{
+    floorpic = m;
+    std::map<const Material *, short>::const_iterator it = flat_floortype.find(m);
+    if (m && it != flat_floortype.end())
+        floortype = it->second;
+}
+
 /// Sets some floortype-dependent attributes depending on the floor texture.
 void sector_t::SetFloorType(const char *pic)
 {
@@ -831,6 +843,8 @@ void sector_t::SetFloorType(const char *pic)
     floortype = FLOOR_SOLID;
 
 found:
+    if (floorpic)
+        flat_floortype[floorpic] = floortype;
 
     extern float normal_friction;
     const float friction_low = 0.973f; // 0xf900

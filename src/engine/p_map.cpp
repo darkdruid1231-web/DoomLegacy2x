@@ -142,6 +142,21 @@ bool blockmap_t::IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_i
 
 static fixed_t tmx, tmy; // temporary tmthing position, used by some thing PIT_* functions
 
+bool blockmap_t::IterateThingsBox(fixed_t left, fixed_t bottom, fixed_t right, fixed_t top, fixed_t grow,
+                                  thing_iterator_t func)
+{
+    int xl = max(0, BlockX(left - grow));
+    int xh = min(BlockX(right + grow), width - 1);
+    int yl = max(0, BlockY(bottom - grow));
+    int yh = min(BlockY(top + grow), height - 1);
+
+    for (int bx = xl; bx <= xh; bx++)
+        for (int by = yl; by <= yh; by++)
+            if (!ThingsIterator(bx, by, func))
+                return false;
+    return true;
+}
+
 // iterates things around (x,y) using func
 /// yfirst: walk the blocks row by row (1x P_RadiusAttack); otherwise column by column (P_CheckPosition)
 bool blockmap_t::IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func, bool yfirst)
@@ -2477,7 +2492,8 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
 static bool P_ThingHeightClip(Actor *thing)
 {
 #warning TODO check this
-    bool onfloor = (thing->Feet() <= thing->floorz);
+    // vanilla Heretic P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
+    bool onfloor = game.mode == gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
 
     position_check_t *ccc = thing->CheckPosition(thing->pos, Actor::PC_MOVE);
 
@@ -2487,7 +2503,7 @@ static bool P_ThingHeightClip(Actor *thing)
     thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
-    if (onfloor && !(thing->flags & MF_NOGRAVITY))
+    if (onfloor && (game.mode == gm_heretic || !(thing->flags & MF_NOGRAVITY)))
     {
         // walking monsters rise and fall with the floor; Hexen only follows a floor that drops
         // less than 9 units, anything further falls (p_map.c P_ThingHeightClip)
@@ -2623,6 +2639,24 @@ bool Map::ChangeSector(sector_t *sector, int crunch)
 */
 bool Map::CheckSector(sector_t *sector, int crunch)
 {
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic P_ChangeSector: every thing in the blocks around the sector is re-clipped, in block
+        // order (a thing next to the sector rises with its floor), not just the things the sector touches
+        nofit = false;
+        crushdamage = crunch;
+        bbox_t bb;
+        bb.Clear();
+        for (int i = 0; i < sector->linecount; i++)
+        {
+            bb.Add(sector->lines[i]->v1->x, sector->lines[i]->v1->y);
+            bb.Add(sector->lines[i]->v2->x, sector->lines[i]->v2->y);
+        }
+        blockmap->IterateThingsBox(bb[BOXLEFT], bb[BOXBOTTOM], bb[BOXRIGHT], bb[BOXTOP], MAXRADIUS,
+                                   PIT_ChangeSector);
+        return nofit;
+    }
+
     // SoM: 3/15/2000: New function. Much faster.
     /*
     if (!compat::Get().boom) // use the old routine for old demos though

@@ -461,6 +461,8 @@ struct sector_t
     bool Active(special_e t);
 
     void SetFloorType(const char *floorpic);
+    /// Changes the floor flat and the terrain type that goes with it (1x derives the terrain from the flat)
+    void SetFloorPic(Material *m);
 };
 
 /// \brief SubSector, BSP leaf.

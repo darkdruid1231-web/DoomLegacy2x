@@ -74,6 +74,10 @@ class blockmap_t
     bool ThingsIterator(int x, int y, thing_iterator_t func);
 
   public:
+    /// Things in the blocks of a map-unit box, column by column (1x P_ChangeSector's blockbox walk).
+    /// The box is grown by MAXRADIUS and clamped to the blockmap, as 1x P_GroupLines does.
+    bool IterateThingsBox(fixed_t left, fixed_t bottom, fixed_t right, fixed_t top, fixed_t grow,
+                          thing_iterator_t func);
     /// Block coordinates of a point (1x (x - bmaporgx) >> MAPBLOCKSHIFT), for ring searches.
     int CellX(fixed_t x) const { return BlockX(x); }
     int CellY(fixed_t y) const { return BlockY(y); }

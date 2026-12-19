@@ -566,9 +566,9 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
     if (health <= 0 || flags & MF_CORPSE)
         return;
 
-    if (game.mode == gm_hexen)
+    if (game.mode >= gm_heretic)
     {
-        // Hexen P_TouchSpecialThing: out of reach above or well below
+        // Heretic and Hexen P_TouchSpecialThing: out of reach above or well below
         fixed_t delta = thing->pos.z - pos.z;
         if (delta > height || delta < -32)
             return;

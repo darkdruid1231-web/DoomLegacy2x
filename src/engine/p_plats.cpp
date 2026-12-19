@@ -262,7 +262,7 @@ int Map::EV_DoPlat(unsigned tag, line_t *line, int type, fixed_t speed, int wait
         plat = new plat_t(this, type, sec, speed, wait, height);
 
         if (type & plat_t::SetTexture)
-            sec->floorpic = line->sideptr[0]->sector->floorpic;
+            sec->SetFloorPic(line->sideptr[0]->sector->floorpic);
         if (type & plat_t::ZeroSpecial)
             sec->special = 0;
 
@@ -287,7 +287,7 @@ int Map::EV_DoPlat(unsigned tag, line_t *line, int type, fixed_t speed, int wait
         plat_t *plat = new plat_t(this, type, sec, speed, wait, height);
 
         if (type & plat_t::SetTexture)
-            sec->floorpic = line->sideptr[0]->sector->floorpic;
+            sec->SetFloorPic(line->sideptr[0]->sector->floorpic);
         if (type & plat_t::ZeroSpecial)
             sec->special = 0;
 

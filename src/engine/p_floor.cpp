@@ -295,7 +295,7 @@ void floor_t::Think()
     if (res == res_pastdest)
     {
         if (type & SetTexture)
-            sector->floorpic = texture;
+            sector->SetFloorPic(texture);
 
         if (type & SetSpecial)
         {
@@ -438,14 +438,14 @@ int Map::EV_DoChange(line_t *line, int changetype)
         switch (changetype)
         {
             case trigChangeOnly:
-                sec->floorpic = line->frontsector->floorpic;
+                sec->SetFloorPic(line->frontsector->floorpic);
                 sec->special = line->frontsector->special;
                 break;
             case numChangeOnly:
                 secm = sec->FindModelFloorSector(sec->floorheight);
                 if (secm) // if no model, no change
                 {
-                    sec->floorpic = secm->floorpic;
+                    sec->SetFloorPic(secm->floorpic);
                     sec->special = secm->special;
                 }
                 break;

@@ -772,7 +772,7 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             {
                 int s = -1;
                 while ((s = FindSectorFromTag(tag, s)) >= 0)
-                    sectors[s].floorpic = line->frontsector->floorpic;
+                    sectors[s].SetFloorPic(line->frontsector->floorpic);
             }
         }
         break;
