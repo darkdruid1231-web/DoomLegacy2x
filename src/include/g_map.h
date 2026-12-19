@@ -258,6 +258,9 @@ class Map
     void InitThinkers();
     /// Last thinker spawned before the player start in the thing list, so a demo's pawn thinks in 1x order.
     Thinker *player_think_anchor = NULL;
+    /// Single-player corpse of a player who has just pressed use: vanilla Raven games only reload the level at the
+    /// next tic, so monsters still see a dead players[0] for the rest of this one.
+    PlayerPawn *reborn_corpse = NULL;
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);
