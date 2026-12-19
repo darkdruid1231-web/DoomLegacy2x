@@ -1042,6 +1042,8 @@ void PlayerPawn::LandOnFloor(bool floor)
     }
 
     jumpdown = 7; // delay any jumping for a short time
+    if (game.mode == gm_hexen)
+        jump_tics = 7; // Hexen p_mobj.c P_ZMovement: the same delay, counted down in tics
 
     if (vel.z < -8 && !(eflags & MFE_FLY))
     {
@@ -1314,6 +1316,8 @@ void Actor::ZMovementAfterStep()
             else if (!(flags & MF_MISSILE))
                 vel.z = 0; // if other things than missiles can bounce, we need to do it here!!!TODO
         }
+        else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
+            LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
         else if (!(game.mode == gm_hexen && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Hexen keeps a rising thing's momentum (floaters steer differently in 2x)
             vel.z = 0;
 

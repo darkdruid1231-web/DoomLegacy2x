@@ -141,6 +141,7 @@ class PlayerPawn : public Pawn
     bool attackdown;
     bool usedown;
     bool jumpdown; ///< don't jump like a monkey!
+    int jump_tics = 0; ///< Hexen: tics before another jump is allowed
     //@}
 
     int refire;     ///< Refired shots are less accurate. to Pawn?

@@ -947,6 +947,10 @@ void PlayerPawn::Move()
     bool onground =
         (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
 
+    // Hexen p_user.c: a jump needs jumpTics to have run out; it is not tied to the button coming up
+    if (game.mode == gm_hexen && jump_tics > 0)
+        jump_tics--;
+
     // jumping
     if (cmd->buttons & ticcmd_t::BT_JUMP)
     {
@@ -955,9 +959,14 @@ void PlayerPawn::Move()
         else if (eflags & MFE_UNDERWATER)
             // TODO: goub gloub when push up in water
             vel.z = 0.5f;
-        else if (onground && !jumpdown &&
+        else if (onground && (game.mode == gm_hexen ? jump_tics == 0 : !jumpdown) &&
                  cv_jumpspeed.value) // can't jump while in air or while jumping
         {
+            if (game.mode == gm_hexen)
+            {
+                jump_tics = 18;
+                eflags &= ~MFE_ONMOBJ;
+            }
             // FraggleScript playerproperty(1) replaces the speed (1x jumpgravity), Doom family only
             vel.z = (fsmove().jump_set && game.mode < gm_heretic) ? fsmove().jumpgravity
                                                                   : cv_jumpspeed.Get();
