@@ -687,8 +687,14 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
 
             // Vanilla Heretic P_XYMovement thrusts a WINDTHRUST thing by the full wind table
             // value, once, from the sector holding its centre, so there is no scroller here.
-            sec->wind_x = dx;
-            sec->wind_y = dy;
+            // P_ThrustMobj is FixedMul(move, finecosine/finesine) of the wind's direction: the tables
+            // top out at 65535 and finesine[0] is 25, so a wind also nudges a thing sideways by a hair.
+            static const int hwind_tab[3] = {2048 * 5, 2048 * 10, 2048 * 25};
+            static const angle_t hwind_ang[4] = {0, ANG90, ANG270, ANG180}; // east, north, south, west
+            const long long wmove = hwind_tab[temp % 3];
+            const angle_t wang = hwind_ang[temp / 3];
+            sec->wind_x = fixed_t((int)((wmove * Cos(wang).value()) >> 16), true);
+            sec->wind_y = fixed_t((int)((wmove * Sin(wang).value()) >> 16), true);
         }
     }
     else

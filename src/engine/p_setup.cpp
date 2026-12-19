@@ -1726,6 +1726,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
         bi->flags = MF_NOBLOCKMAP;
         // vanilla's water splash chunk (MT_SPLASH) has no MF_NOSPLASH: once it has exploded it splashes again where it lands
         aid[MT_HSPLASH]->flags &= ~MF_NOSPLASH;
+        aid[MT_BLOODSPLATTER]->flags &= ~MF_NOSPLASH; // likewise: it splashes when it lands in a liquid
     }
     if (game.mode == gm_hexen)
     {

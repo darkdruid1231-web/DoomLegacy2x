@@ -7,7 +7,8 @@ Reference lines:  P tic x y z health angle prndindex   (see chocolate_raven_dump
 Exit 0 when the RNG index and the player (x, y, z, health) agree on every tic the 2.x run
 covers (it stops at the first non-increasing tic: the dump restarts after the demo ends),
 1 on the first divergence, 2 when a dump is empty."""
-import sys
+import os, sys
+TOL = float(os.environ.get("POS_TOL", "0.01"))
 
 ref = {}
 for l in open(sys.argv[2]):
@@ -38,7 +39,7 @@ for tic in sorted(rng):
         print('RNG diverges at tic %d: 2x %d vanilla %d' % (tic, rng[tic], r[4]))
         sys.exit(1)
     p = player.get(tic)
-    if p and (abs(p[0] - r[0]) > 0.01 or abs(p[1] - r[1]) > 0.01 or abs(p[2] - r[2]) > 0.01 or p[3] != r[3]):
+    if p and (abs(p[0] - r[0]) > TOL or abs(p[1] - r[1]) > TOL or abs(p[2] - r[2]) > TOL or p[3] != r[3]):
         print('player diverges at tic %d: 2x %s vanilla %s' % (tic, p, r[:4]))
         sys.exit(1)
 print('in sync for %d tics' % len([t for t in rng if t in ref]))
