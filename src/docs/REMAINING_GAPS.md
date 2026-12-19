@@ -59,7 +59,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Heretic/Hexen IWADs (116) | Untested | Code present (`p_henemy.cpp`, `p_hpspr.cpp`, `p_xenemy.cpp`); never run against real IWADs |
+| Heretic/Hexen IWADs (116) | Demos in sync | Heretic `demo1`–`demo3` and Hexen `demo1`–`demo3` match vanilla (chocolate-heretic / vanilla Hexen per-tic dump: `prndindex`, player and COUNTKILL things) for their whole length. Netgames and the remaining gameplay outside the demos are untested |
 | Chex light colours (117) | Done | Plasma, rocket and BFG colours are in `hw_lightdefs.cpp`; Chex also suppresses the Doom torch/candle coronas |
 | 1x savegame reader (118) | Missing | 2x uses own format; 1x `p_saveg.c` is 4145 lines |
 | Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
@@ -81,7 +81,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`). OpenGL frames of the same scenes are in `parity_gl_frame_*` (E1M1 MAE 14.3, DEMO1 19.8, colortst view 11.2). The SDL2 gamma ramp, NL mag filter, sector colormap tint and the weapon-flash point light are fixed. Floor texel alignment and demo sprite edges still differ.
 3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
-5. Verify Heretic/Hexen with real IWADs.
+5. Heretic/Hexen netgames and gameplay outside the demos are untested.
 
 
 ## HUD TODOs applied
