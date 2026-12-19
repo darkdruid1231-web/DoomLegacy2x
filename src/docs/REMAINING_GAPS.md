@@ -59,7 +59,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Heretic/Hexen IWADs (116) | Demos in sync | Heretic `demo1`–`demo3` and Hexen `demo1`–`demo3` match vanilla (chocolate-heretic / vanilla Hexen per-tic dump: `prndindex`, player and COUNTKILL things) for their whole length. Random-input demos (`parity_heretic_synth_*`: hard, nightmare, baby and long runs over E1–E5) also match. Sweeps of seeds 13–33 over E1–E5 at skills 0–4 and up to 4000 tics find no divergence. Netgames: three-client smoke run only |
+| Heretic/Hexen IWADs (116) | Demos in sync | Heretic `demo1`–`demo3` and Hexen `demo1`–`demo3` match vanilla (chocolate-heretic / vanilla Hexen per-tic dump: `prndindex`, player and COUNTKILL things) for their whole length. Random-input demos (`parity_heretic_synth_*`: hard, nightmare, baby and long runs over E1–E5) also match. Sweeps of seeds 13–33 over E1–E5 at skills 0–4 and up to 4000 tics find no divergence. Cooperative netgames (2 to 4 players, played as a demo) also match chocolate-heretic over 200+ sweep runs at skills 3 and 4 (see Netgame parity); real network play has the three-client smoke run only |
 | Chex light colours (117) | Done | Plasma, rocket and BFG colours are in `hw_lightdefs.cpp`; Chex also suppresses the Doom torch/candle coronas |
 | 1x savegame reader (118) | Missing | 2x uses own format; 1x `p_saveg.c` is 4145 lines |
 | Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
@@ -81,7 +81,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`). OpenGL frames of the same scenes are in `parity_gl_frame_*` (E1M1 MAE 14.3, DEMO1 19.8, colortst view 11.2). The SDL2 gamma ramp, NL mag filter, sector colormap tint and the weapon-flash point light are fixed. Floor texel alignment and demo sprite edges still differ.
 3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
-5. Heretic/Hexen netgames only have the three-client smoke run (no vanilla comparison). Hexen has no random-input comparison yet.
+5. Heretic cooperative netgames match vanilla as multi-player demos; real ENet play, deathmatch and Hexen netgames have no vanilla comparison. Hexen has no random-input comparison yet.
 
 
 ## HUD TODOs applied
@@ -117,7 +117,7 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - The listen host accepts up to `sv_maxplayers` (32). It used to stop at 16.
 - Game-state packets are up to 8 KB, which fits 32 players, and the receive buffer matches that. A 1450-byte buffer was cutting the packet off once it held about 15 pawns.
 - Multiplayer save/rejoin: remote slots are kept on load. A joining client with the same name takes that slot back (the address hash includes the UDP port, so a new connection does not match it). A full server still accepts that rejoin. A mid-game disconnect is `PST_REMOVE` and the next join is a new player.
-- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); there is no vanilla comparison for their netgames.
+- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 ### Other incomplete areas
 - 1x savegame format reader missing.
@@ -128,7 +128,7 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
 ### What already works for multiplayer
-- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); there is no vanilla comparison for their netgames.
+- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 
 ## RPC edge cases (December 2026)
