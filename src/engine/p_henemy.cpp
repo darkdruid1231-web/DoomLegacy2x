@@ -981,7 +981,7 @@ void A_HHeadAttack(DActor *actor)
                 fire->owner = baseFire->owner;
                 fire->yaw = baseFire->yaw;
                 fire->vel = baseFire->vel;
-                // fire->damage = 0;
+                fire->missile_damage = 0;
                 fire->health = (i + 1) * 2;
                 fire->CheckMissileSpawn();
             }
@@ -1066,7 +1066,7 @@ void A_HeadFireGrow(DActor *fire)
     fire->pos.z += 9;
     if (fire->health == 0)
     {
-        // fire->damage = fire->info->damage;
+        fire->missile_damage = -1; // back to the info damage
         fire->SetState(S_HHEADFX3_4);
     }
 }

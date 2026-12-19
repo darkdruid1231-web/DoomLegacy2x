@@ -241,7 +241,7 @@ bool Actor::Touch(Actor *p)
 /// DActor physically touching an Actor. Returns true if an interaction takes place.
 bool DActor::Touch(Actor *p)
 {
-    int damage = info->damage & dt_DAMAGEMASK;
+    int damage = missile_damage >= 0 ? missile_damage : (info->damage & dt_DAMAGEMASK);
     int dtype = info->damage & dt_TYPEMASK;
 
     // check for skulls slamming into things

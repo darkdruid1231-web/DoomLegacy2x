@@ -537,6 +537,7 @@ class DActor : public Actor
     int nodewait;       ///< tics a patrolling monster waits at this node
 
     Sint32 special1, special2, special3; ///< mobjtype dependent general storage
+    int missile_damage = -1;              ///< vanilla mobj->damage: replaces the info damage of a missile when >= 0
 
   public:
     /// create a nonfunctional special DActor

@@ -1400,7 +1400,7 @@ void Actor::ZMovementAfterStep()
         }
         else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
             LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
-        else if (!(game.mode == gm_hexen && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Hexen keeps a rising thing's momentum (floaters steer differently in 2x)
+        else if (!(game.mode >= gm_heretic && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Heretic and Hexen keep a rising thing's momentum (floaters steer differently in 2x)
             vel.z = 0;
 
         pos.z = floorz;
