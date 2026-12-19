@@ -861,7 +861,11 @@ void I_Quit()
     // on Mac OS X it's pointless
     ShowEndTxt();
 #endif
-    exit(0);
+    // Everything that needs saving is saved. Running the static destructors now only trips over
+    // caches that were already torn down (cacheitem_t "Too many releases", exit status 255), because
+    // their destruction order across translation units is undefined. Flush and leave directly.
+    fflush(NULL);
+    _exit(0);
 }
 
 void I_Error(const char *error, ...)
