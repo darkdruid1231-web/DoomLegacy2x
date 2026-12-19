@@ -510,11 +510,16 @@ int Map::EV_BuildStairs(unsigned tag, int type, fixed_t speed, fixed_t stepsize,
                 if (tsec->floorpic != texture)
                     continue;
 
+                // vanilla Heretic raises the next step's height before it looks at whether that floor moves
+                if (game.mode == gm_heretic)
+                    height += stepsize;
+
                 // if sector's floor already moving, look for another
                 if (tsec->Active(sector_t::floor_special)) // jff 2/22/98
                     continue;
 
-                height += stepsize;
+                if (game.mode != gm_heretic)
+                    height += stepsize;
                 sec = tsec;
                 secnum = newsecnum;
 

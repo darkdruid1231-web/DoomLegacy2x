@@ -137,6 +137,9 @@ void ConvertLineDef(line_t *ld)
         ld->args[4] = 10;
     }
 
+    if (game.mode == gm_heretic && ld->doomspecial == 8)
+        ld->args[1] = 8; // vanilla Heretic builds every stair at FLOORSPEED (SPEED() is byte/8)
+
     if (game.mode <= gm_doom2)
     {
         switch (ld->doomspecial)

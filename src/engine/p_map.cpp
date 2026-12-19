@@ -1277,7 +1277,7 @@ retry:
         goto stairstep; // don't loop forever
 
     {
-        const int momx = vel.x.value(), momy = vel.y.value();
+        int momx = vel.x.value(), momy = vel.y.value();
         fixed_t leadx, leady, trailx, traily;
 
         // trace along the three leading corners
@@ -1348,6 +1348,9 @@ retry:
             return;
         }
 
+        // vanilla reads the momentum again here: a teleport during the first move has zeroed it
+        momx = vel.x.value();
+        momy = vel.y.value();
         tsm_xmove = SlideFixedMul(momx, tsm_bestslidefrac);
         tsm_ymove = SlideFixedMul(momy, tsm_bestslidefrac);
 
