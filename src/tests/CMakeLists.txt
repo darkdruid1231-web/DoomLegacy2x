@@ -960,7 +960,7 @@ foreach(spec 3_9_21 5_6_22)
 endforeach()
 # Long runs (4000 tics, hard): ep_map_seed. e3m5s27 needs the Minotaur fire owner, the raw momx = 1 and the
 # Heretic radius block range.
-foreach(spec 3_5_27)
+foreach(spec 3_5_27 5_8_27 3_3_29 5_6_28)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 ep)
     list(GET spec_l 1 mp)

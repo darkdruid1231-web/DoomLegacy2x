@@ -444,7 +444,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
                 if (flags2 & MF2_PCROSS && mp->ActivateLine(ld, this, oldside, SPAC_PCROSS))
                     continue;
 
-                if (flags & (MF_PLAYER | MF_MONSTER))
+                // vanilla Heretic P_CrossSpecialLine lets every thing cross; the lines allow the non players
+                if ((flags & (MF_PLAYER | MF_MONSTER)) || game.mode == gm_heretic)
                     mp->ActivateLine(ld, this, oldside, SPAC_CROSS);
             }
         }

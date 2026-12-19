@@ -706,7 +706,11 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // do the damage
     health -= damage;
     if (health <= 0)
+    {
+        if (PlayerPawn *pp = Inherits<PlayerPawn>())
+            pp->die_damage = damage;
         Die(inflictor, source, dtype);
+    }
 
     if (PARITY_UNLIKELY(parity_trace_hot))
         PT_Damage(this, inflictor, source, damage, health);
@@ -1423,7 +1427,19 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
     // included. The player's death animation is not state driven here, but the roll stays.
     // (Heretic's lava inflictor gives a flame death, which returns before the roll.)
-    if (!was_corpse && !(game.mode == gm_heretic && lava_hit && morphTics == 0))
+    // Heretic p_inter.c P_DamageMobj: a fire inflictor, or a Phoenix rod blast that did over 25 and left the
+    // health above -50, burns the player; P_KillMobj starts the flame death and returns before the roll.
+    bool flame_death = false;
+    if (game.mode == gm_heretic && inflictor && morphTics == 0)
+    {
+        DActor *id = inflictor->Inherits<DActor>();
+        const mobjtype_t it = id ? id->type : MT_NONE;
+        // the vanilla mobjinfo entries with MF2_FIREDAMAGE
+        flame_death = it == MT_VOLCANOBLAST || it == MT_VOLCANOTBLAST || it == MT_PHOENIXFX2 ||
+                      it == MT_SRCRFX1 || it == MT_MNTRFX1 || it == MT_MNTRFX2 || it == MT_MNTRFX3 ||
+                      (it == MT_PHOENIXFX1 && health > -50 && die_damage > 25);
+    }
+    if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0))
     {
         const int roll = P_Random() & 3;
         if (doom_family)

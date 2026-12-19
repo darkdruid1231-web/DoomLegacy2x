@@ -1417,7 +1417,7 @@ void Actor::ZMovementAfterStep()
             else if (!(flags & MF_MISSILE))
                 vel.z = 0;
         }
-        else
+        else if (game.mode != gm_heretic) // vanilla Heretic only drops upward momentum at the ceiling
             vel.z = 0;
 
         pos.z = ceilingz - height;
