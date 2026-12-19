@@ -1143,9 +1143,9 @@ static void P_HitSlideLine(line_t *ld)
     if (side == 1)
         lineangle += ANG180;
 
-    if (game.mode == gm_hexen)
+    if (game.mode >= gm_heretic)
     {
-        // vanilla Hexen P_HitSlideLine: truncated fine-angle table lookups, no boom fudge
+        // vanilla Heretic and Hexen P_HitSlideLine: truncated fine-angle table lookups, no boom fudge
         angle_t mva = R_PointToAngle2(0, 0, fixed_t(tsm_xmove, true), fixed_t(tsm_ymove, true));
         angle_t dlt = mva - lineangle;
         if (dlt > ANG180)

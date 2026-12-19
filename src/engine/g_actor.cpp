@@ -739,6 +739,9 @@ void Actor::XYMovement()
     extern int variable_friction;
     const fixed_t MAXMOVE = 30;
 
+    // vanilla Heretic reads the sector special once, before the moves, for both the wind and the friction
+    xy_lowfriction = (game.mode == gm_heretic) && subsector && (subsector->sector->special & SS_friction);
+
     // vanilla Heretic p_mobj.c P_XYMovement: wind pushes before the speed limit
     if (game.mode == gm_heretic && (flags2 & MF2_WINDTHRUST) && subsector &&
         (vel.x != 0 || vel.y != 0))
@@ -1013,6 +1016,15 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     if (flags & (MF_NOGRAVITY | MF_NOCLIPLINE))
         // if (thing->Type() != Thinker::tt_ppawn)
         ;
+    else if (game.mode == gm_heretic)
+    {
+        // vanilla P_XYMovement: flying friction in the air, else Friction_Low (0xf900) from the sector the
+        // move started in, else normal; no 'did you go anywhere' test and no other touched sectors
+        if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ))
+            fri = friction_fly;
+        else if (xy_lowfriction)
+            fri = 0xf900 / 65536.0f;
+    }
     else if ((oldx == pos.x) && (oldy == pos.y)) // Did you go anywhere?
         ;
     else if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ))

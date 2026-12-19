@@ -908,11 +908,15 @@ void PlayerPawn::Move()
             vel.x += m * finecosine[f];
             vel.y += m * finesine[f];
         };
+        // vanilla Heretic P_Thrust: a quarter of the push in a Friction_Low (special 15) sector
+        const bool hlowfric = (game.mode == gm_heretic) && subsector && (subsector->sector->special & SS_friction);
         if (cmd->forward || raw_f)
         {
             if (og)
             {
                 movepushforward = HexenThrust(cmd->forward, pclass, raw_f) * mf * tf;
+                if (hlowfric)
+                    movepushforward = fixed_t(movepushforward.value() >> 2, true);
                 fine_thrust(yaw, movepushforward);
             }
             else if (hexen) // heretic gives nothing at all
@@ -924,6 +928,8 @@ void PlayerPawn::Move()
             if (og)
             {
                 movepushside = HexenThrust(cmd->side, pclass, raw_s) * mf * tf;
+                if (hlowfric)
+                    movepushside = fixed_t(movepushside.value() >> 2, true);
                 fine_thrust(yaw - ANG90, movepushside);
             }
             else if (hexen) // hexen's quirk: the small push is along the facing, not sideways
