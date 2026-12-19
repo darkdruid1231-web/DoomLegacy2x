@@ -1415,7 +1415,8 @@ void Actor::ZMovementAfterStep()
     }
 
     // z friction in water
-    if (!(flags & MF_MISSILE || eflags & MFE_SKULLFLY) && // no z friction for missiles and skulls
+    // vanilla Heretic and Hexen have no water drag on z momentum (debris spawned over a liquid floor flew too short)
+    if (game.mode < gm_heretic && !(flags & MF_MISSILE || eflags & MFE_SKULLFLY) && // no z friction for missiles and skulls
         (eflags & (MFE_TOUCHWATER | MFE_UNDERWATER)))
         vel.z *= friction_underwater;
 }

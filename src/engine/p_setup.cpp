@@ -1724,6 +1724,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         bi->radius = 20;
         bi->height = 16;
         bi->flags = MF_NOBLOCKMAP;
+        // vanilla's water splash chunk (MT_SPLASH) has no MF_NOSPLASH: once it has exploded it splashes again where it lands
+        aid[MT_HSPLASH]->flags &= ~MF_NOSPLASH;
     }
     if (game.mode == gm_hexen)
     {
