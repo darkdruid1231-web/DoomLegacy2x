@@ -211,3 +211,15 @@ the expected lines are what 1x prints for the same script. Notes:
 - `objstate`/`get/setobjproperty` state selectors are indices of the 2x state table. `playdemo` is deferred through
   the console like every 2x demo start. `setfade` is drawn by `V_DrawFSFade` (software: palette blend, GL: tinted
   quad) and cleared with the level, like 1x `fs_fadealpha`. `clock`/`clocktic` use `game.tic`, the 2x `gametic` (counts across levels like 1x); the first level starts one tic later than in 1x (2x loads the level after incrementing the tic), so only `> 0` is compared.
+
+### Heretic and Hexen demos against chocolate-doom
+
+`run_raven_demo_test.sh <heretic|hexen> <2x dir> <demo>` replays `demo1`–`demo3` in headless 2.x and
+`compare_raven_dump.py` requires the same RNG index (`prndindex`) and player x/y/z/health on every tic
+as a reference dump. Make the reference: apply `chocolate_raven_dump.patch` (`patch -p1`) to
+chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
+`HX_DUMP=heretic_demo1.txt SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy chocolate-heretic -iwad heretic.wad -nosound -nomusic -timedemo demo1`
+(the same for the other demos; name the files `<game>_demo<N>.txt`). Run the ctests with
+`DL_HERETIC_WAD`, `DL_HEXEN_WAD` and `DL_RAVEN_REF` (the directory of dumps) set, and with a
+`legacy.wad` rebuilt by `src/build_wad.sh` next to `doomlegacy`; without them they skip (77).
+`parity_heretic_demo1`–`3` and `parity_hexen_demo1`–`3`.

@@ -918,6 +918,15 @@ set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
+# state every tic. Skip (77) without DL_HERETIC_WAD / DL_HEXEN_WAD and DL_RAVEN_REF.
+foreach(game heretic hexen)
+    foreach(k 1 2 3)
+        add_test(NAME parity_${game}_demo${k}
+            COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_demo_test.sh ${game} ${CMAKE_BINARY_DIR} ${k})
+        set_tests_properties(parity_${game}_demo${k} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    endforeach()
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}

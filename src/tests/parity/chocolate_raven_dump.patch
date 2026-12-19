@@ -1,0 +1,58 @@
+--- a/src/heretic/p_tick.c	2026-12-19 06:46:59.766130922 +0000
++++ b/src/heretic/p_tick.c	2026-12-19 06:46:59.796019384 +0000
+@@ -19,6 +19,8 @@
+ #include "doomdef.h"
+ #include "i_system.h"
+ #include "p_local.h"
++#include <stdio.h>
++#include <stdlib.h>
+ #include "v_video.h"
+ 
+ int leveltime;
+@@ -164,4 +166,16 @@
+     P_UpdateSpecials();
+     P_AmbientSound();
+     leveltime++;
++    {   /* reference dump for Doom Legacy 2.x (HX_DUMP=file): player and RNG index per tic */
++        extern int prndindex;
++        static FILE *dumpf; static int dumpinit;
++        if (!dumpinit) { dumpinit = 1; if (getenv("HX_DUMP")) dumpf = fopen(getenv("HX_DUMP"), "w"); }
++        if (dumpf && players[0].mo)
++        {
++            fprintf(dumpf, "P %d %.4f %.4f %.4f %d %u %d\n", leveltime,
++                    players[0].mo->x / 65536.0, players[0].mo->y / 65536.0, players[0].mo->z / 65536.0,
++                    players[0].health, players[0].mo->angle, prndindex);
++            fflush(dumpf);
++        }
++    }
+ }
+--- a/src/hexen/p_tick.c	2026-12-19 06:46:59.770130922 +0000
++++ b/src/hexen/p_tick.c	2026-12-19 06:46:59.796150436 +0000
+@@ -19,6 +19,8 @@
+ 
+ #include "h2def.h"
+ #include "p_local.h"
++#include <stdio.h>
++#include <stdlib.h>
+ 
+ // MACROS ------------------------------------------------------------------
+ 
+@@ -76,6 +78,18 @@
+     P_UpdateSpecials();
+     P_AnimateSurfaces();
+     leveltime++;
++    {   /* reference dump for Doom Legacy 2.x (HX_DUMP=file): player and RNG index per tic */
++        extern int prndindex;
++        static FILE *dumpf; static int dumpinit;
++        if (!dumpinit) { dumpinit = 1; if (getenv("HX_DUMP")) dumpf = fopen(getenv("HX_DUMP"), "w"); }
++        if (dumpf && players[0].mo)
++        {
++            fprintf(dumpf, "P %d %.4f %.4f %.4f %d %u %d\n", leveltime,
++                    players[0].mo->x / 65536.0, players[0].mo->y / 65536.0, players[0].mo->z / 65536.0,
++                    players[0].health, players[0].mo->angle, prndindex);
++            fflush(dumpf);
++        }
++    }
+ }
+ 
+ //==========================================================================
