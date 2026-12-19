@@ -152,3 +152,14 @@ Heretic gameplay had two, `A_BoltSpark` and `A_FirePhoenixPL2`; both now use the
 and vanilla arithmetic. The rest are Doom-only (`p_pspr.cpp` scatter, `p_enemy.cpp` drops and
 boss-brain rockets), Hexen (`p_xenemy.cpp`, no random-input comparison exists yet) or bot AI
 (`bots/acbot.cpp`). Hexen's sites are still unverified.
+
+## Netgame parity: what was tried
+
+A two-player synthetic demo (the Raven header with two `playeringame` bytes and two cmds per tic) plays
+in chocolate-heretic. 2x does not spawn the second player from a demo header: `RunDemoTic` looks up
+`Players[n+1]`, and nothing creates it. Setting `cv_splitscreen` to the player count before
+`SV_StartGame` makes it spawn, and then the first tic differs: vanilla's RNG index is 120 against 2x's
+121, and an imp at E1M1 (-224,-608) is at z=24 in vanilla's dump but z=162.4 in 2x's, so a thing is
+spawned or placed differently when two players are in the game. That was not resolved. The change was
+not kept, and quitting with two local players crashed in `GameInfo::Clear_mapinfo_clustermap` (via
+`SV_Reset`). A vanilla netgame comparison needs those two fixed first.
