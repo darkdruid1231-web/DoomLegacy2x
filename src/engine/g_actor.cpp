@@ -535,8 +535,54 @@ void Actor::Think()
         // monster standing on the floor does not drift towards its target
         // time to fall...
         // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
-        Actor *onmo = ((game.mode < gm_heretic || game.mode == gm_hexen) && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
-        if (onmo)
+        // Vanilla Heretic: any MF2_PASSMOBJ mover checks for a thing under its fake z movement and
+        // simply skips its z movement then (it does not snap onto the thing).
+        bool h_onmo = false;
+        if (game.mode == gm_heretic)
+        {
+            if (Inherits<PlayerPawn>())
+                h_onmo = true;
+            else if (DActor *da = Inherits<DActor>())
+            {
+                // the vanilla Heretic MF2_PASSMOBJ things (no missile has it)
+                switch (da->type)
+                {
+                    case MT_POD: case MT_CHICKEN: case MT_MUMMY: case MT_MUMMYLEADER:
+                    case MT_MUMMYGHOST: case MT_MUMMYLEADERGHOST: case MT_BEAST: case MT_SNAKE:
+                    case MT_HEAD: case MT_CLINK: case MT_WIZARD: case MT_IMP: case MT_IMPLEADER:
+                    case MT_KNIGHT: case MT_KNIGHTGHOST: case MT_SORCERER1: case MT_SORCERER2:
+                    case MT_MINOTAUR:
+                        h_onmo = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        Actor *onmo = (((game.mode < gm_heretic || game.mode == gm_hexen) && Inherits<PlayerPawn>()) || h_onmo)
+                          ? CheckOnMobj()
+                          : NULL;
+        if (onmo && h_onmo)
+        {
+            PlayerPawn *pp = Inherits<PlayerPawn>();
+            if (pp && vel.z < 0)
+            {
+                eflags |= MFE_ONMOBJ;
+                vel.z = 0;
+            }
+            if (pp && (onmo->Inherits<PlayerPawn>() ||
+                       (onmo->Inherits<DActor>() && onmo->Inherits<DActor>()->type == MT_POD)))
+            {
+                vel.x = onmo->vel.x;
+                vel.y = onmo->vel.y;
+                if (onmo->pos.z < onmo->floorz)
+                {
+                    pos.z += onmo->floorz - onmo->pos.z;
+                    onmo->pos.z = onmo->floorz;
+                }
+            }
+        }
+        else if (onmo)
         {
             fixed_t head = onmo->Top();
             if (head - pos.z <= fixed_t(24))
@@ -1227,7 +1273,7 @@ void Actor::ZMovementAfterStep()
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
 
-    if (!zclip || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
+    if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
     else
@@ -1310,7 +1356,9 @@ void Actor::ZMovementAfterStep()
         if ((flags & MF_MISSILE) || pos.z - vel.z > floorz)
         {
             eflags |= MFE_JUSTHITFLOOR;
-            HitFloor();
+            // vanilla Heretic: a missile just explodes on the floor, no splash (and no rolls)
+            if (!(game.mode == gm_heretic && (flags & MF_MISSILE)))
+                HitFloor();
 
             if (eflags & MFE_SKULLFLY)
             {

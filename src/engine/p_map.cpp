@@ -629,8 +629,7 @@ static bool PIT_CheckThing(Actor *thing)
     // semi-hack to handle Heretic and Hexen monsters which cannot pass over each other.
     // 1x p_map.c:1344-1392 (Doom): only players (they have MF2_PASSMOBJ), missiles and non-solid bouncers
     // test the height of another thing. A skull or monster collides with a thing at any height.
-    const bool z_reach_check = (game.mode == gm_hexen) ? !(tmthing->flags2 & MF2_NOPASSMOBJ) // Hexen p_map.c: only the mover's MF2_PASSMOBJ
-                               : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) || !(thing->flags2 & MF2_NOPASSMOBJ))
+    const bool z_reach_check = (game.mode >= gm_heretic) ? !(tmthing->flags2 & MF2_NOPASSMOBJ) // Heretic and Hexen p_map.c: only the mover's MF2_PASSMOBJ
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
@@ -638,16 +637,25 @@ static bool PIT_CheckThing(Actor *thing)
     // flies over a corpse whose height was shrunk.
     const bool solid_any_height = game.demoversion < 111 && game.mode < gm_heretic &&
                                   !(tmthing->flags & MF_MISSILE);
+    // Heretic PIT_CheckThing: imps and wizards never fly over each other
+    if (game.mode == gm_heretic && z_reach_check)
+    {
+        const int a = P_ActorType(tmthing), b = P_ActorType(thing);
+        if ((a == MT_IMP || a == MT_WIZARD) && (b == MT_IMP || b == MT_WIZARD))
+            return false;
+    }
+
     if (z_reach_check && !solid_any_height)
     {
         // 1x p_map.c PIT_CheckThing: overhead and under are strict. A missile
         // whose feet are exactly on a barrel's top still hits it.
-        if (game.mode == gm_hexen)
+        if (game.mode >= gm_heretic)
         {
-            // Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own reach test)
+            // Heretic and Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own
+            // reach test). Hexen's over test is >=, Heretic's >
             if (!(thing->flags & MF_SPECIAL))
             {
-                if (tmthing->Feet() >= thing->Top())
+                if (game.mode == gm_hexen ? tmthing->Feet() >= thing->Top() : tmthing->Feet() > thing->Top())
                     return true; // over
                 if (tmthing->Top() < thing->Feet())
                     return true; // under
@@ -1710,6 +1718,15 @@ static bool PTR_LineTrace(intercept_t *in)
             }
 
             target_line = li; // we impacted a wall
+            if (game.mode == gm_heretic && li->sideptr[0])
+            {
+                // vanilla Heretic PTR_ShootTraverse: no puff when the line's front sector has a sky
+                // ceiling and the hit is above it, or when the back sector has a sky ceiling too
+                sector_t *fs = li->sideptr[0]->sector;
+                sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
+                if (fs->SkyCeiling() && (trace.lastz > fs->ceilingheight || (bs && bs->SkyCeiling())))
+                    hitsky = true;
+            }
         }
     }
     else
@@ -1833,6 +1850,35 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
                         mo->vel.y = P_SubRandomUnits(10);
                         mo->vel.z = 3;
                     }
+                }
+            }
+            target_actor->Damage(this, this, damage, dtype);
+            return traced(target_actor);
+        }
+
+        if (game.mode == gm_heretic)
+        {
+            // Vanilla Heretic PTR_ShootTraverse: puff (a big one for the blaster), a blood
+            // splatter 3 times in 4, then the damage.
+            ipoint = trace.Point(trace.frac - 10.0 / trace.length);
+            if (PuffType == MT_BLASTERPUFF1)
+            {
+                DActor *mo = mp->SpawnDActor(ipoint, MT_BLASTERPUFF2);
+                if (mo)
+                    S_StartSound(mo, sfx_blshit);
+            }
+            else if (PuffType != MT_NONE)
+                mp->SpawnPuff(ipoint, PuffType, false);
+
+            if (damage && !(target_actor->flags & MF_NOBLOOD) && P_Random() < 192)
+            {
+                DActor *mo = mp->SpawnDActor(ipoint, MT_BLOODSPLATTER);
+                if (mo)
+                {
+                    mo->owner = target_actor;
+                    mo->vel.x = P_SubRandomUnits(9);
+                    mo->vel.y = P_SubRandomUnits(9);
+                    mo->vel.z = 2;
                 }
             }
             target_actor->Damage(this, this, damage, dtype);

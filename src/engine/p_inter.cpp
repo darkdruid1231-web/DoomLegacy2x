@@ -256,7 +256,9 @@ bool DActor::Touch(Actor *p)
 
         // Slamming monsters shouldn't move non-creatures (Heretic/Hexen). 1x p_map.c:768 (Doom): a skull
         // slamming into an item or other non-shootable thing still rolls the damage and stops.
-        if (game.mode >= gm_heretic && !(p->flags & MF_SHOOTABLE))
+        // Vanilla Heretic PIT_CheckThing has no such exception: the roll, the damage call and the
+        // stop all happen against any solid thing.
+        if (game.mode == gm_hexen && !(p->flags & MF_SHOOTABLE))
             return true;
 
         damage = ((P_Random() % 8) + 1) * damage;
@@ -435,10 +437,11 @@ bool DActor::Touch(Actor *p)
         // ripping projectiles
         if (flags2 & MF2_RIP)
         {
-            if (game.mode == gm_hexen)
+            if (game.mode >= gm_heretic) // Heretic (and Hexen) P_RipperBlood, then the damage roll
             {
                 // Hexen p_map.c PIT_CheckThing: the blood (P_RipperBlood) comes first, then the damage roll
-                if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)))
+                if (!(p->flags & MF_NOBLOOD) &&
+                    (game.mode == gm_heretic || !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE))))
                 {
                     fixed_t bx = pos.x + P_SubRandomUnits(12);
                     fixed_t by = pos.y + P_SubRandomUnits(12);
@@ -451,6 +454,8 @@ bool DActor::Touch(Actor *p)
                         th->tics += P_Random() & 3;
                     }
                 }
+                if (game.mode == gm_heretic)
+                    S_StartSound(this, sfx_ripslop);
                 damage = ((P_Random() & 3) + 2) * damage;
                 p->Damage(this, owner, damage, dtype);
                 if ((p->flags2 & MF2_PUSHABLE) && !(flags2 & MF2_CANNOTPUSH))
@@ -482,6 +487,27 @@ bool DActor::Touch(Actor *p)
 
         // damage / explode
         damage = ((P_Random() % 8) + 1) * damage;
+        if (game.mode == gm_heretic)
+        {
+            // Heretic p_map.c PIT_CheckThing: the splatter roll comes before the damage
+            if (damage)
+            {
+                if (!(p->flags & MF_NOBLOOD) && P_Random() < 192)
+                {
+                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_BLOODSPLATTER);
+                    if (bs)
+                    {
+                        bs->owner = p;
+                        bs->vel.x = P_SubRandomUnits(9);
+                        bs->vel.y = P_SubRandomUnits(9);
+                        bs->vel.z = fixed_t(2);
+                    }
+                }
+                p->Damage(this, owner, damage, dtype);
+            }
+            ExplodeMissile();
+            return true;
+        }
         if (game.mode == gm_hexen)
         {
             // Hexen p_map.c PIT_CheckThing: the splatter roll comes before the damage
@@ -626,9 +652,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         vel.y += apy;
 
         // pz (do it better for explosions)
-        if (game.demoversion < 124 || game.mode == gm_hexen)
+        if (game.demoversion < 124 || game.mode >= gm_heretic)
         {
-            // 1x p_inter.c:3172: no vertical thrust in old demos; Hexen P_DamageMobj never has any
+            // 1x p_inter.c:3172: no vertical thrust in old demos; Heretic and Hexen P_DamageMobj never have any
         }
         else if (!cv_allowrocketjump.value || game.demoversion < 129)
         {

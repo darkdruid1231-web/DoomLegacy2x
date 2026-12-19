@@ -346,14 +346,13 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
         {
             p->attackdown = true;
             p->FireWeapon();
-            if (game.mode != gm_heretic && game.mode != gm_hexen)
-                return; // 1x p_pspr.c:650: firing skips the weapon bob
+            return; // 1x p_pspr.c:650 and Heretic/Hexen A_WeaponReady: firing skips the weapon bob
         }
     }
     else
         p->attackdown = false;
 
-    if (game.mode != gm_heretic && game.mode != gm_hexen)
+    if (!((game.mode == gm_heretic || game.mode == gm_hexen) && p->morphTics))
     {
         // 1x p_pspr.c:655: bob the weapon based on movement speed, in a half arc. The sy decides
         // when the weapon has been lowered, so this is part of the game state.

@@ -1019,10 +1019,15 @@ void PlayerPawn::ZMovement()
 void PlayerPawn::CalcBob()
 {
     const int MAXBOB = 0x100000;
-    if (game.mode == gm_heretic || game.mode == gm_hexen)
-        return;
     auto fm = [](int a, int b) { return (int)(((long long)a * b) >> 16); };
-    bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
+    if (game.mode == gm_heretic || game.mode == gm_hexen)
+    {
+        // Heretic and Hexen p_user.c P_CalcHeight bob from the real momentum. The weapon bob it
+        // drives moves the weapon's sy, which decides when a weapon change completes.
+        bob = (fm(vel.x.value(), vel.x.value()) + fm(vel.y.value(), vel.y.value())) >> 2;
+    }
+    else
+        bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
     if (bob > MAXBOB)
         bob = MAXBOB;
     if ((eflags & MFE_FLY) && pos.z > floorz)
@@ -1404,7 +1409,7 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
-    if (game.mode == gm_hexen && !mp->hexen_push.empty() && pos.z == subsector->sector->floorheight)
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !mp->hexen_push.empty() && pos.z == subsector->sector->floorheight)
     {
         // Hexen p_spec.c P_PlayerInSpecialSector: Scroll_xxx sectors push a player standing on the floor
         auto it = mp->hexen_push.find(int(subsector->sector - mp->sectors));

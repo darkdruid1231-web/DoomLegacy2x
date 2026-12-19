@@ -636,8 +636,8 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
                     break;
 
                 case HERETIC_Lava_FlowEast:
-                    AddThinker(new scroll_t(
-                        scroll_t::sc_carry_floor, 28.0f / 32.0f, 0, NULL, sec - sectors, false));
+                    // vanilla Heretic only pushes players (P_PlayerInSpecialSector), nothing is carried
+                    hexen_push[sec - sectors] = make_pair(angle_t(0), fixed_t(2048 * 28, true));
                     // fallthru
                 case HERETIC_Lava_Wimpy:
                     sec->damage = 5 | dt_heat;
@@ -668,9 +668,12 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = HScrollDirs[temp / 5][0] * HScrollSpeeds[temp % 5];
             fixed_t dy = HScrollDirs[temp / 5][1] * HScrollSpeeds[temp % 5];
 
-            // texture scrolls, actors are pushed
-            AddThinker(new scroll_t(
-                scroll_t::sc_floor | scroll_t::sc_carry_floor, dx, dy, NULL, sec - sectors, false));
+            // texture scrolls; vanilla Heretic pushes only players standing on the floor
+            AddThinker(new scroll_t(scroll_t::sc_floor, dx, dy, NULL, sec - sectors, false));
+            static const angle_t hpush_ang[4] = {0, ANG90, ANG270, ANG180};
+            static const int hpush_tab[5] = {2048 * 5, 2048 * 10, 2048 * 25, 2048 * 30, 2048 * 35};
+            hexen_push[sec - sectors] =
+                make_pair(hpush_ang[temp / 5], fixed_t(hpush_tab[temp % 5], true));
         }
         else if (temp <= 51)
         {

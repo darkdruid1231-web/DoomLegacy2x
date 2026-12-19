@@ -57,15 +57,15 @@ void P_MinotaurSlam(Actor *source, Actor *target)
 bool P_TouchWhirlwind(Actor *target)
 {
     target->yaw += P_SignedRandom() << 20;
-    target->vel.x += RandomS() * 4;
-    target->vel.y += RandomS() * 4;
+    target->vel.x += P_SubRandomUnits(10);
+    target->vel.y += P_SubRandomUnits(10);
     if (target->mp->maptic & 16 && !(target->flags2 & MF2_BOSS))
     {
-        fixed_t randVal = P_Random();
+        int randVal = P_Random();
         if (randVal > 160)
             randVal = 160;
 
-        target->vel.z += randVal >> 6;
+        target->vel.z += float(randVal << 10) / 65536.0f;
         if (target->vel.z > 12)
             target->vel.z = 12;
     }
@@ -85,13 +85,12 @@ bool P_TouchWhirlwind(Actor *target)
 void A_DripBlood(DActor *actor)
 {
     DActor *mo;
-    fixed_t r, s;
-
-    r = P_SignedRandom() >> 5;
-    s = P_SignedRandom() >> 5;
-    mo = actor->mp->SpawnDActor(actor->pos.x + r, actor->pos.y + s, actor->pos.z, MT_BLOOD);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    // vanilla order: r1 (y), r2 (x), then the momentum rolls
+    float r1 = P_SubRandomUnits(11);
+    float r2 = P_SubRandomUnits(11);
+    mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, actor->pos.z, MT_BLOOD);
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->flags2 |= MF2_LOGRAV;
 }
 
@@ -135,12 +134,12 @@ void A_ImpExplode(DActor *actor)
     DActor *mo;
 
     mo = actor->mp->SpawnDActor(actor->pos, MT_IMPCHUNK1);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->vel.z = 9;
     mo = actor->mp->SpawnDActor(actor->pos, MT_IMPCHUNK2);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->vel.z = 9;
     if (actor->special1 == 666)
     { // Extreme death crash
@@ -158,10 +157,10 @@ void A_BeastPuff(DActor *actor)
 {
     if (P_Random() > 64)
     {
-        fixed_t r, s, t;
-        r = RandomS() * 4;
-        s = RandomS() * 4;
-        t = RandomS() * 4;
+        // vanilla order: z, y, x
+        float t = P_SubRandomUnits(10);
+        float s = P_SubRandomUnits(10);
+        float r = P_SubRandomUnits(10);
 
         actor->mp->SpawnDActor(actor->pos + vec_t<fixed_t>(r, s, t), MT_PUFFY);
     }
@@ -382,9 +381,9 @@ void A_Feathers(DActor *actor)
     {
         mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 20, MT_FEATHER);
         mo->target = actor;
-        mo->vel.x = RandomS();
-        mo->vel.y = RandomS();
-        mo->vel.z = Random(1, 3);
+        mo->vel.x = P_SubRandomUnits(8);
+        mo->vel.y = P_SubRandomUnits(8);
+        mo->vel.z = 1 + float(P_Random() << 9) / 65536.0f;
         mo->SetState(statenum_t(S_FEATHER1 + (P_Random() & 7)));
     }
 }
@@ -653,9 +652,9 @@ void A_BlueSpark(DActor *actor)
     for (i = 0; i < 2; i++)
     {
         mo = actor->mp->SpawnDActor(actor->pos, MT_SOR2FXSPARK);
-        mo->vel.x = RandomS() * 2;
-        mo->vel.y = RandomS() * 2;
-        mo->vel.z = Random(1, 2);
+        mo->vel.x = P_SubRandomUnits(9);
+        mo->vel.y = P_SubRandomUnits(9);
+        mo->vel.z = 1 + float(P_Random() << 8) / 65536.0f;
     }
 }
 
@@ -1269,9 +1268,9 @@ void A_PodPain(DActor *actor)
     {
         goo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 48, MT_PODGOO);
         goo->target = actor;
-        goo->vel.x = RandomS() * 2;
-        goo->vel.y = RandomS() * 2;
-        goo->vel.z = Random(0.5, 2.5);
+        goo->vel.x = P_SubRandomUnits(9);
+        goo->vel.y = P_SubRandomUnits(9);
+        goo->vel.z = 0.5f + float(P_Random() << 9) / 65536.0f;
     }
 }
 
