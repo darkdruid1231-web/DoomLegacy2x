@@ -436,6 +436,17 @@ void PlayerPawn::PlayerThink()
     {
         cmd->forward = 100;
         cmd->side = 0;
+        // vanilla Heretic (gauntlets) also drops that tic's turn
+        if (game.mode == gm_heretic)
+        {
+            player->demo_raw_turn = 0;
+            // vanilla 0xc800 / 512 = 100 raw units (a 2x cmd is a signed char of doubled units)
+            if (demoplayback)
+            {
+                player->demo_raw_forward = 100;
+                player->demo_raw_side = 0;
+            }
+        }
         eflags &= ~MFE_JUSTATTACKED;
     }
 

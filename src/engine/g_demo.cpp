@@ -595,7 +595,7 @@ bool GameInfo::RunDemoTic()
                     it->second->demo_raw_forward = (mode == gm_hexen) ? run.forward : 0;
                     it->second->demo_raw_side = (mode == gm_hexen) ? run.side : 0;
                     it->second->demo_raw_turn = run.angle;
-                    it->second->demo_raw_turn_valid = (mode == gm_hexen);
+                    it->second->demo_raw_turn_valid = true;
                 }
                 continue;
             }

@@ -1160,7 +1160,7 @@ void A_GauntletAttack(PlayerPawn *p, pspdef_t *psp)
     // cppcheck-suppress oppositeInnerCondition -- unsigned angle arithmetic: wrapping is intentional
     if (angle - p->yaw > ANG180)
     {
-        if (angle - p->yaw < -ANG90 / 20)
+        if ((signed int)(angle - p->yaw) < -(signed int)(ANG90 / 20)) // vanilla: signed compare
             p->yaw = angle + ANG90 / 21;
         else
             p->yaw -= ANG90 / 20;

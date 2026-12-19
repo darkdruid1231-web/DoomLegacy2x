@@ -637,6 +637,7 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
         !(inflictor->flags2 & MF2_NODMGTHRUST) &&
         !(game.mode == gm_hexen && source_pawn) && // Hexen: a player's hits never push the target
+        !(game.mode == gm_heretic && source_pawn && source_pawn->readyweapon == wp_gauntlets) && // Heretic
         !(source_pawn && (source_pawn->weaponinfo[source_pawn->readyweapon].flags & WPF_NO_THRUST)))
     {
         fixed_t apx, apy, apz = 0;
@@ -1385,7 +1386,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
 
     // TODO the player death sounds!
 
-    if (!source)
+    if (!source && (flags & MF_CORPSE))
+    {
+        // a corpse crushed to giblets: no death message, and the body may no longer have a player
+    }
+    else if (!source)
     {
         // environment kills
         int w = specialsector;
