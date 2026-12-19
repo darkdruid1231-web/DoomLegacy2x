@@ -1138,7 +1138,9 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         PlayerPawn *s = source ? source->Inherits<PlayerPawn>() : NULL;
 
         // added teamplay and teamdamage
-        if (s && (s->player->team == player->team) && !cv_teamdamage.value && (s != this))
+        // (a Heretic or Hexen demo plays by vanilla rules: players in a cooperative game hurt each other)
+        if (s && (s->player->team == player->team) && !cv_teamdamage.value && (s != this) &&
+            !(demoplayback && game.mode >= gm_heretic))
             return false;
 
         // autosavers

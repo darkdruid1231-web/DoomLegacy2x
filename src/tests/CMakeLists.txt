@@ -969,6 +969,18 @@ foreach(spec 3_5_27 5_8_27 3_3_29 5_6_28 3_5_31 4_3_34 5_8_35)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 4000 3)
     set_tests_properties(parity_heretic_synth_long_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# Cooperative netgames played as a demo with 2 to 4 players: players_ep_map_seed. The chocolate-heretic reference
+# plays the same demo (a netgame: monsters look for the other players again, no telefrag on spawn, friendly fire).
+foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_3_21)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np})
+    set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}

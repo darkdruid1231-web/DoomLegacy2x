@@ -420,8 +420,11 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     }
 
     SpawnActor(p, mthing->height); // spawn the pawn
-    p->TeleportMove(p->pos); // teleport to current location to telefrag bothersome obstacles (read:
-                             // other players)
+    // vanilla P_SpawnPlayer of Heretic and Hexen does not telefrag: a player who has no free start is
+    // put inside whatever is there ("Too bad", G_DoReborn)
+    if (!(demoplayback && game.mode >= gm_heretic))
+        p->TeleportMove(p->pos); // teleport to current location to telefrag bothersome obstacles (read:
+                                 // other players)
 
     // Boris stuff
     if (!pi->options.originalweaponswitch)
@@ -664,7 +667,17 @@ int Map::RespawnPlayers()
                 !cv_deathmatch.value)
             {
                 Thinker *t = p->pawn;
-                Thinker *a = player_think_anchor ? player_think_anchor : &thinkercap;
+                const int an = p->number >= 1 && p->number <= 4 ? p->number - 1 : 0;
+                Thinker *a = player_think_anchor[an] ? player_think_anchor[an] : &thinkercap;
+                // players whose starts come earlier in the thing list, after the same thinker, sit before this one
+                int best = -1;
+                for (int k = 0; k < 4; k++)
+                    if (k != an && player_pulled[k] && player_think_anchor[k] == player_think_anchor[an] &&
+                        player_start_order[k] < player_start_order[an] && player_start_order[k] > best)
+                    {
+                        best = player_start_order[k];
+                        a = player_pulled[k];
+                    }
                 if (a != t)
                 {
                     t->next->prev = t->prev;
@@ -673,6 +686,7 @@ int Map::RespawnPlayers()
                     t->prev = a;
                     a->next->prev = t;
                     a->next = t;
+                    player_pulled[an] = t;
                 }
             }
         }

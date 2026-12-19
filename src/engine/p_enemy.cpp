@@ -1152,9 +1152,9 @@ bool DActor::LookForEnemies(bool allaround)
 {
     int n = mp->players.size();
 
-    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && !game.multiplayer && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
         return HexenLookForMonsters(this, mp->players[0]->pawn);
-    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && n == 0 && mp->reborn_corpse)
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && !game.multiplayer && n == 0 && mp->reborn_corpse)
         return HexenLookForMonsters(this, mp->reborn_corpse); // the player just pressed use: still dead for this tic
     if (n == 0)
         goto noplayerfound;

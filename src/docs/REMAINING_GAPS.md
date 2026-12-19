@@ -153,13 +153,19 @@ and vanilla arithmetic. The rest are Doom-only (`p_pspr.cpp` scatter, `p_enemy.c
 boss-brain rockets), Hexen (`p_xenemy.cpp`, no random-input comparison exists yet) or bot AI
 (`bots/acbot.cpp`). Hexen's sites are still unverified.
 
-## Netgame parity: what was tried
+## Netgame parity
 
-A two-player synthetic demo (the Raven header with two `playeringame` bytes and two cmds per tic) plays
-in chocolate-heretic. 2x does not spawn the second player from a demo header: `RunDemoTic` looks up
-`Players[n+1]`, and nothing creates it. Setting `cv_splitscreen` to the player count before
-`SV_StartGame` makes it spawn, and then the first tic differs: vanilla's RNG index is 120 against 2x's
-121, and an imp at E1M1 (-224,-608) is at z=24 in vanilla's dump but z=162.4 in 2x's, so a thing is
-spawned or placed differently when two players are in the game. That was not resolved. The change was
-not kept, and quitting with two local players crashed in `GameInfo::Clear_mapinfo_clustermap` (via
-`SV_Reset`). A vanilla netgame comparison needs those two fixed first.
+Heretic cooperative netgames are compared with chocolate-heretic as a demo with 2 to 4 players
+(`gen_raven_demo.py ... [players]`, ctest `parity_heretic_synth_coop*`). Both play the same cmds; the
+reference header's `playeringame` marks `netgame`. What made them agree:
+
+- 2x plays a demo with several players as that many local players (`cv_splitscreen` is set for the demo and
+  put back once the demo's game is gone; changing it earlier removes the players and crashes).
+- Each player's spawn roll and thinker place follow its start in the thing list (`player_roll_index[4]`).
+- In a netgame the monsters look for players again when they cannot see their target, and the Heretic and
+  Hexen "player is dead, hunt monsters" code is single player only (`game.multiplayer` counts as a netgame).
+- Demo players do not telefrag on spawn, and hurt each other (no team damage check).
+
+Sweeps of 2, 3 and 4 players over eight maps with seeds 21 and 22 agree on every tic the reference
+demo runs. Not covered: real network play (the three-client smoke run only), deathmatch, respawn
+after a death with the use button, Hexen netgames, and netgames with the 2x ENet protocol itself.

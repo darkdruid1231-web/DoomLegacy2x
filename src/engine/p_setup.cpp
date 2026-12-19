@@ -305,7 +305,7 @@ void Map::LoadNodes(int lump)
 
 /// Index of the thing whose position the single player's lastlook roll belongs to (vanilla spawns the player
 /// in thing order), or -1.
-static int player_roll_index = -1;
+static int player_roll_index[4] = {-1, -1, -1, -1}; ///< thing index of each player's start whose spawn roll comes in thing order
 
 void Map::LoadThings(int lump, bool heed_spawnflags)
 {
@@ -387,7 +387,8 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             ffail |= MTF_NOT_IN_COOP;
     }
 
-    player_roll_index = -1;
+    for (int k = 0; k < 4; k++)
+        player_roll_index[k] = -1;
     int i, ednum;
     for (i = 0; i < nummapthings; i++, t++)
     {
@@ -444,7 +445,11 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // order, to keep the later ones in step.  (The player of a single player demo.)
             if (ednum == 1 &&
                 (game.demoversion < 129 || ((game.mode == gm_hexen || game.mode == gm_heretic) && t->args[0] == 0)))
-                player_roll_index = i; // the roll comes in thing order, see Map::Setup
+                player_roll_index[0] = i; // the roll comes in thing order, see Map::Setup
+            // vanilla Heretic and Hexen spawn every player that is in the game where its start is in the list
+            else if (ednum >= 2 && ednum <= 4 && (game.mode == gm_hexen || game.mode == gm_heretic) &&
+                     t->args[0] == 0 && game.Players.count(ednum))
+                player_roll_index[ednum - 1] = i;
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
             // CheckRespawnSpot blocks re-use for PLAYERSPAWN_HALF_DELAY ticks after each spawn.
@@ -1954,11 +1959,13 @@ bool Map::Setup(tic_t start, bool spawnthings)
     {
         for (int i = 0; i < nummapthings; i++)
         {
-            if (i == player_roll_index)
-            {
-                P_Random(); // the player's lastlook, drawn where its start is in the thing list
-                player_think_anchor = thinkercap.prev;
-            }
+            for (int k = 0; k < 4; k++)
+                if (i == player_roll_index[k])
+                {
+                    P_Random(); // the player's lastlook, drawn where its start is in the thing list
+                    player_think_anchor[k] = thinkercap.prev;
+                    player_start_order[k] = i;
+                }
             if (mapthings[i].ai)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
         }

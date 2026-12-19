@@ -50,6 +50,8 @@
 #include "w_wad.h"
 #include "z_zone.h"
 
+static int demo_saved_split = -1; // split screen setting before a multiplayer demo
+
 extern bool singletics;
 
 bool timingdemo;     // if true, exit with report on completion
@@ -763,6 +765,17 @@ void GameInfo::PlayDemo(char *defdemoname)
     demo_old.clear();
     demo_old.resize(demofmt::MAX_DEMO_PLAYERS);
 
+    // a demo with several players is played by that many local players (split screen)
+    int demo_np = 0;
+    for (int i = 0; i < demofmt::MAX_DEMO_PLAYERS; i++)
+        if (h.player_in_game[i])
+            demo_np++;
+    if ((vanilla || raven) && demo_np > 1)
+    {
+        demo_saved_split = cv_splitscreen.value;
+        cv_splitscreen.Set(demo_np - 1);
+    }
+
     // start the game the demo was recorded in
     demo_starting = true;
     bool started = SV_SpawnServer(false);
@@ -832,6 +845,12 @@ void G_TimeDemo(char *name)
 // does not write the demo's settings into config.cfg.
 void GameInfo::RestoreDemoSettings()
 {
+    // (changing the split screen count removes players: only once the game that has them is gone)
+    if (demo_saved_split >= 0 && Players.empty())
+    {
+        cv_splitscreen.Set(demo_saved_split);
+        demo_saved_split = -1;
+    }
     if (!demo_saved)
         return;
     ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
@@ -861,6 +880,11 @@ void GameInfo::StopDemo()
     if (currentcluster)
         currentcluster->Finish(0);
     SV_Reset(false);
+    if (demo_saved_split >= 0)
+    {
+        cv_splitscreen.Set(demo_saved_split);
+        demo_saved_split = -1;
+    }
     SetState(GS_INTRO);
     if (!pagename)
         pagename = "TITLEPIC";
