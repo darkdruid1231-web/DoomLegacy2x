@@ -1313,13 +1313,17 @@ void Actor::ZMovementAfterStep()
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
 
-    if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
+    if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (game.mode == gm_hexen && (flags & MF_CORPSE)) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
     else
     {
         // vanilla Hexen P_CheckOnmobj tests the fake-moved position, which P_FakeZMovement clamps to floor and ceiling
         vec_t<fixed_t> checkpos = pos;
+        // PIT_CheckOnmobjZ passes a thing only when the mover's feet are strictly above its top, but
+        // PIT_CheckThing (which CheckPosition follows) passes it at equality: look one unit lower
+        if (game.mode == gm_hexen)
+            checkpos.z = checkpos.z - fixed_t(1, true);
         if (game.mode == gm_hexen && !Inherits<PlayerPawn>())
         {
             if (checkpos.z <= floorz)

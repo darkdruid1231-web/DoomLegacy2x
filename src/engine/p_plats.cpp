@@ -113,6 +113,8 @@ plat_t::plat_t(Map *m, int ty, sector_t *sec, fixed_t sp, int wt, fixed_t height
 
         case LHF:
             low = sec->FindLowestFloorSurrounding();
+            if (game.mode == gm_hexen)
+                low += fixed_t(8); // Hexen PLAT_PERPETUALRAISE: lowest surrounding floor + 8
             if (low > fl)
                 low = fl;
             high = sec->FindHighestFloorSurrounding() + height;
