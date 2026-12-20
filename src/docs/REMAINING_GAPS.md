@@ -180,11 +180,13 @@ Vanilla Heretic ends a demo at the first respawn unless `-demoextend` is given. 
 so respawns are compared. `compare_raven_dump.py` compares the k-th run of tics of each dump with the k-th run of
 the other, because a single-player respawn reloads the level and the tic count restarts.
 
-Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 79 of 81 in sync (1 to 26 maps, 2 to 4 players), coop 42
-of 42. Open, both deathmatch, both after a respawn:
-- DM e3m2 s34 np3 tic 2189 and e4m3 s40 np4 tic 2250: vanilla's G_CheckSpot probes with players[n].mo, the old
-  corpse, which has been removed by then; the zone memory has been reused (the probe reads radius 0 to 4, height
-  0 to 4), so vanilla accepts a spot that 2x's tries reject. Not reproducible without emulating the zone allocator.
+Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 81 of 81 in sync (1 to 26 maps, 2 to 4 players; the last two,
+e3m2 s34 np3 and e4m3 s40 np4, are the `parity_heretic_synth_dmlong*` tests), coop 42 of 42. Those two were once
+thought to be a vanilla read of freed memory; they were not. Vanilla G_CheckSpot probes with players[n].mo, the
+player's old mobj: after A_SkullPop that is the MT_BLOODYSKULL (radius 4, height 4), and a corpse that a closing
+sector crushed has radius and height 0, so vanilla accepts spots a full-size player would not. `RavenSpotFree` now
+probes with that size. The e4m3 run also showed a weapon-pickup bug: `GiveWeapon` indexed vanilla's WeaponValue table
+by 2x's different weapon order (gauntlets second, phoenix rod before skull rod), so a pickup did not switch weapons.
 
 ## Hexen random-input comparison
 

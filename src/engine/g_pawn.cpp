@@ -1931,7 +1931,8 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
         if (game.mode == gm_heretic)
         {
             // vanilla Heretic P_GiveWeapon: only switch to a more powerful weapon
-            static const int value[9] = {1, 3, 4, 5, 6, 7, 8, 2, 0}; // staff .. beak
+            // indexed by 2x's weapontype_t order: staff, gauntlets, goldwand, crossbow, blaster, phoenixrod, skullrod, mace, beak
+            static const int value[9] = {1, 2, 3, 4, 5, 7, 6, 8, 0};
             if (value[wt - wp_staff] > value[readyweapon - wp_staff])
                 pendingweapon = wt;
         }

@@ -1003,6 +1003,18 @@ foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np} 1)
     set_tests_properties(parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# Long deathmatch runs (3000 tics): respawns probe G_CheckSpot with the old mobj (a bloody skull or a crushed corpse),
+# and weapon pickups switch weapons by vanilla's weapon values
+foreach(spec 3_3_2_34 4_4_3_40)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 3000 3 ${np} 1)
+    set_tests_properties(parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}

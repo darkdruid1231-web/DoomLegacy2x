@@ -527,6 +527,13 @@ bool Map::RavenSpotFree(mapthing_t *m, mapthing_t *from)
     const byte saved = P_GetRandomIndex();
     DActor *temp = SpawnDActor(fixed_t(from->x), fixed_t(from->y), fixed_t(0), MT_PLAYER);
     P_SetRandomIndex(saved);
+    // vanilla A_SkullPop hands the player to the MT_BLOODYSKULL (radius 4, height 4), which is then players[n].mo,
+    // the mobj G_CheckSpot probes with (a crushed corpse has radius and height 0)
+    if (raven_probe_set)
+    {
+        temp->radius = raven_probe_radius;
+        temp->height = raven_probe_height;
+    }
     position_check_t *ccc = temp->CheckPosition(vec_t<fixed_t>(fixed_t(m->x), fixed_t(m->y), temp->pos.z), Actor::PC_MOVE);
     const bool ok = ccc->xy_move_ok;
     temp->Remove();
@@ -787,6 +794,9 @@ int Map::RespawnPlayers()
             std::map<PlayerInfo *, PlayerPawn *>::iterator oc = raven_old_corpse.find(p);
             if (oc != raven_old_corpse.end())
             {
+                raven_probe_set = true;
+                raven_probe_radius = oc->second->skull ? fixed_t(4) : oc->second->radius; // A_SkullPop: players[n].mo is the skull
+                raven_probe_height = oc->second->skull ? fixed_t(4) : oc->second->height;
                 oc->second->heretic_corpse_passmobj = true;
                 raven_old_corpse.erase(oc);
             }
@@ -803,6 +813,7 @@ int Map::RespawnPlayers()
         else
             ok = CoopRespawn(p);
 
+        raven_probe_set = false;
         if (ok)
         {
             respawnqueue.pop_front();

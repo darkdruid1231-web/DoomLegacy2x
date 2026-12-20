@@ -265,6 +265,8 @@ class Map
     PlayerPawn *reborn_corpse = NULL;
     /// Heretic netgames: the corpse a player left when pressing use, until the respawn's G_CheckSpot touches it.
     std::map<PlayerInfo *, PlayerPawn *> raven_old_corpse;
+    bool raven_probe_set = false;             ///< G_CheckSpot probes with the respawning player's old mobj
+    fixed_t raven_probe_radius, raven_probe_height; ///< ...and these are its size (a bloody skull, a crushed corpse)
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);
