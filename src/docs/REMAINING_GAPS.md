@@ -185,3 +185,12 @@ of 42. Open, both deathmatch, both after a respawn:
 - DM e3m2 s34 np3 tic 2189 and e4m3 s40 np4 tic 2250: vanilla's G_CheckSpot probes with players[n].mo, the old
   corpse, which has been removed by then; the zone memory has been reused (the probe reads radius 0 to 4, height
   0 to 4), so vanilla accepts a spot that 2x's tries reject. Not reproducible without emulating the zone allocator.
+
+## Hexen random-input comparison (first measurement, not yet a test)
+
+`gen_raven_demo.py` writes Heretic demos only. A Hexen variant (header `skill, 1, map`, then 8 x `ingame, class`,
+6-byte tics `fwd side turn buttons lookfly arti`) plays in both chocolate-hexen (`HX_DUMP`, `-demoextend`) and 2.x
+headless. One player, fighter, 1500 tics, skill 3: map 3 is in sync; map 1 diverges at tic 209 (seed 1) and 328
+(seed 2), map 2 at tic 1 (237 vs 232 rolls, so the level start differs), and the reference crashed on maps 5 and 7
+(probably warps that need a hub state). Hexen demos 1 to 3 stay in sync; this random play is where Hexen parity
+is still open. These runs are not in ctest yet.
