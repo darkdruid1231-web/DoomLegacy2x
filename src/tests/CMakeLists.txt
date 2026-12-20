@@ -971,7 +971,7 @@ foreach(spec 3_5_27 5_8_27 3_3_29 5_6_28 3_5_31 4_3_34 5_8_35)
 endforeach()
 # Cooperative netgames played as a demo with 2 to 4 players: players_ep_map_seed. The chocolate-heretic reference
 # plays the same demo (a netgame: monsters look for the other players again, no telefrag on spawn, friendly fire).
-foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_3_21)
+foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_3_21 4_5_6_64)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 np)
     list(GET spec_l 1 ep)
@@ -982,7 +982,7 @@ foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_
     set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Deathmatch (-deathmatch on both engines): spawn spots and fog, respawn, friendly fire, weapon pickups
-foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12 3_3_3_35 4_2_6_30 4_5_2_42 2_2_4_29 3_3_6_37 2_3_6_37 4_3_6_37 2_1_2_21 3_1_2_21 4_1_2_21 2_1_9_27 3_1_8_26 3_3_1_33 4_3_1_33)
+foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12 3_3_3_35 4_2_6_30 4_5_2_42 2_2_4_29 3_3_6_37 2_3_6_37 4_3_6_37 2_1_2_21 3_1_2_21 4_1_2_21 2_1_9_27 3_1_8_26 3_3_1_33 4_3_1_33 4_5_1_41)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 np)
     list(GET spec_l 1 ep)

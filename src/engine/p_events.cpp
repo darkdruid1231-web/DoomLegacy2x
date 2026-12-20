@@ -61,7 +61,8 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_
 
     unsigned spec = unsigned(line->special);
     PlayerPawn *p = thing->Inherits<PlayerPawn>();
-    const bool is_player = p || as_player;
+    // vanilla Heretic G_DoReborn dissociates the old corpse (mo->player = NULL): it triggers lines like a monster from the next tic on (vanilla dissociates in G_Ticker, after this tic's thinkers)
+    const bool is_player = (p && !(game.mode == gm_heretic && !p->player && p->reborn_tic != int(maptic))) || as_player;
 
 
     // 1x p_map.c:2418 remember the last real player that crossed a line, so that a voodoo doll can

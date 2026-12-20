@@ -1253,10 +1253,10 @@ bool DActor::LookForEnemies(bool allaround)
             if (monsterai::ShadowPlayerSneaking(P_XYdist(p->pos, pos).value(),
                                                 P_AproxDistance(p->vel.x, p->vel.y).value(),
                                                 fixed_t(MELEERANGE).value()))
-                continue; // Player is sneaking - can't detect
+                goto noplayerfound; // Player is sneaking - can't detect (vanilla gives up, it does not try the next player)
 
             if (monsterai::ShadowPlayerUnnoticed(P_Random()))
-                continue; // Player isn't sneaking, but still didn't detect
+                goto noplayerfound; // Player isn't sneaking, but still didn't detect
         }
 
         RememberNode();

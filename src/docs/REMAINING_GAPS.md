@@ -180,10 +180,8 @@ Vanilla Heretic ends a demo at the first respawn unless `-demoextend` is given. 
 so respawns are compared. `compare_raven_dump.py` compares the k-th run of tics of each dump with the k-th run of
 the other, because a single-player respawn reloads the level and the tic count restarts.
 
-Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 78 of 81 (e1m9 s27, e1m8 s26, e3m1 s33 fixed since) in sync (1 to 26 maps, 2 to 4 players), coop 41
-of 42. Open, all after a respawn:
-- DM e3m2 s34 np3 tic 2189: vanilla's G_CheckSpot probes with players[n].mo, which here is a removed (burnt)
-  corpse whose zone memory was reused (radius 4, height 4), so the probe is not reproducible; e4m3 s40 np4 tic 2240.
-- DM e5m1 s41 np4 tic 747: eleven more A_Chase rolls in 2x than in vanilla (a group of awake monsters runs its
-  chase one phase early or late).
-- Coop e5m6 s64 np4 tic 682: one roll.
+Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 79 of 81 in sync (1 to 26 maps, 2 to 4 players), coop 42
+of 42. Open, both deathmatch, both after a respawn:
+- DM e3m2 s34 np3 tic 2189 and e4m3 s40 np4 tic 2250: vanilla's G_CheckSpot probes with players[n].mo, the old
+  corpse, which has been removed by then; the zone memory has been reused (the probe reads radius 0 to 4, height
+  0 to 4), so vanilla accepts a spot that 2x's tries reject. Not reproducible without emulating the zone allocator.

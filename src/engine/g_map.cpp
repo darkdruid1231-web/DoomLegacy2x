@@ -881,6 +881,7 @@ void Map::RebornPlayer(PlayerInfo *p)
             reborn_corpse = p->pawn;
         else if (game.mode == gm_heretic)
             raven_old_corpse[p] = p->pawn;
+        p->pawn->reborn_tic = int(maptic);
         p->pawn->player = NULL;
         QueueBody(p->pawn);
         p->pawn = NULL;

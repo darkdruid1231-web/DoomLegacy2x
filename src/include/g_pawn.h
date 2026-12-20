@@ -212,6 +212,7 @@ class PlayerPawn : public Pawn
     /// Heretic flame death (vanilla S_PLAY_FDTH1..20): 0 none, 1 the burn animation, 2 waiting in FDTH19,
     /// 3 FDTH20 before the corpse is removed. burn_tics counts the current state. burn_reborn is the
     /// P_DeathThink special2 = 666 flag that A_CheckBurnGone looks for.
+    int reborn_tic = -1; ///< map tic in which the player was dissociated from this corpse (RebornPlayer)
     int burn_phase = 0;
     int burn_tics = 0;
     bool burn_reborn = false;
