@@ -941,7 +941,7 @@ endforeach()
 # Random-input Hexen demos against chocolate-hexen, one per map and seed (map_seed). Skips with 77 without DL_HEXEN_WAD
 # and DL_CHOCOLATE_HEXEN (a chocolate-hexen built with chocolate_raven_dump.patch). Only maps that are in sync are listed;
 # the rest are in docs/REMAINING_GAPS.md.
-foreach(spec 3_4 8_9 2_3 1_1)
+foreach(spec 3_4 8_9 2_3 1_1 6_7)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 mp)
     list(GET spec_l 1 sd)

@@ -43,8 +43,15 @@ if not rng or not ref:
 rmax = {}
 for (sg, tc) in ref:
     rmax[sg] = max(rmax.get(sg, 0), tc)
+# After a single-player death under -demoextend the reference starts a new game that never simulates (its player stays at
+# health 0 and the RNG index never moves), so such a restarted run says nothing about parity.
+frozen = set()
+for sg in range(1, max(rmax) + 1 if rmax else 1):
+    run = sorted(k for k in ref if k[0] == sg)
+    if run and all(ref[k][3] == 0 for k in run) and len(set(ref[k][4] for k in run)) == 1:
+        frozen.add(sg)
 for tic in sorted(rng):
-    if tic not in ref:
+    if tic not in ref or tic[0] in frozen:
         continue
     r = ref[tic]
     if rng[tic] != r[4]:

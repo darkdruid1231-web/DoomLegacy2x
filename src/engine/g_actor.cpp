@@ -569,7 +569,7 @@ void Actor::Think()
                 }
             }
         }
-        Actor *onmo = (((game.mode < gm_heretic || game.mode == gm_hexen) && Inherits<PlayerPawn>()) || h_onmo)
+        Actor *onmo = (((game.mode < gm_heretic || (game.mode == gm_hexen && !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
                           ? CheckOnMobj()
                           : NULL;
         if (onmo && h_onmo)
@@ -612,8 +612,14 @@ void Actor::Think()
         }
         else
         {
+            // Hexen: a dead player no longer has MF2_PASSMOBJ, so the thinker never clears the MF2_ONMOBJ it
+            // got standing on a thing, and the corpse keeps its friction while it falls
+            const bool stale_onmobj = game.mode == gm_hexen && (flags & MF_CORPSE) && Inherits<PlayerPawn>() &&
+                                      (eflags & MFE_ONMOBJ);
             eflags &= ~MFE_ONMOBJ;
             ZMovement();
+            if (stale_onmobj)
+                eflags |= MFE_ONMOBJ;
             // vanilla Heretic enters the crash state on any z movement at the floor, falling or not
             if (game.mode == gm_heretic && (flags & MF_CORPSE) && Feet() <= floorz)
                 eflags |= MFE_JUSTHITFLOOR;
