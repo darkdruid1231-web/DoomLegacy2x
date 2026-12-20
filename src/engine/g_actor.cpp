@@ -1319,6 +1319,10 @@ void Actor::ZMovementAfterStep()
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
 
+    // vanilla Hexen: only MF2_PASSMOBJ movers (players, monsters) check for things under them; debris such as
+    // the fire demon's rocks pass through
+    if (game.mode == gm_hexen && !Inherits<PlayerPawn>() && !(flags & MF_SHOOTABLE))
+        zclip = false;
     if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (game.mode == gm_hexen && (flags & MF_CORPSE)) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
