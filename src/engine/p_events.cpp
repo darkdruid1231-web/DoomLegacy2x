@@ -444,7 +444,8 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             EV_StopPlat(tag);
             break;
         case 62: // Plat Down-Wait-Up-Stay
-            success = EV_DoPlat(tag, line, plat_t::LnF, SPEED(args[1]), TICS(args[2]), HEIGHT(8)); // Hexen: lowest surrounding floor + 8
+            success = EV_DoPlat(tag, line, plat_t::LnF, SPEED(args[1]), TICS(args[2]),
+                                game.mode == gm_hexen ? HEIGHT(8) : fixed_t(0)); // Hexen: lowest surrounding floor + 8
             break;
         case 63: // Plat Down-by-Value*8-Wait-Up-Stay
             success = EV_DoPlat(
