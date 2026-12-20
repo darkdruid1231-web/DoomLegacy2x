@@ -186,11 +186,24 @@ of 42. Open, both deathmatch, both after a respawn:
   corpse, which has been removed by then; the zone memory has been reused (the probe reads radius 0 to 4, height
   0 to 4), so vanilla accepts a spot that 2x's tries reject. Not reproducible without emulating the zone allocator.
 
-## Hexen random-input comparison (first measurement, not yet a test)
+## Hexen random-input comparison
 
-`gen_raven_demo.py` writes Heretic demos only. A Hexen variant (header `skill, 1, map`, then 8 x `ingame, class`,
-6-byte tics `fwd side turn buttons lookfly arti`) plays in both chocolate-hexen (`HX_DUMP`, `-demoextend`) and 2.x
-headless. One player, fighter, 1500 tics, skill 3: map 3 is in sync; map 4 is in sync for the 231 tics it ran;
-map 1 diverges at tic 209 (seed 1) and 328 (seed 2), map 5 at tic 157, and maps 2 and 6 at tic 1 (so the level
-start differs); map 7 gave no result. Hexen demos 1 to 3 stay in sync; this random play is where Hexen parity
-is still open. These runs are not in ctest yet.
+`gen_hexen_demo.py` writes a seeded random-input Hexen demo; `run_hexen_synth_test.sh <build> <map> <seed> [tics skill class players]`
+plays it in chocolate-hexen (`DL_CHOCOLATE_HEXEN`, built with `chocolate_raven_dump.patch`, `-demoextend`) and in 2.x
+headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<map>s<seed>` (skip 77 without
+`DL_HEXEN_WAD` and `DL_CHOCOLATE_HEXEN`). One player, fighter, 1500 tics, skill 3:
+
+- In sync and in ctest: map 3 seed 4, map 8 seed 9.
+- Map 1 seed 2 is in sync with a skip rule that also skips small non-shootable debris (see below), which breaks Hexen demo 2
+  at tic 607; with the narrower rule it diverges at tic 344, so the skip rule is not yet exactly vanilla's.
+- Map 4 seed 5 is in sync for the 231 tics the reference runs (it ends there); not in ctest.
+- Open: map 1 seed 1 (player z differs at tic 1294, -112 against -88), map 2 seed 3 (RNG, tic 862), map 5 seed 6
+  (RNG, tic 1144), map 6 seed 7 (RNG, tic 460: a missile that explodes against a thing rolls one more time than
+  vanilla; type MT 582 with a SHARDFXE1 death state), map 7 gave no result.
+- Fixed by this work: a Hexen thing number shared by two types now spawns the first type like vanilla (thing 9 is a
+  rock, not the Minotaur); a non-player Hexen shootable or no-gravity thing that would end a z step inside a solid thing skips that step
+  (the fake-moved position is clamped to floor and ceiling first) instead of landing on it. The exact vanilla rule
+  (MF2_PASSMOBJ per type) is not reproduced: 2x's MF2_NOPASSMOBJ data also drives the XY clipping, so setting it from
+  vanilla's table made things worse; the sky-wall no-puff rule
+  of PTR_ShootTraverse now applies to Hexen as well as Heretic.
+- Other classes (cleric, mage) and several players are not measured yet.

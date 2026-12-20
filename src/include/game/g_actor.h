@@ -430,6 +430,7 @@ class Actor : public Thinker, public NetObject
     virtual void XYMovement();
     virtual void ZMovement();
     bool BouncerZMovement();  ///< MBF bouncer z motion (1x P_ZMovement "bouncer:"); true if the floater pass should follow
+    fixed_t zstep_oldz = fixed_t(0); ///< z before this tic's z step (vanilla Hexen skips the step when a monster would end up in a solid thing)
     void ZMovementAfterStep(); ///< the part of ZMovement after the z step (floater, things, floor, gravity)
     virtual void LandOnThing(Actor *a);
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling

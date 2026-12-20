@@ -938,6 +938,17 @@ foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd})
     set_tests_properties(parity_heretic_synth_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# Random-input Hexen demos against chocolate-hexen, one per map and seed (map_seed). Skips with 77 without DL_HEXEN_WAD
+# and DL_CHOCOLATE_HEXEN (a chocolate-hexen built with chocolate_raven_dump.patch). Only maps that are in sync are listed;
+# the rest are in docs/REMAINING_GAPS.md.
+foreach(spec 3_4 8_9)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 mp)
+    list(GET spec_l 1 sd)
+    add_test(NAME parity_hexen_synth_m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd})
+    set_tests_properties(parity_hexen_synth_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
 # The nightmare skill (fast monster missiles and chase, no thinking-time wait): ep_map_seed
 foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
     string(REPLACE "_" ";" spec_l ${spec})

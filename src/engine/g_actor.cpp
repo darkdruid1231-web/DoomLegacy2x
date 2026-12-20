@@ -1233,7 +1233,7 @@ void Actor::ZMovement()
     {
         // 1x goto zmove_floater: sentient floaters then run the normal checks without a second z step
         if (BouncerZMovement() && (flags & MF_FLOAT) && P_ActorSentient(this))
-            ZMovementAfterStep();
+            { zstep_oldz = pos.z; ZMovementAfterStep(); }
         return;
     }
 
@@ -1270,6 +1270,7 @@ void Actor::ZMovement()
     }
 
     // adjust z position
+    zstep_oldz = pos.z;
     pos.z += vel.z;
     ZMovementAfterStep();
 }
@@ -1317,9 +1318,26 @@ void Actor::ZMovementAfterStep()
         ;
     else
     {
-        position_check_t *ccc = CheckPosition(pos, PC_THINGS);
+        // vanilla Hexen P_CheckOnmobj tests the fake-moved position, which P_FakeZMovement clamps to floor and ceiling
+        vec_t<fixed_t> checkpos = pos;
+        if (game.mode == gm_hexen && !Inherits<PlayerPawn>())
+        {
+            if (checkpos.z <= floorz)
+                checkpos.z = floorz;
+            if (checkpos.z + height > ceilingz)
+                checkpos.z = ceilingz - height;
+        }
+        position_check_t *ccc = CheckPosition(checkpos, PC_THINGS);
         Actor *thing = ccc->block_thing;
 
+        if (thing && game.mode == gm_hexen && !Inherits<PlayerPawn>() && (flags & (MF_SHOOTABLE | MF_NOGRAVITY)) && (thing->flags & MF_SOLID) &&
+            !(checkpos.z > thing->Top()) && !(checkpos.z + height < thing->Feet()))
+        {
+            // vanilla Hexen P_Thinker: a MF2_PASSMOBJ monster that would end up inside a solid thing skips
+            // its whole P_ZMovement for the tic: z and momz stay as they were (no landing transfer)
+            pos.z = zstep_oldz;
+            return;
+        }
         if (thing)
         {
             extern const fixed_t MAXSTEP;

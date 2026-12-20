@@ -1835,9 +1835,9 @@ static bool PTR_LineTrace(intercept_t *in)
             }
 
             target_line = li; // we impacted a wall
-            if (game.mode == gm_heretic && li->sideptr[0])
+            if (game.mode >= gm_heretic && li->sideptr[0])
             {
-                // vanilla Heretic PTR_ShootTraverse: no puff when the line's front sector has a sky
+                // vanilla Heretic/Hexen PTR_ShootTraverse: no puff when the line's front sector has a sky
                 // ceiling and the hit is above it, or when the back sector has a sky ceiling too
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
