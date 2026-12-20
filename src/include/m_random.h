@@ -50,6 +50,8 @@ byte M_Random();
 
 /// As M_Random, but used only by the play simulation.
 byte P_Random();
+byte P_GetRandomIndex();
+void P_SetRandomIndex(byte i);
 int P_SignedRandom();
 
 /// Raven (Heretic/Hexen) code scales one P_Random() byte straight into 16.16 fixed point, as in

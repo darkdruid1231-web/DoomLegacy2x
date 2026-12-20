@@ -173,3 +173,14 @@ crusher special 77. Slide movement re-reads the momentum after the first move (a
 build at FLOORSPEED. Known differences: e3m6 (a Clink acts one tic later than vanilla), and vanilla's own
 segfault on e2m2. Not covered: real network play (the three-client smoke run only), coop respawn
 telefog, Hexen netgames, and netgames with the 2x ENet protocol itself.
+
+## Respawn comparison (`-demoextend`)
+
+Vanilla Heretic ends a demo at the first reborn unless `-demoextend` is given, so the synthetic specs
+stop comparing at the first respawn. `DL_DEMOEXTEND=1` makes `run_raven_synth_test.sh` pass it so
+respawns are compared. Known divergences with it on (the default specs run without it):
+- DM e1m1 s5 np2, tic 930: vanilla's freed player mobj slot is reused by the new player and a flying
+  imp's stale target follows it; 2x keeps the old corpse as target.
+- Coop e4m2 s75 np3 (nightmare), tic 1896: missile hit on a player lacks the vanilla P_BloodSplatter rolls.
+- Several nightmare/long specs diverge after the first death with it on (not yet analysed).
+- DM e3m6: Clink acts one tic late.

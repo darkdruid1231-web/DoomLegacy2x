@@ -520,6 +520,19 @@ void Map::RavenSpawnFog(mapthing_t *m)
                 ss->sector->floorheight + fixed_t(32), MT_TFOG);
 }
 
+// vanilla G_CheckSpot's P_CheckPosition: a player-sized mobj, without MF2_PASSMOBJ, probes the spot. The probe is a
+// temporary mobj at 'from' (a player's corpse or start); its spawn roll is taken back, vanilla makes no probe.
+bool Map::RavenSpotFree(mapthing_t *m, mapthing_t *from)
+{
+    const byte saved = P_GetRandomIndex();
+    DActor *temp = SpawnDActor(fixed_t(from->x), fixed_t(from->y), fixed_t(0), MT_PLAYER);
+    P_SetRandomIndex(saved);
+    position_check_t *ccc = temp->CheckPosition(vec_t<fixed_t>(fixed_t(m->x), fixed_t(m->y), temp->pos.z), Actor::PC_MOVE);
+    const bool ok = ccc->xy_move_ok;
+    temp->Remove();
+    return ok;
+}
+
 // Heretic and Hexen P_SetupLevel in deathmatch: after the things, every player in the game gets a spot
 // (G_DeathMatchSpawnPlayer: a temporary mobj, then up to 20 random starts, a teleport fog and the pawn's
 // mobj). The random numbers and the fog are drawn here, in that order; the pawn is made when the player
@@ -595,15 +608,8 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
         for (int tries = 0; tries < 20; tries++)
         {
             mapthing_t *m = dmstarts[P_Random() % n];
-            bool free_spot = true;
-            if (p->pawn)
-            {
-                // the corpse does not pass over things
-                position_check_t *ccc =
-                    p->pawn->CheckPosition(vec_t<fixed_t>(fixed_t(m->x), fixed_t(m->y), p->pawn->pos.z),
-                                           Actor::PC_MOVE);
-                free_spot = ccc->xy_move_ok;
-            }
+            multimap<int, mapthing_t *>::iterator own0 = playerstarts.lower_bound(p->number);
+            bool free_spot = (own0 == playerstarts.end() || own0->first != p->number) ? true : RavenSpotFree(m, own0->second);
             if (free_spot)
             {
                 RavenSpawnFog(m);
@@ -667,6 +673,38 @@ void Map::SpawnTargetVoodoos(PlayerInfo *p)
 bool Map::CoopRespawn(PlayerInfo *p)
 {
     int i = p->number;
+
+    if (game.mode >= gm_heretic && game.multiplayer && !cv_deathmatch.value && maptic > 3 && i >= 1 && i <= 4)
+    {
+        // vanilla G_DoReborn in a cooperative netgame: the player's own start, then the other starts in
+        // order. A free one gets a teleport fog (G_CheckSpot) and the pawn's mobj roll (P_SpawnPlayer); a
+        // player with no free start is put on its own start without a fog.
+        multimap<int, mapthing_t *>::iterator own = playerstarts.lower_bound(i);
+        if (own != playerstarts.end() && own->first == i)
+        {
+            mapthing_t *own_m = own->second;
+            mapthing_t *cand[5] = {own_m, NULL, NULL, NULL, NULL};
+            for (int k = 1; k <= 4; k++)
+            {
+                multimap<int, mapthing_t *>::iterator o = playerstarts.lower_bound(k);
+                cand[k] = (o != playerstarts.end() && o->first == k) ? o->second : NULL;
+            }
+            for (int k = 0; k <= 4; k++)
+            {
+                mapthing_t *m = cand[k];
+                if (!m || !RavenSpotFree(m, own_m))
+                    continue;
+                RavenSpawnFog(m);
+                P_Random(); // P_SpawnPlayer's mobj
+                SpawnPlayer(p, m);
+                return true;
+            }
+            P_Random();
+            SpawnPlayer(p, own_m);
+            return true;
+        }
+    }
+
     multimap<int, mapthing_t *>::iterator s, t;
 
     // let's check his own start first

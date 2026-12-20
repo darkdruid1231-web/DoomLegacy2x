@@ -87,6 +87,10 @@ static byte prndindex = 0;
 static byte nrndindex = 0; // cosmetic 'new legacy' stream (1x m_random.c:68)
 static byte brndindex = 0; // bots and other automation (1x m_random.c:60)
 
+// the play stream's position, for code that has to undo a roll it cannot avoid (a temporary probe mobj)
+byte P_GetRandomIndex() { return prndindex; }
+void P_SetRandomIndex(byte i) { prndindex = i; }
+
 #ifndef DEBUGRANDOM
 
 // P_Random is used throughout all the p_xxx game code.
