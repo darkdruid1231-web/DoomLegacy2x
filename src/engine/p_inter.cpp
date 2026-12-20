@@ -1462,12 +1462,17 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
                       it == MT_SRCRFX1 || it == MT_MNTRFX1 || it == MT_MNTRFX2 || it == MT_MNTRFX3 ||
                       (it == MT_PHOENIXFX1 && health > -50 && die_damage > 25);
     }
+    // Hexen P_DamageMobj: a fire inflictor kills the player in a flame death when it leaves the health above -50 after
+    // a hit over 25; P_KillMobj starts the burn death and returns before the roll
+    if (game.mode == gm_hexen && morphTics == 0 && (dtype & dt_TYPEMASK) == dt_heat && health > -50 && die_damage > 25)
+        flame_death = true;
     if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
     {
         burn_phase = 1; // S_PLAY_FDTH1..18
         burn_tics = 81;
     }
-    if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0))
+    if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0) &&
+        !(game.mode == gm_hexen && flame_death))
     {
         const int roll = P_Random() & 3;
         if (game.mode == gm_heretic && health < -(info->spawnhealth >> 1) && info->xdeathstate)
