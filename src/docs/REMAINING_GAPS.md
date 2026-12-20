@@ -207,4 +207,5 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   (MF2_PASSMOBJ per type) is not reproduced: 2x's MF2_NOPASSMOBJ data also drives the XY clipping, so setting it from
   vanilla's table made things worse; the sky-wall no-puff rule
   of PTR_ShootTraverse now applies to Hexen as well as Heretic.
+- After a single-player death under -demoextend, vanilla reloads the level and keeps its RNG index, while 2.x starts a new game with index 0. That is outside demo scope (vanilla ends a demo there), so the synth test compares only the first run of tics (`RUN0_ONLY`).
 - Other classes (cleric, mage) and several players are not measured yet.

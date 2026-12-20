@@ -9,6 +9,9 @@ covers (it stops at the first non-increasing tic: the dump restarts after the de
 1 on the first divergence, 2 when a dump is empty."""
 import os, sys
 TOL = float(os.environ.get("POS_TOL", "0.01"))
+# RUN0_ONLY=1 compares only the first run of tics: the level a dead player is sent back to under -demoextend is out of
+# demo scope (vanilla ends the demo there, and its respawn keeps the RNG index while 2.x starts a new game).
+RUN0_ONLY = os.environ.get("RUN0_ONLY") == "1"
 
 # A dump restarts its tic count whenever the level is loaded again (a single-player respawn under -demoextend,
 # or the demo ending in 2.x). The k-th run of tics of one dump is compared with the k-th run of the other.
@@ -43,15 +46,8 @@ if not rng or not ref:
 rmax = {}
 for (sg, tc) in ref:
     rmax[sg] = max(rmax.get(sg, 0), tc)
-# After a single-player death under -demoextend the reference starts a new game that never simulates (its player stays at
-# health 0 and the RNG index never moves), so such a restarted run says nothing about parity.
-frozen = set()
-for sg in range(1, max(rmax) + 1 if rmax else 1):
-    run = sorted(k for k in ref if k[0] == sg)
-    if run and all(ref[k][3] == 0 for k in run) and len(set(ref[k][4] for k in run)) == 1:
-        frozen.add(sg)
 for tic in sorted(rng):
-    if tic not in ref or tic[0] in frozen:
+    if tic not in ref or (RUN0_ONLY and tic[0]):
         continue
     r = ref[tic]
     if rng[tic] != r[4]:

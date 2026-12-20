@@ -18,7 +18,7 @@ NOASLR=; command -v setarch >/dev/null && NOASLR="setarch -R"
 ( cd "$W" && HX_DUMP="$W/ref.txt" HOME="$W" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 240 $NOASLR \
     "$CH" -iwad "$IWAD" -file "$W/demo.wad" -nosound -nomusic -demoextend -timedemo XDEMO >/dev/null 2>&1 || true )
 ( cd "$W" && HOME="$W" timeout 240 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" -file "$D2/legacy.wad" \
-    -file "$W/demo.wad" -maxtics $((N + 50)) -statedump s2.txt -playdemo XDEMO >/dev/null 2>&1 || true )
+    -file "$W/demo.wad" -maxtics $((N + 50)) -statedump s2.txt -demoextend -playdemo XDEMO >/dev/null 2>&1 || true )
 [ -s "$W/ref.txt" ] || { echo "FAIL: no reference dump"; exit 1; }
 [ -s "$W/s2.txt" ] || { echo "FAIL: no 2.x dump"; exit 1; }
-python3 -I "$HERE/compare_raven_dump.py" "$W/s2.txt" "$W/ref.txt"
+RUN0_ONLY=1 python3 -I "$HERE/compare_raven_dump.py" "$W/s2.txt" "$W/ref.txt"
