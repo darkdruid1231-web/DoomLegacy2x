@@ -198,10 +198,10 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   at tic 607; with the narrower rule it diverges at tic 344, so the skip rule is not yet exactly vanilla's.
 - Map 4 seed 5 is in sync for the 231 tics the reference runs (it ends there); not in ctest.
 - Open (fighter, one player, 1500 tics): map 1 seed 1 (player z, tic 1294); map 2 seed 3 (player z 16 against 24,
-  tic 1256); map 5 seed 6 (RNG, tic 1144); map 6 seed 7 (RNG, tic 647: after a Chaos Serpent's first move is blocked,
-  vanilla's NewChaseDir tries a diagonal that 2x does not, and the next A_Chase differs); map 9 seed 10 (RNG, tic 702);
+  tic 1256); map 5 seed 6 (RNG, tic 1144); map 6 seed 7 (player z 0.5 off, tic 1002); map 9 seed 10 (RNG, tic 702);
   maps 10 and 13 diverge; maps 11 and 12 diverge at tic 1; map 7 gave no result.
-- Fixed by this work: a Hexen blood splatter spawned by a missile hit now records the victim as its owner (vanilla's
+- Fixed by this work: A_SerpentChase, A_SerpentWalk and A_FastChase re-looked for a target whenever the target was
+  out of sight; vanilla does that only in a netgame, so a serpent that was chasing a monster dropped it and lost a move; a Hexen blood splatter spawned by a missile hit now records the victim as its owner (vanilla's
   target), so the splatter no longer hits the victim and explodes with an extra damage roll; a Hexen thing number shared by two types now spawns the first type like vanilla (thing 9 is a
   rock, not the Minotaur); a non-player Hexen shootable or no-gravity thing that would end a z step inside a solid thing skips that step
   (the fake-moved position is clamped to floor and ceiling first) instead of landing on it. The exact vanilla rule

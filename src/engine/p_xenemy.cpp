@@ -819,7 +819,7 @@ void A_SerpentChase(DActor *actor)
     //
     // possibly choose another target
     //
-    if (!actor->threshold && !actor->mp->CheckSight(actor, actor->target))
+    if (game.multiplayer && !actor->threshold && !actor->mp->CheckSight(actor, actor->target)) // vanilla: only in a netgame
     {
         if (actor->LookForEnemies(true))
             return; // got a new target
@@ -1019,7 +1019,7 @@ void A_SerpentWalk(DActor *actor)
     //
     // possibly choose another target
     //
-    if (!actor->threshold && !actor->mp->CheckSight(actor, actor->target))
+    if (game.multiplayer && !actor->threshold && !actor->mp->CheckSight(actor, actor->target)) // vanilla: only in a netgame
     {
         if (actor->LookForEnemies(true))
             return; // got a new target
@@ -3194,7 +3194,7 @@ nomissile:
     //
     // possibly choose another target
     //
-    if (!actor->threshold && !actor->mp->CheckSight(actor, actor->target))
+    if (game.multiplayer && !actor->threshold && !actor->mp->CheckSight(actor, actor->target)) // vanilla: only in a netgame
     {
         if (actor->LookForEnemies(true))
             return; // got a new target
