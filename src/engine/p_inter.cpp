@@ -1458,6 +1458,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
                       it == MT_SRCRFX1 || it == MT_MNTRFX1 || it == MT_MNTRFX2 || it == MT_MNTRFX3 ||
                       (it == MT_PHOENIXFX1 && health > -50 && die_damage > 25);
     }
+    if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
+    {
+        burn_phase = 1; // S_PLAY_FDTH1..18
+        burn_tics = 81;
+    }
     if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0))
     {
         const int roll = P_Random() & 3;

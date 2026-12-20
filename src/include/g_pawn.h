@@ -209,6 +209,13 @@ class PlayerPawn : public Pawn
     int falltics;
     /// Heretic extreme death: tics until the (vanilla A_SkullPop) head pops off, 0 if none.
     int skullpop_tics = 0;
+    /// Heretic flame death (vanilla S_PLAY_FDTH1..20): 0 none, 1 the burn animation, 2 waiting in FDTH19,
+    /// 3 FDTH20 before the corpse is removed. burn_tics counts the current state. burn_reborn is the
+    /// P_DeathThink special2 = 666 flag that A_CheckBurnGone looks for.
+    int burn_phase = 0;
+    int burn_tics = 0;
+    bool burn_reborn = false;
+    bool BurnCorpseTick(); ///< runs the burn states, true if the corpse was removed
     /// the popped head (vanilla attaches the player's view to it; used by the headless dump only)
     class DActor *skull = nullptr;
     /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under

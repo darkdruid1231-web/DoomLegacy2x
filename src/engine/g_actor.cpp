@@ -1448,7 +1448,16 @@ void Actor::ZMovementAfterStep()
         }
         else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
             LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
-        else if (!(game.mode >= gm_heretic && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Heretic and Hexen keep a rising thing's momentum (floaters steer differently in 2x)
+        else if (game.mode == gm_heretic)
+        {
+            // vanilla Heretic P_ZMovement: only downward momentum stops at the floor, a charging skull
+            // reverses whatever it has; a floater below a rising floor keeps its upward momentum
+            if (vel.z < 0)
+                vel.z = 0;
+            if (eflags & MFE_SKULLFLY)
+                vel.z = -vel.z;
+        }
+        else if (!(game.mode >= gm_heretic && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Hexen keeps a rising thing's momentum (floaters steer differently in 2x)
             vel.z = 0;
 
         pos.z = floorz;
@@ -2194,11 +2203,12 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
 // kaboom.
 void DActor::ExplodeMissile()
 {
+    // vanilla explodes a missile once per blocked move; a whirlwind that only counts the bump has still been
+    // through P_ExplodeMissile, and a second call from CheckMissileSpawn would count it twice
+    exploded = true;
     if (type == MT_WHIRLWIND)
         if (++special2 < 60)
             return;
-
-    exploded = true;
     vel.Set(0, 0, 0);
     SetState(info->deathstate);
 

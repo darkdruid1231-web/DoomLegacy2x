@@ -47,18 +47,29 @@ void P_SpawnDirt(DActor *actor, fixed_t radius);
 // amount 0 <= delta <= ANG180.
 int P_FaceMobj(Actor *source, Actor *target, angle_t *delta)
 {
-    angle_t diff = R_PointToAngle2(source->pos, target->pos) - source->yaw;
-
-    if (diff <= ANG180)
+    // vanilla Heretic and Hexen P_FaceMobj: a delta that wraps is ANG_MAX (0xffffffff) minus the difference,
+    // one less than the plain difference
+    const angle_t angle1 = source->yaw;
+    const angle_t angle2 = R_PointToAngle2(source->pos, target->pos);
+    if (angle2 > angle1)
     {
+        const angle_t diff = angle2 - angle1;
+        if (diff > ANG180)
+        {
+            *delta = 0xffffffffu - diff;
+            return 0;
+        }
         *delta = diff;
         return 1;
     }
-    else
+    const angle_t diff = angle1 - angle2;
+    if (diff > ANG180)
     {
-        *delta = -diff;
-        return 0;
+        *delta = 0xffffffffu - diff;
+        return 1;
     }
+    *delta = diff;
+    return 0;
 }
 
 //----------------------------------------------------------------------------

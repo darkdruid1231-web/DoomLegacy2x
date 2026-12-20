@@ -386,6 +386,32 @@ fixed_t PlayerPawn::GetViewZ() const
     return Top();
 }
 
+// vanilla Heretic flame death states: FDTH1..18 last 81 tics, FDTH19 (35 tics) runs A_CheckBurnGone on entry,
+// which goes to FDTH20 (8 tics, then S_NULL removes the mobj) once the player has pressed use.
+bool PlayerPawn::BurnCorpseTick()
+{
+    if (burn_phase == 0 || --burn_tics > 0)
+        return false;
+    if (burn_phase == 3)
+    {
+        burn_phase = 0;
+        Remove();
+        return true;
+    }
+    // entering FDTH19 (from FDTH18 or by looping)
+    if (burn_reborn)
+    {
+        burn_phase = 3;
+        burn_tics = 8;
+    }
+    else
+    {
+        burn_phase = 2;
+        burn_tics = 35;
+    }
+    return false;
+}
+
 void PlayerPawn::Think()
 {
     // an abandoned corpse, for example. Thinks just like an actor.
@@ -395,6 +421,8 @@ void PlayerPawn::Think()
         // vanilla keeps running the corpse's states: the skull still pops after the player has pressed use
         if (skullpop_tics > 0 && --skullpop_tics == 0)
             P_PlayerSkullPop(this);
+        if (BurnCorpseTick())
+            return;
         // For remote players, update animation based on movement
         if (pres)
         {
@@ -423,6 +451,7 @@ void PlayerPawn::Think()
     // vanilla P_MobjThinker: the state tic countdown (A_SkullPop) follows the movement
     if (skullpop_tics > 0 && --skullpop_tics == 0)
         P_PlayerSkullPop(this);
+    BurnCorpseTick();
 }
 
 // 1x P_PlayerThink: 1x runs it for every player before the thinker list (p_tick.c:478)
@@ -740,7 +769,13 @@ void PlayerPawn::DeathThink()
     }
 
     if (player->cmd.buttons & ticcmd_t::BT_USE)
+    {
+        // vanilla Heretic P_DeathThink: tell the mobj the player is reborn, some mobj states (a burnt corpse's
+        // A_CheckBurnGone) remove themselves only then
+        if (game.mode == gm_heretic)
+            burn_reborn = true;
         mp->RebornPlayer(player);
+    }
 }
 
 void PlayerPawn::MorphThink()
