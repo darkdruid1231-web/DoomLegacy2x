@@ -534,7 +534,7 @@ bool DActor::Touch(Actor *p)
                     DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_XBLOODSPLATTER);
                     if (bs)
                     {
-                        bs->target = p;
+                        bs->owner = p; // vanilla's target: the splatter ignores the thing it came from
                         bs->vel.x = P_SubRandomUnits(10);
                         bs->vel.y = P_SubRandomUnits(10);
                         bs->vel.z = fixed_t(3);
