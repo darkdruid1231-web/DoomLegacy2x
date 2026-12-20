@@ -1335,6 +1335,10 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
             radius *= 0.9375;
     }
 
+    // Hexen P_KillMobj: a destructible tree is 24 high from the moment it dies
+    if (game.mode == gm_hexen && type == MT_TREEDESTRUCTIBLE && !gib_corpse)
+        height = fixed_t(24);
+
     if (gib_corpse)
     {
         if (flags & MF_NOBLOOD)
