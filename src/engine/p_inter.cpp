@@ -1501,8 +1501,8 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     if (!cv_solidcorpse.value)
     {
         flags &= ~MF_SOLID;
-        // vanilla Heretic P_KillMobj: every corpse, the player's too, is a quarter as tall at once
-        if (!was_corpse && game.mode == gm_heretic)
+        // vanilla Heretic and Hexen P_KillMobj: every corpse, the player's too, is a quarter as tall at once
+        if (!was_corpse && game.mode >= gm_heretic)
             height >>= 2;
     }
     else
