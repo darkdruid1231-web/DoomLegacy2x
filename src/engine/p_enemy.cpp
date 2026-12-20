@@ -1608,7 +1608,7 @@ void A_Chase(DActor *actor)
     if (actor->threshold)
     {
         // FIXME is the heretic (and hexen) special behavior necessary?
-        if (game.mode != gm_heretic &&
+        if (game.mode < gm_heretic &&
             (!actor->target || actor->target->health <= 0 || (actor->target->flags & MF_CORPSE)))
         {
             actor->threshold = 0;
