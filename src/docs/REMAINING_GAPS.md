@@ -180,9 +180,8 @@ Vanilla Heretic ends a demo at the first respawn unless `-demoextend` is given. 
 so respawns are compared. `compare_raven_dump.py` compares the k-th run of tics of each dump with the k-th run of
 the other, because a single-player respawn reloads the level and the tic count restarts.
 
-Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 71 of 81 in sync (1 to 26 maps, 2 to 4 players), coop 41
+Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 74 of 81 in sync (1 to 26 maps, 2 to 4 players), coop 41
 of 42. Open, all after a respawn:
-- DM e1m2 s21 (np2 tic 1996, np3 1218, np4 1312): a player ends up at a spot the reference does not list.
 - DM e1m9 s27 np2 tic 1780, e1m8 s26 np3 tic 1447, e3m1 s33 (np3 1593, np4 1253), e3m2 s34 np3 tic 2189,
   e4m3 s40 np4 tic 2250.
 - DM e5m1 s41 np4 tic 747: eleven more A_Chase rolls in 2x than in vanilla (a group of awake monsters runs its

@@ -574,7 +574,9 @@ bool DActor::Touch(Actor *p)
         {
             // can remove thing
             // TODO: some beneficial effects for DActors too?
-            p->Remove();
+            // vanilla Heretic/Hexen: a mobj that is not a player (such as the G_CheckSpot probe) leaves items alone
+            if (game.mode < gm_heretic)
+                p->Remove();
         }
         return p->flags & MF_SOLID; // most specials are not solid...
     }

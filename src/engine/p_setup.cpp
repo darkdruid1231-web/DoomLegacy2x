@@ -381,6 +381,8 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         // "not deathmatch"/"not coop" thing flags
         if (!game.multiplayer)
             ffail |= MTF_MULTIPLAYER;
+        else if (game.mode == gm_heretic)
+            ; // vanilla Heretic only filters the multiplayer-only bit
         else if (cv_deathmatch.value)
             ffail |= MTF_NOT_IN_DM;
         else
