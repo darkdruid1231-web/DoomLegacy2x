@@ -332,7 +332,8 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         }
 
         // do we hit the upper texture?
-        if (Top() > ccc->op.top &&
+        // (written as a difference: vanilla Heretic's floor fire spawns at a z whose Top() would wrap)
+        if (ccc->op.top - Feet() < height &&
             !(flags2 & MF2_CEILINGHUGGER)) // ceilinghuggers step down any amount
         {
             CheckLineImpact(ccc->spechit);

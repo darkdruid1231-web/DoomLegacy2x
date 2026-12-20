@@ -392,6 +392,9 @@ void PlayerPawn::Think()
     if (!player)
     {
         Actor::Think();
+        // vanilla keeps running the corpse's states: the skull still pops after the player has pressed use
+        if (skullpop_tics > 0 && --skullpop_tics == 0)
+            P_PlayerSkullPop(this);
         // For remote players, update animation based on movement
         if (pres)
         {

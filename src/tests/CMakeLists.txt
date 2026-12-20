@@ -982,7 +982,7 @@ foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_
     set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Deathmatch (-deathmatch on both engines): spawn spots and fog, respawn, friendly fire, weapon pickups
-foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12 3_3_3_35 4_2_6_30 4_5_2_42)
+foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12 3_3_3_35 4_2_6_30 4_5_2_42 2_2_4_29 3_3_6_37 2_3_6_37 4_3_6_37)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 np)
     list(GET spec_l 1 ep)

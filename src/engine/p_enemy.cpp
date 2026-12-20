@@ -2748,6 +2748,7 @@ void A_XScream(DActor *actor)
 //
 void A_Explode(DActor *actor)
 {
+
     int damage = 128;
     int dtype = dt_normal;
     int distance = 128;
@@ -2826,7 +2827,8 @@ void A_Explode(DActor *actor)
 
     actor->RadiusAttack(actor->owner, damage, distance, dtype, damageSelf);
 
-    if (actor->pos.z <= actor->floorz + distance && actor->type != MT_POISONCLOUD)
+    // vanilla Heretic A_Explode calls P_HitFloor whatever the height
+    if ((game.mode == gm_heretic || actor->pos.z <= actor->floorz + distance) && actor->type != MT_POISONCLOUD)
         actor->HitFloor();
 }
 

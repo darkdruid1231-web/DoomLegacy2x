@@ -880,7 +880,9 @@ void A_MinotaurAtk3(DActor *actor)
     }
     else
     {
-        mo = actor->SpawnMissile(actor->target, MT_MNTRFX2);
+        // vanilla P_SpawnMissile: z = ONFLOORZ, less FOOTCLIPSIZE for a monster in liquid. The subtraction wraps, so
+        // that missile starts far above the ceiling and explodes at once.
+        mo = actor->SpawnMissile(actor->target, MT_MNTRFX2, ONFLOORZ - actor->Feet());
         if (mo != NULL)
         {
             S_StartSound(mo, sfx_minat1);
