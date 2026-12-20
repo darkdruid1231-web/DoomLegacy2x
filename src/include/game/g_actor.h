@@ -436,6 +436,7 @@ class Actor : public Thinker, public NetObject
 
     virtual void XYFriction(fixed_t oldx, fixed_t oldy);
     bool h_onmobj = false; ///< vanilla Heretic MF2_ONMOBJ: set when a player lands on a thing, never cleared
+    bool heretic_corpse_passmobj = false; ///< vanilla Heretic G_CheckSpot gives a respawning player's old corpse MF2_PASSMOBJ back
     bool xy_lowfriction = false; ///< vanilla Heretic: the thing started this XYMovement in a Friction_Low sector
     virtual void Thrust(angle_t angle, fixed_t move);
 

@@ -677,7 +677,7 @@ static bool PIT_CheckThing(Actor *thing)
     if (game.mode == gm_heretic)
     {
         // vanilla Heretic: only these movers have MF2_PASSMOBJ; items and corpses are blocked at any height
-        if (tmthing->Inherits<PlayerPawn>() && !(tmthing->flags & MF_CORPSE))
+        if (tmthing->Inherits<PlayerPawn>() && (!(tmthing->flags & MF_CORPSE) || tmthing->heretic_corpse_passmobj))
             heretic_passmobj = true;
         else if (DActor *da = tmthing->Inherits<DActor>())
         {
@@ -2892,8 +2892,17 @@ bool Actor::TeleportMove(const vec_t<fixed_t> &p)
     {
         Actor *a = ccc->thingshit[i];
 
+        // vanilla Heretic PIT_StompThing has no height test: whatever shootable thing overlaps in x and y counts
+        if (game.mode == gm_heretic)
+        {
+            if (!(a->flags & MF_SHOOTABLE))
+                ccc->thingshit[i] = NULL; // vanilla leaves such things alone
+            else if (!(flags2 & MF2_TELESTOMP))
+                return false;
+            continue;
+        }
         // outside Z reach?
-        if (np.z >= a->Top())
+        else if (np.z >= a->Top())
         {
             // over, ignore
             ccc->thingshit[i] = NULL;

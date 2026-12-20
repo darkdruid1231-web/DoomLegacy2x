@@ -263,6 +263,8 @@ class Map
     /// Single-player corpse of a player who has just pressed use: vanilla Raven games only reload the level at the
     /// next tic, so monsters still see a dead players[0] for the rest of this one.
     PlayerPawn *reborn_corpse = NULL;
+    /// Heretic netgames: the corpse a player left when pressing use, until the respawn's G_CheckSpot touches it.
+    std::map<PlayerInfo *, PlayerPawn *> raven_old_corpse;
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);

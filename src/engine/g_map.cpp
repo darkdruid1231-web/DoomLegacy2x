@@ -782,6 +782,16 @@ int Map::RespawnPlayers()
 
         ok = false;
 
+        // vanilla Heretic G_CheckSpot probes with the player's old mobj and then sets MF2_PASSMOBJ on it
+        {
+            std::map<PlayerInfo *, PlayerPawn *>::iterator oc = raven_old_corpse.find(p);
+            if (oc != raven_old_corpse.end())
+            {
+                oc->second->heretic_corpse_passmobj = true;
+                raven_old_corpse.erase(oc);
+            }
+        }
+
         // spawn at random spot if in death match
         if (cv_deathmatch.value)
         {
@@ -869,6 +879,8 @@ void Map::RebornPlayer(PlayerInfo *p)
     {
         if (!game.multiplayer)
             reborn_corpse = p->pawn;
+        else if (game.mode == gm_heretic)
+            raven_old_corpse[p] = p->pawn;
         p->pawn->player = NULL;
         QueueBody(p->pawn);
         p->pawn = NULL;

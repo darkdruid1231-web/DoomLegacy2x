@@ -10,23 +10,29 @@ covers (it stops at the first non-increasing tic: the dump restarts after the de
 import os, sys
 TOL = float(os.environ.get("POS_TOL", "0.01"))
 
-ref, refm = {}, {}
+# A dump restarts its tic count whenever the level is loaded again (a single-player respawn under -demoextend,
+# or the demo ending in 2.x). The k-th run of tics of one dump is compared with the k-th run of the other.
+ref, refm, rseg, rlast = {}, {}, 0, 0
 for l in open(sys.argv[2]):
     a = l.split()
     if a and a[0] == 'P':
-        ref[int(a[1])] = (float(a[2]), float(a[3]), float(a[4]), int(a[5]), int(a[7]))
+        if int(a[1]) <= rlast:
+            rseg += 1
+        rlast = int(a[1])
+        k = (rseg, rlast)
+        ref[k] = (float(a[2]), float(a[3]), float(a[4]), int(a[5]), int(a[7]))
     elif a and a[0] == 'M':
-        refm.setdefault(int(a[1]), []).append((float(a[2]), float(a[3]), float(a[4]), int(a[5])))
-rng, player, last, t = {}, {}, 0, None
+        refm.setdefault((rseg, int(a[1])), []).append((float(a[2]), float(a[3]), float(a[4]), int(a[5])))
+rng, player, last, t, seg = {}, {}, 0, None, 0
 for l in open(sys.argv[1]):
     a = l.split()
     if not a:
         continue
     if a[0] == 'T':
-        t = int(a[1])
-        if t <= last:
-            break
-        last = t
+        if int(a[1]) <= last:
+            seg += 1
+        last = t = int(a[1])
+        t = (seg, t)
         rng[t] = int(a[2])
     elif a[0] == 'M' and a[1] == '1' and t is not None:
         # several local players (a cooperative demo): the reference dump P line is player 1, so any of them may match
@@ -34,26 +40,29 @@ for l in open(sys.argv[1]):
 if not rng or not ref:
     print('empty dump')
     sys.exit(2)
+rmax = {}
+for (sg, tc) in ref:
+    rmax[sg] = max(rmax.get(sg, 0), tc)
 for tic in sorted(rng):
     if tic not in ref:
-        break
+        continue
     r = ref[tic]
     if rng[tic] != r[4]:
-        print('RNG diverges at tic %d: 2x %d vanilla %d' % (tic, rng[tic], r[4]))
+        print('RNG diverges at tic %d: 2x %d vanilla %d' % (tic[1], rng[tic], r[4]) + (' (run %d)' % tic[0] if tic[0] else ''))
         sys.exit(1)
     ps = player.get(tic)
     if ps and not any(abs(p[0] - r[0]) <= TOL and abs(p[1] - r[1]) <= TOL and abs(p[2] - r[2]) <= TOL and p[3] == r[3]
                       for p in ps):
-        print('player diverges at tic %d: 2x %s vanilla %s' % (tic, ps, r[:4]))
+        print('player diverges at tic %d: 2x %s vanilla %s' % (tic[1], ps, r[:4]))
         sys.exit(1)
     # the other players of a cooperative demo are only M lines in the reference dump
     for p in (ps or []):
-        if tic == max(ref):
+        if tic[1] == rmax[tic[0]] and tic[0] == max(rmax):
             break  # the reference demo ends here (a level exit): 2.x already started the next map
         if p[3] <= 0:
             continue  # a dead player: the reference dump leaves the corpse out
         if not any(abs(p[0] - m[0]) <= TOL and abs(p[1] - m[1]) <= TOL and abs(p[2] - m[2]) <= TOL and p[3] == m[3]
-                   for m in refm.get(tic, []) + [r[:4]]):
-            print('player diverges at tic %d: 2x %s is not in the reference dump' % (tic, p))
+                   for m in refm.get((tic[0], tic[1]), []) + [r[:4]]):
+            print('player diverges at tic %d: 2x %s is not in the reference dump' % (tic[1], p))
             sys.exit(1)
 print('in sync for %d tics' % len([t for t in rng if t in ref]))

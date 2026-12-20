@@ -8,7 +8,7 @@
 D2=$1; EP=$2; MP=$3; SEED=$4; N=${5:-1500}; SK=${6:-3}; NP=${7:-1}; DM=${8:-0}
 DMF=; [ "$DM" = 1 ] && DMF=-deathmatch
 # vanilla ends a demo at the first respawn unless -demoextend is given; give it so that respawns are compared too
-DMX=${DL_DEMOEXTEND:+-demoextend}
+DMX=-demoextend
 [ -f "$DL_HERETIC_WAD" ] && [ -x "$DL_CHOCOLATE_HERETIC" ] && [ -x "$D2/doomlegacy" ] && [ -f "$D2/legacy.wad" ] || exit 77
 command -v python3 >/dev/null || exit 77
 IWAD=$(readlink -f "$DL_HERETIC_WAD"); CH=$(readlink -f "$DL_CHOCOLATE_HERETIC"); D2=$(readlink -f "$D2")

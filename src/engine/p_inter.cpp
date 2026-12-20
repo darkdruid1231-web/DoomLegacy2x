@@ -1028,6 +1028,13 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 return false;
             case MT_WHIRLWIND:
                 return P_TouchWhirlwind(this);
+            case MT_MINOTAUR:
+                if (d->eflags & MFE_SKULLFLY)
+                { // Heretic: slam only when in charge mode
+                    P_MinotaurSlam(d, this);
+                    return true;
+                }
+                break;
 
                 // Hexen
             case MT_TELOTHER_FX1:
