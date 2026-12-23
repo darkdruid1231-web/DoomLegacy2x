@@ -348,7 +348,11 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             // easier to move in water / climb out of water
             fixed_t maxstep = (eflags & MFE_UNDERWATER) ? MAXWATERSTEP : MAXSTEP;
 
-            if ((flags & MF_MISSILE && game.mode < gm_heretic) || // missiles do not step up (vanilla Heretic and Hexen let them: only the 24-unit rule)
+            // 1x p_map.c:1478 and 1807: before Legacy 144 a missile is not stopped by a
+            // low step. TryMove only rejects a step taller than 24, and ZMovement then
+            // explodes the missile if it is still at or below the floor. From version 144
+            // the line check stops a missile whose feet are under the opening.
+            if ((flags & MF_MISSILE && game.mode < gm_heretic && game.demoversion >= 144) ||
                 ccc->op.bottom - Feet() > maxstep)
             {
                 CheckLineImpact(ccc->spechit);
