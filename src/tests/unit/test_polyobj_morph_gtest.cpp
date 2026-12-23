@@ -166,6 +166,49 @@ struct Arena
         map.blockmap = new blockmap_t(&map);
     }
 
+    ~Arena()
+    {
+        // Map::~Map only frees geometry when vertexes were loaded. This arena
+        // keeps its lines and sectors on the stack, so it owns the blockmap,
+        // the polyobj Build() buffers, and any actor still linked in.
+        for (Thinker *t = map.thinkercap.Next(); t && t != &map.thinkercap; t = t->Next())
+        {
+            if (Actor *actor = t->Inherits<Actor>())
+            {
+                if (actor->subsector)
+                    actor->UnsetPosition(true);
+            }
+        }
+
+        for (auto &entry : map.PO_map)
+        {
+            polyobj_t *po = entry.second;
+            if (!po)
+                continue;
+            if (map.blockmap)
+                map.blockmap->PO_Unlink(po);
+            if (po->segs)
+            {
+                Z_Free(po->segs);
+                po->segs = NULL;
+            }
+            if (po->base_points)
+            {
+                Z_Free(po->base_points);
+                po->base_points = NULL;
+            }
+            if (po->current_points)
+            {
+                Z_Free(po->current_points);
+                po->current_points = NULL;
+            }
+        }
+        map.PO_map.clear();
+
+        delete map.blockmap;
+        map.blockmap = NULL;
+    }
+
     // Square in the left half of the map. Linedef 0 is a dummy so the blockmap's
     // leading 0 is not one of the poly lines.
     void Square(int x, int y, int s)
@@ -211,6 +254,25 @@ static void LinkActor(Arena *a, Actor *actor)
     actor->bprev = NULL;
     if (actor->bnext)
         actor->bnext->bprev = actor;
+}
+
+static void DestroyActor(Actor *actor)
+{
+    if (!actor)
+        return;
+    if (actor->subsector)
+        actor->UnsetPosition(true);
+    else if (actor->mp && actor->mp->blockmap && !(actor->flags & MF_NOBLOCKMAP))
+    {
+        if (actor->bnext)
+            actor->bnext->bprev = actor->bprev;
+        if (actor->bprev)
+            actor->bprev->bnext = actor->bnext;
+        else
+            actor->mp->blockmap->Replace(actor->pos.x, actor->pos.y, actor->bnext);
+        actor->bprev = actor->bnext = NULL;
+    }
+    delete actor;
 }
 
 TEST(Polyobj, MoveRotateAndSubsector)
@@ -318,7 +380,7 @@ TEST(Polyobj, BlockCrushAndRelink)
     a.map.blockmap->IterateLinesRadius(a.verts[2].x, a.verts[2].y, 8, CountWatchLine);
     EXPECT_GT(g_line_hits, 0);
 
-    delete guy;
+    DestroyActor(guy);
 }
 
 TEST(Polyobj, ExplicitLinesMirrorAndFinish)
@@ -413,7 +475,7 @@ TEST(Polyobj, ClosingDoorStaysWhenBlocked)
     po.thinker->Think(); // try to close, blocked
     EXPECT_EQ(open_x.value(), po.origin.x.value());
     EXPECT_NE(static_cast<polyobject_t *>(NULL), po.thinker);
-    delete guy;
+    DestroyActor(guy);
 }
 
 static Arena *OpenArena()
@@ -484,11 +546,11 @@ TEST(Morph, MonsterUnmorphSpaceAndNomorp)
     EXPECT_FALSE(stuck->UpdateMorph(1));
     EXPECT_EQ(MT_CHICKEN, stuck->type);
 
-    delete imp;
-    delete chicken;
-    delete boss;
-    delete fboss;
-    delete stuck;
+    DestroyActor(imp);
+    DestroyActor(chicken);
+    DestroyActor(boss);
+    DestroyActor(fboss);
+    DestroyActor(stuck);
     delete a;
 }
 
@@ -574,7 +636,7 @@ TEST(Morph, PlayerWeaponViewHeightDeathAndSpace)
     EXPECT_TRUE(p->flags & MF_CORPSE);
     EXPECT_EQ(50, p->health); // death does not unmorph, and it does not rewrite health
 
-    delete p;
+    DestroyActor(p);
     delete a;
     game.mode = gm_heretic;
 }
@@ -630,8 +692,8 @@ TEST(Morph, PlayerStartChoiceAndSorcererScript)
     EXPECT_EQ(ACS_running, a->map.ACS_scripts[9].state);
     EXPECT_EQ(0, sorc->special3);
 
-    delete imp;
-    delete sorc;
+    DestroyActor(imp);
+    DestroyActor(sorc);
     delete a;
 }
 

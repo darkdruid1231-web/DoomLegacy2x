@@ -758,6 +758,13 @@ resources/SNDINFO.lmp) sfxinfo_t S_sfx[NUMSFX] =
 
 static vector<sfxinfo_t *> SoundStore; // keeps track of allocated sfx for deleting
 
+static void FreeSoundStore()
+{
+    for (size_t i = 0; i < SoundStore.size(); i++)
+        delete SoundStore[i];
+    SoundStore.clear();
+}
+
 static int soundnumber = 1;
 static byte def_multi = 0;
 static byte def_priority = 64;
@@ -766,6 +773,13 @@ static int def_pitch = 128;
 // Sound mappings
 map<const char *, sfxinfo_t *, less_cstring> SoundInfo; // tag => sound
 map<int, sfxinfo_t *> SoundID;                          // ID-number => sound
+
+// SoundStore, SoundInfo and SoundID are destroyed at exit and drop the
+// sfxinfo_t pointers without deleting them. Free the definitions first.
+static struct soundstore_shutdown_t
+{
+    ~soundstore_shutdown_t() { FreeSoundStore(); }
+} soundstore_shutdown;
 
 typedef map<const char *, sfxinfo_t *, less_cstring>::iterator sound_iter_t;
 typedef map<int, sfxinfo_t *>::iterator soundID_iter_t;
@@ -893,11 +907,7 @@ void S_ClearSounds()
         delete t->second;
     SoundSeqs.clear();
 
-    int n = SoundStore.size();
-    for (int i = 0; i < n; i++)
-        delete SoundStore[i];
-
-    SoundStore.clear();
+    FreeSoundStore();
     SoundInfo.clear();
     SoundID.clear();
 
