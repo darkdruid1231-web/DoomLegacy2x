@@ -1236,4 +1236,12 @@ if(WIN32)
       set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
     endif()
   endforeach()
+  # Heretic and Hexen parity tests are the same kind of shell script. Their names
+  # are generated, so disable every one rather than listing each spec.
+  get_property(_raven_tests DIRECTORY PROPERTY TESTS)
+  foreach(_t ${_raven_tests})
+    if(_t MATCHES "^parity_(heretic|hexen)_")
+      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
 endif()
