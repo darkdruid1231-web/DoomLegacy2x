@@ -11,7 +11,7 @@ Tool detail: `src/tests/parity/README.md`.
 
 ## Branch and commits
 
-- Work on `feature/1x-parity-port`. Commit and push directly to that branch. Do not open pull requests.
+- Branch off `main` and open a pull request against `main`. Do not push directly to `main`.
 - Never commit `DOOM1.WAD`, commercial IWADs (`doom.wad`, `doom2.wad`, Heretic, Hexen, Chex, …), or reference binaries (a 1.48.18 `doomlegacy`, or that tree's `legacy.wad`).
 - 2.x's own `src/resources/legacy.wad` is source. The shareware IWAD and the 1.48.18 binary stay outside the repo.
 
