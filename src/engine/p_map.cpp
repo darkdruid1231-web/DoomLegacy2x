@@ -2152,6 +2152,20 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
         // the vertical rise over that XY range is slope * range, and sine is sin(atan(slope))
         dz = sine / sqrt(1 - sine * sine) * temp;
     }
+    else
+    {
+        // 1x P_LineAttack (p_map.c:3382): the XY trace is the weapon range. A player shot
+        // is shortened by the look pitch only (engine version >= 128). The autoaim slope
+        // does not shorten it. Treating distance as a 3D length ended a melee swing early,
+        // so a glancing punch that 1.48.18 still reached missed.
+        temp = float(int(distance));
+        if (Inherits<PlayerPawn>())
+            temp *= Cos(pitch).Float();
+        float c = sqrtf(1.0f - sine * sine);
+        if (c < 1.0e-4f)
+            c = 1.0e-4f;
+        dz = sine / c * temp;
+    }
 
     // end point
     vec_t<fixed_t> delta(temp * Cos(ang), temp * Sin(ang), fixed_t(dz));
