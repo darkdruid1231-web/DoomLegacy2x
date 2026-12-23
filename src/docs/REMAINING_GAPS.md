@@ -32,22 +32,28 @@ Fixed:
 - Doom autoaim keeps the 1.48.18 fixed slope, so those pellet slopes match.
 - Demo versions before 112 end a hitscan with no puff when both sides of the hit line have a sky ceiling.
 - Pre-Boom demos clip things after a sector move with the blockmap walk, as 1.48.18 does.
+- Doom hitscans use the full weapon range on the XY plane. A steep melee swing no longer ends short of a glancing target.
+- Vanilla demos leave `EV_legacy` at 0, so `P_LookForPlayers` does not take the version 147 early stop. The search keeps going until two in-game players have been examined.
+- Before Legacy 1.44 a missile is not stopped just because the floor ahead is above its feet. `TryMove` only rejects a step taller than 24, and `ZMovement` explodes the missile if it is still at or below the floor.
 
-Still diverging (full length, first mismatch):
+Registered demo status (1.x writes one extra idle tic, same as shareware):
 
-| IWAD | Demo | Map | Tics run | First mismatch |
-|------|------|-----|----------|----------------|
-| `doom2.wad` | DEMO2 | MAP05 | 2001 | tic 978, corpse z 152 vs 96 |
-| `doom2.wad` | DEMO3 | MAP26 | 4471 | segment 2 tic 1, RNG index 183 vs 181 |
-| `doom2.wad` | DEMO1 | MAP11 | 1205 | tic 1055, corpse z 40 vs 44 |
-| `doom.wad`  | DEMO1 | E1M5  | 1710 | tic 346, RNG index 238 vs 235 |
-| `doom.wad`  | DEMO2 | E2M2  | 2347 | tic 268, player z 5 vs 0 |
-| `doom.wad`  | DEMO3 | E3M5  | 3863 | tic 2368, player position |
+| IWAD | Demo | Map | Result |
+|------|------|-----|--------|
+| `doom.wad` | DEMO1 | E1M5 | matches through tic 1709 (`parity_doom_demo1`) |
+| `doom.wad` | DEMO2 | E2M2 | matches through tic 2346 (`parity_doom_demo2`) |
+| `doom.wad` | DEMO3 | E3M5 | tic 2368, player position |
+| `doom2.wad` | DEMO1 | MAP11 | tic 1055, corpse z 40 vs 44 |
+| `doom2.wad` | DEMO2 | MAP05 | tic 978, corpse z 152 vs 96 |
+| `doom2.wad` | DEMO3 | MAP26 | segment 2 tic 1, RNG index 183 vs 181 |
 
-`doom2.wad` DEMO2: at tic 978 a crushed imp under a ceiling at 160 is at z 96 in 2.x and still at z 152 in
-1.48.18; 1.48.18 drops it on the next tic. `doom.wad` DEMO1: at tic 346 a sergeant at (-464, 1088) takes its
-first step in 1.48.18 and stays idle in 2.x, and 2.x makes three fewer `A_Chase` rolls. No registered demo
-matches for its full length, so none of them has a ctest yet.
+The earlier `doom.wad` DEMO2 tic 268 report was a stale dump. A fresh run of the tree before the hitscan fix already matched that tic; the real first mismatch was tic 1403, a berserk punch that aimed at an imp and then missed because the XY range had been shortened by the aim slope.
+
+`doom2.wad` DEMO2 tic 978: the corpse center is in sector 116 (floor 96) and its box overlaps the sector 119 lift. The lift floor goes 144, 152, 160 on tics 977–979. 2.x raises the corpse to 152 and then a second height clip on the same tic sets the floor back to 96. 1.48.18 keeps the corpse at 152 until the lift reaches 160, then drops it to 96. RNG still matches at the mismatch. Not yet found: why that second `CheckPosition` returns floor 96. Next step is to log which lines that clip visits, and whether the pre-Boom blockmap walk from commit 1e8f6ff changes the clip order.
+
+`doom2.wad` DEMO1 tic 1055: a corpse falls from z 67 to 54 in both engines, then 1.48.18 drops to 40 and 2.x to 44. The fall has not been traced yet.
+
+`doom2.wad` DEMO3 second life tic 1 and `doom.wad` DEMO3 tic 2368 have not been traced in this pass.
 
 Other Doom mismatches with 1.48.18, also on `main`:
 
