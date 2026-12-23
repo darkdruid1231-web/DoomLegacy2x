@@ -1,0 +1,56 @@
+
+--- a/src/heretic/m_random.c
++++ b/src/heretic/m_random.c
+@@ -51,9 +51,24 @@
+ int rndindex = 0;
+ int prndindex = 0;
+ 
++#include <stdio.h>
++#include <stdlib.h>
++extern int leveltime;
+ int P_Random(void)
+ {
+     prndindex = (prndindex + 1) & 0xff;
++    /* HX_W=<tic> or <lo>-<hi> (the 2.x tic label, leveltime+1): print every P_Random call with its caller's address */
++    {
++        static int lo = -1, hi = -1;
++        if (lo < 0)
++        {
++            lo = hi = 0;
++            if (getenv("HX_W") && sscanf(getenv("HX_W"), "%d-%d", &lo, &hi) >= 1 && !hi)
++                hi = lo;
++        }
++        if (lo && leveltime + 1 >= lo && leveltime + 1 <= hi)
++            fprintf(stderr, "RC %d %p idx=%d val=%d\n", leveltime + 1, __builtin_return_address(0), prndindex, rndtable[prndindex]);
++    }
+     return rndtable[prndindex];
+ }
+ 
+
+--- a/src/hexen/m_random.c
++++ b/src/hexen/m_random.c
+@@ -55,9 +55,24 @@
+ */
+ 
+ 
++#include <stdio.h>
++#include <stdlib.h>
++extern int leveltime;
+ int P_Random(void)
+ {
+     prndindex = (prndindex + 1) & 0xff;
++    /* HX_W=<tic> or <lo>-<hi> (the 2.x tic label, leveltime+1): print every P_Random call with its caller's address */
++    {
++        static int lo = -1, hi = -1;
++        if (lo < 0)
++        {
++            lo = hi = 0;
++            if (getenv("HX_W") && sscanf(getenv("HX_W"), "%d-%d", &lo, &hi) >= 1 && !hi)
++                hi = lo;
++        }
++        if (lo && leveltime + 1 >= lo && leveltime + 1 <= hi)
++            fprintf(stderr, "RC %d %p idx=%d val=%d\n", leveltime + 1, __builtin_return_address(0), prndindex, rndtable[prndindex]);
++    }
+     return rndtable[prndindex];
+ }
+ 

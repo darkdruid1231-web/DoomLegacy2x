@@ -10,7 +10,8 @@ D2=$1; MP=$2; SEED=$3; N=${4:-1500}; SK=${5:-3}; CL=${6:-0}; NP=${7:-1}
 command -v python3 >/dev/null || exit 77
 IWAD=$(readlink -f "$DL_HEXEN_WAD"); CH=$(readlink -f "$DL_CHOCOLATE_HEXEN"); D2=$(readlink -f "$D2")
 HERE=$(cd "$(dirname "$0")" && pwd)
-W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+# KEEP_DIR=<dir> keeps demo.wad, ref.txt and s2.txt there (for raven_callers.sh and for reading the dumps)
+if [ -n "$KEEP_DIR" ]; then W=$(mkdir -p "$KEEP_DIR" && cd "$KEEP_DIR" && pwd); else W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; fi
 python3 -I "$HERE/gen_hexen_demo.py" "$W/demo.wad" $MP $SEED $N $SK $CL $NP || exit 1
 # vanilla reads freed memory in places; a fixed address layout keeps the reference run repeatable
 NOASLR=; command -v setarch >/dev/null && NOASLR="setarch -R"

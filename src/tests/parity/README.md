@@ -1,5 +1,8 @@
 # Parity tooling (1x vs 2x)
 
+The method behind these tools (compare both engines tic by tic, find the first difference, fix, add a test) is written
+down in `src/docs/PARITY_METHOD.md`. Start there.
+
 Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
 `console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
 (`DL_STATEDUMP=file DL_MAXTICS=N`).  Apply with `patch -p1 -d <1x>/ < ref1x.patch`, build with
@@ -233,3 +236,9 @@ player state on every tic with `compare_raven_dump.py`. It reaches maps, monster
 weapons that the three shipped demos never use. Needs `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC` (the patched
 binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
 `tests/CMakeLists.txt` still diverge: see `docs/REMAINING_GAPS.md`.
+
+### Finding the missing roll: `raven_callers.sh`
+
+When a synth test says `RNG diverges at tic N`, run it again with `KEEP_DIR=<dir>`, then
+`raven_callers.sh <heretic|hexen> <2x dir> <dir> N [-deathmatch]`. It prints the vanilla and 2.x `P_Random` callers for
+that tic side by side. It needs chocolate built with `chocolate_raven_dump.patch` and `chocolate_raven_rng_callers.patch`.

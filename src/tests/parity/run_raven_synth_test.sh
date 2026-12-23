@@ -13,7 +13,8 @@ DMX=-demoextend
 command -v python3 >/dev/null || exit 77
 IWAD=$(readlink -f "$DL_HERETIC_WAD"); CH=$(readlink -f "$DL_CHOCOLATE_HERETIC"); D2=$(readlink -f "$D2")
 HERE=$(cd "$(dirname "$0")" && pwd)
-W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+# KEEP_DIR=<dir> keeps demo.wad, ref.txt and s2.txt there (for raven_callers.sh and for reading the dumps)
+if [ -n "$KEEP_DIR" ]; then W=$(mkdir -p "$KEEP_DIR" && cd "$KEEP_DIR" && pwd); else W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; fi
 python3 -I "$HERE/gen_raven_demo.py" "$W/demo.wad" $EP $MP $SEED $N $SK $NP || exit 1
 ( cd "$W" && HX_DUMP="$W/ref.txt" HOME="$W" SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 240 \
     "$CH" -iwad "$IWAD" -file "$W/demo.wad" -nosound -nomusic $DMF $DMX -timedemo XDEMO >/dev/null 2>&1 || true )

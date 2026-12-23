@@ -6,6 +6,7 @@ Doom Legacy 2.x (`src/`). Out-of-tree CMake build, C++11. Networking is **ENet**
 (set in `src/CMakeLists.txt`) only keeps the old OpenTNL type names compiling.
 There is no TNL library to enable. `src/lnet/` is an include-only stub.
 
+How parity is measured, and how to find and fix a divergence: `src/docs/PARITY_METHOD.md`.
 Open work: `src/docs/REMAINING_GAPS.md`. Historical parity notes: `src/docs/PARITY_GAPS.md`.
 Tool detail: `src/tests/parity/README.md`.
 
