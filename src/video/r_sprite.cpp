@@ -615,6 +615,25 @@ static void R_InstallSpriteLump(const char *name, int frame, int rot, bool flip)
     }
 }
 
+// Sprite names live in 5-byte records, so the first four characters are often
+// not aligned for a Sint32 load. Copy the bytes instead. Names shorter than
+// four characters are zero-padded and never read past the terminator.
+static Sint32 Sprite_NameWord(const char *p)
+{
+    char word[4] = {0, 0, 0, 0};
+    if (p)
+    {
+        int n = 0;
+        while (n < 4 && p[n])
+            n++;
+        if (n)
+            memcpy(word, p, n);
+    }
+    Sint32 packed;
+    memcpy(&packed, word, sizeof(packed));
+    return packed;
+}
+
 // We assume that the sprite is in Doom sprite format
 sprite_t *spritecache_t::Load(const char *p)
 {
@@ -622,7 +641,7 @@ sprite_t *spritecache_t::Load(const char *p)
     // consequental lumps starting with p to the sprite
 
     int i, l;
-    int intname = *reinterpret_cast<const Sint32 *>(p);
+    int intname = Sprite_NameWord(p);
 
     memset(sprtemp, -1, sizeof(sprtemp));
     maxframe = -1;
@@ -877,7 +896,7 @@ void spritepres_t::SetFrame(const state_t *st)
     // some sprites change name during animation (!!!)
     const char *name = spritenames[st->sprite];
 
-    if (!spr || spr->iname != *reinterpret_cast<const Sint32 *>(name))
+    if (!spr || spr->iname != Sprite_NameWord(name))
     {
         if (spr)
             spr->Release();
