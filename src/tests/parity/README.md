@@ -251,8 +251,11 @@ cases in parallel and prints one table; see the header of each script and `src/d
 
 ### Doom cases the shareware demos miss
 
-`run_doom_case_test.sh order-sp|order-coop|crush <DOOM1.WAD> <2x dir>` builds a small E1M1 PWAD and a
-version 109 demo. `order-*` lists a zombieman before the player start, so thinker order and the coop
-lastlook roll are visible. `crush` walks backward onto a W1 fast crusher; the dumps are compared through
-tic 41, while both engines are still applying crush hits. Needs `DL_1X_DIR`.
+`run_doom_case_test.sh order-sp|order-coop|order-dm|order-148|crush <DOOM1.WAD> <2x dir>` builds a small
+E1M1 PWAD and a demo. `order-*` lists a zombieman before the player start, so thinker order and the coop
+lastlook roll are visible. `order-dm` is a deathmatch demo: the player starts on a deathmatch spot, and
+the dumps are checked for thinker order and spawn RNG. `order-148` records a version 148 demo with
+1.48.18 and compares through tic 50, including the tic 9 wake. `crush` walks backward onto a W1 fast
+crusher; the dumps are compared through tic 150, past the rising stroke where crushing pauses. Needs
+`DL_1X_DIR`.
 `run_addbottic_test.sh <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.
