@@ -336,6 +336,11 @@ void Command_ExitGame_f()
     if (game.netgame && game.net)
         game.net->QuitNetGame();
 
+    // An attract demo still running here would keep its buffer and its cvars (1x
+    // Command_ExitGame_f runs after D_DisableDemo, which stops the demo first).
+    if (demoplayback)
+        game.StopDemo();
+
     // Resets the client side too (CL_Reset), the players and the game state.
     if (game.net)
         game.net->CL_Reset();
@@ -348,6 +353,9 @@ void Command_ExitGame_f()
 // shuts down the current game
 void Command_Reset_f()
 {
+    if (demoplayback)
+        game.StopDemo();
+
     game.SV_Reset(false);
 
     if (!game.dedicated)

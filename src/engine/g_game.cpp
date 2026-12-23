@@ -204,6 +204,12 @@ GameInfo::GameInfo()
     screenwipe = 0;
     refresh_viewborder = false;
     time = tic = 0;
+    demo_starting = false;
+    // the intro loop can be held on the current page (menu open), so the first page must
+    // already be drawable before AdvanceIntro() has run
+    demosequence = -1;
+    pagetic = 0;
+    pagename = "TITLEPIC";
 
     gtype = new GameType(); // TEST
 };
@@ -223,6 +229,7 @@ void GameInfo::StartIntro()
 
     demosequence = -1;
     pagetic = 0;
+    pagename = "TITLEPIC"; // drawn while the loop waits on an open menu
     paused = false;
     con.Toggle(true);
 }
@@ -622,7 +629,9 @@ bool GameInfo::Responder(event_t *ev)
       }
     */
 
-    // any key stops a demo and opens the menu, except while timing it (1x)
+    // any key stops a demo and opens the menu, except while timing it (1x).
+    // Menu::Open() ends the demo too: the menu is normally opened from Menu::Responder,
+    // which runs first and never reaches this.
     if (demoplayback && !timingdemo && ev->type == ev_keydown)
     {
         CheckDemoStatus();

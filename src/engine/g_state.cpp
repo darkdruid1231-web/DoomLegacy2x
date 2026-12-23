@@ -43,6 +43,9 @@
 #include "hud.h"
 #include "wi_stuff.h"
 
+#include "console.h"
+#include "m_menu.h"
+
 void GameInfo::AssignTeams()
 {
     int mode = cv_teamplay.value;
@@ -278,7 +281,9 @@ void GameInfo::Ticker()
     switch (state)
     {
         case GS_INTRO:
-            if (--pagetic <= 0)
+            // 1x D_AdvanceDemo: no new page while a menu or the console is up.  Otherwise
+            // the page under the menu would start the next attract demo behind it.
+            if (!Menu::active && !con.IsOpen() && --pagetic <= 0)
                 AdvanceIntro();
             break;
 
