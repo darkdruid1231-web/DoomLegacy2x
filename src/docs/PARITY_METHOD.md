@@ -25,10 +25,13 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | Tool | What it does |
 |---|---|
 | `chocolate_raven_dump.patch` | Patch for chocolate-doom: `HX_DUMP=file` writes `P tic x y z health angle prndindex` per tic. Apply with `patch -p1` in the chocolate-doom tree, build `chocolate-heretic` and `chocolate-hexen`. |
+| `chocolate_raven_actors.patch` | Third patch (apply after the first): adds `M tic x y z health` for every shootable thing to the dump. The cooperative tests and `actor_diff.py` need it. |
 | `chocolate_raven_rng_callers.patch` | Second patch (apply after the first): `HX_W=<tic>` or `<lo>-<hi>` prints every `P_Random` call with the caller's address. |
 | `gen_raven_demo.py`, `gen_hexen_demo.py` | Write a seeded random-input demo as a PWAD (`demo.wad`, lump `XDEMO`). Players 1 to 4, skill, class (Hexen). |
 | `run_raven_synth_test.sh`, `run_hexen_synth_test.sh` | Generate a demo, play it in chocolate and in headless 2.x, compare. Exit 77 = skipped (inputs missing). `KEEP_DIR=<dir>` keeps `demo.wad`, `ref.txt` and `s2.txt`. |
 | `compare_raven_dump.py` | The comparison. `RUN0_ONLY=1` compares only the first life (see traps). |
+| `actor_diff.py` | The first tic where *any* shootable thing differs, which is usually several tics before the RNG index does, and which thing and which field (`z 191.92 -> 223.20`). `actor_diff.py <s2.txt> <ref.txt>`; the synth scripts already ask 2.x for the full list (`DL_DUMP_SHOOTABLE=1`). |
+| `parity_sweep.sh` | Runs many cases in parallel and prints one table (in sync, or first bad tic and first bad actor). Vanilla dumps are cached, so the second sweep after a 2.x change only reruns 2.x. |
 | `raven_callers.sh` | Side by side list of vanilla and 2.x `P_Random` callers at one tic. This is how you find *which* call is missing or extra. |
 | `run_raven_demo_test.sh` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate. |
 | `diff_trace.py`, `compare_dumps.py`, ... | The Doom (1.x) side; see the README. |
@@ -41,9 +44,9 @@ for a deathmatch demo. See AGENTS.md for what the trace flags log.
 
 ```bash
 # chocolate-doom (any recent checkout), patched and built
-cd chocolate-doom && patch -p1 < <repo>/src/tests/parity/chocolate_raven_dump.patch
-patch -p1 < <repo>/src/tests/parity/chocolate_raven_rng_callers.patch
+cd chocolate-doom && for p in chocolate_raven_dump chocolate_raven_actors chocolate_raven_rng_callers; do patch -p1 < <repo>/src/tests/parity/$p.patch; done
 mkdir -p build && cd build && cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo .. && ninja chocolate-heretic chocolate-hexen
+# (if cmake trips over FluidSynth, add -DCMAKE_DISABLE_FIND_PACKAGE_FluidSynth=ON; the sound is not used)
 # keep the symbols: raven_callers.sh reads function names with addr2line
 
 # 2.x: see AGENTS.md (out-of-tree cmake + ninja). legacy.wad must sit next to doomlegacy.
@@ -74,6 +77,23 @@ Heretic: `run_raven_synth_test.sh <2x dir> <episode> <map> <seed> [tics skill pl
 
 For a difference that is not an RNG roll (a position, a health value) the dumps give the tic. Look at what differs
 and at the tics before it.
+
+### Many cases at once, and a faster loop
+
+```bash
+# a quick tier after every change: 300 tics, a few dozen cases, in parallel
+TICS=300 ../tests/parity/parity_sweep.sh heretic $PWD 1-5:1-9:1        # episodes x maps are given as ranges E:M:SEED
+TICS=1500 CLASS=1 ../tests/parity/parity_sweep.sh hexen $PWD 1-13:4     # cleric, maps 1 to 13, seed 4
+DM=1 PLAYERS=4 TICS=3000 ../tests/parity/parity_sweep.sh heretic $PWD 4:3:40
+```
+
+`REF_CACHE=<dir>` (the sweep sets it to `$OUT/refcache`) makes the synth scripts keep the slow vanilla dump keyed by
+the demo and the chocolate binary, so repeat runs after a 2.x edit take a second or two. A case that is "in sync" for
+far fewer tics than asked is marked SHORT: vanilla ended the run early (a death it cannot continue), so most of the
+case was not compared.
+
+When a case differs, look at it in this order: `actor_diff.py` (which thing, which field, how many tics before the RNG
+moved), then `raven_callers.sh` (which roll), then a temporary print.
 
 ### Getting at what vanilla did
 

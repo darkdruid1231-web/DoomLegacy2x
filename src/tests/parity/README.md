@@ -242,3 +242,9 @@ binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<see
 When a synth test says `RNG diverges at tic N`, run it again with `KEEP_DIR=<dir>`, then
 `raven_callers.sh <heretic|hexen> <2x dir> <dir> N [-deathmatch]`. It prints the vanilla and 2.x `P_Random` callers for
 that tic side by side. It needs chocolate built with `chocolate_raven_dump.patch` and `chocolate_raven_rng_callers.patch`.
+
+### `actor_diff.py` and `parity_sweep.sh`
+
+`actor_diff.py <s2.txt> <ref.txt>` names the first shootable thing that differs between the two dumps, tic by tic
+(needs the actors patch for chocolate). `parity_sweep.sh <heretic|hexen> <2x dir> <specs...>` runs many random-input
+cases in parallel and prints one table; see the header of each script and `src/docs/PARITY_METHOD.md`.

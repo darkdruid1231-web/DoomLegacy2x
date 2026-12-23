@@ -833,6 +833,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/test_diff_trace.py)
     add_test(NAME frame_compare_script
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/compare_frames.py selftest)
+    add_test(NAME actor_diff_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/actor_diff.py selftest)
 endif()
 
 # trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
