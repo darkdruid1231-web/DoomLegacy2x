@@ -12,6 +12,7 @@
 #include "dehacked.h"
 #include "dstrings.h"
 #include "info.h"
+#include "z_zone.h"
 
 extern byte cheat_noclip_seq[];
 extern byte cheat_commercial_noclip_seq[];
@@ -67,6 +68,13 @@ TEST(DehackedFreedoom, StringsAndCheatDoNotCrash)
     // cheat lines with no name or no '=' are warnings.
     EXPECT_GE(DEH.ErrorCount(), 4);
 
+    // ApplyBexString stores Z_StrDup copies in text[]. Restoring the original
+    // literals drops those copies, so free them first. The originals are
+    // string literals and must not be freed.
+    if (::text[TXT_GOTARMOR] != saved_armor)
+        Z_Free(const_cast<char *>(::text[TXT_GOTARMOR]));
+    if (::text[TXT_QUITMSG] != saved_quit)
+        Z_Free(const_cast<char *>(::text[TXT_QUITMSG]));
     ::text[TXT_GOTARMOR] = saved_armor;
     ::text[TXT_QUITMSG] = saved_quit;
     const_cast<weaponstate_t *>(flash)->tics = saved_tics;
