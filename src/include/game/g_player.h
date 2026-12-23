@@ -238,6 +238,11 @@ class PlayerInfo : public NetConnection
     /// \name Controls
     //@{
     ticcmd_t cmd; ///< current state of the player's controls
+    /// Hexen demos only: the demo's own forward / side values, which a cmd (a char, 100 per run)
+    /// cannot hold exactly; 0 when not playing such a demo.  See HexenThrust().
+    int demo_raw_forward = 0, demo_raw_side = 0;
+    int demo_raw_turn = 0;       ///< Hexen demo angleturn, added to the full-precision yaw
+    bool demo_raw_turn_valid = false;
     int invTics;  ///< When >0, show inventory in HUD
     int invSlot;  ///< Active inventory slot is pawn->inventory[invSlot]
     int invPos;   ///< Position of the active slot on HUD, always 0-6

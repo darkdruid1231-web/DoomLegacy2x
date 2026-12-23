@@ -349,7 +349,7 @@ bool GameInfo::CL_SpawnClient()
 
 bool GameInfo::CL_StartGame()
 {
-    CONS_Printf("starting client game...\n");
+    CONS_Debug(dbg::CAT_NET, "starting client game...\n");
 
     // add local players
     int n = 1 + cv_splitscreen.value;

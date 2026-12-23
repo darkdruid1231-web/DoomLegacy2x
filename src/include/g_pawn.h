@@ -53,6 +53,15 @@ enum pclass_t
     NUMCLASSES
 };
 
+/// Acceleration (units per tic) that a Hexen player gets from running, hexen p_user.c P_MovePlayer:
+/// P_Thrust(cmd * 2048) with the class' MaxPlayerMove (fighter 60, cleric 50, mage 45) as the cmd.
+float HexenRunThrust(int pclass);
+
+/// Thrust of one axis: \p cmd (100 = the class' full run) or, when a demo gave the original value,
+/// that \p raw value exactly (a cmd is a char, 100 per run cannot hold every original value).
+/// Not on the ground (and not flying) only 1/256 is left of it, hexen P_MovePlayer.
+float HexenThrust(int cmd, int pclass, int raw, bool onground = true);
+
 /// \brief Pawn type definition. Each instant defines a DECORATE class.
 /// \ingroup g_thing
 /*!
@@ -132,6 +141,7 @@ class PlayerPawn : public Pawn
     bool attackdown;
     bool usedown;
     bool jumpdown; ///< don't jump like a monkey!
+    int jump_tics = 0; ///< Hexen: tics before another jump is allowed
     //@}
 
     int refire;     ///< Refired shots are less accurate. to Pawn?
@@ -172,6 +182,8 @@ class PlayerPawn : public Pawn
 
     /// Current sector special (lava/slime/water...)
     int specialsector;
+    int die_damage = 0;    ///< Heretic: the damage that killed the pawn (the flame death test)
+    bool lava_hit = false; ///< Heretic: the damage being dealt is from a lava sector (the flame thrower roll)
 
     /// Gun flashes light up nearby areas.
     int extralight;
@@ -195,6 +207,18 @@ class PlayerPawn : public Pawn
     /// 1x A_Fall on the Doom player's death states: tics left until the corpse health rule applies
     /// (saved in savegames).
     int falltics;
+    /// Heretic extreme death: tics until the (vanilla A_SkullPop) head pops off, 0 if none.
+    int skullpop_tics = 0;
+    /// Heretic flame death (vanilla S_PLAY_FDTH1..20): 0 none, 1 the burn animation, 2 waiting in FDTH19,
+    /// 3 FDTH20 before the corpse is removed. burn_tics counts the current state. burn_reborn is the
+    /// P_DeathThink special2 = 666 flag that A_CheckBurnGone looks for.
+    int reborn_tic = -1; ///< map tic in which the player was dissociated from this corpse (RebornPlayer)
+    int burn_phase = 0;
+    int burn_tics = 0;
+    bool burn_reborn = false;
+    bool BurnCorpseTick(); ///< runs the burn states, true if the corpse was removed
+    /// the popped head (vanilla attaches the player's view to it; used by the headless dump only)
+    class DActor *skull = nullptr;
     /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under
     /// deep water (cvar drown), both in tics and saved in savegames.
     int tired, drown;

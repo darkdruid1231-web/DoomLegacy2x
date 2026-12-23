@@ -50,6 +50,8 @@
 #include "w_wad.h"
 #include "z_zone.h"
 
+static int demo_saved_split = -1; // split screen setting before a multiplayer demo
+
 extern bool singletics;
 
 bool timingdemo;     // if true, exit with report on completion
@@ -389,6 +391,115 @@ static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &
     }
 }
 
+/// Hexen's MaxPlayerMove per class (hexen g_game.c): a full run, forward and sideways alike.
+/// 2x takes 100 for a full run, whatever the class (see PlayerPawn::Move).
+static const int hexen_run_forward[3] = {60, 50, 45};
+
+static int ScaleToFullRun(int v, int run)
+{
+    int r = (v * 200 + (v >= 0 ? run : -run)) / (2 * run); // v * 100 / run, rounded
+    return r > 100 ? 100 : (r < -100 ? -100 : r);
+}
+
+/// Hexen artifact numbers (hexen h2def.h artitype_t) in the 2x item enum.
+static int HexenArtifactTo2x(int a)
+{
+    static const int table[16] = {arti_none,         arti_invulnerability, arti_health,    arti_superhealth,
+                                  arti_healingradius, arti_summon,         arti_torch,     arti_pork,
+                                  arti_fly,           arti_blastradius,    arti_poisonbag, arti_teleportother,
+                                  arti_speed,         arti_boostmana,      arti_boostarmor, arti_teleport};
+    if (a < 16)
+        return table[a];
+    if (a <= 32) // the puzzle items follow in the same order
+        return arti_puzzskull + (a - 16);
+    return arti_none;
+}
+
+void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, RavenDemoState &st,
+                       short facing, ticcmd_t &c)
+{
+    const bool hexen = (mode == gm_hexen);
+    if (pclass < 0 || pclass > 2)
+        pclass = 0;
+
+    c = ticcmd_t();
+    if (hexen)
+    {
+        c.forward = ScaleToFullRun(d.forward, hexen_run_forward[pclass]);
+        c.side = ScaleToFullRun(d.side, hexen_run_forward[pclass]); // sidemove is thrust like forwardmove
+    }
+    else
+    {
+        c.forward = d.forward * 2; // 2x walks with twice the units of 1x, as for Doom
+        c.side = d.side * 2;
+    }
+    c.yaw = short(facing + d.angle);
+
+    // buttons: the same bits as Doom
+    c.buttons = d.buttons & (demofmt::VBT_ATTACK | demofmt::VBT_USE);
+    if (d.buttons & demofmt::VBT_CHANGE)
+    {
+        int slot = (d.buttons & demofmt::VBT_WEAPONMASK) >> demofmt::VBT_WEAPONSHIFT;
+        int w;
+        if (hexen)
+            w = wp_hexen + pclass + 3 * (slot & 3); // fighter 0,3,6,9, cleric 1,4,7,10, mage 2,5,8,11
+        else
+        {
+            // heretic: staff, goldwand, crossbow, blaster, skullrod, phoenixrod, mace, gauntlets, beak
+            static const int table[9] = {wp_staff,    wp_goldwand, wp_crossbow, wp_blaster, wp_skullrod,
+                                         wp_phoenixrod, wp_mace,   wp_gauntlets, wp_beak};
+            w = table[slot > 8 ? 0 : slot];
+        }
+        c.buttons |= (w + 1) << ticcmd_t::WEAPONSHIFT;
+    }
+
+    // fly up / down
+    int fly = demofmt::RavenFly(d.lookfly);
+    if (fly > 0)
+        c.buttons |= ticcmd_t::BT_JUMP;
+    else if (fly < 0 && fly != demofmt::RAVEN_TOCENTER)
+        c.buttons |= ticcmd_t::BT_FLYDOWN;
+
+    // arti: the artifact to use, and Hexen's jump
+    if (hexen && (d.arti & demofmt::RAVEN_AFLAG_JUMP))
+        c.buttons |= ticcmd_t::BT_JUMP;
+    if (!(d.arti & demofmt::RAVEN_AFLAG_SUICIDE))
+    {
+        int a = d.arti & demofmt::RAVEN_AFLAG_MASK;
+        int t = a ? (hexen ? HexenArtifactTo2x(a) : a) : 0; // Heretic's order is the 2x order
+        c.item = t ? t + 1 : 0; // ticcmd item is the artifact type + 1 (see PlayerPawn::Think)
+    }
+
+    // look: P_PlayerThink of Hexen and Heretic
+    int look = demofmt::RavenLook(d.lookfly);
+    if (look)
+    {
+        if (look == demofmt::RAVEN_TOCENTER)
+            st.centering = true;
+        else
+        {
+            // a step past +90 or -110 is not taken (p_user.c), it does not stop at the limit
+            int next = st.lookdir + 5 * look;
+            if (next <= 90 && next >= -110)
+                st.lookdir = next;
+        }
+    }
+    if (st.centering)
+    {
+        if (st.lookdir > 0)
+            st.lookdir -= 8;
+        else if (st.lookdir < 0)
+            st.lookdir += 8;
+        if (abs(st.lookdir) < 8)
+        {
+            st.lookdir = 0;
+            st.centering = false;
+        }
+    }
+    // 110 original units are about 33 degrees
+    c.pitch = short(angle_t(int(st.lookdir * 0.3 * (double(ANG45) / 45.0))) >> 16);
+}
+
 /// Called every game tic from GameInfo::Ticker: feeds the demo into / out of the players' cmds.
 /// Returns false when the demo ended (the game was torn down, the map must not tick).
 bool GameInfo::RunDemoTic()
@@ -443,6 +554,50 @@ bool GameInfo::RunDemoTic()
                     it->second->cmd = cur;
                     pending[n] = c;
                     pending_turn[n] = d.angle;
+                }
+                continue;
+            }
+            if (demo_header.format == demofmt::DEMO_FORMAT_RAVEN)
+            {
+                demofmt::DemoCmd d;
+                int r = demofmt::ReadRavenTic(demo_p, demobuffer + demo_len - demo_p, d);
+                if (r <= 0)
+                {
+                    CheckDemoStatus();
+                    return false;
+                }
+                demo_p += r;
+                player_iter_t it = Players.find(n + 1);
+                if (it != Players.end())
+                {
+                    static RavenDemoState rstate[demofmt::MAX_DEMO_PLAYERS];
+                    const bool first_tic =
+                        demo_p - demobuffer == (ptrdiff_t)(r + (mode == gm_hexen ? demofmt::RAVEN_HEADER_HEXEN
+                                                                                 : demofmt::RAVEN_HEADER_HERETIC));
+                    if (first_tic)
+                        rstate[n] = RavenDemoState(); // the first tic
+                    // Like the Doom path above, the cmd read for a tic is run one tic later (found by
+                    // comparing with chocolate-hexen: the player otherwise acts a tic ahead of the world)
+                    static demofmt::DemoCmd prev[demofmt::MAX_DEMO_PLAYERS];
+                    static bool have_prev[demofmt::MAX_DEMO_PLAYERS];
+                    if (!have_prev[n] || first_tic)
+                    {
+                        prev[n] = demofmt::DemoCmd();
+                        have_prev[n] = true;
+                    }
+                    const demofmt::DemoCmd run = prev[n];
+                    prev[n] = d;
+                    PlayerPawn *pw = it->second->pawn;
+                    short facing = pw ? short(pw->yaw >> 16) : 0;
+                    if (!pw)
+                        demo_spawn_turn = run.angle;
+                    RavenDemoToTiccmd(run, mode, demo_header.player_class[n], rstate[n], facing, c);
+                    it->second->cmd = c;
+                    // the exact values, a cmd cannot hold them (Heretic's are exact doubled)
+                    it->second->demo_raw_forward = (mode == gm_hexen) ? run.forward : 0;
+                    it->second->demo_raw_side = (mode == gm_hexen) ? run.side : 0;
+                    it->second->demo_raw_turn = run.angle;
+                    it->second->demo_raw_turn_valid = true;
                 }
                 continue;
             }
@@ -524,7 +679,20 @@ void GameInfo::PlayDemo(char *defdemoname)
 
     demofmt::DemoHeader h;
     size_t hn = demofmt::ReadHeader(buf, len, h);
-    bool vanilla = false;
+    bool vanilla = false, raven = false;
+    if (!hn && mode >= gm_heretic)
+    {
+        // the demos in the Heretic and Hexen IWADs
+        hn = demofmt::ReadRavenHeader(buf, len, mode == gm_hexen, h);
+        raven = (hn != 0);
+        // the Raven demo header has no such flag: vanilla G_InitNew gives the monster missiles their fast
+        // speeds (and A_Chase its fast chase) for the nightmare skill; monsters do not respawn
+        if (raven && h.skill == sk_nightmare)
+            h.fast = 1;
+        // the Raven demo header has no deathmatch flag either: the command line sets it, as it does in vanilla
+        if (raven && M_CheckParm("-deathmatch"))
+            h.deathmatch = 1;
+    }
     if (!hn)
     {
         // the demos in the IWADs are vanilla Doom 1.9 demos
@@ -539,7 +707,7 @@ void GameInfo::PlayDemo(char *defdemoname)
         fail();
         return;
     }
-    if (!vanilla)
+    if (!vanilla && !raven)
     {
         if (h.demo_version < 120 || h.demo_version > LEGACY_VERSION)
         {
@@ -554,10 +722,10 @@ void GameInfo::PlayDemo(char *defdemoname)
 
     // find the map: vanilla demos give a 1-based episode and map, Legacy ones the map number
     int startmap = h.map, startep = h.episode;
-    if (vanilla)
+    if (vanilla || raven)
     {
         char mapname[16];
-        if (mode == gm_doom2)
+        if (mode == gm_doom2 || mode == gm_hexen)
             snprintf(mapname, sizeof(mapname), "MAP%02d", h.map);
         else
             snprintf(mapname, sizeof(mapname), "E%dM%d", h.episode, h.map);
@@ -600,6 +768,17 @@ void GameInfo::PlayDemo(char *defdemoname)
     demo_old.clear();
     demo_old.resize(demofmt::MAX_DEMO_PLAYERS);
 
+    // a demo with several players is played by that many local players (split screen)
+    int demo_np = 0;
+    for (int i = 0; i < demofmt::MAX_DEMO_PLAYERS; i++)
+        if (h.player_in_game[i])
+            demo_np++;
+    if ((vanilla || raven) && demo_np > 1)
+    {
+        demo_saved_split = cv_splitscreen.value;
+        cv_splitscreen.Set(demo_np - 1);
+    }
+
     // start the game the demo was recorded in
     demo_starting = true;
     bool started = SV_SpawnServer(false);
@@ -611,7 +790,7 @@ void GameInfo::PlayDemo(char *defdemoname)
         demo_saved = true;
 
         Downgrade(h.demo_version);
-        if (vanilla)
+        if (vanilla || raven)
         {
             // vanilla rules: no Boom/MBF behaviour, and none of the settings 1x added later
             demofmt::DemoOptions vo;
@@ -626,6 +805,8 @@ void GameInfo::PlayDemo(char *defdemoname)
         cv_fastmonsters.Set(h.fast);
         cv_nomonsters.Set(h.nomonsters);
 
+        if (raven && mode == gm_hexen)
+            LocalPlayers[0].ptype = 37 + (h.player_class[0] <= 2 ? h.player_class[0] : 0); // fighter, cleric, mage
         demoplayback = true; // before the start, so the first tic is already read from the demo
         started = SV_StartGame(skill_t(h.skill), startmap, startep);
     }
@@ -667,6 +848,12 @@ void G_TimeDemo(char *name)
 // does not write the demo's settings into config.cfg.
 void GameInfo::RestoreDemoSettings()
 {
+    // (changing the split screen count removes players: only once the game that has them is gone)
+    if (demo_saved_split >= 0 && Players.empty())
+    {
+        cv_splitscreen.Set(demo_saved_split);
+        demo_saved_split = -1;
+    }
     if (!demo_saved)
         return;
     ApplyDemoOptions(demo_saved_opts, LEGACY_VERSION, false);
@@ -696,6 +883,11 @@ void GameInfo::StopDemo()
     if (currentcluster)
         currentcluster->Finish(0);
     SV_Reset(false);
+    if (demo_saved_split >= 0)
+    {
+        cv_splitscreen.Set(demo_saved_split);
+        demo_saved_split = -1;
+    }
     SetState(GS_INTRO);
     if (!pagename)
         pagename = "TITLEPIC";

@@ -1,5 +1,8 @@
 # Parity tooling (1x vs 2x)
 
+The method behind these tools (compare both engines tic by tic, find the first difference, fix, add a test) is written
+down in `src/docs/PARITY_METHOD.md`. Start there.
+
 Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
 `console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
 (`DL_STATEDUMP=file DL_MAXTICS=N`).  Apply with `patch -p1 -d <1x>/ < ref1x.patch`, build with
@@ -211,3 +214,45 @@ the expected lines are what 1x prints for the same script. Notes:
 - `objstate`/`get/setobjproperty` state selectors are indices of the 2x state table. `playdemo` is deferred through
   the console like every 2x demo start. `setfade` is drawn by `V_DrawFSFade` (software: palette blend, GL: tinted
   quad) and cleared with the level, like 1x `fs_fadealpha`. `clock`/`clocktic` use `game.tic`, the 2x `gametic` (counts across levels like 1x); the first level starts one tic later than in 1x (2x loads the level after incrementing the tic), so only `> 0` is compared.
+
+### Heretic and Hexen demos against chocolate-doom
+
+`run_raven_demo_test.sh <heretic|hexen> <2x dir> <demo>` replays `demo1`–`demo3` in headless 2.x and
+`compare_raven_dump.py` requires the same RNG index (`prndindex`) and player x/y/z/health on every tic
+as a reference dump. Make the reference: apply `chocolate_raven_dump.patch` (`patch -p1`) to
+chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
+`HX_DUMP=heretic_demo1.txt SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy chocolate-heretic -iwad heretic.wad -nosound -nomusic -timedemo demo1`
+(the same for the other demos; name the files `<game>_demo<N>.txt`). Run the ctests with
+`DL_HERETIC_WAD`, `DL_HEXEN_WAD` and `DL_RAVEN_REF` (the directory of dumps) set, and with a
+`legacy.wad` rebuilt by `src/build_wad.sh` next to `doomlegacy`; without them they skip (77).
+`parity_heretic_demo1`–`3` and `parity_hexen_demo1`–`3`.
+
+### Heretic random-input demos against chocolate-heretic
+
+`run_raven_synth_test.sh <2x dir> <episode> <map> <seed> [tics] [skill]` builds a demo of seeded random
+inputs (`gen_raven_demo.py`: movement, turning, fire, use, weapon changes), plays it in headless 2.x and in
+chocolate-heretic (built with `chocolate_raven_dump.patch`, run live with `HX_DUMP`), and compares RNG index and
+player state on every tic with `compare_raven_dump.py`. It reaches maps, monsters, lava and sludge, volcanoes and
+weapons that the three shipped demos never use. Needs `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC` (the patched
+binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
+`tests/CMakeLists.txt` still diverge: see `docs/REMAINING_GAPS.md`.
+
+### Finding the missing roll: `raven_callers.sh`
+
+When a synth test says `RNG diverges at tic N`, run it again with `KEEP_DIR=<dir>`, then
+`raven_callers.sh <heretic|hexen> <2x dir> <dir> N [-deathmatch]`. It prints the vanilla and 2.x `P_Random` callers for
+that tic side by side. It needs chocolate built with `chocolate_raven_dump.patch` and `chocolate_raven_rng_callers.patch`.
+
+### `actor_diff.py` and `parity_sweep.sh`
+
+`actor_diff.py <s2.txt> <ref.txt>` names the first shootable thing that differs between the two dumps, tic by tic
+(needs the actors patch for chocolate). `parity_sweep.sh <heretic|hexen> <2x dir> <specs...>` runs many random-input
+cases in parallel and prints one table; see the header of each script and `src/docs/PARITY_METHOD.md`.
+
+### Doom cases the shareware demos miss
+
+`run_doom_case_test.sh order-sp|order-coop|crush <DOOM1.WAD> <2x dir>` builds a small E1M1 PWAD and a
+version 109 demo. `order-*` lists a zombieman before the player start, so thinker order and the coop
+lastlook roll are visible. `crush` walks backward onto a W1 fast crusher; the dumps are compared through
+tic 41, while both engines are still applying crush hits. Needs `DL_1X_DIR`.
+`run_addbottic_test.sh <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.

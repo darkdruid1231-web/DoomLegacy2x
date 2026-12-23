@@ -50,10 +50,31 @@ byte M_Random();
 
 /// As M_Random, but used only by the play simulation.
 byte P_Random();
+byte P_GetRandomIndex();
+void P_SetRandomIndex(byte i);
 int P_SignedRandom();
+
+/// Raven (Heretic/Hexen) code scales one P_Random() byte straight into 16.16 fixed point, as in
+/// "(P_Random() - 128) << 12". These give the same value in map units (raw / 65536), and always
+/// make exactly one roll, so the RNG stays in step with the original.
+inline float P_RandomUnits(int bias, int shift)
+{
+    return float((int(P_Random()) - bias) * (1 << shift)) / 65536.0f;
+}
+
+/// "P_SubRandom() << shift": two rolls, first minus second (the order the original evaluates them).
+inline float P_SubRandomUnits(int shift)
+{
+    const int a = P_Random();
+    const int b = P_Random();
+    return float((a - b) * (1 << shift)) / 65536.0f;
+}
 
 /// Cosmetic stream (1x m_random.c:68): blood splat placement. Not part of the play simulation.
 byte N_Random();
+
+/// Switch the table to Hexen's (its demos and its RNG sequence need it).
+void M_UseHexenRandomTable();
 
 // Fix randoms for demos.
 void M_ClearRandom();

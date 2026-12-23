@@ -87,14 +87,26 @@ static bool Collect(Thinker *t)
         num = 1; // player 1 start; 1x dumps mobj->info->doomednum, which is 1 for MT_PLAYER
     else if (DActor *d = a->Inherits<DActor>())
     {
-        if (!(d->flags & MF_COUNTKILL))
+        // DL_DUMP_SHOOTABLE=1 also lists barrels, pods and other shootable things (the vanilla
+        // reference dump has no COUNTKILL filter), to find what a player collided with
+        static const bool all_shootable = getenv("DL_DUMP_SHOOTABLE") != NULL;
+        if (!(d->flags & (all_shootable ? MF_SHOOTABLE : MF_COUNTKILL)))
             return true;
         num = d->info->doomednum;
     }
     else
         return true;
 
-    Line l = {num, a->pos.x.Float(), a->pos.y.Float(), a->pos.z.Float(), a->health};
+    // the vanilla dump prints player_t::health, which stops at 0 while the mobj's goes negative
+    int hp = a->health;
+    if (game.mode >= gm_heretic && num == 1 && a->Inherits<PlayerPawn>() && hp < 0)
+        hp = 0;
+    // vanilla A_SkullPop moves the player's mobj to the flying head
+    const Actor *at = a;
+    if (PlayerPawn *pp = a->Inherits<PlayerPawn>())
+        if (pp->skull)
+            at = pp->skull;
+    Line l = {num, at->pos.x.Float(), at->pos.y.Float(), at->pos.z.Float(), hp};
     lines.push_back(l);
     return true;
 }

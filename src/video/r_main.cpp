@@ -612,43 +612,43 @@ void R_Init()
     // TestAnims();
 
     // Read texture animations, insert them into the cache, replacing the originals.
-    CONS_Printf("R_Init: reading ANIMDEFS/ANIMATED\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: reading ANIMDEFS/ANIMATED\n");
     if (R_Read_ANIMDEFS(fc.FindNumForName("ANIMDEFS")) < 0)
         R_Read_ANIMATED(fc.FindNumForName("ANIMATED"));
 
     // prepare the window border textures
-    CONS_Printf("R_Init: R_InitViewBorder\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitViewBorder\n");
     R_InitViewBorder();
 
     // setsizeneeded is set true, the viewport params will be recalculated before next rendering.
-    CONS_Printf("R_Init: R_SetViewSize\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_SetViewSize\n");
     R_SetViewSize();
-    CONS_Printf("R_Init: R_SetViewSize done\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_SetViewSize done\n");
 
     // load lightlevel colormaps and Boom extra colormaps
-    CONS_Printf("R_Init: R_InitColormaps\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitColormaps\n");
     R_InitColormaps();
-    CONS_Printf("R_Init: R_InitColormaps done\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitColormaps done\n");
 
     // initialize sw renderer lightlevel tables (colormaps...)
-    CONS_Printf("R_Init: R_InitLightTables\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitLightTables\n");
     R_InitLightTables();
 
     // load playercolor translation colormaps
-    CONS_Printf("R_Init: R_InitTranslationTables\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitTranslationTables\n");
     R_InitTranslationTables();
 
     // load or create translucency tables
-    CONS_Printf("R_Init: R_InitTranslucencyTables\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitTranslucencyTables\n");
     R_InitTranslucencyTables();
 
-    CONS_Printf("R_Init: R_InitDrawNodes\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitDrawNodes\n");
     R_InitDrawNodes();
 
     framecount = 0;
 
     // load crosshairs
-    CONS_Printf("R_Init: loading crosshairs\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: loading crosshairs\n");
     int startlump = fc.FindNumForName("CROSHAI1");
     if (startlump >= 0)
     {
@@ -665,13 +665,13 @@ void R_Init()
     // NOTE: InitNormalMapShader() calls GL functions — only call in OpenGL mode.
     if (rendermode == render_opengl)
     {
-        CONS_Printf("R_Init: InitNormalMapShader\n");
+        CONS_Debug(dbg::CAT_VIDEO, "R_Init: InitNormalMapShader\n");
         InitNormalMapShader();
         if (normalmap_shaderprog)
             materials.AssignNormalMapShader(normalmap_shaderprog);
     }
 
-    CONS_Printf("R_Init: done\n");
+    CONS_Debug(dbg::CAT_VIDEO, "R_Init: done\n");
 }
 
 //

@@ -295,7 +295,7 @@ void floor_t::Think()
     if (res == res_pastdest)
     {
         if (type & SetTexture)
-            sector->floorpic = texture;
+            sector->SetFloorPic(texture);
 
         if (type & SetSpecial)
         {
@@ -438,14 +438,14 @@ int Map::EV_DoChange(line_t *line, int changetype)
         switch (changetype)
         {
             case trigChangeOnly:
-                sec->floorpic = line->frontsector->floorpic;
+                sec->SetFloorPic(line->frontsector->floorpic);
                 sec->special = line->frontsector->special;
                 break;
             case numChangeOnly:
                 secm = sec->FindModelFloorSector(sec->floorheight);
                 if (secm) // if no model, no change
                 {
-                    sec->floorpic = secm->floorpic;
+                    sec->SetFloorPic(secm->floorpic);
                     sec->special = secm->special;
                 }
                 break;
@@ -510,11 +510,16 @@ int Map::EV_BuildStairs(unsigned tag, int type, fixed_t speed, fixed_t stepsize,
                 if (tsec->floorpic != texture)
                     continue;
 
+                // vanilla Heretic raises the next step's height before it looks at whether that floor moves
+                if (game.mode == gm_heretic)
+                    height += stepsize;
+
                 // if sector's floor already moving, look for another
                 if (tsec->Active(sector_t::floor_special)) // jff 2/22/98
                     continue;
 
-                height += stepsize;
+                if (game.mode != gm_heretic)
+                    height += stepsize;
                 sec = tsec;
                 secnum = newsecnum;
 

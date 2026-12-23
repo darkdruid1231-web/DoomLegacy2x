@@ -366,6 +366,7 @@ class Actor : public Thinker, public NetObject
     Uint32 flags2;
     Uint32 flags3;  ///< MBF21/Hexen extended flags.
     Uint32 eflags;
+    bool xy_blocked_by_thing = false; ///< Hexen BlockingMobj: the last XY move bumped into a thing
     int thrust_damage = -1; ///< damage the knockback is computed from; -1: the damage itself (1x thrusts before armor)
     int bot_holds;  ///< bots that still point at this Actor after it was removed (1x ref count)
 
@@ -381,6 +382,13 @@ class Actor : public Thinker, public NetObject
     std::list<Actor *>::iterator citer; ///< position in Map::classlist[cclass], valid when cclass >= 0
 
     Actor *owner;  ///< Owner of this Actor. For example, for missiles this is the shooter.
+    bool owner_removed = false; ///< the owner was removed (vanilla Heretic keeps reading the stale mobj)
+    vec_t<fixed_t> stale_owner_pos;    ///< where the removed owner stood (valid when owner_removed)
+    fixed_t stale_owner_height;        ///< and how tall it was
+    /// Vanilla Heretic: target pointing at a removed mobj, which a floater still steers towards.
+    bool stale_target = false;
+    vec_t<fixed_t> stale_target_pos;
+    fixed_t stale_target_height;
     Actor *target; ///< Thing being chased/attacked (or NULL), also the target for missiles.
     Actor *tracer; ///< MBF21: homing/aiming target of this actor (1x tracer), cleared when it is removed
     Actor *lastenemy; ///< MBF/Boom: previous target, remembered so monsters do not go back to sleep (1x lastenemy)
@@ -422,11 +430,15 @@ class Actor : public Thinker, public NetObject
     virtual void XYMovement();
     virtual void ZMovement();
     bool BouncerZMovement();  ///< MBF bouncer z motion (1x P_ZMovement "bouncer:"); true if the floater pass should follow
+    fixed_t zstep_oldz = fixed_t(0); ///< z before this tic's z step (vanilla Hexen skips the step when a monster would end up in a solid thing)
     void ZMovementAfterStep(); ///< the part of ZMovement after the z step (floater, things, floor, gravity)
     virtual void LandOnThing(Actor *a);
     virtual void LandOnFloor(bool floor = true); ///< hit either floor or ceiling
 
     virtual void XYFriction(fixed_t oldx, fixed_t oldy);
+    bool h_onmobj = false; ///< vanilla Heretic MF2_ONMOBJ: set when a player lands on a thing, never cleared
+    bool heretic_corpse_passmobj = false; ///< vanilla Heretic G_CheckSpot gives a respawning player's old corpse MF2_PASSMOBJ back
+    bool xy_lowfriction = false; ///< vanilla Heretic: the thing started this XYMovement in a Friction_Low sector
     virtual void Thrust(angle_t angle, fixed_t move);
 
     int HitFloor();
@@ -534,6 +546,7 @@ class DActor : public Actor
     int nodewait;       ///< tics a patrolling monster waits at this node
 
     Sint32 special1, special2, special3; ///< mobjtype dependent general storage
+    int missile_damage = -1;              ///< vanilla mobj->damage: replaces the info damage of a missile when >= 0
 
   public:
     /// create a nonfunctional special DActor

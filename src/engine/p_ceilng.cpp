@@ -250,7 +250,9 @@ void crusher_t::Think()
     if (type & InStasis)
         return; // in stasis
 
-    int res = mp->T_MovePlane(sector, speed, destheight, crush, 1);
+    // vanilla Heretic T_MoveCeiling only crushes on the way down
+    int res = mp->T_MovePlane(sector, speed, destheight,
+                              (game.mode == gm_heretic && speed > 0) ? 0 : crush, 1);
 
     if (res == res_pastdest)
     {

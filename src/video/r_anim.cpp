@@ -107,6 +107,10 @@ class AnimatedMaterial
     int currentframe;   ///< current frame index
     float nextchange;   ///< when will the current frame end?
     bool master;        ///< master copy (the one which owns (and deletes) the frames)
+    const AnimatedMaterial *follow = nullptr; ///< random-tic slaves copy this master's timing
+    int offset = 0;                           ///< ... shifted by this many frames
+    bool random = false;                      ///< any frame has random tics (ANIMDEFS rand)
+    bool started = false;
 
     static vector<AnimatedMaterial *> animated_materials;
 
@@ -119,6 +123,21 @@ class AnimatedMaterial
 
     void Update(tic_t t)
     {
+        if (follow)
+        {
+            // Hexen P_AnimateSurfaces rolls once per animation, not once per frame copy
+            currentframe = (follow->currentframe + offset) % numframes;
+            mat->tex[0].t = frames[currentframe].tx;
+            return;
+        }
+        if (random && !started)
+        {
+            // Hexen starts each animation on its last frame with one tic to go, so the first game tic
+            // moves to frame 0 and rolls that frame's duration
+            started = true;
+            currentframe = numframes - 1;
+            nextchange = t;
+        }
         if (nextchange + 250 < t)
         {
             // skip too long intervals (also sort of handles the wrapping of tic_t, in case your
@@ -135,7 +154,9 @@ class AnimatedMaterial
 
             tic_t tics = frames[currentframe].tics;
             if (tics > 255)
+            {
                 tics = (tics >> 16) + P_Random() % ((tics & 0xFF00) >> 8); // Random tics
+            }
 
             nextchange += tics;
         }
@@ -166,6 +187,12 @@ AnimatedMaterial::AnimatedMaterial(Material *m, const AnimatedMaterial *a, int f
 
     frames = a->frames;
     master = false; // does not own the frames
+    random = a->random;
+    if (random)
+    {
+        follow = a;
+        offset = f;
+    }
 
     animated_materials.push_back(this);
 }
@@ -245,6 +272,9 @@ int R_Read_ANIMATED(int lump)
             m->frames[i].tics = tics;
         }
 
+        for (i = 0; i < n; i++)
+            m->random = m->random || m->frames[i].tics > 255;
+
         // create one slave instance for each frame of animation
         for (i = 1; i < n; i++)
             new AnimatedMaterial(materials.GetID(base + i), m, i);
@@ -287,6 +317,30 @@ int R_Read_ANIMDEFS(int lump)
     int base = 0;
 
     char *name = NULL;
+    // finish the animdef being read (also needed when the lump ends inside the last record)
+    auto finish_record = [&]() {
+            int n = frames.size();
+            if (n < 2)
+                I_Error("AnimDef has framecount < 2.");
+
+            // create the master copy, picking the frame Textures from the already generated
+            // Materials
+            AnimatedMaterial *m = new AnimatedMaterial(first, n);
+            for (i = 0; i < n; i++)
+                m->frames[i] = frames[i];
+
+            for (i = 0; i < n; i++)
+                m->random = m->random || m->frames[i].tics > 255;
+
+            // create one slave instance for each frame of animation
+            for (i = 1; i < n; i++)
+                new AnimatedMaterial(materials.GetID(base + i), m, i);
+
+            count++;
+            frames.clear();
+
+    };
+
     while (p.NewLine())
     {
         // texture/flat <name>
@@ -302,23 +356,7 @@ int R_Read_ANIMDEFS(int lump)
             {
                 // record just ended
 
-                int n = frames.size();
-                if (n < 2)
-                    I_Error("AnimDef has framecount < 2.");
-
-                // create the master copy, picking the frame Textures from the already generated
-                // Materials
-                AnimatedMaterial *m = new AnimatedMaterial(first, n);
-                for (i = 0; i < n; i++)
-                    m->frames[i] = frames[i];
-
-                // create one slave instance for each frame of animation
-                for (i = 1; i < n; i++)
-                    new AnimatedMaterial(materials.GetID(base + i), m, i);
-
-                count++;
-                frames.clear();
-
+                finish_record();
                 state = PS_NONE;
             }
             else
@@ -391,6 +429,9 @@ int R_Read_ANIMDEFS(int lump)
             continue;
         }
     }
+
+    if (state != PS_NONE && !frames.empty())
+        finish_record();
 
     if (count >= MAX_ANIM_DEFS)
         I_Error("Too many AnimDefs.");

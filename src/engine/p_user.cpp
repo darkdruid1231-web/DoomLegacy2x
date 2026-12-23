@@ -360,51 +360,56 @@ bool PlayerPawn::UndoMorph()
 
 extern consvar_t cv_deathmatch;
 
+// vanilla P_AutoUseHealth adds the health directly (no cap at 100) and drops the artifact
+static void P_AutoUseOne(PlayerPawn *p, artitype_t type, int amount)
+{
+    for (vector<inventory_t>::iterator it = p->inventory.begin(); it != p->inventory.end(); ++it)
+        if (it->type == type)
+        {
+            p->health += amount;
+            if (--it->count <= 0)
+                p->inventory.erase(it);
+            return;
+        }
+}
+
 void P_AutoUseHealth(PlayerPawn *p, int saveHealth)
 {
     int i, n = p->inventory.size();
     int count;
-    int normalSlot;
-    int superSlot;
     int normalCount = 0;
     int superCount = 0;
 
     for (i = 0; i < n; i++)
     {
         if (p->inventory[i].type == arti_health)
-        {
-            normalSlot = i;
             normalCount = p->inventory[i].count;
-        }
         else if (p->inventory[i].type == arti_superhealth)
-        {
-            superSlot = i;
             superCount = p->inventory[i].count;
-        }
     }
 
     if (game.skill == sk_baby && normalCount * 25 >= saveHealth)
     { // Use quartz flasks
         count = (saveHealth + 24) / 25;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_health);
+            P_AutoUseOne(p, arti_health, 25);
     }
     else if (superCount * 100 >= saveHealth)
     { // Use mystic urns
         count = (saveHealth + 99) / 100;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_superhealth);
+            P_AutoUseOne(p, arti_superhealth, 100);
     }
     else if (game.skill == sk_baby && superCount * 100 + normalCount * 25 >= saveHealth)
     { // Use mystic urns and quartz flasks
         count = (saveHealth + 24) / 25;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_health);
+            P_AutoUseOne(p, arti_health, 25);
 
         saveHealth -= count * 25;
         count = (saveHealth + 99) / 100;
         for (i = 0; i < count; i++)
-            p->UseArtifact(arti_superhealth);
+            P_AutoUseOne(p, arti_superhealth, 100);
     }
 }
 
@@ -658,7 +663,7 @@ static void P_BlastMobj(Actor *source, Actor *victim, fixed_t strength)
             m->vel.z = victim->vel.z;
         }
         else
-            victim->vel.z = 1000 / victim->mass;
+            victim->vel.z = int(1000 / int(victim->mass)); // vanilla divides the integer mass
     }
 
     victim->flags2 |= MF2_SLIDE;
@@ -667,18 +672,29 @@ static void P_BlastMobj(Actor *source, Actor *victim, fixed_t strength)
 
 static bool IT_BlastRadius(Actor *a)
 {
-    if (a->flags2 & (MF2_NONBLASTABLE | MF2_DORMANT | MF2_BOSS))
+    if (a == caster || (a->flags2 & MF2_BOSS))
         return true;
 
-    if (a == caster)
-        return true;
-
-    // blastable: live monsters, corpses (ice corpses too), missiles and poison clouds
     DActor *m = a->Inherits<DActor>();
-    if (!(a->flags & (MF_CORPSE | MF_MONSTER | MF_MISSILE)) && !(m && m->type == MT_POISONCLOUD))
+    const mobjtype_t t = m ? m->type : MT_NONE;
+
+    // vanilla Hexen P_BlastRadius: who is blasted
+    if (t == MT_POISONCLOUD || t == MT_HOLY_FX || (a->flags & MF_ICECORPSE))
+        ; // always eligible
+    else if ((a->flags & MF_COUNTKILL) && a->health <= 0)
+        return true; // dead monsters stay put
+    else if (!(a->flags & MF_COUNTKILL) && !a->Inherits<PlayerPawn>() && !(a->flags & MF_MISSILE))
+        return true; // must be a monster, a player or a missile
+
+    if (a->flags2 & MF2_DORMANT)
+        return true;
+    if (t == MT_WRAITHB && (a->flags2 & MF2_DONTDRAW))
+        return true; // no underground wraiths
+    if (t == MT_XSPLASHBASE || t == MT_XSPLASH || t == MT_SERPENT || t == MT_SERPENTLEADER)
+        return true;
+    if ((a->flags & MF_MISSILE) && (t == MT_SORCBALL1 || t == MT_SORCBALL2 || t == MT_SORCBALL3))
         return true;
 
-    // dactors and playerpawns are blasted
     fixed_t dist = P_XYdist(caster->pos, a->pos);
     if (dist > 255)
         return true; // Out of range

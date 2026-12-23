@@ -415,7 +415,12 @@ void Actor::ClientThink()
 void Actor::CheckPointers()
 {
     if (owner && (owner->eflags & MFE_REMOVE))
+    {
+        stale_owner_pos = owner->pos;
+        stale_owner_height = owner->height;
         owner = NULL;
+        owner_removed = true;
+    }
 
     if (target && (target->eflags & MFE_REMOVE))
         target = NULL;
@@ -495,8 +500,11 @@ void Actor::Think()
     CheckWater();
 
     // XY movement
+    xy_blocked_by_thing = false;
     if (vel.x != 0 || vel.y != 0)
+    {
         XYMovement();
+    }
     else
     {
         // MBF: a touchy thing that has come to rest arms itself (1x p_mobj.c:2560)
@@ -517,6 +525,9 @@ void Actor::Think()
             // the actor slammed into something
             eflags &= ~MFE_SKULLFLY;
             vel.z = 0;
+            if (game.mode >= gm_heretic) // vanilla P_XYMovement changes state right here
+                if (DActor *da = Inherits<DActor>())
+                    da->SetState(da->info->seestate);
         }
     }
 
@@ -527,12 +538,62 @@ void Actor::Think()
         // Floating item bobbing motion (maybe move to DActor::Think ?)
         pos.z = floorz + FloatBobOffsets[(reactiontime++) & 63]; // floating height is added later
     }
-    else if (!(eflags & MFE_ONGROUND) || (pos.z != floorz) || vel.z != 0)
+    else if ((game.mode < gm_heretic && !(eflags & MFE_ONGROUND)) || (pos.z != floorz) || vel.z != 0 ||
+             (game.mode == gm_hexen && xy_blocked_by_thing)) // vanilla Hexen: BlockingMobj
     {
+        // Heretic and Hexen run z movement only off the floor or with z momentum, so a floating
+        // monster standing on the floor does not drift towards its target
         // time to fall...
         // 1x p_mobj.c:2450: Doom players (MF2_PASSMOBJ) check for a thing they stand on first.
-        Actor *onmo = (game.mode < gm_heretic && Inherits<PlayerPawn>()) ? CheckOnMobj() : NULL;
-        if (onmo)
+        // Vanilla Heretic: any MF2_PASSMOBJ mover checks for a thing under its fake z movement and
+        // simply skips its z movement then (it does not snap onto the thing).
+        bool h_onmo = false;
+        if (game.mode == gm_heretic && (!(flags & MF_CORPSE) || heretic_corpse_passmobj)) // P_KillMobj clears MF2_PASSMOBJ, G_CheckSpot sets it again on a corpse that was replaced
+        {
+            if (Inherits<PlayerPawn>())
+                h_onmo = true;
+            else if (DActor *da = Inherits<DActor>())
+            {
+                // the vanilla Heretic MF2_PASSMOBJ things (no missile has it)
+                switch (da->type)
+                {
+                    case MT_POD: case MT_CHICKEN: case MT_MUMMY: case MT_MUMMYLEADER:
+                    case MT_MUMMYGHOST: case MT_MUMMYLEADERGHOST: case MT_BEAST: case MT_SNAKE:
+                    case MT_HHEAD: case MT_CLINK: case MT_WIZARD: case MT_IMP: case MT_IMPLEADER:
+                    case MT_HKNIGHT: case MT_KNIGHTGHOST: case MT_SORCERER1: case MT_SORCERER2:
+                    case MT_MINOTAUR:
+                        h_onmo = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        Actor *onmo = (((game.mode < gm_heretic || (game.mode == gm_hexen && !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
+                          ? CheckOnMobj()
+                          : NULL;
+        if (onmo && h_onmo)
+        {
+            PlayerPawn *pp = Inherits<PlayerPawn>();
+            if (pp && vel.z < 0)
+            {
+                eflags |= MFE_ONMOBJ;
+                h_onmobj = true;
+                vel.z = 0;
+            }
+            if (pp && (onmo->Inherits<PlayerPawn>() ||
+                       (onmo->Inherits<DActor>() && onmo->Inherits<DActor>()->type == MT_POD)))
+            {
+                vel.x = onmo->vel.x;
+                vel.y = onmo->vel.y;
+                if (onmo->pos.z < onmo->floorz)
+                {
+                    pos.z += onmo->floorz - onmo->pos.z;
+                    onmo->pos.z = onmo->floorz;
+                }
+            }
+        }
+        else if (onmo)
         {
             fixed_t head = onmo->Top();
             if (head - pos.z <= fixed_t(24))
@@ -551,8 +612,17 @@ void Actor::Think()
         }
         else
         {
+            // Hexen: a dead player no longer has MF2_PASSMOBJ, so the thinker never clears the MF2_ONMOBJ it
+            // got standing on a thing, and the corpse keeps its friction while it falls
+            const bool stale_onmobj = game.mode == gm_hexen && (flags & MF_CORPSE) && Inherits<PlayerPawn>() &&
+                                      (eflags & MFE_ONMOBJ);
             eflags &= ~MFE_ONMOBJ;
             ZMovement();
+            if (stale_onmobj)
+                eflags |= MFE_ONMOBJ;
+            // vanilla Heretic enters the crash state on any z movement at the floor, falling or not
+            if (game.mode == gm_heretic && (flags & MF_CORPSE) && Feet() <= floorz)
+                eflags |= MFE_JUSTHITFLOOR;
         }
     }
 
@@ -635,9 +705,10 @@ float Actor::GetMoveFactor()
     float mf = 1.0f;
 
     // less control if not onground.
-    bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY));
+    bool onground = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || h_onmobj;
 
-    if (compat::Get().boom && variable_friction && onground && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
+    if (game.mode < gm_heretic && compat::Get().boom && variable_friction && onground &&
+        !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE))) // vanilla Heretic and Hexen have no variable floor friction
     {
         float frict = GetSectorFriction(mf);
 
@@ -685,6 +756,17 @@ void Actor::XYMovement()
 {
     extern int variable_friction;
     const fixed_t MAXMOVE = 30;
+
+    // vanilla Heretic reads the sector special once, before the moves, for both the wind and the friction
+    xy_lowfriction = (game.mode == gm_heretic) && subsector && (subsector->sector->special & SS_friction);
+
+    // vanilla Heretic p_mobj.c P_XYMovement: wind pushes before the speed limit
+    if (game.mode == gm_heretic && (flags2 & MF2_WINDTHRUST) && subsector &&
+        (vel.x != 0 || vel.y != 0))
+    {
+        vel.x += subsector->sector->wind_x;
+        vel.y += subsector->sector->wind_y;
+    }
 
     if (vel.x > MAXMOVE)
         vel.x = MAXMOVE;
@@ -771,7 +853,10 @@ void Actor::XYMovement()
             }
         }
         // TODO try size should depend on mobj radius
-        else if (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2)
+        // Heretic and Hexen p_mobj.c P_XYMovement only split a positive step (the Doom bug), so a fast move
+        // towards negative x or y goes the whole way in one try
+        else if (game.mode >= gm_heretic ? (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2)
+                                       : (abs(xmove) > MAXMOVE / 2 || abs(ymove) > MAXMOVE / 2))
         {
             ptryx = pos.x + xmove / 2;
             ptryy = pos.y + ymove / 2;
@@ -785,7 +870,8 @@ void Actor::XYMovement()
             xmove = ymove = 0;
         }
 
-        pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, true);
+        const bool was_missile = (flags & MF_MISSILE) != 0;
+        pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, game.mode < gm_heretic); // vanilla Raven: momentum stops at a ledge too
         if (!check.first)
         {
             // blocked move
@@ -811,10 +897,10 @@ void Actor::XYMovement()
                         vel.x = vel.y = 0;
                 }
             }
-            else if (flags & MF_MISSILE)
+            else if (was_missile)
             {
-                if (ccc->block_thing)
-                    return; // explosions already handled at Actor::Touch()
+                if (ccc->block_thing || !(flags & MF_MISSILE))
+                    return; // explosions already handled at Actor::Touch(), or while the move was tried
 
                 // must have been blocked by a line
 
@@ -852,6 +938,15 @@ void Actor::XYMovement()
                                                   SPLATDRAWMODE_SHADE);
                 }
 
+                if (game.mode == gm_heretic)
+                {
+                    // vanilla P_XYMovement explodes at once, before the z move of the same tic
+                    if (DActor *d = Inherits<DActor>())
+                    {
+                        d->ExplodeMissile();
+                        return;
+                    }
+                }
                 flags &= ~MF_MISSILE;
                 return;
             }
@@ -907,7 +1002,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     // no friction when airborne
-    if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)))
+    if (pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)) && !h_onmobj)
     {
         return;
     }
@@ -926,7 +1021,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
 
     // 1x p_mobj.c:658: a player that is still giving commands is not stopped here, it is slowed by
     // the friction like any other moving thing (PlayerPawn::XYFriction did the stop test already)
-    const bool cmd_player = (game.mode < gm_heretic) && Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
+    const bool cmd_player = Inherits<PlayerPawn>() && Inherits<PlayerPawn>()->player;
     if (!cmd_player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED && vel.y < STOPSPEED)
     {
         vel.x = vel.y = 0;
@@ -936,9 +1031,18 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     sector_t *sec;
     float fri = normal_friction;
 
-    if (flags & (MF_NOGRAVITY | MF_NOCLIPLINE))
+    if (game.mode != gm_heretic && (flags & (MF_NOGRAVITY | MF_NOCLIPLINE)))
         // if (thing->Type() != Thinker::tt_ppawn)
         ;
+    else if (game.mode == gm_heretic)
+    {
+        // vanilla P_XYMovement: flying friction in the air, else Friction_Low (0xf900) from the sector the
+        // move started in, else normal; no 'did you go anywhere' test and no other touched sectors
+        if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ) && !h_onmobj)
+            fri = friction_fly;
+        else if (xy_lowfriction)
+            fri = 0xf900 / 65536.0f;
+    }
     else if ((oldx == pos.x) && (oldy == pos.y)) // Did you go anywhere?
         ;
     else if ((eflags & MFE_FLY) && (pos.z > floorz) && !(eflags & MFE_ONMOBJ))
@@ -1034,6 +1138,8 @@ void PlayerPawn::LandOnFloor(bool floor)
     }
 
     jumpdown = 7; // delay any jumping for a short time
+    if (game.mode == gm_hexen)
+        jump_tics = 7; // Hexen p_mobj.c P_ZMovement: the same delay, counted down in tics
 
     if (vel.z < -8 && !(eflags & MFE_FLY))
     {
@@ -1133,7 +1239,7 @@ void Actor::ZMovement()
     {
         // 1x goto zmove_floater: sentient floaters then run the normal checks without a second z step
         if (BouncerZMovement() && (flags & MF_FLOAT) && P_ActorSentient(this))
-            ZMovementAfterStep();
+            { zstep_oldz = pos.z; ZMovementAfterStep(); }
         return;
     }
 
@@ -1170,6 +1276,7 @@ void Actor::ZMovement()
     }
 
     // adjust z position
+    zstep_oldz = pos.z;
     pos.z += vel.z;
     ZMovementAfterStep();
 }
@@ -1177,11 +1284,14 @@ void Actor::ZMovement()
 void Actor::ZMovementAfterStep()
 {
 
-    if ((flags & MF_FLOAT) && target && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
+    if (target)
+        stale_target = false;
+    if ((flags & MF_FLOAT) && (target || stale_target) && !(eflags & (MFE_SKULLFLY | MFE_INFLOAT)))
     {
-        // float down towards target if too close
-        fixed_t dist = P_AproxDistance(pos.x - target->pos.x, pos.y - target->pos.y);
-        fixed_t delta = target->pos.z + (height >> 1) -
+        // float down towards target if too close (vanilla Heretic also steers by a removed target's last place)
+        const vec_t<fixed_t> &tp = target ? target->pos : stale_target_pos;
+        fixed_t dist = P_AproxDistance(pos.x - tp.x, pos.y - tp.y);
+        fixed_t delta = tp.z + (height >> 1) -
                         pos.z; // assumed to be taller than target so this looks good...
 
         if (delta < 0 && dist < -(delta * 3))
@@ -1209,14 +1319,39 @@ void Actor::ZMovementAfterStep()
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
 
-    if (!zclip || (flags2 & MF2_NOPASSMOBJ) || (flags & MF_NOCLIPTHING) ||
+    // vanilla Hexen: only MF2_PASSMOBJ movers (players, monsters) check for things under them; debris such as
+    // the fire demon's rocks pass through
+    if (game.mode == gm_hexen && !Inherits<PlayerPawn>() && !(flags & MF_SHOOTABLE))
+        zclip = false;
+    if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (game.mode == gm_hexen && (flags & MF_CORPSE)) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
     else
     {
-        position_check_t *ccc = CheckPosition(pos, PC_THINGS);
+        // vanilla Hexen P_CheckOnmobj tests the fake-moved position, which P_FakeZMovement clamps to floor and ceiling
+        vec_t<fixed_t> checkpos = pos;
+        // PIT_CheckOnmobjZ passes a thing only when the mover's feet are strictly above its top, but
+        // PIT_CheckThing (which CheckPosition follows) passes it at equality: look one unit lower
+        if (game.mode == gm_hexen)
+            checkpos.z = checkpos.z - fixed_t(1, true);
+        if (game.mode == gm_hexen && !Inherits<PlayerPawn>())
+        {
+            if (checkpos.z <= floorz)
+                checkpos.z = floorz;
+            if (checkpos.z + height > ceilingz)
+                checkpos.z = ceilingz - height;
+        }
+        position_check_t *ccc = CheckPosition(checkpos, PC_THINGS);
         Actor *thing = ccc->block_thing;
 
+        if (thing && game.mode == gm_hexen && !Inherits<PlayerPawn>() && (flags & (MF_SHOOTABLE | MF_NOGRAVITY)) && (thing->flags & MF_SOLID) &&
+            !(checkpos.z > thing->Top()) && !(checkpos.z + height < thing->Feet()))
+        {
+            // vanilla Hexen P_Thinker: a MF2_PASSMOBJ monster that would end up inside a solid thing skips
+            // its whole P_ZMovement for the tic: z and momz stay as they were (no landing transfer)
+            pos.z = zstep_oldz;
+            return;
+        }
         if (thing)
         {
             extern const fixed_t MAXSTEP;
@@ -1260,64 +1395,15 @@ void Actor::ZMovementAfterStep()
 
     // now ceilings and floors
 
-    if (Top() > ceilingz)
+    // vanilla Heretic P_ZMovement applies gravity before it tests the ceiling, so a rising thing that
+    // reaches the ceiling is left at zero (or at a small downward speed), not at gravity's first push
+    bool heretic_gravity_done = false;
+    const auto gravity_step = [&]()
     {
-        // hit the ceiling
-        // Did we actually hit the ceiling?
-        if ((flags & MF_MISSILE) || Top() - vel.z <= ceilingz)
-        {
-            eflags |= MFE_JUSTHITCEILING;
-
-            if (eflags & MFE_SKULLFLY)
-            {
-                vel.z = -vel.z; // skull slammed into ceiling
-            }
-            else if (flags & MF_SHOOTABLE) // usually player jumping
-            {
-                LandOnFloor(false);
-            }
-            else if (!(flags & MF_MISSILE))
-                vel.z = 0;
-        }
-        else
-            vel.z = 0;
-
-        pos.z = ceilingz - height;
-    }
-
-    if (Feet() <= floorz)
-    {
-        // hit the floor
-        // Did we actually fall to the ground?
-        if ((flags & MF_MISSILE) || pos.z - vel.z > floorz)
-        {
-            eflags |= MFE_JUSTHITFLOOR;
-            HitFloor();
-
-            if (eflags & MFE_SKULLFLY)
-            {
-                // the skull slammed into floor
-                vel.z = -vel.z;
-            }
-            else if (flags & MF_SHOOTABLE) // usually player or blasted mobj falling
-            {
-                LandOnFloor(true);
-            }
-            else if (!(flags & MF_MISSILE))
-                vel.z = 0; // if other things than missiles can bounce, we need to do it here!!!TODO
-        }
-        else
-            vel.z = 0;
-
-        pos.z = floorz;
-    }
-    else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ)) // Gravity!
-    {
-        // TODO per-sector gravity
         fixed_t gravityadd = -cv_gravity.Get();
 
         if (flags2 & MF2_LOGRAV)
-            gravityadd >> 3; // feels just one-eight gravity
+            gravityadd >>= 3; // feels just one-eight gravity
 
         // if waist under water, slow down the fall
         if (eflags & MFE_UNDERWATER)
@@ -1332,10 +1418,91 @@ void Actor::ZMovementAfterStep()
             gravityadd <<= 1;
 
         vel.z += gravityadd;
+    };
+    if (game.mode == gm_heretic && Top() > ceilingz && Feet() > floorz && !(flags & MF_NOGRAVITY) &&
+        !(eflags & MFE_ONMOBJ))
+    {
+        gravity_step();
+        heretic_gravity_done = true;
+    }
+
+    if (Top() > ceilingz)
+    {
+        // hit the ceiling
+        // vanilla Heretic P_ZMovement: any upward momentum is lost at the ceiling (a missile keeps none)
+        if (game.mode == gm_heretic && vel.z > 0)
+            vel.z = 0;
+        // Did we actually hit the ceiling?
+        if ((flags & MF_MISSILE) || Top() - vel.z <= ceilingz)
+        {
+            eflags |= MFE_JUSTHITCEILING;
+
+            if (eflags & MFE_SKULLFLY)
+            {
+                // vanilla Heretic zeroes upward momentum first, so a skull does not bounce off the ceiling
+                vel.z = (game.mode >= gm_heretic && vel.z > 0) ? fixed_t(0) : -vel.z; // skull slammed into ceiling
+            }
+            else if (flags & MF_SHOOTABLE) // usually player jumping
+            {
+                LandOnFloor(false);
+            }
+            else if (!(flags & MF_MISSILE))
+                vel.z = 0;
+        }
+        else if (game.mode != gm_heretic) // vanilla Heretic only drops upward momentum at the ceiling
+            vel.z = 0;
+
+        pos.z = ceilingz - height;
+    }
+
+    if (Feet() <= floorz)
+    {
+        // hit the floor
+        // Did we actually fall to the ground?
+        if ((flags & MF_MISSILE) || pos.z - vel.z > floorz)
+        {
+            eflags |= MFE_JUSTHITFLOOR;
+            // vanilla Heretic: a missile just explodes on the floor, no splash (and no rolls)
+            if (!(game.mode == gm_heretic && (flags & MF_MISSILE)))
+                HitFloor();
+
+            if (eflags & MFE_SKULLFLY)
+            {
+                // the skull slammed into floor. Vanilla Heretic zeroes downward momentum first, so it does not bounce
+                vel.z = (game.mode == gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
+            }
+            else if (flags & MF_SHOOTABLE) // usually player or blasted mobj falling
+            {
+                LandOnFloor(true);
+            }
+            else if (!(flags & MF_MISSILE))
+                vel.z = 0; // if other things than missiles can bounce, we need to do it here!!!TODO
+        }
+        else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
+            LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
+        else if (game.mode == gm_heretic)
+        {
+            // vanilla Heretic P_ZMovement: only downward momentum stops at the floor, a charging skull
+            // reverses whatever it has; a floater below a rising floor keeps its upward momentum
+            if (vel.z < 0)
+                vel.z = 0;
+            if (eflags & MFE_SKULLFLY)
+                vel.z = -vel.z;
+        }
+        else if (!(game.mode >= gm_heretic && vel.z > 0 && !(flags & MF_FLOAT))) // vanilla Hexen keeps a rising thing's momentum (floaters steer differently in 2x)
+            vel.z = 0;
+
+        pos.z = floorz;
+    }
+    else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ) && !heretic_gravity_done) // Gravity!
+    {
+        // TODO per-sector gravity
+        gravity_step();
     }
 
     // z friction in water
-    if (!(flags & MF_MISSILE || eflags & MFE_SKULLFLY) && // no z friction for missiles and skulls
+    // vanilla Heretic and Hexen have no water drag on z momentum (debris spawned over a liquid floor flew too short)
+    if (game.mode < gm_heretic && !(flags & MF_MISSILE || eflags & MFE_SKULLFLY) && // no z friction for missiles and skulls
         (eflags & (MFE_TOUCHWATER | MFE_UNDERWATER)))
         vel.z *= friction_underwater;
 }
@@ -1473,6 +1640,26 @@ int Actor::HitFloor()
         if (mass < 10)
             smallsplash = true;
 
+        // Vanilla Hexen spawns the chunk first (with its momentum rolls), then the base splash.
+        auto big_splash = [&](mobjtype_t chunk, mobjtype_t base, int sound, int zbias, int zshift,
+                              bool xy) -> DActor *
+        {
+            DActor *c = mp->SpawnDActor(pos.x, pos.y, floorz, chunk);
+            if (c)
+            {
+                if (xy)
+                {
+                    c->owner = this; // water and sludge chunks must not hit what splashed
+                    c->vel.x = P_SubRandomUnits(8);
+                    c->vel.y = P_SubRandomUnits(8);
+                }
+                c->vel.z = P_RandomUnits(zbias, zshift);
+            }
+            DActor *b = mp->SpawnDActor(pos.x, pos.y, floorz, base);
+            S_StartSound(b, sound);
+            return b;
+        };
+
         switch (floortype)
         {
             case FLOOR_WATER:
@@ -1484,9 +1671,7 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(pos, floorz, sfx_splash, MT_XSPLASHBASE, MT_XSPLASH, false);
-                    if (p)
-                        p->vel.Set(RandomS(), RandomS(), 2 + Random());
+                    p = big_splash(MT_XSPLASH, MT_XSPLASHBASE, sfx_splash, -512, 8, true);
                 }
                 break;
 
@@ -1500,14 +1685,11 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(
-                        pos, floorz, SFX_LAVA_SIZZLE, MT_XLAVASPLASH, MT_XLAVASMOKE, false);
-                    if (p)
-                        p->vel.z = 1 + 0.5 * Random();
+                    p = big_splash(MT_XLAVASMOKE, MT_XLAVASPLASH, SFX_LAVA_SIZZLE, -512, 7, false);
                 }
 
-                // Hexen lava damage: 5 heat damage every 32 tics for players.
-                if (Inherits<PlayerPawn>() && !(mp->maptic & 31))
+                // Hexen lava damage: 5 heat damage on a player landing, except on every 32nd tic (vanilla tests leveltime & 31 the other way round from the floor damage)
+                if (Inherits<PlayerPawn>() && (mp->maptic & 31))
                     Damage(NULL, NULL, 5, dt_heat);
                 break;
 
@@ -1521,10 +1703,7 @@ int Actor::HitFloor()
                 }
                 else
                 {
-                    p = mp->SpawnSplash(
-                        pos, floorz, SFX_SLUDGE_GLOOP, MT_XSLUDGESPLASH, MT_XSLUDGECHUNK, false);
-                    if (p)
-                        p->vel.Set(RandomS(), RandomS(), 1 + Random());
+                    p = big_splash(MT_XSLUDGECHUNK, MT_XSLUDGESPLASH, SFX_SLUDGE_GLOOP, -256, 8, true);
                 }
                 break;
         }
@@ -1533,23 +1712,34 @@ int Actor::HitFloor()
     {
         switch (floortype)
         {
+            // vanilla Heretic P_HitFloor: the momentum rolls, in this order (x, y, z)
             case FLOOR_WATER:
                 p = mp->SpawnSplash(pos, floorz, sfx_splash, MT_SPLASHBASE, MT_HSPLASH, false);
                 if (p)
-                    p->vel.Set(RandomS(), RandomS(), 2 + Random());
+                {
+                    p->owner = this; // vanilla mo->target = thing
+                    p->vel.x = P_SubRandomUnits(8);
+                    p->vel.y = P_SubRandomUnits(8);
+                    p->vel.z = P_RandomUnits(-512, 8);
+                }
                 break;
 
             case FLOOR_LAVA:
                 p = mp->SpawnSplash(pos, floorz, sfx_burn, MT_LAVASPLASH, MT_LAVASMOKE, false);
                 if (p)
-                    p->vel.z = 1 + 0.5 * Random();
+                    p->vel.z = P_RandomUnits(-512, 7);
                 break;
 
             case FLOOR_SLUDGE:
                 p = mp->SpawnSplash(
                     pos, floorz, sfx_splash, MT_SLUDGESPLASH, MT_SLUDGECHUNK, false);
                 if (p)
-                    p->vel.Set(RandomS(), RandomS(), 1 + Random());
+                {
+                    p->owner = this;
+                    p->vel.x = P_SubRandomUnits(8);
+                    p->vel.y = P_SubRandomUnits(8);
+                    p->vel.z = P_RandomUnits(-256, 8);
+                }
                 break;
         }
     }
@@ -1610,9 +1800,14 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
         reactiontime = info->reactiontime;
 
     movedir = movecount = threshold = 0;
+    exploded = false;
     // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
     // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
-    if (game.demoversion >= 129 || type == MT_CHASECAM)
+    if (game.mode == gm_hexen && type != MT_CHASECAM)
+        lastlook = P_Random() % 8; // Hexen p_mobj.c:1194, MAXPLAYERS is 8
+    else if (game.mode == gm_heretic && type != MT_CHASECAM)
+        lastlook = P_Random() % 4;
+    else if (game.demoversion >= 129 || type == MT_CHASECAM)
         lastlook = -1;
     else
         lastlook = P_Random() % (game.demoversion == 109 ? 4 : 32);
@@ -1679,10 +1874,9 @@ void DActor::Think()
         return; // was removed
 
     // must have hit something
-    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY))
-        SetState(game.mode >= gm_heretic
-                     ? info->seestate
-                     : info->spawnstate); // TODO depends on monster, not gametype
+    // (Heretic/Hexen changed state already in Touch, as vanilla does)
+    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY) && game.mode < gm_heretic)
+        SetState(info->spawnstate); // TODO depends on monster, not gametype
 
     // must have exploded
     // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)
@@ -1703,19 +1897,19 @@ void DActor::Think()
             }
 
         if ((flags2 & MF2_CEILINGHUGGER) || (flags2 & MF2_FLOORHUGGER))
-            return;
+            goto after_missile_floor;
 
         if (flags2 & (MF2_FULLBOUNCE | MF2_FLOORBOUNCE))
         {
             // NOTE: originally ceilingbounce zeroed vz, now it reflects it
             FloorBounceMissile();
-            return;
+            goto after_missile_floor;
         }
 
         if (type == MT_HOLY_FX)
         { // The spirit struck the ground
             vel.z = 0;
-            return;
+            goto after_missile_floor;
         }
 
         if (!(flags & MF_NOCLIPLINE))
@@ -1723,7 +1917,7 @@ void DActor::Think()
             ExplodeMissile();
         }
 
-        return;
+        goto after_missile_floor;
     }
     else if (flags2 & MF2_FLOATBOB)
     {
@@ -1734,6 +1928,17 @@ void DActor::Think()
     if (info->crashstate && (flags & MF_CORPSE) && (eflags & MFE_JUSTHITFLOOR))
         SetState(info->crashstate);
 
+    goto skip_missile_floor;
+
+after_missile_floor:
+    // Vanilla Raven games go on to the state cycle (tics--) after a missile hit the floor
+    // or ceiling; the older engine returned here.
+    if (game.mode < gm_heretic || (eflags & MFE_REMOVE))
+        return;
+    goto cycle_states;
+
+skip_missile_floor:
+cycle_states:
     // cycle through states,
     // calling action functions at transitions
     if (tics != -1)
@@ -1964,7 +2169,12 @@ bool DActor::CheckMissileSpawn()
     // TODO if very fast, move forward less (ideally just one radius...)
     // move a little forward so an angle can
     // be computed if it immediately explodes
-    pos += vel >> 1;
+    // Raven's ultra-fast ripper missiles (mage wand, cleric flame) are nudged by an eighth of a tic's
+    // move, not half (Hexen and Heretic p_mobj.c P_SpawnPlayerMissile); everything else by half
+    const bool fast_ripper =
+        owner && ((game.mode == gm_hexen && (type == MT_MWAND_MISSILE || type == MT_CFLAME_MISSILE)) ||
+                  (game.mode == gm_heretic && type == MT_BLASTERFX1));
+    pos += fast_ripper ? (vel >> 3) : (vel >> 1);
 
     if (!TryMove(pos.x, pos.y, true).first)
     {
@@ -2015,7 +2225,8 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
         int dist = (P_XYdist(t->pos, pos) / info->speed).floor();
         if (dist < 1)
             dist = 1;
-        vel.z = (t->Center() - Center()) / dist;
+        // vanilla Heretic aims feet to feet, Hexen centre to centre
+        vel.z = (game.mode == gm_heretic ? (t->Feet() - Feet()) : (t->Center() - Center())) / dist;
     }
 
     return true;
@@ -2024,11 +2235,12 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
 // kaboom.
 void DActor::ExplodeMissile()
 {
+    // vanilla explodes a missile once per blocked move; a whirlwind that only counts the bump has still been
+    // through P_ExplodeMissile, and a second call from CheckMissileSpawn would count it twice
+    exploded = true;
     if (type == MT_WHIRLWIND)
         if (++special2 < 60)
             return;
-
-    exploded = true;
     vel.Set(0, 0, 0);
     SetState(info->deathstate);
 

@@ -328,6 +328,7 @@ struct sector_t
     int damage;                 // TEST given according to damage bits in 'special'
     float gravity;              // TEST
     float friction, movefactor; ///< sector floor friction properties
+    fixed_t wind_x, wind_y;     ///< Heretic wind (specials 40-51): thrust added to WINDTHRUST things each XYMovement
     int teamstartsec; ///< if nonzero, spawnpoints in this sector are only for the corresponding
                       ///< team
 
@@ -460,6 +461,8 @@ struct sector_t
     bool Active(special_e t);
 
     void SetFloorType(const char *floorpic);
+    /// Changes the floor flat and the terrain type that goes with it (1x derives the terrain from the flat)
+    void SetFloorPic(Material *m);
 };
 
 /// \brief SubSector, BSP leaf.

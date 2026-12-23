@@ -74,6 +74,10 @@ class blockmap_t
     bool ThingsIterator(int x, int y, thing_iterator_t func);
 
   public:
+    /// Things in the blocks of a map-unit box, column by column (1x P_ChangeSector's blockbox walk).
+    /// The box is grown by MAXRADIUS and clamped to the blockmap, as 1x P_GroupLines does.
+    bool IterateThingsBox(fixed_t left, fixed_t bottom, fixed_t right, fixed_t top, fixed_t grow,
+                          thing_iterator_t func);
     /// Block coordinates of a point (1x (x - bmaporgx) >> MAPBLOCKSHIFT), for ring searches.
     int CellX(fixed_t x) const { return BlockX(x); }
     int CellY(fixed_t y) const { return BlockY(y); }
@@ -117,8 +121,20 @@ class blockmap_t
     /// Check if the polyobj collides with any Actors, push and damage the Actors accordingly.
     bool PO_ClipActors(polyobj_t *p);
 
+    /// Raw geometry for the Hexen line of sight (1x-style block walk in p_sight.cpp).
+    void SightGeometry(int &orgx_raw, int &orgy_raw, int &w, int &h) const
+    {
+        orgx_raw = orgx.value();
+        orgy_raw = orgy.value();
+        w = width;
+        h = height;
+    }
+    /// Hexen p_sight.c P_SightBlockLinesIterator: polyobject lines first, then the cell's lines.
+    /// \p func is called once per line (validcount marked) and returns false to stop the walk.
+    bool SightBlockLines(int x, int y, bool (*func)(line_t *));
+
     bool IterateLinesRadius(fixed_t x, fixed_t y, fixed_t radius, line_iterator_t func);
-    bool IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func);
+    bool IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func, bool yfirst = false);
     bool RoughBlockSearch(Actor *center, int distance, thing_iterator_t func);
     bool
     PathTraverse(const vec_t<fixed_t> &p1, const vec_t<fixed_t> &p2, int flags, traverser_t trav);

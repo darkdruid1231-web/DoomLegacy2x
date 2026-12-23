@@ -346,14 +346,13 @@ void A_WeaponReady(PlayerPawn *p, pspdef_t *psp)
         {
             p->attackdown = true;
             p->FireWeapon();
-            if (game.mode != gm_heretic && game.mode != gm_hexen)
-                return; // 1x p_pspr.c:650: firing skips the weapon bob
+            return; // 1x p_pspr.c:650 and Heretic/Hexen A_WeaponReady: firing skips the weapon bob
         }
     }
     else
         p->attackdown = false;
 
-    if (game.mode != gm_heretic && game.mode != gm_hexen)
+    if (!((game.mode == gm_heretic || game.mode == gm_hexen) && p->morphTics))
     {
         // 1x p_pspr.c:655: bob the weapon based on movement speed, in a half arc. The sy decides
         // when the weapon has been lowered, so this is part of the game state.
@@ -657,6 +656,15 @@ float P_BulletSlope(PlayerPawn *p)
         return sine;
 
 notargetfound:
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic P_BulletSlope: slope = lookdir / 173 (exactly 0 when level; the sine
+        // table's first entry is not 0). LineAttack takes a sine, so convert the slope.
+        const double unit = 0.3 * (double(ANG45) / 45.0);
+        int lookdir = int(floor(double(int32_t(p->pitch)) / unit + 0.5));
+        double slope = double((lookdir * 65536) / 173) / 65536.0;
+        return float(slope / sqrt(1.0 + slope * slope));
+    }
     return Sin(p->pitch).Float();
 }
 

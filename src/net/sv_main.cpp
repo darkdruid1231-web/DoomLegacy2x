@@ -567,7 +567,7 @@ void GameInfo::SV_Reset(bool clear_mapinfo)
     netgame = false;
     multiplayer = cv_splitscreen.value;
 
-    CONS_Printf("\n--- Server reset ---\n");
+    CONS_Debug(dbg::CAT_NET, "--- Server reset ---\n");
 }
 
 /// Resets and initializes the server.
@@ -588,7 +588,7 @@ bool GameInfo::SV_SpawnServer(bool force_mapinfo)
         return false;
     }
 
-    CONS_Printf("Starting a server.\n");
+    CONS_Debug(dbg::CAT_NET, "Starting a server.\n");
 
     if (force_mapinfo || mapinfo.empty())
     {
@@ -658,7 +658,7 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     if (demoplayback && !demo_starting)
         StopDemo();
 
-    CONS_Printf("Starting a game\n");
+    CONS_Debug(dbg::CAT_GAME, "Starting a game\n");
 
     // close and reset open maps, if any, release and reset players
     if (currentcluster)
@@ -823,6 +823,7 @@ void Command_Listserv_f()
 
 void Command_Clear_f();
 void Command_Bind_f();
+void Command_Debug_f();
 void Command_Autoload_f();
 
 void Command_SaveConfig_f();
@@ -912,6 +913,7 @@ void SV_Init()
     // console
     COM.AddCommand("cls", Command_Clear_f);
     COM.AddCommand("bind", Command_Bind_f);
+    COM.AddCommand("debug", Command_Debug_f);
 
     // config file management
     COM.AddCommand("saveconfig", Command_SaveConfig_f);

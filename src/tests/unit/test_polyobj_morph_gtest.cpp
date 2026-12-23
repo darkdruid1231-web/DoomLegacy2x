@@ -301,6 +301,36 @@ TEST(Polyobj, MoveRotateAndSubsector)
     EXPECT_EQ(&po, po.subsector->poly);
 }
 
+// A door swings in many small steps about its hinge. The renderer links the polyobj to the subsector
+// of its center, so the center must stay the average of the current vertices through the whole
+// swing. (Rotate() used to turn the already rotated center by the total angle again, so it left the
+// door after a few steps, the door was linked into a subsector behind the wall and was clipped.)
+TEST(Polyobj, RotationKeepsCenterOnTheVertices)
+{
+    Arena a(true);
+    a.Square(96, 96, 64);
+    a.BuildBlockmap();
+
+    polyobj_t po{};
+    FillPoly(&po, &a, 1, 96, 96); // hinge at a corner, not at the center
+    ASSERT_TRUE(po.Build());
+
+    for (int step = 1; step <= 16; step++)
+    {
+        ASSERT_TRUE(po.Rotate(ANG90 / 16)) << "step " << step;
+        float ax = 0, ay = 0;
+        for (int i = 0; i < po.num_points; i++)
+        {
+            ax += po.current_points[i]->x.Float();
+            ay += po.current_points[i]->y.Float();
+        }
+        ax /= po.num_points;
+        ay /= po.num_points;
+        EXPECT_NEAR(ax, po.center.x.Float(), 0.5f) << "step " << step;
+        EXPECT_NEAR(ay, po.center.y.Float(), 0.5f) << "step " << step;
+    }
+}
+
 TEST(Polyobj, BlockCrushAndRelink)
 {
     Arena a(false);

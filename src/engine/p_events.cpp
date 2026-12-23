@@ -22,6 +22,7 @@
 
 #include "command.h"
 #include "g_player.h"
+#include "g_game.h"
 #include "p_hacks.h"
 #include "voodoo.h"
 #include "cvars.h"
@@ -60,7 +61,9 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_
 
     unsigned spec = unsigned(line->special);
     PlayerPawn *p = thing->Inherits<PlayerPawn>();
-    const bool is_player = p || as_player;
+    // vanilla Heretic G_DoReborn dissociates the old corpse (mo->player = NULL): it triggers lines like a monster from the next tic on (vanilla dissociates in G_Ticker, after this tic's thinkers)
+    const bool is_player = (p && !(game.mode == gm_heretic && !p->player && p->reborn_tic != int(maptic))) || as_player;
+
 
     // 1x p_map.c:2418 remember the last real player that crossed a line, so that a voodoo doll can
     // be traced to him
@@ -219,7 +222,10 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_
     bool repeat = line->flags & ML_REPEAT_SPECIAL;
     bool success = ExecuteLineSpecial(spec, line->args, line, side, thing);
 
-    if (!repeat && success)
+    // vanilla Heretic P_CrossSpecialLine clears a walk-over line whether or not the action found
+    // anything to do; a switch is only used up when it worked
+    const bool crossed = (act == SPAC_CROSS || act == SPAC_MCROSS || act == SPAC_PCROSS);
+    if (!repeat && (success || (game.mode == gm_heretic && crossed)))
         line->special = 0; // clear the special on non-retriggerable lines
 
     if ((act == SPAC_USE || act == SPAC_PASSUSE || act == SPAC_IMPACT) && success)
@@ -266,14 +272,15 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
     // If line == NULL (thing actions, ACS), we must use args[0].
     int tag = line ? line->tag : args[0];
 
-    CONS_Printf("ExeSpecial (%d), tag %d (%d,%d,%d,%d,%d)\n",
-                special,
-                tag,
-                args[0],
-                args[1],
-                args[2],
-                args[3],
-                args[4]);
+    if (dbg::Enabled(dbg::CAT_SPECIAL))
+        CONS_Debug(dbg::CAT_SPECIAL, "ExeSpecial (%d), tag %d (%d,%d,%d,%d,%d)\n",
+                    special,
+                    tag,
+                    args[0],
+                    args[1],
+                    args[2],
+                    args[3],
+                    args[4]);
     switch (special)
     {
         case 0: // NOP
@@ -437,7 +444,8 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             EV_StopPlat(tag);
             break;
         case 62: // Plat Down-Wait-Up-Stay
-            success = EV_DoPlat(tag, line, plat_t::LnF, SPEED(args[1]), TICS(args[2]), 0);
+            success = EV_DoPlat(tag, line, plat_t::LnF, SPEED(args[1]), TICS(args[2]),
+                                game.mode == gm_hexen ? HEIGHT(8) : fixed_t(0)); // Hexen: lowest surrounding floor + 8
             break;
         case 63: // Plat Down-by-Value*8-Wait-Up-Stay
             success = EV_DoPlat(
@@ -771,7 +779,7 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             {
                 int s = -1;
                 while ((s = FindSectorFromTag(tag, s)) >= 0)
-                    sectors[s].floorpic = line->frontsector->floorpic;
+                    sectors[s].SetFloorPic(line->frontsector->floorpic);
             }
         }
         break;

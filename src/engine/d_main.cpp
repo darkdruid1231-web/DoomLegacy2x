@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include "m_random.h"
 #include "p_fab.h"
 #include "headless.h"
 #include "frame_dump.h"
@@ -896,7 +897,23 @@ bool D_DoomMain()
     // "developement parameter"
     devparm = M_CheckParm("-devparm");
     if (devparm)
+    {
+        dbg::Parse("all", NULL); // -devparm has always meant "show me everything"
         CONS_Printf("Development mode on.\n");
+    }
+
+    // -debug <list> or DL_DEBUG=<list>: debug messages of just those categories on the screen
+    {
+        std::string list, err;
+        const char *env = getenv("DL_DEBUG");
+        if (env)
+            list = env;
+        int dp = M_CheckParm("-debug");
+        if (dp && dp + 1 < myargc && myargv[dp + 1][0] != '-' && myargv[dp + 1][0] != '+')
+            list += std::string(",") + myargv[dp + 1];
+        if (!list.empty() && !dbg::Parse(list.c_str(), &err))
+            CONS_Printf("\2%s (see the 'debug' command for the list)\n", err.c_str());
+    }
 
     // add any files specified on the command line with -file to the wad list
     // Support multiple -file flags: -file a.pk3 -file b.pk3
@@ -995,6 +1012,9 @@ bool D_DoomMain()
     }
 
     // ------------- starting the game ----------------
+
+    if (game.mode == gm_hexen)
+        M_UseHexenRandomTable();
 
     const char *m;
 
@@ -1109,7 +1129,12 @@ bool D_DoomMain()
     M_PushSpecialParameters();
 
     // user settings
-    COM.AppendText("exec autoexec.cfg\n");
+    // a missing autoexec.cfg is normal, not worth a message
+    if (FILE *af = fopen("autoexec.cfg", "rb"))
+    {
+        fclose(af);
+        COM.AppendText("exec autoexec.cfg\n");
+    }
 
     // execute all the waiting commands in the buffer
     COM.BufExecute();

@@ -44,28 +44,28 @@ void A_AddPlayerCorpse(DActor *actor)
 void P_MinotaurSlam(Actor *source, Actor *target)
 {
     angle_t angle = R_PointToAngle2(source->pos, target->pos);
-    fixed_t thrust = Random(16, 20);
+    fixed_t thrust = 16.0f + P_RandomUnits(0, 10); // vanilla 16 * FRACUNIT + (P_Random() << 10)
     target->vel.x += thrust * Cos(angle);
     target->vel.y += thrust * Sin(angle);
-    target->Damage(NULL, NULL, HITDICE(4)); // Hexen minotaur attack
+    target->Damage(NULL, NULL, HITDICE(6)); // Heretic p_inter.c P_MinotaurSlam
 
-    // if(target->player)
-    target->reactiontime = 14 + (P_Random() & 7);
+    if (target->Inherits<PlayerPawn>())
+        target->reactiontime = 14 + (P_Random() & 7);
     source->args[0] = 0; // Stop charging
 }
 
 bool P_TouchWhirlwind(Actor *target)
 {
     target->yaw += P_SignedRandom() << 20;
-    target->vel.x += RandomS() * 4;
-    target->vel.y += RandomS() * 4;
+    target->vel.x += P_SubRandomUnits(10);
+    target->vel.y += P_SubRandomUnits(10);
     if (target->mp->maptic & 16 && !(target->flags2 & MF2_BOSS))
     {
-        fixed_t randVal = P_Random();
+        int randVal = P_Random();
         if (randVal > 160)
             randVal = 160;
 
-        target->vel.z += randVal >> 6;
+        target->vel.z += float(randVal << 10) / 65536.0f;
         if (target->vel.z > 12)
             target->vel.z = 12;
     }
@@ -85,13 +85,12 @@ bool P_TouchWhirlwind(Actor *target)
 void A_DripBlood(DActor *actor)
 {
     DActor *mo;
-    fixed_t r, s;
-
-    r = P_SignedRandom() >> 5;
-    s = P_SignedRandom() >> 5;
-    mo = actor->mp->SpawnDActor(actor->pos.x + r, actor->pos.y + s, actor->pos.z, MT_BLOOD);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    // vanilla order: r1 (y), r2 (x), then the momentum rolls
+    float r1 = P_SubRandomUnits(11);
+    float r2 = P_SubRandomUnits(11);
+    mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, actor->pos.z, MT_BLOOD);
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->flags2 |= MF2_LOGRAV;
 }
 
@@ -135,12 +134,12 @@ void A_ImpExplode(DActor *actor)
     DActor *mo;
 
     mo = actor->mp->SpawnDActor(actor->pos, MT_IMPCHUNK1);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->vel.z = 9;
     mo = actor->mp->SpawnDActor(actor->pos, MT_IMPCHUNK2);
-    mo->vel.x = RandomS() * 4;
-    mo->vel.y = RandomS() * 4;
+    mo->vel.x = P_SubRandomUnits(10);
+    mo->vel.y = P_SubRandomUnits(10);
     mo->vel.z = 9;
     if (actor->special1 == 666)
     { // Extreme death crash
@@ -158,10 +157,10 @@ void A_BeastPuff(DActor *actor)
 {
     if (P_Random() > 64)
     {
-        fixed_t r, s, t;
-        r = RandomS() * 4;
-        s = RandomS() * 4;
-        t = RandomS() * 4;
+        // vanilla order: z, y, x
+        float t = P_SubRandomUnits(10);
+        float s = P_SubRandomUnits(10);
+        float r = P_SubRandomUnits(10);
 
         actor->mp->SpawnDActor(actor->pos + vec_t<fixed_t>(r, s, t), MT_PUFFY);
     }
@@ -251,15 +250,9 @@ void A_ImpDeath(DActor *actor)
     actor->flags &= ~MF_SOLID;
     actor->flags2 |= MF2_FOOTCLIP;
 
-    actor->flags |= MF_CORPSE | MF_DROPOFF;
-    actor->height >>= 2;
-    actor->radius -= (actor->radius >> 4); // for solid corpses
-
+    // vanilla A_ImpDeath: P_KillMobj has already made it a corpse and shrunk it
     if (actor->pos.z <= actor->floorz)
-    {
         actor->SetState(S_IMP_CRASH1);
-        actor->flags &= ~MF_CORPSE;
-    }
 }
 
 //----------------------------------------------------------------------------
@@ -272,10 +265,6 @@ void A_ImpXDeath1(DActor *actor)
 {
     actor->flags &= ~MF_SOLID;
     actor->flags |= MF_NOGRAVITY;
-    actor->flags |= MF_CORPSE | MF_DROPOFF;
-    actor->height >>= 2;
-    actor->radius -= (actor->radius >> 4); // for solid corpses
-
     actor->flags2 |= MF2_FOOTCLIP;
     actor->special1 = 666; // Flag the crash routine
 }
@@ -290,10 +279,7 @@ void A_ImpXDeath2(DActor *actor)
 {
     actor->flags &= ~MF_NOGRAVITY;
     if (actor->pos.z <= actor->floorz)
-    {
         actor->SetState(S_IMP_CRASH1);
-        actor->flags &= ~MF_CORPSE;
-    }
 }
 
 //----------------------------------------------------------------------------
@@ -382,9 +368,9 @@ void A_Feathers(DActor *actor)
     {
         mo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 20, MT_FEATHER);
         mo->target = actor;
-        mo->vel.x = RandomS();
-        mo->vel.y = RandomS();
-        mo->vel.z = Random(1, 3);
+        mo->vel.x = P_SubRandomUnits(8);
+        mo->vel.y = P_SubRandomUnits(8);
+        mo->vel.z = 1 + float(P_Random() << 9) / 65536.0f;
         mo->SetState(statenum_t(S_FEATHER1 + (P_Random() & 7)));
     }
 }
@@ -444,7 +430,8 @@ void A_MummyAttack2(DActor *actor)
 
 void A_MummyFX1Seek(DActor *actor)
 {
-    actor->SeekerMissile(ANGLE_1 * 10, ANGLE_1 * 20);
+    // vanilla ANG1_X: a 'degree' of 0x01000000 (360/256 degrees), not ANGLE_1
+    actor->SeekerMissile(0x01000000 * 10, 0x01000000 * 20);
 }
 
 //----------------------------------------------------------------------------
@@ -519,8 +506,8 @@ void A_Srcr1Attack(DActor *actor)
         {
             fixed_t pz = mo->vel.z;
             angle_t angle = mo->yaw;
-            actor->SpawnMissileAngle(MT_SRCRFX1, angle - ANGLE_1 * 3, 48, pz);
-            actor->SpawnMissileAngle(MT_SRCRFX1, angle + ANGLE_1 * 3, 48, pz);
+            actor->SpawnMissileAngle(MT_SRCRFX1, angle - 0x01000000 * 3, 48, pz);
+            actor->SpawnMissileAngle(MT_SRCRFX1, angle + 0x01000000 * 3, 48, pz);
         }
         if (actor->health < actor->info->spawnhealth / 3)
         { // Maybe attack again
@@ -653,9 +640,9 @@ void A_BlueSpark(DActor *actor)
     for (i = 0; i < 2; i++)
     {
         mo = actor->mp->SpawnDActor(actor->pos, MT_SOR2FXSPARK);
-        mo->vel.x = RandomS() * 2;
-        mo->vel.y = RandomS() * 2;
-        mo->vel.z = Random(1, 2);
+        mo->vel.x = P_SubRandomUnits(9);
+        mo->vel.y = P_SubRandomUnits(9);
+        mo->vel.z = 1 + float(P_Random() << 8) / 65536.0f;
     }
 }
 
@@ -893,7 +880,9 @@ void A_MinotaurAtk3(DActor *actor)
     }
     else
     {
-        mo = actor->SpawnMissile(actor->target, MT_MNTRFX2);
+        // vanilla P_SpawnMissile: z = ONFLOORZ, less FOOTCLIPSIZE for a monster in liquid. The subtraction wraps, so
+        // that missile starts far above the ceiling and explodes at once.
+        mo = actor->SpawnMissile(actor->target, MT_MNTRFX2, ONFLOORZ - actor->Feet());
         if (mo != NULL)
         {
             S_StartSound(mo, sfx_minat1);
@@ -915,10 +904,12 @@ void A_MinotaurAtk3(DActor *actor)
 void A_MntrFloorFire(DActor *actor)
 {
     actor->pos.z = actor->floorz;
-    DActor *mo = actor->mp->SpawnDActor(
-        actor->pos.x + RandomS() * 4, actor->pos.y + RandomS() * 4, ONFLOORZ, MT_MNTRFX3);
+    float r1 = P_SubRandomUnits(10); // y is rolled first
+    float r2 = P_SubRandomUnits(10);
+    DActor *mo = actor->mp->SpawnDActor(actor->pos.x + r2, actor->pos.y + r1, ONFLOORZ, MT_MNTRFX3);
     mo->target = actor->target;
-    mo->vel.x = 1; // Force block checking
+    mo->owner = actor->owner; // the shooter (vanilla's target): same species are not hurt
+    mo->vel.x = fixed_t(1, true); // Force block checking
     mo->CheckMissileSpawn();
 }
 
@@ -993,7 +984,7 @@ void A_HHeadAttack(DActor *actor)
                 fire->owner = baseFire->owner;
                 fire->yaw = baseFire->yaw;
                 fire->vel = baseFire->vel;
-                // fire->damage = 0;
+                fire->missile_damage = 0;
                 fire->health = (i + 1) * 2;
                 fire->CheckMissileSpawn();
             }
@@ -1037,7 +1028,7 @@ void A_WhirlwindSeek(DActor *actor)
     if (actor->target && actor->target->flags & MF_SHADOW)
         return;
 
-    actor->SeekerMissile(ANGLE_1 * 10, ANGLE_1 * 30);
+    actor->SeekerMissile(0x01000000 * 10, 0x01000000 * 30);
 }
 
 //----------------------------------------------------------------------------
@@ -1078,7 +1069,7 @@ void A_HeadFireGrow(DActor *fire)
     fire->pos.z += 9;
     if (fire->health == 0)
     {
-        // fire->damage = fire->info->damage;
+        fire->missile_damage = -1; // back to the info damage
         fire->SetState(S_HHEADFX3_4);
     }
 }
@@ -1267,10 +1258,10 @@ void A_PodPain(DActor *actor)
     for (i = 0; i < count; i++)
     {
         goo = actor->mp->SpawnDActor(actor->pos.x, actor->pos.y, actor->pos.z + 48, MT_PODGOO);
-        goo->target = actor;
-        goo->vel.x = RandomS() * 2;
-        goo->vel.y = RandomS() * 2;
-        goo->vel.z = Random(0.5, 2.5);
+        goo->owner = actor; // vanilla target is the originator
+        goo->vel.x = P_SubRandomUnits(9);
+        goo->vel.y = P_SubRandomUnits(9);
+        goo->vel.z = 0.5f + float(P_Random() << 9) / 65536.0f;
     }
 }
 
@@ -1449,7 +1440,7 @@ void A_VolcanoBlast(DActor *volcano)
         blast->yaw = angle;
         blast->vel.x = Cos(angle);
         blast->vel.y = Sin(angle);
-        blast->vel.z = Random(2.5, 6.5);
+        blast->vel.z = 2.5f + P_RandomUnits(0, 10); // vanilla (fixed)(2.5 * FRACUNIT) + (P_Random() << 10)
         S_StartSound(blast, sfx_volsht);
         blast->CheckMissileSpawn();
     }
@@ -1477,9 +1468,9 @@ void A_VolcBallImpact(DActor *ball)
         tiny->owner = ball;
         angle_t angle = i * ANG90;
         tiny->yaw = angle;
-        tiny->vel.x = 0.7f * Cos(angle);
-        tiny->vel.y = 0.7f * Sin(angle);
-        tiny->vel.z = Random(1, 3);
+        tiny->vel.x = fixed_t(45875, true) * Cos(angle); // vanilla (int)(FRACUNIT * .7), not a float 0.7
+        tiny->vel.y = fixed_t(45875, true) * Sin(angle);
+        tiny->vel.z = 1.0f + P_RandomUnits(0, 9); // vanilla FRACUNIT + (P_Random() << 9)
         tiny->CheckMissileSpawn();
     }
 }
@@ -1490,19 +1481,27 @@ void A_VolcBallImpact(DActor *ball)
 //
 //----------------------------------------------------------------------------
 
+void P_PlayerSkullPop(PlayerPawn *p);
+
 void A_SkullPop(DActor *actor)
 {
     PlayerPawn *p = actor->Inherits<PlayerPawn>();
     if (!p)
         return;
+    P_PlayerSkullPop(p);
+}
+
+void P_PlayerSkullPop(PlayerPawn *p)
+{
 
     p->flags &= ~MF_SOLID;
     DActor *mo = p->mp->SpawnDActor(p->pos.x, p->pos.y, p->pos.z + 48, MT_BLOODYSKULL);
 
     mo->owner = p;
-    mo->vel.x = RandomS() * 2;
-    mo->vel.y = RandomS() * 2;
-    mo->vel.z = Random(2, 2.25);
+    p->skull = mo;
+    mo->vel.x = P_SubRandomUnits(9);
+    mo->vel.y = P_SubRandomUnits(9);
+    mo->vel.z = P_RandomUnits(-2048, 6);
 
     // Attach player mobj to bloody skull
     // Nope.

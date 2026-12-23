@@ -72,7 +72,7 @@ static void PNG_warning(png_struct *png_p, const char *msg)
 //     PNGTexture implementation
 //=========================================
 
-PNGTexture::PNGTexture(const char *n, int l) : LumpTexture(n, l, 0, 0)
+PNGTexture::PNGTexture(const char *n, int l) : LumpTexture(n, l, 0, 0), fit_w(0), fit_h(0), fitting(false)
 {
     ReadData(false, false); // read the header (height, width)
     InitializeTexture();
@@ -84,6 +84,48 @@ byte *PNGTexture::GetData()
         ReadData(true, true);
 
     return pixels;
+}
+
+/// Area average of \p src (sw x sh) into \p dst (dw x dh), then the nearest palette colour.
+static void BoxScaleToPalette(const RGB_t *src, int sw, int sh, byte *dst, int dw, int dh)
+{
+    for (int y = 0; y < dh; y++)
+    {
+        const int y0 = int((long long)y * sh / dh);
+        const int y1 = std::max(y0 + 1, int((long long)(y + 1) * sh / dh));
+        for (int x = 0; x < dw; x++)
+        {
+            const int x0 = int((long long)x * sw / dw);
+            const int x1 = std::max(x0 + 1, int((long long)(x + 1) * sw / dw));
+            unsigned r = 0, g = 0, b = 0, n = 0;
+            for (int yy = y0; yy < y1 && yy < sh; yy++)
+                for (int xx = x0; xx < x1 && xx < sw; xx++)
+                {
+                    const RGB_t &c = src[yy * sw + xx];
+                    r += c.r, g += c.g, b += c.b, n++;
+                }
+            if (!n)
+                n = 1;
+            dst[y * dw + x] = NearestColor(r / n, g / n, b / n);
+        }
+    }
+}
+
+const byte *PNGTexture::GetFitted(int dw, int dh)
+{
+    if (dw < 1 || dh < 1)
+        return NULL;
+    if (fit_w != dw || fit_h != dh || fitted.empty())
+    {
+        fit_w = dw;
+        fit_h = dh;
+        fitted.assign(size_t(dw) * dh, 0);
+        fitting = true; // ReadData fills 'fitted' instead of 'pixels'
+        if (!ReadData(true, true))
+            fitted.clear();
+        fitting = false;
+    }
+    return fitted.empty() ? NULL : &fitted[0];
 }
 
 void PNGTexture::GLGetData()
@@ -212,6 +254,14 @@ bool PNGTexture::ReadData(bool read_image, bool sw_rend)
             png_destroy_read_struct(&png_p, &info_p, NULL);
             // discard any end chunks (comments etc.)
             Z_Free(tmpdata); // free the raw data
+
+            if (fitting)
+            {
+                // GetFitted(): a scaled copy for the caller, the texture's own data stays as it was
+                BoxScaleToPalette(rgb_buf, w, h, &fitted[0], fit_w, fit_h);
+                Z_Free(rgb_buf);
+                return true;
+            }
 
             // now convert RGB_t to current palette...
             unsigned len = w * h;

@@ -177,6 +177,8 @@ Pawn::Pawn() : Actor()
     attacker = NULL;
 }
 
+void P_PlayerSkullPop(PlayerPawn *p);
+
 PlayerPawn::PlayerPawn() : Pawn()
 {
     falltics = 0;
@@ -384,12 +386,43 @@ fixed_t PlayerPawn::GetViewZ() const
     return Top();
 }
 
+// vanilla Heretic flame death states: FDTH1..18 last 81 tics, FDTH19 (35 tics) runs A_CheckBurnGone on entry,
+// which goes to FDTH20 (8 tics, then S_NULL removes the mobj) once the player has pressed use.
+bool PlayerPawn::BurnCorpseTick()
+{
+    if (burn_phase == 0 || --burn_tics > 0)
+        return false;
+    if (burn_phase == 3)
+    {
+        burn_phase = 0;
+        Remove();
+        return true;
+    }
+    // entering FDTH19 (from FDTH18 or by looping)
+    if (burn_reborn)
+    {
+        burn_phase = 3;
+        burn_tics = 8;
+    }
+    else
+    {
+        burn_phase = 2;
+        burn_tics = 35;
+    }
+    return false;
+}
+
 void PlayerPawn::Think()
 {
     // an abandoned corpse, for example. Thinks just like an actor.
     if (!player)
     {
         Actor::Think();
+        // vanilla keeps running the corpse's states: the skull still pops after the player has pressed use
+        if (skullpop_tics > 0 && --skullpop_tics == 0)
+            P_PlayerSkullPop(this);
+        if (BurnCorpseTick())
+            return;
         // For remote players, update animation based on movement
         if (pres)
         {
@@ -414,6 +447,11 @@ void PlayerPawn::Think()
     // this is where the "actor part" of the thinking begins
     // we call Actor::Think(), because a playerpawn is an actor too
     Actor::Think();
+
+    // vanilla P_MobjThinker: the state tic countdown (A_SkullPop) follows the movement
+    if (skullpop_tics > 0 && --skullpop_tics == 0)
+        P_PlayerSkullPop(this);
+    BurnCorpseTick();
 }
 
 // 1x P_PlayerThink: 1x runs it for every player before the thinker list (p_tick.c:478)
@@ -436,6 +474,17 @@ void PlayerPawn::PlayerThink()
     {
         cmd->forward = 100;
         cmd->side = 0;
+        // vanilla Heretic (gauntlets) also drops that tic's turn
+        if (game.mode == gm_heretic)
+        {
+            player->demo_raw_turn = 0;
+            // vanilla 0xc800 / 512 = 100 raw units (a 2x cmd is a signed char of doubled units)
+            if (demoplayback)
+            {
+                player->demo_raw_forward = 100;
+                player->demo_raw_side = 0;
+            }
+        }
         eflags &= ~MFE_JUSTATTACKED;
     }
 
@@ -528,7 +577,11 @@ void PlayerPawn::PlayerThink()
         //  (read: not in the middle of an attack).
 
         w = (w >> ticcmd_t::WEAPONSHIFT) - 1;
-        if (w < NUMWEAPONS && weaponowned[w])
+        // vanilla Heretic P_PlayerThink: the staff key selects the gauntlets when they are owned, and a
+        // request for the weapon in hand is ignored (Doom would lower and raise it)
+        if (game.mode == gm_heretic && w == wp_staff && weaponowned[wp_gauntlets] && readyweapon != wp_gauntlets)
+            w = wp_gauntlets;
+        if (w < NUMWEAPONS && weaponowned[w] && !(game.mode >= gm_heretic && w == readyweapon))
             pendingweapon = weapontype_t(w);
     }
 
@@ -716,7 +769,13 @@ void PlayerPawn::DeathThink()
     }
 
     if (player->cmd.buttons & ticcmd_t::BT_USE)
+    {
+        // vanilla Heretic P_DeathThink: tell the mobj the player is reborn, some mobj states (a burnt corpse's
+        // A_CheckBurnGone) remove themselves only then
+        if (game.mode == gm_heretic)
+            burn_reborn = true;
         mp->RebornPlayer(player);
+    }
 }
 
 void PlayerPawn::MorphThink()
@@ -770,11 +829,32 @@ void PlayerPawn::MorphThink()
 //    Movement
 //=================================================
 
+float HexenRunThrust(int pclass)
+{
+    // MaxPlayerMove of Hexen (g_game.c); no class is Heretic, which runs at 50 like Doom
+    static const int max_move[NUMCLASSES] = {50, 60, 50, 45, 49};
+    if (pclass < 0 || pclass >= NUMCLASSES)
+        pclass = PCLASS_NONE;
+    return max_move[pclass] * 2048 / 65536.0f;
+}
+
+float HexenThrust(int cmd, int pclass, int raw, bool onground)
+{
+    if (!onground)
+        return 1 / 256.0f; // FRACUNIT >> 8
+    if (raw)
+        return raw * 2048 / 65536.0f;
+    return HexenRunThrust(pclass) * cmd / 100.0f;
+}
+
 void PlayerPawn::Move()
 {
     ticcmd_t *cmd = &player->cmd;
 
-    yaw = cmd->yaw << 16;
+    if (demoplayback && player->demo_raw_turn_valid) // keep the low bits, as vanilla Hexen
+        yaw += (angle_t)((int)player->demo_raw_turn << 16);
+    else
+        yaw = cmd->yaw << 16;
     pitch = cmd->pitch << 16;
 
     // 1x p_user.c:569: "come here" (dogs and bots), lasts 3 seconds
@@ -868,16 +948,48 @@ void PlayerPawn::Move()
     }
     else
     {
-        if (cmd->forward)
+        // hexen thrusts cmd * 2048 for every class and both axes (p_user.c P_MovePlayer): a full cmd
+        // is the class' run, not something that depends on the actor's speed
+        const float tf = cv_tired_run.value ? tiredrun::Factor(tired_before, cv_tired_run.value) / 1024.0f : 1.0f;
+        const int raw_f = demoplayback ? player->demo_raw_forward : 0;
+        const int raw_s = demoplayback ? player->demo_raw_side : 0;
+        // hexen and heretic P_MovePlayer: full thrust only on the ground (or flying)
+        const bool og = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND) ||
+                        h_onmobj; // vanilla Heretic: MF2_ONMOBJ is never cleared
+        const bool hexen = (game.mode == gm_hexen);
+        // vanilla P_Thrust looks the direction up in the fine tables (angle >> 19), which quantises it
+        auto fine_thrust = [&](angle_t a, fixed_t m)
         {
-            movepushforward = magic * cmd->forward / 100.0f;
-            Thrust(yaw, movepushforward);
+            unsigned f = a >> ANGLETOFINESHIFT;
+            vel.x += m * finecosine[f];
+            vel.y += m * finesine[f];
+        };
+        // vanilla Heretic P_Thrust: a quarter of the push in a Friction_Low (special 15) sector
+        const bool hlowfric = (game.mode == gm_heretic) && subsector && (subsector->sector->special & SS_friction);
+        if (cmd->forward || raw_f)
+        {
+            if (og)
+            {
+                movepushforward = HexenThrust(cmd->forward, pclass, raw_f) * mf * tf;
+                if (hlowfric)
+                    movepushforward = fixed_t(movepushforward.value() >> 2, true);
+                fine_thrust(yaw, movepushforward);
+            }
+            else if (hexen) // heretic gives nothing at all
+                fine_thrust(yaw, HexenThrust(cmd->forward, pclass, raw_f, false));
         }
 
-        if (cmd->side)
+        if (cmd->side || raw_s)
         {
-            movepushside = magic * cmd->side / 100.0f;
-            Thrust(yaw - ANG90, movepushside);
+            if (og)
+            {
+                movepushside = HexenThrust(cmd->side, pclass, raw_s) * mf * tf;
+                if (hlowfric)
+                    movepushside = fixed_t(movepushside.value() >> 2, true);
+                fine_thrust(yaw - ANG90, movepushside);
+            }
+            else if (hexen) // hexen's quirk: the small push is along the facing, not sideways
+                fine_thrust(yaw, HexenThrust(cmd->side, pclass, raw_s, false));
         }
     }
 
@@ -901,6 +1013,10 @@ void PlayerPawn::Move()
     bool onground =
         (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND);
 
+    // Hexen p_user.c: a jump needs jumpTics to have run out; it is not tied to the button coming up
+    if (game.mode == gm_hexen && jump_tics > 0)
+        jump_tics--;
+
     // jumping
     if (cmd->buttons & ticcmd_t::BT_JUMP)
     {
@@ -909,9 +1025,14 @@ void PlayerPawn::Move()
         else if (eflags & MFE_UNDERWATER)
             // TODO: goub gloub when push up in water
             vel.z = 0.5f;
-        else if (onground && !jumpdown &&
+        else if (onground && (game.mode == gm_hexen ? jump_tics == 0 : !jumpdown) &&
                  cv_jumpspeed.value) // can't jump while in air or while jumping
         {
+            if (game.mode == gm_hexen)
+            {
+                jump_tics = 18;
+                eflags &= ~MFE_ONMOBJ;
+            }
             // FraggleScript playerproperty(1) replaces the speed (1x jumpgravity), Doom family only
             vel.z = (fsmove().jump_set && game.mode < gm_heretic) ? fsmove().jumpgravity
                                                                   : cv_jumpspeed.Get();
@@ -964,10 +1085,15 @@ void PlayerPawn::ZMovement()
 void PlayerPawn::CalcBob()
 {
     const int MAXBOB = 0x100000;
-    if (game.mode == gm_heretic || game.mode == gm_hexen)
-        return;
     auto fm = [](int a, int b) { return (int)(((long long)a * b) >> 16); };
-    bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
+    if (game.mode == gm_heretic || game.mode == gm_hexen)
+    {
+        // Heretic and Hexen p_user.c P_CalcHeight bob from the real momentum. The weapon bob it
+        // drives moves the weapon's sy, which decides when a weapon change completes.
+        bob = (fm(vel.x.value(), vel.x.value()) + fm(vel.y.value(), vel.y.value())) >> 2;
+    }
+    else
+        bob = (fm(bob_momx, bob_momx) + fm(bob_momy, bob_momy)) >> 2;
     if (bob > MAXBOB)
         bob = MAXBOB;
     if ((eflags & MFE_FLY) && pos.z > floorz)
@@ -992,6 +1118,10 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
 
     const fixed_t STOPSPEED = 0.0625f;
 
+    // vanilla Heretic P_XYMovement: a falling thing has no friction, and is not stopped either
+    if (game.mode == gm_heretic && pos.z > floorz && !(eflags & (MFE_FLY | MFE_ONMOBJ)) && !h_onmobj)
+        return;
+
     if (player && game.mode != gm_heretic && game.mode != gm_hexen)
     {
         // 1x p_mobj.c:594-635: the bob momentum has its own friction, and stops sooner
@@ -1007,7 +1137,8 @@ void PlayerPawn::XYFriction(fixed_t oldx, fixed_t oldy)
     }
 
     if (player && vel.x > -STOPSPEED && vel.x < STOPSPEED && vel.y > -STOPSPEED &&
-        vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0))
+        vel.y < STOPSPEED && (player->cmd.forward == 0 && player->cmd.side == 0) &&
+        !(demoplayback && (player->demo_raw_forward || player->demo_raw_side))) // vanilla tests the unscaled cmd
     {
         // if in a walking frame, stop moving
         if (pres->GetAnim() <= presentation_t::LAST_LOOPING)
@@ -1142,6 +1273,18 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
 
     fixed_t mz = pos.z - floorclip + 32;
 
+    // Hexen p_mobj.c P_SpawnPlayerMissile works in the original look units (110 of them are 33
+    // degrees): the missile starts lookdir/173 higher, travels at the full horizontal speed and
+    // its vertical speed is the aim slope (or lookdir/173) times that speed.
+    const bool hexen_aim = (game.mode >= gm_heretic); // Heretic P_SpawnPlayerMissile has the same look slope
+    int lookdir = 0;
+    if (hexen_aim)
+    {
+        const double unit = 0.3 * (double(ANG45) / 45.0);
+        lookdir = int(floor(double(int32_t(pitch)) / unit + 0.5));
+        mz += fixed_t((lookdir * 65536) / 173, true);
+    }
+
     DActor *th = mp->SpawnDActor(pos.x, pos.y, mz, type);
 
     if (th->info->seesound)
@@ -1159,8 +1302,10 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     if (c2 < 1.0e-6f)
         c2 = 1.0e-6f;
     float slope = sine / sqrtf(c2);
+    if (hexen_aim && !P_SPMAutoaimTarget)
+        slope = float(double((lookdir * 65536) / 173) / 65536.0);
     fixed_t xyspeed = th->info->speed;
-    if (game.demoversion >= 128)
+    if (game.demoversion >= 128 && !hexen_aim)
         xyspeed = fixed_t(xyspeed.Float() * Cos(pitch).Float());
     th->Thrust(ang, xyspeed);
 
@@ -1168,6 +1313,18 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
         slope = 0;
 
     th->vel.z = slope * th->info->speed;
+
+    if (game.mode == gm_heretic)
+    {
+        // Heretic p_mobj.c P_SPMAngle: momentum is the fixed-point table value of the speed, and the slope
+        // is a fixed point number (truncated) before it multiplies the speed.
+        const int64_t spd = fixed_t(th->info->speed).value();
+        const int an = ang >> ANGLETOFINESHIFT;
+        th->vel.x = fixed_t(int((spd * finecosine[an].value()) >> 16), true);
+        th->vel.y = fixed_t(int((spd * finesine[an].value()) >> 16), true);
+        if (!(th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER)))
+            th->vel.z = fixed_t(int((spd * int64_t(int(slope * 65536.0f))) >> 16), true);
+    }
 
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
@@ -1320,7 +1477,9 @@ void PlayerPawn::ProcessSpecialSector(sector_t *sector)
         else if (!powers[pw_ironfeet] || (damage >= 20 && P_Random() < 5))
             Damage(NULL, NULL, damage, dtype);
 
-        mp->SpawnSmoke(pos);
+        // Enhancement: smoke eats RNG rolls vanilla Hexen never rolls, so keep it out of demos there
+        if (game.mode != gm_hexen || !(demoplayback || demorecording))
+            mp->SpawnSmoke(pos);
     }
 }
 
@@ -1332,10 +1491,54 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !mp->hexen_push.empty() && pos.z == subsector->sector->floorheight)
+    {
+        // Hexen p_spec.c P_PlayerInSpecialSector: Scroll_xxx sectors push a player standing on the floor
+        auto it = mp->hexen_push.find(int(subsector->sector - mp->sectors));
+        if (it != mp->hexen_push.end())
+        {
+            angle_t a = it->second.first >> ANGLETOFINESHIFT;
+            fixed_t move = it->second.second;
+            if (subsector->sector->floortype == FLOOR_ICE)
+                move >>= 1; // P_Thrust on ice
+            vel.x += move * finecosine[a];
+            vel.y += move * finesine[a];
+        }
+    }
+
+    if (game.mode == gm_heretic)
+    {
+        // Vanilla Heretic P_PlayerInSpecialSector looks only at the sector the player's centre is in, and only
+        // while it stands on the floor: sludge every 32 tics, lava every 16 (hit by the lava inflictor, then
+        // P_HitFloor). No touching-sector scan, no instant landing damage, no Hexen lava floor rule.
+        sec = subsector->sector;
+        if (pos.z == sec->floorheight)
+        {
+            const int kind = sec->special & SS_DAMAGEMASK;
+            if (kind == SS_damage_32 && !(mp->maptic & 31))
+                Damage(NULL, NULL, sec->damage & dt_DAMAGEMASK, sec->damage & dt_TYPEMASK);
+            else if (kind == SS_damage_16 && !(mp->maptic & 15))
+            {
+                lava_hit = true;
+                Damage(NULL, NULL, sec->damage & dt_DAMAGEMASK, dt_heat);
+                lava_hit = false;
+                HitFloor();
+            }
+        }
+        if (sec->special & SS_secret)
+        {
+            player->secrets++;
+            player->SetMessage("\a\2You found a secret area!\n");
+            sec->special &= ~SS_secret;
+        }
+        return;
+    }
+
     // 1x p_spec.c:2957: landing in slime does instant damage only from v1.25,
     // and only on odd tics (leveltime % 2), so a jump is penalized less often.
-    bool instantdamage =
-        game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) && (mp->maptic & 1);
+    // Vanilla Heretic and Hexen have no such thing.
+    bool instantdamage = game.mode < gm_heretic && game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) &&
+                         (mp->maptic & 1);
 
     // More realistic damage: check all sectors we touch!
     msecnode_t *node = touching_sectorlist;
@@ -1368,7 +1571,10 @@ void PlayerPawn::PlayerInSpecialSector()
             {
                 Damage(NULL, NULL, 10, dt_heat);
                 S_StartSound(this, SFX_LAVA_SIZZLE);
-                mp->SpawnSmoke(pos);
+                // Enhancement: vanilla Hexen spawns no smoke here and the smoke eats RNG rolls,
+                // so keep it off while a demo plays or records (vanilla parity), on in normal play.
+                if (game.mode != gm_hexen || !(demoplayback || demorecording))
+                    mp->SpawnSmoke(pos);
                 break;
             }
         }
@@ -1685,7 +1891,10 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
 {
     ammotype_t at = wpnlev1info[wt].ammo;
 
-    if (game.multiplayer && (cv_deathmatch.value != 2) && !dropped)
+    // vanilla Heretic P_GiveWeapon: only a cooperative netgame leaves the weapon; deathmatch uses the single-player rules
+    const bool leave_weapon = (game.mode >= gm_heretic) ? (game.multiplayer && !cv_deathmatch.value)
+                                                        : (game.multiplayer && (cv_deathmatch.value != 2) && !dropped);
+    if (leave_weapon)
     {
         // leave placed weapons forever on net games
         if (weaponowned[wt])
@@ -1694,13 +1903,13 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
         weaponowned[wt] = true;
         player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:605
 
-        if (cv_deathmatch.value == 1)
+        if (cv_deathmatch.value == 1 && game.mode < gm_heretic)
             ammocontent = int(ammocontent * 5 / 2);
 
         GiveAmmo(at, ammocontent);
 
         // Boris hack preferred weapons order...
-        if (player->options.originalweaponswitch ||
+        if (game.mode >= gm_heretic || player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // do like Doom2 original
 
@@ -1719,7 +1928,15 @@ bool PlayerPawn::GiveWeapon(weapontype_t wt, int ammocontent, bool dropped)
         gaveweapon = true;
         weaponowned[wt] = true;
         player->weapon_pickup = PICKUP_FLASH_TICS; // 1x p_inter.c:648
-        if (player->options.originalweaponswitch ||
+        if (game.mode == gm_heretic)
+        {
+            // vanilla Heretic P_GiveWeapon: only switch to a more powerful weapon
+            // indexed by 2x's weapontype_t order: staff, gauntlets, goldwand, crossbow, blaster, phoenixrod, skullrod, mace, beak
+            static const int value[9] = {1, 2, 3, 4, 5, 7, 6, 8, 0};
+            if (value[wt - wp_staff] > value[readyweapon - wp_staff])
+                pendingweapon = wt;
+        }
+        else if (player->options.originalweaponswitch ||
             player->options.weaponpref[wt] > player->options.weaponpref[readyweapon])
             pendingweapon = wt; // Doom2 original stuff
     }

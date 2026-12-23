@@ -11,6 +11,7 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 | DEMO2  | E1M3 | 3835 dumps match (full lump, one idle tic short) |
 | DEMO3  | E1M7 | 2133 dumps match (full lump, one idle tic short) |
 | DEMO4  | —    | Not in shareware DOOM1.WAD                  |
+| `doom.wad` and `doom2.wad` DEMO1–3 | see below | All six diverge from 1.48.18: future work |
 | 1x-recorded demos | — | Not yet compared                     |
 
 DEMO2 was compared tic by tic against 1.48.18. The match now runs for 3835 dumps. The tic 629 wake is the gunshot crossing a lift a shotgun guy lowered: linedef 179 is special 88, and 1.x lets a monster start that plat. The XDOOM table left `T_ALLOWMONSTER` clear on specials 4, 10 and 88 (and on the locked manual doors 32, 33 and 34), so 2.x ignored the crossing, the lip at linedef 178 stayed shut, and the zombieman's sector never got a soundtarget. `ConvertLineDef` now sets the monster-activation flag for those vanilla types. The same lifts also ran at the wrong speed (XDOOM stored 1 and 4; 1.x uses `PLATSPEED*4` and `*8` for the blazing plats), so the plat was still down after 1.x had raised it again. A zombieman walking on the returned plat then stopped at tic 819 because 2.x treated a higher neighbor as a ledge. 1.x applies that test only when a contacted line lowered `tmr_dropoffz` (`tmr_dropoffline`); `TryMove` now does the same. The tic 1167 X drift was the second slide along a diagonal wall. A short trace in 1.x uses `P_PointOnLineSide` (the `>>16` product); 2.x used an exact cross product, so the retry missed the wall and kept a different momentum. Short traces now use `P_PointOnLineSide`. The second-life tic 1825 RNG split was feet smoke in a damaging sector: 1.x `P_SpawnSmoke` returns immediately when the demo version is below 125, and 2.x was spawning the puff with two gameplay `P_Random` calls (monster `lastlook`, then the tic count). `SpawnSmoke` now follows that version gate and, from 1.25 on, uses the same four gameplay rolls as 1.x. Every dump both engines write for the 3836-tic lump matches (3835 dumps, `parity_demo2`). 1.x then records one more idle tic, RNG still 170.
@@ -18,6 +19,38 @@ DEMO2 was compared tic by tic against 1.48.18. The match now runs for 3835 dumps
 DEMO3 matches the shareware lump (2133 dumps, `parity_demo3`). 1.x then records one more idle tic. The tic 870 miss was a sergeant pellet: autoaim returns dz/XY, a slope, and `LineAttack` treated it as sin(pitch), so the shot flew over the player and skipped the pain-chance `P_Random`. `AimLineAttack` now returns the sine of that slope. The later tic 1502 miss was a turbo-lower floor under a glowing light. The glow thinker was occupying `lightingdata`, which made the sector look busy, and the XDOOM height byte 136 aimed the floor 136 above the highest neighbor instead of 8. Glow, strobe and flicker no longer mark the sector busy, and specials 36, 70, 71 and 98 use height 8.
 
 DEMO1 matches the shareware lump (5025 dumps, `parity_demo1`). 1.x then records one more idle tic. The tic 876 fall was sector 91, a nukage pool at -24 that 1.x had already raised to 56. Doom special 22 is a raise-to-nearest plat, and the XDOOM table turns it into ZDoom type 228, which 2.x did not run. That plat now rises at `PLATSPEED/2`, copies the front floor texture, clears the sector special, and stays up. Tic 1710 was a sliding barrel: a rocket with negative momentum took a half step in 2.x that vanilla does not take, so the blast caught the player. Tic 1892 was nukage on landing; 1.x does not apply that instant damage before v1.25. Tic 1954 was the same rocket counted twice: `Touch` already exploded it on the monster it hit during the spawn nudge, and `CheckMissileSpawn` exploded it again, so the player took the 64-point splash a second time and died. A later corpse slide missed a two-sided step because a dead player kept full height; 1.x quarters that height before v1.31. The fourth life then missed a barrel whose top was exactly at the fireball's feet: the height test treated that as overhead, and 1.x's test is strict.
+
+### Future work: registered Doom and Doom II demos
+
+DEMO1–3 of registered `doom.wad` 1.9 and `doom2.wad` 1.9 were compared with 1.48.18 over their full length on
+2026-12-23. All six diverge. `main` at `ee6270c` diverges at the same tics, so the Heretic/Hexen work did not cause it.
+No cause is known yet.
+
+| IWAD | Demo | Map | Tics run | First mismatch |
+|------|------|-----|----------|----------------|
+| `doom2.wad` | DEMO2 | MAP05 | 2001 | tic 115, RNG index 144 vs 103 |
+| `doom2.wad` | DEMO3 | MAP26 | 4471 | tic 276, RNG index 125 vs 86 |
+| `doom2.wad` | DEMO1 | MAP11 | 1205 | tic 303, RNG index 143 vs 152 |
+| `doom.wad`  | DEMO1 | E1M5  | 1710 | tic 346, RNG index 238 vs 235 |
+| `doom.wad`  | DEMO2 | E2M2  | 2347 | tic 1403, RNG index 87 vs 82 |
+| `doom.wad`  | DEMO3 | E3M5  | 3863 | tic 2368, player position |
+
+Plan, in a separate pull request off `main`:
+
+1. Fix the comparison first. 2.x restarts the map later in the run, and `compare_dumps.py` keeps the last line for each
+   tic number, so `run_demo_test.sh` reports tic 1 on four of the six. Compare only the first segment, and find out
+   why 2.x restarts.
+2. Work in the order of the table, earliest mismatch first. Trace the tics just before it (`-tracedemo`, `diff_trace.py`)
+   to find the first extra or missing `P_Random` call or the first actor that differs. Rerun all six after each fix,
+   because one cause may explain several.
+3. Add a ctest for each demo once it matches. It must skip (77) when the IWAD is missing. The IWADs are never committed.
+   Shareware DEMO1–3, the crusher and thinker-order tests, and the Heretic/Hexen tests must still pass.
+
+Other Doom mismatches with 1.48.18, also on `main`:
+
+- Deathmatch demos spawn players at the coop starts, not the deathmatch starts.
+- A version 148 demo with a monster listed before the player start diverges at tic 9 (RNG index 8 vs 7).
+- After tic 41 of `parity_doom_crusher`, 1.48.18 pauses crushing and 2.x keeps crushing.
 
 ## Priority 2 — Software renderer fidelity (expanded from task 115)
 
@@ -59,7 +92,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Heretic/Hexen IWADs (116) | Untested | Code present (`p_henemy.cpp`, `p_hpspr.cpp`, `p_xenemy.cpp`); never run against real IWADs |
+| Heretic/Hexen IWADs (116) | Demos in sync | Heretic `demo1`–`demo3` and Hexen `demo1`–`demo3` match vanilla (chocolate-heretic / vanilla Hexen per-tic dump: `prndindex`, player and COUNTKILL things) for their whole length. Random-input demos (`parity_heretic_synth_*`: hard, nightmare, baby and long runs over E1–E5) also match. Sweeps of seeds 13–33 over E1–E5 at skills 0–4 and up to 4000 tics find no divergence. Cooperative netgames (2 to 4 players, played as a demo) also match chocolate-heretic over 200+ sweep runs at skills 3 and 4 (see Netgame parity); real network play has the three-client smoke run only |
 | Chex light colours (117) | Done | Plasma, rocket and BFG colours are in `hw_lightdefs.cpp`; Chex also suppresses the Doom torch/candle coronas |
 | 1x savegame reader (118) | Missing | 2x uses own format; 1x `p_saveg.c` is 4145 lines |
 | Per-special scenarios (113) | Open | Extend parity maps; gcov 1x |
@@ -81,7 +114,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 2. Software frames: E1M1 tic 15, DEMO1 tic 250 and colortst tic 8 match 1.48.18 (colortst MAE 1.48, 3.6% of the view). Corona and skygen captures of that E1M1 frame match too. A thin colortst column at x=196 and some demo floors are still open (`parity_frame_*`). OpenGL frames of the same scenes are in `parity_gl_frame_*` (E1M1 MAE 14.3, DEMO1 19.8, colortst view 11.2). The SDL2 gamma ramp, NL mag filter, sector colormap tint and the weapon-flash point light are fixed. Floor texel alignment and demo sprite edges still differ.
 3. Linedef specials 0–306 are audited (`linedef_gtest`). MBF21 scrollers 1024–1026 are in `SpawnLineSpecials`. Vertical pushers 292–295 are not executed.
 4. Decide menu surface and fix the listed finale/HUD polish items.
-5. Verify Heretic/Hexen with real IWADs.
+5. Heretic cooperative and deathmatch netgames match vanilla as multi-player demos (deathmatch with `-deathmatch` given to both engines, 78 of 81 sweep runs agree on every tic; the rest are the e3m6 runs, where a Clink acts one tic late); real ENet play and Hexen netgames have no vanilla comparison. Hexen has no random-input comparison yet.
 
 
 ## HUD TODOs applied
@@ -117,7 +150,7 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - The listen host accepts up to `sv_maxplayers` (32). It used to stop at 16.
 - Game-state packets are up to 8 KB, which fits 32 players, and the receive buffer matches that. A 1450-byte buffer was cutting the packet off once it held about 15 pawns.
 - Multiplayer save/rejoin: remote slots are kept on load. A joining client with the same name takes that slot back (the address hash includes the UDP port, so a new connection does not match it). A full server still accepts that rejoin. A mid-game disconnect is `PST_REMOVE` and the next join is a new player.
-- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen netgames are still untested.
+- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 ### Other incomplete areas
 - 1x savegame format reader missing.
@@ -128,7 +161,7 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
 ### What already works for multiplayer
-- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen netgames are still untested.
+- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 
 ## RPC edge cases (December 2026)
@@ -144,3 +177,69 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - Options reject empty or over-32-character names after the ownership check.
 - Chat, suicide, and options are rate-limited per connection (8 / 35 / 10 tics).
 - Tests: `rpc_decode_gtest`, `join_engine_gtest` (`RpcDecode`, `PlayerOptionsWire`, `JoinDecode`, `ThreeClients`), `netfile_gtest` (`ACutOffListIsRejected`).
+
+## Float `Random()` call sites
+
+A survey of `engine/` finds 19 uses of the float generators (`Random`, `RandomS`, `RandomGauss`).
+Heretic gameplay had two, `A_BoltSpark` and `A_FirePhoenixPL2`; both now use the vanilla table RNG
+and vanilla arithmetic. The rest are Doom-only (`p_pspr.cpp` scatter, `p_enemy.cpp` drops and
+boss-brain rockets), Hexen (`p_xenemy.cpp`, no random-input comparison exists yet) or bot AI
+(`bots/acbot.cpp`). Hexen's sites are still unverified.
+
+## Netgame parity
+
+Heretic cooperative netgames are compared with chocolate-heretic as a demo with 2 to 4 players
+(`gen_raven_demo.py ... [players]`, ctest `parity_heretic_synth_coop*`). Both play the same cmds; the
+reference header's `playeringame` marks `netgame`. What made them agree:
+
+- 2x plays a demo with several players as that many local players (`cv_splitscreen` is set for the demo and
+  put back once the demo's game is gone; changing it earlier removes the players and crashes).
+- Each player's spawn roll and thinker place follow its start in the thing list (`player_roll_index[4]`).
+- In a netgame the monsters look for players again when they cannot see their target, and the Heretic and
+  Hexen "player is dead, hunt monsters" code is single player only (`game.multiplayer` counts as a netgame).
+- Demo players do not telefrag on spawn, and hurt each other (no team damage check).
+
+Sweeps of 2, 3 and 4 players over eight maps with seeds 21 and 22 agree on every tic the reference
+demo runs. Deathmatch (`parity_heretic_synth_dm*`): level-start spots, fog and rolls, respawn after USE one tic later
+as in `G_Ticker`, the vanilla weapon pickup rules, integer armor, auto-use of inventory health in deathmatch (urns add health without the 100 cap), and fast
+crusher special 77. Slide movement re-reads the momentum after the first move (a teleport zeroes it), and Heretic stairs
+build at FLOORSPEED. Known differences: e3m6 (a Clink acts one tic later than vanilla), and vanilla's own
+segfault on e2m2. Not covered: real network play (the three-client smoke run only), coop respawn
+telefog, Hexen netgames, and netgames with the 2x ENet protocol itself.
+
+## Respawn comparison (`-demoextend`)
+
+Vanilla Heretic ends a demo at the first respawn unless `-demoextend` is given. The synthetic specs now pass it,
+so respawns are compared. `compare_raven_dump.py` compares the k-th run of tics of each dump with the k-th run of
+the other, because a single-player respawn reloads the level and the tic count restarts.
+
+Last sweeps (2500-3000 tics, `-demoextend`): deathmatch 81 of 81 in sync (1 to 26 maps, 2 to 4 players; the last two,
+e3m2 s34 np3 and e4m3 s40 np4, are the `parity_heretic_synth_dmlong*` tests), coop 42 of 42. Those two were once
+thought to be a vanilla read of freed memory; they were not. Vanilla G_CheckSpot probes with players[n].mo, the
+player's old mobj: after A_SkullPop that is the MT_BLOODYSKULL (radius 4, height 4), and a corpse that a closing
+sector crushed has radius and height 0, so vanilla accepts spots a full-size player would not. `RavenSpotFree` now
+probes with that size. The e4m3 run also showed a weapon-pickup bug: `GiveWeapon` indexed vanilla's WeaponValue table
+by 2x's different weapon order (gauntlets second, phoenix rod before skull rod), so a pickup did not switch weapons.
+
+## Hexen random-input comparison
+
+`gen_hexen_demo.py` writes a seeded random-input Hexen demo; `run_hexen_synth_test.sh <build> <map> <seed> [tics skill class players]`
+plays it in chocolate-hexen (`DL_CHOCOLATE_HEXEN`, built with `chocolate_raven_dump.patch`, `-demoextend`) and in 2.x
+headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<map>s<seed>` (skip 77 without
+`DL_HEXEN_WAD` and `DL_CHOCOLATE_HEXEN`). One player, fighter, 1500 tics, skill 3:
+
+- In sync and in ctest: map 3 seed 4, map 8 seed 9, map 2 seed 3, map 1 seed 1, map 1 seed 2, map 6 seed 7, map 5 seed 6, map 9 seed 10, map 10 seed 11, map 13 seed 14, map 11 seed 12, map 12 seed 13.
+- Map 1 seed 2 was a fire demon spawning rocks on itself: the rocks (non-shootable, no vanilla MF2_PASSMOBJ) landed on the demon through the z-clip and gave it their z momentum. In Hexen only the player and shootable things now do the z-clip.
+  at tic 607; with the narrower rule it diverges at tic 344, so the skip rule is not yet exactly vanilla's.
+- Map 4 seed 5 is in sync for the 231 tics the reference runs (it ends there); not in ctest.
+- Open (fighter, one player, 1500 tics): map 7 seed 8 gives no result (the reference run does not finish). Maps 11, 12 and 13 are in sync for as many tics as the reference runs (947, 563, 956).
+- Fixed by this work: a Hexen player killed by a fire hit that leaves the health above -50 after over 25 damage now takes the flame death without the death-tic roll, as vanilla P_KillMobj does; Hexen A_Chase no longer clears a monster's target threshold when its target is dead (vanilla only counts it down), so a centaur no longer switched to a new attacker too early; a dead Hexen player no longer checks for a thing under it (P_KillMobj clears MF2_PASSMOBJ), so the corpse falls off a ledge like vanilla, and keeps a stale MF2_ONMOBJ so it keeps its friction while falling; the Hexen player corpse is a quarter as tall at once, as vanilla P_KillMobj does (monsters looking for a fight with the dead player saw it from the wrong height); a Hexen missile steps up a floor of up to 24 units like a Heretic one (2x blocked it at any step, so a fire demon missile exploded early); a Hexen destructible tree is 24 high from the moment it dies (the player climbs onto it as vanilla does; 2x only shrank it to 24 later); Hexen platforms (Plat_PerpetualRaise, Plat_DownWaitUpStay) now stop 8 units above the lowest surrounding floor, as vanilla does (the player stood 8 low on such a platform); a Hexen corpse no longer counts as blocking at any height in PIT_CheckThing (P_KillMobj clears MF2_PASSMOBJ) and does not take the z skip; A_SerpentChase, A_SerpentWalk and A_FastChase re-looked for a target whenever the target was
+  out of sight; vanilla does that only in a netgame, so a serpent that was chasing a monster dropped it and lost a move; a Hexen blood splatter spawned by a missile hit now records the victim as its owner (vanilla's
+  target), so the splatter no longer hits the victim and explodes with an extra damage roll; a Hexen thing number shared by two types now spawns the first type like vanilla (thing 9 is a
+  rock, not the Minotaur); a non-player Hexen shootable or no-gravity thing that would end a z step inside a solid thing skips that step
+  (the fake-moved position is clamped to floor and ceiling first) instead of landing on it. The exact vanilla rule
+  (MF2_PASSMOBJ per type) is not reproduced: 2x's MF2_NOPASSMOBJ data also drives the XY clipping, so setting it from
+  vanilla's table made things worse; the sky-wall no-puff rule
+  of PTR_ShootTraverse now applies to Hexen as well as Heretic.
+- After a single-player death under -demoextend, vanilla reloads the level and keeps its RNG index, while 2.x starts a new game with index 0. That is outside demo scope (vanilla ends a demo there), so the synth test compares only the first run of tics (`RUN0_ONLY`).
+- Other classes (cleric, mage) and several players are not measured yet.

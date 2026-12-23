@@ -253,6 +253,7 @@ void Map::LoadSectors2(int lump)
         // ----- end special tricks -----
 
         ss->gravity = 1.0f;
+        ss->wind_x = ss->wind_y = 0;
         ss->special = SHORT(ms->special);
 
         // set floortype-dependent attributes
@@ -301,6 +302,10 @@ void Map::LoadNodes(int lump)
 
     Z_Free(data);
 }
+
+/// Index of the thing whose position the single player's lastlook roll belongs to (vanilla spawns the player
+/// in thing order), or -1.
+static int player_roll_index[4] = {-1, -1, -1, -1}; ///< thing index of each player's start whose spawn roll comes in thing order
 
 void Map::LoadThings(int lump, bool heed_spawnflags)
 {
@@ -376,12 +381,16 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         // "not deathmatch"/"not coop" thing flags
         if (!game.multiplayer)
             ffail |= MTF_MULTIPLAYER;
+        else if (game.mode == gm_heretic)
+            ; // vanilla Heretic only filters the multiplayer-only bit
         else if (cv_deathmatch.value)
             ffail |= MTF_NOT_IN_DM;
         else
             ffail |= MTF_NOT_IN_COOP;
     }
 
+    for (int k = 0; k < 4; k++)
+        player_roll_index[k] = -1;
     int i, ednum;
     for (i = 0; i < nummapthings; i++, t++)
     {
@@ -435,9 +444,19 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
             // 1x spawns the player where its start is in the thing list, and demos older than
             // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
-            // order, to keep the later ones in step.  (The player of a single player demo.)
-            if (ednum == 1 && game.demoversion < 129)
-                P_Random();
+            // order, to keep the later ones in step. Deathmatch players spawn later, at a DM start.
+            // From version 129, 1.48.18 also spawns the player after the thing list.
+            if (ednum == 1 &&
+                ((game.mode < gm_heretic && game.demoversion < 129 && !cv_deathmatch.value) ||
+                 ((game.mode == gm_hexen || game.mode == gm_heretic) &&
+                  (game.demoversion < 129 || (t->args[0] == 0 && !cv_deathmatch.value)))))
+                player_roll_index[0] = i; // the roll comes in thing order, see Map::Setup
+            // Heretic, Hexen, and old Doom coop demos spawn every in-game player at its start in the list
+            else if (ednum >= 2 && ednum <= 4 && t->args[0] == 0 && !cv_deathmatch.value &&
+                     game.Players.count(ednum) &&
+                     (game.mode == gm_hexen || game.mode == gm_heretic ||
+                      (game.mode < gm_heretic && game.demoversion < 129)))
+                player_roll_index[ednum - 1] = i;
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.
             // CheckRespawnSpot blocks re-use for PLAYERSPAWN_HALF_DELAY ticks after each spawn.
@@ -485,6 +504,12 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // Mace spot (no Actor spawned)
             if (ednum == EN_HERETIC_MACESPOT)
             {
+                // vanilla P_SpawnMapThing checks skill and netgame only for things after the
+                // ambient sound and boss spot cases, so a mace spot is registered only when it
+                // would have been spawned. Otherwise P_CloseWeapons' random rolls differ.
+                if (heed_spawnflags && ((t->flags & ffail) || !(t->flags & fskill) || !(t->flags & fmode) ||
+                                        !(t->flags & fclass)))
+                    continue;
                 MaceSpots.push_back(t);
                 continue;
             }
@@ -974,7 +999,7 @@ blockmap_t::blockmap_t(Map *mp)
 
     int numcells = width * height;
     if (devparm)
-        CONS_Printf("Generating blockmap (%dx%d blocks)...", width, height);
+        CONS_Debug(dbg::CAT_MAP, "Generating blockmap (%dx%d blocks)\n", width, height);
 
     vector<Uint16> xxx[numcells];
 
@@ -1109,7 +1134,7 @@ blockmap_t::blockmap_t(Map *mp)
         I_Error("FUCK!\n");
 
     if (devparm)
-        CONS_Printf("done. %d entries, %d bytes.\n", list_size, 2 * (4 + numcells + list_size));
+        CONS_Debug(dbg::CAT_MAP, "blockmap done: %d entries, %d bytes\n", list_size, 2 * (4 + numcells + list_size));
 }
 
 void Map::LoadBlockMap(int lump)
@@ -1173,8 +1198,8 @@ void Map::GroupLines()
 
         // Every gl subsector should have at least one non-miniseg.
         if (!ss->sector)
-            if (devparm)
-                CONS_Printf("GL subsector %d (first_seg=%d, num_segs=%d) has no sector — "
+            if (dbg::Enabled(dbg::CAT_MAP))
+                CONS_Debug(dbg::CAT_MAP, "GL subsector %d (first_seg=%d, num_segs=%d) has no sector — "
                             "will propagate from partner segs.\n",
                             i, ss->first_seg, ss->num_segs);
     }
@@ -1702,6 +1727,29 @@ void Map::SetupSky()
 bool Map::Setup(tic_t start, bool spawnthings)
 {
     extern bool precache;
+    extern void BloodTime_OnChange();
+    BloodTime_OnChange(); // the blood duration depends on the game (vanilla Hexen: always 8 tics)
+    if (game.mode == gm_heretic)
+    {
+        // vanilla Heretic's blood (info.c MT_BLOOD): radius 20, so it bumps pushable pods and stops at solid things
+        ActorInfo *bi = aid[MT_BLOOD];
+        bi->radius = 20;
+        bi->height = 16;
+        bi->flags = MF_NOBLOCKMAP;
+        // vanilla's water splash chunk (MT_SPLASH) has no MF_NOSPLASH: once it has exploded it splashes again where it lands
+        aid[MT_HSPLASH]->flags &= ~MF_NOSPLASH;
+        aid[MT_BLOODSPLATTER]->flags &= ~MF_NOSPLASH; // likewise: it splashes when it lands in a liquid
+    }
+    if (game.mode == gm_hexen)
+    {
+        // vanilla Hexen's blood: a light thing that splashes (info.c MT_BLOOD), unlike Doom's
+        ActorInfo *bi = aid[MT_BLOOD];
+        bi->radius = 20;
+        bi->height = 16;
+        bi->mass = 5;
+        bi->flags = MF_NOBLOCKMAP;
+        bi->flags2 |= MF2_NOPASSMOBJ; // vanilla blood has no MF2_PASSMOBJ, so no thing is passed over or under
+    }
 
     CONS_Printf("Loading map %s...\n", lumpname.c_str());
     con.Drawer();     // let the user know what we are going to do
@@ -1728,7 +1776,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
     const char *acslumpname = fc.FindNameForNum(lumpnum + LUMP_BEHAVIOR);
     if (acslumpname && !strncmp(acslumpname, "BEHAVIOR", 8))
     {
-        CONS_Printf(" Hexen format.\n");
+        CONS_Debug(dbg::CAT_MAP, "Hexen format\n");
         hexen_format = true;
     }
     else
@@ -1770,7 +1818,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
 
     if (gllump == -1)
     {
-        CONS_Printf(" Map has no GL nodes.\n");
+        CONS_Debug(dbg::CAT_MAP, "Map has no GL nodes\n");
         // Will build GL nodes dynamically after regular data is loaded
         gl_version = 5; // Use v5 format
     }
@@ -1810,11 +1858,11 @@ bool Map::Setup(tic_t start, bool spawnthings)
             // Now build GL nodes dynamically (requires segs/nodes/subsectors to be loaded first)
             if (!testmode)
             {
-                if (devparm)
-                    CONS_Printf(" Building GL nodes dynamically...\n");
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, " Building GL nodes dynamically...\n");
                 BuildGLData(this);
-                if (devparm)
-                    CONS_Printf(" Finished building GL nodes.\n");
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, " Finished building GL nodes.\n");
             }
 
             // Copy GL data to main fields for renderer
@@ -1849,8 +1897,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 nodes = glnodes;
                 numnodes = numglnodes;
             }
-            if (devparm)
-                CONS_Printf(" Using dynamically built GL nodes.\n");
+            if (dbg::Enabled(dbg::CAT_MAP))
+                CONS_Debug(dbg::CAT_MAP, " Using dynamically built GL nodes.\n");
         }
     }
     else if (gllump != -1)
@@ -1863,8 +1911,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         // For prebuilt GL nodes: don't copy to main variables - keep them separate
         // The renderer should use gl* versions directly
         CONS_Printf(" Using GL nodes from WAD for rendering.\n");
-        if (devparm)
-            CONS_Printf("  GL data: %d subsectors, %d segs, %d nodes, %d glvertexes\n",
+        if (dbg::Enabled(dbg::CAT_MAP))
+            CONS_Debug(dbg::CAT_MAP, "  GL data: %d subsectors, %d segs, %d nodes, %d glvertexes\n",
                         numglsubsectors, numsegs, numnodes, numglvertexes);
 
         // Validate subsector seg references against the loaded seg count.
@@ -1917,10 +1965,21 @@ bool Map::Setup(tic_t start, bool spawnthings)
     if (spawnthings && game.server)
     {
         for (int i = 0; i < nummapthings; i++)
+        {
+            for (int k = 0; k < 4; k++)
+                if (i == player_roll_index[k])
+                {
+                    P_Random(); // the player's lastlook, drawn where its start is in the thing list
+                    player_think_anchor[k] = thinkercap.prev;
+                    player_start_order[k] = i;
+                }
             if (mapthings[i].ai)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
+        }
 
         PlaceWeapons(); // Heretic mace
+        if (game.mode >= gm_heretic && cv_deathmatch.value)
+            RavenDMSetup();
         SpawnExtraDogs();
         SpawnHostages();
     }
@@ -1982,13 +2041,13 @@ bool Map::Setup(tic_t start, bool spawnthings)
             minisegs++;
             if (!seg->partner_seg)
             {
-                if (devparm)
-                    CONS_Printf("miniseg %d w/o partner seg\n", i);
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, "miniseg %d w/o partner seg\n", i);
             }
             else if (seg->partner_seg->linedef)
             {
-                if (devparm)
-                    CONS_Printf("miniseg %d partner (%d-sided) not a miniseg\n",
+                if (dbg::Enabled(dbg::CAT_MAP))
+                    CONS_Debug(dbg::CAT_MAP, "miniseg %d partner (%d-sided) not a miniseg\n",
                                 i,
                                 seg->partner_seg->linedef->flags & ML_TWOSIDED ? 2 : 1);
             }
@@ -1996,8 +2055,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         else if (seg->linedef->flags & ML_TWOSIDED)
             botnodes2++;
     }
-    if (devparm)
-        CONS_Printf(" %d vertices, %d subsectors, %d segs, %d + %d botnodes\n",
+    if (dbg::Enabled(dbg::CAT_MAP))
+        CONS_Debug(dbg::CAT_MAP, " %d vertices, %d subsectors, %d segs, %d + %d botnodes\n",
                     numvertexes,
                     numsubsectors,
                     numsegs,

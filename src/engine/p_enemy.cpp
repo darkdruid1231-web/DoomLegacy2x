@@ -166,6 +166,9 @@ void FastMonster_OnChange()
     {
         mobjinfo[MonsterMissileInfo[i].type].speed =
             MonsterMissileInfo[i].speed[cv_fastmonsters.value];
+        // the spawned things read the speed from their ActorInfo, a copy made when the game was loaded
+        if (ActorInfo *ai = aid[MonsterMissileInfo[i].type])
+            ai->speed = MonsterMissileInfo[i].speed[cv_fastmonsters.value];
     }
 
     ApplyAltSpeeds(cv_fastmonsters.value ? 1 : 0); // DeHackEd "Fast speed" overrides the above
@@ -292,10 +295,22 @@ static void P_RecursiveSound(sector_t *sec, int soundblocks)
         if (!(check->flags & ML_TWOSIDED))
             continue;
 
-        line_opening_t *open = line_opening_t::Get(check, soundtarget); // TODO not accurate, but...
+        if (game.mode >= gm_heretic)
+        {
+            // Heretic/Hexen P_LineOpening: just the two sectors' heights, no mover involved
+            sector_t *a = check->sideptr[0]->sector, *b = check->sideptr[1]->sector;
+            fixed_t top = a->ceilingheight < b->ceilingheight ? a->ceilingheight : b->ceilingheight;
+            fixed_t bottom = a->floorheight > b->floorheight ? a->floorheight : b->floorheight;
+            if (top - bottom <= 0)
+                continue; // closed door
+        }
+        else
+        {
+            line_opening_t *open = line_opening_t::Get(check, soundtarget); // TODO not accurate, but...
 
-        if (open->Range() <= 0)
-            continue; // closed door
+            if (open->Range() <= 0)
+                continue; // closed door
+        }
 
         sector_t *other;
 
@@ -338,6 +353,9 @@ bool DActor::CheckMeleeRange()
 
     if (pl == NULL)
         return false;
+
+    if (game.mode >= gm_heretic) // Heretic and Hexen P_CheckMeleeRange: the plain range, no -20 + target radius
+        return CheckMeleeRangeAt(MeleeRange());
 
     return CheckMeleeRangeAt(MeleeRange() - 20 + pl->radius);
 }
@@ -1087,9 +1105,57 @@ static bool IT_FindEnemies(Thinker *th)
 //
 // First looks for enemy players, then for any Actor who does not belong to the same team!
 // Armies of monsters fighting against each other!
+// Hexen P_LookForMonsters: with the only player dead, monsters pick fights with each other.
+static DActor *lfm_self = NULL;
+static Actor *lfm_found = NULL;
+static int lfm_count = 0;
+static bool lfm_giveup = false;
+
+static bool IT_LookForMonsters(Actor *mo)
+{
+    DActor *self = lfm_self;
+    if (!(mo->flags & MF_COUNTKILL) || mo == self || mo->health <= 0)
+        return true;
+    if (P_XYdist(self->pos, mo->pos) > (game.mode == gm_heretic ? 20 : 16) * 64)
+        return true; // out of range
+    if (P_Random() < 16)
+        return true; // skip
+    if (lfm_count++ > 64)
+    {
+        lfm_giveup = true;
+        return false; // stop searching
+    }
+    if (!self->mp->CheckSight(self, mo))
+        return true;
+    lfm_found = mo;
+    return false;
+}
+
+static bool HexenLookForMonsters(DActor *self, PlayerPawn *player)
+{
+    if (!self->mp->CheckSight(player, self))
+        return false; // the player cannot see this monster
+    lfm_self = self;
+    lfm_found = NULL;
+    lfm_count = 0;
+    lfm_giveup = false;
+    self->mp->IterateActors(IT_LookForMonsters);
+    if (lfm_found && !lfm_giveup)
+    {
+        self->target = lfm_found;
+        return true;
+    }
+    return false;
+}
+
 bool DActor::LookForEnemies(bool allaround)
 {
     int n = mp->players.size();
+
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && !game.multiplayer && n >= 1 && mp->players[0]->pawn && mp->players[0]->pawn->health <= 0)
+        return HexenLookForMonsters(this, mp->players[0]->pawn);
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !game.netgame && !game.multiplayer && n == 0 && mp->reborn_corpse)
+        return HexenLookForMonsters(this, mp->reborn_corpse); // the player just pressed use: still dead for this tic
     if (n == 0)
         goto noplayerfound;
 
@@ -1126,24 +1192,33 @@ bool DActor::LookForEnemies(bool allaround)
     // 1x p_enemy.c:2171-2211: lastlook is a player slot 0..MAX_PLAYERS-1, initialised with a P_Random
     // roll; the walk ends at the slot before the start, or after two players in the game (all of them for
     // Boom monsters that remember).
-    static const int MAX_SLOTS = 32; // 1x MAX_PLAYERS
+    // Heretic and Hexen (p_enemy.c P_LookForPlayers): lastlook is rolled at spawn, the walk uses only
+    // slots 0..3, and the "back at the start" test only counts for players that are in the game.
+#define raven (game.mode == gm_heretic || game.mode == gm_hexen)
+#define MAX_SLOTS (raven ? 4 : 32) // 1x MAX_PLAYERS
     if (lastlook < 0)
         lastlook = P_Random() % MAX_SLOTS;
 
     {
         int stop = (lastlook - 1) & (MAX_SLOTS - 1);
         int stopc = (!P_MbfAI() && P_BoomAI() && cv_monster_remember.value != 0) ? MAX_SLOTS : 2;
+        int missing = 0;
 
         for (;; lastlook = (lastlook + 1) & (MAX_SLOTS - 1))
         {
-            if (lastlook == stop)
+            if (!raven && lastlook == stop)
                 goto noplayerfound; // done looking
 
             PlayerInfo *k = mp->FindPlayer(lastlook + 1);
             if (!k)
+            {
+                if (++missing > MAX_SLOTS)
+                    goto noplayerfound; // nobody at all
                 continue; // not in the game
+            }
+            missing = 0;
 
-            if (--stopc < 0)
+            if (--stopc < 0 || (raven && lastlook == stop))
                 goto noplayerfound;
 
             if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
@@ -1178,10 +1253,10 @@ bool DActor::LookForEnemies(bool allaround)
             if (monsterai::ShadowPlayerSneaking(P_XYdist(p->pos, pos).value(),
                                                 P_AproxDistance(p->vel.x, p->vel.y).value(),
                                                 fixed_t(MELEERANGE).value()))
-                continue; // Player is sneaking - can't detect
+                goto noplayerfound; // Player is sneaking - can't detect (vanilla gives up, it does not try the next player)
 
             if (monsterai::ShadowPlayerUnnoticed(P_Random()))
-                continue; // Player isn't sneaking, but still didn't detect
+                goto noplayerfound; // Player isn't sneaking, but still didn't detect
         }
 
         RememberNode();
@@ -1194,6 +1269,8 @@ bool DActor::LookForEnemies(bool allaround)
         }
     }
 
+#undef raven
+#undef MAX_SLOTS
 noplayerfound:
     // 1x done_looking (p_enemy.c:2264): Boom monsters without MBF go back to their last enemy
     if (lastenemy && compat::LastEnemyAfterPlayers(P_MbfAI(), P_BoomAI(), cv_monster_remember.value != 0,
@@ -1531,7 +1608,7 @@ void A_Chase(DActor *actor)
     if (actor->threshold)
     {
         // FIXME is the heretic (and hexen) special behavior necessary?
-        if (game.mode != gm_heretic &&
+        if (game.mode < gm_heretic &&
             (!actor->target || actor->target->health <= 0 || (actor->target->flags & MF_CORPSE)))
         {
             actor->threshold = 0;
@@ -1540,7 +1617,9 @@ void A_Chase(DActor *actor)
             actor->threshold--;
     }
 
-    if (cv_fastmonsters.value && (game.mode == gm_heretic || game.mode == gm_hexen))
+    // vanilla Heretic and Hexen test gameskill == sk_nightmare here (a Raven demo header has no fast flag)
+    const bool fast_chase = cv_fastmonsters.value || (game.mode >= gm_heretic && game.skill == sk_nightmare);
+    if (fast_chase && (game.mode == gm_heretic || game.mode == gm_hexen))
     { // Monsters move faster in nightmare mode
         actor->tics -= actor->tics / 2;
         if (actor->tics < 3)
@@ -1579,7 +1658,7 @@ void A_Chase(DActor *actor)
     if (actor->eflags & MFE_JUSTATTACKED)
     {
         actor->eflags &= ~MFE_JUSTATTACKED;
-        if (!cv_fastmonsters.value)
+        if (!fast_chase)
             actor->P_NewChaseDir();
         return;
     }
@@ -1607,7 +1686,7 @@ void A_Chase(DActor *actor)
     // check for missile attack
     if (actor->info->missilestate)
     {
-        if (!cv_fastmonsters.value && actor->movecount)
+        if (!fast_chase && actor->movecount)
             goto nomissile;
 
         if (!actor->CheckMissileRange())
@@ -1768,7 +1847,17 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 
     // add a little bounce
     if (!onfloor)
-        item->vel = vec_t<fixed_t>(RandomS(), RandomS(), Random(5, 9));
+    {
+        if (game.mode >= gm_heretic)
+        {
+            // vanilla Raven: x, y, then z, one roll each pair
+            item->vel.x = P_SubRandomUnits(8);
+            item->vel.y = P_SubRandomUnits(8);
+            item->vel.z = P_RandomUnits(-320, 10);
+        }
+        else
+            item->vel = vec_t<fixed_t>(RandomS(), RandomS(), Random(5, 9));
+    }
 
     item->flags |= MF_DROPPED;
     item->health = amount;
@@ -1814,10 +1903,17 @@ void DropDoomItems(DActor *actor)
 /// First A_Fall, the drop something.
 void A_NoBlocking(DActor *actor)
 {
-    A_Fall(actor);
-
     if (game.mode < gm_heretic)
+    {
+        A_Fall(actor);
         return; // Doom drops happen when the thing dies (DropDoomItems)
+    }
+
+    // Heretic and Hexen p_enemy.c A_NoBlocking: only the solid flag goes (the corpse already shrank in
+    // P_KillMobj; A_Fall's health and radius changes are Doom's). Hexen's drop list is commented out.
+    actor->flags &= ~MF_SOLID;
+    if (game.mode == gm_hexen)
+        return;
 
     // Check for monsters dropping things.
     // NOTE: hardcoded switch; ZDoom uses a drop_type/drop_chance pair in ActorInfo so DECORATE can
@@ -1831,7 +1927,7 @@ void A_NoBlocking(DActor *actor)
         case MT_MUMMYLEADERGHOST:
             P_DropItem(actor, MT_AMGWNDWIMPY, 3, 84);
             break;
-        case MT_KNIGHT:
+        case MT_HKNIGHT:
         case MT_KNIGHTGHOST:
             P_DropItem(actor, MT_AMCBOWWIMPY, 5, 84);
             break;
@@ -2652,6 +2748,7 @@ void A_XScream(DActor *actor)
 //
 void A_Explode(DActor *actor)
 {
+
     int damage = 128;
     int dtype = dt_normal;
     int distance = 128;
@@ -2730,7 +2827,8 @@ void A_Explode(DActor *actor)
 
     actor->RadiusAttack(actor->owner, damage, distance, dtype, damageSelf);
 
-    if (actor->pos.z <= actor->floorz + distance && actor->type != MT_POISONCLOUD)
+    // vanilla Heretic A_Explode calls P_HitFloor whatever the height
+    if ((game.mode == gm_heretic || actor->pos.z <= actor->floorz + distance) && actor->type != MT_POISONCLOUD)
         actor->HitFloor();
 }
 

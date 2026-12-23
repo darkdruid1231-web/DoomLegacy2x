@@ -756,7 +756,10 @@ void Menu::DrawMenu()
                 break;
 
             case IT_PATCH:
-                if (items[i].pic && items[i].pic[0])
+                // The menu patches come from legacy.wad and are drawn in the Doom palette; Heretic
+                // and Hexen have no such lumps in their IWADs and use a palette of their own, so
+                // there the entries are written in the menu font like the original does.
+                if (items[i].pic && items[i].pic[0] && game.mode < gm_heretic)
                 {
                     Material *m = materials.Get(items[i].pic);
                     if (!m || m->tex.empty() || !m->tex[0].t)
@@ -3626,7 +3629,9 @@ void Menu::Init()
     itemOn = currentMenu->lastOn;
 
     // Choose font based on resolution to improve text quality in higher resolutions
-    if (BASEVIDWIDTH >= 1280 || BASEVIDHEIGHT >= 720)
+    if (game.mode >= gm_heretic && big_font)
+        font = big_font; // FONTB, the Raven menu font
+    else if (BASEVIDWIDTH >= 1280 || BASEVIDHEIGHT >= 720)
         font = big_font;
     else
         font = hud_font;
@@ -3684,6 +3689,7 @@ void Menu::Init()
             break;
 
         case gm_heretic:
+            MainMenuDef.title = NULL; // show the M_HTIC logo, not the text title
             MainMenuDef.titlepic = "M_HTIC";
             MainMenuDef.drawroutine = &Menu::HereticMainMenuDrawer;
             SkullBaseLump = fc.GetNumForName("M_SKL00");
@@ -3693,6 +3699,7 @@ void Menu::Init()
             break;
 
         case gm_hexen:
+            MainMenuDef.title = NULL; // show the M_HTIC logo, not the text title
             MainMenuDef.titlepic = "M_HTIC";
             MainMenuDef.drawroutine = &Menu::HexenMainMenuDrawer;
             SkullBaseLump = fc.GetNumForName("FBULA0");

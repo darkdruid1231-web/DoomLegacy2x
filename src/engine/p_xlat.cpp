@@ -121,6 +121,25 @@ void ConvertLineDef(line_t *ld)
     // the blazing ones). XDOOM stores 8 and 32, and SPEED() is byte/8, so 2.x
     // runs them at 1 and 4. A lift that has already returned in 1.x is still
     // down in 2.x, and the monster that stepped onto it walks a different way.
+    // vanilla Heretic P_UseSpecialLine lets monsters use the plain door and the three locked
+    // door lines too (the key check then refuses them, but the move still counts as handled)
+    if (game.mode == gm_heretic && (ld->doomspecial >= 32 && ld->doomspecial <= 34))
+        ld->flags |= ML_MONSTERS_CAN_ACTIVATE;
+
+    if (game.mode == gm_heretic && (ld->doomspecial == 6 || ld->doomspecial == 77))
+    {
+        // vanilla Heretic fastCrushAndRaise is the Doom one: CEILSPEED*2, down to the
+        // floor + 8, damage 10, and no crawl when something is in the way
+        ld->special = 205; // Generic_Crusher (tag, down speed, up speed, flags, damage)
+        ld->args[1] = 16;
+        ld->args[2] = 16;
+        ld->args[3] = 2;
+        ld->args[4] = 10;
+    }
+
+    if (game.mode == gm_heretic && ld->doomspecial == 8)
+        ld->args[1] = 8; // vanilla Heretic builds every stair at FLOORSPEED (SPEED() is byte/8)
+
     if (game.mode <= gm_doom2)
     {
         switch (ld->doomspecial)

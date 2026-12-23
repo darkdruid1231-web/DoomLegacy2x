@@ -248,9 +248,13 @@ void M_FirstLoadConfig(bool execconfig)
     if (execconfig)
     {
         // load config, make sure those commands doesnt require the screen..
-        CONS_Printf("\n");
-        COM.PrependText(va("exec \"%s\"\n", configfile));
-        COM.BufExecute(); // make sure initial settings are done
+        // a missing config file is normal on the first run, not worth a message
+        if (FILE *cf = fopen(configfile, "rb"))
+        {
+            fclose(cf);
+            COM.PrependText(va("exec \"%s\"\n", configfile));
+            COM.BufExecute(); // make sure initial settings are done
+        }
     }
 
     // make sure I_Quit() will write back the correct config

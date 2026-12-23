@@ -24,6 +24,8 @@
 #ifndef doomdef_h
 #define doomdef_h 1
 
+#include "debug_cats.h"
+
 /// version control
 extern const int LEGACY_VERSION;
 extern const int LEGACY_REVISION;
@@ -53,6 +55,9 @@ extern bool devparm;
 /// commonly used routines - moved here for include convenience
 void I_Error(const char *error, ...);
 void CONS_Printf(const char *fmt, ...);
+/// A message for developers: only shown on the screen while its debug category is on (see debug_cats.h),
+/// always written to stdout and the log file.
+void CONS_Debug(dbg::Cat cat, const char *fmt, ...);
 char *va(const char *format, ...);
 char *Z_StrDup(const char *in);
 int I_GetKey();

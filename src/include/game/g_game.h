@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "doomtype.h"
+#include "demo_format.h"
 
 class GameType;
 class LNetInterface;
@@ -246,6 +247,19 @@ class GameInfo
 };
 
 extern GameInfo game;
+
+/// What a Heretic or Hexen demo keeps between tics for a player (the view angle is built up
+/// from the look nibbles of the tics, like the original P_PlayerThink does).
+struct RavenDemoState
+{
+    int lookdir = 0;        ///< original lookdir units, +-110
+    bool centering = false; ///< a TOCENTER look is bringing the view back
+};
+
+/// Turns one Heretic or Hexen demo cmd into a 2x ticcmd (g_demo.cpp).  \p pclass is the Hexen class
+/// (0 fighter, 1 cleric, 2 mage), \p facing the player's current yaw (angle >> 16).
+void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, RavenDemoState &st,
+                       short facing, ticcmd_t &c);
 
 // demos, in g_demo.cpp
 extern bool demorecording;

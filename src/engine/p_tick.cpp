@@ -24,7 +24,9 @@
 #include "headless.h"
 #include "parity_trace.h"
 #include "g_game.h"
+#include "m_random.h"
 #include "g_map.h"
+#include "p_effects.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "m_statedump.h"
@@ -32,6 +34,7 @@
 #include "z_zone.h"
 
 #include "r_defs.h"
+#include "r_main.h"
 
 // Resets the Thinker list
 void Map::InitThinkers()
@@ -45,6 +48,11 @@ void Map::AddThinker(Thinker *t)
     if (!t)
         return;
     t->mp = this;
+    // Vanilla Heretic and Hexen run a thinker added by the thinker that is running in the
+    // same tic, even when the runner was the last in the list. 1.48.18 P_RunThinkers
+    // captures the successor before the call, so Doom keeps that older order.
+    if (game.mode >= gm_heretic && runner_next == &thinkercap)
+        runner_next = t;
     thinkercap.prev->next = t;
     t->next = &thinkercap;
     t->prev = thinkercap.prev;
@@ -54,6 +62,8 @@ void Map::AddThinker(Thinker *t)
 // Removes a Thinker from the Map without deleting it
 void Map::DetachThinker(Thinker *t)
 {
+    if (game.mode >= gm_heretic && runner_next == t)
+        runner_next = t->next;
     t->mp = NULL;
     t->next->prev = t->prev;
     t->prev->next = t->next;
@@ -65,6 +75,8 @@ void Map::DetachThinker(Thinker *t)
 // Moves a Thinker to the removal list
 void Map::RemoveThinker(Thinker *t)
 {
+    if (game.mode >= gm_heretic && runner_next == t)
+        runner_next = t->next;
     t->next->prev = t->prev;
     t->prev->next = t->next;
 
@@ -87,11 +99,22 @@ void Map::RunThinkers()
 
     for (t = thinkercap.next; t != &thinkercap; t = next)
     {
-        next =
-            t->next; // if t is removed while it thinks, its next pointer will no longer be valid.
-        // if (t->mp == NULL) I_Error("Thinker::mp == NULL! Cannot be!\n");
-        t->Think();
+        // if t is removed while it thinks, its next pointer will no longer be valid.
+        // Doom (1.48.18) takes the successor before the call. Heretic and Hexen take it
+        // after, so a thinker appended by the last runner still runs in this tic.
+        if (game.mode >= gm_heretic)
+        {
+            runner_next = t->next;
+            t->Think();
+            next = runner_next;
+        }
+        else
+        {
+            next = t->next;
+            t->Think();
+        }
     }
+    runner_next = NULL;
 }
 
 void Map::PointerCleanup()
@@ -167,13 +190,22 @@ void Map::Ticker()
         if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
             i = RespawnPlayers();
 
+        // vanilla G_Ticker runs G_DoReborn at the start of the tic after the player pressed USE
+        const bool raven_demo = demoplayback && game.mode >= gm_heretic;
+        if (raven_demo && maptic > 0 && !respawnqueue.empty())
+            i = RespawnPlayers();
+
         RunThinkers();
 
         // after a player is respawned, its input should be built before it is used in RunThinkers.
-        if (!respawnqueue.empty())
+        if (!respawnqueue.empty() && !(raven_demo && maptic > 3))
             i = RespawnPlayers();
 
         UpdateSpecials();
+        R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
+        // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
+        if (info->lightning)
+            effects->LightningFlash();
         RespawnSpecials();
         ExtraDogTicker();
         if (teleport_delay)
@@ -196,6 +228,7 @@ void Map::Ticker()
 
         for (Thinker *t = thinkercap.next; t != &thinkercap; t = t->next)
             t->ClientThink();
+        R_Update(game.tic);
     }
 
     PointerCleanup(); // this must be done AFTER players have left the Map, BEFORE they enter
@@ -209,6 +242,12 @@ void Map::Ticker()
     if (game.server)
         headless::OnTic(this);
     SD_Tick(this);
+
+    // vanilla Heretic G_Ticker runs SB_Ticker after P_Ticker, and the status bar's life chain
+    // wiggle takes a P_Random on odd tics. The roll is part of the game's random stream, so
+    // demos only stay in sync if it is made here too (after the state dump, as in vanilla).
+    if (game.mode == gm_heretic && game.server && (maptic & 1))
+        P_Random();
 
     // CONS_Printf("tick done\n");
 }

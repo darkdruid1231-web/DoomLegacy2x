@@ -1,0 +1,40 @@
+--- a/src/heretic/p_tick.c
++++ b/src/heretic/p_tick.c
+@@ -175,6 +175,17 @@
+             fprintf(dumpf, "P %d %.4f %.4f %.4f %d %u %d\n", leveltime,
+                     players[0].mo->x / 65536.0, players[0].mo->y / 65536.0, players[0].mo->z / 65536.0,
+                     players[0].health, players[0].mo->angle, prndindex);
++            {   /* every other shootable thing: M tic x y z health (the other players of a cooperative demo, monsters) */
++                thinker_t *th;
++                for (th = thinkercap.next; th != &thinkercap; th = th->next)
++                    if (th->function == P_MobjThinker)
++                    {
++                        mobj_t *m = (mobj_t *) th;
++                        if (m != players[0].mo && (m->flags & MF_SHOOTABLE))
++                            fprintf(dumpf, "M %d %.4f %.4f %.4f %d\n", leveltime, m->x / 65536.0, m->y / 65536.0,
++                                    m->z / 65536.0, m->health);
++                    }
++            }
+             fflush(dumpf);
+         }
+     }
+--- a/src/hexen/p_tick.c
++++ b/src/hexen/p_tick.c
+@@ -87,6 +87,17 @@
+             fprintf(dumpf, "P %d %.4f %.4f %.4f %d %u %d\n", leveltime,
+                     players[0].mo->x / 65536.0, players[0].mo->y / 65536.0, players[0].mo->z / 65536.0,
+                     players[0].health, players[0].mo->angle, prndindex);
++            {   /* every other shootable thing: M tic x y z health (the other players of a cooperative demo, monsters) */
++                thinker_t *th;
++                for (th = thinkercap.next; th != &thinkercap; th = th->next)
++                    if (th->function == P_MobjThinker)
++                    {
++                        mobj_t *m = (mobj_t *) th;
++                        if (m != players[0].mo && (m->flags & MF_SHOOTABLE))
++                            fprintf(dumpf, "M %d %.4f %.4f %.4f %d\n", leveltime, m->x / 65536.0, m->y / 65536.0,
++                                    m->z / 65536.0, m->health);
++                    }
++            }
+             fflush(dumpf);
+         }
+     }

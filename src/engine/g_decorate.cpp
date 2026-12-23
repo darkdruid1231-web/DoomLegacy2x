@@ -20,6 +20,7 @@
 /// \file
 /// \brief ActorInfo class implementation, ActorInfo dictionary.
 
+#include <set>
 #include "g_decorate.h"
 #include "compat.h"
 #include "doomdef.h"
@@ -51,8 +52,7 @@ static const char *StandardLabels[] = {
 
 ActorInfo::~ActorInfo()
 {
-    if (devparm)
-        CONS_Printf(" deleting %s.\n", classname);
+    CONS_Debug(dbg::CAT_GAME, "DECORATE: deleting %s\n", classname);
 
     int n = labels.size();
     for (int i = 0; i < n; i++)
@@ -714,11 +714,15 @@ void PrepareGameData()
         aid.InsertDoomEd(ai, game.mode == gm_heretic);
     }
 
+    // vanilla P_SpawnMapThing takes the first mobjtype with a doomednum, so of the Hexen types that share one
+    // (9: MT_MISC3 before MT_MINOTAUR, 41: MT_MISC17 before MT_SOUNDWATERFALL) the earlier one is spawned
+    std::set<int> hexen_ednums;
     for (i = MT_HEXEN; i <= MT_HEXEN_END; i++)
     {
         ai = new ActorInfo(mobjinfo[i], gm_hexen);
         aid.Insert(ai);
-        aid.InsertDoomEd(ai, game.mode == gm_hexen);
+        const bool first = ai->doomednum < 0 || hexen_ednums.insert(ai->doomednum).second;
+        aid.InsertDoomEd(ai, game.mode == gm_hexen && first);
     }
 
     // 1x hostages (ENABLE_HOSTAGE), available in every game
@@ -742,7 +746,7 @@ void PrepareGameData()
         aid.InsertDoomEd(ai, true);
     }
 
-    CONS_Printf("Reading DECORATE definitions...\n");
+    CONS_Debug(dbg::CAT_GAME, "Reading DECORATE definitions...\n");
 
     int n = fc.Size();
     for (int i = 0; i < n; i++)
@@ -753,7 +757,7 @@ void PrepareGameData()
             Read_DECORATE(lump);
     }
 
-    CONS_Printf(" %d Actor types defined.\n", aid.Size());
+    CONS_Debug(dbg::CAT_GAME, "%d Actor types defined.\n", aid.Size());
 
     extern void MakePawnAIs();
     MakePawnAIs();

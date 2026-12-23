@@ -263,9 +263,10 @@ void BloodTime_OnChange()
 {
     states[S_BLOOD1].tics = 8;
     states[S_BLOOD2].tics = 8;
-    states[S_BLOOD3].tics = (cv_bloodtime.value * TICRATE) - 16;
+    // vanilla Hexen and Heretic blood always lasts 8 tics more, not bloodtime seconds
+    states[S_BLOOD3].tics = (game.mode >= gm_heretic) ? 8 : (cv_bloodtime.value * TICRATE) - 16;
 
-    CONS_Printf("blood lasts for %d seconds\n", cv_bloodtime.value);
+    CONS_Debug(dbg::CAT_GAME, "blood lasts for %d seconds\n", cv_bloodtime.value);
 }
 
 // extra pain

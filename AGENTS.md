@@ -6,6 +6,7 @@ Doom Legacy 2.x (`src/`). Out-of-tree CMake build, C++11. Networking is **ENet**
 (set in `src/CMakeLists.txt`) only keeps the old OpenTNL type names compiling.
 There is no TNL library to enable. `src/lnet/` is an include-only stub.
 
+How parity is measured, and how to find and fix a divergence: `src/docs/PARITY_METHOD.md`.
 Open work: `src/docs/REMAINING_GAPS.md`. Historical parity notes: `src/docs/PARITY_GAPS.md`.
 Tool detail: `src/tests/parity/README.md`.
 
@@ -27,6 +28,14 @@ ninja
 ```
 
 Windows is MSYS2 UCRT64 + Ninja. Do not use the MinGW Makefiles generator. See `src/docs/compiling.md`.
+
+## Debug output
+
+Only game messages go to the screen. Developer messages use `CONS_Debug(dbg::CAT_xxx, ...)`
+(`include/debug_cats.h`): they always go to stdout and the log file, and reach the screen only while
+their category is on. Categories: `video map acs special texture sound net demo ai game`.
+Switch them on with the console command `debug <list>` (no argument lists them), `-debug acs,map`,
+or `DL_DEBUG=acs,map`. `all`, `none` and `-name` work in the list; `-devparm` means all.
 
 ## Tests
 

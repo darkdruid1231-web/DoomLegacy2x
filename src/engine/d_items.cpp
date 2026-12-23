@@ -530,7 +530,7 @@ void A_RestoreArtifact(DActor *arti)
     S_StartSound(arti, sfx_itemrespawn);
 }
 
-//  The Heretic way of respawning items. Unused.
+//  The Heretic way of respawning items.
 void P_HideSpecialThing(DActor *thing)
 {
     thing->flags &= ~MF_SPECIAL;
@@ -565,6 +565,14 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
     // Can happen with a sliding player corpse.
     if (health <= 0 || flags & MF_CORPSE)
         return;
+
+    if (game.mode >= gm_heretic)
+    {
+        // Heretic and Hexen P_TouchSpecialThing: out of reach above or well below
+        fixed_t delta = thing->pos.z - pos.z;
+        if (delta > height || delta < -32)
+            return;
+    }
 
     p_remove = true; // should the item be removed from map?
     p_sound = sfx_itemup;
@@ -1196,6 +1204,13 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
 
     if (p_remove)
     {
+        // vanilla Heretic P_TouchSpecialThing: in deathmatch the item hides for 1400 tics, then comes back
+        if (game.mode == gm_heretic && cv_deathmatch.value && !dropped)
+        {
+            P_HideSpecialThing(thing);
+            return;
+        }
+
         // respawning items (actually their spawnpoints) are added to queue
         if (!dropped && !(thing->flags & MF_NORESPAWN) && cv_itemrespawn.value)
         {

@@ -1103,7 +1103,7 @@ bool Map::ACS_LoadScripts(int lump)
 // Scripts that always start immediately at level load.
 void Map::ACS_StartOpenScript(acs_script_t *s)
 {
-    CONS_Printf("Starting an opening ACS (script %d)\n", s->number);
+    CONS_Debug(dbg::CAT_ACS, "Starting an opening ACS (script %d)\n", s->number);
 
     acs_t *script = new acs_t(s);
     script->delay = TICRATE; // Give a second for the Map to get spawned.

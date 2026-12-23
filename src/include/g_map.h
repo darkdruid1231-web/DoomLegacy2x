@@ -175,6 +175,7 @@ class Map
 
     Thinker
         thinkercap; ///< Linked list of Thinkers in the map. The head and tail of the thinker list.
+    Thinker *runner_next = NULL; ///< successor of the Thinker that is running (see RunThinkers)
 
     bool force_pointercheck;        ///< force a Thinker pointer cleanup
     vector<Thinker *> DeletionList; ///< Thinkers to be deleted are stored here
@@ -209,6 +210,9 @@ class Map
     list<class ActiveSndSeq *> ActiveSeqs;
     vector<int> AmbientSeqs;
     ActiveSndSeq *ActiveAmbientSeq;
+    int AmbSfxTics = 10 * 35; ///< Heretic p_spec.c P_AmbientSound state
+    int AmbSfxVolume = 0;
+    const int *AmbSfxPtr = NULL;
     //@}
 
     //-----------------------------------
@@ -252,6 +256,17 @@ class Map
     //@}
 
     void InitThinkers();
+    /// Last thinker spawned before the player start in the thing list, so a demo's pawn thinks in 1x order.
+    Thinker *player_think_anchor[4] = {NULL, NULL, NULL, NULL}; ///< where each player's start is in the thinker list
+    int player_start_order[4] = {-1, -1, -1, -1};            ///< index of each player's start in the thing list
+    Thinker *player_pulled[4] = {NULL, NULL, NULL, NULL};    ///< the pawns already moved to their start's place
+    /// Single-player corpse of a player who has just pressed use: vanilla Raven games only reload the level at the
+    /// next tic, so monsters still see a dead players[0] for the rest of this one.
+    PlayerPawn *reborn_corpse = NULL;
+    /// Heretic netgames: the corpse a player left when pressing use, until the respawn's G_CheckSpot touches it.
+    std::map<PlayerInfo *, PlayerPawn *> raven_old_corpse;
+    bool raven_probe_set = false;             ///< G_CheckSpot probes with the respawning player's old mobj
+    fixed_t raven_probe_radius, raven_probe_height; ///< ...and these are its size (a bloody skull, a crushed corpse)
     void AddThinker(Thinker *thinker);
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);
@@ -268,6 +283,10 @@ class Map
     int HandlePlayers();
 
     bool DeathMatchRespawn(PlayerInfo *p);
+    void RavenDMSetup(); ///< Heretic/Hexen deathmatch spawn choices at level load
+    mapthing_t *dm_spot[4] = {NULL, NULL, NULL, NULL}; ///< the start RavenDMSetup chose for each player
+    void RavenSpawnFog(mapthing_t *m);
+    bool RavenSpotFree(mapthing_t *m, mapthing_t *from); ///< vanilla G_CheckSpot's teleport fog
     bool CoopRespawn(PlayerInfo *p);
     void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
@@ -484,12 +503,16 @@ class Map
     bool SN_StartSequenceName(mappoint_t *m, const char *name);
     bool SN_StopSequence(void *origin, bool quiet = false);
     void UpdateSoundSequences();
+    void UpdateHereticAmbientSound();
 
     // elsewhere, usually former R_* functions
     void PrecacheMap();
 
     // in p_polyobj.cpp
     map<unsigned, polyobj_t *> PO_map;
+    /// Hexen Scroll_xxx sector specials (201-224): sector number -> thrust angle and strength,
+    /// applied to a player standing on the floor only (vanilla P_PlayerInSpecialSector)
+    map<int, pair<angle_t, fixed_t>> hexen_push;
     typedef map<unsigned, polyobj_t *>::iterator PO_iter_t;
     void PO_Init();
     bool PO_FindLines(polyobj_t *p, line_t *line);

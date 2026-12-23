@@ -27,6 +27,7 @@
 /// Sector specials
 /// Scrollers, friction, pushers
 
+#include <map>
 #include "m_statedump.h"
 #include "doomdef.h"
 
@@ -571,7 +572,13 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = XScrollDirs[temp / 3][0] * HScrollSpeeds[temp % 3];
             fixed_t dy = XScrollDirs[temp / 3][1] * HScrollSpeeds[temp % 3];
 
-            AddThinker(new scroll_t(scroll_t::sc_carry_floor, dx, dy, NULL, sec - sectors, false));
+            // vanilla Hexen only pushes players (PlayerPawn::PlayerInSpecialSector), nothing is carried
+            static const angle_t push_angles[8] = {ANG90,  0,        ANG270,        ANG180,
+                                                   ANG90 + ANG45, ANG45, ANG270 + ANG45, ANG180 + ANG45};
+            static const int push_tab[3] = {2048 * 5, 2048 * 10, 2048 * 25};
+            hexen_push[sec - sectors] = make_pair(push_angles[temp / 3], fixed_t(push_tab[temp % 3], true));
+            (void)dx;
+            (void)dy;
         }
         else
             switch (temp)
@@ -630,8 +637,10 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
                     break;
 
                 case HERETIC_Lava_FlowEast:
-                    AddThinker(new scroll_t(
-                        scroll_t::sc_carry_floor, 28.0f / 32.0f, 0, NULL, sec - sectors, false));
+                    // vanilla Heretic only pushes players (P_PlayerInSpecialSector), nothing is carried
+                    hexen_push[sec - sectors] = make_pair(angle_t(0), fixed_t(2048 * 28, true));
+                    // vanilla P_SpawnSpecials: special 4 also starts a fast strobe (and draws its P_Random)
+                    SpawnStrobeLight(sec, STROBEBRIGHT, FASTDARK, false);
                     // fallthru
                 case HERETIC_Lava_Wimpy:
                     sec->damage = 5 | dt_heat;
@@ -662,9 +671,12 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = HScrollDirs[temp / 5][0] * HScrollSpeeds[temp % 5];
             fixed_t dy = HScrollDirs[temp / 5][1] * HScrollSpeeds[temp % 5];
 
-            // texture scrolls, actors are pushed
-            AddThinker(new scroll_t(
-                scroll_t::sc_floor | scroll_t::sc_carry_floor, dx, dy, NULL, sec - sectors, false));
+            // texture scrolls; vanilla Heretic pushes only players standing on the floor
+            AddThinker(new scroll_t(scroll_t::sc_floor, dx, dy, NULL, sec - sectors, false));
+            static const angle_t hpush_ang[4] = {0, ANG90, ANG270, ANG180};
+            static const int hpush_tab[5] = {2048 * 5, 2048 * 10, 2048 * 25, 2048 * 30, 2048 * 35};
+            hexen_push[sec - sectors] =
+                make_pair(hpush_ang[temp / 5], fixed_t(hpush_tab[temp % 5], true));
         }
         else if (temp <= 51)
         {
@@ -674,8 +686,16 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
             fixed_t dx = HScrollDirs[temp / 3][0] * HScrollSpeeds[temp % 3];
             fixed_t dy = HScrollDirs[temp / 3][1] * HScrollSpeeds[temp % 3];
 
-            AddThinker(new scroll_t(
-                scroll_t::sc_carry_floor | scroll_t::sc_wind, dx, dy, NULL, sec - sectors, false));
+            // Vanilla Heretic P_XYMovement thrusts a WINDTHRUST thing by the full wind table
+            // value, once, from the sector holding its centre, so there is no scroller here.
+            // P_ThrustMobj is FixedMul(move, finecosine/finesine) of the wind's direction: the tables
+            // top out at 65535 and finesine[0] is 25, so a wind also nudges a thing sideways by a hair.
+            static const int hwind_tab[3] = {2048 * 5, 2048 * 10, 2048 * 25};
+            static const angle_t hwind_ang[4] = {0, ANG90, ANG270, ANG180}; // east, north, south, west
+            const long long wmove = hwind_tab[temp % 3];
+            const angle_t wang = hwind_ang[temp / 3];
+            sec->wind_x = fixed_t((int)((wmove * Cos(wang).value()) >> 16), true);
+            sec->wind_y = fixed_t((int)((wmove * Sin(wang).value()) >> 16), true);
         }
     }
     else
@@ -797,6 +817,17 @@ static struct
     {"X_009", FLOOR_SLUDGE},
     {"F_033", FLOOR_ICE}};
 
+/// Terrain type of each flat that a sector has had at load time
+static std::map<const Material *, short> flat_floortype;
+
+void sector_t::SetFloorPic(Material *m)
+{
+    floorpic = m;
+    std::map<const Material *, short>::const_iterator it = flat_floortype.find(m);
+    if (m && it != flat_floortype.end())
+        floortype = it->second;
+}
+
 /// Sets some floortype-dependent attributes depending on the floor texture.
 void sector_t::SetFloorType(const char *pic)
 {
@@ -812,6 +843,8 @@ void sector_t::SetFloorType(const char *pic)
     floortype = FLOOR_SOLID;
 
 found:
+    if (floorpic)
+        flat_floortype[floorpic] = floortype;
 
     extern float normal_friction;
     const float friction_low = 0.973f; // 0xf900
@@ -1236,7 +1269,10 @@ void Map::SpawnLineSpecials()
                 continue; // do nothing
         }
 
-        l->special = 0;
+        // vanilla Hexen leaves the texture scrollers on their lines, so a monster that is blocked next
+        // to one still counts it as a special line it touched (p_map.c spechit)
+        if (special < 100 || special > 103)
+            l->special = 0;
     }
 }
 

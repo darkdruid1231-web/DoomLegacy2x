@@ -210,7 +210,7 @@ bool Actor::TouchSolid(Actor *p) const
 {
     if (!(p->flags & MF_SOLID))
         return false;
-    if (!compat::Get().boom)
+    if (!compat::Get().boom || game.mode == gm_heretic) // vanilla Heretic: any mover is blocked by a solid thing
         return true;
     return (flags & MF_SOLID) != 0; // (NOCLIPTHING things were already skipped)
 }
@@ -241,7 +241,7 @@ bool Actor::Touch(Actor *p)
 /// DActor physically touching an Actor. Returns true if an interaction takes place.
 bool DActor::Touch(Actor *p)
 {
-    int damage = info->damage & dt_DAMAGEMASK;
+    int damage = missile_damage >= 0 ? missile_damage : (info->damage & dt_DAMAGEMASK);
     int dtype = info->damage & dt_TYPEMASK;
 
     // check for skulls slamming into things
@@ -256,15 +256,30 @@ bool DActor::Touch(Actor *p)
 
         // Slamming monsters shouldn't move non-creatures (Heretic/Hexen). 1x p_map.c:768 (Doom): a skull
         // slamming into an item or other non-shootable thing still rolls the damage and stops.
-        if (game.mode >= gm_heretic && !(p->flags & MF_SHOOTABLE))
+        // Vanilla Heretic PIT_CheckThing has no such exception: the roll, the damage call and the
+        // stop all happen against any solid thing.
+        if (game.mode == gm_hexen && !(p->flags & MF_SHOOTABLE))
             return true;
 
         damage = ((P_Random() % 8) + 1) * damage;
 
         p->Damage(this, this, damage, dtype);
 
-        eflags &= ~MFE_SKULLFLY;
-        vel.Set(0, 0, 0);
+        // Vanilla Heretic PIT_CheckThing goes on with the global tmthing, and the damage may have woken
+        // the victim, whose chase ran its own P_CheckPosition: the skull flag, the momentum and the
+        // state change then hit that other thing and the charging one keeps charging.
+        Actor *tm = this;
+        if (game.mode == gm_heretic && P_GetTmThing())
+            tm = P_GetTmThing();
+        tm->eflags &= ~MFE_SKULLFLY;
+        tm->vel.Set(0, 0, 0);
+        // vanilla Heretic/Hexen PIT_CheckThing changes state (and runs its action) right here, before z movement
+        if (game.mode >= gm_heretic)
+        {
+            DActor *tmd = tm->Inherits<DActor>();
+            if (tmd)
+                tmd->SetState(tmd->info->seestate);
+        }
         return true; // stop moving
     }
 
@@ -318,6 +333,13 @@ bool DActor::Touch(Actor *p)
                 return true; // block but do not explode missile
             }
 
+            if (game.mode == gm_hexen)
+            {
+                // Hexen: P_XYMovement just explodes a bouncing missile that hits a creature, with no damage roll
+                ExplodeMissile();
+                return true;
+            }
+
             goto explode; // Struck a player/creature
         }
         else if (p->flags2 & MF2_REFLECTIVE)
@@ -366,7 +388,9 @@ bool DActor::Touch(Actor *p)
         }
 
     explode:
-        target = p;
+        // vanilla Raven missiles keep their seek target (special1) and shooter; only Doom-family code retargets on touch
+        if (game.mode < gm_heretic)
+            target = p;
 
         if (flags & MF_TOUCHFUNC)
         {
@@ -376,7 +400,19 @@ bool DActor::Touch(Actor *p)
         }
 
         // Don't damage the same species as the originator.
-        if (owner)
+        if (game.mode >= gm_heretic && owner)
+        {
+            // Heretic and Hexen p_map.c PIT_CheckThing: same type as the shooter (not the shooter itself, not a player)
+            // explodes without damage
+            DActor *ow = owner->Inherits<DActor>();
+            DActor *t = p->Inherits<DActor>();
+            if (ow && t && ow->type == t->type && !p->Inherits<PlayerPawn>())
+            {
+                ExplodeMissile();
+                return true;
+            }
+        }
+        else if (owner)
         {
             DActor *ow = owner->Inherits<DActor>();
             DActor *t = p->Inherits<DActor>();
@@ -416,6 +452,34 @@ bool DActor::Touch(Actor *p)
         // ripping projectiles
         if (flags2 & MF2_RIP)
         {
+            if (game.mode >= gm_heretic) // Heretic (and Hexen) P_RipperBlood, then the damage roll
+            {
+                // Hexen p_map.c PIT_CheckThing: the blood (P_RipperBlood) comes first, then the damage roll
+                if (!(p->flags & MF_NOBLOOD) &&
+                    (game.mode == gm_heretic || !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE))))
+                {
+                    fixed_t bx = pos.x + P_SubRandomUnits(12);
+                    fixed_t by = pos.y + P_SubRandomUnits(12);
+                    fixed_t bz = pos.z + P_SubRandomUnits(12);
+                    DActor *th = mp->SpawnDActor(bx, by, bz, MT_BLOOD);
+                    if (th)
+                    {
+                        th->vel.x = vel.x >> 1;
+                        th->vel.y = vel.y >> 1;
+                        th->tics += P_Random() & 3;
+                    }
+                }
+                if (game.mode == gm_heretic)
+                    S_StartSound(this, sfx_ripslop);
+                damage = ((P_Random() & 3) + 2) * damage;
+                p->Damage(this, owner, damage, dtype);
+                if ((p->flags2 & MF2_PUSHABLE) && !(flags2 & MF2_CANNOTPUSH))
+                {
+                    p->vel.x += vel.x >> 2;
+                    p->vel.y += vel.y >> 2;
+                }
+                return false;
+            }
             damage = ((P_Random() & 3) + 2) * damage;
             // 1x p_map.c:1066: MBF21 content brings its own rip sound
             S_StartSound(this, compat::Get().mbf21 ? info->ripsound : int(sfx_ripslop));
@@ -438,6 +502,49 @@ bool DActor::Touch(Actor *p)
 
         // damage / explode
         damage = ((P_Random() % 8) + 1) * damage;
+        if (game.mode == gm_heretic)
+        {
+            // Heretic p_map.c PIT_CheckThing: the splatter roll comes before the damage
+            if (damage)
+            {
+                if (!(p->flags & MF_NOBLOOD) && P_Random() < 192)
+                {
+                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_BLOODSPLATTER);
+                    if (bs)
+                    {
+                        bs->owner = p;
+                        bs->vel.x = P_SubRandomUnits(9);
+                        bs->vel.y = P_SubRandomUnits(9);
+                        bs->vel.z = fixed_t(2);
+                    }
+                }
+                p->Damage(this, owner, damage, dtype);
+            }
+            ExplodeMissile();
+            return true;
+        }
+        if (game.mode == gm_hexen)
+        {
+            // Hexen p_map.c PIT_CheckThing: the splatter roll comes before the damage
+            if (damage)
+            {
+                if (!(p->flags & MF_NOBLOOD) && !(p->flags2 & (MF2_REFLECTIVE | MF2_INVULNERABLE)) &&
+                    P_Random() < 192)
+                {
+                    DActor *bs = mp->SpawnDActor(pos.x, pos.y, pos.z, MT_XBLOODSPLATTER);
+                    if (bs)
+                    {
+                        bs->owner = p; // vanilla's target: the splatter ignores the thing it came from
+                        bs->vel.x = P_SubRandomUnits(10);
+                        bs->vel.y = P_SubRandomUnits(10);
+                        bs->vel.z = fixed_t(3);
+                    }
+                }
+                p->Damage(this, owner, damage, dtype);
+            }
+            ExplodeMissile();
+            return true;
+        }
         if (damage && p->Damage(this, owner, damage, dtype) && !(p->flags & MF_NOBLOOD) &&
             game.demoversion >= 129) // 1x p_map.c:1167: older versions spray no blood from missiles
         {
@@ -467,7 +574,9 @@ bool DActor::Touch(Actor *p)
         {
             // can remove thing
             // TODO: some beneficial effects for DActors too?
-            p->Remove();
+            // vanilla Heretic/Hexen: a mobj that is not a player (such as the G_CheckSpot probe) leaves items alone
+            if (game.mode < gm_heretic)
+                p->Remove();
         }
         return p->flags & MF_SOLID; // most specials are not solid...
     }
@@ -529,6 +638,8 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     PlayerPawn *source_pawn = source ? source->Inherits<PlayerPawn>() : NULL;
     if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
         !(inflictor->flags2 & MF2_NODMGTHRUST) &&
+        !(game.mode == gm_hexen && source_pawn) && // Hexen: a player's hits never push the target
+        !(game.mode == gm_heretic && source_pawn && source_pawn->readyweapon == wp_gauntlets) && // Heretic
         !(source_pawn && (source_pawn->weaponinfo[source_pawn->readyweapon].flags & WPF_NO_THRUST)))
     {
         fixed_t apx, apy, apz = 0;
@@ -559,9 +670,9 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         vel.y += apy;
 
         // pz (do it better for explosions)
-        if (game.demoversion < 124)
+        if (game.demoversion < 124 || game.mode >= gm_heretic)
         {
-            // 1x p_inter.c:3172: no vertical thrust in old demos
+            // 1x p_inter.c:3172: no vertical thrust in old demos; Heretic and Hexen P_DamageMobj never have any
         }
         else if (!cv_allowrocketjump.value || game.demoversion < 129)
         {
@@ -597,7 +708,11 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // do the damage
     health -= damage;
     if (health <= 0)
+    {
+        if (PlayerPawn *pp = Inherits<PlayerPawn>())
+            pp->die_damage = damage;
         Die(inflictor, source, dtype);
+    }
 
     if (PARITY_UNLIKELY(parity_trace_hot))
         PT_Damage(this, inflictor, source, damage, health);
@@ -795,12 +910,29 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     // we're awake now...
     reactiontime = 0;
 
+    // vanilla Heretic: damage from a missile whose shooter is already removed still angers the victim
+    // (the stale mobj is not shootable, so it ends up looking for a new target)
+    if (game.mode == gm_heretic && !source && inflictor && inflictor->owner_removed && !threshold)
+    {
+        target = NULL;
+        stale_target = true;
+        stale_target_pos = inflictor->stale_owner_pos;
+        stale_target_height = inflictor->stale_owner_height;
+        threshold = BASETHRESHOLD;
+        if (state == info->spawnstate && info->seestate)
+        {
+            SetState(info->seestate);
+            pres->SetAnim(presentation_t::Run);
+        }
+    }
+
     // get angry
     // 1x p_inter.c:3566: MBF21 DMGIGNORED (MT_VILE) attackers never anger, NOTHRESHOLD (MT_VILE)
     // targets always retaliate
     const bool heretic_or_hexen = game.mode == gm_heretic || game.mode == gm_hexen;
     if ((!threshold || (flags2 & MF2_QUICKTORETALIATE) || (flags3 & MF3_NOTHRESHOLD)) && source &&
-        source != this && !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
+        (source != this || game.mode == gm_heretic) && // vanilla Heretic P_DamageMobj has no source != target test
+        !(source->flags3 & MF3_DMGIGNORED) && // 1x p_inter.c:3560 (source != target = the damaged thing)
         !monsterai::HereticHexenBossNeverAngers(heretic_or_hexen, (source->flags2 & MF2_BOSS) != 0) &&
         !(source->Inherits<DActor>() &&
           compat::InfightImmune(info->infight_group,
@@ -808,7 +940,9 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         compat::InfightingAllowsRetaliation(monsterinfight::Infighting(monster_infight), P_MbfAI(),
                                             P_IsFriend(source) == P_IsFriend(this)))
     {
-        if (source->team == team && (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
+        // (vanilla Heretic has no teams: whatever hurt it, even a missile that cannot be targeted, angers it)
+        if (game.mode != gm_heretic && source != this && source->team == team &&
+            (!monsterinfight::Infighting(monster_infight) || source->flags2 & MF2_NOTARGET))
             return true;
 
         DActor *ds = source->Inherits<DActor>();
@@ -865,6 +999,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     // TODO this is nastily duplicated in DActor::Damage, but...
     DActor *d;
+    if (lava_hit && P_Random() < 128) // Heretic's lava inflictor is a flame thrower missile
+        reactiontime += 4;
     if (inflictor && (d = inflictor->Inherits<DActor>()))
     {
         switch (d->type)
@@ -894,6 +1030,13 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
                 return false;
             case MT_WHIRLWIND:
                 return P_TouchWhirlwind(this);
+            case MT_MINOTAUR:
+                if (d->eflags & MFE_SKULLFLY)
+                { // Heretic: slam only when in charge mode
+                    P_MinotaurSlam(d, this);
+                    return true;
+                }
+                break;
 
                 // Hexen
             case MT_TELOTHER_FX1:
@@ -964,6 +1107,14 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         if (temp > 0)
         {
             int saved = int(damage * armorfactor[armor_field] + 0.1f); // 1x: damage/3 and damage/2; the factor 0.333 is a bit short
+            if (game.mode == gm_heretic)
+            {
+                // vanilla Heretic P_DamageMobj: silver shield damage>>1, enchanted shield (damage>>1)+(damage>>2)
+                if (armorfactor[armor_field] > 0.6f)
+                    saved = (damage >> 1) + (damage >> 2);
+                else
+                    saved = damage >> 1;
+            }
 
             if (temp <= saved)
             {
@@ -1004,11 +1155,13 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         PlayerPawn *s = source ? source->Inherits<PlayerPawn>() : NULL;
 
         // added teamplay and teamdamage
-        if (s && (s->player->team == player->team) && !cv_teamdamage.value && (s != this))
+        // (a Heretic or Hexen demo plays by vanilla rules: players in a cooperative game hurt each other)
+        if (s && (s->player->team == player->team) && !cv_teamdamage.value && (s != this) &&
+            !(demoplayback && game.mode >= gm_heretic))
             return false;
 
         // autosavers
-        if (damage >= health && (game.skill == sk_baby) && !morphTics)
+        if (damage >= health && (game.skill == sk_baby || (game.mode == gm_heretic && cv_deathmatch.value)) && !morphTics)
         { // Try to use some inventory health
             P_AutoUseHealth(this, damage - health + 1);
         }
@@ -1021,6 +1174,8 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     if (!Actor::Damage(inflictor, source, damage, dtype))
         return false;
+    if (game.mode == gm_heretic && health > 0)
+        reactiontime = 0; // vanilla P_DamageMobj: "we're awake now", which also cancels the flame thrower freeze
 
     // 1x p_inter.c:3494: the player's target is set to the attacker, so that a friend can tell who is
     // hurting the player, and a player under 50% health goes to the front of the friends list
@@ -1116,9 +1271,11 @@ void Actor::Die(Actor *inflictor, Actor *source, int dtype)
 
     flags |= (MF_CORPSE | MF_DROPOFF); // it's dead now.
     flags &= ~MF_PICKUP;
+    if (game.mode >= gm_heretic)
+        flags &= ~MF_FLOAT; // Heretic and Hexen P_KillMobj: a dead floater no longer homes in on its target's height
 
-    // dead target is no more shootable
-    if (!cv_solidcorpse.value)
+    // dead target is no more shootable (Heretic and Hexen always, as their P_KillMobj)
+    if (!cv_solidcorpse.value || game.mode >= gm_heretic)
         flags &= ~MF_SHOOTABLE;
 
     // thing death actions
@@ -1165,12 +1322,22 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
         mp->ExtraDogKilled(this);
 
     // 1x p_inter.c:2209: before version 131 the corpse shrinks here (A_Fall does it from 131 on)
-    if (!gib_corpse && game.demoversion < 131)
+    if (game.mode >= gm_heretic)
+    {
+        // Heretic and Hexen p_inter.c P_KillMobj: the corpse is a quarter as tall at once, same radius
+        // (a gibbed one as well)
+        height *= 0.25;
+    }
+    else if (!gib_corpse && game.demoversion < 131)
     {
         height *= 0.25;
         if (game.demoversion >= 112)
             radius *= 0.9375;
     }
+
+    // Hexen P_KillMobj: a destructible tree is 24 high from the moment it dies
+    if (game.mode == gm_hexen && type == MT_TREEDESTRUCTIBLE && !gib_corpse)
+        height = fixed_t(24);
 
     if (gib_corpse)
     {
@@ -1209,6 +1376,12 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
         SetState(info->xdeathstate);
         pres->SetAnim(presentation_t::Death2);
     }
+    else if (game.mode == gm_hexen && type == MT_FIREDEMON && pos.z <= floorz + 2 && info->xdeathstate)
+    {
+        // Hexen P_KillMobj: a fire demon that dies on the ground takes its xdeath (it would stay in its fall state)
+        SetState(info->xdeathstate);
+        pres->SetAnim(presentation_t::Death2);
+    }
     else
     {
         SetState(info->deathstate);
@@ -1240,7 +1413,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
 
     // TODO the player death sounds!
 
-    if (!source)
+    if (!source && (flags & MF_CORPSE))
+    {
+        // a corpse crushed to giblets: no death message, and the body may no longer have a player
+    }
+    else if (!source)
     {
         // environment kills
         int w = specialsector;
@@ -1272,9 +1449,38 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
 
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
     // included. The player's death animation is not state driven here, but the roll stays.
-    if (!was_corpse)
+    // (Heretic's lava inflictor gives a flame death, which returns before the roll.)
+    // Heretic p_inter.c P_DamageMobj: a fire inflictor, or a Phoenix rod blast that did over 25 and left the
+    // health above -50, burns the player; P_KillMobj starts the flame death and returns before the roll.
+    bool flame_death = false;
+    if (game.mode == gm_heretic && inflictor && morphTics == 0)
+    {
+        DActor *id = inflictor->Inherits<DActor>();
+        const mobjtype_t it = id ? id->type : MT_NONE;
+        // the vanilla mobjinfo entries with MF2_FIREDAMAGE
+        flame_death = it == MT_VOLCANOBLAST || it == MT_VOLCANOTBLAST || it == MT_PHOENIXFX2 ||
+                      it == MT_SRCRFX1 || it == MT_MNTRFX1 || it == MT_MNTRFX2 || it == MT_MNTRFX3 ||
+                      (it == MT_PHOENIXFX1 && health > -50 && die_damage > 25);
+    }
+    // Hexen P_DamageMobj: a fire inflictor kills the player in a flame death when it leaves the health above -50 after
+    // a hit over 25; P_KillMobj starts the burn death and returns before the roll
+    if (game.mode == gm_hexen && morphTics == 0 && (dtype & dt_TYPEMASK) == dt_heat && health > -50 && die_damage > 25)
+        flame_death = true;
+    if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
+    {
+        burn_phase = 1; // S_PLAY_FDTH1..18
+        burn_tics = 81;
+    }
+    if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0) &&
+        !(game.mode == gm_hexen && flame_death))
     {
         const int roll = P_Random() & 3;
+        if (game.mode == gm_heretic && health < -(info->spawnhealth >> 1) && info->xdeathstate)
+        {
+            // vanilla P_KillMobj runs the extreme death states: XDIE1 lasts 5 - roll tics, then
+            // A_SkullPop (which uses P_Random) pops the head. The pawn is not state driven here.
+            skullpop_tics = 5 - roll < 1 ? 1 : 5 - roll;
+        }
         if (doom_family)
         {
             // 1x A_Fall (p_enemy.c:4231) runs when the death animation reaches its third state:
@@ -1298,7 +1504,12 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // (since A_Fall is not called for PlayerPawns)
     // actor is on ground, it can be walked over
     if (!cv_solidcorpse.value)
+    {
         flags &= ~MF_SOLID;
+        // vanilla Heretic and Hexen P_KillMobj: every corpse, the player's too, is a quarter as tall at once
+        if (!was_corpse && game.mode >= gm_heretic)
+            height >>= 2;
+    }
     else
     {
         height >>= 2;

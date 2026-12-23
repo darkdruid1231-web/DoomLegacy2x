@@ -166,6 +166,20 @@ target_link_libraries(test_netwait_gtest PRIVATE
 add_test(NAME netwait_gtest COMMAND test_netwait_gtest)
 
 # ---------------------------------------------------------------------------
+# test_debug_cats_gtest — debug output categories (nothing on the screen unless switched on).
+# ---------------------------------------------------------------------------
+add_executable(test_debug_cats_gtest unit/test_debug_cats_gtest.cpp)
+target_include_directories(test_debug_cats_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_debug_cats_gtest PRIVATE
+    util_base
+    gtest
+)
+add_test(NAME debug_cats_gtest COMMAND test_debug_cats_gtest)
+
+# ---------------------------------------------------------------------------
 # test_botcfg_gtest — bot configuration rules.  1x b_game.c.
 # ---------------------------------------------------------------------------
 add_executable(test_botcfg_gtest unit/test_botcfg_gtest.cpp)
@@ -819,6 +833,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/test_diff_trace.py)
     add_test(NAME frame_compare_script
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/compare_frames.py selftest)
+    add_test(NAME actor_diff_script
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/actor_diff.py selftest)
 endif()
 
 # trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
@@ -904,6 +920,119 @@ set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# -addbottic must add a bot. Needs the IWAD, not the 1.48.18 binary.
+add_test(NAME addbottic_smoke
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_addbottic_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(addbottic_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+# Monster listed before the player start: version 109 demo, single player and coop.
+add_test(NAME parity_doom_order_sp
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-sp ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_sp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+add_test(NAME parity_doom_order_coop
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-coop ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_coop PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# Version 109 crusher blood uses the gameplay RNG. Compared through tic 41, while both
+# engines are still crushing; later crusher timing already differs on main.
+add_test(NAME parity_doom_crusher
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
+# state every tic. Skip (77) without DL_HERETIC_WAD / DL_HEXEN_WAD and DL_RAVEN_REF.
+foreach(game heretic hexen)
+    foreach(k 1 2 3)
+        add_test(NAME parity_${game}_demo${k}
+            COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_demo_test.sh ${game} ${CMAKE_BINARY_DIR} ${k})
+        set_tests_properties(parity_${game}_demo${k} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    endforeach()
+endforeach()
+# Random-input Heretic demos against chocolate-heretic, one per map and seed (maps and play the demos never reach).
+# Skips with 77 without DL_HERETIC_WAD and DL_CHOCOLATE_HERETIC (a chocolate-heretic built with chocolate_raven_dump.patch).
+foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2_5_1 2_6_2 2_7_1 2_8_1 3_1_1 3_4_1 3_5_2 3_2_2 3_3_2 3_7_1 3_8_1 3_8_2 3_9_2 1_7_1 1_7_2 2_4_1 2_4_2 2_9_1 2_9_2 1_7_4 2_2_4 2_4_4 2_8_4 2_5_4 3_3_3 3_9_4 2_3_3 2_2_1 2_7_6 1_3_5 1_7_6 1_8_8 4_9_8 4_3_8 4_3_7 4_4_7 4_2_8 4_8_7 5_6_8 5_6_7 3_3_7 1_9_8 2_3_8 2_9_10 2_9_11 5_2_13 5_8_13 5_1_16 4_6_16 4_3_15 2_7_17)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd})
+    set_tests_properties(parity_heretic_synth_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# Random-input Hexen demos against chocolate-hexen, one per map and seed (map_seed). Skips with 77 without DL_HEXEN_WAD
+# and DL_CHOCOLATE_HEXEN (a chocolate-hexen built with chocolate_raven_dump.patch). Only maps that are in sync are listed;
+# the rest are in docs/REMAINING_GAPS.md.
+foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 mp)
+    list(GET spec_l 1 sd)
+    add_test(NAME parity_hexen_synth_m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd})
+    set_tests_properties(parity_hexen_synth_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# The nightmare skill (fast monster missiles and chase, no thinking-time wait): ep_map_seed
+foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_nightmare_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 4)
+    set_tests_properties(parity_heretic_synth_nightmare_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# The baby skill: ep_map_seed
+foreach(spec 3_9_21 5_6_22)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_baby_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 0)
+    set_tests_properties(parity_heretic_synth_baby_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# Long runs (4000 tics, hard): ep_map_seed. e3m5s27 needs the Minotaur fire owner, the raw momx = 1 and the
+# Heretic radius block range.
+foreach(spec 3_5_27 5_8_27 3_3_29 5_6_28 3_5_31 4_3_34 5_8_35)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 ep)
+    list(GET spec_l 1 mp)
+    list(GET spec_l 2 sd)
+    add_test(NAME parity_heretic_synth_long_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 4000 3)
+    set_tests_properties(parity_heretic_synth_long_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# Cooperative netgames played as a demo with 2 to 4 players: players_ep_map_seed. The chocolate-heretic reference
+# plays the same demo (a netgame: monsters look for the other players again, no telefrag on spawn, friendly fire).
+foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_3_21 4_5_6_64)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np})
+    set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# Deathmatch (-deathmatch on both engines): spawn spots and fog, respawn, friendly fire, weapon pickups
+foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_12 3_3_3_35 4_2_6_30 4_5_2_42 2_2_4_29 3_3_6_37 2_3_6_37 4_3_6_37 2_1_2_21 3_1_2_21 4_1_2_21 2_1_9_27 3_1_8_26 3_3_1_33 4_3_1_33 4_5_1_41)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np} 1)
+    set_tests_properties(parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+# Long deathmatch runs (3000 tics): respawns probe G_CheckSpot with the old mobj (a bloody skull or a crushed corpse),
+# and weapon pickups switch weapons by vanilla's weapon values
+foreach(spec 3_3_2_34 4_4_3_40)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 np)
+    list(GET spec_l 1 ep)
+    list(GET spec_l 2 mp)
+    list(GET spec_l 3 sd)
+    add_test(NAME parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 3000 3 ${np} 1)
+    set_tests_properties(parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}
@@ -1066,6 +1195,10 @@ if(WIN32)
       parity_demo1
       parity_demo2
       parity_demo3
+      addbottic_smoke
+      parity_doom_order_sp
+      parity_doom_order_coop
+      parity_doom_crusher
       parity_frame_e1m1_open
       parity_frame_demo1_e1m5
       parity_frame_colortst
@@ -1100,6 +1233,14 @@ if(WIN32)
       trace_flag_cli
   )
     if(TEST ${_t})
+      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
+    endif()
+  endforeach()
+  # Heretic and Hexen parity tests are the same kind of shell script. Their names
+  # are generated, so disable every one rather than listing each spec.
+  get_property(_raven_tests DIRECTORY PROPERTY TESTS)
+  foreach(_t ${_raven_tests})
+    if(_t MATCHES "^parity_(heretic|hexen)_")
       set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
     endif()
   endforeach()

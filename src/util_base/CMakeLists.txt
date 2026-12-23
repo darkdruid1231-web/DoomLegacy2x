@@ -9,6 +9,7 @@ set(UTIL_BASE_SOURCES
     compat_mbf.cpp
     compat_detect.cpp
     compat_deh.cpp
+    debug_cats.cpp
     demo_format.cpp
     netfile.cpp
     netfile_core.cpp

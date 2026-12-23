@@ -709,7 +709,7 @@ patch_t *DoomTexture::GeneratePatch()
     // 2-sided lines so they need to be kept in patch_t format
     if (!patch_data)
     {
-        CONS_Printf("Generating patch for '%s'\n", name);
+        CONS_Debug(dbg::CAT_TEXTURE, "Generating patch for '%s'\n", name);
         texpatch_t *tp = patches;
         int blocksize = fc.LumpLength(tp->patchlump);
         // CONS_Printf ("R_GenTex SINGLE %.8s size: %d\n",name,blocksize);
