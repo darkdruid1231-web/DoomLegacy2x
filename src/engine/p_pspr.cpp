@@ -738,11 +738,34 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
     bulletsine = P_BulletSlope(p);
     PuffType = MT_PUFF;
 
+    // 1x A_FireShotgun2 adds a P_SignedRandom slope to bulletslope. RandomS()
+    // skipped those two play rolls per pellet and desynced registered demos.
+    float aim_c = sqrtf(1.0f - bulletsine * bulletsine);
+    if (aim_c < 1.0e-4f)
+        aim_c = 1.0e-4f;
+    const float aimslope = bulletsine / aim_c;
+
     for (int i = 0; i < 20; i++)
     {
-        float sine = bulletsine + RandomS() / 8;
-        int damage = 5 * (P_Random() % 3 + 1);
-        angle_t angle = p->yaw + (P_SignedRandom() << 19);
+        int damage;
+        angle_t angle;
+        int slope_spread;
+        // 1x p_pspr.c: demoversion 115..143 draws slope, damage, then angle.
+        if (game.demoversion > 114 && game.demoversion < 144)
+        {
+            slope_spread = P_SignedRandom();
+            damage = 5 * (P_Random() % 3 + 1);
+            angle = p->yaw + (P_SignedRandom() << 19);
+        }
+        else
+        {
+            // Boom / vanilla / current: damage, angle, slope
+            damage = 5 * (P_Random() % 3 + 1);
+            angle = p->yaw + (P_SignedRandom() << 19);
+            slope_spread = P_SignedRandom();
+        }
+        const float slope = aimslope + float(slope_spread << 5) / 65536.0f;
+        const float sine = slope / sqrtf(1.0f + slope * slope);
         p->LineAttack(angle, MISSILERANGE, sine, damage);
     }
 }
