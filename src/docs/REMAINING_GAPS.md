@@ -46,11 +46,11 @@ Plan, in a separate pull request off `main`:
 3. Add a ctest for each demo once it matches. It must skip (77) when the IWAD is missing. The IWADs are never committed.
    Shareware DEMO1–3, the crusher and thinker-order tests, and the Heretic/Hexen tests must still pass.
 
-Other Doom mismatches with 1.48.18, also on `main`:
+Other Doom mismatches with 1.48.18, fixed against `main`:
 
-- Deathmatch demos spawn players at the coop starts, not the deathmatch starts.
-- A version 148 demo with a monster listed before the player start diverges at tic 9 (RNG index 8 vs 7).
-- After tic 41 of `parity_doom_crusher`, 1.48.18 pauses crushing and 2.x keeps crushing.
+- Deathmatch demos spawn players at the deathmatch starts. The deathmatch spots now use the same unused-spot timer as the coop starts, and a pre-1.29 deathmatch spawn takes the lastlook roll after the map things. `parity_doom_order_dm` compares thinker order and spawn RNG.
+- A version 148 demo with a monster listed before the player start matches through tic 50 (`parity_doom_order_148`). The demo's zero compatibility vector had turned pursuit back on, so the monster kept a target threshold and skipped the help-friend roll at tic 9.
+- `parity_doom_crusher` compares through tic 150. Doom crushers damage only on the downward stroke, so crushing pauses while the ceiling rises, as in 1.48.18.
 
 ## Priority 2 — Software renderer fidelity (expanded from task 115)
 

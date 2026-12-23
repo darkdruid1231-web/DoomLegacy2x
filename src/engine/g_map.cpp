@@ -420,6 +420,11 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     }
 
     SpawnActor(p, mthing->height); // spawn the pawn
+    // 1x P_SpawnMobj rolls lastlook for every mobj before version 129. Coop players
+    // take that roll in the thing list (Map::Setup). Deathmatch players spawn after
+    // the things, so the roll belongs here. From version 129 the first look rolls instead.
+    if (game.mode < gm_heretic && game.demoversion < 129 && cv_deathmatch.value)
+        P_Random();
     // vanilla P_SpawnPlayer of Heretic and Hexen does not telefrag: a player who has no free start is
     // put inside whatever is there ("Too bad", G_DoReborn)
     if (!(demoplayback && game.mode >= gm_heretic))

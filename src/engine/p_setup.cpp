@@ -430,6 +430,10 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         {
             if (dmstarts.size() < MAX_DM_STARTS)
                 dmstarts.push_back(t);
+            // Same unused-spot timer as the coop starts. CheckRespawnSpot treats
+            // tid 0 as "used at maptic 0", so a deathmatch start left at 0 is
+            // rejected for the first half second and the player lands on a coop start.
+            t->tid = -100;
             continue;
         }
 

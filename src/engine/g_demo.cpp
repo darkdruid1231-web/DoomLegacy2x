@@ -262,13 +262,25 @@ static void ApplyDemoOptions(const demofmt::DemoOptions &o, int demo_version, bo
     cv_respawnmonsterstime.Set(o.respawnmonsterstime);
     cv_itemrespawntime.Set(o.itemrespawntime);
 
-    if (!apply_comp)
-        return;
+    if (apply_comp)
+    {
+        // Boom/MBF compatibility bits. A Legacy demo stores 0 here; applying that
+        // vector turns pursuit back on even when the option byte says off.
+        unsigned char comp[compat::COMP_TOTAL];
+        compat::UnpackCompBits(o.comp_tic, comp);
+        compat::ApplyCompVector(compat::Get(), comp, demo_version);
+    }
 
-    // the comp[] bits go last: they override the cvar driven state (1x g_game.c:4396-4425)
-    unsigned char comp[compat::COMP_TOTAL];
-    compat::UnpackCompBits(o.comp_tic, comp);
-    compat::ApplyCompVector(compat::Get(), comp, demo_version);
+    // 1.48.18 takes these MBF switches from the Legacy demo option bytes. Keep them
+    // after the compatibility vector so a zero vector cannot override the recording.
+    // Pursuit left on gives the monster a 60-tic threshold when it sees the player,
+    // and A_Chase then skips the help-friend roll.
+    compat::State &s = compat::Get();
+    s.mbf_falloff = o.falloff;
+    s.mbf_pursuit = o.pursuit;
+    s.mbf_staylift = o.staylift;
+    s.mbf_help_friend = o.help_friend;
+    s.mbf_monkeys = o.monkeys;
 }
 
 // was G_RecordDemo
