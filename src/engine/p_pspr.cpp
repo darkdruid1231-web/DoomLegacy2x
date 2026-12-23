@@ -743,7 +743,12 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
     float aim_c = sqrtf(1.0f - bulletsine * bulletsine);
     if (aim_c < 1.0e-4f)
         aim_c = 1.0e-4f;
-    const float aimslope = bulletsine / aim_c;
+    float aimslope = bulletsine / aim_c;
+    int aimslope_fx = int(lrintf(aimslope * 65536.0f));
+    if (game.mode < gm_heretic && bulletsine != 0.0f)
+        aimslope_fx = doom_aimslope;
+    else if (game.mode < gm_heretic)
+        aimslope_fx = 0;
 
     for (int i = 0; i < 20; i++)
     {
@@ -764,7 +769,8 @@ void A_FireShotgun2(PlayerPawn *p, pspdef_t *psp)
             angle = p->yaw + (P_SignedRandom() << 19);
             slope_spread = P_SignedRandom();
         }
-        const float slope = aimslope + float(slope_spread << 5) / 65536.0f;
+        const int slope_fx = aimslope_fx + (slope_spread << 5);
+        const float slope = float(slope_fx) / 65536.0f;
         const float sine = slope / sqrtf(1.0f + slope * slope);
         p->LineAttack(angle, MISSILERANGE, sine, damage);
     }

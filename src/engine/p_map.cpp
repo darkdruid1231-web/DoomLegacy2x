@@ -1506,6 +1506,17 @@ mobjtype_t PuffType = MT_PUFF; ///< for Actor::LineAttack
   Returns true if the thing is not shootable, else continue through..
 */
 static bool aim_reject_friends = false; ///< 1x la_reject_flags
+int doom_aimslope = 0;
+
+/// 1x FixedDiv for aim slopes. a and b are 16.16.
+static int DoomFixedDiv(int a, int b)
+{
+    if (b == 0)
+        return (a < 0) ? INT32_MIN : INT32_MAX;
+    if ((abs(a) >> 14) >= abs(b))
+        return ((a ^ b) < 0) ? INT32_MIN : INT32_MAX;
+    return int(double(a) / double(b) * 65536.0);
+}
 
 static bool PTR_AimTraverse(intercept_t *in)
 {
@@ -1623,25 +1634,51 @@ static bool PTR_AimTraverse(intercept_t *in)
     // NOTE since top- and bottomsines are not adjusted, we may try to shoot through the thing!
 
     // check angles to see if the thing can be aimed at
-    float thingtopsine = (th->Top() - trace.start.z).Float() / dist;
+    float thingtopsine;
+    float thingbottomsine;
+    int thingtopslope = 0;
+    int thingbottomslope = 0;
+    const bool doom_aim = game.mode < gm_heretic;
+    if (doom_aim)
+    {
+        // 1x PTR_AimTraverse: slopes are FixedDiv(dz, dist), dist = attackrange * frac.
+        const int dist_fx = fixed_t(dist).value();
+        thingtopslope = DoomFixedDiv((th->Top() - trace.start.z).value(), dist_fx);
+        thingbottomslope = DoomFixedDiv((th->Feet() - trace.start.z).value(), dist_fx);
+        thingtopsine = float(thingtopslope) / 65536.0f;
+        thingbottomsine = float(thingbottomslope) / 65536.0f;
+    }
+    else
+    {
+        thingtopsine = (th->Top() - trace.start.z).Float() / dist;
+        thingbottomsine = (th->Feet() - trace.start.z).Float() / dist;
+    }
 
     if (thingtopsine < bottomsine)
         return true; // shot over the thing
-
-    float thingbottomsine = (th->Feet() - trace.start.z).Float() / dist;
 
     if (thingbottomsine > topsine)
         return true; // shot under the thing
 
     // this thing can be hit! take aim!
     if (thingtopsine > topsine)
+    {
         thingtopsine = topsine;
+        if (doom_aim)
+            thingtopslope = int(topsine * 65536.0f);
+    }
 
     if (thingbottomsine < bottomsine)
+    {
         thingbottomsine = bottomsine;
+        if (doom_aim)
+            thingbottomslope = int(bottomsine * 65536.0f);
+    }
 
     // added:15-02-98: find the sine just in the middle(y) of the thing!
     trace.sin_pitch = (thingtopsine + thingbottomsine) / 2;
+    if (doom_aim)
+        doom_aimslope = (thingtopslope + thingbottomslope) / 2;
     target_actor = th;
 
     return false; // don't seek any farther
@@ -1706,7 +1743,10 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
         float c = sqrtf(1.0f - aimsine * aimsine);
         if (c < 1.0e-4f)
             c = 1.0e-4f;
-        slope = sinpitch / c;
+        if (game.mode < gm_heretic && aimsine == 0.0f)
+            slope = float(doom_aimslope) / 65536.0f;
+        else
+            slope = sinpitch / c;
         sinpitch = slope / sqrtf(1.0f + slope * slope);
     }
     if (PARITY_UNLIKELY(parity_trace_hot))
@@ -1835,6 +1875,13 @@ static bool PTR_LineTrace(intercept_t *in)
             }
 
             target_line = li; // we impacted a wall
+            // vanilla / 1x demoversion < 112: a hit on a two-sided line whose both
+            // ceilings are sky ends the shot with no puff (the old sky hack).
+            if (game.mode < gm_heretic && game.demoversion < 112 &&
+                li->sideptr[0] && li->sideptr[1] &&
+                li->sideptr[0]->sector->SkyCeiling() &&
+                li->sideptr[1]->sector->SkyCeiling())
+                hitsky = true;
             if (game.mode >= gm_heretic && li->sideptr[0])
             {
                 // vanilla Heretic/Hexen PTR_ShootTraverse: no puff when the line's front sector has a sky

@@ -89,6 +89,9 @@ struct intercept_t
     };
 };
 
+/// 16.16 slope from the last successful Doom AimLineAttack (1x lar_aimslope).
+extern int doom_aimslope;
+
 /// \brief Defines a 3D line trace.
 /// \ingroup g_trace
 struct trace_t
