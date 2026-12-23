@@ -2730,21 +2730,25 @@ static bool PIT_ChangeSector(Actor *thing)
     return true;
 }
 
-/*
 // changes sector height, crushes things
+// 1x P_ChangeSector: old demos walk the blockmap, not the Boom touching list.
 bool Map::ChangeSector(sector_t *sector, int crunch)
 {
-  nofit = false;
-  crushdamage = crunch;
+    nofit = false;
+    crushdamage = crunch;
 
-  // re-check heights for all things near the moving sector
-  for (int x = sector->blockbox[BOXLEFT] ; x<= sector->blockbox[BOXRIGHT] ; x++)
-    for (int y = sector->blockbox[BOXBOTTOM];y<= sector->blockbox[BOXTOP] ; y++)
-      BlockThingsIterator(x, y, PIT_ChangeSector);
+    bbox_t bb;
+    bb.Clear();
+    for (int i = 0; i < sector->linecount; i++)
+    {
+        bb.Add(sector->lines[i]->v1->x, sector->lines[i]->v1->y);
+        bb.Add(sector->lines[i]->v2->x, sector->lines[i]->v2->y);
+    }
+    blockmap->IterateThingsBox(bb[BOXLEFT], bb[BOXBOTTOM], bb[BOXRIGHT], bb[BOXTOP], MAXRADIUS,
+                               PIT_ChangeSector);
 
-  return nofit;
+    return nofit;
 }
-*/
 
 /// \brief Handles sector_t height changes.
 /// \ingroup g_iterators
@@ -2777,10 +2781,9 @@ bool Map::CheckSector(sector_t *sector, int crunch)
     }
 
     // SoM: 3/15/2000: New function. Much faster.
-    /*
-    if (!compat::Get().boom) // use the old routine for old demos though
-      return ChangeSector(sector,crunch);
-    */
+    // 1x P_CheckSector: old demos use the blockmap walk.
+    if (!compat::Get().boom)
+        return ChangeSector(sector, crunch);
 
     nofit = false;
     crushdamage = crunch;
