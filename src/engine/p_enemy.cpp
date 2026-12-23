@@ -1206,7 +1206,11 @@ bool DActor::LookForEnemies(bool allaround)
 
         for (;; lastlook = (lastlook + 1) & (MAX_SLOTS - 1))
         {
-            if (!raven && lastlook == stop)
+            // 1x p_enemy.c:1845: the early stop is only for EV_legacy >= 147. A vanilla
+            // demo leaves EV_legacy at 0, so the search keeps going until two in-game
+            // players have been examined. Stopping early skips player 0 whenever lastlook
+            // is not 0, and a sergeant that can see the player never wakes.
+            if (!raven && game.demoversion >= 147 && lastlook == stop)
                 goto noplayerfound; // done looking
 
             PlayerInfo *k = mp->FindPlayer(lastlook + 1);
@@ -1219,6 +1223,9 @@ bool DActor::LookForEnemies(bool allaround)
             missing = 0;
 
             if (--stopc < 0 || (raven && lastlook == stop))
+                goto noplayerfound;
+            // 1x p_enemy.c:1853: older demos still stop when the start slot is in the game
+            if (!raven && game.demoversion < 147 && lastlook == stop)
                 goto noplayerfound;
 
             if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
