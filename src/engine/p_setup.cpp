@@ -444,14 +444,18 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
             // 1x spawns the player where its start is in the thing list, and demos older than
             // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
-            // order, to keep the later ones in step.  (The player of a single player demo.)
+            // order, to keep the later ones in step. Deathmatch players spawn later, at a DM start.
+            // From version 129, 1.48.18 also spawns the player after the thing list.
             if (ednum == 1 &&
-                (game.demoversion < 129 ||
-                 ((game.mode == gm_hexen || game.mode == gm_heretic) && t->args[0] == 0 && !cv_deathmatch.value)))
+                ((game.mode < gm_heretic && game.demoversion < 129 && !cv_deathmatch.value) ||
+                 ((game.mode == gm_hexen || game.mode == gm_heretic) &&
+                  (game.demoversion < 129 || (t->args[0] == 0 && !cv_deathmatch.value)))))
                 player_roll_index[0] = i; // the roll comes in thing order, see Map::Setup
-            // vanilla Heretic and Hexen spawn every player that is in the game where its start is in the list
-            else if (ednum >= 2 && ednum <= 4 && (game.mode == gm_hexen || game.mode == gm_heretic) &&
-                     t->args[0] == 0 && !cv_deathmatch.value && game.Players.count(ednum))
+            // Heretic, Hexen, and old Doom coop demos spawn every in-game player at its start in the list
+            else if (ednum >= 2 && ednum <= 4 && t->args[0] == 0 && !cv_deathmatch.value &&
+                     game.Players.count(ednum) &&
+                     (game.mode == gm_hexen || game.mode == gm_heretic ||
+                      (game.mode < gm_heretic && game.demoversion < 129)))
                 player_roll_index[ednum - 1] = i;
 
             // tid=-100 sentinel: all 4 split-screen players may spawn immediately at maptic=0.

@@ -2656,9 +2656,19 @@ static bool PIT_ChangeSector(Actor *thing)
     {
         thing->Damage(NULL, NULL, crushdamage, dt_crushing); // was 10
 
-        // vanilla Heretic sprays blood on every crush hit, Doom only every 16th tic
-        if ((game.mode >= gm_heretic || !(thing->mp->maptic % 16)) && !(thing->flags & MF_NOBLOOD) &&
-            !(thing->flags2 & MF2_INVULNERABLE))
+        // Heretic and Hexen spray blood on every crush hit. 1.48.18 Doom does the same
+        // through demo version 131; later versions spray only every 16th tic, and skip
+        // things with MF_NOBLOOD. The momentum is two gameplay rolls either way
+        // (1.48.18 PIT_ChangeSector: P_SignedRandom() << 12).
+        bool spray_blood;
+        if (game.mode >= gm_heretic)
+            spray_blood = !(thing->flags & MF_NOBLOOD) && !(thing->flags2 & MF2_INVULNERABLE);
+        else if (game.demoversion <= 131)
+            spray_blood = true;
+        else
+            spray_blood = !(thing->mp->maptic % 16) && !(thing->flags & MF_NOBLOOD) &&
+                          !(thing->flags2 & MF2_INVULNERABLE);
+        if (spray_blood)
         {
             // spray blood in a random direction
             DActor *mo =

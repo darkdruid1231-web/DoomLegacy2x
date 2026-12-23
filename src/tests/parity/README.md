@@ -248,3 +248,11 @@ that tic side by side. It needs chocolate built with `chocolate_raven_dump.patch
 `actor_diff.py <s2.txt> <ref.txt>` names the first shootable thing that differs between the two dumps, tic by tic
 (needs the actors patch for chocolate). `parity_sweep.sh <heretic|hexen> <2x dir> <specs...>` runs many random-input
 cases in parallel and prints one table; see the header of each script and `src/docs/PARITY_METHOD.md`.
+
+### Doom cases the shareware demos miss
+
+`run_doom_case_test.sh order-sp|order-coop|crush <DOOM1.WAD> <2x dir>` builds a small E1M1 PWAD and a
+version 109 demo. `order-*` lists a zombieman before the player start, so thinker order and the coop
+lastlook roll are visible. `crush` walks backward onto a W1 fast crusher; the dumps are compared through
+tic 41, while both engines are still applying crush hits. Needs `DL_1X_DIR`.
+`run_addbottic_test.sh <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.

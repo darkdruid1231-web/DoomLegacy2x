@@ -920,6 +920,22 @@ set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# -addbottic must add a bot. Needs the IWAD, not the 1.48.18 binary.
+add_test(NAME addbottic_smoke
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_addbottic_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(addbottic_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+# Monster listed before the player start: version 109 demo, single player and coop.
+add_test(NAME parity_doom_order_sp
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-sp ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_sp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+add_test(NAME parity_doom_order_coop
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-coop ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_coop PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# Version 109 crusher blood uses the gameplay RNG. Compared through tic 41, while both
+# engines are still crushing; later crusher timing already differs on main.
+add_test(NAME parity_doom_crusher
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
 # state every tic. Skip (77) without DL_HERETIC_WAD / DL_HEXEN_WAD and DL_RAVEN_REF.
 foreach(game heretic hexen)
@@ -1179,6 +1195,10 @@ if(WIN32)
       parity_demo1
       parity_demo2
       parity_demo3
+      addbottic_smoke
+      parity_doom_order_sp
+      parity_doom_order_coop
+      parity_doom_crusher
       parity_frame_e1m1_open
       parity_frame_demo1_e1m5
       parity_frame_colortst

@@ -48,9 +48,10 @@ void Map::AddThinker(Thinker *t)
     if (!t)
         return;
     t->mp = this;
-    // Vanilla runs a thinker added by the thinker that is running in the same tic, even when
-    // the runner was the last in the list.
-    if (runner_next == &thinkercap)
+    // Vanilla Heretic and Hexen run a thinker added by the thinker that is running in the
+    // same tic, even when the runner was the last in the list. 1.48.18 P_RunThinkers
+    // captures the successor before the call, so Doom keeps that older order.
+    if (game.mode >= gm_heretic && runner_next == &thinkercap)
         runner_next = t;
     thinkercap.prev->next = t;
     t->next = &thinkercap;
@@ -61,7 +62,7 @@ void Map::AddThinker(Thinker *t)
 // Removes a Thinker from the Map without deleting it
 void Map::DetachThinker(Thinker *t)
 {
-    if (runner_next == t)
+    if (game.mode >= gm_heretic && runner_next == t)
         runner_next = t->next;
     t->mp = NULL;
     t->next->prev = t->prev;
@@ -74,7 +75,7 @@ void Map::DetachThinker(Thinker *t)
 // Moves a Thinker to the removal list
 void Map::RemoveThinker(Thinker *t)
 {
-    if (runner_next == t)
+    if (game.mode >= gm_heretic && runner_next == t)
         runner_next = t->next;
     t->next->prev = t->prev;
     t->prev->next = t->next;
@@ -98,11 +99,20 @@ void Map::RunThinkers()
 
     for (t = thinkercap.next; t != &thinkercap; t = next)
     {
-        // if t is removed while it thinks, its next pointer will no longer be valid, so the
-        // successor is kept in runner_next, which AddThinker/RemoveThinker keep up to date.
-        runner_next = t->next;
-        t->Think();
-        next = runner_next;
+        // if t is removed while it thinks, its next pointer will no longer be valid.
+        // Doom (1.48.18) takes the successor before the call. Heretic and Hexen take it
+        // after, so a thinker appended by the last runner still runs in this tic.
+        if (game.mode >= gm_heretic)
+        {
+            runner_next = t->next;
+            t->Think();
+            next = runner_next;
+        }
+        else
+        {
+            next = t->next;
+            t->Think();
+        }
     }
     runner_next = NULL;
 }

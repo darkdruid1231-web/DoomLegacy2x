@@ -262,8 +262,6 @@ void OnTic(Map *m)
     if (!active)
         return;
 
-
-    if (getenv("HX_MV") && m->maptic >= 114 && m->maptic <= 124)
     AddBotAtTic(m);
 
     DumpBotCmds(m);

@@ -823,7 +823,13 @@ int Map::RespawnPlayers()
             // front only while a demo plays. In a normal game the pawn is spawned
             // after the map things, so a monster's hit thrusts it before its own
             // move and the slide shows up the same tic (1x P_Ticker).
-            if (demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3)
+            // Doom before version 129 spawns the player in thing-list order, and not
+            // in deathmatch. From version 129, and in deathmatch, 1.48.18 spawns the
+            // player after the map things, so the pawn stays where RespawnPlayers put it.
+            const bool place_demo_player =
+                demoplayback && p->pawn && p->pawn->mp == this && p->pawn->prev && maptic <= 3 &&
+                (game.mode >= gm_heretic || (game.demoversion < 129 && !cv_deathmatch.value));
+            if (place_demo_player)
             {
                 Thinker *t = p->pawn;
                 const int an = p->number >= 1 && p->number <= 4 ? p->number - 1 : 0;
