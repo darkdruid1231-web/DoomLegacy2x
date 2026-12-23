@@ -25,8 +25,8 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | Tool | What it does |
 |---|---|
 | `chocolate_raven_dump.patch` | Patch for chocolate-doom: `HX_DUMP=file` writes `P tic x y z health angle prndindex` per tic. Apply with `patch -p1` in the chocolate-doom tree, build `chocolate-heretic` and `chocolate-hexen`. |
-| `chocolate_raven_actors.patch` | Third patch (apply after the first): adds `M tic x y z health` for every shootable thing to the dump. The cooperative tests and `actor_diff.py` need it. |
-| `chocolate_raven_rng_callers.patch` | Second patch (apply after the first): `HX_W=<tic>` or `<lo>-<hi>` prints every `P_Random` call with the caller's address. |
+| `chocolate_raven_actors.patch` | Apply after the dump patch: adds `M tic x y z health` for every shootable thing to the dump. The cooperative tests and `actor_diff.py` need it. |
+| `chocolate_raven_rng_callers.patch` | Apply after the dump patch: `HX_W=<tic>` or `<lo>-<hi>` prints every `P_Random` call with the caller's address. |
 | `gen_raven_demo.py`, `gen_hexen_demo.py` | Write a seeded random-input demo as a PWAD (`demo.wad`, lump `XDEMO`). Players 1 to 4, skill, class (Hexen). |
 | `run_raven_synth_test.sh`, `run_hexen_synth_test.sh` | Generate a demo, play it in chocolate and in headless 2.x, compare. Exit 77 = skipped (inputs missing). `KEEP_DIR=<dir>` keeps `demo.wad`, `ref.txt` and `s2.txt`. |
 | `compare_raven_dump.py` | The comparison. `RUN0_ONLY=1` compares only the first life (see traps). |
@@ -43,15 +43,23 @@ for a deathmatch demo. See AGENTS.md for what the trace flags log.
 ## One-time setup
 
 ```bash
-# chocolate-doom (any recent checkout), patched and built
+# chocolate-doom needs SDL2 and SDL2_net (Debian/Ubuntu: libsdl2-dev libsdl2-net-dev).
+# Apply the patches in this order: the actors hunks expect the dump patch already in p_tick.c.
 cd chocolate-doom && for p in chocolate_raven_dump chocolate_raven_actors chocolate_raven_rng_callers; do patch -p1 < <repo>/src/tests/parity/$p.patch; done
 mkdir -p build && cd build && cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo .. && ninja chocolate-heretic chocolate-hexen
+# binaries: build/src/chocolate-heretic and build/src/chocolate-hexen
 # (if cmake trips over FluidSynth, add -DCMAKE_DISABLE_FIND_PACKAGE_FluidSynth=ON; the sound is not used)
 # keep the symbols: raven_callers.sh reads function names with addr2line
 
-# 2.x: see AGENTS.md (out-of-tree cmake + ninja). legacy.wad must sit next to doomlegacy.
+# shipped-demo dumps for DL_RAVEN_REF (repeat for demo2, demo3, and chocolate-hexen / hexen.wad)
+mkdir -p /path/to/shipped-demo-dumps
+HX_DUMP=/path/to/shipped-demo-dumps/heretic_demo1.txt SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+  build/src/chocolate-heretic -iwad /path/heretic.wad -nosound -nomusic -timedemo demo1
+
+# 2.x: see AGENTS.md (out-of-tree cmake + ninja).
+# build_wad.sh writes src/resources/legacy.wad by default; copy that file next to doomlegacy.
 export DL_HERETIC_WAD=/path/heretic.wad DL_HEXEN_WAD=/path/hexen.wad          # never committed
-export DL_CHOCOLATE_HERETIC=.../chocolate-heretic DL_CHOCOLATE_HEXEN=.../chocolate-hexen
+export DL_CHOCOLATE_HERETIC=.../build/src/chocolate-heretic DL_CHOCOLATE_HEXEN=.../build/src/chocolate-hexen
 export DL_RAVEN_REF=/path/to/shipped-demo-dumps
 ```
 
