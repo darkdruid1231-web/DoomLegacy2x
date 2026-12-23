@@ -251,8 +251,13 @@ void crusher_t::Think()
         return; // in stasis
 
     // vanilla Heretic T_MoveCeiling only crushes on the way down
-    int res = mp->T_MovePlane(sector, speed, destheight,
-                              (game.mode == gm_heretic && speed > 0) ? 0 : crush, 1);
+    // 1.48.18 T_MoveCeiling passes crush only while the ceiling is going down.
+    // On the way up the player is still inside the crusher, but takes no damage
+    // until the next downward stroke. Hexen keeps its own crush-on-the-way-up rule.
+    int crunch = crush;
+    if (speed > 0 && game.mode != gm_hexen)
+        crunch = 0;
+    int res = mp->T_MovePlane(sector, speed, destheight, crunch, 1);
 
     if (res == res_pastdest)
     {
