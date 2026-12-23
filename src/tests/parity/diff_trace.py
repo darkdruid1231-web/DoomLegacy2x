@@ -41,18 +41,27 @@ import time
 
 
 def load_dump(path):
+    """First map segment only. A death restart sends the tic number back to 1;
+    keeping the last line per tic would hide the real first mismatch."""
     tics = {}
     cur = None
+    last = None
     with open(path) as fh:
         for ln in fh:
             p = ln.split()
             if not p:
                 continue
             if p[0] == 'T' and len(p) >= 3:
-                cur = int(p[1])
+                t = int(p[1])
+                if last is not None and t <= last:
+                    break
+                last = t
+                cur = t
                 tics[cur] = {'rnd': int(p[2]), 'm': []}
             elif p[0] == 'M' and cur is not None and len(p) >= 6:
                 tics[cur]['m'].append((int(p[1]), float(p[2]), float(p[3]), float(p[4]), int(p[5])))
+    for t in tics.values():
+        t['m'].sort()
     return tics
 
 

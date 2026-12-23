@@ -87,7 +87,7 @@ python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b 
 
 `compare` prints the fields that differ on the first bad tic, then the first trace line that differs (two logs), or the one log for that tic and one tic on either side. `bisect` replays only as far as the first mismatch (exponential, then binary, on `{maxtics}`). `watch` starts the full cap and kills both as soon as a flushed tic differs (2.x fflush each tic).
 
-`compare_dumps.py` is the state-dump diff (first diverging tic: RNG index or actor state). `run_demo_test.sh <DOOM1.WAD> <2x dir> [demo] [tics]` is the ctest wrapper for `parity_demo1` (5025), `parity_demo2` (3835), and `parity_demo3` (2133). It skips with 77 without `DL_1X_DIR`, the IWAD, both binaries, and both `legacy.wad` files. `run_state_compare.sh` is the patrol/combat/MBF driver behind `run_parity_test.sh`.
+`compare_dumps.py` is the state-dump diff (first diverging tic: RNG index or actor state). A death restart sends the dump tic back to 1; the comparer walks each stretch between restarts in dump order. `run_demo_test.sh <DOOM1.WAD> <2x dir> [demo] [tics]` is the ctest wrapper for `parity_demo1` (5025), `parity_demo2` (3835), and `parity_demo3` (2133). It skips with 77 without `DL_1X_DIR`, the IWAD, both binaries, and both `legacy.wad` files. `run_state_compare.sh` is the patrol/combat/MBF driver behind `run_parity_test.sh`.
 
 ### Software and OpenGL frames
 
