@@ -861,3 +861,13 @@ TEST(HexenCoop, ClassWeaponPickup)
     EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, true, true));  // deathmatch
     EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, false, false)); // single player
 }
+
+// Vanilla Hexen EV_StartFloorWaggle / T_FloorWaggle (p_floor.c): the integer ramp and the bob table step.
+TEST(HexenFloorWaggle, FixedPointLikeVanilla)
+{
+    // height 16: target scale 16 << 10, reached in steps of target / (35 + 105 * 16 / 255)
+    EXPECT_EQ(16384 / 41, hexen::WaggleScaleDelta(16 << 10, 16));
+    // FixedMul of a bob table entry by the scale, rounding down
+    EXPECT_EQ((524287LL * 16384) >> 16, hexen::WaggleOffset(524287, 16384));
+    EXPECT_EQ(-1, hexen::WaggleOffset(-1, 16384));
+}

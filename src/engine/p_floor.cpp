@@ -29,6 +29,7 @@
 #include "p_spec.h"
 #include "sounds.h"
 #include "tables.h"
+#include "hexen_rules.h"
 
 // temp solution, copy certain sector properties. TODO "sector property" struct...
 void P_CopySectorProperties(sector_t *sec, sector_t *model)
@@ -998,9 +999,10 @@ floorwaggle_t::floorwaggle_t(Map *m, sector_t *sec, fixed_t a, angle_t f, angle_
     baseheight = sector->floorheight;
     phase = ph;
     freq = f;
+    // a is the peak height (height byte / 8); vanilla's scale of the 8 unit bob table is an eighth of it
     amp = 0;
-    maxamp = a;
-    ampdelta = a / (35 + ((3 * 35) * (a.value() >> 13)) / 255.0);
+    maxamp = fixed_t(a.value() >> 3, true);
+    ampdelta = fixed_t(hexen::WaggleScaleDelta(a.value() >> 3, a.value() >> 13), true);
     wait = w ? w : -1;
     state = Expand;
 }
@@ -1037,9 +1039,10 @@ void floorwaggle_t::Think()
             }
             break;
     }
-    // floatbob == 8*sin(x), 2*pi divided in 64 units
+    // vanilla steps the bob table, 2*pi divided in 64 entries
     phase += freq;
-    sector->floorheight = baseheight + Sin(phase) * amp;
+    const int bob = FloatBobOffsets[phase >> 26].value();
+    sector->floorheight = baseheight + fixed_t(hexen::WaggleOffset(bob, amp.value()), true);
     mp->CheckSector(sector, true);
 }
 

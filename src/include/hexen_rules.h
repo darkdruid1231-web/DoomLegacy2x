@@ -44,6 +44,18 @@ inline WeaponPickup ClassWeaponPickup(bool own_class, bool multiplayer, bool dea
     return (multiplayer && !deathmatch) ? WeaponPickup::Refuse : WeaponPickup::ManaOnly;
 }
 
+/// Vanilla EV_StartFloorWaggle: the per-tic step of the waggle scale (16.16), from the special's height byte.
+inline int WaggleScaleDelta(int target_scale, int height)
+{
+    return target_scale / (35 + ((3 * 35) * height) / 255);
+}
+
+/// Vanilla T_FloorWaggle: FixedMul(FloatBobOffsets[i], scale), all 16.16.
+inline int WaggleOffset(int bob, int scale)
+{
+    return static_cast<int>((static_cast<long long>(bob) * scale) >> 16);
+}
+
 } // namespace hexen
 
 #endif

@@ -2625,8 +2625,8 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
 static bool P_ThingHeightClip(Actor *thing)
 {
 #warning TODO check this
-    // vanilla Heretic P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
-    bool onfloor = game.mode == gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
+    // vanilla Heretic and Hexen P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
+    bool onfloor = game.mode >= gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
 
     position_check_t *ccc = thing->CheckPosition(thing->pos, Actor::PC_MOVE);
 
@@ -2637,11 +2637,11 @@ static bool P_ThingHeightClip(Actor *thing)
     thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
-    if (onfloor && (game.mode == gm_heretic || !(thing->flags & MF_NOGRAVITY)))
+    if (onfloor && (game.mode >= gm_heretic || !(thing->flags & MF_NOGRAVITY)))
     {
         // walking monsters rise and fall with the floor; Hexen only follows a floor that drops
         // less than 9 units, anything further falls (p_map.c P_ThingHeightClip)
-        if (game.mode != gm_hexen || thing->pos.z - thing->floorz < fixed_t(9))
+        if (game.mode != gm_hexen || thing->pos.z - thing->floorz < fixed_t(9) || (thing->flags & MF_NOGRAVITY))
             thing->pos.z = thing->floorz;
     }
     else
