@@ -1335,6 +1335,10 @@ void Actor::ZMovementAfterStep()
     // the fire demon's rocks pass through
     if (game.mode == gm_hexen && !Inherits<PlayerPawn>() && !(flags & MF_SHOOTABLE))
         zclip = false;
+    // vanilla Hexen: a player looks for a thing under it only before the z move (P_MobjThinker, CheckOnMobj above).
+    // A second look after the move would leave MF2_ONMOBJ set, and with it friction in mid-air
+    if (game.mode == gm_hexen && Inherits<PlayerPawn>())
+        zclip = false;
     if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (game.mode == gm_hexen && (flags & MF_CORPSE)) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
