@@ -577,6 +577,9 @@ class DActor : public Actor
                                 fixed_t h = 32);
     bool CheckMissileSpawn();
     void ExplodeMissile();
+
+    /// sideways step of a weaving missile: it can hurt, but does not explode the missile
+    void WeaveMove(fixed_t nx, fixed_t ny);
     void FloorBounceMissile();
 
     DActor *SpawnMissileAngle(mobjtype_t type, angle_t angle, fixed_t h = 32, fixed_t vz = 0);

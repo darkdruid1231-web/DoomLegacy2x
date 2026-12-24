@@ -2267,9 +2267,25 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
     return true;
 }
 
+/// the missile making a sideways weave step, which may hurt but never explodes it
+static const DActor *weaving_missile = NULL;
+
+void DActor::WeaveMove(fixed_t nx, fixed_t ny)
+{
+    // vanilla A_CStaffMissileSlither and the other weaves ignore a failed P_TryMove: only the thing hit is
+    // damaged, and the missile flies on until a momentum move is blocked
+    const DActor *outer = weaving_missile;
+    weaving_missile = this;
+    TryMove(nx, ny, true);
+    weaving_missile = outer;
+}
+
 // kaboom.
 void DActor::ExplodeMissile()
 {
+    if (this == weaving_missile)
+        return;
+
     // vanilla explodes a missile once per blocked move; a whirlwind that only counts the bump has still been
     // through P_ExplodeMissile, and a second call from CheckMissileSpawn would count it twice
     exploded = true;
