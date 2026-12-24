@@ -379,7 +379,11 @@ bool DActor::CheckMeleeRangeAt(fixed_t req_range)
 
     // added:19-03-98: check height now, so that damn imps cant attack
     //                 you if you stand on a higher ledge.
-    if (pl->Feet() > Top() || Feet() > pl->Top())
+    // 1x p_enemy.c:664: Doom applies that ledge test only when EV_legacy > 111.
+    // A vanilla demo leaves EV_legacy at 0, so an imp below the player still
+    // starts its melee instead of walking closer.
+    if ((game.mode >= gm_heretic || game.demoversion > 111) &&
+        (pl->Feet() > Top() || Feet() > pl->Top()))
         return false;
 
     if (!mp->CheckSight(this, target))
@@ -1206,7 +1210,11 @@ bool DActor::LookForEnemies(bool allaround)
 
         for (;; lastlook = (lastlook + 1) & (MAX_SLOTS - 1))
         {
-            if (!raven && lastlook == stop)
+            // 1x p_enemy.c:1845: the early stop is only for EV_legacy >= 147. A vanilla
+            // demo leaves EV_legacy at 0, so the search keeps going until two in-game
+            // players have been examined. Stopping early skips player 0 whenever lastlook
+            // is not 0, and a sergeant that can see the player never wakes.
+            if (!raven && game.demoversion >= 147 && lastlook == stop)
                 goto noplayerfound; // done looking
 
             PlayerInfo *k = mp->FindPlayer(lastlook + 1);
@@ -1219,6 +1227,9 @@ bool DActor::LookForEnemies(bool allaround)
             missing = 0;
 
             if (--stopc < 0 || (raven && lastlook == stop))
+                goto noplayerfound;
+            // 1x p_enemy.c:1853: older demos still stop when the start slot is in the game
+            if (!raven && game.demoversion < 147 && lastlook == stop)
                 goto noplayerfound;
 
             if (!k->pawn || k->pawn->health <= 0 || (k->pawn->flags & MF_CORPSE) || k->spectator)
@@ -2607,6 +2618,13 @@ void A_SkullAttack(DActor *actor)
 {
     if (!actor->target)
         return;
+
+    // 1x p_enemy.c:3567: a lost soul does not charge a target that already died.
+    if (actor->target->health <= 0)
+    {
+        actor->target = NULL;
+        return;
+    }
 
     Actor *dest = actor->target;
     actor->eflags |= MFE_SKULLFLY;

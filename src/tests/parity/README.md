@@ -13,7 +13,9 @@ and run it with the real 1x `legacy.wad`.
 dummy drivers, no rendering; 300 tics take ~0.3 s).
 
 * `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
-  diverging tic (RNG index or actor state).
+  diverging tic (RNG index or actor state). A single-player death restarts the map and the dump
+  tic goes back to 1; `compare_dumps.py` walks each stretch between restarts in dump order, and
+  `diff_trace.py` reads the first stretch only.
 * `run_botnodes_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
   of a stock map in both engines (1x `DL_BOTNODES=file`, 2x `-botnodes file`) and `compare_botnodes.py`
   compares node positions, links and costs.

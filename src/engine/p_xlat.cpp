@@ -207,7 +207,10 @@ void ConvertLineDef(line_t *ld)
         case 164: // S1 fast crush
         case 183: // SR fast crush
             // 1x CT_fastCrushAndRaise is CEILSPEED*2 and does not crawl when blocked.
-            // XDOOM stores 32 (speed 4) and a crush byte of 1. Damage is 10.
+            // XDOOM maps this to Hexen special 42, whose args are speed, damage, up speed
+            // and silent. These bytes are the generic crusher layout, so the special has
+            // to become 205: down speed, up speed, NoSlowdown, damage 10.
+            ld->special = 205;
             ld->args[1] = 16;
             ld->args[2] = 16;
             ld->args[3] = 2; // NoSlowdown, not silent

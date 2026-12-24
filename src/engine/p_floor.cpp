@@ -255,7 +255,13 @@ floor_t::floor_t(Map *m, int ty, sector_t *sec, fixed_t sp, int cru, fixed_t hei
 
         case HnF:
             destheight = sec->FindHighestFloorSurrounding() + height;
-            // speed = -speed; // TODO up/down?
+            // Doom switch 102 passes a positive speed and lowers to the highest
+            // surrounding floor. Flip only that positive speed. A turbo lower
+            // already passes a negative speed and must keep it.
+            // Otherwise T_MovePlane treats the floor as already past the dest
+            // and snaps it there in one tic.
+            if (speed > fixed_t(0) && sec->floorheight > destheight)
+                speed = -speed;
             break;
 
         case LnC:

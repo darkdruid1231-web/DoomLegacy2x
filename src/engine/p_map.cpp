@@ -348,7 +348,11 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
             // easier to move in water / climb out of water
             fixed_t maxstep = (eflags & MFE_UNDERWATER) ? MAXWATERSTEP : MAXSTEP;
 
-            if ((flags & MF_MISSILE && game.mode < gm_heretic) || // missiles do not step up (vanilla Heretic and Hexen let them: only the 24-unit rule)
+            // 1x p_map.c:1478 and 1807: before Legacy 144 a missile is not stopped by a
+            // low step. TryMove only rejects a step taller than 24, and ZMovement then
+            // explodes the missile if it is still at or below the floor. From version 144
+            // the line check stops a missile whose feet are under the opening.
+            if ((flags & MF_MISSILE && game.mode < gm_heretic && game.demoversion >= 144) ||
                 ccc->op.bottom - Feet() > maxstep)
             {
                 CheckLineImpact(ccc->spechit);
@@ -701,11 +705,12 @@ static bool PIT_CheckThing(Actor *thing)
                                : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) && !(game.mode == gm_hexen && (tmthing->flags & MF_CORPSE))) // Hexen p_map.c: only the mover's MF2_PASSMOBJ, which P_KillMobj clears
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
-    // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
-    // Missiles still use the overhead test at p_map.c:853, so a fireball
-    // flies over a corpse whose height was shrunk.
+    // 1x p_map.c:1183: before v1.12 a solid thing blocks a monster at any height.
+    // A player has MF2_PASSMOBJ, so the height test still lets the player walk
+    // over a monster standing on a lower floor. Missiles use that test too.
     const bool solid_any_height = game.demoversion < 111 && game.mode < gm_heretic &&
-                                  !(tmthing->flags & MF_MISSILE);
+                                  !(tmthing->flags & MF_MISSILE) &&
+                                  !tmthing->Inherits<PlayerPawn>();
     // Heretic PIT_CheckThing: imps and wizards never fly over each other
     if (game.mode == gm_heretic && z_reach_check)
     {
@@ -1506,6 +1511,17 @@ mobjtype_t PuffType = MT_PUFF; ///< for Actor::LineAttack
   Returns true if the thing is not shootable, else continue through..
 */
 static bool aim_reject_friends = false; ///< 1x la_reject_flags
+int doom_aimslope = 0;
+
+/// 1x FixedDiv for aim slopes. a and b are 16.16.
+static int DoomFixedDiv(int a, int b)
+{
+    if (b == 0)
+        return (a < 0) ? INT32_MIN : INT32_MAX;
+    if ((abs(a) >> 14) >= abs(b))
+        return ((a ^ b) < 0) ? INT32_MIN : INT32_MAX;
+    return int(double(a) / double(b) * 65536.0);
+}
 
 static bool PTR_AimTraverse(intercept_t *in)
 {
@@ -1623,25 +1639,51 @@ static bool PTR_AimTraverse(intercept_t *in)
     // NOTE since top- and bottomsines are not adjusted, we may try to shoot through the thing!
 
     // check angles to see if the thing can be aimed at
-    float thingtopsine = (th->Top() - trace.start.z).Float() / dist;
+    float thingtopsine;
+    float thingbottomsine;
+    int thingtopslope = 0;
+    int thingbottomslope = 0;
+    const bool doom_aim = game.mode < gm_heretic;
+    if (doom_aim)
+    {
+        // 1x PTR_AimTraverse: slopes are FixedDiv(dz, dist), dist = attackrange * frac.
+        const int dist_fx = fixed_t(dist).value();
+        thingtopslope = DoomFixedDiv((th->Top() - trace.start.z).value(), dist_fx);
+        thingbottomslope = DoomFixedDiv((th->Feet() - trace.start.z).value(), dist_fx);
+        thingtopsine = float(thingtopslope) / 65536.0f;
+        thingbottomsine = float(thingbottomslope) / 65536.0f;
+    }
+    else
+    {
+        thingtopsine = (th->Top() - trace.start.z).Float() / dist;
+        thingbottomsine = (th->Feet() - trace.start.z).Float() / dist;
+    }
 
     if (thingtopsine < bottomsine)
         return true; // shot over the thing
-
-    float thingbottomsine = (th->Feet() - trace.start.z).Float() / dist;
 
     if (thingbottomsine > topsine)
         return true; // shot under the thing
 
     // this thing can be hit! take aim!
     if (thingtopsine > topsine)
+    {
         thingtopsine = topsine;
+        if (doom_aim)
+            thingtopslope = int(topsine * 65536.0f);
+    }
 
     if (thingbottomsine < bottomsine)
+    {
         thingbottomsine = bottomsine;
+        if (doom_aim)
+            thingbottomslope = int(bottomsine * 65536.0f);
+    }
 
     // added:15-02-98: find the sine just in the middle(y) of the thing!
     trace.sin_pitch = (thingtopsine + thingbottomsine) / 2;
+    if (doom_aim)
+        doom_aimslope = (thingtopslope + thingbottomslope) / 2;
     target_actor = th;
 
     return false; // don't seek any farther
@@ -1706,7 +1748,10 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
         float c = sqrtf(1.0f - aimsine * aimsine);
         if (c < 1.0e-4f)
             c = 1.0e-4f;
-        slope = sinpitch / c;
+        if (game.mode < gm_heretic && aimsine == 0.0f)
+            slope = float(doom_aimslope) / 65536.0f;
+        else
+            slope = sinpitch / c;
         sinpitch = slope / sqrtf(1.0f + slope * slope);
     }
     if (PARITY_UNLIKELY(parity_trace_hot))
@@ -1835,6 +1880,13 @@ static bool PTR_LineTrace(intercept_t *in)
             }
 
             target_line = li; // we impacted a wall
+            // vanilla / 1x demoversion < 112: a hit on a two-sided line whose both
+            // ceilings are sky ends the shot with no puff (the old sky hack).
+            if (game.mode < gm_heretic && game.demoversion < 112 &&
+                li->sideptr[0] && li->sideptr[1] &&
+                li->sideptr[0]->sector->SkyCeiling() &&
+                li->sideptr[1]->sector->SkyCeiling())
+                hitsky = true;
             if (game.mode >= gm_heretic && li->sideptr[0])
             {
                 // vanilla Heretic/Hexen PTR_ShootTraverse: no puff when the line's front sector has a sky
@@ -2104,6 +2156,20 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
         temp = float(int(distance));
         // the vertical rise over that XY range is slope * range, and sine is sin(atan(slope))
         dz = sine / sqrt(1 - sine * sine) * temp;
+    }
+    else
+    {
+        // 1x P_LineAttack (p_map.c:3382): the XY trace is the weapon range. A player shot
+        // is shortened by the look pitch only (engine version >= 128). The autoaim slope
+        // does not shorten it. Treating distance as a 3D length ended a melee swing early,
+        // so a glancing punch that 1.48.18 still reached missed.
+        temp = float(int(distance));
+        if (Inherits<PlayerPawn>())
+            temp *= Cos(pitch).Float();
+        float c = sqrtf(1.0f - sine * sine);
+        if (c < 1.0e-4f)
+            c = 1.0e-4f;
+        dz = sine / c * temp;
     }
 
     // end point
@@ -2683,21 +2749,25 @@ static bool PIT_ChangeSector(Actor *thing)
     return true;
 }
 
-/*
 // changes sector height, crushes things
+// 1x P_ChangeSector: old demos walk the blockmap, not the Boom touching list.
 bool Map::ChangeSector(sector_t *sector, int crunch)
 {
-  nofit = false;
-  crushdamage = crunch;
+    nofit = false;
+    crushdamage = crunch;
 
-  // re-check heights for all things near the moving sector
-  for (int x = sector->blockbox[BOXLEFT] ; x<= sector->blockbox[BOXRIGHT] ; x++)
-    for (int y = sector->blockbox[BOXBOTTOM];y<= sector->blockbox[BOXTOP] ; y++)
-      BlockThingsIterator(x, y, PIT_ChangeSector);
+    bbox_t bb;
+    bb.Clear();
+    for (int i = 0; i < sector->linecount; i++)
+    {
+        bb.Add(sector->lines[i]->v1->x, sector->lines[i]->v1->y);
+        bb.Add(sector->lines[i]->v2->x, sector->lines[i]->v2->y);
+    }
+    blockmap->IterateThingsBox(bb[BOXLEFT], bb[BOXBOTTOM], bb[BOXRIGHT], bb[BOXTOP], MAXRADIUS,
+                               PIT_ChangeSector);
 
-  return nofit;
+    return nofit;
 }
-*/
 
 /// \brief Handles sector_t height changes.
 /// \ingroup g_iterators
@@ -2730,10 +2800,9 @@ bool Map::CheckSector(sector_t *sector, int crunch)
     }
 
     // SoM: 3/15/2000: New function. Much faster.
-    /*
-    if (!compat::Get().boom) // use the old routine for old demos though
-      return ChangeSector(sector,crunch);
-    */
+    // 1x P_CheckSector: old demos use the blockmap walk.
+    if (!compat::Get().boom)
+        return ChangeSector(sector, crunch);
 
     nofit = false;
     crushdamage = crunch;

@@ -525,9 +525,9 @@ void Actor::Think()
             // the actor slammed into something
             eflags &= ~MFE_SKULLFLY;
             vel.z = 0;
-            if (game.mode >= gm_heretic) // vanilla P_XYMovement changes state right here
-                if (DActor *da = Inherits<DActor>())
-                    da->SetState(da->info->seestate);
+            // 1x p_mobj.c:642: Doom returns to the spawn state here, before z movement.
+            if (DActor *da = Inherits<DActor>())
+                da->SetState(game.mode >= gm_heretic ? da->info->seestate : da->info->spawnstate);
         }
     }
 
@@ -569,7 +569,12 @@ void Actor::Think()
                 }
             }
         }
-        Actor *onmo = (((game.mode < gm_heretic || (game.mode == gm_hexen && !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
+        // 1x p_mobj.c:1939: before EV_legacy 131 a Doom player does not look for a
+        // thing to stand on. A vanilla demo leaves EV_legacy at 0, so the player
+        // falls past a monster on the floor below instead of landing on its head.
+        const bool doom_stand_on_thing = game.mode < gm_heretic && game.demoversion >= 131;
+        Actor *onmo = ((((doom_stand_on_thing || game.mode == gm_hexen) &&
+                         (game.mode != gm_hexen || !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
                           ? CheckOnMobj()
                           : NULL;
         if (onmo && h_onmo)
@@ -1314,7 +1319,8 @@ void Actor::ZMovementAfterStep()
     // things.  Doom monsters, items and decorations overlap as in vanilla Doom, so maps that
     // spawn them on top of each other (e.g. Phobiata's scripts) behave as intended.
     bool zclip = false;
-    if (Inherits<PlayerPawn>())
+    // 1x p_mobj.c:1939: Doom players stand on things only from EV_legacy 131.
+    if (Inherits<PlayerPawn>() && (game.mode >= gm_heretic || game.demoversion >= 131))
         zclip = true;
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
@@ -1874,9 +1880,7 @@ void DActor::Think()
         return; // was removed
 
     // must have hit something
-    // (Heretic/Hexen changed state already in Touch, as vanilla does)
-    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY) && game.mode < gm_heretic)
-        SetState(info->spawnstate); // TODO depends on monster, not gametype
+    // The slam already entered the spawn or see state in Touch, before z movement.
 
     // must have exploded
     // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)
