@@ -1008,6 +1008,17 @@ foreach(cls 1 2)
         set_tests_properties(parity_hexen_synth_c${cls}_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     endforeach()
 endforeach()
+# Cooperative play with 2 to 4 players, the runs that are in sync: map_seed_players
+foreach(spec 3_4_2 2_3_2 1_1_2 1_2_2 9_10_2 10_11_2 11_12_2 12_13_2 4_5_2 1_1_3 1_2_3 10_11_3 11_12_3 4_5_3 3_4_4 1_1_4 1_2_4 5_6_4 9_10_4 10_11_4 11_12_4 12_13_4 4_5_4)
+    string(REPLACE "_" ";" spec_l ${spec})
+    list(GET spec_l 0 mp)
+    list(GET spec_l 1 sd)
+    list(GET spec_l 2 np)
+    add_test(NAME parity_hexen_synth_coop${np}_m${mp}s${sd}
+        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 0 ${np})
+    set_tests_properties(parity_hexen_synth_coop${np}_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()
+
 # The nightmare skill (fast monster missiles and chase, no thinking-time wait): ep_map_seed
 foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
     string(REPLACE "_" ";" spec_l ${spec})
