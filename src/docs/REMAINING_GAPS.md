@@ -39,6 +39,7 @@ Fixed:
 - A dead Doom floater loses `MF_FLOAT`, so a cacodemon corpse falls instead of stepping toward its target's height.
 - Before Legacy 1.12 a Doom melee skips the ledge height test, so an imp below the player still attacks.
 - A vanilla-demo player still walks over a monster on a lower floor, and does not land on that monster while falling. Standing on things starts at Legacy 1.31.
+- Doom switch 102 lowers a floor to the highest surrounding floor. The translated move kept a positive speed, so the floor snapped to its destination in one tic. The speed now points down when the destination is below.
 
 Registered demo status (1.x writes one extra idle tic, same as shareware):
 
