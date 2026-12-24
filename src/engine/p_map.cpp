@@ -950,7 +950,9 @@ static bool WalkThings(blockmap_t *bm, const vec_t<fixed_t> &p, fixed_t radius, 
 
 position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 {
-    check_serial++;
+    // only a monster looking at what is in its way counts, as for the step a woken one takes
+    if ((flags & MF_COUNTKILL) && (mode & PC_THINGS))
+        check_serial++;
     PC_data.mode = mode; // should we touch or just look?
     tmthing = this;
     vtmthing = this;
