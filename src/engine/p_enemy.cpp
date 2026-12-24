@@ -2619,6 +2619,13 @@ void A_SkullAttack(DActor *actor)
     if (!actor->target)
         return;
 
+    // 1x p_enemy.c:3567: a lost soul does not charge a target that already died.
+    if (actor->target->health <= 0)
+    {
+        actor->target = NULL;
+        return;
+    }
+
     Actor *dest = actor->target;
     actor->eflags |= MFE_SKULLFLY;
     S_StartScreamSound(actor, actor->info->attacksound);

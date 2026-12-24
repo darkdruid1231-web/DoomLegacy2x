@@ -525,9 +525,9 @@ void Actor::Think()
             // the actor slammed into something
             eflags &= ~MFE_SKULLFLY;
             vel.z = 0;
-            if (game.mode >= gm_heretic) // vanilla P_XYMovement changes state right here
-                if (DActor *da = Inherits<DActor>())
-                    da->SetState(da->info->seestate);
+            // 1x p_mobj.c:642: Doom returns to the spawn state here, before z movement.
+            if (DActor *da = Inherits<DActor>())
+                da->SetState(game.mode >= gm_heretic ? da->info->seestate : da->info->spawnstate);
         }
     }
 
@@ -1880,9 +1880,7 @@ void DActor::Think()
         return; // was removed
 
     // must have hit something
-    // (Heretic/Hexen changed state already in Touch, as vanilla does)
-    if ((oldeflags & MFE_SKULLFLY) && !(eflags & MFE_SKULLFLY) && game.mode < gm_heretic)
-        SetState(info->spawnstate); // TODO depends on monster, not gametype
+    // The slam already entered the spawn or see state in Touch, before z movement.
 
     // must have exploded
     // (not if Touch or ZMovement already did: 1x P_ExplodeMissile consumes P_Random once)

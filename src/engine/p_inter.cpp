@@ -273,12 +273,12 @@ bool DActor::Touch(Actor *p)
             tm = P_GetTmThing();
         tm->eflags &= ~MFE_SKULLFLY;
         tm->vel.Set(0, 0, 0);
-        // vanilla Heretic/Hexen PIT_CheckThing changes state (and runs its action) right here, before z movement
-        if (game.mode >= gm_heretic)
+        // 1x p_map.c:797: the slam changes state here, before z movement. Doom uses the spawn state,
+        // whose look can retarget the skull before it floats. Heretic and Hexen use the see state.
         {
             DActor *tmd = tm->Inherits<DActor>();
             if (tmd)
-                tmd->SetState(tmd->info->seestate);
+                tmd->SetState(game.mode >= gm_heretic ? tmd->info->seestate : tmd->info->spawnstate);
         }
         return true; // stop moving
     }
@@ -620,23 +620,14 @@ bool PlayerPawn::Touch(Actor *p)
 // Source is the thing responsible for the damage (the one to get angry at).
 // It may also be NULL. Source and inflictor are the same for melee attacks.
 
-bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
+// 1x p_inter.c:3095 applies this thrust before the god-mode and invulnerability check.
+static void ApplyDamageThrust(Actor *target, Actor *inflictor, Actor *source, int tdmg, int dtype)
 {
-    // MBF: bouncers may take damage too (1x p_inter.c:2832)
-    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
-        return false;
-
-    if ((dtype & dt_TYPEMASK) >= dt_LIVING && (flags & MF_NOBLOOD))
-        return false; // only damage living things with poison
-
-    const int tdmg = (thrust_damage >= 0) ? thrust_damage : damage;
-    thrust_damage = -1;
-
     // old recoil code
     // Some close combat weapons do not inflict thrust and push the victim out of reach
     // 1x p_inter.c:3103: a weapon with WPF_NO_THRUST (the chainsaw) does not thrust either
     PlayerPawn *source_pawn = source ? source->Inherits<PlayerPawn>() : NULL;
-    if (inflictor && !(flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
+    if (inflictor && !(target->flags & MF_NOCLIPTHING) && !(dtype & dt_norecoil) &&
         !(inflictor->flags2 & MF2_NODMGTHRUST) &&
         !(game.mode == gm_hexen && source_pawn) && // Hexen: a player's hits never push the target
         !(game.mode == gm_heretic && source_pawn && source_pawn->readyweapon == wp_gauntlets) && // Heretic
@@ -645,18 +636,18 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         fixed_t apx, apy, apz = 0;
         fixed_t thrust;
 
-        angle_t ang = R_PointToAngle2(inflictor->pos, pos);
+        angle_t ang = R_PointToAngle2(inflictor->pos, target->pos);
 
         // 1x p_inter.c:3130: integer thrust, (100<<16>>3) * damage / mass (150 for Heretic). 1x thrusts before
         // the armor takes its share, so a player passes the damage it got.
         {
             const unsigned int factor = ((game.mode >= gm_heretic) ? (150u << 16) : (100u << 16)) >> 3;
-            const unsigned int m = (mass >= 1.0f) ? (unsigned int)mass : 1u;
+            const unsigned int m = (target->mass >= 1.0f) ? (unsigned int)target->mass : 1u;
             thrust = fixed_t(int(factor * (unsigned int)tdmg / m), true);
         }
 
         // sometimes a target shot down might fall off a ledge forwards
-        if (tdmg < 40 && tdmg > health && (pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
+        if (tdmg < 40 && tdmg > target->health && (target->pos.z - inflictor->pos.z) > 64 && (P_Random() & 1))
         {
             ang += ANG180;
             thrust *= 4;
@@ -666,8 +657,8 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
         apx = thrust * finecosine[ang];
         apy = thrust * finesine[ang];
-        vel.x += apx;
-        vel.y += apy;
+        target->vel.x += apx;
+        target->vel.y += apy;
 
         // pz (do it better for explosions)
         if (game.demoversion < 124 || game.mode >= gm_heretic)
@@ -680,10 +671,10 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             // a suicide) and the target; with no source there is none.  finesine[0] is not zero.
             if (source)
             {
-                Actor *from = (source == this) ? inflictor : source;
-                const fixed_t dist = R_PointToDist2(from->pos.x, from->pos.y, pos.x, pos.y);
+                Actor *from = (source == target) ? inflictor : source;
+                const fixed_t dist = R_PointToDist2(from->pos.x, from->pos.y, target->pos.x, target->pos.y);
 
-                ang = R_PointToAngle2(0, from->pos.z, dist, pos.z);
+                ang = R_PointToAngle2(0, from->pos.z, dist, target->pos.z);
                 ang >>= ANGLETOFINESHIFT;
                 apz = thrust * finesine[ang];
             }
@@ -691,19 +682,34 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         else
         {
             // rocket jump code
-            fixed_t delta1 = abs(inflictor->pos.z - pos.z);
-            fixed_t delta2 = abs(inflictor->Feet() - Top());
+            fixed_t delta1 = abs(inflictor->pos.z - target->pos.z);
+            fixed_t delta2 = abs(inflictor->Feet() - target->Top());
             apz = (abs(apx) + abs(apy)) >> 1;
 
             if (delta1 >= delta2 && inflictor->vel.z < 0)
                 apz = -apz;
         }
-        vel.z += apz;
+        target->vel.z += apz;
 
         // MBF: thrust objects hanging off ledges (1x p_inter.c:3220)
-        if ((eflags & MFE_FALLING) && tipcount >= torque::MAX_TIPCOUNT)
-            tipcount = 0;
+        if ((target->eflags & MFE_FALLING) && target->tipcount >= torque::MAX_TIPCOUNT)
+            target->tipcount = 0;
     }
+}
+
+bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
+{
+    // MBF: bouncers may take damage too (1x p_inter.c:2832)
+    if (!(flags & MF_SHOOTABLE) && !(flags3 & MF3_BOUNCES))
+        return false;
+
+    if ((dtype & dt_TYPEMASK) >= dt_LIVING && (flags & MF_NOBLOOD))
+        return false; // only damage living things with poison
+
+    const int tdmg = (thrust_damage >= 0) ? thrust_damage : damage;
+    thrust_damage = -1;
+
+    ApplyDamageThrust(this, inflictor, source, tdmg, dtype);
 
     // do the damage
     health -= damage;
@@ -1098,9 +1104,18 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         if (subsector->sector->special == SS_EndLevelHurt && damage >= health)
             damage = health - 1;
 
-        // ignore damage in GOD mode, or with INVUL power.
+        // 1x p_inter.c:3095 and 3293: thrust is applied first. God mode and
+        // invulnerability then ignore damage below 1000, and Boom god mode ignores all of it.
         if ((cheats & CF_GODMODE) || powers[pw_invulnerability])
-            return false;
+        {
+            if (((cheats & CF_GODMODE) && compat::Get().invul_god) || damage < 1000)
+            {
+                // Actor::Damage is not reached, so clear the saved thrust damage here.
+                ApplyDamageThrust(this, inflictor, source, thrust_damage, dtype);
+                thrust_damage = -1;
+                return false;
+            }
+        }
 
         // doom armor
         temp = armorpoints[armor_field];
