@@ -153,9 +153,10 @@ void plat_t::Think()
     {
         case up:
             res = mp->T_MovePlane(sector, speed, high, crush, 0);
-
-            // Update player position when floor moves
-            mp->CheckSector(sector, crush);
+            // 1x T_PlatRaise clips things inside T_MovePlane only. A second clip here
+            // runs after a corpse that no longer fits has been crushed to radius 0, so
+            // the corpse's box no longer reaches the plat and it drops to the floor
+            // under its center one tic early.
 
             if (res == res_crushed && !crush)
             {
@@ -193,9 +194,6 @@ void plat_t::Think()
 
         case down:
             res = mp->T_MovePlane(sector, -speed, low, false, 0);
-
-            // Update player position when floor moves
-            mp->CheckSector(sector, false);
 
             if (res == res_pastdest)
             {
