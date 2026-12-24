@@ -1918,7 +1918,7 @@ static bool PTR_LineTrace(intercept_t *in)
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
                 if (fs->SkyCeiling() &&
-                    (trace.Point(trace.frac - 4.0 / trace.length).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
+                    (trace.Point(trace.frac - 4.0 / (game.mode == gm_hexen ? float(int(distance)) : trace.length)).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
                     hitsky = true;
             }
         }
@@ -2000,6 +2000,9 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
 
     vec_t<fixed_t> ipoint;
 
+    // vanilla Hexen backs a puff off along the ground (FixedDiv by attackrange), not along the sloped 3D line
+    const float backoff_length = game.mode == gm_hexen ? float(int(distance)) : trace.length;
+
     // do the damage, puffs and splats
 
     if (target_line)
@@ -2010,7 +2013,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         target_line->AddWallSplat("A_DMG1", side, trace.lastz, frac, SPLATDRAWMODE_SHADE);
 
         // position a bit closer
-        ipoint = trace.Point(trace.frac - 4.0 / trace.length);
+        ipoint = trace.Point(trace.frac - 4.0 / backoff_length);
     }
     else if (target_actor)
     {
@@ -2027,7 +2030,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         if (game.mode == gm_hexen)
         {
             // Vanilla Hexen PTR_ShootTraverse: puff, then the blood splatters, then the damage.
-            ipoint = trace.Point(trace.frac - 10.0 / trace.length);
+            ipoint = trace.Point(trace.frac - 10.0 / backoff_length);
             if (PuffType != MT_NONE)
                 mp->SpawnPuff(ipoint, PuffType, true);
 
@@ -2130,7 +2133,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     else
         // hit Z-plane or nothing
         // position a bit closer
-        ipoint = trace.Point(trace.frac - 4.0 / trace.length);
+        ipoint = trace.Point(trace.frac - 4.0 / backoff_length);
 
     // vanilla Hexen puffs only on a wall, a floor or ceiling, a thing, or the end of a flame's range
     const bool hexen_no_puff = game.mode == gm_hexen && !target_actor && !target_line && !trace_hit_zplane &&
