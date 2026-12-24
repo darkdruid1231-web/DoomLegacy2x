@@ -947,8 +947,16 @@ set_tests_properties(parity_doom_order_sp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT
 add_test(NAME parity_doom_order_coop
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-coop ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_order_coop PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
-# Version 109 crusher blood uses the gameplay RNG. Compared through tic 41, while both
-# engines are still crushing; later crusher timing already differs on main.
+# Deathmatch demo: player starts on a deathmatch spot, then thinker order and spawn RNG.
+add_test(NAME parity_doom_order_dm
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-dm ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_dm PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# Version 148 demo, monster listed before the player start. Tic 9 used to diverge (RNG 8 vs 7).
+add_test(NAME parity_doom_order_148
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-148 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(parity_doom_order_148 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# Version 109 crusher blood uses the gameplay RNG. Compared through tic 150, past the
+# rising stroke where 1.48.18 pauses crushing and the next downward hits.
 add_test(NAME parity_doom_crusher
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
@@ -1218,6 +1226,8 @@ if(WIN32)
       addbottic_smoke
       parity_doom_order_sp
       parity_doom_order_coop
+      parity_doom_order_dm
+      parity_doom_order_148
       parity_doom_crusher
       parity_frame_e1m1_open
       parity_frame_demo1_e1m5
