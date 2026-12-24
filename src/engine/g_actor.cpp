@@ -1479,7 +1479,10 @@ void Actor::ZMovementAfterStep()
         {
             DActor *pot = Inherits<DActor>();
             if (pot && pot->type >= MT_POTTERY1 && pot->type <= MT_POTTERY3)
+            {
+                pos.z = floorz; // set down first: the shards start from here
                 Damage(NULL, NULL, 25);
+            }
         }
 
         // Did we actually fall to the ground?
@@ -1825,6 +1828,11 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
 
     movedir = movecount = threshold = 0;
     exploded = false;
+
+    // vanilla Hexen P_MobjThinker counts a bobbing thing's phase up from its health, so one spawned in play starts
+    // at its spawn health (1000; mana 10 or 20). 2.x keeps item amounts in health. A map thing gets a random phase
+    if (game.mode == gm_hexen && (flags2 & MF2_FLOATBOB))
+        reactiontime = (type == MT_MANA1 || type == MT_MANA2) ? 10 : (type == MT_MANA3) ? 20 : 1000;
     // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
     // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
     if (game.mode == gm_hexen && type != MT_CHASECAM)
