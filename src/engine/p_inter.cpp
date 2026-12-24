@@ -409,7 +409,9 @@ bool DActor::Touch(Actor *p)
         if (game.mode < gm_heretic)
             target = p;
 
-        if (flags & MF_TOUCHFUNC)
+        // vanilla Hexen: a wraithverge spirit has its own touch rule only while it is after a target
+        // (MF_SKULLFLY, above). Otherwise it is an ordinary ripper missile, which a solid thing stops.
+        if ((flags & MF_TOUCHFUNC) && type != MT_HOLY_FX)
         {
             int temp = info->touchf(this, p);
             if (temp >= 0)
@@ -734,6 +736,20 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     {
         if (PlayerPawn *pp = Inherits<PlayerPawn>())
             pp->die_damage = damage;
+        // vanilla Hexen P_DamageMobj: a fire or ice object gives its death by splash damage too
+        if (game.mode == gm_hexen && inflictor)
+            if (DActor *hit = inflictor->Inherits<DActor>())
+            {
+                const int element = hit->info->damage & dt_TYPEMASK;
+                if (element == dt_heat || element == dt_cold)
+                    dtype = (dtype & ~dt_TYPEMASK) | element;
+            }
+        // vanilla Hexen: whatever a player holding a fourth weapon kills dies the extreme death
+        if (game.mode == gm_hexen && source)
+            if (PlayerPawn *killer = source->Inherits<PlayerPawn>())
+                if (killer->readyweapon == wp_quietus || killer->readyweapon == wp_wraithverge ||
+                    killer->readyweapon == wp_bloodscourge)
+                    health = -5000;
         Die(inflictor, source, dtype);
     }
 

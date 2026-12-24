@@ -579,11 +579,11 @@ void A_MStaffWeave(DActor *actor)
     int weaveXY = actor->special2 >> 16;
     int weaveZ = actor->special2 & 0xFFFF;
     int angle = (actor->yaw + ANG90) >> ANGLETOFINESHIFT;
-    newX = actor->pos.x - (finecosine[angle] * FloatBobOffsets[weaveXY] << 2);
-    newY = actor->pos.y - (finesine[angle] * FloatBobOffsets[weaveXY] << 2);
+    newX = actor->pos.x - finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY = actor->pos.y - finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     weaveXY = (weaveXY + 6) & 63;
-    newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + 3) & 63;
@@ -1149,8 +1149,10 @@ void A_CHolyAttack(PlayerPawn *p, pspdef_t *psp)
     p->ammo[am_mana2] -= mana;
     DActor *mo = p->SpawnPlayerMissile(MT_HOLY_MISSILE);
     float dummy;
-    mo->target =
-        p->AimLineAttack(p->yaw, AIMRANGE, dummy); // HACK to compensate SPMAngle without autoaim
+    // there is none if it blew up as it was cast
+    if (mo && !mo->target)
+        mo->target =
+            p->AimLineAttack(p->yaw, AIMRANGE, dummy); // HACK to compensate SPMAngle without autoaim
 
     p->player->palette = STARTHOLYPAL;
     S_StartSound(p, SFX_CHOLY_FIRE);
@@ -1251,7 +1253,7 @@ static void CHolySeekerMissile(DActor *actor, angle_t thresh, angle_t turnMax)
     int angle = actor->yaw >> ANGLETOFINESHIFT;
     actor->vel.x = actor->info->speed * finecosine[angle];
     actor->vel.y = actor->info->speed * finesine[angle];
-    if (!(game.tic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
+    if (!(actor->mp->maptic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
     {
         fixed_t newZ = target->Feet() + ((P_Random() * target->height) >> 8);
         fixed_t deltaZ = newZ - actor->Feet();
@@ -1284,11 +1286,11 @@ static void CHolyWeave(DActor *actor)
     int weaveXY = actor->special2 >> 16;
     int weaveZ = actor->special2 & 0xFFFF;
     int angle = (actor->yaw + ANG90) >> ANGLETOFINESHIFT;
-    fixed_t newX = actor->pos.x - finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    fixed_t newY = actor->pos.y - finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    fixed_t newX = actor->pos.x - finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    fixed_t newY = actor->pos.y - finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     weaveXY = (weaveXY + (P_Random() % 5)) & 63;
-    newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + (P_Random() % 5)) & 63;
@@ -1318,7 +1320,7 @@ void A_CHolySeek(DActor *actor)
     if (actor->target)
     {
         CHolySeekerMissile(actor, actor->args[0] * ANGLE_1, actor->args[0] * ANGLE_1 * 2);
-        if (!((game.tic + 7) & 15))
+        if (!((actor->mp->maptic + 7) & 15))
             actor->args[0] = 5 + (P_Random() / 20);
     }
     CHolyWeave(actor);

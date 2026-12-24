@@ -275,6 +275,8 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
   wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
   floor flat.
-- Not measured, seen in the code: holding all three pieces of a Hexen fourth weapon does not build it
-  (`engine/g_pawn.cpp`, the commented-out block after the piece pickup message). Vanilla does.
+- The Hexen fourth weapons are built on picking up their last piece. They were measured with temporary logging that
+  dropped the pieces on player 1, so no automated test fires them. All single-player runs tried matched; two co-op
+  runs still part ways. In one (map 1, cleric) the player's position already differs from vanilla's by a few
+  hundred-thousandths of a unit before the cast; the other (map 1, mage, tic 541) is not explained.
 - Deathmatch is not measured.

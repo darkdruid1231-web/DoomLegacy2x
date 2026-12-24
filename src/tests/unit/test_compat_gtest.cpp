@@ -896,3 +896,26 @@ TEST(HexenPassMobj, VanillaBlockingIsForOriginalDemosOnly)
     EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(false, false, false)); // normal play: the thing table decides
     EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(false, true, true));
 }
+
+// Vanilla Hexen TryPickupWeaponPiece: the three pieces of a fourth weapon build it on the last pickup. Pieces are
+// bits 1, 2, 4.
+TEST(HexenWeaponPiece, AloneEachPickupCountsOnlyItself)
+{
+    EXPECT_EQ(1, hexen::PiecesGained(0, false));
+    EXPECT_EQ(2, hexen::PiecesGained(1, false));
+    EXPECT_EQ(4, hexen::PiecesGained(2, false));
+}
+
+TEST(HexenWeaponPiece, InCoopTheFirstPieceCountsAsAllThree)
+{
+    EXPECT_EQ(7, hexen::PiecesGained(0, true));
+    EXPECT_EQ(6, hexen::PiecesGained(1, true));
+    EXPECT_EQ(4, hexen::PiecesGained(2, true));
+}
+
+TEST(HexenWeaponPiece, TheWeaponIsBuiltFromAllThree)
+{
+    EXPECT_FALSE(hexen::WeaponBuilt(1 | 2));
+    EXPECT_FALSE(hexen::WeaponBuilt(6));
+    EXPECT_TRUE(hexen::WeaponBuilt(7));
+}

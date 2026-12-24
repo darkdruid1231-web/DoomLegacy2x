@@ -430,9 +430,8 @@ int MT_LIGHTNING_ZAP_touchfunc(DActor *d, Actor *p)
 
 int MT_MSTAFF_FX2_touchfunc(DActor *d, Actor *p)
 {
-    if (!(p->flags & MF_SHOOTABLE))
-        return -1;
-
+    // vanilla PIT_CheckThing does not ask whether the thing can be shot: the missile passes through anything but a
+    // player or a boss, a solid tree too (the damage does nothing to it)
     Actor *ultimateowner = FindOwner(d);
 
     DActor *m = p->Inherits<DActor>();

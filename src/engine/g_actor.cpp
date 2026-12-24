@@ -1495,8 +1495,9 @@ void Actor::ZMovementAfterStep()
 
             if (eflags & MFE_SKULLFLY)
             {
-                // the skull slammed into floor. Vanilla Heretic zeroes downward momentum first, so it does not bounce
-                vel.z = (game.mode == gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
+                // the skull slammed into floor. Vanilla Heretic and Hexen zero downward momentum first, so it does not
+                // bounce
+                vel.z = (game.mode >= gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
             }
             else if (flags & MF_SHOOTABLE) // usually player or blasted mobj falling
             {
@@ -1507,10 +1508,10 @@ void Actor::ZMovementAfterStep()
         }
         else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
             LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
-        else if (game.mode == gm_heretic)
+        else if (game.mode == gm_heretic || (game.mode == gm_hexen && (eflags & MFE_SKULLFLY)))
         {
-            // vanilla Heretic P_ZMovement: only downward momentum stops at the floor, a charging skull
-            // reverses whatever it has; a floater below a rising floor keeps its upward momentum
+            // vanilla Heretic (and Hexen for what is charging) P_ZMovement: only downward momentum stops at the
+            // floor, a charging skull reverses whatever it has; a floater below a rising floor keeps its upward momentum
             if (vel.z < 0)
                 vel.z = 0;
             if (eflags & MFE_SKULLFLY)

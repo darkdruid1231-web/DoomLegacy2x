@@ -3855,7 +3855,7 @@ void A_KSpiritSeeker(DActor *actor, angle_t thresh, angle_t turnMax)
     actor->vel.x = actor->info->speed * Cos(actor->yaw);
     actor->vel.y = actor->info->speed * Sin(actor->yaw);
 
-    if (!(game.tic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
+    if (!(actor->mp->maptic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
     {
         newZ = target->pos.z + ((P_Random() * target->info->height) >> 8);
         deltaZ = newZ - actor->pos.z;

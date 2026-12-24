@@ -73,6 +73,20 @@ inline bool TypeBlocksAtAnyHeight(bool vanilla_demo, bool vanilla_passmobj, bool
     return vanilla_demo ? !vanilla_passmobj : table_blocks;
 }
 
+/// Vanilla TryPickupWeaponPiece: the piece bits (1, 2, 4) that picking up piece 0, 1 or 2 counts as. In a
+/// cooperative netgame the piece stays for the others and pieceValueTrans gives the higher ones with it.
+inline int PiecesGained(int piece, bool coop)
+{
+    const int own = 1 << piece;
+    return coop ? 7 & ~(own - 1) : own;
+}
+
+/// Is the fourth weapon complete?
+inline bool WeaponBuilt(int pieces)
+{
+    return (pieces & 7) == 7;
+}
+
 } // namespace hexen
 
 #endif
