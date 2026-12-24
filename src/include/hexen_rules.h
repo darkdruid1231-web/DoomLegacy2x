@@ -29,6 +29,21 @@ inline bool CoopSparesPlayer(bool multiplayer, bool deathmatch, bool target_is_p
     return multiplayer && !deathmatch && target_is_player;
 }
 
+enum class WeaponPickup
+{
+    Refuse,   ///< stays on the floor
+    ManaOnly, ///< taken for its mana
+    Take
+};
+
+/// Vanilla TryPickupWeapon: what a player does with a class weapon.
+inline WeaponPickup ClassWeaponPickup(bool own_class, bool multiplayer, bool deathmatch)
+{
+    if (own_class)
+        return WeaponPickup::Take;
+    return (multiplayer && !deathmatch) ? WeaponPickup::Refuse : WeaponPickup::ManaOnly;
+}
+
 } // namespace hexen
 
 #endif

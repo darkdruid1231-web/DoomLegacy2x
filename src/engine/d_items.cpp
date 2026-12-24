@@ -31,6 +31,7 @@
 #include "g_map.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "hexen_rules.h"
 
 #include "info.h"
 #include "sounds.h"
@@ -1137,35 +1138,50 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
 
                 // Hexen weapons
             case MT_MW_CONE:
-                if (!GiveWeapon(wp_cone_of_shards, amount, dropped))
-                    return;
-                player->SetMessage(text[TXT_WEAPON_M2]);
-                break;
             case MT_MW_LIGHTNING:
-                if (!GiveWeapon(wp_arc_of_death, amount, dropped))
-                    return;
-                player->SetMessage(text[TXT_WEAPON_M3]);
-                break;
             case MT_FW_AXE:
-                if (!GiveWeapon(wp_timons_axe, amount, dropped))
-                    return;
-                player->SetMessage(text[TXT_WEAPON_F2]);
-                break;
             case MT_FW_HAMMER:
-                if (!GiveWeapon(wp_hammer_of_retribution, amount, dropped))
-                    return;
-                player->SetMessage(text[TXT_WEAPON_F3]);
-                break;
             case MT_CW_SERPSTAFF:
-                if (!GiveWeapon(wp_serpent_staff, amount, dropped))
-                    return;
-                player->SetMessage(text[TXT_WEAPON_C2]);
-                break;
             case MT_CW_FLAME:
-                if (!GiveWeapon(wp_firestorm, amount, dropped))
+            {
+                int owner = PCLASS_MAGE, txt = TXT_WEAPON_M2;
+                weapontype_t wt = wp_cone_of_shards;
+                bool second = true; // the second weapon of its class, else the third
+                switch (stype)
+                {
+                    case MT_MW_LIGHTNING: wt = wp_arc_of_death; txt = TXT_WEAPON_M3; second = false; break;
+                    case MT_FW_AXE: owner = PCLASS_FIGHTER; wt = wp_timons_axe; txt = TXT_WEAPON_F2; break;
+                    case MT_FW_HAMMER:
+                        owner = PCLASS_FIGHTER; wt = wp_hammer_of_retribution; txt = TXT_WEAPON_F3; second = false;
+                        break;
+                    case MT_CW_SERPSTAFF: owner = PCLASS_CLERIC; wt = wp_serpent_staff; txt = TXT_WEAPON_C2; break;
+                    case MT_CW_FLAME:
+                        owner = PCLASS_CLERIC; wt = wp_firestorm; txt = TXT_WEAPON_C3; second = false;
+                        break;
+                    default: break;
+                }
+
+                const bool coop = game.multiplayer && !cv_deathmatch.value;
+                const auto pickup = hexen::ClassWeaponPickup(pclass == owner, game.multiplayer, cv_deathmatch.value);
+                if (pickup == hexen::WeaponPickup::Refuse)
                     return;
-                player->SetMessage(text[TXT_WEAPON_C3]);
+                if (pickup == hexen::WeaponPickup::ManaOnly)
+                {
+                    if (!GiveAmmo(second ? am_mana1 : am_mana2, 25))
+                        return;
+                }
+                else if (coop)
+                {
+                    if (weaponowned[wt])
+                        return;
+                    GiveWeapon(wt, amount, dropped); // leaves it for the others, but its special still runs
+                    p_remove = false;
+                }
+                else if (!GiveWeapon(wt, amount, dropped))
+                    return;
+                player->SetMessage(text[txt]);
                 break;
+            }
 
                 // Fourth Weapon Pieces
             case MT_FW_SWORD1:

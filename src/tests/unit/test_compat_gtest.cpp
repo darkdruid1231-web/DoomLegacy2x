@@ -850,3 +850,14 @@ TEST(HexenCoop, FellowPlayersAreSpared)
     EXPECT_FALSE(hexen::CoopSparesPlayer(true, true, true));   // deathmatch
     EXPECT_FALSE(hexen::CoopSparesPlayer(false, false, true)); // single player (voodoo)
 }
+
+// Vanilla Hexen TryPickupWeapon (p_inter.c): another class' weapon stays on the floor in co-op and is mana
+// elsewhere.
+TEST(HexenCoop, ClassWeaponPickup)
+{
+    using hexen::WeaponPickup;
+    EXPECT_EQ(WeaponPickup::Take, hexen::ClassWeaponPickup(true, true, false));
+    EXPECT_EQ(WeaponPickup::Refuse, hexen::ClassWeaponPickup(false, true, false));
+    EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, true, true));  // deathmatch
+    EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, false, false)); // single player
+}
