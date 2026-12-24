@@ -840,3 +840,13 @@ TEST(HexenFallingDamage, FixedPointLikeVanilla)
     EXPECT_EQ(53, hexen::FallingDamage(40 * U, 20));
     EXPECT_EQ(10000, hexen::FallingDamage(63 * U, 100));
 }
+
+// Vanilla Hexen (PTR_AimTraverse, PIT_CheckThing): in co-op neither the aim nor the Wraithverge's spirits
+// touch another player.
+TEST(HexenCoop, FellowPlayersAreSpared)
+{
+    EXPECT_TRUE(hexen::CoopSparesPlayer(true, false, true));
+    EXPECT_FALSE(hexen::CoopSparesPlayer(true, false, false)); // a monster
+    EXPECT_FALSE(hexen::CoopSparesPlayer(true, true, true));   // deathmatch
+    EXPECT_FALSE(hexen::CoopSparesPlayer(false, false, true)); // single player (voodoo)
+}

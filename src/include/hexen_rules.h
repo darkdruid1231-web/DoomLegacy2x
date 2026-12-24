@@ -23,6 +23,12 @@ inline int FallingDamage(int speed, int health)
     return damage;
 }
 
+/// Vanilla netgame && !deathmatch && thing->player: the aim and the Wraithverge leave fellow players alone.
+inline bool CoopSparesPlayer(bool multiplayer, bool deathmatch, bool target_is_player)
+{
+    return multiplayer && !deathmatch && target_is_player;
+}
+
 } // namespace hexen
 
 #endif

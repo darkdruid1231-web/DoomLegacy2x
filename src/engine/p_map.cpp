@@ -87,6 +87,7 @@
 #include "g_game.h"
 #include "g_map.h"
 #include "g_pawn.h"
+#include "hexen_rules.h"
 
 #include "command.h"
 #include "g_damage.h"
@@ -1620,6 +1621,11 @@ static bool PTR_AimTraverse(intercept_t *in)
     Actor *th = in->thing;
     if (th == shootthing)
         return true; // can't shoot self
+
+    // vanilla Hexen PTR_AimTraverse: don't aim at fellow co-op players
+    if (game.mode == gm_hexen &&
+        hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, th->Inherits<PlayerPawn>() != NULL))
+        return true;
 
     // 1x p_map.c:3181: DarkWolf95, coop monsters do not shoot at each other
     if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,

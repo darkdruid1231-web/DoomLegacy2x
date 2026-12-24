@@ -314,6 +314,11 @@ bool DActor::Touch(Actor *p)
         if (p == owner)
             return false;
 
+        // vanilla Hexen PIT_CheckThing: the Wraithverge's spirits fly through fellow co-op players
+        if (game.mode == gm_hexen && type == MT_HOLY_FX && (p->flags & MF_SHOOTABLE) &&
+            hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, p->Inherits<PlayerPawn>() != NULL))
+            return false;
+
         // superbouncy missiles
         if (flags2 & MF2_FULLBOUNCE)
         {
