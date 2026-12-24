@@ -705,11 +705,12 @@ static bool PIT_CheckThing(Actor *thing)
                                : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) && !(game.mode == gm_hexen && (tmthing->flags & MF_CORPSE))) // Hexen p_map.c: only the mover's MF2_PASSMOBJ, which P_KillMobj clears
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
-    // 1x p_map.c:1205: before v1.12 a solid thing blocks at any height.
-    // Missiles still use the overhead test at p_map.c:853, so a fireball
-    // flies over a corpse whose height was shrunk.
+    // 1x p_map.c:1183: before v1.12 a solid thing blocks a monster at any height.
+    // A player has MF2_PASSMOBJ, so the height test still lets the player walk
+    // over a monster standing on a lower floor. Missiles use that test too.
     const bool solid_any_height = game.demoversion < 111 && game.mode < gm_heretic &&
-                                  !(tmthing->flags & MF_MISSILE);
+                                  !(tmthing->flags & MF_MISSILE) &&
+                                  !tmthing->Inherits<PlayerPawn>();
     // Heretic PIT_CheckThing: imps and wizards never fly over each other
     if (game.mode == gm_heretic && z_reach_check)
     {
