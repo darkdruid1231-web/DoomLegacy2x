@@ -463,7 +463,8 @@ add_test(NAME chex_smoke
 set_tests_properties(chex_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # ---------------------------------------------------------------------------
-# test_qmus2mid — MUS to MIDI options midi_compress / midi_create_program.
+# test_qmus2mid — MUS to MIDI options midi_compress / midi_create_program,
+# plus a strict SMF walk. A synthetic MUS is built in the test, so a WAD is optional.
 # ---------------------------------------------------------------------------
 add_executable(test_qmus2mid unit/test_qmus2mid.cpp ${CMAKE_SOURCE_DIR}/audio/qmus2mid.cpp)
 target_include_directories(test_qmus2mid PRIVATE ${SDL2_INCLUDE_DIRS})
