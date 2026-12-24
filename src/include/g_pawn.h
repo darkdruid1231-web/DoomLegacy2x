@@ -183,6 +183,7 @@ class PlayerPawn : public Pawn
     /// Current sector special (lava/slime/water...)
     int specialsector;
     int die_damage = 0;    ///< Heretic: the damage that killed the pawn (the flame death test)
+    int die_health = 0;    ///< health the killing damage left, before a fourth weapon forces the gory death
     bool lava_hit = false; ///< Heretic: the damage being dealt is from a lava sector (the flame thrower roll)
 
     /// Gun flashes light up nearby areas.

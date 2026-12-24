@@ -314,11 +314,6 @@ bool DActor::Touch(Actor *p)
         if (p == owner)
             return false;
 
-        // vanilla Hexen PIT_CheckThing: the Wraithverge's spirits fly through fellow co-op players
-        if (game.mode == gm_hexen && type == MT_HOLY_FX && (p->flags & MF_SHOOTABLE) &&
-            hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, p->Inherits<PlayerPawn>() != NULL))
-            return false;
-
         // superbouncy missiles
         if (flags2 & MF2_FULLBOUNCE)
         {
@@ -735,7 +730,10 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if (health <= 0)
     {
         if (PlayerPawn *pp = Inherits<PlayerPawn>())
+        {
             pp->die_damage = damage;
+            pp->die_health = health;
+        }
         // vanilla Hexen P_DamageMobj: a fire or ice object gives its death by splash damage too
         if (game.mode == gm_hexen && inflictor)
             if (DActor *hit = inflictor->Inherits<DActor>())
@@ -940,7 +938,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             if (game.mode == gm_hexen && inflictor && inflictor->Inherits<DActor>() &&
                 inflictor->Inherits<DActor>()->type == MT_POISONCLOUD)
             {
-                if ((flags & MF_MONSTER) && P_Random() < 128)
+                if ((flags & MF_COUNTKILL) && P_Random() < 128)
                     Howl();
             }
         }
@@ -1543,7 +1541,7 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     }
     // Hexen P_DamageMobj: a fire inflictor kills the player in a flame death when it leaves the health above -50 after
     // a hit over 25; P_KillMobj starts the burn death and returns before the roll
-    if (game.mode == gm_hexen && morphTics == 0 && (dtype & dt_TYPEMASK) == dt_heat && health > -50 && die_damage > 25)
+    if (game.mode == gm_hexen && morphTics == 0 && hexen::FlameDeath((dtype & dt_TYPEMASK) == dt_heat, die_health, die_damage))
         flame_death = true;
     if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
     {
@@ -1553,7 +1551,15 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0) &&
         !(game.mode == gm_hexen && flame_death))
     {
+        // vanilla Hexen P_KillMobj: the extreme death of a player below -50 starts with A_Scream, which draws one of
+        // three screams when the health is -100 or less (a falling splat draws nothing)
+        const bool hexen_xdeath = game.mode == gm_hexen && morphTics == 0 && health < -50;
+        if (hexen_xdeath && health <= -100 && vel.z > -39)
+            P_Random();
         const int roll = P_Random() & 3;
+        // only the fighter's extreme death states pop the skull
+        if (hexen_xdeath && pclass == PCLASS_FIGHTER)
+            skullpop_tics = 5 - roll < 1 ? 1 : 5 - roll;
         if (game.mode == gm_heretic && health < -(info->spawnhealth >> 1) && info->xdeathstate)
         {
             // vanilla P_KillMobj runs the extreme death states: XDIE1 lasts 5 - roll tics, then

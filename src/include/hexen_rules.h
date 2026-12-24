@@ -29,6 +29,12 @@ inline bool CoopSparesPlayer(bool multiplayer, bool deathmatch, bool target_is_p
     return multiplayer && !deathmatch && target_is_player;
 }
 
+/// Vanilla P_DamageMobj: whether a killing hit burns a player. \p health_after is what the hit left.
+inline bool FlameDeath(bool fire, int health_after, int damage)
+{
+    return fire && health_after > -50 && damage > 25;
+}
+
 enum class WeaponPickup
 {
     Refuse,   ///< stays on the floor

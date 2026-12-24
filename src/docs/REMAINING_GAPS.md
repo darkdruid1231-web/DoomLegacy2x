@@ -275,8 +275,8 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
   wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
   floor flat.
-- The Hexen fourth weapons are built on picking up their last piece. They were measured with temporary logging that
-  dropped the pieces on player 1, so no automated test fires them. All single-player runs tried matched; two co-op
-  runs still part ways. In one (map 1, cleric) the player's position already differs from vanilla's by a few
-  hundred-thousandths of a unit before the cast; the other (map 1, mage, tic 541) is not explained.
+- Hexen fourth weapons: the `parity_hexen_pieces_*` tests put the three pieces on player 1's start and compare with
+  chocolate-hexen. All 39 single-player runs and 33 of 39 two-player co-op runs match. Not explained yet, all in
+  co-op (map/seed, player 1's class): 1/2 cleric (tic 230), 3/4 mage (tic 132), 8/9 cleric (tic 1310), and 13/14 with
+  each class (tics 808 to 1323).
 - Deathmatch is not measured.

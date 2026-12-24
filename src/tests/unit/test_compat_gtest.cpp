@@ -851,6 +851,16 @@ TEST(HexenCoop, FellowPlayersAreSpared)
     EXPECT_FALSE(hexen::CoopSparesPlayer(false, false, true)); // single player (voodoo)
 }
 
+// Vanilla Hexen P_DamageMobj: fire burns a player only if the hit was over 25 and left the health above -50. This is
+// judged before a fourth weapon's kill forces the health to -5000.
+TEST(HexenDeath, FlameDeath)
+{
+    EXPECT_TRUE(hexen::FlameDeath(true, -6, 32));
+    EXPECT_FALSE(hexen::FlameDeath(false, -6, 32)); // not fire
+    EXPECT_FALSE(hexen::FlameDeath(true, -50, 90)); // too far below
+    EXPECT_FALSE(hexen::FlameDeath(true, -1, 25));  // too small a hit
+}
+
 // Vanilla Hexen TryPickupWeapon (p_inter.c): another class' weapon stays on the floor in co-op and is mana
 // elsewhere.
 TEST(HexenCoop, ClassWeaponPickup)

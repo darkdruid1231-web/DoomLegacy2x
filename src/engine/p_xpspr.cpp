@@ -21,6 +21,8 @@
 /// \file
 /// \brief Hexen weapon action functions.
 
+#include "cvars.h"
+#include "hexen_rules.h"
 #include <cstdlib>
 #include "g_actor.h"
 #include "g_blockmap.h"
@@ -499,9 +501,10 @@ Actor *blocksearch_self;
 
 static bool PIT_BloodscourgeLook(Actor *mo)
 {
-    if ((mo->flags & MF_VALIDTARGET) // meaning "monster or player"
+    if ((mo->flags & (MF_COUNTKILL | MF_PLAYER)) // vanilla: counts as a kill (the serpents do), or a player
         && (mo->flags & MF_SHOOTABLE) && !(mo->flags2 & MF2_DORMANT) &&
-        (mo != blocksearch_self->owner) // don't target owner
+        (mo != blocksearch_self->owner) && // don't target owner
+        !hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, mo->Inherits<PlayerPawn>() != NULL)
         // TODO ignore owner's teammates
     )
     {
@@ -773,7 +776,7 @@ void A_CStaffCheck(PlayerPawn *player, pspdef_t *psp)
         {
             player->LineAttack(angle, STAFFRANGE, sine, damage);
             player->yaw = R_PointToAngle2(player->pos, targ->pos);
-            if ((targ->flags & MF_VALIDTARGET) &&
+            if ((targ->flags & (MF_COUNTKILL | MF_PLAYER)) &&
                 !(targ->flags2 & (MF2_DORMANT | MF2_INVULNERABLE)))
             {
                 int newLife = player->health + (damage >> 3);
@@ -790,7 +793,7 @@ void A_CStaffCheck(PlayerPawn *player, pspdef_t *psp)
         {
             player->LineAttack(angle, STAFFRANGE, sine, damage);
             player->yaw = R_PointToAngle2(player->pos, targ->pos);
-            if (targ->flags & MF_VALIDTARGET)
+            if (targ->flags & (MF_COUNTKILL | MF_PLAYER))
             {
                 // FIXME cstaff wtf? different condition, different health leech on other side?
                 int newLife = player->health + (damage >> 4);
@@ -1181,9 +1184,10 @@ void A_CHolyPalette(PlayerPawn *p, pspdef_t *psp)
 
 static bool PIT_WraithvergeLook(Actor *mo)
 {
-    if ((mo->flags & MF_VALIDTARGET) // meaning "monster or player"
+    if ((mo->flags & (MF_COUNTKILL | MF_PLAYER)) // vanilla: counts as a kill (the serpents do), or a player
         && (mo->flags & MF_SHOOTABLE) && !(mo->flags2 & MF2_DORMANT) &&
-        (mo != blocksearch_self->owner) // don't target owner
+        (mo != blocksearch_self->owner) && // don't target owner
+        !hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, mo->Inherits<PlayerPawn>() != NULL)
         // TODO avoid owner's teammates
     )
     {
@@ -1221,7 +1225,7 @@ static void CHolySeekerMissile(DActor *actor, angle_t thresh, angle_t turnMax)
     if (target == NULL)
         return;
 
-    if (!(target->flags & MF_SHOOTABLE) || !(target->flags & MF_VALIDTARGET))
+    if (!(target->flags & MF_SHOOTABLE) || !(target->flags & (MF_COUNTKILL | MF_PLAYER)))
     { // Target died/target isn't a player or creature
         actor->target = NULL;
         actor->flags &= ~(MF_NOCLIPLINE | MF_NOCLIPTHING);

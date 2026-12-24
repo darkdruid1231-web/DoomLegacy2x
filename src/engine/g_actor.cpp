@@ -625,8 +625,9 @@ void Actor::Think()
             ZMovement();
             if (stale_onmobj)
                 eflags |= MFE_ONMOBJ;
-            // vanilla Heretic enters the crash state on any z movement at the floor, falling or not
-            if (game.mode == gm_heretic && (flags & MF_CORPSE) && Feet() <= floorz)
+            // vanilla Heretic and Hexen enter the crash state on any z movement at the floor, falling or not
+            // (a frozen Hexen corpse does not)
+            if (game.mode >= gm_heretic && (flags & MF_CORPSE) && !(flags & MF_ICECORPSE) && Feet() <= floorz)
                 eflags |= MFE_JUSTHITFLOOR;
         }
     }
@@ -904,8 +905,16 @@ void Actor::XYMovement()
             }
             else if (was_missile)
             {
+                // vanilla Hexen P_XYMovement carries on after the explosion, with what is left of the move and
+                // then friction. It shows when the death state pushes the thing again (a falling leaf).
+                const bool carry_on = game.mode == gm_hexen;
                 if (ccc->block_thing || !(flags & MF_MISSILE))
-                    return; // explosions already handled at Actor::Touch(), or while the move was tried
+                {
+                    // explosions already handled at Actor::Touch(), or while the move was tried
+                    if (carry_on && !(flags & MF_MISSILE) && !(eflags & (MFE_REMOVE | MFE_SKULLFLY)))
+                        continue;
+                    return;
+                }
 
                 // must have been blocked by a line
 
@@ -949,6 +958,8 @@ void Actor::XYMovement()
                     if (DActor *d = Inherits<DActor>())
                     {
                         d->ExplodeMissile();
+                        if (carry_on && !(eflags & MFE_REMOVE))
+                            continue;
                         return;
                     }
                 }
