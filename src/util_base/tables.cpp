@@ -44,12 +44,30 @@
 #include "tables.h"
 
 // FloatBobOffsets table - used for weapon bobbing
-const fixed_t FloatBobOffsets[64];
+// the Raven and MBF float bob, raw 16.16 (1x p_mobj.c, the same table as vanilla Heretic and Hexen)
+#define R(v) fixed_t(v, true)
+const fixed_t FloatBobOffsets[64] = {
+    R(0), R(51389), R(102283), R(152192),
+    R(200636), R(247147), R(291278), R(332604),
+    R(370727), R(405280), R(435929), R(462380),
+    R(484378), R(501712), R(514213), R(521763),
+    R(524287), R(521763), R(514213), R(501712),
+    R(484378), R(462380), R(435929), R(405280),
+    R(370727), R(332604), R(291278), R(247147),
+    R(200636), R(152192), R(102283), R(51389),
+    R(-1), R(-51390), R(-102284), R(-152193),
+    R(-200637), R(-247148), R(-291279), R(-332605),
+    R(-370728), R(-405281), R(-435930), R(-462381),
+    R(-484380), R(-501713), R(-514215), R(-521764),
+    R(-524288), R(-521764), R(-514214), R(-501713),
+    R(-484379), R(-462381), R(-435930), R(-405280),
+    R(-370728), R(-332605), R(-291279), R(-247148),
+    R(-200637), R(-152193), R(-102284), R(-51389),
+};
+#undef R
 
 void GenerateTables()
 {
-    for (int i = 0; i < 64; i++)
-        const_cast<fixed_t *>(FloatBobOffsets)[i] = float(8.0 * sin(i * (M_PI / 32.0)));
 }
 
 // 0 the original
