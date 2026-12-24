@@ -352,16 +352,24 @@ bool DActor::Touch(Actor *p)
             DActor *t = p->Inherits<DActor>();
             mobjtype_t temp = t ? t->type : MT_NONE;
 
+            if ((temp == MT_CENTAUR || temp == MT_CENTAURLEADER) &&
+                ((Abs(yaw - p->yaw) >> 24) > 45 || type == MT_HOLY_FX)) // flank shot or wraithverge
+                goto explode;
+
+            // vanilla Hexen: PIT_CheckThing rolls and deals the damage first (an invulnerable shield ignores it),
+            // then P_XYMovement reflects the blocked missile
+            if (game.mode == gm_hexen)
+            {
+                const int hit = ((P_Random() % 8) + 1) * damage;
+                if (hit)
+                    p->Damage(this, owner, hit, dtype);
+            }
+
             // Change angle for deflection/reflection
             switch (temp)
             {
                 case MT_CENTAUR:
                 case MT_CENTAURLEADER:
-                    if ((Abs(yaw - p->yaw) >> 24) > 45 ||
-                        type == MT_HOLY_FX) // flank shot or wraithverge
-                        goto explode;
-
-                    // fallthru
                 case MT_SORCBOSS:
                     // Deflection
                     if (P_Random() < 128)
@@ -377,7 +385,8 @@ bool DActor::Touch(Actor *p)
             }
 
             // Reflect the missile along angle
-            float speed = t ? 0.5 * t->info->speed : 0.5 * sqrt(vel.XYNorm2().Float());
+            // vanilla Hexen P_XYMovement: half the missile's own speed, not the reflector's
+            float speed = 0.5 * info->speed;
             vel.x = speed * Cos(yaw);
             vel.y = speed * Sin(yaw);
             // vel.z = -vel.z;
