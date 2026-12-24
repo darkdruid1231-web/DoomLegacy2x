@@ -997,8 +997,9 @@ foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd})
     set_tests_properties(parity_hexen_synth_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
-# The same with the mage (class 2): falling damage into water (map 6) and a wand missile through a shield (map 5)
-foreach(spec 5_6 6_7)
+# The same with the mage (class 2): falling damage into water (map 6), a wand missile through a shield (map 5) and
+# missiles that hit a wall over a liquid (map 2)
+foreach(spec 2_3 5_6 6_7)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 mp)
     list(GET spec_l 1 sd)
@@ -1006,6 +1007,10 @@ foreach(spec 5_6 6_7)
         COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 2)
     set_tests_properties(parity_hexen_synth_mage_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
+# The cleric (class 1) on map 6: a monster missile that hits a wall over lava must not splash
+add_test(NAME parity_hexen_synth_cleric_m6s7
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} 6 7 1500 3 1)
+set_tests_properties(parity_hexen_synth_cleric_m6s7 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # The nightmare skill (fast monster missiles and chase, no thinking-time wait): ep_map_seed
 foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
     string(REPLACE "_" ";" spec_l ${spec})

@@ -943,9 +943,9 @@ void Actor::XYMovement()
                                                   SPLATDRAWMODE_SHADE);
                 }
 
-                if (game.mode == gm_heretic)
+                if (game.mode >= gm_heretic)
                 {
-                    // vanilla P_XYMovement explodes at once, before the z move of the same tic
+                    // vanilla Heretic and Hexen P_XYMovement explode at once, before the z move of the same tic
                     if (DActor *d = Inherits<DActor>())
                     {
                         d->ExplodeMissile();

@@ -258,4 +258,10 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   vanilla's table made things worse; the sky-wall no-puff rule
   of PTR_ShootTraverse now applies to Hexen as well as Heretic.
 - After a single-player death under -demoextend, vanilla reloads the level and keeps its RNG index, while 2.x starts a new game with index 0. That is outside demo scope (vanilla ends a demo there), so the synth test compares only the first run of tics (`RUN0_ONLY`).
-- Other classes (cleric, mage) and several players are not measured yet.
+- Cleric and mage (one player, seeds as above, 1500 tics, skill 3): all runs match except these four:
+  mage map 1 seed 1 (RNG, tic 1188), mage map 13 seed 14 (RNG, tic 924), cleric map 1 seed 2 (player position,
+  tic 654) and map 7 seed 8, which was not run for these classes.
+- Fixed by the class runs: a Hexen player takes full falling damage in water or lava and none while flying, computed
+  in fixed point as vanilla; a centaur's shield no longer reflects the mage's ripping wand missile; a Hexen missile
+  blocked by a wall explodes at once, so it no longer moves vertically that tic and splashes.
+- Several players are not measured yet.
