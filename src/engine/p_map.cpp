@@ -1818,6 +1818,7 @@ bool trace_t::HitZPlane(sector_t *s)
   \return true if the trace continues after this intercept
 */
 static bool trace_hit_zplane = false; ///< the last LineTrace ended on a floor or ceiling
+static float trace_range = 1;         ///< the weapon range of the last LineTrace (vanilla attackrange)
 
 static bool PTR_LineTrace(intercept_t *in)
 {
@@ -1918,7 +1919,7 @@ static bool PTR_LineTrace(intercept_t *in)
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
                 if (fs->SkyCeiling() &&
-                    (trace.Point(trace.frac - 4.0 / (game.mode == gm_hexen ? float(int(distance)) : trace.length)).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
+                    (trace.Point(trace.frac - 4.0 / (game.mode == gm_hexen ? trace_range : trace.length)).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
                     hitsky = true;
             }
         }
@@ -2173,6 +2174,7 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
     if (game.mode >= gm_heretic)
         s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
+    trace_range = float(int(distance));
     float temp = sqrt(1 - sine * sine) * distance; // XY length
     float dz = sine * distance;
     if (game.mode >= gm_heretic)
