@@ -265,6 +265,15 @@ class Map
     PlayerPawn *reborn_corpse = NULL;
     /// Heretic netgames: the corpse a player left when pressing use, until the respawn's G_CheckSpot touches it.
     std::map<PlayerInfo *, PlayerPawn *> raven_old_corpse;
+
+    /// What a vanilla Hexen co-op player keeps through a death (G_DoReborn)
+    struct raven_kept_t
+    {
+        int keycards;
+        std::vector<int> weapons; ///< owned weapontype_t values, lowest first
+        std::vector<int> pieces;  ///< artifact types of the fourth weapon pieces
+    };
+    std::map<PlayerInfo *, raven_kept_t> raven_kept;
     bool raven_probe_set = false;             ///< G_CheckSpot probes with the respawning player's old mobj
     fixed_t raven_probe_radius, raven_probe_height; ///< ...and these are its size (a bloody skull, a crushed corpse)
     void AddThinker(Thinker *thinker);
@@ -280,6 +289,7 @@ class Map
     PlayerInfo *
     FindPlayer(int number); // returns player 'number' if he is in the map, otherwise NULL
     int RespawnPlayers();
+    void RestoreKeptItems(PlayerInfo *p);
     int HandlePlayers();
 
     bool DeathMatchRespawn(PlayerInfo *p);
