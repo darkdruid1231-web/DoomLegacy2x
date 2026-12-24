@@ -1119,9 +1119,14 @@ void A_CHolyAttack2(DActor *actor)
         if (cv_deathmatch.value)
             mo->health = 85; // Ghosts last slightly less longer in DeathMatch
 
-        if (actor->target)
+        // Vanilla Hexen hands the spirit its global linetarget: whatever was aimed at last, by anyone's
+        // attack, not what this shot was aimed at. Only its demos need that.
+        Actor *seek = actor->target;
+        if (demoplayback && demo_raven)
+            seek = P_LineTarget;
+        if (seek)
         {
-            mo->target = actor->target;
+            mo->target = seek;
             mo->flags |= MF_NOCLIPLINE; // |MF_NOCLIPTHING;
             mo->flags &= ~MF_MISSILE;
             mo->eflags |= MFE_SKULLFLY;
@@ -1153,7 +1158,7 @@ void A_CHolyAttack(PlayerPawn *p, pspdef_t *psp)
     DActor *mo = p->SpawnPlayerMissile(MT_HOLY_MISSILE);
     float dummy;
     // there is none if it blew up as it was cast
-    if (mo && !mo->target)
+    if (mo && !mo->target && !(demoplayback && demo_raven))
         mo->target =
             p->AimLineAttack(p->yaw, AIMRANGE, dummy); // HACK to compensate SPMAngle without autoaim
 
@@ -1500,11 +1505,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_LEFT)
     {
         angle_t m_angle = actor->yaw + (ANG45 / 9);
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 20 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (20 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (20 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->special1 = SHARDSPAWN_LEFT;
             mo->special2 = spermcount;
@@ -1515,11 +1518,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_RIGHT)
     {
         angle_t m_angle = actor->yaw - (ANG45 / 9);
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 20 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (20 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (20 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->special1 = SHARDSPAWN_RIGHT;
             mo->special2 = spermcount;
@@ -1530,11 +1531,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_UP)
     {
         angle_t m_angle = actor->yaw;
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 15 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (15 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (15 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->pos.z += 8;
             if (spermcount & 1) // Every other reproduction
@@ -1549,11 +1548,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_DOWN)
     {
         angle_t m_angle = actor->yaw;
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 15 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (15 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (15 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->pos.z -= 4;
             if (spermcount & 1) // Every other reproduction

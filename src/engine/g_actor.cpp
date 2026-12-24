@@ -31,6 +31,7 @@
 
 #include "g_decorate.h"
 #include "g_game.h"
+#include "p_pspr.h"
 #include "g_input.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -464,6 +465,9 @@ void Actor::Detach()
 // have been NULLed in Map::RunThinkers()
 void Actor::Remove()
 {
+    if (P_LineTarget == this)
+        P_LineTarget = NULL;
+
     if (mp == NULL)
     {
         // should not happen
@@ -931,7 +935,14 @@ void Actor::XYMovement()
                 }
 
                 // explode a missile, but not against a sky wall
-                if (ccc->skyimpact)
+                // Vanilla Hexen asks only whether the line that lowered the ceiling has a sky behind it,
+                // wherever the missile was stopped.
+                // (a Wraithverge spirit explodes there instead)
+                const DActor *self = Inherits<DActor>();
+                const bool spirit = self && self->type == MT_HOLY_FX;
+                const line_t *cl = ccc->ceilingline;
+                if (ccc->skyimpact ||
+                    (game.mode == gm_hexen && !spirit && cl && cl->backsector && cl->backsector->SkyCeiling()))
                 {
                     // Hack to prevent missiles exploding against the sky.
                     // if (type == MT_HOLY_FX) ExplodeMissile(); // TODO some things do explode
@@ -1532,6 +1543,18 @@ void Actor::ZMovementAfterStep()
             vel.z = 0;
 
         pos.z = floorz;
+
+        // vanilla Hexen P_ZMovement clips to the floor first and to the ceiling second, so where a thing does not
+        // fit between them it ends up against the ceiling (a spirit passing through a closed door)
+        if (game.mode == gm_hexen && Top() > ceilingz)
+        {
+            eflags |= MFE_JUSTHITCEILING;
+            if (vel.z > 0)
+                vel.z = 0;
+            if (eflags & MFE_SKULLFLY)
+                vel.z = -vel.z;
+            pos.z = ceilingz - height;
+        }
     }
     else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ) && !heretic_gravity_done) // Gravity!
     {
@@ -1936,9 +1959,9 @@ void DActor::Think()
         // Don't explode on the sky!
         if (((eflags & MFE_JUSTHITCEILING) && subsector->sector->SkyCeiling()) ||
             ((eflags & MFE_JUSTHITFLOOR) && subsector->sector->SkyFloor()))
-            if (!(flags2 & MF2_FULLBOUNCE))
+            // (vanilla Hexen: a Wraithverge spirit explodes against a sky ceiling instead of vanishing)
+            if (!(flags2 & MF2_FULLBOUNCE) && !(type == MT_HOLY_FX && (eflags & MFE_JUSTHITCEILING)))
             {
-                // if (type == MT_HOLY_FX) return; // TODO some things do explode against sky
                 Remove();
                 return;
             }
@@ -1953,8 +1976,8 @@ void DActor::Think()
             goto after_missile_floor;
         }
 
-        if (type == MT_HOLY_FX)
-        { // The spirit struck the ground
+        if (type == MT_HOLY_FX && !(eflags & MFE_JUSTHITCEILING))
+        { // The spirit struck the ground; at the ceiling it explodes like any missile
             vel.z = 0;
             goto after_missile_floor;
         }
@@ -2187,7 +2210,7 @@ DActor *DActor::SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, 
 }
 
 /// Send a missile towards the given angle
-DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz)
+DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz, int speed)
 {
     h += Feet() - floorclip;
 
@@ -2199,6 +2222,11 @@ DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_
     mo->yaw = angle;
     mo->vel.x = mo->info->speed * Cos(angle);
     mo->vel.y = mo->info->speed * Sin(angle);
+    if (speed)
+    { // vanilla P_SpawnMissileAngleSpeed: the spawn nudge goes by this speed too
+        mo->vel.x = speed * finecosine[angle >> ANGLETOFINESHIFT];
+        mo->vel.y = speed * finesine[angle >> ANGLETOFINESHIFT];
+    }
     mo->vel.z = vz;
     return mo->CheckMissileSpawn() ? mo : NULL;
 }

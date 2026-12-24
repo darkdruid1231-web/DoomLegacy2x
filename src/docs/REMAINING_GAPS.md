@@ -276,7 +276,9 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
   floor flat.
 - Hexen fourth weapons: the `parity_hexen_pieces_*` tests put the three pieces on player 1's start and compare with
-  chocolate-hexen. All 39 single-player runs and 33 of 39 two-player co-op runs match. Not explained yet, all in
-  co-op (map/seed, player 1's class): 1/2 cleric (tic 230), 3/4 mage (tic 132), 8/9 cleric (tic 1310), and 13/14 with
-  each class (tics 808 to 1323).
+  chocolate-hexen. All 39 single-player and all 39 two-player co-op runs match.
+- Hexen quirks reproduced for demo playback only (normal play keeps 2x's behaviour): a new Wraithverge spirit seeks
+  whatever anyone's attack last aimed at, and a spirit whose hit wakes a monster touches nothing more on that step.
+  The second is reproduced for spirits only; vanilla's shared "mover" variables can be overwritten this way by any
+  nested position check.
 - Deathmatch is not measured.

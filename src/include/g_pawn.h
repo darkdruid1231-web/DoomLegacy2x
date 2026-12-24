@@ -184,6 +184,7 @@ class PlayerPawn : public Pawn
     int specialsector;
     int die_damage = 0;    ///< Heretic: the damage that killed the pawn (the flame death test)
     int die_health = 0;    ///< health the killing damage left, before a fourth weapon forces the gory death
+    int scream_tics = 0;   ///< Hexen: tics to the scream of a burning death (S_PLAY_FDTH4), when it draws a number
     bool lava_hit = false; ///< Heretic: the damage being dealt is from a lava sector (the flame thrower roll)
 
     /// Gun flashes light up nearby areas.
@@ -217,7 +218,8 @@ class PlayerPawn : public Pawn
     int burn_phase = 0;
     int burn_tics = 0;
     bool burn_reborn = false;
-    bool BurnCorpseTick(); ///< runs the burn states, true if the corpse was removed
+    bool BurnCorpseTick();
+    void BurnScreamTick(); ///< runs the burn states, true if the corpse was removed
     /// the popped head (vanilla attaches the player's view to it; used by the headless dump only)
     class DActor *skull = nullptr;
     /// 1x p_user.c ENABLE_TIRED_RUN: exhaustion from running (cvar tiredrun) and time spent under

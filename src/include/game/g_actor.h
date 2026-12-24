@@ -582,7 +582,10 @@ class DActor : public Actor
     void WeaveMove(fixed_t nx, fixed_t ny);
     void FloorBounceMissile();
 
-    DActor *SpawnMissileAngle(mobjtype_t type, angle_t angle, fixed_t h = 32, fixed_t vz = 0);
+    /// set by A_TreeDeath while the killing blow is still being dealt
+    bool revived = false;
+
+    DActor *SpawnMissileAngle(mobjtype_t type, angle_t angle, fixed_t h = 32, fixed_t vz = 0, int speed = 0);
 
     // in p_enemy.cpp
     bool CheckMeleeRange();

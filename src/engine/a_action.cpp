@@ -1222,22 +1222,19 @@ void A_TreeDeath(DActor *actor)
         return;
     }
 
-    // some trees can only be burned FIXME wtf?
-    /*
-    if (!(actor->flags2 & MF2_FIREDAMAGE))
-      {
-        // A_Fall is not called on the trees, so these hacks are not needed
-        //actor->height <<= 2;
-        //actor->flags &= ~(MF_CORPSE+MF_DROPOFF);
-        actor->flags |= MF_SHOOTABLE;
-        actor->health = 35;
-        return;
-      }
-    else
-    */
+    // vanilla Hexen: only fire (noted in special1 by DActor::Die) does away with these trees and shrubs.
+    // Killed by anything else they stand up again with 35 health.
+    if (game.mode == gm_hexen && !actor->special1)
     {
-        actor->SetState(actor->info->meleestate);
+        actor->height *= 4;
+        actor->flags |= MF_SHOOTABLE;
+        actor->flags &= ~(MF_CORPSE | MF_DROPOFF);
+        actor->health = 35;
+        actor->revived = true;
+        return;
     }
+
+    actor->SetState(actor->info->meleestate);
 }
 
 //===========================================================================

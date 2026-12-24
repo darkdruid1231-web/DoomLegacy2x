@@ -179,6 +179,7 @@ Pawn::Pawn() : Actor()
 }
 
 void P_PlayerSkullPop(PlayerPawn *p);
+extern int doom_aimslope; // p_map.cpp: the fixed-point slope of the last aim
 
 PlayerPawn::PlayerPawn() : Pawn()
 {
@@ -389,6 +390,13 @@ fixed_t PlayerPawn::GetViewZ() const
 
 // vanilla Heretic flame death states: FDTH1..18 last 81 tics, FDTH19 (35 tics) runs A_CheckBurnGone on entry,
 // which goes to FDTH20 (8 tics, then S_NULL removes the mobj) once the player has pressed use.
+void PlayerPawn::BurnScreamTick()
+{
+    // a falling splat (momz -39 or less) draws nothing
+    if (scream_tics > 0 && --scream_tics == 0 && vel.z > -39)
+        P_Random();
+}
+
 bool PlayerPawn::BurnCorpseTick()
 {
     if (burn_phase == 0 || --burn_tics > 0)
@@ -422,6 +430,7 @@ void PlayerPawn::Think()
         // vanilla keeps running the corpse's states: the skull still pops after the player has pressed use
         if (skullpop_tics > 0 && --skullpop_tics == 0)
             P_PlayerSkullPop(this);
+        BurnScreamTick();
         if (BurnCorpseTick())
             return;
         // For remote players, update animation based on movement
@@ -452,6 +461,7 @@ void PlayerPawn::Think()
     // vanilla P_MobjThinker: the state tic countdown (A_SkullPop) follows the movement
     if (skullpop_tics > 0 && --skullpop_tics == 0)
         P_PlayerSkullPop(this);
+    BurnScreamTick();
     BurnCorpseTick();
 }
 
@@ -1329,6 +1339,10 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
         if (!(th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER)))
             th->vel.z = fixed_t(int((spd * int64_t(int(slope * 65536.0f))) >> 16), true);
     }
+
+    // vanilla Hexen P_SpawnPlayerMissile: momz = FixedMul(speed, aimslope) in integers, not through a float
+    if (game.mode == gm_hexen && P_SPMAutoaimTarget && !(th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER)))
+        th->vel.z = fixed_t(int((int64_t(fixed_t(th->info->speed).value()) * doom_aimslope) >> 16), true);
 
     // vanilla A_CHolyAttack2 gives the wraithverge spirits whatever the cast was aimed at. Note it on the
     // missile now: cast point blank it blows up, and releases them, inside CheckMissileSpawn.

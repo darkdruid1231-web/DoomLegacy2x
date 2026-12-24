@@ -345,7 +345,11 @@ bool DActor::Touch(Actor *p)
         }
         // vanilla Hexen reflects only a missile whose move was blocked (p_mobj.c P_XYMovement), and a ripper is
         // never blocked (PIT_CheckThing lets it through), so a shield does not turn it
-        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)))
+        // Nor does a shield turn a Bloodscourge missile, which passes through any monster short of a boss
+        // (MT_MSTAFF_FX2_touchfunc).
+        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)) &&
+                 !(game.mode == gm_hexen && type == MT_MSTAFF_FX2 && !p->Inherits<PlayerPawn>() &&
+                   !(p->flags2 & MF2_BOSS)))
         {
             yaw = R_PointToAngle2(p->pos, pos);
 
@@ -893,8 +897,13 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         }
     }
 
+    revived = false;
     if (!Actor::Damage(inflictor, source, damage, dtype))
         return false; // not hurt after all
+
+    // vanilla P_DamageMobj is done after P_KillMobj, even when the death state stood the thing up again
+    if (revived)
+        return true;
 
     if (health <= 0)
     {
@@ -1412,6 +1421,11 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
             radius *= 0.9375;
     }
 
+    // Hexen: A_TreeDeath asks whether fire killed the tree (vanilla MF2_FIREDAMAGE on the corpse)
+    if (game.mode == gm_hexen && (dtype & dt_TYPEMASK) == dt_heat &&
+        (type == MT_ZXMAS_TREE || type == MT_ZSHRUB1 || type == MT_ZSHRUB2))
+        special1 = 1;
+
     // Hexen P_KillMobj: a destructible tree is 24 high from the moment it dies
     if (game.mode == gm_hexen && type == MT_TREEDESTRUCTIBLE && !gib_corpse)
         height = fixed_t(24);
@@ -1543,6 +1557,10 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // a hit over 25; P_KillMobj starts the burn death and returns before the roll
     if (game.mode == gm_hexen && morphTics == 0 && hexen::FlameDeath((dtype & dt_TYPEMASK) == dt_heat, die_health, die_damage))
         flame_death = true;
+    // vanilla Hexen burning death: S_PLAY_?_FDTH1, 2 and 3 take 14 tics, then A_Scream. Only a fourth weapon leaves
+    // the health at -100 or less here, where A_Scream draws one of three screams.
+    if (!was_corpse && game.mode == gm_hexen && flame_death && health <= -100)
+        scream_tics = 14;
     if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
     {
         burn_phase = 1; // S_PLAY_FDTH1..18
