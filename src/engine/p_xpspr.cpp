@@ -672,12 +672,8 @@ void A_FPunchAttack(PlayerPawn *player, pspdef_t *psp)
                 power = 6;
                 PuffType = MT_HAMMERPUFF;
             }
-            targ = player->LineAttack(angle, 2 * MELEERANGE, sine, damage);
-            if (!targ)
-            {
-                CONS_Printf("AimLineAttack mismatch (bug)\n");
-                return;
-            }
+            // as in vanilla (and MeleeBlow) the shove goes to the aimed thing, even if the blow lands on another
+            player->LineAttack(angle, 2 * MELEERANGE, sine, damage);
 
             // vanilla Hexen tests MF_COUNTKILL, which survives the kill, so a monster this blow killed is thrown
             if ((targ->flags & MF_COUNTKILL) || targ->Inherits<PlayerPawn>())
