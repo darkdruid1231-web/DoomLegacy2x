@@ -343,7 +343,9 @@ bool DActor::Touch(Actor *p)
 
             goto explode; // Struck a player/creature
         }
-        else if (p->flags2 & MF2_REFLECTIVE)
+        // vanilla Hexen reflects only a missile whose move was blocked (p_mobj.c P_XYMovement), and a ripper is
+        // never blocked (PIT_CheckThing lets it through), so a shield does not turn it
+        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)))
         {
             yaw = R_PointToAngle2(p->pos, pos);
 
