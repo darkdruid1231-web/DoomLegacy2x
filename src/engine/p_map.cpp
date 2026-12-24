@@ -704,7 +704,7 @@ static bool PIT_CheckThing(Actor *thing)
         }
     }
     const bool z_reach_check = (game.mode == gm_heretic) ? (heretic_passmobj || (tmthing->flags & MF_MISSILE))
-                               : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) && !(game.mode == gm_hexen && (tmthing->flags & MF_CORPSE))) // Hexen p_map.c: only the mover's MF2_PASSMOBJ, which P_KillMobj clears
+                               : (game.mode >= gm_heretic) ? false // Hexen has its own test below
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1183: before v1.12 a solid thing blocks a monster at any height.
@@ -721,18 +721,26 @@ static bool PIT_CheckThing(Actor *thing)
             return false;
     }
 
-    if (z_reach_check && !solid_any_height)
+    if (game.mode == gm_hexen)
+    {
+        // only the mover's MF2_PASSMOBJ counts, which P_KillMobj clears
+        const bool passmobj = !(tmthing->flags2 & MF2_NOPASSMOBJ) && !(tmthing->flags & MF_CORPSE);
+        if (passmobj && P_ActorType(tmthing) == MT_BISHOP && P_ActorType(thing) == MT_BISHOP)
+            return false; // bishops don't fly over each other
+        if (hexen::PassesThing(passmobj, (tmthing->flags & MF_MISSILE) != 0, (thing->flags & MF_SPECIAL) != 0,
+                               tmthing->Feet(), tmthing->Top(), thing->Feet(), thing->Top()))
+            return true;
+    }
+    else if (z_reach_check && !solid_any_height)
     {
         // 1x p_map.c PIT_CheckThing: overhead and under are strict. A missile
         // whose feet are exactly on a barrel's top still hits it.
         if (game.mode >= gm_heretic)
         {
-            // Heretic and Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own
-            // reach test). Hexen's over test for a walking thing is >=; its missile test, and Heretic's, are >
+            // Heretic PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own reach test)
             if (!(thing->flags & MF_SPECIAL))
             {
-                if ((game.mode == gm_hexen && (!(tmthing->flags & MF_MISSILE) || P_ActorType(tmthing) == MT_BAT)) ? tmthing->Feet() >= thing->Top()
-                                                                             : tmthing->Feet() > thing->Top())
+                if (tmthing->Feet() > thing->Top())
                     return true; // over
                 if (tmthing->Top() < thing->Feet())
                     return true; // under

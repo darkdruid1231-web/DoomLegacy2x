@@ -56,6 +56,16 @@ inline int WaggleOffset(int bob, int scale)
     return static_cast<int>((static_cast<long long>(bob) * scale) >> 16);
 }
 
+/// Vanilla PIT_CheckThing: does the mover pass over or under the thing? Only an MF2_PASSMOBJ mover (never over an
+/// item) and a missile have a height test; anything else is blocked at any height.
+template <typename T>
+inline bool PassesThing(bool passmobj, bool missile, bool thing_special, T feet, T top, T thing_feet, T thing_top)
+{
+    if (passmobj && !thing_special && (feet >= thing_top || top < thing_feet))
+        return true;
+    return missile && (feet > thing_top || top < thing_feet);
+}
+
 } // namespace hexen
 
 #endif

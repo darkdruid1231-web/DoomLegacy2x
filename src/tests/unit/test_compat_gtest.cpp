@@ -871,3 +871,19 @@ TEST(HexenFloorWaggle, FixedPointLikeVanilla)
     EXPECT_EQ((524287LL * 16384) >> 16, hexen::WaggleOffset(524287, 16384));
     EXPECT_EQ(-1, hexen::WaggleOffset(-1, 16384));
 }
+
+// Vanilla Hexen PIT_CheckThing: who passes over or under a thing (p_map.c, the MF2_PASSMOBJ and missile checks).
+TEST(HexenPassMobj, OnlyFlaggedMoversAndMissilesGetAHeightTest)
+{
+    const int z = 100, h = 8;
+    // a mover with neither is blocked at any height
+    EXPECT_FALSE(hexen::PassesThing(false, false, false, z + 64, z + 64 + h, z, z + 16));
+    // MF2_PASSMOBJ: over when level with the top, under only when strictly below; never an item
+    EXPECT_TRUE(hexen::PassesThing(true, false, false, z + 16, z + 16 + h, z, z + 16));
+    EXPECT_FALSE(hexen::PassesThing(true, false, false, z - h, z, z, z + 16));
+    EXPECT_TRUE(hexen::PassesThing(true, false, false, z - h - 1, z - 1, z, z + 16));
+    EXPECT_FALSE(hexen::PassesThing(true, false, true, z + 64, z + 64 + h, z, z + 16));
+    // a missile: strictly over or under, items included
+    EXPECT_FALSE(hexen::PassesThing(false, true, false, z + 16, z + 16 + h, z, z + 16));
+    EXPECT_TRUE(hexen::PassesThing(false, true, true, z + 17, z + 17 + h, z, z + 16));
+}

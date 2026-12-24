@@ -1753,6 +1753,19 @@ bool Map::Setup(tic_t start, bool spawnthings)
         bi->mass = 5;
         bi->flags = MF_NOBLOCKMAP;
         bi->flags2 |= MF2_NOPASSMOBJ; // vanilla blood has no MF2_PASSMOBJ, so no thing is passed over or under
+
+        // of the other Hexen things, only these have vanilla's MF2_PASSMOBJ
+        static const mobjtype_t passmobj[] = {
+            MT_POTTERY1,     MT_POTTERY2,     MT_POTTERY3,     MT_PLAYER_FIGHTER, MT_PLAYER_CLERIC,
+            MT_PLAYER_MAGE,  MT_PIGPLAYER,    MT_PIG,          MT_CENTAUR,        MT_CENTAURLEADER,
+            MT_DEMON,        MT_DEMON2,       MT_WRAITHB,      MT_WRAITH,         MT_XMINOTAUR,
+            MT_SERPENT,      MT_SERPENTLEADER, MT_BISHOP,      MT_DRAGON,         MT_FIREDEMON,
+            MT_ICEGUY,       MT_FIGHTER_BOSS, MT_CLERIC_BOSS,  MT_MAGE_BOSS,      MT_SORCBOSS,
+            MT_DEMON_MASH,   MT_DEMON2_MASH,  MT_ETTIN_MASH,   MT_CENTAUR_MASH,   MT_BAT};
+        for (int i = MT_HEXEN; i <= MT_HEXEN_END; i++)
+            aid[i]->flags2 |= MF2_NOPASSMOBJ;
+        for (mobjtype_t t : passmobj)
+            aid[t]->flags2 &= ~MF2_NOPASSMOBJ;
     }
 
     CONS_Printf("Loading map %s...\n", lumpname.c_str());
