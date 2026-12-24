@@ -697,9 +697,12 @@ void PlayerPawn::PlayerThink()
         if (poisoncount < 0)
             poisoncount = 0;
 
-        Damage(attacker, attacker, 1, dt_poison);
+        if (game.mode == gm_hexen)
+            PoisonDamage(attacker, 1); // it has its own pain state rule
+        else
+            Damage(attacker, attacker, 1, dt_poison);
 
-        if (!(mp->maptic & 63))
+        if (game.mode != gm_hexen && !(mp->maptic & 63))
         {
             // TODO painsound and anim...
             // pres->SetAnim(presentation_t::Pain);

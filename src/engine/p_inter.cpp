@@ -1010,6 +1010,32 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     return true;
 }
 
+void PlayerPawn::PoisonDamage(Actor *poisoner, int damage)
+{
+    if (health <= 0 || (flags2 & MF2_INVULNERABLE))
+        return;
+    if (game.skill == sk_baby)
+        damage >>= 1;
+    if ((cheats & CF_GODMODE) || powers[pw_invulnerability])
+        return;
+    if (damage >= health && (game.skill == sk_baby || cv_deathmatch.value) && !morphTics)
+        P_AutoUseHealth(this, damage - health + 1);
+
+    attacker = poisoner;
+    health -= damage;
+    if (health <= 0)
+    {
+        health = 0;
+        die_damage = damage;
+        Die(poisoner, poisoner, dt_poison);
+    }
+    else if (!(mp->maptic & 63))
+        pres->SetAnim(presentation_t::Pain);
+
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        PT_Damage(this, poisoner, poisoner, damage, health);
+}
+
 bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
     if (dtype & dt_always)
