@@ -276,5 +276,5 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
   floor flat.
 - Open co-op runs (map, seed, players: first differing tic): 3/4 3p 1114, 5/6 2p 974, 5/6 3p 552,
-  9/10 3p 1489, 12/13 3p 1071, 13/14 2p 801, 13/14 3p 531, 13/14 4p 793.
+  9/10 3p 1489, 12/13 3p 1071, 13/14 3p 681, 13/14 4p 1307.
 - Deathmatch is not measured.

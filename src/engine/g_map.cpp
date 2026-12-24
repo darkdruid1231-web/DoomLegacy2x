@@ -532,6 +532,7 @@ bool Map::RavenSpotFree(mapthing_t *m, mapthing_t *from)
     const byte saved = P_GetRandomIndex();
     DActor *temp = SpawnDActor(fixed_t(from->x), fixed_t(from->y), fixed_t(0), MT_PLAYER);
     P_SetRandomIndex(saved);
+    temp->flags2 |= MF2_NOPASSMOBJ; // vanilla G_CheckSpot clears MF2_PASSMOBJ: blocked at any height
     // vanilla A_SkullPop hands the player to the MT_BLOODYSKULL (radius 4, height 4), which is then players[n].mo,
     // the mobj G_CheckSpot probes with (a crushed corpse has radius and height 0)
     if (raven_probe_set)
