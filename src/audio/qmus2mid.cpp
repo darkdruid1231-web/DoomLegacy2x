@@ -30,7 +30,6 @@
 
 #include "doomdef.h"
 #include "i_system.h"
-#include "m_swap.h"
 
 #include "qmus2mid.h"
 
@@ -67,13 +66,17 @@ static byte MIDItrack;
 
 inline void fwriteshort(Uint16 x, byte **f)
 {
-    *reinterpret_cast<Uint16 *>(*f) = SHORT_BE(x);
+    (*f)[0] = (byte)(x >> 8);
+    (*f)[1] = (byte)x;
     *f += 2;
 }
 
 inline void fwritelong(Uint32 x, byte **f)
 {
-    *reinterpret_cast<Uint32 *>(*f) = LONG_BE(x);
+    (*f)[0] = (byte)(x >> 24);
+    (*f)[1] = (byte)(x >> 16);
+    (*f)[2] = (byte)(x >> 8);
+    (*f)[3] = (byte)x;
     *f += 4;
 }
 
@@ -134,11 +137,11 @@ static int WriteMIDheader(Uint16 ntrks, Uint16 division, byte **file)
 
 static void WriteTrack(int tracknum, byte **file)
 {
-    Uint16 size;
+    Uint32 size;
     size_t quot, rem;
 
-    /* Do we risk overflow here ? */
-    size = (Uint16)track[tracknum].current + 4;
+    /* MIDI chunk length is 32-bit. Uint16 overflowed once a track neared 64 KB. */
+    size = (Uint32)track[tracknum].current + 4;
     fwritemem("MTrk", 4, 1, file);
     if (!tracknum)
         size += 33;
@@ -146,8 +149,10 @@ static void WriteTrack(int tracknum, byte **file)
     fwritelong(size, file);
     if (!tracknum)
     {
-        memset(*file, '\0', 33);
-        *file += 33;
+        /* Empty track-name meta: delta 0, FF 03 1D, then 29 zero name bytes. */
+        fwritemem(TRACKMAGIC1, 4, 1, file);
+        memset(*file, '\0', 29);
+        *file += 29;
     }
     quot = (size_t)(track[tracknum].current / 4096);
     rem = (size_t)(track[tracknum].current - quot * 4096);
