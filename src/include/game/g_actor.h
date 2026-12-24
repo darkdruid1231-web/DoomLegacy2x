@@ -315,6 +315,7 @@ class Actor : public Thinker, public NetObject
 
     /// The closest interval over all contacted Sectors (or Things).
     fixed_t floorz, ceilingz;
+    class Material *floor_pic = nullptr; ///< vanilla mobj floorpic: flat of the floor under a thing that has moved
     fixed_t dropoffz; ///< MBF: lowest floor touched at the current position (1x thing->dropoffz)
 
     /// a linked list of sectors where this object appears

@@ -828,6 +828,12 @@ void sector_t::SetFloorPic(Material *m)
         floortype = it->second;
 }
 
+short sector_t::FlatFloorType(const Material *m)
+{
+    std::map<const Material *, short>::const_iterator it = flat_floortype.find(m);
+    return it != flat_floortype.end() ? it->second : short(FLOOR_SOLID);
+}
+
 /// Sets some floortype-dependent attributes depending on the floor texture.
 void sector_t::SetFloorType(const char *pic)
 {

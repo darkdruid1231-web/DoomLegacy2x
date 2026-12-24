@@ -433,6 +433,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         eflags |= MFE_ONGROUND;
 
     floorz = ccc->op.bottom;
+    floor_pic = ccc->floor_pic;
     dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
@@ -849,6 +850,11 @@ static bool PIT_CheckLine(line_t *ld)
         return false;
     }
 
+    // vanilla Hexen P_LineOpening writes tmfloorpic as a side effect: every two-sided line contacted leaves the
+    // flat of its higher side there, whether or not it raises the floor
+    PC_data.floor_pic = ld->frontsector->floorheight > ld->backsector->floorheight ? ld->frontsector->floorpic
+                                                                                  : ld->backsector->floorpic;
+
     // We need just one check per sector, but a sector can be bordered by
     // several line_t's and hence can appear here more than once.
 
@@ -927,6 +933,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.skyimpact = false;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
+        PC_data.floor_pic = ss->sector->floorpic;
         PC_data.op.lowfloor = PC_data.op.bottom; // necessary if no lines are encountered...
     }
 
@@ -2625,6 +2632,7 @@ static bool P_ThingHeightClip(Actor *thing)
     // what about stranding a monster partially off an edge?
 
     thing->floorz = ccc->op.bottom;
+    thing->floor_pic = ccc->floor_pic;
     thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 

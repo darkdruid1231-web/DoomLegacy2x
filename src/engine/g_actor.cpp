@@ -1474,6 +1474,14 @@ void Actor::ZMovementAfterStep()
     if (Feet() <= floorz)
     {
         // hit the floor
+        // vanilla Hexen P_ZMovement: a clay pot coming down on the floor takes 25 damage and breaks
+        if (game.mode == gm_hexen && vel.z < 0)
+        {
+            DActor *pot = Inherits<DActor>();
+            if (pot && pot->type >= MT_POTTERY1 && pot->type <= MT_POTTERY3)
+                Damage(NULL, NULL, 25);
+        }
+
         // Did we actually fall to the ground?
         if ((flags & MF_MISSILE) || pos.z - vel.z > floorz)
         {
