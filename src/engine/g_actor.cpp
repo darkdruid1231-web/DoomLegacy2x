@@ -943,9 +943,9 @@ void Actor::XYMovement()
                                                   SPLATDRAWMODE_SHADE);
                 }
 
-                if (game.mode == gm_heretic)
+                if (game.mode >= gm_heretic)
                 {
-                    // vanilla P_XYMovement explodes at once, before the z move of the same tic
+                    // vanilla Heretic and Hexen P_XYMovement explode at once, before the z move of the same tic
                     if (DActor *d = Inherits<DActor>())
                     {
                         d->ExplodeMissile();
@@ -1121,7 +1121,13 @@ void Actor::LandOnFloor(bool floor)
 {
     float v = vel.z.Float();
 
-    if (subsector->sector->floortype >= FLOOR_LIQUID)
+    // vanilla Hexen P_ZMovement: a player landing in water or lava takes the full falling damage, and a flying
+    // player takes none
+    const bool hexen_player = game.mode == gm_hexen && Inherits<PlayerPawn>();
+    if (hexen_player && (eflags & MFE_FLY))
+        v = 0;
+
+    if (!hexen_player && subsector->sector->floortype >= FLOOR_LIQUID)
         v *= 0.5; // less falling damage
 
     if (cv_fallingdamage.value && v < -cv_fallingdamage.value)
@@ -1329,6 +1335,10 @@ void Actor::ZMovementAfterStep()
     // the fire demon's rocks pass through
     if (game.mode == gm_hexen && !Inherits<PlayerPawn>() && !(flags & MF_SHOOTABLE))
         zclip = false;
+    // vanilla Hexen: a player looks for a thing under it only before the z move (P_MobjThinker, CheckOnMobj above).
+    // A second look after the move would leave MF2_ONMOBJ set, and with it friction in mid-air
+    if (game.mode == gm_hexen && Inherits<PlayerPawn>())
+        zclip = false;
     if (!zclip || game.mode == gm_heretic || (flags2 & MF2_NOPASSMOBJ) || (game.mode == gm_hexen && (flags & MF_CORPSE)) || (flags & MF_NOCLIPTHING) ||
         (flags & MF_MISSILE)) // missiles explode at next XYMovement
         ;
@@ -1464,6 +1474,17 @@ void Actor::ZMovementAfterStep()
     if (Feet() <= floorz)
     {
         // hit the floor
+        // vanilla Hexen P_ZMovement: a clay pot coming down on the floor takes 25 damage and breaks
+        if (game.mode == gm_hexen && vel.z < 0)
+        {
+            DActor *pot = Inherits<DActor>();
+            if (pot && pot->type >= MT_POTTERY1 && pot->type <= MT_POTTERY3)
+            {
+                pos.z = floorz; // set down first: the shards start from here
+                Damage(NULL, NULL, 25);
+            }
+        }
+
         // Did we actually fall to the ground?
         if ((flags & MF_MISSILE) || pos.z - vel.z > floorz)
         {
@@ -1616,7 +1637,9 @@ int Actor::HitFloor()
     // need to touch the surface because the splashes only appear at surface
     // if (pos.z > z || pos.z + mo->height < z)  return;
 
-    int floortype = subsector->sector->floortype;
+    // vanilla Hexen P_GetThingFloorType: the flat the thing last recorded (thing->floorpic), not its sector's
+    int floortype = game.mode == gm_hexen && floor_pic ? sector_t::FlatFloorType(floor_pic)
+                                                       : subsector->sector->floortype;
 
     // some things do not cause a splash
     if (flags & MF_NOSPLASH)
@@ -1632,8 +1655,6 @@ int Actor::HitFloor()
       if (thrust < 2)
       th->SetState(S_SPLASH3);
     */
-
-    // TODO send noise alerts if this is a player and splash is big?
 
     DActor *p;
 
@@ -1713,6 +1734,11 @@ int Actor::HitFloor()
                 }
                 break;
         }
+
+        // vanilla Hexen P_HitFloor: monsters hear a player's big splash, in water, lava or sludge
+        if (!smallsplash && Inherits<PlayerPawn>() &&
+            (floortype == FLOOR_WATER || floortype == FLOOR_LAVA || floortype == FLOOR_SLUDGE))
+            P_NoiseAlert(this, this);
     }
     else if (game.mode == gm_heretic)
     {
@@ -1807,6 +1833,11 @@ DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(
 
     movedir = movecount = threshold = 0;
     exploded = false;
+
+    // vanilla Hexen P_MobjThinker counts a bobbing thing's phase up from its health, so one spawned in play starts
+    // at its spawn health (1000; mana 10 or 20). 2.x keeps item amounts in health. A map thing gets a random phase
+    if (game.mode == gm_hexen && (flags2 & MF2_FLOATBOB))
+        reactiontime = (type == MT_MANA1 || type == MT_MANA2) ? 10 : (type == MT_MANA3) ? 20 : 1000;
     // 1x p_mobj.c:2727: from version 129 the first look picks the slot (P_LookForPlayers); older
     // demos (vanilla 1.9 has 4 players) pick it here, which uses one P_Random per monster
     if (game.mode == gm_hexen && type != MT_CHASECAM)
@@ -2236,9 +2267,25 @@ bool DActor::SeekerMissile(angle_t thresh, angle_t turnMax)
     return true;
 }
 
+/// the missile making a sideways weave step, which may hurt but never explodes it
+static const DActor *weaving_missile = NULL;
+
+void DActor::WeaveMove(fixed_t nx, fixed_t ny)
+{
+    // vanilla A_CStaffMissileSlither and the other weaves ignore a failed P_TryMove: only the thing hit is
+    // damaged, and the missile flies on until a momentum move is blocked
+    const DActor *outer = weaving_missile;
+    weaving_missile = this;
+    TryMove(nx, ny, true);
+    weaving_missile = outer;
+}
+
 // kaboom.
 void DActor::ExplodeMissile()
 {
+    if (this == weaving_missile)
+        return;
+
     // vanilla explodes a missile once per blocked move; a whirlwind that only counts the bump has still been
     // through P_ExplodeMissile, and a second call from CheckMissileSpawn would count it twice
     exploded = true;

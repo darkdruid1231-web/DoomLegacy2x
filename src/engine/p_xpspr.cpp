@@ -584,7 +584,7 @@ void A_MStaffWeave(DActor *actor)
     weaveXY = (weaveXY + 6) & 63;
     newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
     newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
-    actor->TryMove(newX, newY, true);
+    actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + 3) & 63;
     actor->pos.z += FloatBobOffsets[weaveZ] << 1;
@@ -672,12 +672,8 @@ void A_FPunchAttack(PlayerPawn *player, pspdef_t *psp)
                 power = 6;
                 PuffType = MT_HAMMERPUFF;
             }
-            targ = player->LineAttack(angle, 2 * MELEERANGE, sine, damage);
-            if (!targ)
-            {
-                CONS_Printf("AimLineAttack mismatch (bug)\n");
-                return;
-            }
+            // as in vanilla (and MeleeBlow) the shove goes to the aimed thing, even if the blow lands on another
+            player->LineAttack(angle, 2 * MELEERANGE, sine, damage);
 
             // vanilla Hexen tests MF_COUNTKILL, which survives the kill, so a monster this blow killed is thrown
             if ((targ->flags & MF_COUNTKILL) || targ->Inherits<PlayerPawn>())
@@ -845,8 +841,7 @@ void A_CStaffMissileSlither(DActor *actor)
     newX += finecosine[angle] * FloatBobOffsets[weaveXY];
     newY += finesine[angle] * FloatBobOffsets[weaveXY];
 
-    if (!actor->TryMove(newX, newY, true).first)
-        CONS_Printf("safafzfdfz\n");
+    actor->WeaveMove(newX, newY);
 
     actor->special2 = weaveXY;
 }
@@ -1294,7 +1289,7 @@ static void CHolyWeave(DActor *actor)
     weaveXY = (weaveXY + (P_Random() % 5)) & 63;
     newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
     newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
-    actor->TryMove(newX, newY, true);
+    actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + (P_Random() % 5)) & 63;
     actor->pos.z += FloatBobOffsets[weaveZ] << 1;

@@ -273,6 +273,8 @@ class PlayerPawn : public Pawn
     virtual void Die(Actor *inflictor, Actor *source, int dtype);
     virtual void Killed(PlayerPawn *victim, Actor *inflictor);
     virtual bool Damage(Actor *inflictor, Actor *source, int damage, int dtype = dt_normal);
+    /// Vanilla Hexen P_PoisonDamage: a poisoned player loses health with no thrust, armor or pain roll
+    void PoisonDamage(Actor *poisoner, int damage);
     virtual bool FallingDamage(float v);
     void Poison(Actor *culprit, int poison);
 

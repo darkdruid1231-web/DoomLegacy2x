@@ -532,6 +532,7 @@ bool Map::RavenSpotFree(mapthing_t *m, mapthing_t *from)
     const byte saved = P_GetRandomIndex();
     DActor *temp = SpawnDActor(fixed_t(from->x), fixed_t(from->y), fixed_t(0), MT_PLAYER);
     P_SetRandomIndex(saved);
+    temp->flags2 |= MF2_NOPASSMOBJ; // vanilla G_CheckSpot clears MF2_PASSMOBJ: blocked at any height
     // vanilla A_SkullPop hands the player to the MT_BLOODYSKULL (radius 4, height 4), which is then players[n].mo,
     // the mobj G_CheckSpot probes with (a crushed corpse has radius and height 0)
     if (raven_probe_set)
@@ -691,16 +692,22 @@ bool Map::CoopRespawn(PlayerInfo *p)
         // vanilla G_DoReborn in a cooperative netgame: the player's own start, then the other starts in
         // order. A free one gets a teleport fog (G_CheckSpot) and the pawn's mobj roll (P_SpawnPlayer); a
         // player with no free start is put on its own start without a fog.
-        multimap<int, mapthing_t *>::iterator own = playerstarts.lower_bound(i);
-        if (own != playerstarts.end() && own->first == i)
+        // vanilla playerstarts[RebornPosition][n]: only the starts of the entrance the map was entered by count,
+        // and of several the last one
+        auto start_of = [&](int n)
         {
-            mapthing_t *own_m = own->second;
+            mapthing_t *found = NULL;
+            auto range = playerstarts.equal_range(n);
+            for (auto it = range.first; it != range.second; ++it)
+                if (it->second->args[0] == p->entrypoint)
+                    found = it->second;
+            return found;
+        };
+        if (mapthing_t *own_m = start_of(i))
+        {
             mapthing_t *cand[5] = {own_m, NULL, NULL, NULL, NULL};
             for (int k = 1; k <= 4; k++)
-            {
-                multimap<int, mapthing_t *>::iterator o = playerstarts.lower_bound(k);
-                cand[k] = (o != playerstarts.end() && o->first == k) ? o->second : NULL;
-            }
+                cand[k] = start_of(k);
             for (int k = 0; k <= 4; k++)
             {
                 mapthing_t *m = cand[k];
@@ -771,6 +778,28 @@ bool Map::CoopRespawn(PlayerInfo *p)
 }
 
 // tries to respawn the players waiting in respawnqueue
+/// vanilla Hexen G_DoReborn in a cooperative netgame: keys, weapons and weapon pieces survive the death,
+/// both manas start at 25 and the best weapon is brought up
+void Map::RestoreKeptItems(PlayerInfo *p)
+{
+    std::map<PlayerInfo *, raven_kept_t>::iterator it = raven_kept.find(p);
+    if (it == raven_kept.end() || !p->pawn)
+        return;
+
+    PlayerPawn *pawn = p->pawn;
+    pawn->keycards = it->second.keycards;
+    for (int type : it->second.pieces)
+        pawn->inventory.push_back(inventory_t(artitype_t(type), 1));
+    for (int w : it->second.weapons)
+        pawn->weaponowned[w] = true;
+    pawn->ammo[am_mana1] = 25;
+    pawn->ammo[am_mana2] = 25;
+    // vanilla switches only to something better than the class's first weapon, which is already coming up
+    if (!it->second.weapons.empty() && it->second.weapons.back() != pawn->readyweapon)
+        pawn->pendingweapon = weapontype_t(it->second.weapons.back());
+    raven_kept.erase(it);
+}
+
 int Map::RespawnPlayers()
 {
     // Let's try to empty the respawnqueue!
@@ -821,6 +850,7 @@ int Map::RespawnPlayers()
         raven_probe_set = false;
         if (ok)
         {
+            RestoreKeptItems(p);
             respawnqueue.pop_front();
             count++;
             // A demo's monsters must see the player after it has moved, which is what
@@ -903,6 +933,19 @@ void Map::RebornPlayer(PlayerInfo *p)
             reborn_corpse = p->pawn;
         else if (game.mode == gm_heretic)
             raven_old_corpse[p] = p->pawn;
+        else if (game.mode == gm_hexen && !cv_deathmatch.value)
+        {
+            raven_kept_t &k = raven_kept[p];
+            k.keycards = p->pawn->keycards;
+            k.weapons.clear();
+            k.pieces.clear();
+            for (int w = 0; w < NUMWEAPONS; w++)
+                if (p->pawn->weaponowned[w])
+                    k.weapons.push_back(w);
+            for (const inventory_t &item : p->pawn->inventory)
+                if (item.type >= arti_fsword1 && item.type <= arti_mstaff3)
+                    k.pieces.push_back(item.type);
+        }
         p->pawn->reborn_tic = int(maptic);
         p->pawn->player = NULL;
         QueueBody(p->pawn);

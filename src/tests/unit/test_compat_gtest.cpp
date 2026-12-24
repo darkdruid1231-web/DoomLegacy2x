@@ -26,6 +26,7 @@
 ///    read them arrive with the follow-up tasks.
 
 #include "compat.h"
+#include "hexen_rules.h"
 
 #include <gtest/gtest.h>
 
@@ -825,4 +826,73 @@ TEST(CompatFamily, Mbf21ContentOnlyAppliesToDoom)
     EXPECT_EQ(0, compat::Get().mbf21);
     compat::Get().all_detect = 0;
     compat::SetFamily(compat::FAMILY_DOOM);
+}
+
+// Vanilla Hexen (chocolate-doom src/hexen/p_inter.c P_FallingDamage), not 1x, which had no Hexen.
+// Momentum is raw 16.16 downward speed.
+TEST(HexenFallingDamage, FixedPointLikeVanilla)
+{
+    const int U = 1 << 16;
+    EXPECT_EQ(2, hexen::FallingDamage(47 * U / 2, 100));
+    EXPECT_EQ(6, hexen::FallingDamage(25 * U, 100));
+    EXPECT_EQ(28, hexen::FallingDamage(33 * U, 100));
+    EXPECT_EQ(19, hexen::FallingDamage(38 * U, 20));  // below 39 the fall leaves 1 health
+    EXPECT_EQ(53, hexen::FallingDamage(40 * U, 20));
+    EXPECT_EQ(10000, hexen::FallingDamage(63 * U, 100));
+}
+
+// Vanilla Hexen (PTR_AimTraverse, PIT_CheckThing): in co-op neither the aim nor the Wraithverge's spirits
+// touch another player.
+TEST(HexenCoop, FellowPlayersAreSpared)
+{
+    EXPECT_TRUE(hexen::CoopSparesPlayer(true, false, true));
+    EXPECT_FALSE(hexen::CoopSparesPlayer(true, false, false)); // a monster
+    EXPECT_FALSE(hexen::CoopSparesPlayer(true, true, true));   // deathmatch
+    EXPECT_FALSE(hexen::CoopSparesPlayer(false, false, true)); // single player (voodoo)
+}
+
+// Vanilla Hexen TryPickupWeapon (p_inter.c): another class' weapon stays on the floor in co-op and is mana
+// elsewhere.
+TEST(HexenCoop, ClassWeaponPickup)
+{
+    using hexen::WeaponPickup;
+    EXPECT_EQ(WeaponPickup::Take, hexen::ClassWeaponPickup(true, true, false));
+    EXPECT_EQ(WeaponPickup::Refuse, hexen::ClassWeaponPickup(false, true, false));
+    EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, true, true));  // deathmatch
+    EXPECT_EQ(WeaponPickup::ManaOnly, hexen::ClassWeaponPickup(false, false, false)); // single player
+}
+
+// Vanilla Hexen EV_StartFloorWaggle / T_FloorWaggle (p_floor.c): the integer ramp and the bob table step.
+TEST(HexenFloorWaggle, FixedPointLikeVanilla)
+{
+    // height 16: target scale 16 << 10, reached in steps of target / (35 + 105 * 16 / 255)
+    EXPECT_EQ(16384 / 41, hexen::WaggleScaleDelta(16 << 10, 16));
+    // FixedMul of a bob table entry by the scale, rounding down
+    EXPECT_EQ((524287LL * 16384) >> 16, hexen::WaggleOffset(524287, 16384));
+    EXPECT_EQ(-1, hexen::WaggleOffset(-1, 16384));
+}
+
+// Vanilla Hexen PIT_CheckThing: who passes over or under a thing (p_map.c, the MF2_PASSMOBJ and missile checks).
+TEST(HexenPassMobj, OnlyFlaggedMoversAndMissilesGetAHeightTest)
+{
+    const int z = 100, h = 8;
+    // a mover with neither is blocked at any height
+    EXPECT_FALSE(hexen::PassesThing(false, false, false, z + 64, z + 64 + h, z, z + 16));
+    // MF2_PASSMOBJ: over when level with the top, under only when strictly below; never an item
+    EXPECT_TRUE(hexen::PassesThing(true, false, false, z + 16, z + 16 + h, z, z + 16));
+    EXPECT_FALSE(hexen::PassesThing(true, false, false, z - h, z, z, z + 16));
+    EXPECT_TRUE(hexen::PassesThing(true, false, false, z - h - 1, z - 1, z, z + 16));
+    EXPECT_FALSE(hexen::PassesThing(true, false, true, z + 64, z + 64 + h, z, z + 16));
+    // a missile: strictly over or under, items included
+    EXPECT_FALSE(hexen::PassesThing(false, true, false, z + 16, z + 16 + h, z, z + 16));
+    EXPECT_TRUE(hexen::PassesThing(false, true, true, z + 17, z + 17 + h, z, z + 16));
+}
+
+// Normal play lets things pass over each other as 2.x did; only the original games' demos block as vanilla does.
+TEST(HexenPassMobj, VanillaBlockingIsForOriginalDemosOnly)
+{
+    EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(true, false, false));   // vanilla: unflagged type
+    EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(true, true, true));    // vanilla: flagged type
+    EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(false, false, false)); // normal play: the thing table decides
+    EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(false, true, true));
 }

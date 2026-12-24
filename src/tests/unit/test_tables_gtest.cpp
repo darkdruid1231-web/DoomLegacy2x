@@ -29,3 +29,24 @@ int main(int argc, char **argv)
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+// The Raven and MBF float bob is an integer table (1x p_mobj.c FloatBobOffsets, the same in vanilla Heretic and
+// Hexen), not 8*sin() evaluated in floating point: a unit of drift changes where a bobbing thing floats.
+void GenerateTables(); // util_base/tables.cpp
+
+TEST(FloatBob, ExactVanillaTable)
+{
+    GenerateTables();
+    EXPECT_EQ(0, FloatBobOffsets[0].value());
+    EXPECT_EQ(51389, FloatBobOffsets[1].value());
+    EXPECT_EQ(524287, FloatBobOffsets[16].value());
+    EXPECT_EQ(-1, FloatBobOffsets[32].value());
+    EXPECT_EQ(-524288, FloatBobOffsets[48].value());
+    EXPECT_EQ(-51389, FloatBobOffsets[63].value());
+
+    // a full cycle from any even phase, as A_FiredChase walks it, returns to vanilla's height
+    long long sum = 0;
+    for (int i = 0; i < 64; i += 2)
+        sum += FloatBobOffsets[i].value();
+    EXPECT_EQ(-18, sum);
+}

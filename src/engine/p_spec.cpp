@@ -386,6 +386,10 @@ int sector_t::FindMinSurroundingLight(int max)
 
 bool sector_t::Active(special_e t)
 {
+    // vanilla Hexen: a floor or ceiling mover blocks both, a light effect blocks neither
+    if (game.mode == gm_hexen && t != lighting_special)
+        return floordata || ceilingdata;
+
     if (!compat::Get().boom)
         return floordata || ceilingdata || lightingdata;
     else
@@ -470,7 +474,8 @@ bool Map::TagBusy(unsigned tag)
     int i = -1;
     while ((i = FindSectorFromTag(tag, i)) >= 0)
     {
-        if (sectors[i].floordata || sectors[i].ceilingdata || sectors[i].lightingdata)
+        // only movers, as in vanilla: a light effect can last forever and the waiting script with it
+        if (sectors[i].floordata || sectors[i].ceilingdata)
             return true;
     }
     return false;
@@ -826,6 +831,12 @@ void sector_t::SetFloorPic(Material *m)
     std::map<const Material *, short>::const_iterator it = flat_floortype.find(m);
     if (m && it != flat_floortype.end())
         floortype = it->second;
+}
+
+short sector_t::FlatFloorType(const Material *m)
+{
+    std::map<const Material *, short>::const_iterator it = flat_floortype.find(m);
+    return it != flat_floortype.end() ? it->second : short(FLOOR_SOLID);
 }
 
 /// Sets some floortype-dependent attributes depending on the floor texture.

@@ -145,6 +145,7 @@ enum
 /// \ingroup g_collision
 struct position_check_t
 {
+    class Material *floor_pic = nullptr; ///< vanilla tmfloorpic, see PIT_CheckLine
     unsigned mode; ///< what are we checking? Uses Actor::poscheck_e values.
 
     line_opening_t op; ///< line opening that we are in

@@ -258,4 +258,23 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   vanilla's table made things worse; the sky-wall no-puff rule
   of PTR_ShootTraverse now applies to Hexen as well as Heretic.
 - After a single-player death under -demoextend, vanilla reloads the level and keeps its RNG index, while 2.x starts a new game with index 0. That is outside demo scope (vanilla ends a demo there), so the synth test compares only the first run of tics (`RUN0_ONLY`).
-- Other classes (cleric, mage) and several players are not measured yet.
+- Cleric and mage (one player, the fighter's maps and seeds, 1500 tics, skill 3) are in sync and in ctest
+  (`parity_hexen_synth_c1_*`, `c2_*`). Map 7 seed 8 was not run for these classes.
+- Fixed by the class runs: a Hexen player takes full falling damage in water or lava and none while flying, computed
+  in fixed point as vanilla; a centaur's shield no longer reflects the mage's ripping wand missile, and it deflects
+  other missiles after the damage roll, at half the missile's own speed; a Hexen missile blocked by a wall explodes
+  at once, so it no longer moves vertically that tic and splashes; the float bob table is the exact integer one of
+  1x and vanilla (it was computed with `sin`); a Hexen player no longer looks for a thing to stand on a second time
+  after the z move, which left friction on in mid-air.
+- Cooperative play, 2 to 4 players (player 1 a fighter, then cleric, mage, fighter; the same 13 maps and seeds):
+  all 39 runs are in sync and in ctest (`parity_hexen_synth_coop*`). Fixed by these runs: each demo player gets
+  its recorded class; no auto-aim at, or Wraithverge hits on, fellow players; another class' weapon is refused; lava
+  is judged by vanilla's recorded floor flat; clay pots break on landing; a spawned item's bobbing phase; a missile
+  level with a head hits it; poison takes health only, with no thrust, armor or pain roll; a waggling floor moves by
+  the bob table and carries a floating thing that rests on it; only vanilla's
+  `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
+  wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
+  floor flat.
+- Not measured, seen in the code: holding all three pieces of a Hexen fourth weapon does not build it
+  (`engine/g_pawn.cpp`, the commented-out block after the piece pickup message). Vanilla does.
+- Deathmatch is not measured.

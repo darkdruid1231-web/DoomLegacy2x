@@ -213,8 +213,7 @@ int AsyncCacheLoader::LoaderThreadFunc(void *data)
 {
     AsyncCacheLoader *loader = static_cast<AsyncCacheLoader *>(data);
     
-    CONS_Printf("Async loader thread running\n");
-    
+    // no console output from this thread: the console is not thread safe
     while (loader->running)
     {
         LoadRequest request;
@@ -252,7 +251,6 @@ int AsyncCacheLoader::LoaderThreadFunc(void *data)
         // Item is now in the cache, ready for main thread use
     }
     
-    CONS_Printf("Async loader thread exiting\n");
     return 0;
 }
 

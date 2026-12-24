@@ -60,6 +60,7 @@ tic_t demostarttime; // for comparative timing purposes
 char demoname[32];
 bool demorecording;
 bool demoplayback;
+bool demo_raven; ///< the demo playing is one of the Heretic or Hexen IWAD ones (vanilla format)
 byte *demobuffer;
 byte *demo_p;
 byte *demoend;
@@ -818,8 +819,15 @@ void GameInfo::PlayDemo(char *defdemoname)
         cv_nomonsters.Set(h.nomonsters);
 
         if (raven && mode == gm_hexen)
-            LocalPlayers[0].ptype = 37 + (h.player_class[0] <= 2 ? h.player_class[0] : 0); // fighter, cleric, mage
+        {
+            // every recorded player has a class of its own; the n'th one in the game is the n'th local player
+            int n = 0;
+            for (int i = 0; i < demofmt::MAX_DEMO_PLAYERS && n < NUM_LOCALPLAYERS; i++)
+                if (h.player_in_game[i])
+                    LocalPlayers[n++].ptype = 37 + (h.player_class[i] <= 2 ? h.player_class[i] : 0); // fighter, cleric, mage
+        }
         demoplayback = true; // before the start, so the first tic is already read from the demo
+        demo_raven = raven;
         started = SV_StartGame(skill_t(h.skill), startmap, startep);
     }
     demo_starting = false;

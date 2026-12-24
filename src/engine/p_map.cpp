@@ -87,6 +87,7 @@
 #include "g_game.h"
 #include "g_map.h"
 #include "g_pawn.h"
+#include "hexen_rules.h"
 
 #include "command.h"
 #include "g_damage.h"
@@ -432,6 +433,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         eflags |= MFE_ONGROUND;
 
     floorz = ccc->op.bottom;
+    floor_pic = ccc->floor_pic;
     dropoffz = ccc->op.lowfloor;
     ceilingz = ccc->op.top;
     SetPosition();
@@ -702,7 +704,7 @@ static bool PIT_CheckThing(Actor *thing)
         }
     }
     const bool z_reach_check = (game.mode == gm_heretic) ? (heretic_passmobj || (tmthing->flags & MF_MISSILE))
-                               : (game.mode >= gm_heretic) ? (!(tmthing->flags2 & MF2_NOPASSMOBJ) && !(game.mode == gm_hexen && (tmthing->flags & MF_CORPSE))) // Hexen p_map.c: only the mover's MF2_PASSMOBJ, which P_KillMobj clears
+                               : (game.mode >= gm_heretic) ? false // Hexen has its own test below
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1183: before v1.12 a solid thing blocks a monster at any height.
@@ -719,17 +721,28 @@ static bool PIT_CheckThing(Actor *thing)
             return false;
     }
 
-    if (z_reach_check && !solid_any_height)
+    if (game.mode == gm_hexen)
+    {
+        // only the mover's MF2_PASSMOBJ counts, which P_KillMobj clears
+        // (a missile has only its own strict height test, except the bat, which vanilla flags too)
+        const bool passmobj = !(tmthing->flags2 & MF2_NOPASSMOBJ) && !(tmthing->flags & MF_CORPSE) &&
+                              (!(tmthing->flags & MF_MISSILE) || P_ActorType(tmthing) == MT_BAT);
+        if (passmobj && P_ActorType(tmthing) == MT_BISHOP && P_ActorType(thing) == MT_BISHOP)
+            return false; // bishops don't fly over each other
+        if (hexen::PassesThing(passmobj, (tmthing->flags & MF_MISSILE) != 0, (thing->flags & MF_SPECIAL) != 0,
+                               tmthing->Feet(), tmthing->Top(), thing->Feet(), thing->Top()))
+            return true;
+    }
+    else if (z_reach_check && !solid_any_height)
     {
         // 1x p_map.c PIT_CheckThing: overhead and under are strict. A missile
         // whose feet are exactly on a barrel's top still hits it.
         if (game.mode >= gm_heretic)
         {
-            // Heretic and Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own
-            // reach test). Hexen's over test is >=, Heretic's >
+            // Heretic PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own reach test)
             if (!(thing->flags & MF_SPECIAL))
             {
-                if (game.mode == gm_hexen ? tmthing->Feet() >= thing->Top() : tmthing->Feet() > thing->Top())
+                if (tmthing->Feet() > thing->Top())
                     return true; // over
                 if (tmthing->Top() < thing->Feet())
                     return true; // under
@@ -848,6 +861,11 @@ static bool PIT_CheckLine(line_t *ld)
         return false;
     }
 
+    // vanilla Hexen P_LineOpening writes tmfloorpic as a side effect: every two-sided line contacted leaves the
+    // flat of its higher side there, whether or not it raises the floor
+    PC_data.floor_pic = ld->frontsector->floorheight > ld->backsector->floorheight ? ld->frontsector->floorpic
+                                                                                  : ld->backsector->floorpic;
+
     // We need just one check per sector, but a sector can be bordered by
     // several line_t's and hence can appear here more than once.
 
@@ -926,6 +944,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.skyimpact = false;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
+        PC_data.floor_pic = ss->sector->floorpic;
         PC_data.op.lowfloor = PC_data.op.bottom; // necessary if no lines are encountered...
     }
 
@@ -1621,6 +1640,11 @@ static bool PTR_AimTraverse(intercept_t *in)
     if (th == shootthing)
         return true; // can't shoot self
 
+    // vanilla Hexen PTR_AimTraverse: don't aim at fellow co-op players
+    if (game.mode == gm_hexen &&
+        hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, th->Inherits<PlayerPawn>() != NULL))
+        return true;
+
     // 1x p_map.c:3181: DarkWolf95, coop monsters do not shoot at each other
     if (monsterinfight::CoopProtects(monster_infight, shootthing->Inherits<PlayerPawn>() != NULL,
                                      th->Inherits<PlayerPawn>() != NULL))
@@ -1794,6 +1818,7 @@ bool trace_t::HitZPlane(sector_t *s)
   \return true if the trace continues after this intercept
 */
 static bool trace_hit_zplane = false; ///< the last LineTrace ended on a floor or ceiling
+static float trace_range = 1;         ///< the weapon range of the last LineTrace (vanilla attackrange)
 
 static bool PTR_LineTrace(intercept_t *in)
 {
@@ -1894,7 +1919,7 @@ static bool PTR_LineTrace(intercept_t *in)
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
                 if (fs->SkyCeiling() &&
-                    (trace.Point(trace.frac - 4.0 / trace.length).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
+                    (trace.Point(trace.frac - 4.0 / (game.mode == gm_hexen ? trace_range : trace.length)).z > fs->ceilingheight || (bs && bs->SkyCeiling())))
                     hitsky = true;
             }
         }
@@ -1976,6 +2001,9 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
 
     vec_t<fixed_t> ipoint;
 
+    // vanilla Hexen backs a puff off along the ground (FixedDiv by attackrange), not along the sloped 3D line
+    const float backoff_length = game.mode == gm_hexen ? float(int(distance)) : trace.length;
+
     // do the damage, puffs and splats
 
     if (target_line)
@@ -1986,7 +2014,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         target_line->AddWallSplat("A_DMG1", side, trace.lastz, frac, SPLATDRAWMODE_SHADE);
 
         // position a bit closer
-        ipoint = trace.Point(trace.frac - 4.0 / trace.length);
+        ipoint = trace.Point(trace.frac - 4.0 / backoff_length);
     }
     else if (target_actor)
     {
@@ -2003,7 +2031,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
         if (game.mode == gm_hexen)
         {
             // Vanilla Hexen PTR_ShootTraverse: puff, then the blood splatters, then the damage.
-            ipoint = trace.Point(trace.frac - 10.0 / trace.length);
+            ipoint = trace.Point(trace.frac - 10.0 / backoff_length);
             if (PuffType != MT_NONE)
                 mp->SpawnPuff(ipoint, PuffType, true);
 
@@ -2106,7 +2134,7 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     else
         // hit Z-plane or nothing
         // position a bit closer
-        ipoint = trace.Point(trace.frac - 4.0 / trace.length);
+        ipoint = trace.Point(trace.frac - 4.0 / backoff_length);
 
     // vanilla Hexen puffs only on a wall, a floor or ceiling, a thing, or the end of a flame's range
     const bool hexen_no_puff = game.mode == gm_hexen && !target_actor && !target_line && !trace_hit_zplane &&
@@ -2146,6 +2174,7 @@ Actor *Actor::LineTrace(angle_t ang, float distance, float sine, bool inter)
     if (game.mode >= gm_heretic)
         s.z = Feet() + height / 2 + 8 - floorclip; // p_map.c P_LineAttack
 
+    trace_range = float(int(distance));
     float temp = sqrt(1 - sine * sine) * distance; // XY length
     float dz = sine * distance;
     if (game.mode >= gm_heretic)
@@ -2611,22 +2640,23 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
 static bool P_ThingHeightClip(Actor *thing)
 {
 #warning TODO check this
-    // vanilla Heretic P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
-    bool onfloor = game.mode == gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
+    // vanilla Heretic and Hexen P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
+    bool onfloor = game.mode >= gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
 
     position_check_t *ccc = thing->CheckPosition(thing->pos, Actor::PC_MOVE);
 
     // what about stranding a monster partially off an edge?
 
     thing->floorz = ccc->op.bottom;
+    thing->floor_pic = ccc->floor_pic;
     thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
-    if (onfloor && (game.mode == gm_heretic || !(thing->flags & MF_NOGRAVITY)))
+    if (onfloor && (game.mode >= gm_heretic || !(thing->flags & MF_NOGRAVITY)))
     {
         // walking monsters rise and fall with the floor; Hexen only follows a floor that drops
         // less than 9 units, anything further falls (p_map.c P_ThingHeightClip)
-        if (game.mode != gm_hexen || thing->pos.z - thing->floorz < fixed_t(9))
+        if (game.mode != gm_hexen || thing->pos.z - thing->floorz < fixed_t(9) || (thing->flags & MF_NOGRAVITY))
             thing->pos.z = thing->floorz;
     }
     else

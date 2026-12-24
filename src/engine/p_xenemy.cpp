@@ -1360,7 +1360,7 @@ void A_BishopMissileWeave(DActor *actor)
     weaveXY = (weaveXY + 2) & 63;
     newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 1);
     newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 1);
-    actor->TryMove(newX, newY, true);
+    actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ];
     weaveZ = (weaveZ + 2) & 63;
     actor->pos.z += FloatBobOffsets[weaveZ];
@@ -3817,7 +3817,7 @@ void A_KSpiritWeave(DActor *actor)
     weaveXY = (weaveXY + (P_Random() % 5)) & 63;
     newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
     newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
-    actor->TryMove(newX, newY, true);
+    actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + (P_Random() % 5)) & 63;
     actor->pos.z += FloatBobOffsets[weaveZ] << 1;

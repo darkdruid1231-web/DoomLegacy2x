@@ -697,9 +697,12 @@ void PlayerPawn::PlayerThink()
         if (poisoncount < 0)
             poisoncount = 0;
 
-        Damage(attacker, attacker, 1, dt_poison);
+        if (game.mode == gm_hexen)
+            PoisonDamage(attacker, 1); // it has its own pain state rule
+        else
+            Damage(attacker, attacker, 1, dt_poison);
 
-        if (!(mp->maptic & 63))
+        if (game.mode != gm_hexen && !(mp->maptic & 63))
         {
             // TODO painsound and anim...
             // pres->SetAnim(presentation_t::Pain);
@@ -1540,6 +1543,19 @@ void PlayerPawn::PlayerInSpecialSector()
     bool instantdamage = game.mode < gm_heretic && game.demoversion >= 125 && (eflags & MFE_JUSTHITFLOOR) &&
                          (mp->maptic & 1);
 
+    // vanilla Hexen P_PlayerOnSpecialFlat: lava burns a player resting on the floor when the flat of the sector
+    // under it is lava (P_GetThingFloorType)
+    if (game.mode == gm_hexen && pos.z == floorz && (floor_pic ? sector_t::FlatFloorType(floor_pic) : subsector->sector->floortype) == FLOOR_LAVA &&
+        !(mp->maptic & 31))
+    {
+        Damage(NULL, NULL, 10, dt_heat);
+        S_StartSound(this, SFX_LAVA_SIZZLE);
+        // Enhancement: vanilla Hexen spawns no smoke here and the smoke eats RNG rolls,
+        // so keep it off while a demo plays or records (vanilla parity), on in normal play.
+        if (!(demoplayback || demorecording))
+            mp->SpawnSmoke(pos);
+    }
+
     // More realistic damage: check all sectors we touch!
     msecnode_t *node = touching_sectorlist;
     while (node)
@@ -1565,16 +1581,13 @@ void PlayerPawn::PlayerInSpecialSector()
             }
         }
 
-        if (sec->floortype == FLOOR_LAVA && onground)
+        if (game.mode != gm_hexen && sec->floortype == FLOOR_LAVA && onground)
         {
             if (instantdamage || !(mp->maptic & 31))
             {
                 Damage(NULL, NULL, 10, dt_heat);
                 S_StartSound(this, SFX_LAVA_SIZZLE);
-                // Enhancement: vanilla Hexen spawns no smoke here and the smoke eats RNG rolls,
-                // so keep it off while a demo plays or records (vanilla parity), on in normal play.
-                if (game.mode != gm_hexen || !(demoplayback || demorecording))
-                    mp->SpawnSmoke(pos);
+                mp->SpawnSmoke(pos);
                 break;
             }
         }

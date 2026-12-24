@@ -21,6 +21,7 @@
 /// \file
 /// \brief Actor interactions (collisions, damage, death).
 
+#include "hexen_rules.h"
 #include "monsterai.h"
 #include "monsterinfight.h"
 #include <math.h>
@@ -313,6 +314,11 @@ bool DActor::Touch(Actor *p)
         if (p == owner)
             return false;
 
+        // vanilla Hexen PIT_CheckThing: the Wraithverge's spirits fly through fellow co-op players
+        if (game.mode == gm_hexen && type == MT_HOLY_FX && (p->flags & MF_SHOOTABLE) &&
+            hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, p->Inherits<PlayerPawn>() != NULL))
+            return false;
+
         // superbouncy missiles
         if (flags2 & MF2_FULLBOUNCE)
         {
@@ -342,23 +348,33 @@ bool DActor::Touch(Actor *p)
 
             goto explode; // Struck a player/creature
         }
-        else if (p->flags2 & MF2_REFLECTIVE)
+        // vanilla Hexen reflects only a missile whose move was blocked (p_mobj.c P_XYMovement), and a ripper is
+        // never blocked (PIT_CheckThing lets it through), so a shield does not turn it
+        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)))
         {
             yaw = R_PointToAngle2(p->pos, pos);
 
             DActor *t = p->Inherits<DActor>();
             mobjtype_t temp = t ? t->type : MT_NONE;
 
+            if ((temp == MT_CENTAUR || temp == MT_CENTAURLEADER) &&
+                ((Abs(yaw - p->yaw) >> 24) > 45 || type == MT_HOLY_FX)) // flank shot or wraithverge
+                goto explode;
+
+            // vanilla Hexen: PIT_CheckThing rolls and deals the damage first (an invulnerable shield ignores it),
+            // then P_XYMovement reflects the blocked missile
+            if (game.mode == gm_hexen)
+            {
+                const int hit = ((P_Random() % 8) + 1) * damage;
+                if (hit)
+                    p->Damage(this, owner, hit, dtype);
+            }
+
             // Change angle for deflection/reflection
             switch (temp)
             {
                 case MT_CENTAUR:
                 case MT_CENTAURLEADER:
-                    if ((Abs(yaw - p->yaw) >> 24) > 45 ||
-                        type == MT_HOLY_FX) // flank shot or wraithverge
-                        goto explode;
-
-                    // fallthru
                 case MT_SORCBOSS:
                     // Deflection
                     if (P_Random() < 128)
@@ -374,7 +390,8 @@ bool DActor::Touch(Actor *p)
             }
 
             // Reflect the missile along angle
-            float speed = t ? 0.5 * t->info->speed : 0.5 * sqrt(vel.XYNorm2().Float());
+            // vanilla Hexen P_XYMovement: half the missile's own speed, not the reflector's
+            float speed = 0.5 * info->speed;
             vel.x = speed * Cos(yaw);
             vel.y = speed * Sin(yaw);
             // vel.z = -vel.z;
@@ -993,6 +1010,32 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     return true;
 }
 
+void PlayerPawn::PoisonDamage(Actor *poisoner, int damage)
+{
+    if (health <= 0 || (flags2 & MF2_INVULNERABLE))
+        return;
+    if (game.skill == sk_baby)
+        damage >>= 1;
+    if ((cheats & CF_GODMODE) || powers[pw_invulnerability])
+        return;
+    if (damage >= health && (game.skill == sk_baby || cv_deathmatch.value) && !morphTics)
+        P_AutoUseHealth(this, damage - health + 1);
+
+    attacker = poisoner;
+    health -= damage;
+    if (health <= 0)
+    {
+        health = 0;
+        die_damage = damage;
+        Die(poisoner, poisoner, dt_poison);
+    }
+    else if (!(mp->maptic & 63))
+        pres->SetAnim(presentation_t::Pain);
+
+    if (PARITY_UNLIKELY(parity_trace_hot))
+        PT_Damage(this, poisoner, poisoner, damage, health);
+}
+
 bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
     if (dtype & dt_always)
@@ -1247,6 +1290,9 @@ bool PlayerPawn::FallingDamage(float v)
         return false; // no damage
 
     P_NoiseAlert(this, this); // monsters hear the thump
+
+    if (game.mode == gm_hexen)
+        return Damage(NULL, NULL, hexen::FallingDamage(fixed_t(v).value(), health), dt_crushing);
 
     if (v >= 63)
     {
