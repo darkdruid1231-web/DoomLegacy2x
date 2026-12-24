@@ -16393,7 +16393,7 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      13,
      8,
      100,
-     8 | dt_cold,
+     1 | dt_cold,
      FLAGS_missile | MF_NOSCORCH,
      FLAGS2_missile,
      sfx_None,
