@@ -11,7 +11,7 @@ Full historical notes live in `PARITY_GAPS.md` and `TODO.md`.
 | DEMO2  | E1M3 | 3835 dumps match (full lump, one idle tic short) |
 | DEMO3  | E1M7 | 2133 dumps match (full lump, one idle tic short) |
 | DEMO4  | —    | Not in shareware DOOM1.WAD                  |
-| `doom.wad` and `doom2.wad` DEMO1–3 | see below | Four of the six match; DEMO3 of each IWAD still diverges |
+| `doom.wad` and `doom2.wad` DEMO1–3 | see below | Five of the six match; `doom2.wad` DEMO3 still diverges on the second life |
 | 1x-recorded demos | — | Not yet compared                     |
 
 DEMO2 was compared tic by tic against 1.48.18. The match now runs for 3835 dumps. The tic 629 wake is the gunshot crossing a lift a shotgun guy lowered: linedef 179 is special 88, and 1.x lets a monster start that plat. The XDOOM table left `T_ALLOWMONSTER` clear on specials 4, 10 and 88 (and on the locked manual doors 32, 33 and 34), so 2.x ignored the crossing, the lip at linedef 178 stayed shut, and the zombieman's sector never got a soundtarget. `ConvertLineDef` now sets the monster-activation flag for those vanilla types. The same lifts also ran at the wrong speed (XDOOM stored 1 and 4; 1.x uses `PLATSPEED*4` and `*8` for the blazing plats), so the plat was still down after 1.x had raised it again. A zombieman walking on the returned plat then stopped at tic 819 because 2.x treated a higher neighbor as a ledge. 1.x applies that test only when a contacted line lowered `tmr_dropoffz` (`tmr_dropoffline`); `TryMove` now does the same. The tic 1167 X drift was the second slide along a diagonal wall. A short trace in 1.x uses `P_PointOnLineSide` (the `>>16` product); 2.x used an exact cross product, so the retry missed the wall and kept a different momentum. Short traces now use `P_PointOnLineSide`. The second-life tic 1825 RNG split was feet smoke in a damaging sector: 1.x `P_SpawnSmoke` returns immediately when the demo version is below 125, and 2.x was spawning the puff with two gameplay `P_Random` calls (monster `lastlook`, then the tic count). `SpawnSmoke` now follows that version gate and, from 1.25 on, uses the same four gameplay rolls as 1.x. Every dump both engines write for the 3836-tic lump matches (3835 dumps, `parity_demo2`). 1.x then records one more idle tic, RNG still 170.
@@ -40,21 +40,26 @@ Fixed:
 - Before Legacy 1.12 a Doom melee skips the ledge height test, so an imp below the player still attacks.
 - A vanilla-demo player still walks over a monster on a lower floor, and does not land on that monster while falling. Standing on things starts at Legacy 1.31.
 - Doom switch 102 lowers a floor to the highest surrounding floor. The translated move kept a positive speed, so the floor snapped to its destination in one tic. A positive speed now points down when the destination is below. A turbo lower that already passes a negative speed is unchanged.
+- God mode and invulnerability ignore damage below 1000, but 1.48.18 applies the damage thrust first. 2.x returned before that thrust, so an invulnerable player did not recoil.
+- A Doom skull that slams into something returns to its spawn state during the hit, before z movement. The spawn state's look can retarget the skull on that same tic. The state change had been deferred until after the thinker.
+- `A_SkullAttack` drops a target whose health is already 0 and does not charge the corpse, as 1.48.18 does.
 
-Registered demo status (1.x writes one extra idle tic, same as shareware):
+Registered demo status (1.x writes one extra idle tic, same as shareware). Each matching demo is compared through the last tic both engines dump. The lump itself is one command tic longer:
 
-| IWAD | Demo | Map | Result |
-|------|------|-----|--------|
-| `doom.wad` | DEMO1 | E1M5 | matches through tic 1709 (`parity_doom_demo1`) |
-| `doom.wad` | DEMO2 | E2M2 | matches through tic 2346 (`parity_doom_demo2`) |
-| `doom.wad` | DEMO3 | E3M5 | tic 2368, player position |
-| `doom2.wad` | DEMO1 | MAP11 | matches through tic 1204 (`parity_doom2_demo1`) |
-| `doom2.wad` | DEMO2 | MAP05 | matches both lives, 1916 + 84 tics (`parity_doom2_demo2`) |
-| `doom2.wad` | DEMO3 | MAP26 | segment 2 tic 1, RNG index 183 vs 181 |
+| IWAD | Demo | Map | Lump tics | Compared | Result |
+|------|------|-----|-----------|----------|--------|
+| `doom.wad` | DEMO1 | E1M5 | 1710 | through tic 1709, the last shared dump | matches (`parity_doom_demo1`) |
+| `doom.wad` | DEMO2 | E2M2 | 2347 | through tic 2346, the last shared dump | matches (`parity_doom_demo2`) |
+| `doom.wad` | DEMO3 | E3M5 | 3863 | through tic 3862, the last shared dump | matches (`parity_doom_demo3`) |
+| `doom2.wad` | DEMO1 | MAP11 | 1205 | through tic 1204, the last shared dump | matches (`parity_doom2_demo1`) |
+| `doom2.wad` | DEMO2 | MAP05 | 2001 | both lives, 1916 + 84 tics, last shared dumps | matches (`parity_doom2_demo2`) |
+| `doom2.wad` | DEMO3 | MAP26 | 4471 | first life matches; second life does not | segment 2 tic 1, RNG index 183 vs 181 |
 
 The earlier `doom.wad` DEMO2 tic 268 report was a stale dump. A fresh run of the tree before the hitscan fix already matched that tic; the real first mismatch was tic 1403, a berserk punch that aimed at an imp and then missed because the XY range had been shortened by the aim slope.
 
-`doom2.wad` DEMO3 second life tic 1 and `doom.wad` DEMO3 tic 2368 have not been traced in this pass.
+`doom.wad` DEMO3 tic 2368 was an invulnerable player hit by a baron. 1.48.18 applied the thrust and kept health at 100; 2.x skipped the thrust. After that fix the demo stayed in sync until tic 3734, where a lost soul charged a corpse. 1.48.18 `A_SkullAttack` clears a dead target and does not start the charge. The earlier slam also has to enter the spawn state before z movement, or the skull floats to the wrong height and a later charge hits another skull.
+
+`doom2.wad` DEMO3 first life matches through the death at tic 1182. On the reload, 1.48.18's dump has two extra player things at (60, 0) and (69, 0), and the RNG index is 183 instead of 181. MAP26 has one player-1 start. Those two things are voodoo dolls. `P_LoadThings` fills and spawns one map thing at a time, and the player start is thing 0, so `P_SpawnPlayer` scans every mapthing slot before the later slots have been loaded. `Z_Malloc` does not clear the block. On this reload the leftover bytes in slots 73 and 241 read as type 1 with a null mobj, and 1.48.18 spawns a doll for each. Each doll's `P_SpawnMobj` takes the version 109 lastlook roll, which is the two extra RNG steps. The dolls are not inert: by tic 8 a lost soul is in a different place, and by tic 100 the doll at (69, 0) has health 89. The first load of the same map does not spawn them, because those leftover slots then have a non-null mobj pointer. `doom2.wad` DEMO2 also reloads and does not grow extra dolls, so the leftover depends on the previous level's freed blocks. 2.x clears `mapthings` and loads every thing before spawning the player, so it does not see those slots. Copying the dolls would mean reproducing 1.48.18's zone contents after the first life, which 2.x's allocator does not share. Ruled out as the first mismatch: a missing lastlook roll on a real MAP26 thing, a different real spawn order, and state left in the player or the RNG across the death. The first life uses the same 203 rolls and the same actors.
 
 Other Doom mismatches with 1.48.18, fixed against `main`:
 

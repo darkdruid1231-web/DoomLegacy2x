@@ -920,16 +920,21 @@ set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
-# Registered doom.wad DEMO1 and DEMO2, and doom2.wad DEMO1 and DEMO2, match 1.48.18
+# Registered doom.wad DEMO1-3, and doom2.wad DEMO1 and DEMO2, match 1.48.18
 # through the last gameplay tic. 1.x writes one extra idle tic, same as the shareware
-# lumps. doom2.wad DEMO2 dies and reloads; 2000 dumps cover both lives. Skip 77 when
-# the IWAD is not in the build directory. doom.wad DEMO3 and doom2.wad DEMO3 still diverge.
+# lumps. doom.wad DEMO3 is 3863 command tics; 3862 dumps cover the lump through the
+# last shared tic. doom2.wad DEMO2 dies and reloads; 2000 dumps cover both lives.
+# Skip 77 when the IWAD is not in the build directory. doom2.wad DEMO3 still diverges
+# on the second life.
 add_test(NAME parity_doom_demo1
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 1 1709)
 set_tests_properties(parity_doom_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom_demo2
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 2 2346)
 set_tests_properties(parity_doom_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+add_test(NAME parity_doom_demo3
+    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 3 3862)
+set_tests_properties(parity_doom_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom2_demo1
     COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 1 1204)
 set_tests_properties(parity_doom2_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
@@ -1221,6 +1226,7 @@ if(WIN32)
       parity_demo3
       parity_doom_demo1
       parity_doom_demo2
+      parity_doom_demo3
       parity_doom2_demo1
       parity_doom2_demo2
       addbottic_smoke
