@@ -569,7 +569,12 @@ void Actor::Think()
                 }
             }
         }
-        Actor *onmo = (((game.mode < gm_heretic || (game.mode == gm_hexen && !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
+        // 1x p_mobj.c:1939: before EV_legacy 131 a Doom player does not look for a
+        // thing to stand on. A vanilla demo leaves EV_legacy at 0, so the player
+        // falls past a monster on the floor below instead of landing on its head.
+        const bool doom_stand_on_thing = game.mode < gm_heretic && game.demoversion >= 131;
+        Actor *onmo = ((((doom_stand_on_thing || game.mode == gm_hexen) &&
+                         (game.mode != gm_hexen || !(flags & MF_CORPSE))) && Inherits<PlayerPawn>()) || h_onmo) // Hexen P_KillMobj clears MF2_PASSMOBJ
                           ? CheckOnMobj()
                           : NULL;
         if (onmo && h_onmo)
@@ -1314,7 +1319,8 @@ void Actor::ZMovementAfterStep()
     // things.  Doom monsters, items and decorations overlap as in vanilla Doom, so maps that
     // spawn them on top of each other (e.g. Phobiata's scripts) behave as intended.
     bool zclip = false;
-    if (Inherits<PlayerPawn>())
+    // 1x p_mobj.c:1939: Doom players stand on things only from EV_legacy 131.
+    if (Inherits<PlayerPawn>() && (game.mode >= gm_heretic || game.demoversion >= 131))
         zclip = true;
     else if (DActor *da = Inherits<DActor>())
         zclip = (da->type >= MT_HERETIC);
