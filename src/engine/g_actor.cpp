@@ -1637,7 +1637,9 @@ int Actor::HitFloor()
     // need to touch the surface because the splashes only appear at surface
     // if (pos.z > z || pos.z + mo->height < z)  return;
 
-    int floortype = subsector->sector->floortype;
+    // vanilla Hexen P_GetThingFloorType: the flat the thing last recorded (thing->floorpic), not its sector's
+    int floortype = game.mode == gm_hexen && floor_pic ? sector_t::FlatFloorType(floor_pic)
+                                                       : subsector->sector->floortype;
 
     // some things do not cause a splash
     if (flags & MF_NOSPLASH)
