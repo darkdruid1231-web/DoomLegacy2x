@@ -267,14 +267,14 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   1x and vanilla (it was computed with `sin`); a Hexen player no longer looks for a thing to stand on a second time
   after the z move, which left friction on in mid-air.
 - Cooperative play, 2 to 4 players (player 1 a fighter, then cleric, mage, fighter; the same 13 maps and seeds):
-  27 of 39 runs are in sync and in ctest (`parity_hexen_synth_coop*`). Fixed by these runs: each demo player gets
+  30 of 39 runs are in sync and in ctest (`parity_hexen_synth_coop*`). Fixed by these runs: each demo player gets
   its recorded class; no auto-aim at, or Wraithverge hits on, fellow players; another class' weapon is refused; lava
   is judged by vanilla's recorded floor flat; clay pots break on landing; a spawned item's bobbing phase; a missile
   level with a head hits it; poison takes health only, with no thrust, armor or pain roll; a waggling floor moves by
   the bob table and carries a floating thing that rests on it; only vanilla's
   `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
-  wider passing, on purpose).
-- Open co-op runs (map, seed, players: first differing tic): 2/3 3p 704, 2/3 4p 714, 3/4 3p 807, 5/6 2p 974,
-  5/6 3p 552, 6/7 2p 512, 6/7 4p 198, 9/10 3p 1489, 12/13 3p 1071, 13/14 2p 801, 13/14 3p 531,
-  13/14 4p 793.
+  wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
+  floor flat.
+- Open co-op runs (map, seed, players: first differing tic): 3/4 3p 807, 5/6 2p 974, 5/6 3p 552, 6/7 4p 1138,
+  9/10 3p 1489, 12/13 3p 1071, 13/14 2p 801, 13/14 3p 531, 13/14 4p 793.
 - Deathmatch is not measured.
