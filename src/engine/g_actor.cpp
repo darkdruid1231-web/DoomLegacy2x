@@ -1654,8 +1654,6 @@ int Actor::HitFloor()
       th->SetState(S_SPLASH3);
     */
 
-    // TODO send noise alerts if this is a player and splash is big?
-
     DActor *p;
 
     if (game.mode == gm_hexen)
@@ -1734,6 +1732,11 @@ int Actor::HitFloor()
                 }
                 break;
         }
+
+        // vanilla Hexen P_HitFloor: monsters hear a player's big splash, in water, lava or sludge
+        if (!smallsplash && Inherits<PlayerPawn>() &&
+            (floortype == FLOOR_WATER || floortype == FLOOR_LAVA || floortype == FLOOR_SLUDGE))
+            P_NoiseAlert(this, this);
     }
     else if (game.mode == gm_heretic)
     {
