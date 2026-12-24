@@ -379,7 +379,11 @@ bool DActor::CheckMeleeRangeAt(fixed_t req_range)
 
     // added:19-03-98: check height now, so that damn imps cant attack
     //                 you if you stand on a higher ledge.
-    if (pl->Feet() > Top() || Feet() > pl->Top())
+    // 1x p_enemy.c:664: Doom applies that ledge test only when EV_legacy > 111.
+    // A vanilla demo leaves EV_legacy at 0, so an imp below the player still
+    // starts its melee instead of walking closer.
+    if ((game.mode >= gm_heretic || game.demoversion > 111) &&
+        (pl->Feet() > Top() || Feet() > pl->Top()))
         return false;
 
     if (!mp->CheckSight(this, target))
