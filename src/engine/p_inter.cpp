@@ -1271,8 +1271,10 @@ void Actor::Die(Actor *inflictor, Actor *source, int dtype)
 
     flags |= (MF_CORPSE | MF_DROPOFF); // it's dead now.
     flags &= ~MF_PICKUP;
-    if (game.mode >= gm_heretic)
-        flags &= ~MF_FLOAT; // Heretic and Hexen P_KillMobj: a dead floater no longer homes in on its target's height
+    // 1x p_inter.c:2173: a dead thing stops floating and chasing in the air. A Doom
+    // cacodemon corpse that kept MF_FLOAT still stepped toward its target's height,
+    // so it fell 4 units short of the 1.48.18 corpse on the next tic.
+    flags &= ~MF_FLOAT;
 
     // dead target is no more shootable (Heretic and Hexen always, as their P_KillMobj)
     if (!cv_solidcorpse.value || game.mode >= gm_heretic)
