@@ -691,16 +691,22 @@ bool Map::CoopRespawn(PlayerInfo *p)
         // vanilla G_DoReborn in a cooperative netgame: the player's own start, then the other starts in
         // order. A free one gets a teleport fog (G_CheckSpot) and the pawn's mobj roll (P_SpawnPlayer); a
         // player with no free start is put on its own start without a fog.
-        multimap<int, mapthing_t *>::iterator own = playerstarts.lower_bound(i);
-        if (own != playerstarts.end() && own->first == i)
+        // vanilla playerstarts[RebornPosition][n]: only the starts of the entrance the map was entered by count,
+        // and of several the last one
+        auto start_of = [&](int n)
         {
-            mapthing_t *own_m = own->second;
+            mapthing_t *found = NULL;
+            auto range = playerstarts.equal_range(n);
+            for (auto it = range.first; it != range.second; ++it)
+                if (it->second->args[0] == p->entrypoint)
+                    found = it->second;
+            return found;
+        };
+        if (mapthing_t *own_m = start_of(i))
+        {
             mapthing_t *cand[5] = {own_m, NULL, NULL, NULL, NULL};
             for (int k = 1; k <= 4; k++)
-            {
-                multimap<int, mapthing_t *>::iterator o = playerstarts.lower_bound(k);
-                cand[k] = (o != playerstarts.end() && o->first == k) ? o->second : NULL;
-            }
+                cand[k] = start_of(k);
             for (int k = 0; k <= 4; k++)
             {
                 mapthing_t *m = cand[k];
