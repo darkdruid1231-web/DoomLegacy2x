@@ -386,6 +386,10 @@ int sector_t::FindMinSurroundingLight(int max)
 
 bool sector_t::Active(special_e t)
 {
+    // vanilla Hexen: a floor or ceiling mover blocks both, a light effect blocks neither
+    if (game.mode == gm_hexen && t != lighting_special)
+        return floordata || ceilingdata;
+
     if (!compat::Get().boom)
         return floordata || ceilingdata || lightingdata;
     else
@@ -470,7 +474,8 @@ bool Map::TagBusy(unsigned tag)
     int i = -1;
     while ((i = FindSectorFromTag(tag, i)) >= 0)
     {
-        if (sectors[i].floordata || sectors[i].ceilingdata || sectors[i].lightingdata)
+        // only movers, as in vanilla: a light effect can last forever and the waiting script with it
+        if (sectors[i].floordata || sectors[i].ceilingdata)
             return true;
     }
     return false;
