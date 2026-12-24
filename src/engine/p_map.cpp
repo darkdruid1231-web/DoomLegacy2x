@@ -728,10 +728,11 @@ static bool PIT_CheckThing(Actor *thing)
         if (game.mode >= gm_heretic)
         {
             // Heretic and Hexen PIT_CheckThing: items are exempt (P_TouchSpecialThing has its own
-            // reach test). Hexen's over test is >=, Heretic's >
+            // reach test). Hexen's over test for a walking thing is >=; its missile test, and Heretic's, are >
             if (!(thing->flags & MF_SPECIAL))
             {
-                if (game.mode == gm_hexen ? tmthing->Feet() >= thing->Top() : tmthing->Feet() > thing->Top())
+                if ((game.mode == gm_hexen && (!(tmthing->flags & MF_MISSILE) || P_ActorType(tmthing) == MT_BAT)) ? tmthing->Feet() >= thing->Top()
+                                                                             : tmthing->Feet() > thing->Top())
                     return true; // over
                 if (tmthing->Top() < thing->Feet())
                     return true; // under
