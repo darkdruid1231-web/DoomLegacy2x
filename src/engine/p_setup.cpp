@@ -41,6 +41,7 @@
 #include "g_blockmap.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "hexen_rules.h"
 #include "m_random.h"
 #include "g_level.h"
 #include "g_map.h"
@@ -1754,7 +1755,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
         bi->flags = MF_NOBLOCKMAP;
         bi->flags2 |= MF2_NOPASSMOBJ; // vanilla blood has no MF2_PASSMOBJ, so no thing is passed over or under
 
-        // of the other Hexen things, only these have vanilla's MF2_PASSMOBJ
+        // of the other Hexen things, only these have vanilla's MF2_PASSMOBJ. Original demos need that limit; normal
+        // play keeps what the thing table says. Set both ways: the table lives on from one game to the next
         static const mobjtype_t passmobj[] = {
             MT_POTTERY1,     MT_POTTERY2,     MT_POTTERY3,     MT_PLAYER_FIGHTER, MT_PLAYER_CLERIC,
             MT_PLAYER_MAGE,  MT_PIGPLAYER,    MT_PIG,          MT_CENTAUR,        MT_CENTAURLEADER,
@@ -1762,10 +1764,22 @@ bool Map::Setup(tic_t start, bool spawnthings)
             MT_SERPENT,      MT_SERPENTLEADER, MT_BISHOP,      MT_DRAGON,         MT_FIREDEMON,
             MT_ICEGUY,       MT_FIGHTER_BOSS, MT_CLERIC_BOSS,  MT_MAGE_BOSS,      MT_SORCBOSS,
             MT_DEMON_MASH,   MT_DEMON2_MASH,  MT_ETTIN_MASH,   MT_CENTAUR_MASH,   MT_BAT};
-        for (int i = MT_HEXEN; i <= MT_HEXEN_END; i++)
-            aid[i]->flags2 |= MF2_NOPASSMOBJ;
+        const int count = MT_HEXEN_END - MT_HEXEN + 1;
+        static bool table_blocks[count], saved = false;
+        bool listed[count] = {false};
         for (mobjtype_t t : passmobj)
-            aid[t]->flags2 &= ~MF2_NOPASSMOBJ;
+            listed[t - MT_HEXEN] = true;
+        for (int i = 0; i < count; i++)
+        {
+            ActorInfo *ai = aid[MT_HEXEN + i];
+            if (!saved)
+                table_blocks[i] = (ai->flags2 & MF2_NOPASSMOBJ) != 0;
+            if (hexen::TypeBlocksAtAnyHeight(demoplayback && demo_raven, listed[i], table_blocks[i]))
+                ai->flags2 |= MF2_NOPASSMOBJ;
+            else
+                ai->flags2 &= ~MF2_NOPASSMOBJ;
+        }
+        saved = true;
     }
 
     CONS_Printf("Loading map %s...\n", lumpname.c_str());

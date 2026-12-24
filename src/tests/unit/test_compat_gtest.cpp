@@ -887,3 +887,12 @@ TEST(HexenPassMobj, OnlyFlaggedMoversAndMissilesGetAHeightTest)
     EXPECT_FALSE(hexen::PassesThing(false, true, false, z + 16, z + 16 + h, z, z + 16));
     EXPECT_TRUE(hexen::PassesThing(false, true, true, z + 17, z + 17 + h, z, z + 16));
 }
+
+// Normal play lets things pass over each other as 2.x did; only the original games' demos block as vanilla does.
+TEST(HexenPassMobj, VanillaBlockingIsForOriginalDemosOnly)
+{
+    EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(true, false, false));   // vanilla: unflagged type
+    EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(true, true, true));    // vanilla: flagged type
+    EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(false, false, false)); // normal play: the thing table decides
+    EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(false, true, true));
+}

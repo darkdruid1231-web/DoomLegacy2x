@@ -66,6 +66,13 @@ inline bool PassesThing(bool passmobj, bool missile, bool thing_special, T feet,
     return missile && (feet > thing_top || top < thing_feet);
 }
 
+/// Is a thing type blocked by other things at any height? Vanilla Hexen lets only its MF2_PASSMOBJ types pass over
+/// or under; that limit is kept for the original games' demos. Otherwise 2.x's own thing table decides.
+inline bool TypeBlocksAtAnyHeight(bool vanilla_demo, bool vanilla_passmobj, bool table_blocks)
+{
+    return vanilla_demo ? !vanilla_passmobj : table_blocks;
+}
+
 } // namespace hexen
 
 #endif

@@ -724,7 +724,9 @@ static bool PIT_CheckThing(Actor *thing)
     if (game.mode == gm_hexen)
     {
         // only the mover's MF2_PASSMOBJ counts, which P_KillMobj clears
-        const bool passmobj = !(tmthing->flags2 & MF2_NOPASSMOBJ) && !(tmthing->flags & MF_CORPSE);
+        // (a missile has only its own strict height test, except the bat, which vanilla flags too)
+        const bool passmobj = !(tmthing->flags2 & MF2_NOPASSMOBJ) && !(tmthing->flags & MF_CORPSE) &&
+                              (!(tmthing->flags & MF_MISSILE) || P_ActorType(tmthing) == MT_BAT);
         if (passmobj && P_ActorType(tmthing) == MT_BISHOP && P_ActorType(thing) == MT_BISHOP)
             return false; // bishops don't fly over each other
         if (hexen::PassesThing(passmobj, (tmthing->flags & MF_MISSILE) != 0, (thing->flags & MF_SPECIAL) != 0,

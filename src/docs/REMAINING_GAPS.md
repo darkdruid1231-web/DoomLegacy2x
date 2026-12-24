@@ -272,7 +272,8 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   is judged by vanilla's recorded floor flat; clay pots break on landing; a spawned item's bobbing phase; a missile
   level with a head hits it; poison takes health only, with no thrust, armor or pain roll; a waggling floor moves by
   the bob table and carries a floating thing that rests on it; only vanilla's
-  `MF2_PASSMOBJ` types and missiles pass over or under a thing.
+  `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
+  wider passing, on purpose).
 - Open co-op runs (map, seed, players: first differing tic): 2/3 3p 704, 2/3 4p 714, 3/4 3p 807, 5/6 2p 974,
   5/6 3p 552, 6/7 2p 512, 6/7 4p 198, 9/10 3p 1489, 12/13 3p 1071, 13/14 2p 801, 13/14 3p 531,
   13/14 4p 793.

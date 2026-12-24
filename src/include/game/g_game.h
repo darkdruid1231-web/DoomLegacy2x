@@ -264,6 +264,7 @@ void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, R
 // demos, in g_demo.cpp
 extern bool demorecording;
 extern bool demoplayback;
+extern bool demo_raven; ///< meaningful while demoplayback is set
 extern bool timingdemo;
 extern bool singledemo;
 void G_RecordDemo(char *name);
