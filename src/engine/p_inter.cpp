@@ -21,6 +21,7 @@
 /// \file
 /// \brief Actor interactions (collisions, damage, death).
 
+#include "hexen_rules.h"
 #include "monsterai.h"
 #include "monsterinfight.h"
 #include <math.h>
@@ -1247,6 +1248,9 @@ bool PlayerPawn::FallingDamage(float v)
         return false; // no damage
 
     P_NoiseAlert(this, this); // monsters hear the thump
+
+    if (game.mode == gm_hexen)
+        return Damage(NULL, NULL, hexen::FallingDamage(fixed_t(v).value(), health), dt_crushing);
 
     if (v >= 63)
     {

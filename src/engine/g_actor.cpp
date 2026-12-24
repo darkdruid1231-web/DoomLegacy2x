@@ -1121,7 +1121,13 @@ void Actor::LandOnFloor(bool floor)
 {
     float v = vel.z.Float();
 
-    if (subsector->sector->floortype >= FLOOR_LIQUID)
+    // vanilla Hexen P_ZMovement: a player landing in water or lava takes the full falling damage, and a flying
+    // player takes none
+    const bool hexen_player = game.mode == gm_hexen && Inherits<PlayerPawn>();
+    if (hexen_player && (eflags & MFE_FLY))
+        v = 0;
+
+    if (!hexen_player && subsector->sector->floortype >= FLOOR_LIQUID)
         v *= 0.5; // less falling damage
 
     if (cv_fallingdamage.value && v < -cv_fallingdamage.value)

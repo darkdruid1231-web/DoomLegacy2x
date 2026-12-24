@@ -26,6 +26,7 @@
 ///    read them arrive with the follow-up tasks.
 
 #include "compat.h"
+#include "hexen_rules.h"
 
 #include <gtest/gtest.h>
 
@@ -825,4 +826,17 @@ TEST(CompatFamily, Mbf21ContentOnlyAppliesToDoom)
     EXPECT_EQ(0, compat::Get().mbf21);
     compat::Get().all_detect = 0;
     compat::SetFamily(compat::FAMILY_DOOM);
+}
+
+// Vanilla Hexen (chocolate-doom src/hexen/p_inter.c P_FallingDamage), not 1x, which had no Hexen.
+// Momentum is raw 16.16 downward speed.
+TEST(HexenFallingDamage, FixedPointLikeVanilla)
+{
+    const int U = 1 << 16;
+    EXPECT_EQ(2, hexen::FallingDamage(47 * U / 2, 100));
+    EXPECT_EQ(6, hexen::FallingDamage(25 * U, 100));
+    EXPECT_EQ(28, hexen::FallingDamage(33 * U, 100));
+    EXPECT_EQ(19, hexen::FallingDamage(38 * U, 20));  // below 39 the fall leaves 1 health
+    EXPECT_EQ(53, hexen::FallingDamage(40 * U, 20));
+    EXPECT_EQ(10000, hexen::FallingDamage(63 * U, 100));
 }
