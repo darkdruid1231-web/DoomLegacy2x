@@ -114,6 +114,8 @@ their game because the host left.
 
 ## Known limits now
 
+- Both ends need the same network format: raise `NET_PROTOCOL` (`n_connection.h`) with every change
+  to the packets.
 - Steps 4 to 6 are not done.
 - Server console commands that change the game (`kill <player>`, `kill monsters`, cheats) act on the
   server only and put the clients out of sync.

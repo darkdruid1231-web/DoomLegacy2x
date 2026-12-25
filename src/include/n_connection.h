@@ -25,9 +25,11 @@
 #ifndef n_connection_h
 #define n_connection_h 1
 
+#include "doomdef.h"
 #include "tnl_stub.h"
 #include "data/d_ticcmd.h"
 #include "ticstream.h"
+#include <string>
 #include <deque>
 #include <map>
 #include "data/d_ticcmd.h"
@@ -74,6 +76,12 @@ enum PacketType
 
 /// Flags of a roster entry.
 enum { ROSTER_BOT = 0x01 };
+
+/// What both ends of a connection must agree on besides the game version.  Raise the number with
+/// every change to the packets: builds that differ refuse each other instead of misbehaving.
+/// An older build sends the bare version string, so it is refused too.
+#define NET_PROTOCOL "2"
+std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
 ///

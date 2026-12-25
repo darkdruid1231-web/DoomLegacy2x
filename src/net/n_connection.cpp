@@ -141,11 +141,16 @@ void LConnection::Drain()
     }
 }
 
+std::string NetVersionString()
+{
+    return std::string(LEGACY_VERSIONSTRING) + " net" NET_PROTOCOL;
+}
+
 // client
 void LConnection::writeConnectRequest(lnet::BitStream *stream)
 {
     stream->write(LEGACY_VERSION);
-    stream->writeString(LEGACY_VERSIONSTRING);
+    stream->writeString(NetVersionString().c_str());
 
     joining_players.clear();
 
@@ -209,10 +214,10 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         return false;
     }
 
-    if (version != LEGACY_VERSION || strcmp(temp, LEGACY_VERSIONSTRING))
+    if (version != LEGACY_VERSION || NetVersionString() != temp)
     {
         sprintf(temp,
-                "Different Legacy versions cannot play a net game! (Server version %d.%d%s)",
+                "Both ends need the same build to play a net game! (Server version %d.%d%s)",
                 LEGACY_VERSION / 100,
                 LEGACY_VERSION % 100,
                 LEGACY_VERSIONSTRING);

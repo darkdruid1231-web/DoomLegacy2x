@@ -496,13 +496,30 @@ TEST(JoinDecode, AShortRequestAddsNobody)
     uint8_t buf[128];
     lnet::BitStream w(buf, sizeof(buf));
     w.write(LEGACY_VERSION);
-    w.writeString(LEGACY_VERSIONSTRING);
+    w.writeString(NetVersionString().c_str());
     w.write(unsigned(1)); // one player, and then the packet ends
     lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
     const char *err = "";
     EXPECT_FALSE(c.readConnectRequest(&r, &err));
     EXPECT_TRUE(game.Players.empty());
     EXPECT_TRUE(c.player.empty());
+}
+
+// a build from before the tic stream has the same game version, but cannot follow it
+TEST(JoinDecode, ABuildWithAnotherNetworkFormatIsRefused)
+{
+    game.ClearPlayers();
+    LConnection c;
+    uint8_t buf[128];
+    lnet::BitStream w(buf, sizeof(buf));
+    w.write(LEGACY_VERSION);
+    w.writeString(LEGACY_VERSIONSTRING);
+    w.write(unsigned(1));
+    lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
+    const char *err = "";
+    EXPECT_FALSE(c.readConnectRequest(&r, &err));
+    EXPECT_NE(nullptr, strstr(err, "same build")) << err;
+    EXPECT_TRUE(game.Players.empty());
 }
 
 TEST_F(Join, AShortRosterDoesNotDropTheOtherPlayers)
