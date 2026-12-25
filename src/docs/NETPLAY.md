@@ -117,6 +117,10 @@ their game because the host left.
 
 ## Known limits now
 
+- **Bots think on the server only, so thinking must change nothing.**  In a net game their look
+  ahead collects no items and pushes no walls, and stopping short of a drop travels as an input
+  (`TC_BRAKE`).  1x does both while thinking (`b_game.c` 2658, 2854) and lets its repair catch up.
+  Playing alone is as in 1x.
 - Both ends need the same network format: raise `NET_PROTOCOL` (`n_connection.h`) with every change
   to the packets.
 - Steps 4 to 6 are not done.

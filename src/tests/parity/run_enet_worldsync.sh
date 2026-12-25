@@ -15,10 +15,13 @@
 #         comes when the intermission's time is up and not before.
 # repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
 #         player moved, or every monster killed) and the server has to put it right.
+# dm      three clients in a deathmatch: dying, respawning and frags.
+# bots    two clients, and the server adds two bots.
+# split   two clients, the first with two players on one screen.
 # long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split]
 # DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
@@ -70,6 +73,16 @@ repair_nudge|repair_massacre)
     CLIENTS=2; TICS=900; LIMIT=200; SERVER_ARGS="-warp 15 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight"
     REPAIR=${SCENARIO#repair_} ;; # repair is on by default
+dm)
+    CLIENTS=3; TICS=1200; SERVER_ARGS="-warp 11 -skill 4 -deathmatch -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game" ;;
+bots)
+    CLIENTS=2; TICS=900; SERVER_ARGS="-warp 11 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    ATTIC="5 addbot; addbot" ;;
+split)
+    CLIENTS=2; TICS=700; SERVER_ARGS="-warp 15 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game" ;;
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
@@ -95,7 +108,10 @@ run() {
 set --
 [ "$KICKED_AT" ] && set -- -attic "$KICKED_AT" "kick 2"
 [ "$ATTIC" ] && set -- -attic "${ATTIC%% *}" "${ATTIC#* }"
-run server -statedump "$T/server.txt" -dedicated -server "$CLIENTS" -port "$PORT" -netpace 28 \
+# the server starts when this many players are in
+PLAYERS=$CLIENTS
+[ "$SCENARIO" = split ] && PLAYERS=$((CLIENTS + 1))
+run server -statedump "$T/server.txt" -dedicated -server "$PLAYERS" -port "$PORT" -netpace 28 \
     -maxtics $((TICS * 3)) $SERVER_ARGS "$@" >"$T/server.log" 2>&1 &
 SP=$!
 i=0
@@ -131,6 +147,7 @@ client() {
     # vote: the second player never presses anything between the levels
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     [ "$REPAIR" ] && [ "$number" = 2 ] && set -- -desync 150 "$REPAIR" "$@"
+    [ "$SCENARIO" = split ] && [ "$number" = 1 ] && set -- -splitscreen "$@"
     run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
         -connect "127.0.0.1:$CONNECT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
