@@ -537,8 +537,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
     // Lockstep: a client runs a level tic only when the server's packet for it arrives
     // (CL_HandleTic, from net->Update above).
     while (elapsed-- > 0)
-        if (server ||
-            (state != GS_LEVEL && !(netgame && (state == GS_INTERMISSION || state == GS_FINALE))))
+        if ((server && !(net && net->MigrationWaiting())) ||
+            (!server && state != GS_LEVEL && !(netgame && (state == GS_INTERMISSION || state == GS_FINALE))))
             Ticker();
 }
 
@@ -850,6 +850,12 @@ void Command_Quit_f();
 void Command_Connect_f();
 void Command_Reset_f();
 void Command_ExitGame_f();
+extern consvar_t cv_sv_hostmigration;
+static void Command_Migrate_f()
+{
+    if (game.net)
+        game.net->CL_Migrate();
+}
 void Command_RestartLevel_f();
 void Command_ExitLevel_f();
 void Command_Turbo_f();
@@ -947,6 +953,7 @@ void SV_Init()
     COM.AddCommand("connect", Command_Connect_f);
     COM.AddCommand("reset", Command_Reset_f);
     COM.AddCommand("exitgame", Command_ExitGame_f);
+    COM.AddCommand("migrate", Command_Migrate_f);
     COM.AddCommand("restartlevel", Command_RestartLevel_f);
     COM.AddCommand("exitlevel", Command_ExitLevel_f);
     COM.AddCommand("turbo", Command_Turbo_f);
@@ -999,6 +1006,7 @@ void SV_Init()
     cv_server3.Reg();
     cv_servername.Reg();
     cv_allownewplayers.Reg();
+    cv_sv_hostmigration.Reg();
     NetFile_Register();
     NetRepair_Register();
     NetWait_Register();

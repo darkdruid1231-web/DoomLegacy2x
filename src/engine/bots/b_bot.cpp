@@ -271,6 +271,30 @@ void Command_AddBot_f()
         game.net->SV_SendRoster(); // the clients learn about the bot
 }
 
+void B_AdoptBots()
+{
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+    {
+        PlayerInfo *p = i->second;
+        if (!p || !p->bot || p->playerstate == PST_REMOVE)
+            continue;
+        int slot;
+        for (slot = 0; slot < NUM_LOCALBOTS; slot++)
+            if (!LocalPlayers[NUM_LOCALHUMANS + slot].info)
+                break;
+        if (slot == NUM_LOCALBOTS)
+            break;
+        EnsureInit();
+        LocalPlayerInfo *lp = &LocalPlayers[NUM_LOCALHUMANS + slot];
+        lp->name = p->name;
+        lp->info = p;
+        lp->pnumber = p->number;
+        B_DestroyBot(lp);
+        // what the old host's bot was thinking is lost; its skill is chosen afresh
+        lp->ai = new ACBot(botcfg::SkillFor(cv_bot_skill.value, int(game.skill), unsigned(E_Random())));
+    }
+}
+
 void B_RegulateBots(int req)
 {
     int existing = 0;

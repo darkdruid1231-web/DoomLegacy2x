@@ -428,11 +428,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // of a player the server does not control builds that from the pawn.  Start both from the
     // spawn angle, as 1x does with localangle, or a remote player would face 0 until it turns.
     // (A bot builds its ticcmd from the pawn each tic and, as in 1x, its last ticcmd is left alone.)
-    bool is_bot = false;
-    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
-        if (LocalPlayers[i].info == pi && LocalPlayers[i].ai)
-            is_bot = true;
-    if (!is_bot)
+    // pi->bot, not whether this machine runs the bot's AI: every machine has to do the same.
+    if (!pi->bot)
     {
         extern short demo_spawn_turn;
         pi->cmd.yaw = (p->yaw >> 16) + demo_spawn_turn;

@@ -72,6 +72,7 @@ enum PacketType
     PKT_AFTER_S2C,      ///< an event, with the number of the tic it comes after
     PKT_TICACK_C2S,     ///< the client has every tic up to this number
     PKT_ORDER_S2C,      ///< a ServerOrder
+    PKT_SUCCESSOR_S2C,  ///< who hosts if this server is lost (n_migrate.cpp)
     PKT_TEST = 0xFF
 };
 
@@ -81,7 +82,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "4"
+#define NET_PROTOCOL "5"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
@@ -234,6 +235,12 @@ class LConnection : public GhostConnection
     uint8_t join_command = 0;
     /// Client: what has arrived since the server made the savegame that is still downloading.
     /// It changes the game, so it must be applied to the loaded savegame, in order.
+    uint32_t resume_token = 0; ///< server: the client's key to its players after a migration
+    uint16_t listen_port = 0;  ///< server: where the client would host
+    const Address &getRemoteAddress() const
+    {
+        return remoteAddress;
+    }
     bool savegame_wanted = false; ///< server: waits for a level that can be sent
     void Drain(); ///< apply what the tic stream has ready, in the server's order
 

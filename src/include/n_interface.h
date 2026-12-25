@@ -30,6 +30,7 @@
 #include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
 #include "data/d_ticcmd.h"
+#include <map>
 #include <functional>
 #include <string>
 #include <vector>
@@ -69,6 +70,20 @@ struct ServerOrder
 void SV_RunOrder(const ServerOrder &o);
 
 void ApplyMapChange(int mapnumber, int entrypoint); // net/sv_cmds.cpp
+
+/// What a client needs to carry on when its host is lost (net/n_migrate.cpp).
+struct MigrationPlan
+{
+    bool valid = false;
+    bool me = false;   ///< we are the next host
+    Address host;      ///< else: where to find it
+    uint32_t token = 0; ///< our key to our players there
+    std::vector<int> old_host; ///< the players who leave with the host
+    std::map<uint32_t, std::vector<int>> others; ///< next host: everyone's keys and players
+};
+
+/// A new private key for a client's players, never 0.
+uint32_t NewResumeToken();
 
 class LNetInterface
 {
@@ -273,6 +288,20 @@ class LNetInterface
     /// \param seen_tic the last server tic the client had run when it made the command
     void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0,
                          uint32_t seen_tic = 0);
+
+    // --- Host migration (net/n_migrate.cpp) ---
+    MigrationPlan plan;        ///< client: from the server, kept in case it is lost
+    uint32_t resume_token = 0; ///< client: rejoining after a migration with this key
+    Address rejoin_address;       ///< client: the new host, to try again
+    unsigned rejoin_deadline = 0; ///< and until when, in tics
+    std::map<uint32_t, std::vector<int>> expected; ///< new host: who has yet to come back
+    unsigned migrate_deadline = 0; ///< new host: when to stop waiting for them, in tics
+
+    void SV_SendSuccessor();
+    void CL_HandleSuccessor(BitStream *stream);
+    bool CL_HostLost(); ///< client: can the game go on without the host?
+    void CL_Migrate();  ///< then go on: become the host, or find the new one
+    bool MigrationWaiting(); ///< new host: true while the game waits for the others
 
     /// Server: called at the start of a level tic.  Takes the inputs that have arrived and
     /// sends the set this tic will use to all clients.

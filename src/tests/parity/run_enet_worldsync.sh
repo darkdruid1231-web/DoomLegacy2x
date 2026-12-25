@@ -19,10 +19,16 @@
 # bots    two clients, and the server adds two bots.
 # split   two clients, the first with two players on one screen.
 # orders  two clients; the server kills a player, then every monster.
+# migrate three clients; a player hosts, and leaves.  Client 1 takes over and the game goes on.
+# migrate_crash  the same, but the host is killed and says nothing.
+# migrate_bots   the host has a bot, which the new host takes over.
+# migrate_twice  the new host leaves too, and client 2 takes over.
+# migrate_exit   the host leaves between two levels.
+# hosted_bots    a player hosts, two clients join, and there is a bot.
 # long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split|orders]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split|orders|migrate|migrate_crash|migrate_bots|migrate_twice|migrate_exit|hosted_bots]
 # DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
@@ -88,6 +94,19 @@ orders)
     CLIENTS=2; TICS=700; SERVER_ARGS="-warp 15 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     ATTIC="150 kill 1; kill monsters" ;;
+migrate|migrate_crash|migrate_bots|migrate_twice|migrate_exit)
+    CLIENTS=3; TICS=700; LIMIT=150; SERVER_ARGS="-warp 15 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    HOSTQUIT=250; HEIR=1; OTHERS="2 3"; LEFT=3
+    # four in all: a fifth in co-op has no spot to start on E1M5
+    [ "$SCENARIO" = migrate_bots ] && { CLIENTS=2; OTHERS="2"; SERVER_ARGS="$SERVER_ARGS +bots 1"; LEFT=3; }
+    [ "$SCENARIO" = migrate_exit ] && { SERVER_ARGS="$SERVER_ARGS +intermissiontime 8"; CLIENT_ARGS="$CLIENT_ARGS -interwait 999999"; }
+    [ "$SCENARIO" = migrate_twice ] && { HEIR=2; OTHERS="3"; LEFT=2; TICS=900; LIMIT=200; } ;;
+hosted_bots)
+    # like bots, but the server is a player too
+    CLIENTS=2; TICS=600; LIMIT=150; SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 1"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    HOSTED_PLAYER=1 ;;
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
@@ -116,11 +135,23 @@ set --
 # the server starts when this many players are in
 PLAYERS=$CLIENTS
 [ "$SCENARIO" = split ] && PLAYERS=$((CLIENTS + 1))
-run server -statedump "$T/server.txt" -dedicated -server "$PLAYERS" -port "$PORT" -netpace 28 \
+HOSTED="-dedicated"
+if [ "$HOSTED_PLAYER" ]; then
+    PLAYERS=$((CLIENTS + 1))
+    HOSTED="-netmove -netfight"
+fi
+if [ "$HOSTQUIT" ]; then
+    PLAYERS=$((CLIENTS + 1)) # the host plays too
+    HOSTED="-netmove -netfight"
+    [ "$SCENARIO" != migrate_crash ] && set -- -attic "$HOSTQUIT" "quit"
+    [ "$SCENARIO" = migrate_exit ] && set -- -attic "$HOSTQUIT" "exitlevel; wait 70; quit"
+fi
+run server -statedump "$T/server.txt" $HOSTED -server "$PLAYERS" -port "$PORT" -netpace 28 \
     -maxtics $((TICS * 3)) $SERVER_ARGS "$@" >"$T/server.log" 2>&1 &
 SP=$!
 i=0
-while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
+# a dedicated server prints to the console, a playing one to stdout.txt
+while ! grep -qs "ENet server initialized" "$T/server.log" "$T/server/stdout.txt"; do
     i=$((i + 1))
     if [ "$i" -ge 80 ] || ! kill -0 "$SP" 2>/dev/null; then
         echo "FAIL: server never opened the ENet socket"
@@ -153,6 +184,12 @@ client() {
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     [ "$REPAIR" ] && [ "$number" = 2 ] && set -- -desync 150 "$REPAIR" "$@"
     [ "$SCENARIO" = split ] && [ "$number" = 1 ] && set -- -splitscreen "$@"
+    # the first one in will be the next host: it listens here, and stays to the end
+    if [ "$HOSTQUIT" ]; then
+        set -- -port $((PORT + 2000 + number)) "$@"
+        [ "$number" = "$HEIR" ] && tics=$((tics + 300))
+        [ "$SCENARIO" = migrate_twice ] && [ "$number" = 1 ] && set -- -attic 500 "quit" "$@"
+    fi
     run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
         -connect "127.0.0.1:$CONNECT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
@@ -168,6 +205,27 @@ if [ "$KICKED_AT" ]; then
         sleep 0.25
     done
     client 2 "$TICS"
+elif [ "$HOSTQUIT" ]; then
+    client 1 "$TICS"
+    i=0
+    until grep -qs "(player 2)" "$T/server.log" "$T/server/stdout.txt" || [ "$i" -ge 80 ]; do
+        i=$((i + 1))
+        sleep 0.25
+    done
+    n=2
+    while [ "$n" -le "$CLIENTS" ]; do
+        client "$n" "$TICS"
+        n=$((n + 1))
+    done
+    if [ "$SCENARIO" = migrate_crash ]; then
+        i=0
+        until grep -q "^T $HOSTQUIT " "$T/server.txt" 2>/dev/null || [ "$i" -ge 240 ]; do
+            i=$((i + 1))
+            sleep 0.25
+        done
+        pkill -9 -P "$SP" 2>/dev/null || true
+        kill -9 "$SP" 2>/dev/null || true
+    fi
 else
     n=1
     while [ "$n" -le "$CLIENTS" ]; do
@@ -267,6 +325,29 @@ if [ "$REPAIR" ]; then
         echo "FAIL: client 2 is still different at the end"
         grep -E "Consistency|Repair|Kick|savegame" "$T/server.log" | head -30; exit 1; }
     echo "PASS: client 2 was repaired"
+    exit 0
+fi
+
+if [ "$HOSTQUIT" ]; then
+    grep -qF "You are the host now" "$T/client$HEIR.log" "$T/client$HEIR/stdout.txt" ||
+        { echo "FAIL: client $HEIR never took over"; tail -n 8 "$T/client$HEIR.log"; exit 1; }
+    died=$(grep "^T " "$T/server.txt" | tail -n 1 | cut -d' ' -f2)
+    [ "$died" -lt $((HOSTQUIT + 150)) ] || { echo "FAIL: the host was still there at tic $died"; exit 1; }
+    ! grep -qhs "Consistency failure" "$T/server.log" "$T/server/stdout.txt" "$T/client$HEIR.log" "$T/client$HEIR/stdout.txt" ||
+        { echo "FAIL: the machines disagreed"; grep -hs -m4 "Consistency failure" "$T/server.log" "$T/server/stdout.txt" "$T/client$HEIR.log" "$T/client$HEIR/stdout.txt"; exit 1; }
+    # from here the new host is the reference
+    cp "$T/client$HEIR.txt" "$T/server.txt"
+    for n in $OTHERS; do
+        t=$(grep -c "^T " "$T/client$n.txt")
+        [ "$t" -ge "$TICS" ] || { echo "FAIL: client $n stopped after $t tics"; tail -n 8 "$T/client$n.log"; exit 1; }
+        same_at_end "$n" 300 || { echo "FAIL: client $n differs from the new host"; exit 1; }
+    done
+    last=$(grep "^T " "$T/server.txt" | tail -n 1 | cut -d' ' -f2)
+    [ "$last" -ge $((HOSTQUIT + 300)) ] || { echo "FAIL: the game ended at tic $last"; exit 1; }
+    # the old host's own player is gone, everyone else is there
+    grep -qhF "goes on with $LEFT players" "$T/client$HEIR.log" "$T/client$HEIR/stdout.txt" ||
+        { echo "FAIL: not $LEFT players:"; grep -h "goes on with" "$T/client$HEIR.log" "$T/client$HEIR/stdout.txt"; exit 1; }
+    echo "PASS: the game went on with client $HEIR as host"
     exit 0
 fi
 
