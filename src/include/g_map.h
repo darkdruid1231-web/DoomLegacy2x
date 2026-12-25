@@ -359,6 +359,9 @@ class Map
     bool Setup(tic_t start, bool spawnthings = true);
     /// make the actors of a loaded savegame ready for a client (heights, apos/avel)
     void SyncActorsAfterLoad();
+    /// Savegame: what the game logic reads and the rest of the archive does not hold exactly.
+    /// Stores or retrieves; comes after the maps and players, so that pointers resolve.
+    void SerializeExact(class LArchive &a);
     void LoadVertexes(int lump);
     void LoadSegs(int lump);
     void LoadSubsectors(int lump);

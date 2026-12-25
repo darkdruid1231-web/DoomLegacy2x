@@ -211,6 +211,18 @@ target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
+# test_random_gtest: the simulation's fractional random numbers can be saved.
+# ---------------------------------------------------------------------------
+add_executable(test_random_gtest unit/test_random_gtest.cpp ${CMAKE_SOURCE_DIR}/util/m_random.cpp)
+target_include_directories(test_random_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_random_gtest PRIVATE gtest)
+target_compile_definitions(test_random_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME random_gtest COMMAND test_random_gtest)
+
+# ---------------------------------------------------------------------------
 # test_rpc_decode_gtest — variable-length string reads fail closed when the
 # packet ends early or the text does not fit. Header-only BitStream, no engine.
 # ---------------------------------------------------------------------------
@@ -450,7 +462,22 @@ add_test(NAME enet_worldsync_combat
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} combat)
 set_tests_properties(enet_worldsync_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_join
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} join)
+set_tests_properties(enet_worldsync_join PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_kick
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} kick)
+set_tests_properties(enet_worldsync_kick PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endif()
+
+add_test(NAME save_exact
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
@@ -1250,6 +1277,9 @@ if(WIN32)
       enet_multiclient
       enet_worldsync_patrol
       enet_worldsync_combat
+      enet_worldsync_join
+      enet_worldsync_kick
+      save_exact
       chex_smoke
       fsflags_system
       fsfuncs_system

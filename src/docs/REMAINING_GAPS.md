@@ -176,10 +176,10 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - Scattered TODOs in MD3, map and actor (mostly edge cases). Polyobject and morph TODOs in `p_polyobj.cpp` / `p_user.cpp` are done (`polyobj_morph_gtest`).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
-### Netplay is lockstep; only a new game works
+### Netplay is lockstep; one Doom level works
 
-See `NETPLAY.md` for the design and the steps still open (joining a running game, map changes,
-packet loss, Heretic/Hexen, host migration).
+New games, joining and leaving a running level stay in sync. See `NETPLAY.md` for the design and the
+steps still open (map changes, packet loss, Heretic/Hexen, host migration).
 
 ### What already works for multiplayer
 - Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).

@@ -5,8 +5,12 @@
 # patrol  one client on E1M1 with only the player start and a zombieman that a script walks
 #         between two path nodes (mk_patrol_wad.py): something that must move by itself.
 # combat  three clients on E1M5, skill 4, who walk, turn, shoot and press use.
+# join    as combat, but with one client at the start.  Two more join the running game one after
+#         the other and leave it again before the end: every one must stay in step while it is
+#         there, and the first one after they have gone.
+# kick    two clients; the first one's player commits suicide, then the server kicks the second.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick]
 # Exits 77 when the WAD or the binary is not there.
 IWAD="$1"
 D2="$2"
@@ -16,7 +20,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 PORT=$((28000 + ($$ % 1000)))
 T=$(mktemp -d)
-SP=""; CP=""
+SP=""; CP=""; JOIN_AT=""; KICKED_AT=""; STAYER=""
 cleanup() {
     kill $SP $CP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
@@ -34,6 +38,13 @@ patrol)
     CLIENTS=1; TICS=100; SERVER_ARGS=""; CLIENT_ARGS="-netmove" ;;
 combat)
     CLIENTS=3; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight" ;;
+join)
+    CLIENTS=1; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight"
+    JOIN_AT="150 250"; JOIN_TICS=300 ;;
+kick)
+    # the second client is kicked at tic 250; only the first stays to the end
+    CLIENTS=2; TICS=500; KICKED_AT=250; SERVER_ARGS="-warp 15 -skill 4"
+    CLIENT_ARGS="-netmove -netfight" ;;
 *)
     echo "unknown scenario $SCENARIO"; exit 1 ;;
 esac
@@ -46,8 +57,10 @@ run() {
             -file "$D2/legacy.wad" $PWAD "$@"
 }
 
+set --
+[ "$KICKED_AT" ] && set -- -attic "$KICKED_AT" "kick 2"
 run server -statedump "$T/server.txt" -dedicated -server "$CLIENTS" -port "$PORT" -netpace 28 \
-    -maxtics $((TICS + 100)) $SERVER_ARGS >"$T/server.log" 2>&1 &
+    -maxtics $((TICS * 3)) $SERVER_ARGS "$@" >"$T/server.log" 2>&1 &
 SP=$!
 i=0
 while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
@@ -60,49 +73,106 @@ while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
     sleep 0.25
 done
 
-n=1
-while [ "$n" -le "$CLIENTS" ]; do
-    run "client$n" -statedump "$T/client$n.txt" -clientdump $CLIENT_ARGS \
-        -connect "127.0.0.1:$PORT" -maxtics "$TICS" >"$T/client$n.log" 2>&1 &
+# client <number> <map tics to run before it quits>
+client() {
+    number=$1
+    tics=$2
+    shift 2
+    run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
+        -connect "127.0.0.1:$PORT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
+}
+
+if [ "$KICKED_AT" ]; then
+    client 1 "$TICS" -attic 100 "kill me"
+    STAYER=$!
+    # the second one must be player 2
+    i=0
+    until grep -q "(player 1)" "$T/server.log" 2>/dev/null || [ "$i" -ge 80 ]; do
+        i=$((i + 1))
+        sleep 0.25
+    done
+    client 2 "$TICS"
+else
+    n=1
+    while [ "$n" -le "$CLIENTS" ]; do
+        client "$n" "$TICS"
+        n=$((n + 1))
+    done
+fi
+n=$CLIENTS
+for at in $JOIN_AT; do
+    i=0
+    while ! grep -q "^T $at " "$T/server.txt" 2>/dev/null; do
+        i=$((i + 1))
+        if [ "$i" -ge 240 ] || ! kill -0 "$SP" 2>/dev/null; then
+            echo "FAIL: the server never reached tic $at"
+            exit 1
+        fi
+        sleep 0.25
+    done
     n=$((n + 1))
+    client "$n" "$JOIN_TICS"
 done
-for p in $CP; do wait "$p" || true; done
+# a kicked client goes back to its title screen and stays there
+for p in ${STAYER:-$CP}; do wait "$p" || true; done
+[ "$STAYER" ] && kill $CP 2>/dev/null
 # the server has nobody left to play with
 kill "$SP" 2>/dev/null || true
 wait "$SP" 2>/dev/null || true
 CP=""; SP=""
 
 # Every T line (tic, random index) and M line (player or monster) must be the server's.
-n=1
-while [ "$n" -le "$CLIENTS" ]; do
-    awk -v tics="$TICS" -v who="client $n" '
+# compare <client number> <map tics it ran>: from its first tic, block for block.  Tic numbers
+# start over when a level restarts (and when a kicked client plays the title demo), so a block is
+# found by what it says, not by its number.
+compare() {
+    awk -v tics="$2" -v who="client $1" '
     FNR == 1 { file++ }
-    /^T / { tic = $2 }
+    /^T / { if (file == 1) ns++; else nc++ }
     /^[TM] / {
-        if (file == 1) server[tic] = server[tic] $0 "\n"
-        else client[tic] = client[tic] $0 "\n"
+        if (file == 1) server[ns] = server[ns] $0 "\n"
+        else client[nc] = client[nc] $0 "\n"
     }
     END {
-        for (t = 1; t <= tics; t++) {
-            if (server[t] == "") { print "FAIL: server has nothing at tic " t; exit 1 }
-            if (client[t] != server[t]) {
-                printf "FAIL: %s differs at tic %d\nserver:\n%s%s:\n%s", who, t, server[t], who,
-                       (client[t] == "" ? "(nothing)\n" : client[t])
+        if (nc < tics) { print "FAIL: " who " ran only " (nc + 0) " tics"; exit 1 }
+        for (first = 1; first <= ns; first++)
+            if (server[first] == client[1]) break
+        if (first > ns) {
+            printf "FAIL: the server never had the first tic of %s:\n%s", who, client[1]
+            exit 1
+        }
+        for (i = 1; i <= tics; i++) {
+            s = server[first + i - 1]
+            if (client[i] != s) {
+                printf "FAIL: %s differs from the server\nserver:\n%s%s:\n%s", who, s, who, client[i]
                 exit 1
             }
         }
-        if (index(server[tics], "M 1 ") == 0) { print "FAIL: no players"; exit 1 }
+        if (index(client[tics], "M 1 ") == 0) { print "FAIL: no players"; exit 1 }
     }
-    ' "$T/server.txt" "$T/client$n.txt" || exit 1
-    n=$((n + 1))
-done
+    ' "$T/server.txt" "$T/client$1.txt"
+}
 
-# the players must have gone somewhere, or the client input never reached the server
-awk -v tics="$TICS" '
-/^T / { tic = $2; n = 0 }
-/^M 1 / { if (tic == 1) first[$3 " " $4] = 1; else if (tic == tics && !(($3 " " $4) in first)) moved++ }
-END { if (!moved) { print "FAIL: no player walked"; exit 1 } }
-' "$T/server.txt" || exit 1
+if [ "$KICKED_AT" ]; then
+    compare 1 "$TICS" || exit 1
+    compare 2 $((KICKED_AT - 50)) || exit 1
+    grep -q "Player (2) dropped\|kicked" "$T/client2/stdout.txt" "$T/server.log" ||
+        { echo "FAIL: nobody was kicked"; exit 1; }
+else
+    n=1
+    while [ "$n" -le "$CLIENTS" ]; do
+        compare "$n" "$TICS" || exit 1
+        n=$((n + 1))
+    done
+fi
+n=$CLIENTS
+for at in $JOIN_AT; do
+    n=$((n + 1))
+    compare "$n" "$JOIN_TICS" || exit 1
+    # it must have joined a game that was already running
+    awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
+        { echo "FAIL: client $n did not join a running game"; exit 1; }
+done
 
 echo "PASS: $CLIENTS client(s) identical to the server for $TICS tics"

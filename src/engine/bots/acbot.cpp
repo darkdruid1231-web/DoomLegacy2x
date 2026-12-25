@@ -640,7 +640,7 @@ void ACBot::ChangeWeapon()
 
         if (sum > 0)
         {
-            float r = Random() * sum;
+            float r = B_Uniform() * sum;
 
             for (i = 0; i < NUMWEAPONS; i++)
                 if (weapon_usable[i] && r < ai_weapon_data[i].value)
@@ -654,7 +654,7 @@ void ACBot::ChangeWeapon()
         else
             ; // no usable weapons! Should not happen.
 
-        weaponchangetimer = Random() * 2048 + 1000; // how long until I next change my weapon
+        weaponchangetimer = B_Uniform() * 2048 + 1000; // how long until I next change my weapon
     }
     else
         weaponchangetimer--;
@@ -745,7 +745,7 @@ void ACBot::AimWeapon()
                 (ANG180 / M_PI)) >>
             16;
 
-        int spread = RandomS() * ANG45; // was P_SignedRandom()<<21;
+        int spread = B_UniformS() * ANG45; // was P_SignedRandom()<<21;
 
         if (P_AproxDistance(dest->vel.x, dest->vel.y) >
             8) // enemy is moving reasonably fast, so not perfectly acurate
@@ -1108,7 +1108,7 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
         else
         {
             straferight = !straferight;
-            strafetimer = Random() * 85;
+            strafetimer = B_Uniform() * 85;
         }
     }
 

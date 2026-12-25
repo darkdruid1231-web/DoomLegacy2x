@@ -1182,7 +1182,7 @@ void LNetInterface::RequestSuicide(int pnum)
     {
         GameInfo::player_iter_t i = game.Players.find(pnum);
         if (i != game.Players.end() && i->second)
-            SV_Suicide(i->second);
+            SV_DoSuicide(i->second);
         return;
     }
     uint8_t buf[8];
@@ -1200,9 +1200,18 @@ void LNetInterface::SV_GotSuicide(LConnection *c, int pnum)
             if (on_suicide)
                 on_suicide(c->player[i]);
             else
-                SV_Suicide(c->player[i]);
+                SV_DoSuicide(c->player[i]);
             return;
         }
+}
+
+void LNetInterface::SV_DoSuicide(PlayerInfo *p)
+{
+    // Whatever changes the game reaches the clients in order with the tics (docs/NETPLAY.md)
+    uint8_t buf[2] = {PKT_SUICIDE_S2C, uint8_t(p->number)};
+    for (size_t k = 0; k < client_con.size(); k++)
+        client_con[k]->sendPacket(buf, sizeof(buf));
+    SV_Suicide(p);
 }
 
 // Server: the client picks whose eyes it looks through.  -1 means the next player.  This only
@@ -1365,6 +1374,15 @@ void LNetInterface::SV_SendTic()
     if (client_con.empty())
         return;
 
+    // Players removed since the last tic (kicked, dropped) have to be gone on the clients too
+    // before they run this one.
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        if (i->second && i->second->playerstate == PST_REMOVE)
+        {
+            SV_SendRoster();
+            break;
+        }
+
     uint8_t buf[2048]; // the server's 32 players and as many bots are under 800 bytes
     size_t len = netticcmd::EncodeTic(PKT_TIC_S2C, uint32_t(game.tic), cmds, buf, sizeof(buf));
     if (len)
@@ -1378,7 +1396,6 @@ void LNetInterface::CL_HandleTic(BitStream *stream)
     std::vector<netticcmd::PlayerCmd> cmds;
     if (!netticcmd::DecodeTic(*stream, tic, cmds))
         return;
-    // TODO a player joining a running game has to keep these until the savegame has loaded
     if (game.state != GameInfo::GS_LEVEL)
         return;
 

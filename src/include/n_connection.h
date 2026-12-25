@@ -58,6 +58,8 @@ enum PacketType
     PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
     PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
+    PKT_SUICIDE_S2C,    ///< a player commits suicide, before the next tic
+    PKT_SNAPSHOT_S2C,   ///< the savegame on its way was made here: hold what follows until it has loaded
     PKT_TEST = 0xFF
 };
 
@@ -207,6 +209,12 @@ class LConnection : public GhostConnection
     /// What the server told this client to do (netfile::JoinCommand).  Client: from the accept
     /// packet; server: what it decided.
     uint8_t join_command = 0;
+    /// Client: what has arrived since the server made the savegame that is still downloading.
+    /// It changes the game, so it must be applied to the loaded savegame, in order.
+    std::vector<std::pair<PacketType, std::vector<uint8_t>>> held;
+    bool holding = false;
+    void ReplayHeld(); ///< apply and forget them
+
     /// Client: waiting for the savegame after the files are done.
     bool awaiting_savegame = false;
     /// Client: the savegame being awaited is a repair, not the join.

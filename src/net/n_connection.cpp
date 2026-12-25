@@ -384,6 +384,18 @@ void LConnection::onConnectionEstablished()
     }
 }
 
+void LConnection::ReplayHeld()
+{
+    std::vector<std::pair<PacketType, std::vector<uint8_t>>> now;
+    now.swap(held);
+    for (size_t i = 0; i < now.size(); i++)
+    {
+        std::vector<uint8_t> &d = now[i].second;
+        lnet::BitStream bs(d.data(), d.size());
+        handlePacket(now[i].first, &bs);
+    }
+}
+
 // server: a client wants the savegame (1x SV_Send_SaveGame, d_clisrv.c:2350)
 void LConnection::SendSavegameToClient()
 {
@@ -393,7 +405,14 @@ void LConnection::SendSavegameToClient()
         return;
     }
     std::vector<uint8_t> data;
-    if (!game.SV_MakeSavegame(data) || !NetFile_ServerSendSavegame(this, data))
+    bool made = game.SV_MakeSavegame(data);
+    if (made)
+    {
+        // on the same ordered channel as the ticks: everything after it is news to the client
+        uint8_t marker = PKT_SNAPSHOT_S2C;
+        sendPacket(&marker, 1);
+    }
+    if (!made || !NetFile_ServerSendSavegame(this, data))
     {
         CONS_Printf("Send_savegame: cannot make a savegame small enough\n");
         return;
@@ -486,6 +505,8 @@ void LConnection::ConnectionTerminated(bool established)
         NetFile_ClientAbort();
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
+        holding = false;
+        held.clear();
         netInterface->CL_Reset();
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
@@ -640,6 +661,29 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
 void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 {
     last_decode_failed = false;
+
+    // Joining a running game: these wait for the savegame (ticks of the game, who is in it,
+    // its settings).  Before the marker they are part of the savegame anyway.
+    if (holding)
+        switch (type)
+        {
+            case PKT_TIC_S2C:
+            case PKT_ROSTER_S2C:
+            case PKT_NETVAR_S2C:
+            case PKT_PAUSE:
+            case PKT_SUICIDE_S2C:
+            case PKT_KICK_S2C:
+            case PKT_GAME_START_S2C:
+            {
+                const uint8_t *from = stream->getBuffer() + stream->getBitPosition() / 8;
+                held.emplace_back(type,
+                                  std::vector<uint8_t>(from, from + stream->getRemainingBits() / 8));
+                return;
+            }
+            default:
+                break;
+        }
+
     switch (type)
     {
         case PKT_TEST:
@@ -785,6 +829,23 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 netInterface->CL_HandleTic(stream);
             break;
 
+        case PKT_SUICIDE_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 8)
+            {
+                GameInfo::player_iter_t i = game.Players.find(stream->readUInt8());
+                if (i != game.Players.end() && i->second)
+                    SV_Suicide(i->second);
+            }
+            break;
+
+        case PKT_SNAPSHOT_S2C:
+            if (isConnectionToServer() && awaiting_savegame)
+            {
+                held.clear();
+                holding = true;
+            }
+            break;
+
         case PKT_FILE_REQUEST_C2S:
             if (!isConnectionToServer())
                 NetFile_ServerRequest(this, stream);
@@ -803,6 +864,9 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             awaiting_savegame = false;
                             std::vector<uint8_t> sg = NetFile_ClientTakeSavegame();
                             bool ok = !sg.empty() && game.CL_LoadSavegame(&sg[0], sg.size());
+                            holding = false;
+                            if (!ok)
+                                held.clear();
                             if (repairing)
                             {
                                 repairing = false;
@@ -812,7 +876,9 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             {
                                 CONS_Printf("Cannot load the savegame sent by the server.\n");
                                 netInterface->CL_Reset();
+                                break;
                             }
+                            ReplayHeld(); // catch up with the server
                         }
                         else
                             clientFilesReady();

@@ -27,6 +27,18 @@
 #include "doomtype.h"
 #include "m_fixed.h"
 
+// The fractional numbers below (Random, RandomS, RandomGauss) belong to the play simulation: their
+// stream starts over with every game and is saved with it, so that all machines of a netgame draw
+// the same.  P_Random is a separate stream.
+
+/// The stream's state, for savegames.
+void P_GetFloatState(uint32_t &lo, uint32_t &hi);
+void P_SetFloatState(uint32_t lo, uint32_t hi);
+
+/// The same for bots, which only the server runs: [0,1) and (-1,1).  Not saved or shared.
+float B_Uniform();
+float B_UniformS();
+
 /// Uniformly distributed pseudo-random numbers in the range [0,1).
 float RandomUniform();
 inline float Random()

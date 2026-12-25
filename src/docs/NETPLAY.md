@@ -49,8 +49,16 @@ their game because the host left.
    (`tests/parity/run_enet_worldsync.sh`): every player, monster and the random number index are the
    same on every machine on every tic. Both run on one computer; machines on different platforms
    have not been compared.
-2. **Joining and leaving a running game.** A late joiner loads the savegame, keeps the tic inputs that
-   arrive during the download, and runs them to catch up. The savegame must hold all simulation state.
+2. **Joining and leaving a running game.** *Done* for Doom during a level.
+   - The server sends a snapshot marker and the savegame. The joiner holds everything that arrives
+     after the marker (tic inputs, roster, netvars, kicks, suicides) until the savegame has loaded,
+     then applies it in order and so catches up.
+   - A savegame holds the exact simulation state: actor heights and counters, the order of the
+     sector, blockmap and monster lists, waiting respawns, and the random number streams (save
+     format 4; older saves are refused).
+   - A player who is kicked or drops is taken out on every machine before the next tic.
+   - Checks: ctest `enet_worldsync_join` and `enet_worldsync_kick`, and `save_exact` (a loaded game
+     goes on tic for tic as the one that was saved), `random_gtest`.
 3. **Map changes.** Exit, intermission (wait for every player), finale, hubs.
 4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
    test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
@@ -63,8 +71,15 @@ their game because the host left.
 
 ## Known limits now
 
-- Steps 2 to 6 are not done. A player who joins a game already running gets the savegame but not the
-  tics that pass during the download, so that client goes out of sync.
+- Steps 3 to 6 are not done.
+- The game does not pause while a player downloads. 1.x pauses it for everyone
+  (`SV_Send_SaveGame`, `d_clisrv.c`).
+- Server console commands that change the game (`kill <player>`, `kill monsters`, cheats) act on the
+  server only and put the clients out of sync.
+- Joining during an intermission or finale, joining with splitscreen, and the network repair that
+  resends the savegame are not tested.
+- The exact savegame state has only been checked with Doom. Heretic and Hexen keep more (scripts,
+  sound sequences, polyobjects, ambient sounds).
 - Step 3: a client has no working intermission. Changing maps in a netgame is not tested.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.

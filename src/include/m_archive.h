@@ -80,7 +80,8 @@ struct savegame_header_t
 ///   1: PlayerPawn saves falltics.
 ///   2: Actors save tipcount (MBF torque).
 ///   3: PlayerPawn saves tired and drown.
-#define SAVE_FORMAT 3
+///   4: exact simulation state, so that a machine which loads plays on exactly as one which saved.
+#define SAVE_FORMAT 4
 
 class LArchive
 {

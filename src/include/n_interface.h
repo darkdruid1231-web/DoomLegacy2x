@@ -216,6 +216,8 @@ class LNetInterface
     void ApplyPause(int by, bool on);
     /// Server: a client changed its player options (name, colour...). The options are already decoded.
     void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
+    /// Server: a player's suicide, here and on the clients.
+    void SV_DoSuicide(class PlayerInfo *p);
     /// Server: a client wants its pawn killed.
     void SV_GotSuicide(LConnection *c, int pnum);
     /// Server: a client wants to look through another player's eyes.

@@ -163,7 +163,7 @@ void SF_Print()
 void SF_Rnd()
 {
     t_return.type = svt_int;
-    t_return.value.i = rand() % 256;
+    t_return.value.i = int(RandomUniform() * 256); // shared by all machines, unlike rand()
 }
 
 // return a P_Random number from 0 to 255

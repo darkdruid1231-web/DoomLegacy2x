@@ -4,6 +4,7 @@
 //   -maxtics N           quit after N map tics (default: run forever)
 //   -netmove             local players walk forward (multi-client tests)
 //   -netpace MS          sleep MS milliseconds at the end of each map tic
+//   -attic N CMD         run the console command CMD at map tic N
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
@@ -244,6 +245,28 @@ static void AddBotAtTic(Map *m)
         COM.AppendText("addbot\n");
 }
 
+// -attic N CMD: a server or client command in the middle of a game (kick, suicide)
+static void CommandAtTic(Map *m)
+{
+    static int when = -2;
+    static const char *cmd = NULL;
+    if (when == -2)
+    {
+        when = -1;
+        if (M_CheckParm("-attic") && M_IsNextParm())
+        {
+            int n = atoi(M_GetNextParm());
+            if (M_IsNextParm())
+            {
+                cmd = M_GetNextParm();
+                when = n;
+            }
+        }
+    }
+    if (when >= 0 && int(m->maptic) == when)
+        COM.AppendText(va("%s\n", cmd));
+}
+
 void StampNetMove()
 {
     if (!active || !M_CheckParm("-netmove"))
@@ -284,6 +307,7 @@ void OnTic(Map *m)
         return;
 
     AddBotAtTic(m);
+    CommandAtTic(m);
 
     DumpBotCmds(m);
 

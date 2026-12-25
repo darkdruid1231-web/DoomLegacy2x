@@ -81,6 +81,11 @@ class blockmap_t
     /// Block coordinates of a point (1x (x - bmaporgx) >> MAPBLOCKSHIFT), for ring searches.
     int CellX(fixed_t x) const { return BlockX(x); }
     int CellY(fixed_t y) const { return BlockY(y); }
+    /// \name Exact cell lists, for savegames
+    //@{
+    int Cells() const { return width * height; }
+    Actor *&CellHead(int i) { return cells[i].actors; }
+    //@}
     /// First Actor in the cell (x, y), the list goes on with bnext; NULL outside the blockmap.
     Actor *CellActors(int x, int y) const
     {
