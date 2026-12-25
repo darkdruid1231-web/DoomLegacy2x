@@ -487,10 +487,6 @@ void GameInfo::TryRunTics(tic_t elapsed)
         for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         {
             LocalPlayers[i].GetInput(elapsed);
-
-            // Apply client-side prediction based on built ticcmd
-            if (LocalPlayers[i].info)
-                LocalPlayers[i].ApplyPrediction(&LocalPlayers[i].info->cmd);
         }
 
         headless::StampNetMove();
@@ -518,21 +514,11 @@ void GameInfo::TryRunTics(tic_t elapsed)
 
     net->Update();
 
-    // Client: advance interpolation for remote players
-    if (!server)
-    {
-        // Players is a map keyed by player number: indexing it would insert null entries
-        for (player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
-            if (i->second)
-                i->second->AdvanceInterpolation();
-    }
-
+    // Lockstep: a client runs a level tic only when the server's packet for it arrives
+    // (CL_HandleTic, from net->Update above).
     while (elapsed-- > 0)
-        Ticker();
-
-    // Server broadcasts game state to all clients after running simulation
-    if (server && net)
-        net->BroadcastGameState();
+        if (server || state != GS_LEVEL)
+            Ticker();
 }
 
 /// is there a game running?

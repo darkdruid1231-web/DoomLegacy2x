@@ -174,9 +174,6 @@ class Thinker
     virtual void Think()
     {
     }
-    virtual void ClientThink()
-    {
-    } ///< movement interpolation
 
     /// pointer management
     virtual void CheckPointers()

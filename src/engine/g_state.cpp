@@ -275,6 +275,12 @@ void GameInfo::Ticker()
 {
     tic++;
 
+    // Lockstep: the server tells the clients what everyone's input for this tic is, before it
+    // uses it.  A client gets here only through that packet (LNetInterface::CL_HandleTic).
+    const bool level_tic = state == GS_LEVEL;
+    if (level_tic && server && net)
+        net->SV_SendTic();
+
     // demo cmds are read/written when the map is about to tick, see below
 
     // do main actions
@@ -293,8 +299,6 @@ void GameInfo::Ticker()
                 if (RunDemoTic())
                 {
                     currentcluster->Ticker();
-                    if (server && netgame)
-                        NetRepair_ServerRecordTic(tic); // for the clients' consistency checks
                 }
             }
 
@@ -307,7 +311,8 @@ void GameInfo::Ticker()
 
         case GS_WAIT:
             NetWait_Ticker();
-            break;
+            // The clients start with the next tic's packet, so this one does nothing more
+            return;
 
         case GS_INTERMISSION:
             wi.Ticker();
@@ -348,20 +353,12 @@ void GameInfo::Ticker()
             p->Ticker();
     }
 
-    if (!server)
-        return;
-
-    //
     for (player_iter_t t = Players.begin(); t != Players.end(); t++)
     {
         p = t->second;
 
         if (p->playerstate == PST_NEEDMAP)
         {
-            // A remote player needs nothing to wait for: the clients keep their own copy of
-            // the game and are told below (there are no ghosts to wait for).
-            LConnection *conn = p->connection;
-
             // assign the player to a map
             CONS_Debug(dbg::CAT_MAP, "Map request for player %d\n", p->number);
 
@@ -424,15 +421,12 @@ void GameInfo::Ticker()
             // normal individual mapchange
             if (!m->Activate(p))
                 I_Error("Darn!\n");
-
-            if (conn)
-            {
-                // nonlocal player enters a new map, notify the owning client
-                if (net)
-                    net->SV_SendEnterMap(p, m->mapnumber);
-            }
         }
     }
+
+    // for the clients' consistency checks, on the state the tic ends with
+    if (level_tic && server && netgame)
+        NetRepair_ServerRecordTic(tic);
 }
 
 // called as a result of the rpc

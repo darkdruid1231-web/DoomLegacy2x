@@ -1,40 +1,53 @@
 #!/bin/sh
-# One server and one client over ENet: the client's world must hold the same players and
-# monsters, at the same places, as the server's on the same map tic.
+# A server and its clients over ENet must run the same game: every machine's players and
+# monsters, and its random number index, are compared on every map tic (docs/NETPLAY.md).
 #
-# The map is E1M1 with only the player start and a zombieman that a script walks between two
-# path nodes (mk_patrol_wad.py), so there is one thing that must move by itself.
+# patrol  one client on E1M1 with only the player start and a zombieman that a script walks
+#         between two path nodes (mk_patrol_wad.py): something that must move by itself.
+# combat  three clients on E1M5, skill 4, who walk, turn, shoot and press use.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad>
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat]
 # Exits 77 when the WAD or the binary is not there.
 IWAD="$1"
 D2="$2"
+SCENARIO="${3:-patrol}"
 [ -f "$IWAD" ] && [ -x "$D2/doomlegacy" ] && [ -f "$D2/legacy.wad" ] || exit 77
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 PORT=$((28000 + ($$ % 1000)))
 T=$(mktemp -d)
-SP=""; C1=""
+SP=""; CP=""
 cleanup() {
-    kill $SP $C1 2>/dev/null || true
-    wait $SP $C1 2>/dev/null || true
+    kill $SP $CP 2>/dev/null || true
+    wait $SP $CP 2>/dev/null || true
     rm -rf "$T"
 }
 trap cleanup EXIT
-
-# 148 is MT_NODE in 2.x
-python3 "$HERE/mk_patrol_wad.py" "$IWAD" 148 "$T/patrol.wad" || exit 1
 mkdir -p "$T/home"
 
+PWAD=""
+case "$SCENARIO" in
+patrol)
+    # 148 is MT_NODE in 2.x
+    python3 "$HERE/mk_patrol_wad.py" "$IWAD" 148 "$T/patrol.wad" || exit 1
+    PWAD="$T/patrol.wad"
+    CLIENTS=1; TICS=100; SERVER_ARGS=""; CLIENT_ARGS="-netmove" ;;
+combat)
+    CLIENTS=3; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight" ;;
+*)
+    echo "unknown scenario $SCENARIO"; exit 1 ;;
+esac
+
+# run <working directory> <args>: the engine writes stdout.txt and friends where it runs
 run() {
-    # the engine writes stdout.txt and friends into the working directory
-    cd "$T" && HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-        exec timeout 60 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" \
-        -file "$D2/legacy.wad" "$T/patrol.wad" "$@"
+    mkdir -p "$T/$1" && cd "$T/$1" && shift &&
+        HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+            exec timeout 90 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" \
+            -file "$D2/legacy.wad" $PWAD "$@"
 }
 
-run -statedump "$T/server.txt" -dedicated -server 1 -port "$PORT" -netpace 28 -maxtics 200 \
-    >"$T/server.log" 2>&1 &
+run server -statedump "$T/server.txt" -dedicated -server "$CLIENTS" -port "$PORT" -netpace 28 \
+    -maxtics $((TICS + 100)) $SERVER_ARGS >"$T/server.log" 2>&1 &
 SP=$!
 i=0
 while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
@@ -47,30 +60,49 @@ while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
     sleep 0.25
 done
 
-run -statedump "$T/client.txt" -clientdump -connect "127.0.0.1:$PORT" -maxtics 100 \
-    >"$T/client.log" 2>&1 &
-C1=$!
-wait "$C1" || true
-wait "$SP" || true
+n=1
+while [ "$n" -le "$CLIENTS" ]; do
+    run "client$n" -statedump "$T/client$n.txt" -clientdump $CLIENT_ARGS \
+        -connect "127.0.0.1:$PORT" -maxtics "$TICS" >"$T/client$n.log" 2>&1 &
+    CP="$CP $!"
+    n=$((n + 1))
+done
+for p in $CP; do wait "$p" || true; done
+# the server has nobody left to play with
+kill "$SP" 2>/dev/null || true
+wait "$SP" 2>/dev/null || true
+CP=""; SP=""
 
-# Every M line of the client must equal the server's at the same tic.
-awk '
-FNR == 1 { file++ }
-/^T / { tic = $2; if (file == 2) ctics++; next }
-/^M / {
-    if (file == 1) server[tic] = server[tic] $0 "\n"
-    else client[tic] = client[tic] $0 "\n"
-}
-END {
-    if (ctics < 100) { print "FAIL: the client ran only " ctics+0 " map tics"; exit 1 }
-    for (t = 1; t <= 100; t++) {
-        if (server[t] == "") { print "FAIL: server has nothing at tic " t; exit 1 }
-        if (client[t] != server[t]) {
-            printf "FAIL: worlds differ at tic %d\nserver:\n%sclient:\n%s", t, server[t],
-                   (client[t] == "" ? "(no players or monsters)\n" : client[t])
-            exit 1
-        }
+# Every T line (tic, random index) and M line (player or monster) must be the server's.
+n=1
+while [ "$n" -le "$CLIENTS" ]; do
+    awk -v tics="$TICS" -v who="client $n" '
+    FNR == 1 { file++ }
+    /^T / { tic = $2 }
+    /^[TM] / {
+        if (file == 1) server[tic] = server[tic] $0 "\n"
+        else client[tic] = client[tic] $0 "\n"
     }
-    print "PASS: 100 tics identical"
-}
-' "$T/server.txt" "$T/client.txt"
+    END {
+        for (t = 1; t <= tics; t++) {
+            if (server[t] == "") { print "FAIL: server has nothing at tic " t; exit 1 }
+            if (client[t] != server[t]) {
+                printf "FAIL: %s differs at tic %d\nserver:\n%s%s:\n%s", who, t, server[t], who,
+                       (client[t] == "" ? "(nothing)\n" : client[t])
+                exit 1
+            }
+        }
+        if (index(server[tics], "M 1 ") == 0) { print "FAIL: no players"; exit 1 }
+    }
+    ' "$T/server.txt" "$T/client$n.txt" || exit 1
+    n=$((n + 1))
+done
+
+# the players must have gone somewhere, or the client input never reached the server
+awk -v tics="$TICS" '
+/^T / { tic = $2; n = 0 }
+/^M 1 / { if (tic == 1) first[$3 " " $4] = 1; else if (tic == tics && !(($3 " " $4) in first)) moved++ }
+END { if (!moved) { print "FAIL: no player walked"; exit 1 } }
+' "$T/server.txt" || exit 1
+
+echo "PASS: $CLIENTS client(s) identical to the server for $TICS tics"

@@ -104,16 +104,15 @@ END {
         print "FAIL: no tic had three player pawns"
         exit 2
     }
-    # Sum of x. A spawn settling is a few units; walking for the paced tics is much more.
-    s0 = 0; s1 = 0
+    # A spawn settling is a few units; walking for the paced tics is much more.  The players
+    # face north, and each axis has to be looked at: the lines are sorted, so compare sums.
+    x0 = 0; x1 = 0; y0 = 0; y1 = 0
     for (i = 0; i < 3; i++) {
-        s0 += x[first, i]
-        s1 += x[last, i]
+        x0 += x[first, i]; x1 += x[last, i]
+        y0 += y[first, i]; y1 += y[last, i]
     }
-    delta = s1 - s0
-    if (delta < 0)
-        delta = -delta
-    printf "player pawns: tic %s -> tic %s, sum of x changed by %.1f\n", first, last, delta
+    delta = (x1 > x0 ? x1 - x0 : x0 - x1) + (y1 > y0 ? y1 - y0 : y0 - y1)
+    printf "player pawns: tic %s -> tic %s, moved %.1f\n", first, last, delta
     if (first == last || delta < 32) {
         print "FAIL: the three players did not walk (spawn settling is not enough)"
         exit 2

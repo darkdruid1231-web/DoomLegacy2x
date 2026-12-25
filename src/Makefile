@@ -228,7 +228,6 @@ export util_base_objects = \
 	$(objdir)/netfile_core.o \
 	$(objdir)/netrepair.o \
 	$(objdir)/netserver.o \
-	$(objdir)/netstate.o \
 	$(objdir)/netticcmd.o \
 	$(objdir)/netwait.o \
 	$(objdir)/palettecopy.o \

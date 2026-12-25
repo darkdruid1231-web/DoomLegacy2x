@@ -92,10 +92,9 @@ void Map::RunThinkers()
     Thinker *t, *next;
 
     // 1x p_tick.c:478: every player thinks before the thinker list runs
-    if (game.server)
-        for (size_t i = 0; i < players.size(); i++)
-            if (players[i]->pawn && players[i]->pawn->mp == this)
-                players[i]->pawn->PlayerThink();
+    for (size_t i = 0; i < players.size(); i++)
+        if (players[i]->pawn && players[i]->pawn->mp == this)
+            players[i]->pawn->PlayerThink();
 
     for (t = thinkercap.next; t != &thinkercap; t = next)
     {
@@ -164,72 +163,52 @@ void Map::Ticker()
     // CONS_Printf("Tic begins..");
     int i = 0;
 
-    if (game.server)
+    // The headless dump numbers this tic after maptic increments, so events
+    // that happen now are tagged with the number the dump will write.
+    ParityTrace_BeginTic(maptic + 1);
+
+    // 1x spawns the players, then runs the level script, then ticks (p_setup.c:2640-2693)
+    if (FS_levelscript_pending)
     {
-        // The headless dump numbers this tic after maptic increments, so events
-        // that happen now are tagged with the number the dump will write.
-        ParityTrace_BeginTic(maptic + 1);
-
-        // Apply pending ticcmds from network clients before running thinkers
-        ApplyPendingTiccmds();
-
-        // 1x spawns the players, then runs the level script, then ticks (p_setup.c:2640-2693)
-        if (FS_levelscript_pending)
-        {
-            if (!respawnqueue.empty())
-                i = RespawnPlayers();
-            bool pawn = players.empty(); // nobody to wait for
-            for (size_t k = 0; k < players.size(); k++)
-                if (players[k]->pawn)
-                    pawn = true;
-            if (pawn)
-                FS_RunLevelScript();
-        }
-
-        // 1x has the players spawned before the first tic runs (p_setup.c), so they act in it
-        if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
+        if (!respawnqueue.empty())
             i = RespawnPlayers();
-
-        // vanilla G_Ticker runs G_DoReborn at the start of the tic after the player pressed USE
-        const bool raven_demo = demoplayback && game.mode >= gm_heretic;
-        if (raven_demo && maptic > 0 && !respawnqueue.empty())
-            i = RespawnPlayers();
-
-        RunThinkers();
-
-        // after a player is respawned, its input should be built before it is used in RunThinkers.
-        if (!respawnqueue.empty() && !(raven_demo && maptic > 3))
-            i = RespawnPlayers();
-
-        UpdateSpecials();
-        R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
-        // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
-        if (info->lightning)
-            effects->LightningFlash();
-        RespawnSpecials();
-        ExtraDogTicker();
-        if (teleport_delay)
-            teleport_delay--;
-        if (come_here)
-            come_here--; // 1x p_tick.c:502
-        UpdateSoundSequences();
-        FS_DelayedScripts();
-        HandlePlayers();
+        bool pawn = players.empty(); // nobody to wait for
+        for (size_t k = 0; k < players.size(); k++)
+            if (players[k]->pawn)
+                pawn = true;
+        if (pawn)
+            FS_RunLevelScript();
     }
-    else
-    {
-        // client tick
-        if (players.size() == 0)
-        {
-            info->state = MapInfo::MAP_FINISHED;
-            // info->state = MapInfo::MAP_INSTASIS; // TODO alternative
-            return;
-        }
 
-        for (Thinker *t = thinkercap.next; t != &thinkercap; t = t->next)
-            t->ClientThink();
-        R_Update(game.tic);
-    }
+    // 1x has the players spawned before the first tic runs (p_setup.c), so they act in it
+    if (maptic == 0 && !respawnqueue.empty() && !FS_levelscript_pending)
+        i = RespawnPlayers();
+
+    // vanilla G_Ticker runs G_DoReborn at the start of the tic after the player pressed USE
+    const bool raven_demo = demoplayback && game.mode >= gm_heretic;
+    if (raven_demo && maptic > 0 && !respawnqueue.empty())
+        i = RespawnPlayers();
+
+    RunThinkers();
+
+    // after a player is respawned, its input should be built before it is used in RunThinkers.
+    if (!respawnqueue.empty() && !(raven_demo && maptic > 3))
+        i = RespawnPlayers();
+
+    UpdateSpecials();
+    R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
+    // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
+    if (info->lightning)
+        effects->LightningFlash();
+    RespawnSpecials();
+    ExtraDogTicker();
+    if (teleport_delay)
+        teleport_delay--;
+    if (come_here)
+        come_here--; // 1x p_tick.c:502
+    UpdateSoundSequences();
+    FS_DelayedScripts();
+    HandlePlayers();
 
     PointerCleanup(); // this must be done AFTER players have left the Map, BEFORE they enter
                       // another
@@ -247,7 +226,7 @@ void Map::Ticker()
     // vanilla Heretic G_Ticker runs SB_Ticker after P_Ticker, and the status bar's life chain
     // wiggle takes a P_Random on odd tics. The roll is part of the game's random stream, so
     // demos only stay in sync if it is made here too (after the state dump, as in vanilla).
-    if (game.mode == gm_heretic && game.server && (maptic & 1))
+    if (game.mode == gm_heretic && (maptic & 1))
         P_Random();
 
     // CONS_Printf("tick done\n");

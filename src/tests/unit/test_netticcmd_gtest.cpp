@@ -33,6 +33,8 @@ TEST(NetTiccmd, EveryFieldSurvives)
     in.cmd.yaw = 16384; // facing north
     in.cmd.buttons = 0x1234;
     in.cmd.ticflags = ticcmd_t::TC_COMEHERE;
+    in.cmd.item = 7;
+    in.cmd.pitch = -1234;
 
     Packet out;
     ASSERT_TRUE(RoundTrip(in, out));
@@ -45,6 +47,8 @@ TEST(NetTiccmd, EveryFieldSurvives)
     EXPECT_EQ(-40, out.cmd.side);
     EXPECT_EQ(16384, out.cmd.yaw);
     EXPECT_EQ(0x1234, out.cmd.buttons);
+    EXPECT_EQ(7, out.cmd.item); // lockstep: every machine uses the item
+    EXPECT_EQ(-1234, out.cmd.pitch);
 }
 
 TEST(NetTiccmd, NegativeAndExtremeValues)
@@ -86,4 +90,51 @@ int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
+}
+
+// PKT_TIC_S2C: every player's input for one tic, which is all a lockstep client needs.
+TEST(NetTic, AllPlayersSurvive)
+{
+    std::vector<PlayerCmd> in(2);
+    in[0].pnum = 1;
+    in[0].cmd.forward = 50;
+    in[0].cmd.pitch = 300;
+    in[1].pnum = 300;
+    in[1].cmd.side = -40;
+    in[1].cmd.yaw = -5;
+    in[1].cmd.item = 3;
+    in[1].cmd.buttons = 0x1234;
+    in[1].cmd.ticflags = ticcmd_t::TC_COMEHERE;
+
+    uint8_t buf[256];
+    size_t n = EncodeTic(TYPE, 98765, in, buf, sizeof(buf));
+    ASSERT_GT(n, 0u);
+    lnet::BitStream s(buf + 1, n - 1);
+    uint32_t tic = 0;
+    std::vector<PlayerCmd> out;
+    ASSERT_TRUE(DecodeTic(s, tic, out));
+    EXPECT_EQ(98765u, tic);
+    ASSERT_EQ(2u, out.size());
+    EXPECT_EQ(1, out[0].pnum);
+    EXPECT_EQ(50, out[0].cmd.forward);
+    EXPECT_EQ(300, out[0].cmd.pitch);
+    EXPECT_EQ(300, out[1].pnum);
+    EXPECT_EQ(-40, out[1].cmd.side);
+    EXPECT_EQ(-5, out[1].cmd.yaw);
+    EXPECT_EQ(3, out[1].cmd.item);
+    EXPECT_EQ(0x1234, out[1].cmd.buttons);
+    EXPECT_EQ(ticcmd_t::TC_COMEHERE, out[1].cmd.ticflags);
+}
+
+TEST(NetTic, CutOffAndOversizeAreRefused)
+{
+    std::vector<PlayerCmd> in(2);
+    uint8_t buf[256];
+    EXPECT_EQ(0u, EncodeTic(TYPE, 1, in, buf, 8)); // does not fit
+    size_t n = EncodeTic(TYPE, 1, in, buf, sizeof(buf));
+    ASSERT_GT(n, 0u);
+    lnet::BitStream s(buf + 1, n - 2); // last byte lost
+    uint32_t tic;
+    std::vector<PlayerCmd> out;
+    EXPECT_FALSE(DecodeTic(s, tic, out));
 }

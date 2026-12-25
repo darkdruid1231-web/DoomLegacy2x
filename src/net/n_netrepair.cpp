@@ -12,12 +12,10 @@
 /// \file
 /// \brief Network repair engine glue (see n_netrepair.h).  1x: d_clisrv.c.
 ///
-/// 1x plays in lockstep, so a client whose checksum differs from the server's for the same tic
-/// really has diverged.  2x clients are only loosely coupled to the server (they predict their
-/// own player and follow PKT_GAME_STATE), so for now a mismatch is normal.  Faults are
-/// therefore only counted and logged, unless the server operator sets sv_netrepair_enforce 1,
-/// which gives exactly the 1x behaviour (repairs and kicks).  The repair requests and answers
-/// themselves always work.
+/// 2x plays in lockstep as 1x does (docs/NETPLAY.md), so a client whose checksum differs from
+/// the server's for the same tic has diverged.  Until that has been proven over long games,
+/// faults are only counted and logged, unless the server operator sets sv_netrepair_enforce 1,
+/// which gives exactly the 1x behaviour (repairs and kicks).
 
 #include <map>
 #include <string>

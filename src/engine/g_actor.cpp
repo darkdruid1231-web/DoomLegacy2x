@@ -396,18 +396,6 @@ void Actor::deserialize(DoomLegacy::ISerializer &s)
 }
 
 /// Interpolate movement
-void Actor::ClientThink()
-{
-    // FIXME interpolate movement
-    if (pos != apos)
-    {
-        UnsetPosition();
-        pos = apos;
-        vel = avel;
-        SetPosition();
-    }
-}
-
 //===========================================================
 //              Rest of Actor implementation
 //===========================================================

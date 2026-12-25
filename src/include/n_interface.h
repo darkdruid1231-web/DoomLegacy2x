@@ -172,12 +172,9 @@ class LNetInterface
     void SV_SendGameStart();
     /// Server: tell the clients (one or all) who is in the game.
     void SV_SendRoster(LConnection *only = nullptr);
-    /// Server: tell the owner of `p` that the player has entered the map `mapnumber`.
-    void SV_SendEnterMap(class PlayerInfo *p, int mapnumber);
-    /// Client: the server put a player into a map; we do the same in our copy of the game.
-    void CL_HandleEnterMap(BitStream *stream);
-    /// Client: set instead of the map activation by tests (they have no maps).
-    std::function<void(int player, int mapnumber)> on_enter_map;
+    /// Client: the inputs of one tic.  We run the tic with them.
+    void CL_HandleTic(BitStream *stream);
+    uint32_t last_server_tic = 0; ///< client: the last tic run, 0 before the first
     /// Client: the server started a game / told who is playing.
     void CL_HandleGameStart(BitStream *stream);
     void CL_HandleRoster(BitStream *stream);
@@ -239,8 +236,9 @@ class LNetInterface
     /// Called when server receives a ticcmd from a client
     void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0);
 
-    /// Broadcast game state to all clients (server only)
-    void BroadcastGameState();
+    /// Server: called at the start of a level tic.  Takes the inputs that have arrived and
+    /// sends the set this tic will use to all clients.
+    void SV_SendTic();
 };
 
 ///

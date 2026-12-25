@@ -31,6 +31,8 @@ Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for probl
 
 ## Network
 
+The plan is in [`NETPLAY.md`](NETPLAY.md).
+
 - ~~`SV_Close()`~~ Done.
 - ~~`rpcSendOptions_c2s`~~ Done.
 - Client cluster derivation done (from map info).

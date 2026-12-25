@@ -34,7 +34,7 @@
 #include "n_connection.h"
 #include "n_interface.h"
 #include "n_netwait.h"
-#include "netstate.h"
+#include "netticcmd.h"
 #include "netserver.h"
 #include "n_netfil.h"
 #include "n_mserv.h"
@@ -48,6 +48,8 @@
 #include "g_player.h"
 
 #include "i_system.h"
+#include "headless.h"
+#include "m_random.h"
 
 #include "m_misc.h"
 #include "vfile.h"
@@ -988,8 +990,7 @@ void LNetInterface::SV_SendRoster(LConnection *only)
         bs.write(uint8_t(i->second->number));
         bs.writeString(i->second->name.c_str());
         bs.write(uint8_t(i->second->bot ? ROSTER_BOT : 0));
-        bs.write(int32_t(i->second->options.color));
-        bs.write(int32_t(i->second->options.skin));
+        i->second->options.Write(&bs);
     }
     size_t len = (bs.getBitPosition() + 7) / 8;
     const uint8_t *raw = bs.getBuffer();
@@ -998,50 +999,6 @@ void LNetInterface::SV_SendRoster(LConnection *only)
     else
         for (size_t k = 0; k < client_con.size(); k++)
             client_con[k]->sendPacket(raw, len);
-}
-
-void LNetInterface::SV_SendEnterMap(PlayerInfo *p, int mapnumber)
-{
-    if (!p || !p->connection)
-        return;
-    uint8_t buf[16];
-    lnet::BitStream bs(buf, sizeof(buf));
-    bs.write(U8(PKT_ENTERMAP_S2C));
-    bs.write(uint8_t(p->number));
-    bs.write(int32_t(mapnumber));
-    p->connection->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
-}
-
-void LNetInterface::CL_HandleEnterMap(BitStream *stream)
-{
-    if (stream->getRemainingBits() < 8 * 5)
-        return;
-    int number = stream->readUInt8();
-    int32_t mapnumber;
-    stream->read(&mapnumber);
-
-    // Before we are in the game it does not concern us: a savegame that is on its way holds
-    // the player already inside its map (it is made after the server has placed the player).
-    if (game.state != GameInfo::GS_LEVEL)
-        return;
-
-    if (on_enter_map)
-    {
-        on_enter_map(number, mapnumber);
-        return;
-    }
-
-    GameInfo::player_iter_t it = game.Players.find(number);
-    MapInfo *m = game.FindMapInfo(mapnumber);
-    if (it == game.Players.end() || !it->second || !m)
-        return; // 1x would not know either; the roster or a repair sets us right
-    PlayerInfo *p = it->second;
-    CONS_Printf("player %d sent to map %d\n", number, mapnumber);
-    if (p->mp)
-        p->mp->RemovePlayer(p);
-    if (!m->Activate(p))
-        I_Error("Cannot enter the map the server sent player %d to!\n", number);
-    game.currentcluster = game.FindCluster(m->cluster);
 }
 
 void LNetInterface::SV_SendGameStart()
@@ -1075,6 +1032,16 @@ void LNetInterface::CL_HandleGameStart(BitStream *stream)
     game.currentcluster = game.initial_map ? game.FindCluster(game.initial_map->cluster) : NULL;
     CONS_Printf("The server starts a game (skill %d, map %d)\n", skill, mapnumber);
 
+    last_server_tic = 0;
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        if (i->second)
+            i->second->Reset(true, true);
+    for (int j = 0; j < NUM_LOCALPLAYERS; j++)
+        LocalPlayers[j].view_valid = false;
+    game.SV_ResetScripting();
+    M_ClearRandom(); // 1x g_game.c:3181: every new game starts the RNG at index 0
+    headless::OnGameStart();
+
     NetWait_EndJoiner();
     if (on_game_start)
         on_game_start();
@@ -1092,7 +1059,7 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         int number;
         std::string name;
         uint8_t flags;
-        int32_t color, skin;
+        PlayerOptions options;
     };
     std::vector<RosterEntry> entries;
     entries.reserve(n);
@@ -1104,14 +1071,14 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         char name[64];
         if (!stream->readString(name, sizeof(name)))
             return;
-        if (stream->getRemainingBits() < 8 * 9)
+        if (stream->getRemainingBits() < 8)
             return;
         RosterEntry e;
         e.number = number;
         e.name = name;
         e.flags = stream->readUInt8();
-        stream->read(&e.color);
-        stream->read(&e.skin);
+        if (!e.options.Read(stream))
+            return;
         entries.push_back(e);
     }
     std::set<int> listed;
@@ -1120,7 +1087,7 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         int number = entries[i].number;
         const char *name = entries[i].name.c_str();
         uint8_t flags = entries[i].flags;
-        int32_t color = entries[i].color, skin = entries[i].skin;
+        const PlayerOptions &options = entries[i].options;
         listed.insert(number);
 
         bool mine = false;
@@ -1131,12 +1098,12 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         GameInfo::player_iter_t it = game.Players.find(number);
         if (it != game.Players.end())
         {
+            // ours too: every machine has to use what the server uses
+            it->second->options = options;
             if (!mine)
             {
                 it->second->name = name;
                 it->second->bot = (flags & ROSTER_BOT) != 0;
-                it->second->options.color = color;
-                it->second->options.skin = skin;
             }
         }
         else if (!mine) // our own players are made by CL_StartGame
@@ -1146,9 +1113,7 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
             p->name = name;
             // A bot is only a player here: the server runs its AI and sends what it does.
             p->bot = (flags & ROSTER_BOT) != 0;
-            p->options.name = name;
-            p->options.color = color;
-            p->options.skin = skin;
+            p->options = options;
             if (!game.AddPlayer(p))
                 delete p;
         }
@@ -1378,74 +1343,64 @@ void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t 
     }
 }
 
-void LNetInterface::BroadcastGameState()
+void LNetInterface::SV_SendTic()
 {
-    if (netstate != SV_Running)
-        return;
-
-    // Players is a map keyed by player number (1 based, with gaps), not an array.  Bots are
-    // players like any other and go into the packet in the same way.
-    std::vector<netstate::PlayerSnap> snaps;
+    std::vector<netticcmd::PlayerCmd> cmds;
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
     {
         PlayerInfo *p = i->second;
         if (!p)
             continue;
-
-        netstate::PlayerSnap sn;
-        sn.number = static_cast<uint8_t>(p->number);
-        if (p->pawn)
+        if (p->hasPendingCmd)
         {
-            sn.has_mobj = true;
-            sn.x = netstate::FixedToWire(p->pawn->pos.x);
-            sn.y = netstate::FixedToWire(p->pawn->pos.y);
-            sn.z = netstate::FixedToWire(p->pawn->pos.z);
-            sn.yaw = p->pawn->yaw;
-            sn.state = 0; // state index not available for PlayerPawn
-            static_assert(netstate::NET_AMMO >= NUMAMMO && netstate::NET_ARMOR >= NUMARMOR,
-                          "netstate arrays too small");
-            static_assert(NUMWEAPONS <= 64, "weaponowned does not fit the snapshot");
-            sn.health = static_cast<int16_t>(p->pawn->health);
-            for (int k = 0; k < NUMARMOR; k++)
-                sn.armor[k] = static_cast<int16_t>(p->pawn->armorpoints[k]);
-            for (int k = 0; k < NUMAMMO; k++)
-                sn.ammo[k] = static_cast<int16_t>(p->pawn->ammo[k]);
-            sn.keycards = static_cast<uint32_t>(p->pawn->keycards);
-            sn.readyweapon = static_cast<uint8_t>(p->pawn->readyweapon);
-            for (int k = 0; k < NUMWEAPONS; k++)
-                if (p->pawn->weaponowned[k])
-                    sn.weaponowned |= uint64_t(1) << k;
-            for (int k = 0; k < NUMAMMO; k++)
-                sn.maxammo[k] = static_cast<int16_t>(p->pawn->maxammo[k]);
-            if (game.mode >= gm_heretic)
-            {
-                static_assert(netstate::NET_POWERS >= NUMPOWERS && netstate::NET_INVSLOTS >= NUMINVENTORYSLOTS,
-                              "netstate arrays too small");
-                sn.has_ext = true;
-                for (int k = 0; k < NUMPOWERS; k++)
-                    sn.powers[k] = static_cast<int16_t>(p->pawn->powers[k]);
-                size_t ni = p->pawn->inventory.size();
-                if (ni > NUMINVENTORYSLOTS)
-                    ni = NUMINVENTORYSLOTS;
-                sn.inv_n = static_cast<uint8_t>(ni);
-                for (size_t k = 0; k < ni; k++)
-                {
-                    sn.inv_type[k] = p->pawn->inventory[k].type;
-                    sn.inv_count[k] = p->pawn->inventory[k].count;
-                }
-                sn.morph_tics = static_cast<int16_t>(p->pawn->morphTics);
-                sn.pclass = p->pawn->pclass;
-            }
+            p->cmd = p->pendingCmd;
+            p->hasPendingCmd = false;
         }
-        snaps.push_back(sn);
+        netticcmd::PlayerCmd c;
+        c.pnum = p->number;
+        c.cmd = p->cmd;
+        cmds.push_back(c);
     }
 
-    // 32 pawns with the Heretic/Hexen extension are about 4.8 KB. The receive buffer is 8192.
-    uint8_t buf[8192];
-    size_t len = netstate::Encode(PKT_GAME_STATE, static_cast<uint32_t>(game.tic), snaps, buf,
-                                  sizeof(buf));
+    if (client_con.empty())
+        return;
+
+    uint8_t buf[2048]; // the server's 32 players and as many bots are under 800 bytes
+    size_t len = netticcmd::EncodeTic(PKT_TIC_S2C, uint32_t(game.tic), cmds, buf, sizeof(buf));
     if (len)
-        broadcastPacket(buf, len);
+        for (size_t k = 0; k < client_con.size(); k++)
+            client_con[k]->sendPacket(buf, len);
+}
+
+void LNetInterface::CL_HandleTic(BitStream *stream)
+{
+    uint32_t tic;
+    std::vector<netticcmd::PlayerCmd> cmds;
+    if (!netticcmd::DecodeTic(*stream, tic, cmds))
+        return;
+    // TODO a player joining a running game has to keep these until the savegame has loaded
+    if (game.state != GameInfo::GS_LEVEL)
+        return;
+
+    for (const netticcmd::PlayerCmd &c : cmds)
+    {
+        GameInfo::player_iter_t i = game.Players.find(c.pnum);
+        if (i != game.Players.end() && i->second)
+            i->second->cmd = c.cmd;
+    }
+
+    game.tic = tic - 1; // Ticker() counts it
+    game.Ticker();
+    last_server_tic = tic;
+
+    // something other than our own input turned a pawn (a teleport, death): follow it
+    for (int j = 0; j < NUM_LOCALPLAYERS; j++)
+    {
+        LocalPlayerInfo &lp = LocalPlayers[j];
+        PlayerInfo *p = lp.info;
+        if (p && p->pawn && short(p->pawn->yaw >> 16) != p->cmd.yaw)
+            lp.view_valid = false;
+    }
 }
 
 bool FileCache::NetInfo(unsigned i, std::string &path, int *size, unsigned char *md5)

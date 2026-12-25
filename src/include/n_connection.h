@@ -49,7 +49,7 @@ enum PacketType
     PKT_SUICIDE_C2S,
     PKT_POV_CHANGE_C2S,
     PKT_TICCMD_C2S,
-    PKT_GAME_STATE,
+    PKT_TIC_S2C, ///< the server's inputs for one tic (lockstep, netticcmd::EncodeTic)
     PKT_FULL_STATE,
     PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
     PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
@@ -58,7 +58,6 @@ enum PacketType
     PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
     PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
-    PKT_ENTERMAP_S2C,   ///< the server has put a player into a map (player number, map number)
     PKT_TEST = 0xFF
 };
 

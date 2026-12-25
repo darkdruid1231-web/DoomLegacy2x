@@ -330,6 +330,10 @@ void D_DoomLoop()
         HW3S_BeginFrameUpdate();
 #endif
 
+        // A headless client has nothing to wait on and would flood the server with input
+        if (headless::Active() && !game.server)
+            I_Sleep(1000 / TICRATE);
+
         // run tickers, advance game state
         game.TryRunTics(elapsed);
 

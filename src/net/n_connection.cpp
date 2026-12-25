@@ -33,7 +33,6 @@
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
-#include "netstate.h"
 #include "netserver.h"
 #include "netfile.h"
 
@@ -627,7 +626,8 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
     netticcmd::Packet p;
     p.pnum = pnum;
     p.seq = seq;
-    p.tic = uint32_t(game.tic); // for the consistency check (1x clientpak.consistency)
+    // for the consistency check (1x clientpak.consistency): the last tic we ran, if any
+    p.tic = netInterface ? netInterface->last_server_tic : 0;
     p.checksum = uint16_t(NetRepair_Checksum());
     p.cmd = *cmd;
 
@@ -778,149 +778,12 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         }
         break;
 
-        case PKT_GAME_STATE:
-        {
-            // Client receives authoritative game state from server
-            uint32_t serverTic = 0;
-            std::vector<netstate::PlayerSnap> snaps;
-            if (!netstate::Decode(*stream, serverTic, snaps))
-            {
+        case PKT_TIC_S2C:
+            if (stream->getRemainingBits() < 8 * 5)
                 last_decode_failed = true;
-                break; // truncated packet
-            }
-
-            for (size_t si = 0; si < snaps.size(); si++)
-            {
-                const netstate::PlayerSnap &sn = snaps[si];
-                uint8_t pnum = sn.number;
-                bool hasMobj = sn.has_mobj;
-                // the snapshot holds raw 16.16 values (fixed_t(int) would shift them again)
-                fixed_t server_x = netstate::FixedFromWire(sn.x), server_y = netstate::FixedFromWire(sn.y),
-                        server_z = netstate::FixedFromWire(sn.z);
-                uint32_t server_angle = sn.yaw;
-                uint16_t stateIndex = sn.state;
-
-                // Find local player info (this machine's players)
-                LocalPlayerInfo *lp = nullptr;
-                for (int j = 0; j < NUM_LOCALPLAYERS; j++)
-                {
-                    if (LocalPlayers[j].pnumber == pnum)
-                    {
-                        lp = &LocalPlayers[j];
-                        break;
-                    }
-                }
-
-                if (lp && lp->info && lp->info->pawn)
-                {
-                    // Local player: compare prediction with server state
-                    if (lp->predicted_valid && hasMobj)
-                    {
-                        // Compute prediction error
-                        fixed_t dx = abs(lp->predicted_x - server_x);
-                        fixed_t dy = abs(lp->predicted_y - server_y);
-                        fixed_t dz = abs(lp->predicted_z - server_z);
-                        // Use predicted position if error is small (< 8 pixels = 8 << FRACBITS)
-                        fixed_t ERROR_THRESHOLD = fixed_t::UNIT * 8; // 8 pixel threshold
-                        if (dx < ERROR_THRESHOLD && dy < ERROR_THRESHOLD && dz < ERROR_THRESHOLD)
-                        {
-                            // Prediction was good - use predicted position
-                            lp->info->pawn->apos.x = lp->predicted_x;
-                            lp->info->pawn->apos.y = lp->predicted_y;
-                            lp->info->pawn->apos.z = lp->predicted_z;
-                            lp->info->pawn->yaw = lp->predicted_angle;
-                        }
-                        else
-                        {
-                            // Prediction was wrong - snap to server
-                            lp->info->pawn->apos.x = server_x;
-                            lp->info->pawn->apos.y = server_y;
-                            lp->info->pawn->apos.z = server_z;
-                            lp->info->pawn->yaw = server_angle;
-                        }
-                    }
-                    else if (hasMobj)
-                    {
-                        // No prediction yet: snap to server
-                        lp->info->pawn->apos.x = server_x;
-                        lp->info->pawn->apos.y = server_y;
-                        lp->info->pawn->apos.z = server_z;
-                        lp->info->pawn->yaw = server_angle;
-                    }
-                    // Update predicted state from server for next prediction
-                    if (hasMobj)
-                    {
-                        lp->predicted_x = server_x;
-                        lp->predicted_y = server_y;
-                        lp->predicted_z = server_z;
-                        lp->predicted_angle = server_angle;
-                        lp->predicted_valid = true;
-                    }
-                }
-                else
-                {
-                    // Remote player: set up interpolation to new position
-                    PlayerInfo *remotePlayer = nullptr;
-                    GameInfo::player_iter_t rp = game.Players.find(pnum); // a map, not an array
-                    if (rp != game.Players.end())
-                        remotePlayer = rp->second;
-                    if (remotePlayer && remotePlayer->pawn && hasMobj)
-                    {
-                        // Set up interpolation from current position to server position
-                        // Save current position as start of interpolation
-                        remotePlayer->interp_x = remotePlayer->pawn->apos.x;
-                        remotePlayer->interp_y = remotePlayer->pawn->apos.y;
-                        remotePlayer->interp_z = remotePlayer->pawn->apos.z;
-                        remotePlayer->interp_angle = remotePlayer->pawn->yaw;
-
-                        // Set target position
-                        remotePlayer->target_x = server_x;
-                        remotePlayer->target_y = server_y;
-                        remotePlayer->target_z = server_z;
-                        remotePlayer->target_angle = server_angle;
-
-                        // Interpolation duration: 1 tic (will be refined by tic rate)
-                        remotePlayer->interp_frac = 0;
-                        remotePlayer->interp_tics = 1;
-                        remotePlayer->interp_elapsed = 0;
-                    }
-                }
-                // Pawn state (no player thinkers run on a client, so this is the only update).
-                {
-                    GameInfo::player_iter_t pi = game.Players.find(pnum);
-                    PlayerPawn *pw = (pi != game.Players.end() && pi->second) ? pi->second->pawn : nullptr;
-                    if (pw && hasMobj)
-                    {
-                        pw->health = sn.health;
-                        for (int k = 0; k < NUMARMOR; k++)
-                            pw->armorpoints[k] = sn.armor[k];
-                        for (int k = 0; k < NUMAMMO; k++)
-                            pw->ammo[k] = sn.ammo[k];
-                        pw->keycards = (int)sn.keycards;
-                        if (sn.readyweapon < NUMWEAPONS)
-                            pw->readyweapon = (weapontype_t)sn.readyweapon;
-                        for (int k = 0; k < NUMWEAPONS; k++)
-                            pw->weaponowned[k] = (sn.weaponowned >> k) & 1;
-                        for (int k = 0; k < NUMAMMO; k++)
-                            pw->maxammo[k] = sn.maxammo[k];
-                        if (sn.has_ext)
-                        {
-                            for (int k = 0; k < NUMPOWERS; k++)
-                                pw->powers[k] = sn.powers[k];
-                            pw->inventory.clear();
-                            for (int k = 0; k < sn.inv_n; k++)
-                                pw->inventory.push_back(inventory_t(sn.inv_type[k], sn.inv_count[k]));
-                            pw->morphTics = sn.morph_tics;
-                            pw->pclass = sn.pclass;
-                            // 1x p_saveg: the level 2 weapon table follows the tome of power
-                            pw->weaponinfo = pw->powers[pw_weaponlevel2] ? wpnlev2info : wpnlev1info;
-                        }
-                    }
-                }
-                (void)stateIndex; // State lookup would be needed for full implementation
-            }
-        }
-        break;
+            else if (isConnectionToServer())
+                netInterface->CL_HandleTic(stream);
+            break;
 
         case PKT_FILE_REQUEST_C2S:
             if (!isConnectionToServer())
@@ -1104,11 +967,6 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         case PKT_ROSTER_S2C:
             if (isConnectionToServer())
                 netInterface->CL_HandleRoster(stream);
-            break;
-
-        case PKT_ENTERMAP_S2C:
-            if (isConnectionToServer())
-                netInterface->CL_HandleEnterMap(stream);
             break;
 
         default:

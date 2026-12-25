@@ -412,7 +412,6 @@ class Actor : public Thinker, public NetObject
     virtual void Detach(); ///< detaches the Actor from the Map
 
     virtual void Think();
-    virtual void ClientThink(); ///< movement interpolation
     virtual void CheckPointers();
 
     void ClientInterpolate(); ///< Netcode: clientside movement interpolation

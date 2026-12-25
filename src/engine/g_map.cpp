@@ -113,21 +113,6 @@ Map::Map(MapInfo *i)
     botnodes = NULL;
 };
 
-void Map::ApplyPendingTiccmds()
-{
-    // Apply pending ticcmds received from network clients
-    for (size_t i = 0; i < players.size(); i++)
-    {
-        PlayerInfo *p = players[i];
-        if (p && p->hasPendingCmd)
-        {
-            // Copy pending ticcmd to the player's actual cmd
-            p->cmd = p->pendingCmd;
-            p->hasPendingCmd = false;
-        }
-    }
-}
-
 // destructor
 Map::~Map()
 {
@@ -984,9 +969,6 @@ void Map::AddPlayer(PlayerInfo *p)
     p->mp = this;
     players.push_back(p);
 
-    if (!game.server)
-        return;
-
     respawnqueue.push_back(p);
     p->time = 0; // respawn delay counter
     p->playerstate = PST_RESPAWN;
@@ -1070,38 +1052,35 @@ int Map::HandlePlayers()
                         }
 
                         // intermission?
-                        if (game.server)
+                    // Starts an intermission for the player if appropriate.
+                    MapInfo *next =
+                        game.FindMapInfo(p->requestmap); // do we need an intermission?
+
+                    // only use intermissions if mapchanges are synchronous
+                    if (next && cv_intermission.value)
+                    {
+                        if (p->connection)
+                            // nonlocal players need intermission data
+                            // TODO need we send Map kills, items or secrets?
+                            p->s2cStartIntermission(info->mapnumber,
+                                                    next->mapnumber,
+                                                    maptic,
+                                                    kills,
+                                                    items,
+                                                    secrets);
+                        else
                         {
-                            // Starts an intermission for the player if appropriate.
-                            MapInfo *next =
-                                game.FindMapInfo(p->requestmap); // do we need an intermission?
-
-                            // only use intermissions if mapchanges are synchronous
-                            if (next && cv_intermission.value)
-                            {
-                                if (p->connection)
-                                    // nonlocal players need intermission data
-                                    // TODO need we send Map kills, items or secrets?
-                                    p->s2cStartIntermission(info->mapnumber,
-                                                            next->mapnumber,
-                                                            maptic,
-                                                            kills,
-                                                            items,
-                                                            secrets);
-                                else
-                                {
-                                    // for locals, the intermission is started
-                                    wi.Start(info, next, maptic, kills, items, secrets);
-                                    game.StartIntermission();
-                                }
-
-                                p->playerstate =
-                                    PST_INTERMISSION; // c2sIntermissionDone rpc resets this
-                                return true;
-                            }
-                            else
-                                p->playerstate = PST_NEEDMAP;
+                            // for locals, the intermission is started
+                            wi.Start(info, next, maptic, kills, items, secrets);
+                            game.StartIntermission();
                         }
+
+                        p->playerstate =
+                            PST_INTERMISSION; // c2sIntermissionDone rpc resets this
+                        return true;
+                    }
+                    else
+                        p->playerstate = PST_NEEDMAP;
                         break;
 
                     case PST_REMOVE:
@@ -1124,10 +1103,7 @@ int Map::HandlePlayers()
     // TODO handle spectators...
 
     // all the remaining players are finished, so let's finish the Map.
-    if (game.server)
-        info->state = MapInfo::MAP_FINISHED;
-    else
-        info->state = MapInfo::MAP_INSTASIS; // TEST
+    info->state = MapInfo::MAP_FINISHED;
 
     return r;
 }
@@ -1918,7 +1894,7 @@ void Map::ExitMap(Actor *activator, int next, int ep)
 {
     // CONS_Printf("ExitMap => %d, %d\n", next, ep);
 
-    if (!game.server || !cv_exitmode.value)
+    if (!cv_exitmode.value)
         return; // exit not allowed
 
     // UMAPINFO texts and the end of the game depend on the exit that was used

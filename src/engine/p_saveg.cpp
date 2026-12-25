@@ -2415,8 +2415,7 @@ bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
         return false;
     }
 
-    // The server's physics put the actors' floorz/ceilingz right on the first tick and the server
-    // is the source of apos/avel.  A client runs no physics, so it is done here.
+    // Link the actors afresh and put floorz/ceilingz right before the first tic.
     for (mapinfo_iter_t mi = mapinfo.begin(); mi != mapinfo.end(); ++mi)
         if (mi->second && mi->second->me)
             mi->second->me->SyncActorsAfterLoad();

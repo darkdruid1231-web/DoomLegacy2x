@@ -242,7 +242,6 @@ class Map
     void Ticker();
 
     /// Apply pending network ticcmds to players before running thinkers
-    void ApplyPendingTiccmds();
 
     /// \name MBF class lists (1x thinkerclasscap, p_tick.c)
     /// Live friends and live enemies, in the order they were added.  The monster target search

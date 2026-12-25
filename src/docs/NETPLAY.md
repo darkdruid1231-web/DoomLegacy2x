@@ -1,0 +1,72 @@
+# Netplay design
+
+Decisions taken on 2026-12-25, and the work that follows from them. Update this file when a step is
+finished or a decision changes.
+
+## Decisions
+
+### 1. Lockstep, with a server
+
+The server collects every player's input, sends the full set out once per tic, and every machine
+(server and clients) runs the whole game from those inputs. This is what 1x does.
+
+- A client spawns the map, runs all game logic and draws its own world. No object state is sent in play.
+- A client runs a map tic only when the server's inputs for that tic have arrived.
+- The server stays the authority: it accepts joins, holds the settings (netvars), kicks and pauses,
+  and decides what goes into each tic.
+
+Why: 2x's simulation already replays demos tic for tic, it has savegame join and the 1x consistency
+check and repair, and a client needs the whole game state to be able to take over as host (below).
+
+Rejected: replicating state from server to clients. It needs sync code for every object, sector and
+effect, and leaves a client without enough state to become the host.
+
+Accepted costs: a client's controls lag by its round trip, and any non-determinism splits the game.
+
+### 2. Two ways to host
+
+| | Hosted by a player (casual) | Dedicated server (owner-run) |
+|---|---|---|
+| Who sets the rules | Whoever hosts | The server owner |
+| If the host goes away | Another player takes over (host migration) | The game ends |
+
+The server owner can set the server up the way they like. Friends playing casually should not lose
+their game because the host left.
+
+## Rules that keep host migration possible
+
+- Every machine holds the complete game state. Nothing the game logic needs may exist only on the
+  server: players, monsters, scripts (ACS, FraggleScript), hub saves, random number state.
+- `game.server` means "has authority over the session", never "runs the game logic".
+- Everything that changes the game reaches every machine in the same order as the tic inputs
+  (one reliable, ordered channel).
+- Settings that affect play are netvars, so a new host already has them.
+
+## Work, in order
+
+1. **A new game stays in sync** (Doom, one server, clients present from the start). *Done.*
+   Checks: ctest `enet_worldsync_patrol` and `enet_worldsync_combat`
+   (`tests/parity/run_enet_worldsync.sh`): every player, monster and the random number index are the
+   same on every machine on every tic. Both run on one computer; machines on different platforms
+   have not been compared.
+2. **Joining and leaving a running game.** A late joiner loads the savegame, keeps the tic inputs that
+   arrive during the download, and runs them to catch up. The savegame must hold all simulation state.
+3. **Map changes.** Exit, intermission (wait for every player), finale, hubs.
+4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
+   test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
+5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
+   for equal results across platforms.
+6. **Host migration.** The server names a successor in advance and shares how to reach it. If the
+   host is lost, the game pauses, the others connect to the successor, and play resumes from the last
+   tic all of them ran. Tried on a local network first: over the internet the successor has to be
+   reachable (port forwarding), as there is no relay service.
+
+## Known limits now
+
+- Steps 2 to 6 are not done. A player who joins a game already running gets the savegame but not the
+  tics that pass during the download, so that client goes out of sync.
+- Step 3: a client has no working intermission. Changing maps in a netgame is not tested.
+- The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
+  and its controls lag until it has.
+- A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.
+- A button press can be lost when two input packets from a client arrive within one server tic.

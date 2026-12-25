@@ -207,6 +207,13 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
         yaw = pawn->yaw >> 16;
         pitch = pawn->pitch >> 16;
     }
+    // A lockstep client's pawn is a round trip behind what has been asked of it: turn on from
+    // the angle last asked for, or turns made in between would be lost.
+    if (pref->view_valid)
+    {
+        yaw = pref->view_yaw;
+        pitch = pref->view_pitch;
+    }
 
     // 1x g_game.c:1214: a locked player can not use the controls (FraggleScript playerproperty(2))
     if (cks == 0 && fsmove().locked)

@@ -250,7 +250,21 @@ void StampNetMove()
         return;
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         if (LocalPlayers[i].info)
-            LocalPlayers[i].info->cmd.forward = 40;
+        {
+            ticcmd_t &cmd = LocalPlayers[i].info->cmd;
+            cmd.forward = 40;
+            // -netfight: also wander and shoot, so that the game has something to disagree about
+            if (M_CheckParm("-netfight"))
+            {
+                static unsigned n = 0;
+                unsigned phase = (n++ / 20 + LocalPlayers[i].pnumber) % 4;
+                cmd.yaw += (phase == 1) ? 700 : (phase == 3) ? -400 : 0;
+                if (phase != 0)
+                    cmd.buttons |= ticcmd_t::BT_ATTACK;
+                if (phase == 2)
+                    cmd.buttons |= ticcmd_t::BT_USE;
+            }
+        }
 }
 
 /// -netpace MS sleeps that many milliseconds at the end of each map tic, so a headless

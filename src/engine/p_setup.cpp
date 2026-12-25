@@ -1994,8 +1994,8 @@ bool Map::Setup(tic_t start, bool spawnthings)
     if (!polyspawn.empty())
         PO_Init(); // create the polyobjs, clear their mapthings (before spawning other things!)
 
-    // spawn the THINGS (Actors) if needed (not needed on clients or when loading savegames)
-    if (spawnthings && game.server)
+    // spawn the THINGS (Actors) if needed (not needed when loading savegames)
+    if (spawnthings)
     {
         for (int i = 0; i < nummapthings; i++)
         {
@@ -2044,18 +2044,13 @@ bool Map::Setup(tic_t start, bool spawnthings)
         I_Quit();
     }
 
-    // A client does not run the scripts, but a savegame (spawnthings == false) holds their state
-    // and cannot be read without them (found with a real client joining a running level).
-    if (game.server || !spawnthings)
-    {
-        if (hexen_format)
-            ACS_LoadScripts(lumpnum + LUMP_BEHAVIOR);
+    if (hexen_format)
+        ACS_LoadScripts(lumpnum + LUMP_BEHAVIOR);
 
-        // 1x runs the level script after the players are spawned (p_setup.c:2693), the pawns of
-        // 2x appear in the first tic, so a new game's level script waits for them.
-        FS_LoadScripts(
-            FS_data, spawnthings); // load and preprocess FraggleScript scripts (needs already added players)
-    }
+    // 1x runs the level script after the players are spawned (p_setup.c:2693), the pawns of
+    // 2x appear in the first tic, so a new game's level script waits for them.
+    FS_LoadScripts(
+        FS_data, spawnthings); // load and preprocess FraggleScript scripts (needs already added players)
 
     if (info->lightning)
         effects = new MapEffect(this); // Hexen lightning effect
