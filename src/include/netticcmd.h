@@ -31,6 +31,12 @@ class BitStream;
 namespace netticcmd
 {
 
+/// an input sent again
+struct Earlier : ticcmd_t
+{
+    uint8_t age = 0; ///< how many tics before Packet::tic it was made (255: that or more)
+};
+
 struct Packet
 {
     int32_t pnum = 0;     ///< player number
@@ -38,6 +44,9 @@ struct Packet
     uint32_t tic = 0;     ///< sender's tic, for the consistency check
     uint16_t checksum = 0; ///< sender's consistency checksum
     ticcmd_t cmd;
+    /// the inputs sent before this one, newest first (seq - 1, seq - 2, ...): the packets are
+    /// not resent, so each makes good the ones that were lost
+    std::vector<Earlier> earlier;
 };
 
 /// Writes type byte and the packet.  Returns the number of bytes, 0 if `cap` is too small.

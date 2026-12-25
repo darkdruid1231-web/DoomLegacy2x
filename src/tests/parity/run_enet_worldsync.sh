@@ -68,8 +68,7 @@ vote)
 repair_nudge|repair_massacre)
     CLIENTS=2; TICS=900; LIMIT=200; SERVER_ARGS="-warp 15 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight"
-    REPAIR=${SCENARIO#repair_}
-    ATTIC="5 sv_netrepair_enforce 1" ;;
+    REPAIR=${SCENARIO#repair_} ;; # repair is on by default
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"

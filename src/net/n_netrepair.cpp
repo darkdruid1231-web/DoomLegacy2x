@@ -13,9 +13,9 @@
 /// \brief Network repair engine glue (see n_netrepair.h).  1x: d_clisrv.c.
 ///
 /// 2x plays in lockstep as 1x does (docs/NETPLAY.md), so a client whose checksum differs from
-/// the server's for the same tic has diverged.  Until that has been proven over long games,
-/// faults are only counted and logged, unless the server operator sets sv_netrepair_enforce 1,
-/// which gives exactly the 1x behaviour (repairs and kicks).
+/// the server's for the same tic has diverged.  The server repairs it, and kicks a client that
+/// stays different, as 1x does (with the differences noted in netrepair.h).  With
+/// sv_netrepair_enforce 0 faults are only counted and logged.
 
 #include <map>
 #include <string>
@@ -42,7 +42,7 @@ static CV_PossibleValue_t netrepair_cons_t[] = {
 
 consvar_t cv_netrepair = {"netrepair", "2", CV_SAVE, netrepair_cons_t};
 consvar_t cv_sv_netrepair = {"sv_netrepair", "2", CV_SAVE, netrepair_cons_t};
-consvar_t cv_sv_netrepair_enforce = {"sv_netrepair_enforce", "0", CV_SAVE, CV_OnOff};
+consvar_t cv_sv_netrepair_enforce = {"sv_netrepair_enforce", "1", CV_SAVE, CV_OnOff};
 
 void NetRepair_Register()
 {
@@ -339,7 +339,7 @@ void NetRepair_ClientSavegameDone(LConnection *c, bool ok)
 
 void NetRepair_Handle(LConnection *c, lnet::BitStream *s)
 {
-    size_t n = s->getNumBytes() - 1;
+    size_t n = s->getRemainingBits() / 8; // what follows the type byte, wherever that is
     uint8_t buf[1500];
     if (n > sizeof(buf))
         return;

@@ -16,6 +16,7 @@ set(UTIL_BASE_SOURCES
     netrepair.cpp
     netwait.cpp
     netticcmd.cpp
+    ticstream.cpp
     palettecopy.cpp
     netserver.cpp
     mserv.cpp

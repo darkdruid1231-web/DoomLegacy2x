@@ -66,6 +66,30 @@ TEST(NetTiccmd, NegativeAndExtremeValues)
     EXPECT_EQ(-1, out.cmd.buttons);
 }
 
+TEST(NetTiccmd, EarlierInputsRideAlong)
+{
+    Packet in;
+    in.seq = 9;
+    in.cmd.forward = 1;
+    in.earlier.resize(2);
+    in.earlier[0].forward = 2; // seq 8
+    in.earlier[1].buttons = 2; // seq 7
+    in.earlier[1].age = 40;    // made that many tics before the newest
+    Packet out;
+    uint8_t buf[256];
+    size_t n = Encode(TYPE, in, buf, sizeof(buf));
+    ASSERT_GT(n, 0u);
+    lnet::BitStream bs(buf + 1, n - 1);
+    ASSERT_TRUE(Decode(bs, out));
+    ASSERT_EQ(2u, out.earlier.size());
+    EXPECT_EQ(2, out.earlier[0].forward);
+    EXPECT_EQ(2, out.earlier[1].buttons);
+    EXPECT_EQ(0, out.earlier[0].age);
+    EXPECT_EQ(40, out.earlier[1].age);
+    lnet::BitStream cut(buf + 1, n - 3);
+    EXPECT_FALSE(Decode(cut, out));
+}
+
 TEST(NetTiccmd, TruncatedPacketIsRejected)
 {
     Packet in;

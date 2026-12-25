@@ -789,11 +789,33 @@ void LNetInterface::Update()
             }
         }
     }
+
+    CL_SendTicAck();
+}
+
+// Client: tell the server which tics it need not send again.  Inputs cannot carry this, as none
+// are sent while we have no body in the level.
+void LNetInterface::CL_SendTicAck()
+{
+    if (netstate != CL_Connected || !server_con || !server_con->stream_in.Active())
+        return;
+    const uint32_t got = server_con->stream_in.Received();
+    if (got == acked && nowtime - acked_at < 4) // said again now and then, in case it was lost
+        return;
+    acked = got;
+    acked_at = nowtime;
+    uint8_t buf[5] = {PKT_TICACK_C2S, uint8_t(got), uint8_t(got >> 8), uint8_t(got >> 16),
+                      uint8_t(got >> 24)};
+    sendUnreliableTo(server_con, buf, sizeof(buf));
 }
 
 void LNetInterface::broadcastPacket(const void *data, size_t size)
 {
-    if (adapter)
+    // the server's go through the connections, which stamp what belongs between two tics
+    if (netstate == SV_Running || netstate == SV_WaitingClients)
+        for (size_t k = 0; k < client_con.size(); k++)
+            client_con[k]->sendPacket(data, size);
+    else if (adapter)
         adapter->broadcast(data, size);
 }
 
@@ -814,6 +836,14 @@ void LNetInterface::sendPacketTo(LConnection *conn, const void *data, size_t siz
         // so client packets were never sent through this path.)
         adapter->sendPacket(data, size);
     }
+}
+
+void LNetInterface::sendUnreliableTo(LConnection *conn, const void *data, size_t size)
+{
+    if (!adapter || !conn)
+        return;
+    ENetPeer *to = conn->peer ? conn->peer : adapter->serverPeer();
+    EnetNetworkAdapter::sendUnreliable(to, data, size);
 }
 
 // RPC stubs - simplified packet-based implementations
@@ -969,6 +999,10 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
     EnetNetworkAdapter::sendToPeer(peer, bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
 
     c->onConnectionEstablished(); // adds it to client_con
+    c->stream_ack = tic_stream.Head();
+    uint8_t start[5] = {PKT_STREAM_S2C, uint8_t(c->stream_ack), uint8_t(c->stream_ack >> 8),
+                        uint8_t(c->stream_ack >> 16), uint8_t(c->stream_ack >> 24)};
+    c->sendPacket(start, sizeof(start));
     c->SendAllNetVars();
     SV_SendRoster(); // everybody needs to know about the new players
     if (game.state == GameInfo::GS_LEVEL || game.state == GameInfo::GS_WAIT)
@@ -1353,23 +1387,9 @@ void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t 
             PlayerInfo *p = conn->player[i];
             if (p && p->number == pnum)
             {
-                // Check for lost or duplicate packets using sequence numbers
-                uint16_t expected = p->last_seq + 1;
-                if (seq != 0 && p->last_seq != 0)
-                {
-                    if (seq < expected)
-                    {
-                        // Duplicate or out-of-order packet, ignore
-                        CONS_Printf("Duplicate ticcmd: seq=%d expected=%d\n", seq, expected);
-                        return;
-                    }
-                    else if (seq > expected)
-                    {
-                        // Lost packet(s) - just log for now, process anyway
-                        CONS_Printf("Lost ticcmd(s): seq=%d expected=%d\n", seq, expected);
-                    }
-                }
-                // Update last received sequence
+                // inputs come repeated (and the numbers wrap): take only what is new
+                if (seq != 0 && p->last_seq != 0 && int16_t(seq - p->last_seq) <= 0)
+                    return;
                 p->last_seq = seq;
 
                 // Store ticcmd for this player - server will apply it during Ticker
@@ -1385,6 +1405,9 @@ void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t 
         }
     }
 }
+
+// ENet splits a packet larger than the link takes; past this the backlog goes in the next one
+static const size_t TIC_PACKET_MAX = 8192;
 
 void LNetInterface::SV_SendTic()
 {
@@ -1420,9 +1443,28 @@ void LNetInterface::SV_SendTic()
 
     uint8_t buf[2048]; // the server's 32 players and as many bots are under 800 bytes
     size_t len = netticcmd::EncodeTic(PKT_TIC_S2C, uint32_t(game.tic), cmds, buf, sizeof(buf));
-    if (len)
-        for (size_t k = 0; k < client_con.size(); k++)
-            client_con[k]->sendPacket(buf, len);
+    if (!len)
+        return;
+    tic_stream.Push(ticstream::Bytes(buf + 1, buf + len));
+
+    // each client gets every tic it has not acknowledged, so a lost packet costs nothing
+    ticstream::Bytes body;
+    for (size_t k = 0; k < client_con.size(); k++)
+    {
+        LConnection *c = client_con[k];
+        if (tic_stream.Gone(c->stream_ack))
+        {
+            CONS_Printf("Player %d is too far behind.\n",
+                        c->player.empty() ? -1 : c->player[0]->number);
+            adapter->disconnectPeer(c->peer);
+            c->stream_ack = tic_stream.Head(); // once
+        }
+        else if (tic_stream.Packet(c->stream_ack, TIC_PACKET_MAX, body))
+        {
+            body.insert(body.begin(), uint8_t(PKT_TIC_S2C));
+            sendUnreliableTo(c, body.data(), body.size());
+        }
+    }
 }
 
 void LNetInterface::CL_HandleTic(BitStream *stream)

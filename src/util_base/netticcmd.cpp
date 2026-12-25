@@ -61,7 +61,7 @@ static void ReadCmd(lnet::BitStream &s, ticcmd_t &cmd)
 
 size_t Encode(uint8_t packet_type, const Packet &p, uint8_t *buf, size_t cap)
 {
-    if (cap < SIZE)
+    if (p.earlier.size() > 255 || cap < SIZE + 1 + p.earlier.size() * ENTRY_SIZE)
         return 0;
 
     lnet::BitStream bs(buf, cap);
@@ -71,6 +71,12 @@ size_t Encode(uint8_t packet_type, const Packet &p, uint8_t *buf, size_t cap)
     bs.write(uint32_t(p.tic));
     bs.write(uint16_t(p.checksum));
     WriteCmd(bs, p.cmd);
+    bs.write(uint8_t(p.earlier.size()));
+    for (const Earlier &c : p.earlier)
+    {
+        WriteCmd(bs, c);
+        bs.write(c.age);
+    }
     // BitStream(buf, cap) counts the whole buffer as written, so the length is the position
     return (bs.getBitPosition() + 7) / 8;
 }
@@ -85,6 +91,20 @@ bool Decode(lnet::BitStream &s, Packet &p)
     s.read(&p.tic);
     s.read(&p.checksum);
     ReadCmd(s, p.cmd);
+    p.earlier.clear();
+    if (s.getRemainingBits() < 8)
+        return false;
+    uint8_t n = 0;
+    s.read(&n);
+    // ENTRY_SIZE counts a player number (2), these have an age (1) instead
+    if (s.getRemainingBits() < n * (ENTRY_SIZE - 1) * 8)
+        return false;
+    p.earlier.resize(n);
+    for (Earlier &c : p.earlier)
+    {
+        ReadCmd(s, c);
+        s.read(&c.age);
+    }
     return true;
 }
 

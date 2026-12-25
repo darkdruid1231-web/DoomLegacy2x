@@ -92,15 +92,19 @@ their game because the host left.
      The first run of this found false faults: a client took its checksum when it sent its next
      input, by which time a suicide or kick message could have changed the world. It now takes it
      as the tic ends, like the server.
-   - **Repair** (`sv_netrepair_enforce 1`): ctest `enet_worldsync_repair_nudge`,
+   - **Repair** (`sv_netrepair_enforce`, on by default): ctest `enet_worldsync_repair_nudge`,
      `enet_worldsync_repair_massacre` and `enet_netsim_repair_massacre` spoil one client's game
      and require it to end up identical again without a kick. It got one instead, for two reasons:
      reports sent before the repair arrived each counted as a new fault, and one matching tic
      forgave a fault, so repairing the players alone never escalated to resending the game.
      2x now differs from 1x in both: a client's reports are not looked at while it is being
      repaired (up to 60 s), and a fault is forgiven only after 5 s of matching tics.
-   - To do: a playout buffer on the clients, and deciding whether `sv_netrepair_enforce` defaults
-     to on. The evidence so far is Doom only, with every machine running the same Linux build.
+   - **No waiting for resends** (`ticstream.h`). The server's tics travel unreliably, each packet
+     repeating every tic the client has not acknowledged, and a client's inputs repeat the last
+     six. Events that change the game stay reliable, stamped with the tic they follow, so they
+     still land between the same two tics everywhere.
+   - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
+     Doom only, with every machine running the same Linux build.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
    for equal results across platforms.
 6. **Host migration.** The server names a successor in advance and shares how to reach it. If the

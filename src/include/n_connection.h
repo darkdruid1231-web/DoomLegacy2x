@@ -27,6 +27,10 @@
 
 #include "tnl_stub.h"
 #include "data/d_ticcmd.h"
+#include "ticstream.h"
+#include <deque>
+#include <map>
+#include "data/d_ticcmd.h"
 #include <list>
 #include <vector>
 
@@ -62,6 +66,9 @@ enum PacketType
     PKT_SNAPSHOT_S2C,   ///< the savegame on its way was made here: hold what follows until it has loaded
     PKT_MAPCHANGE_S2C,  ///< the server ends the level: exitlevel or map
     PKT_NOTICE_S2C,     ///< a line for the players to read
+    PKT_STREAM_S2C,     ///< the tic stream starts after the tic numbered here (ticstream.h)
+    PKT_AFTER_S2C,      ///< an event, with the number of the tic it comes after
+    PKT_TICACK_C2S,     ///< the client has every tic up to this number
     PKT_TEST = 0xFF
 };
 
@@ -196,6 +203,11 @@ class LConnection : public GhostConnection
     /// Client: start playing from what we have.
     void clientStartGame();
 
+  public:
+    ticstream::Receiver stream_in; ///< client: the server's tics and events
+    uint32_t stream_ack = 0;       ///< server: the client has every tic up to this one
+    std::map<int, std::deque<std::pair<ticcmd_t, uint32_t>>> sent_cmds; ///< client: per player, newest first, with the tic
+
   private:
     LNetInterface *netInterface;
     int connectionState;
@@ -213,10 +225,8 @@ class LConnection : public GhostConnection
     uint8_t join_command = 0;
     /// Client: what has arrived since the server made the savegame that is still downloading.
     /// It changes the game, so it must be applied to the loaded savegame, in order.
-    std::vector<std::pair<PacketType, std::vector<uint8_t>>> held;
-    bool holding = false;
     bool savegame_wanted = false; ///< server: waits for a level that can be sent
-    void ReplayHeld(); ///< apply and forget them
+    void Drain(); ///< apply what the tic stream has ready, in the server's order
 
     /// Client: waiting for the savegame after the files are done.
     bool awaiting_savegame = false;

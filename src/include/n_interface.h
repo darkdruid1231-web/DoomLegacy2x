@@ -25,6 +25,7 @@
 #ifndef n_interface_h
 #define n_interface_h 1
 
+#include "ticstream.h"
 #include "tnl_stub.h"
 #include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
@@ -236,6 +237,11 @@ class LNetInterface
     void broadcastPacket(const void *data, size_t size);
 
     // Send packet to specific client
+    void sendUnreliableTo(LConnection *conn, const void *data, size_t size);
+    ticstream::Sender tic_stream; ///< server: the tics sent lately
+    void CL_SendTicAck();
+    uint32_t acked = 0;    ///< client: the last acknowledgement sent
+    uint32_t acked_at = 0; ///< and when, in tics
     void sendPacketTo(LConnection *conn, const void *data, size_t size);
 
     //================================================

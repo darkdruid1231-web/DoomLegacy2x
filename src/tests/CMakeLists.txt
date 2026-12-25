@@ -235,6 +235,16 @@ target_compile_definitions(test_cmdqueue_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME cmdqueue_gtest COMMAND test_cmdqueue_gtest)
 
 # ---------------------------------------------------------------------------
+# test_ticstream_gtest: netgame tics repeated until acknowledged.
+# ---------------------------------------------------------------------------
+add_executable(test_ticstream_gtest unit/test_ticstream_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/util_base/ticstream.cpp)
+target_include_directories(test_ticstream_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_ticstream_gtest PRIVATE gtest)
+target_compile_definitions(test_ticstream_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME ticstream_gtest COMMAND test_ticstream_gtest)
+
+# ---------------------------------------------------------------------------
 # test_rpc_decode_gtest — variable-length string reads fail closed when the
 # packet ends early or the text does not fit. Header-only BitStream, no engine.
 # ---------------------------------------------------------------------------

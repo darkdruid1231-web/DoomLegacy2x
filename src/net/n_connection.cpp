@@ -94,10 +94,50 @@ Address LConnection::getNetAddress() const
 void LConnection::sendPacket(const void *data, size_t size)
 {
     last_sent_size = size;
-    if (netInterface && netInterface->adapter)
+    if (!netInterface || !netInterface->adapter || !size)
+        return;
+
+    // What changes the game reaches a client between the same two tics as on the server: it
+    // carries the number of the last tic sent (the tics themselves travel unreliably).
+    if (peer)
+        switch (static_cast<const uint8_t *>(data)[0])
+        {
+            case PKT_ROSTER_S2C:
+            case PKT_NETVAR_S2C:
+            case PKT_PAUSE:
+            case PKT_SUICIDE_S2C:
+            case PKT_MAPCHANGE_S2C:
+            case PKT_KICK_S2C:
+            case PKT_GAME_START_S2C:
+            case PKT_REPAIR:
+            {
+                std::vector<uint8_t> out(1, uint8_t(PKT_AFTER_S2C));
+                const uint32_t after = netInterface->tic_stream.Head();
+                for (int i = 0; i < 4; i++)
+                    out.push_back(uint8_t(after >> (8 * i)));
+                out.insert(out.end(), static_cast<const uint8_t *>(data),
+                           static_cast<const uint8_t *>(data) + size);
+                netInterface->sendPacketTo(this, out.data(), out.size());
+                return;
+            }
+            default:
+                break;
+        }
+    netInterface->sendPacketTo(this, data, size);
+}
+
+void LConnection::Drain()
+{
+    LNetInterface *net = netInterface;
+    ticstream::Item item;
+    // what is applied may end the connection (a kick), which deletes it
+    while (net && net->server_con == this && stream_in.Next(item))
     {
-        // Send to specific connection
-        netInterface->sendPacketTo(this, data, size);
+        lnet::BitStream bs(item.data.data(), item.data.size());
+        if (item.is_tic)
+            net->CL_HandleTic(&bs);
+        else
+            handlePacket(PacketType(item.type), &bs);
     }
 }
 
@@ -389,18 +429,6 @@ void LConnection::onConnectionEstablished()
     }
 }
 
-void LConnection::ReplayHeld()
-{
-    std::vector<std::pair<PacketType, std::vector<uint8_t>>> now;
-    now.swap(held);
-    for (size_t i = 0; i < now.size(); i++)
-    {
-        std::vector<uint8_t> &d = now[i].second;
-        lnet::BitStream bs(d.data(), d.size());
-        handlePacket(now[i].first, &bs);
-    }
-}
-
 // server: a client wants the savegame (1x SV_Send_SaveGame, d_clisrv.c:2350)
 void LConnection::SendSavegameToClient()
 {
@@ -420,9 +448,12 @@ void LConnection::SendSavegameToClient()
     bool made = game.SV_MakeSavegame(data);
     if (made)
     {
-        // on the same ordered channel as the ticks: everything after it is news to the client
-        uint8_t marker = PKT_SNAPSHOT_S2C;
-        sendPacket(&marker, 1);
+        // the savegame holds everything up to this tic: what follows is news to the client
+        const uint32_t head = netInterface->tic_stream.Head();
+        stream_ack = head;
+        uint8_t marker[5] = {PKT_SNAPSHOT_S2C, uint8_t(head), uint8_t(head >> 8),
+                             uint8_t(head >> 16), uint8_t(head >> 24)};
+        sendPacket(marker, sizeof(marker));
     }
     if (!made || !NetFile_ServerSendSavegame(this, data))
     {
@@ -517,8 +548,7 @@ void LConnection::ConnectionTerminated(bool established)
         NetFile_ClientAbort();
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
-        holding = false;
-        held.clear();
+        stream_in.Stop();
         netInterface->CL_Reset();
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
@@ -664,39 +694,27 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
     p.tic = netInterface ? netInterface->last_server_tic : 0;
     p.checksum = uint16_t(netInterface ? netInterface->last_checksum : 0);
     p.cmd = *cmd;
+    std::deque<std::pair<ticcmd_t, uint32_t>> &sent = sent_cmds[pnum];
+    p.earlier.resize(sent.size());
+    for (size_t k = 0; k < sent.size(); k++)
+    {
+        static_cast<ticcmd_t &>(p.earlier[k]) = sent[k].first;
+        const uint32_t age = p.tic > sent[k].second ? p.tic - sent[k].second : 0;
+        p.earlier[k].age = uint8_t(age < 255 ? age : 255);
+    }
+    sent.push_front(std::make_pair(*cmd, p.tic));
+    if (sent.size() > 6) // a fifth of a second
+        sent.pop_back();
 
-    uint8_t buf[48];
+    uint8_t buf[256];
     size_t n = netticcmd::Encode(PKT_TICCMD_C2S, p, buf, sizeof(buf));
-    if (n)
-        sendPacket(buf, n);
+    if (n && netInterface)
+        netInterface->sendUnreliableTo(this, buf, n);
 }
 
 void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 {
     last_decode_failed = false;
-
-    // Joining a running game: these wait for the savegame (ticks of the game, who is in it,
-    // its settings).  Before the marker they are part of the savegame anyway.
-    if (holding)
-        switch (type)
-        {
-            case PKT_TIC_S2C:
-            case PKT_ROSTER_S2C:
-            case PKT_NETVAR_S2C:
-            case PKT_PAUSE:
-            case PKT_SUICIDE_S2C:
-            case PKT_MAPCHANGE_S2C:
-            case PKT_KICK_S2C:
-            case PKT_GAME_START_S2C:
-            {
-                const uint8_t *from = stream->getBuffer() + stream->getBitPosition() / 8;
-                held.emplace_back(type,
-                                  std::vector<uint8_t>(from, from + stream->getRemainingBits() / 8));
-                return;
-            }
-            default:
-                break;
-        }
 
     switch (type)
     {
@@ -832,7 +850,14 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
             // Forward to server for processing (includes player number and sequence)
             if (netInterface)
+                {
+                // the ones that may not have arrived first, oldest first
+                for (size_t k = pk.earlier.size(); k-- > 0;)
+                    netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.earlier[k],
+                                                  uint16_t(pk.seq - (k + 1)),
+                                                  pk.tic > pk.earlier[k].age ? pk.tic - pk.earlier[k].age : 0);
                 netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq, pk.tic);
+            }
         }
         break;
 
@@ -840,7 +865,42 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             if (stream->getRemainingBits() < 8 * 5)
                 last_decode_failed = true;
             else if (isConnectionToServer())
-                netInterface->CL_HandleTic(stream);
+            {
+                if (!stream_in.Add(stream->getBuffer() + stream->getBitPosition() / 8,
+                                   stream->getRemainingBits() / 8))
+                    last_decode_failed = true;
+                Drain();
+            }
+            break;
+
+        case PKT_STREAM_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 32)
+                stream_in.Start(stream->readUInt32());
+            break;
+
+        case PKT_AFTER_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 40)
+            {
+                const uint32_t after = stream->readUInt32();
+                const int inner = stream->readUInt8();
+                const uint8_t *from = stream->getBuffer() + stream->getBitPosition() / 8;
+                if (inner == PKT_AFTER_S2C)
+                    break; // never nested
+                if (!stream_in.Hold(after, inner,
+                                    ticstream::Bytes(from, from + stream->getRemainingBits() / 8)))
+                    handlePacket(PacketType(inner), stream);
+                else
+                    Drain();
+            }
+            break;
+
+        case PKT_TICACK_C2S:
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 32)
+            {
+                const uint32_t ack = stream->readUInt32();
+                if (ack > stream_ack && ack <= netInterface->tic_stream.Head())
+                    stream_ack = ack; // they can arrive out of order
+            }
             break;
 
         case PKT_SUICIDE_S2C:
@@ -877,10 +937,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_SNAPSHOT_S2C:
-            if (isConnectionToServer() && awaiting_savegame)
+            if (isConnectionToServer() && awaiting_savegame && stream->getRemainingBits() >= 32)
             {
-                held.clear();
-                holding = true;
+                stream_in.Start(stream->readUInt32());
+                stream_in.Pause(true);
             }
             break;
 
@@ -902,9 +962,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             awaiting_savegame = false;
                             std::vector<uint8_t> sg = NetFile_ClientTakeSavegame();
                             bool ok = !sg.empty() && game.CL_LoadSavegame(&sg[0], sg.size());
-                            holding = false;
                             if (!ok)
-                                held.clear();
+                                stream_in.Stop();
                             if (repairing)
                             {
                                 repairing = false;
@@ -916,7 +975,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                                 netInterface->CL_Reset();
                                 break;
                             }
-                            ReplayHeld(); // catch up with the server
+                            stream_in.Pause(false);
+                            Drain(); // catch up with the server
                         }
                         else
                             clientFilesReady();
