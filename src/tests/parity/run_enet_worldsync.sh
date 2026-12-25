@@ -202,6 +202,11 @@ told() {
 # start over when a level restarts (and when a kicked client plays the title demo), so a block is
 # found by what it says, not by its number.
 compare() {
+    # a machine that never got into the game: say what it and the server printed
+    if ! grep -q "^T " "$T/client$1.txt" 2>/dev/null; then
+        echo "--- client $1"; tail -n 15 "$T/client$1.log"; tail -n 15 "$T/client$1/stdout.txt" 2>/dev/null
+        echo "--- server"; tail -n 15 "$T/server.log"
+    fi
     awk -v tics="$2" -v who="client $1" '
     FNR == 1 { file++ }
     /^T / { if (file == 1) ns++; else nc++ }
