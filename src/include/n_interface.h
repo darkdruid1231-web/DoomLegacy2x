@@ -177,6 +177,7 @@ class LNetInterface
     /// Client: the inputs of one tic.  We run the tic with them.
     void CL_HandleTic(BitStream *stream);
     uint32_t last_server_tic = 0; ///< client: the last tic run, 0 before the first
+    int16_t last_checksum = 0; ///< client: the world as that tic ended
     /// Client: the server started a game / told who is playing.
     void CL_HandleGameStart(BitStream *stream);
     void CL_HandleRoster(BitStream *stream);

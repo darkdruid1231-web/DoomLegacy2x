@@ -662,7 +662,7 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
     p.seq = seq;
     // for the consistency check (1x clientpak.consistency): the last tic we ran, if any
     p.tic = netInterface ? netInterface->last_server_tic : 0;
-    p.checksum = uint16_t(NetRepair_Checksum());
+    p.checksum = uint16_t(netInterface ? netInterface->last_checksum : 0);
     p.cmd = *cmd;
 
     uint8_t buf[48];

@@ -33,6 +33,7 @@
 
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netrepair.h"
 #include "n_netwait.h"
 #include "netticcmd.h"
 #include "netserver.h"
@@ -1444,6 +1445,9 @@ void LNetInterface::CL_HandleTic(BitStream *stream)
     game.tic = tic - 1; // Ticker() counts it
     game.Ticker();
     last_server_tic = tic;
+    // taken now, as the server takes its own: a message that arrives before the next input is
+    // sent (a suicide, a kick) has already changed the world
+    last_checksum = NetRepair_Checksum();
 
     // something other than our own input turned a pawn (a teleport, death): follow it
     for (int j = 0; j < NUM_LOCALPLAYERS; j++)

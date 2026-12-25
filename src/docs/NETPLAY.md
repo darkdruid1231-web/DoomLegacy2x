@@ -89,6 +89,9 @@ their game because the host left.
    - Long game: `enet_worldsync_long` (three clients, 3000 tics, several maps) and every other
      worldsync run fail on a consistency fault. None so far, also run by hand at 150/80/10 and
      400/20/2. Breaking a game on purpose (`kill 1`, server only) does raise faults.
+     The first run of this found false faults: a client took its checksum when it sent its next
+     input, by which time a suicide or kick message could have changed the world. It now takes it
+     as the tic ends, like the server.
    - To do: a playout buffer on the clients, and the `sv_netrepair_enforce` default. That default
      waits on a test that the savegame resend really brings a split game back together. The
      evidence so far is Doom only, with every machine running the same Linux build.
