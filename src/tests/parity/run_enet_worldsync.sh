@@ -25,10 +25,11 @@
 # migrate_twice  the new host leaves too, and client 2 takes over.
 # migrate_exit   the host leaves between two levels.
 # hosted_bots    a player hosts, two clients join, and there is a bot.
+# crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 # long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split|orders|migrate|migrate_crash|migrate_bots|migrate_twice|migrate_exit|hosted_bots]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split|orders|migrate|migrate_crash|migrate_bots|migrate_twice|migrate_exit|hosted_bots|crowd]
 # DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
@@ -98,8 +99,8 @@ migrate|migrate_crash|migrate_bots|migrate_twice|migrate_exit)
     CLIENTS=3; TICS=700; LIMIT=150; SERVER_ARGS="-warp 15 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     HOSTQUIT=250; HEIR=1; OTHERS="2 3"; LEFT=3
-    # four in all: a fifth in co-op has no spot to start on E1M5
-    [ "$SCENARIO" = migrate_bots ] && { CLIENTS=2; OTHERS="2"; SERVER_ARGS="$SERVER_ARGS +bots 1"; LEFT=3; }
+    # five in all, on a map with four starts
+    [ "$SCENARIO" = migrate_bots ] && { SERVER_ARGS="$SERVER_ARGS +bots 1"; LEFT=4; }
     [ "$SCENARIO" = migrate_exit ] && { SERVER_ARGS="$SERVER_ARGS +intermissiontime 8"; CLIENT_ARGS="$CLIENT_ARGS -interwait 999999"; }
     [ "$SCENARIO" = migrate_twice ] && { HEIR=2; OTHERS="3"; LEFT=2; TICS=900; LIMIT=200; } ;;
 hosted_bots)
@@ -107,6 +108,10 @@ hosted_bots)
     CLIENTS=2; TICS=600; LIMIT=150; SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 1"
     CLIENT_ARGS="-netmove -netfight -debug game"
     HOSTED_PLAYER=1 ;;
+crowd)
+    CLIENTS=3; TICS=900; LIMIT=200; SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 3"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    JOIN_AT=200; JOIN_TICS=300 ;;
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"

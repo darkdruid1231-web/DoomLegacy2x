@@ -177,10 +177,10 @@ void LConnection::writeConnectRequest(lnet::BitStream *stream)
     }
 
     // 1x CL_Send_Join: what this client allows
-    const uint32_t token = netInterface->resume_token;
+    const uint32_t token = netInterface ? netInterface->resume_token : 0; // tests write one unattached
     uint8_t flags = cv_download_savegame.value || token ? JOINFLAG_DOWNLOAD_SAVEGAME : 0;
     stream->write(flags);
-    stream->write(uint16_t(netInterface->game_port)); // where we would host
+    stream->write(uint16_t(netInterface ? netInterface->game_port : 0)); // where we would host
     stream->write(uint32_t(token));
 }
 

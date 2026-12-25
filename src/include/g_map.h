@@ -297,6 +297,8 @@ class Map
     void RavenSpawnFog(mapthing_t *m);
     bool RavenSpotFree(mapthing_t *m, mapthing_t *from); ///< vanilla G_CheckSpot's teleport fog
     bool CoopRespawn(PlayerInfo *p);
+    bool CrowdRespawn(PlayerInfo *p); ///< no start is free: more players than starts
+    bool StartUsable(PlayerInfo *p, struct mapthing_t *spot);
     void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
     void QueueBody(Actor *p);

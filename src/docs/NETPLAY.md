@@ -131,8 +131,6 @@ their game because the host left.
   no relay, and no second choice if it is not.  A player the server drops for falling too far behind
   cannot tell that from a lost host.  Server settings that are not netvars (player limit and such)
   become the successor's own.  If someone does not come back, the game stands still for 40 s.
-- **More players than starting spots crashes co-op** (`Could not respawn player`), for instance a
-  fifth player on a map with four.  1x spawns them near a start instead (`g_game.c:2429`).
 - **Bots think on the server only, so thinking must change nothing.**  In a net game their look
   ahead collects no items and pushes no walls, and stopping short of a drop travels as an input
   (`TC_BRAKE`).  1x does both while thinking (`b_game.c` 2658, 2854) and lets its repair catch up.
