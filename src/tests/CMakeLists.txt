@@ -500,6 +500,11 @@ add_test(NAME enet_worldsync_vote
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} vote)
 set_tests_properties(enet_worldsync_vote PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
+add_test(NAME enet_worldsync_long
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
+set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
 foreach(_s combat join kick maps vote)
   add_test(NAME enet_netsim_${_s}
@@ -1323,6 +1328,7 @@ if(WIN32)
       enet_worldsync_maps
       enet_worldsync_warp
       enet_worldsync_vote
+      enet_worldsync_long
       enet_netsim_combat
       enet_netsim_join
       enet_netsim_kick

@@ -13,9 +13,10 @@
 #         through intermission after intermission.  A third joins during the first one.
 # vote    two clients; one presses fire between the levels and one never does, so the next level
 #         comes when the intermission's time is up and not before.
+# long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long]
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
 # Exits 77 when the WAD or the binary is not there.
@@ -37,6 +38,7 @@ trap cleanup EXIT
 mkdir -p "$T/home"
 
 PWAD=""
+LIMIT=90 # seconds a machine may run
 case "$SCENARIO" in
 patrol)
     # 148 is MT_NODE in 2.x
@@ -61,6 +63,11 @@ vote)
     CLIENTS=2; TICS=250; SERVER_ARGS="-warp 11 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     ATTIC="150 intermissiontime 6; exitlevel" ;;
+long)
+    # a few minutes of play through several maps, for slow drift
+    CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    ATTIC="600 exitlevel" ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
@@ -72,7 +79,7 @@ esac
 run() {
     mkdir -p "$T/$1" && cd "$T/$1" && shift &&
         HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-            exec timeout 90 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" \
+            exec timeout "$LIMIT" "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" \
             -file "$D2/legacy.wad" $PWAD "$@"
 }
 
@@ -231,6 +238,13 @@ if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
         grep -q "when the next level has started" "$T/server.log" ||
             { echo "FAIL: client 3 did not join between two levels"; exit 1; }
     fi
+fi
+
+# the server compares each client's checksum of the world with its own all along
+if grep -q "Consistency failure" "$T/server.log"; then
+    echo "FAIL: the consistency check found a fault:"
+    grep -m3 "Consistency failure" "$T/server.log"
+    exit 1
 fi
 
 # logged <text>: did the server and the first client both write it?
