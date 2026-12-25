@@ -3794,41 +3794,41 @@ static menuitem_t OGL_Dev_MI[] = {
 // IT_NONE/IT_SPACE → SpaceWidget, IT_CVAR → OptionWidget / SliderWidget).
 static menuitem_t OGL_PostFX_MI[] = {
     menuitem_t(IT_HEADER, NULL, "ANTI-ALIASING"),
-    menuitem_t(IT_CVAR, NULL, "FXAA", &cv_grfxaa),
+    menuitem_t(IT_CVAR, NULL, "FXAA", &cv_grfxaa, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "BLOOM"),
-    menuitem_t(IT_CVAR, NULL, "Bloom", &cv_grbloom),
-    menuitem_t(IT_CVAR, NULL, "Bloom threshold", &cv_grbloomthreshold),
-    menuitem_t(IT_CVAR, NULL, "Bloom strength", &cv_grbloomstrength),
+    menuitem_t(IT_CVAR, NULL, "Bloom", &cv_grbloom, 0),
+    menuitem_t(IT_CVAR, NULL, "Bloom threshold", &cv_grbloomthreshold, 0),
+    menuitem_t(IT_CVAR, NULL, "Bloom strength", &cv_grbloomstrength, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "AMBIENT OCCLUSION"),
-    menuitem_t(IT_CVAR, NULL, "SSAO", &cv_grssao),
-    menuitem_t(IT_CVAR, NULL, "SSAO strength", &cv_grssaostrength),
+    menuitem_t(IT_CVAR, NULL, "SSAO", &cv_grssao, 0),
+    menuitem_t(IT_CVAR, NULL, "SSAO strength", &cv_grssaostrength, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "VOLUMETRIC FOG"),
-    menuitem_t(IT_CVAR, NULL, "Volumetric fog", &cv_grvolfog),
+    menuitem_t(IT_CVAR, NULL, "Volumetric fog", &cv_grvolfog, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "GOD RAYS"),
-    menuitem_t(IT_CVAR, NULL, "God rays", &cv_grgodrays),
-    menuitem_t(IT_CVAR, NULL, "God rays strength", &cv_grgodraysstrength),
-    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Sun azimuth (0-359)", &cv_grsunazimuth),
-    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Sun altitude (0-89)", &cv_grsunaltitude),
+    menuitem_t(IT_CVAR, NULL, "God rays", &cv_grgodrays, 0),
+    menuitem_t(IT_CVAR, NULL, "God rays strength", &cv_grgodraysstrength, 0),
+    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Sun azimuth (0-359)", &cv_grsunazimuth, 0),
+    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Sun altitude (0-89)", &cv_grsunaltitude, 0),
 };
 
 // Deferred rendering sub-menu.
 // Widget indices must match MENUDEF "OGL_Deferred" panel 1:1.
 static menuitem_t OGL_Deferred_MI[] = {
     menuitem_t(IT_HEADER, NULL, "DEFERRED RENDERING"),
-    menuitem_t(IT_CVAR, NULL, "Deferred rendering", &cv_grdeferred),
-    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Cube shadow maps", &cv_grcubeshadows),
+    menuitem_t(IT_CVAR, NULL, "Deferred rendering", &cv_grdeferred, 0),
+    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Cube shadow maps", &cv_grcubeshadows, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "SCREEN-SPACE REFLECTIONS"),
-    menuitem_t(IT_CVAR, NULL, "Screen-space reflections", &cv_grssr),
-    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "SSR strength (0-100)", &cv_grssrstrength),
+    menuitem_t(IT_CVAR, NULL, "Screen-space reflections", &cv_grssr, 0),
+    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "SSR strength (0-100)", &cv_grssrstrength, 0),
     menuitem_t(0, NULL, NULL),                                               // Separator
     menuitem_t(IT_HEADER, NULL, "SPECULAR LIGHTING"),
-    menuitem_t(IT_CVAR, NULL, "Specular strength", &cv_grspecular),
-    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Specular sharpness", &cv_grspecularexp),
+    menuitem_t(IT_CVAR, NULL, "Specular strength", &cv_grspecular, 0),
+    menuitem_t(IT_CVAR | IT_CV_SLIDER, NULL, "Specular sharpness", &cv_grspecularexp, 0),
 };
 
 Menu OpenGLOptionDef("M_OPTTTL", "OPENGL OPTIONS", &VideoOptionsDef, ITEMS(OpenGLOptions_MI), 60, 40);

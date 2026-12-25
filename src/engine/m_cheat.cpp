@@ -42,9 +42,19 @@
 
 // console commands
 
+/// 1x refuses cheats once there is anyone else (m_cheat.c:491,505,575).  In a net game they
+/// would also change this machine's game only.
+static bool CheatsRefused()
+{
+    if (!game.netgame)
+        return false;
+    CONS_Printf("Cheats are off in net games.\n");
+    return true;
+}
+
 void Command_CheatNoClip_f()
 {
-    if (!game.server || !com_player)
+    if (!game.server || !com_player || CheatsRefused())
         return;
 
     PlayerPawn *p = com_player->pawn;
@@ -61,7 +71,7 @@ void Command_CheatNoClip_f()
 
 void Command_CheatGod_f()
 {
-    if (!game.server || !com_player)
+    if (!game.server || !com_player || CheatsRefused())
         return;
 
     PlayerPawn *p = com_player->pawn;
@@ -83,7 +93,7 @@ void Command_CheatGimme_f()
     const char *s;
     int i, j;
 
-    if (!game.server || !com_player)
+    if (!game.server || !com_player || CheatsRefused())
         return;
 
     if (COM.Argc() < 2)
@@ -792,7 +802,7 @@ bool cht_Responder(event_t *ev)
     if (ev->type != ev_keydown)
         return false;
 
-    if (!game.server || game.skill == sk_nightmare || !LocalPlayers[0].info)
+    if (!game.server || game.netgame || game.skill == sk_nightmare || !LocalPlayers[0].info)
     { // Can't cheat in a net-game, or in nightmare mode
         return false;
     }

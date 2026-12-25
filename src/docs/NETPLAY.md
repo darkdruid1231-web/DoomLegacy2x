@@ -1,0 +1,136 @@
+# Netplay design
+
+Decisions taken on 2026-12-25, and the work that follows from them. Update this file when a step is
+finished or a decision changes.
+
+## Decisions
+
+### 1. Lockstep, with a server
+
+The server collects every player's input, sends the full set out once per tic, and every machine
+(server and clients) runs the whole game from those inputs. This is what 1x does.
+
+- A client spawns the map, runs all game logic and draws its own world. No object state is sent in play.
+- A client runs a map tic only when the server's inputs for that tic have arrived.
+- The server stays the authority: it accepts joins, holds the settings (netvars), kicks and pauses,
+  and decides what goes into each tic.
+
+Why: 2x's simulation already replays demos tic for tic, it has savegame join and the 1x consistency
+check and repair, and a client needs the whole game state to be able to take over as host (below).
+
+Rejected: replicating state from server to clients. It needs sync code for every object, sector and
+effect, and leaves a client without enough state to become the host.
+
+Accepted costs: a client's controls lag by its round trip, and any non-determinism splits the game.
+
+### 2. Two ways to host
+
+| | Hosted by a player (casual) | Dedicated server (owner-run) |
+|---|---|---|
+| Who sets the rules | Whoever hosts | The server owner |
+| If the host goes away | Another player takes over (host migration) | The game ends |
+
+The server owner can set the server up the way they like. Friends playing casually should not lose
+their game because the host left.
+
+## Rules that keep host migration possible
+
+- Every machine holds the complete game state. Nothing the game logic needs may exist only on the
+  server: players, monsters, scripts (ACS, FraggleScript), hub saves, random number state.
+- `game.server` means "has authority over the session", never "runs the game logic".
+- Everything that changes the game reaches every machine in the same order as the tic inputs
+  (one reliable, ordered channel).
+- Settings that affect play are netvars, so a new host already has them.
+
+## Work, in order
+
+1. **A new game stays in sync** (Doom, one server, clients present from the start). *Done.*
+   Checks: ctest `enet_worldsync_patrol` and `enet_worldsync_combat`
+   (`tests/parity/run_enet_worldsync.sh`): every player, monster and the random number index are the
+   same on every machine on every tic. Both run on one computer; machines on different platforms
+   have not been compared.
+2. **Joining and leaving a running game.** *Done* for Doom during a level.
+   - The server sends a snapshot marker and the savegame. The joiner holds everything that arrives
+     after the marker (tic inputs, roster, netvars, kicks, suicides) until the savegame has loaded,
+     then applies it in order and so catches up.
+   - A savegame holds the exact simulation state: actor heights and counters, the order of the
+     sector, blockmap and monster lists, waiting respawns, and the random number streams (save
+     format 4; older saves are refused).
+   - A player who is kicked or drops is taken out on every machine before the next tic.
+   - The game keeps running while someone joins (decided 2026-12-25; 1.x pauses instead). The
+     others are told who joined and who left.
+   - Checks: ctest `enet_worldsync_join` and `enet_worldsync_kick`, and `save_exact` (a loaded game
+     goes on tic for tic as the one that was saved), `random_gtest`.
+3. **Map changes.** *Done* for Doom: exit, intermission, the next level, the end of the game.
+   - The server sends tics during intermissions and finales too, and every machine runs them.
+   - Pressing fire or use between levels is a vote to skip, shown as "1 of 3 want to skip". The next
+     level comes when every player has voted, or after `intermissiontime` seconds (server setting,
+     default 15, 0 waits for everyone). Bots and players who joined meanwhile have no vote. A lagging player's last shots do
+     not count: nor does a button held since before the level ended. This
+     departs from 1.x on purpose (decided 2026-12-25): there, one player's press skips for all. Story
+     screens use the same vote, and keep their own timing.
+   - The server's `exitlevel` and `map` commands are sent to the clients and happen on every machine.
+   - Someone who joins between two levels gets the game once the next level runs, and spawns on the
+     map the others are on.
+   - A dedicated server counts the intermission without loading its pictures.
+   - With `exitmode 2` (players leave one by one) a netgame has no intermission.
+   - Checks: ctest `enet_worldsync_maps`, `enet_worldsync_warp` and `enet_worldsync_vote`.
+   - Not tried: the story screens between Doom 2 clusters, and hubs (step 5).
+4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
+   test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
+   - **Started.** `DL_NETSIM="delay jitter loss"` puts `parity/udp_proxy.py` between the clients
+     and the server in the worldsync runs. ctest `enet_netsim_*` runs them at 150 ms, 80 ms of
+     jitter and 10% loss each way; 60/40/5 and 400/20/2 were also run by hand.
+   - Found and fixed this way: the connect timeout was counted in milliseconds as if they were
+     tics; ENet gave up on a lossy link after five lost resends (now 10 to 30 s of silence);
+     headless netgames ran on a virtual clock, so their timeouts meant nothing; a clump of inputs
+     kept only the last one, losing taps (now queued, `cmdqueue.h`); and presses still waiting
+     from the level counted as votes to skip.
+   - Long game: `enet_worldsync_long` (three clients, 3000 tics, several maps) and every other
+     worldsync run fail on a consistency fault. None so far, also run by hand at 150/80/10 and
+     400/20/2. Breaking a game on purpose (`kill 1`, server only) does raise faults.
+     The first run of this found false faults: a client took its checksum when it sent its next
+     input, by which time a suicide or kick message could have changed the world. It now takes it
+     as the tic ends, like the server.
+   - **Repair** (`sv_netrepair_enforce`, on by default): ctest `enet_worldsync_repair_nudge`,
+     `enet_worldsync_repair_massacre` and `enet_netsim_repair_massacre` spoil one client's game
+     and require it to end up identical again without a kick. It got one instead, for two reasons:
+     reports sent before the repair arrived each counted as a new fault, and one matching tic
+     forgave a fault, so repairing the players alone never escalated to resending the game.
+     2x now differs from 1x in both: a client's reports are not looked at while it is being
+     repaired (up to 60 s), and a fault is forgiven only after 5 s of matching tics.
+   - **No waiting for resends** (`ticstream.h`). The server's tics travel unreliably, each packet
+     repeating every tic the client has not acknowledged, and a client's inputs repeat the last
+     six. Events that change the game stay reliable, stamped with the tic they follow, so they
+     still land between the same two tics everywhere.
+   - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
+     Doom only, with every machine running the same Linux build.
+   - **Your own view turns at once** (`LocalView`): a client's screen is drawn at the angle it has
+     asked for, not the body's, which follows a round trip later. Shots still go where you looked
+     when you fired, as the angle and the button travel together. Moving still waits.
+5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
+   for equal results across platforms.
+6. **Host migration.** The server names a successor in advance and shares how to reach it. If the
+   host is lost, the game pauses, the others connect to the successor, and play resumes from the last
+   tic all of them ran. Tried on a local network first: over the internet the successor has to be
+   reachable (port forwarding), as there is no relay service.
+
+## Known limits now
+
+- **Bots think on the server only, so thinking must change nothing.**  In a net game their look
+  ahead collects no items and pushes no walls, and stopping short of a drop travels as an input
+  (`TC_BRAKE`).  1x does both while thinking (`b_game.c` 2658, 2854) and lets its repair catch up.
+  Playing alone is as in 1x.
+- Both ends need the same network format: raise `NET_PROTOCOL` (`n_connection.h`) with every change
+  to the packets.
+- Steps 4 to 6 are not done.
+- Server console commands that change the game (`kill <player>`, `kill monsters`, `runacs`,
+  `fs_runscript`) are sent to every machine as a `ServerOrder`.  A new one must be too.
+- Cheats are off in a net game, as in 1x (which also refuses them in local multiplayer; 2x does
+  not).
+- Joining with splitscreen is not tested.
+- The exact savegame state has only been checked with Doom. Heretic and Hexen keep more (scripts,
+  sound sequences, polyobjects, ambient sounds).
+- The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
+  and its controls lag until it has.
+- A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.

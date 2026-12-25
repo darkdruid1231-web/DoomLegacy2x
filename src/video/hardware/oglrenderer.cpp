@@ -2606,8 +2606,10 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     }
 
     // render main view
-    phi = Degrees(player->pov->yaw);
-    theta = Degrees(player->pov->pitch);
+    angle_t yaw = player->pov->yaw, pitch = player->pov->pitch;
+    LocalView(player, player->pov, yaw, pitch); // a netgame client does not wait to turn
+    phi = Degrees(yaw);
+    theta = Degrees(pitch);
     Render3DView(player->pov);
 
     // render crosshair

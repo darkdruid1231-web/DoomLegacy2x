@@ -51,7 +51,10 @@ struct ticcmd_t
     /// Extra per-tic flags (1x ticcmd ticflags, d_ticcmd.h:88)
     enum ticflags_t
     {
-        TC_COMEHERE = 0x08 ///< "come here": dogs and bots go to the player
+        TC_COMEHERE = 0x08, ///< "come here": dogs and bots go to the player
+        /// Net games: a bot stops short of a drop.  1x does it while thinking (b_game.c:2854), on the
+        /// server only; sent as an input, every machine does it.
+        TC_BRAKE = 0x80
     };
 
     short buttons; ///< buttons and weapon changes

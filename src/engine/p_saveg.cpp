@@ -34,6 +34,7 @@
 #include "g_decorate.h"
 #include "g_game.h"
 #include "g_level.h"
+#include "g_blockmap.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "g_umapinfo.h"
@@ -2068,6 +2069,292 @@ int TeamInfo::Unserialize(LArchive &a)
     return 0;
 }
 
+//==============================================
+//  Exact simulation state
+//==============================================
+//
+// A netgame client that joins by savegame must go on exactly as the machines that never stopped
+// (docs/NETPLAY.md).  The rest of the archive restores a playable game, which is not the same:
+// it recomputes floor heights, links actors in another order and leaves out many counters.
+
+/// A pointer to a thinker (or NULL).
+template <class T> static void Ptr(LArchive &a, T *&p)
+{
+    if (a.IsStoring())
+        Thinker::Serialize(p, a);
+    else
+        p = static_cast<T *>(Thinker::Unserialize(a));
+}
+
+/// A list of actors, in order.
+static void ActorList(LArchive &a, std::vector<Actor *> &v)
+{
+    int n = v.size();
+    a << n;
+    v.resize(n);
+    for (int i = 0; i < n; i++)
+        Ptr(a, v[i]);
+}
+
+static void ActorExact(Actor *t, LArchive &a)
+{
+    a << t->pos << t->vel << t->floorz << t->ceilingz << t->dropoffz;
+    a << t->health << t->radius << t->height << t->flags << t->flags2 << t->flags3 << t->eflags;
+    a << t->tipcount << t->is_drowning << t->bot_holds << t->thrust_damage;
+    a << t->xy_blocked_by_thing << t->xy_lowfriction;
+    a << t->h_onmobj << t->heretic_corpse_passmobj;
+    a << t->owner_removed << t->stale_owner_pos << t->stale_owner_height;
+    a << t->stale_target << t->stale_target_pos << t->stale_target_height;
+    Ptr(a, t->owner);
+    Ptr(a, t->target);
+    Ptr(a, t->tracer);
+    Ptr(a, t->lastenemy);
+
+    if (DActor *d = t->Inherits<DActor>())
+    {
+        a << d->tics << d->movecount << d->threshold << d->lastlook << d->exploded << d->revived;
+        a << d->nodescript << d->nodewait << d->missile_damage;
+        Ptr(a, d->nextnode);
+        Ptr(a, d->targetnode);
+    }
+    if (PlayerPawn *p = t->Inherits<PlayerPawn>())
+    {
+        a << p->jump_tics << p->die_damage << p->die_health << p->scream_tics << p->lava_hit;
+        a << p->player_thought << p->skullpop_tics << p->reborn_tic;
+        a << p->burn_phase << p->burn_tics << p->burn_reborn;
+        a << p->bob_momx << p->bob_momy << p->bob;
+        Ptr(a, p->skull);
+    }
+}
+
+void Map::SerializeExact(LArchive &a)
+{
+    const bool storing = a.IsStoring();
+
+    // every actor in the thinker list
+    std::vector<Actor *> actors;
+    if (storing)
+        for (Thinker *th = thinkercap.next; th != &thinkercap; th = th->next)
+            if (th->Inherits<Actor>())
+                actors.push_back(static_cast<Actor *>(th));
+    ActorList(a, actors);
+    for (size_t i = 0; i < actors.size(); i++)
+        ActorExact(actors[i], a);
+
+    // The sector and blockmap lists.  Collisions and searches walk them, so their order shows.
+    std::vector<Actor *> v;
+    for (int i = 0; i < numsectors; i++)
+    {
+        v.clear();
+        if (storing)
+            for (Actor *t = sectors[i].thinglist; t; t = t->snext)
+                v.push_back(t);
+        ActorList(a, v);
+        if (!storing)
+        {
+            sectors[i].thinglist = v.empty() ? NULL : v[0];
+            for (size_t k = 0; k < v.size(); k++)
+            {
+                v[k]->sprev = k ? v[k - 1] : NULL;
+                v[k]->snext = k + 1 < v.size() ? v[k + 1] : NULL;
+            }
+        }
+        a << sectors[i].soundtraversed;
+        Ptr(a, sectors[i].soundtarget);
+    }
+    for (int i = 0; i < blockmap->Cells(); i++)
+    {
+        v.clear();
+        if (storing)
+            for (Actor *t = blockmap->CellHead(i); t; t = t->bnext)
+                v.push_back(t);
+        ActorList(a, v);
+        if (!storing)
+        {
+            blockmap->CellHead(i) = v.empty() ? NULL : v[0];
+            for (size_t k = 0; k < v.size(); k++)
+            {
+                v[k]->bprev = k ? v[k - 1] : NULL;
+                v[k]->bnext = k + 1 < v.size() ? v[k + 1] : NULL;
+            }
+        }
+    }
+
+    // Which sectors each actor touches, and in which order both ways (moving floors walk these)
+    for (size_t i = 0; i < actors.size(); i++)
+    {
+        Actor *t = actors[i];
+        std::vector<int> secs;
+        if (storing)
+            for (msecnode_t *m = t->touching_sectorlist; m; m = m->m_tnext)
+                secs.push_back(m->m_sector - sectors);
+        int n = secs.size();
+        a << n;
+        secs.resize(n);
+        for (int k = 0; k < n; k++)
+            a << secs[k];
+        if (!storing)
+        {
+            msecnode_t::DeleteSectorlist(t->touching_sectorlist);
+            t->touching_sectorlist = NULL;
+            for (int k = n - 1; k >= 0; k--) // nodes are added at the head
+                t->touching_sectorlist =
+                    msecnode_t::AddToSectorlist(&sectors[secs[k]], t, t->touching_sectorlist);
+        }
+    }
+    for (int i = 0; i < numsectors; i++)
+    {
+        v.clear();
+        if (storing)
+            for (msecnode_t *m = sectors[i].touching_thinglist; m; m = m->m_snext)
+                v.push_back(m->m_thing);
+        ActorList(a, v);
+        if (!storing)
+        {
+            msecnode_t *head = NULL, *last = NULL;
+            for (size_t k = 0; k < v.size(); k++)
+            {
+                msecnode_t *m = v[k]->touching_sectorlist;
+                while (m && m->m_sector != &sectors[i])
+                    m = m->m_tnext;
+                if (!m)
+                    I_Error("LoadGame: corrupted touching list\n");
+                m->m_sprev = last;
+                m->m_snext = NULL;
+                (last ? last->m_snext : head) = m;
+                last = m;
+            }
+            sectors[i].touching_thinglist = head;
+        }
+    }
+
+    // MBF class lists: the monster target search walks them in order
+    for (int c = 0; c < CL_COUNT; c++)
+    {
+        v.assign(classlist[c].begin(), classlist[c].end());
+        if (!storing)
+            v.clear();
+        ActorList(a, v);
+        if (!storing)
+        {
+            while (!classlist[c].empty())
+                ClassRemove(classlist[c].front());
+            for (size_t k = 0; k < v.size(); k++)
+            {
+                ClassRemove(v[k]);
+                classlist[c].push_back(v[k]);
+                v[k]->cclass = c;
+                v[k]->citer = --classlist[c].end();
+            }
+        }
+    }
+
+    // players, in the order they think
+    for (int q = 0; q < 2; q++)
+    {
+        std::vector<int> nums;
+        if (storing)
+        {
+            if (q == 0)
+                for (size_t k = 0; k < players.size(); k++)
+                    nums.push_back(players[k]->number);
+            else
+                for (size_t k = 0; k < respawnqueue.size(); k++)
+                    nums.push_back(respawnqueue[k] ? respawnqueue[k]->number : -1);
+        }
+        int n = nums.size();
+        a << n;
+        nums.resize(n);
+        for (int k = 0; k < n; k++)
+            a << nums[k];
+        if (!storing)
+        {
+            if (q == 0)
+                players.clear();
+            else
+                respawnqueue.clear();
+            for (int k = 0; k < n; k++)
+            {
+                PlayerInfo *p = nums[k] < 0 ? NULL : game.FindPlayer(nums[k]);
+                if (p)
+                    p->mp = this;
+                if (q == 0 && p)
+                    players.push_back(p);
+                else if (q == 1)
+                    respawnqueue.push_back(p);
+            }
+        }
+    }
+
+    v.assign(bodyqueue.begin(), bodyqueue.end());
+    ActorList(a, v);
+    if (!storing)
+        bodyqueue.assign(v.begin(), v.end());
+
+    a << come_here << come_here_pnum << teleport_delay << extra_dog_count << extra_dog_respawn;
+    a << braintargeton;
+    for (int k = 0; k < 4; k++)
+    {
+        // the anchor may be the list head itself
+        bool head = storing && player_think_anchor[k] == &thinkercap;
+        a << head;
+        Thinker *t = head ? NULL : player_think_anchor[k];
+        Ptr(a, t);
+        if (!storing)
+            player_think_anchor[k] = head ? &thinkercap : t;
+        a << player_start_order[k];
+        Ptr(a, player_pulled[k]);
+
+        int spot = storing && dm_spot[k] ? int(dm_spot[k] - mapthings) : -1;
+        a << spot;
+        if (!storing)
+            dm_spot[k] = spot < 0 ? NULL : &mapthings[spot];
+    }
+}
+
+/// The parts of a player that PlayerInfo::Serialize leaves out and the game logic reads.
+static void PlayerExact(PlayerInfo *p, LArchive &a)
+{
+    a << p->viewz << p->viewheight << p->deltaviewheight;
+    a << p->damagecount << p->bonuscount << p->itemuse << p->invTics << p->invSlot << p->invPos;
+}
+
+/// A map of the game, by number (0: none).
+static void MapRef(GameInfo &g, LArchive &a, MapInfo *&m)
+{
+    int n = a.IsStoring() && m ? m->mapnumber : 0;
+    a << n;
+    if (!a.IsStoring())
+        m = n ? g.FindMapInfo(n) : NULL;
+}
+
+/// Every map in memory and every player.
+static void SerializeExactState(GameInfo &g, LArchive &a)
+{
+    // where a player who joins is put, and what the last exit still has to do
+    MapRef(g, a, g.initial_map);
+    a << g.initial_ep;
+    MapRef(g, a, g.exit_map);
+    a << g.exit_secret << g.umi_exit_pending << g.umi_skip_cluster_finale;
+
+    uint32_t lo = 0, hi = 0;
+    if (a.IsStoring())
+        P_GetFloatState(lo, hi);
+    a << lo << hi;
+    if (!a.IsStoring())
+        P_SetFloatState(lo, hi);
+
+    for (GameInfo::mapinfo_iter_t m = g.mapinfo.begin(); m != g.mapinfo.end(); ++m)
+        if (m->second->me)
+        {
+            if (!a.IsStoring())
+                m->second->me->SyncActorsAfterLoad();
+            m->second->me->SerializeExact(a);
+        }
+    for (GameInfo::player_iter_t p = g.Players.begin(); p != g.Players.end(); ++p)
+        PlayerExact(p->second, a);
+}
+
 // takes a snapshot of the entire game state and stores it in the archive
 int GameInfo::Serialize(LArchive &a)
 {
@@ -2154,6 +2441,9 @@ int GameInfo::Serialize(LArchive &a)
             mus = "";
         a << mus;
     }
+
+    a.Marker(MARK_GROUP);
+    SerializeExactState(*this, a);
 
     // CV_SaveNetVars((char**)&save_p);
     // CV_LoadNetVars((char**)&save_p);
@@ -2287,6 +2577,10 @@ int GameInfo::Unserialize(LArchive &a)
     a << mus;
     S.StartMusic(mus.c_str(), true);
 
+    if (!a.Marker(MARK_GROUP))
+        return -1;
+    SerializeExactState(*this, a);
+
     return 0;
 }
 
@@ -2415,17 +2709,10 @@ bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
         return false;
     }
 
-    // The server's physics put the actors' floorz/ceilingz right on the first tick and the server
-    // is the source of apos/avel.  A client runs no physics, so it is done here.
-    for (mapinfo_iter_t mi = mapinfo.begin(); mi != mapinfo.end(); ++mi)
-        if (mi->second && mi->second->me)
-            mi->second->me->SyncActorsAfterLoad();
-
     // the archive holds the server's idea of these
     server = false;
     netgame = true;
     multiplayer = true;
-    paused = false; // the server controls pausing
 
     // our own players are the ones the server made for us when we connected
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)

@@ -25,7 +25,13 @@
 #ifndef n_connection_h
 #define n_connection_h 1
 
+#include "doomdef.h"
 #include "tnl_stub.h"
+#include "data/d_ticcmd.h"
+#include "ticstream.h"
+#include <string>
+#include <deque>
+#include <map>
 #include "data/d_ticcmd.h"
 #include <list>
 #include <vector>
@@ -49,7 +55,7 @@ enum PacketType
     PKT_SUICIDE_C2S,
     PKT_POV_CHANGE_C2S,
     PKT_TICCMD_C2S,
-    PKT_GAME_STATE,
+    PKT_TIC_S2C, ///< the server's inputs for one tic (lockstep, netticcmd::EncodeTic)
     PKT_FULL_STATE,
     PKT_FILE_REQUEST_C2S, ///< client asks for files (1x PT_REQUESTFILE)
     PKT_FILE_FRAGMENT_S2C, ///< server sends a piece of a file (1x PT_FILEFRAGMENT)
@@ -58,12 +64,25 @@ enum PacketType
     PKT_NETWAIT, ///< server tells the clients how the wait for players goes (1x PT_NETWAIT)
     PKT_GAME_START_S2C, ///< the server starts a game: skill, map, entry point
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
-    PKT_ENTERMAP_S2C,   ///< the server has put a player into a map (player number, map number)
+    PKT_SUICIDE_S2C,    ///< a player commits suicide, before the next tic
+    PKT_SNAPSHOT_S2C,   ///< the savegame on its way was made here: hold what follows until it has loaded
+    PKT_MAPCHANGE_S2C,  ///< the server ends the level: exitlevel or map
+    PKT_NOTICE_S2C,     ///< a line for the players to read
+    PKT_STREAM_S2C,     ///< the tic stream starts after the tic numbered here (ticstream.h)
+    PKT_AFTER_S2C,      ///< an event, with the number of the tic it comes after
+    PKT_TICACK_C2S,     ///< the client has every tic up to this number
+    PKT_ORDER_S2C,      ///< a ServerOrder
     PKT_TEST = 0xFF
 };
 
 /// Flags of a roster entry.
 enum { ROSTER_BOT = 0x01 };
+
+/// What both ends of a connection must agree on besides the game version.  Raise the number with
+/// every change to the packets: builds that differ refuse each other instead of misbehaving.
+/// An older build sends the bare version string, so it is refused too.
+#define NET_PROTOCOL "4"
+std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
 ///
@@ -193,6 +212,11 @@ class LConnection : public GhostConnection
     /// Client: start playing from what we have.
     void clientStartGame();
 
+  public:
+    ticstream::Receiver stream_in; ///< client: the server's tics and events
+    uint32_t stream_ack = 0;       ///< server: the client has every tic up to this one
+    std::map<int, std::deque<std::pair<ticcmd_t, uint32_t>>> sent_cmds; ///< client: per player, newest first, with the tic
+
   private:
     LNetInterface *netInterface;
     int connectionState;
@@ -208,6 +232,11 @@ class LConnection : public GhostConnection
     /// What the server told this client to do (netfile::JoinCommand).  Client: from the accept
     /// packet; server: what it decided.
     uint8_t join_command = 0;
+    /// Client: what has arrived since the server made the savegame that is still downloading.
+    /// It changes the game, so it must be applied to the loaded savegame, in order.
+    bool savegame_wanted = false; ///< server: waits for a level that can be sent
+    void Drain(); ///< apply what the tic stream has ready, in the server's order
+
     /// Client: waiting for the savegame after the files are done.
     bool awaiting_savegame = false;
     /// Client: the savegame being awaited is a repair, not the join.

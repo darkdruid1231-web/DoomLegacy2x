@@ -1720,7 +1720,13 @@ bot_try_move:
     int py = R(pmo->pos.y) + R(pmo->vel.y) + cmomy;
 
     vec_t<fixed_t> npos(Fx(px), Fx(py), pmo->pos.z);
-    position_check_t *ccc = pmo->CheckPosition(npos, Actor::PC_MOVE);
+    // The server alone runs the bots, so in a net game this look ahead must change nothing.  1x
+    // (b_game.c:2658) picks up whatever is there, which its clients never see.  The bot gets the
+    // item when it walks into it.
+    const Actor::poscheck_e look =
+        game.netgame ? Actor::poscheck_e((Actor::PC_MOVE & ~Actor::PC_TOUCH_THINGS) | Actor::PC_LOOK_ONLY)
+                     : Actor::PC_MOVE;
+    position_check_t *ccc = pmo->CheckPosition(npos, look);
     int tmr_floorz = R(ccc->op.bottom), tmr_ceilingz = R(ccc->op.top);
     subsector_t *tmr_ss = mp->GetSubsector(Fx(px), Fx(py));
     sector_t *tmr_sector = tmr_ss ? tmr_ss->sector : pmo->subsector->sector;
@@ -1879,8 +1885,13 @@ bot_try_move:
             }
 
             // necessary to slow them down, because the detection is so late
-            pmo->vel.x = Fx(R(pmo->vel.x) >> 3);
-            pmo->vel.y = Fx(R(pmo->vel.y) >> 3);
+            if (game.netgame)
+                cmd->ticflags |= ticcmd_t::TC_BRAKE;
+            else
+            {
+                pmo->vel.x = Fx(R(pmo->vel.x) >> 3);
+                pmo->vel.y = Fx(R(pmo->vel.y) >> 3);
+            }
             speed_mom >>= 2;
             if (forwardmove > 64)
                 forwardmove = 64; // slow

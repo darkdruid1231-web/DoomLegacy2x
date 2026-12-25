@@ -775,7 +775,7 @@ void Console::Linefeed(int player)
 }
 
 //  Outputs text into the console text buffer
-void Console::Print(char *msg)
+void Console::Print(const char *msg)
 {
     int p = 1;
     float width = 0.0; // current line width

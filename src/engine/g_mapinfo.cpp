@@ -101,7 +101,7 @@ void MapInfo::Ticker()
         me->Ticker();
 
         // check fraglimit cvar TODO how does this work? when are the scores (or teamscores) zeroed?
-        if (game.server && cv_fraglimit.value && game.CheckScoreLimit())
+        if (cv_fraglimit.value && game.CheckScoreLimit())
         {
             // go on to the next map
             Close(-1);
@@ -111,7 +111,7 @@ void MapInfo::Ticker()
         {
             // TODO spectators have no destinations set, they should perhaps follow the last exiting
             // player...
-            if (hub && game.server)
+            if (hub)
                 HubSave();
             else
                 Close(-1);
@@ -157,8 +157,7 @@ bool MapInfo::Activate(PlayerInfo *p)
                 return false;
             }
 
-            if (game.server)
-                me->ACS_StartDeferredScripts(); // execute waiting scripts
+            me->ACS_StartDeferredScripts(); // execute waiting scripts
             break;
 
         case MAP_RUNNING:
@@ -262,7 +261,7 @@ bool MapInfo::HubSave()
 /// well, loading the hub saves
 bool MapInfo::HubLoad()
 {
-    if (!game.server || state != MAP_SAVED)
+    if (state != MAP_SAVED)
         return false;
 
     CONS_Printf("Loading a hubsave...");

@@ -3,7 +3,11 @@
 //   -headless            SDL dummy video/audio, virtual clock, no rendering
 //   -maxtics N           quit after N map tics (default: run forever)
 //   -netmove             local players walk forward (multi-client tests)
-//   -netpace MS          sleep MS milliseconds at the end of each map tic
+//   -netpace MS          sleep MS milliseconds at the end of each map tic (and, on a server,
+//                        each tic of an intermission or finale)
+//   -interwait MS        -netfight players press nothing until a map has been over for MS
+//   -attic N CMD         run the console command CMD at map tic N
+//   -desync N HOW        at map tic N change the game on this machine only (nudge, massacre)
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
@@ -12,6 +16,7 @@
 #include "headless.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <list>
@@ -36,6 +41,7 @@ namespace headless
 {
 
 static bool active = false;
+static bool client_dump = false;
 static int maxtics = 0;
 static unsigned tics_run = 0;
 static FILE *out = NULL;
@@ -45,11 +51,17 @@ bool Active()
     return active;
 }
 
+bool ClientDump()
+{
+    return client_dump;
+}
+
 void Init()
 {
     if (!M_CheckParm("-headless"))
         return;
     active = true;
+    client_dump = M_CheckParm("-clientdump") != 0;
 
     if (M_CheckParm("-maxtics") && M_IsNextParm())
         maxtics = atoi(M_GetNextParm());
@@ -237,13 +249,104 @@ static void AddBotAtTic(Map *m)
         COM.AppendText("addbot\n");
 }
 
+// -attic N CMD: a server or client command in the middle of a game (kick, suicide)
+static void CommandAtTic(Map *m)
+{
+    static int when = -2;
+    static const char *cmd = NULL;
+    if (when == -2)
+    {
+        when = -1;
+        if (M_CheckParm("-attic") && M_IsNextParm())
+        {
+            int n = atoi(M_GetNextParm());
+            if (M_IsNextParm())
+            {
+                cmd = M_GetNextParm();
+                when = n;
+            }
+        }
+    }
+    if (when >= 0 && int(m->maptic) == when)
+        COM.AppendText(va("%s\n", cmd));
+}
+
+static int Arg(const char *name);
+
+// -desync N nudge|massacre: at map tic N spoil this machine's game, to try out the repair
+static void DesyncAtTic(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-desync") || !M_IsNextParm())
+        return;
+    if (int(m->maptic) != atoi(M_GetNextParm()) || !M_IsNextParm())
+        return;
+    const string how = M_GetNextParm();
+    done = true;
+    if (how == "massacre")
+        CONS_Printf("desync: %d monsters killed here only\n", m->Massacre());
+    else if (LocalPlayers[0].info && LocalPlayers[0].info->pawn)
+    {
+        PlayerPawn *p = LocalPlayers[0].info->pawn;
+        p->UnsetPosition();
+        p->pos.x += 8;
+        p->SetPosition();
+        CONS_Printf("desync: own player moved here only\n");
+    }
+}
+
+static int Arg(const char *name)
+{
+    return (M_CheckParm(name) && M_IsNextParm()) ? atoi(M_GetNextParm()) : 0;
+}
+
+/// Between two levels: how long it has been, and keep a server from racing through.
+static int MsBetweenLevels()
+{
+    using std::chrono::steady_clock;
+    static steady_clock::time_point since;
+    static bool between = false;
+    if (game.state != GameInfo::GS_INTERMISSION && game.state != GameInfo::GS_FINALE)
+    {
+        between = false;
+        return -1;
+    }
+    if (!between)
+        since = steady_clock::now();
+    between = true;
+    if (game.server && Arg("-netpace") > 0)
+        I_Sleep(unsigned(Arg("-netpace")));
+    return int(std::chrono::duration_cast<std::chrono::milliseconds>(steady_clock::now() - since).count());
+}
+
 void StampNetMove()
 {
-    if (!active || !M_CheckParm("-netmove"))
+    if (!active)
         return;
+    const int waited = MsBetweenLevels();
+    if (!M_CheckParm("-netmove"))
+        return;
+    // fire and use for a quarter second in every half, once -interwait has passed
+    const bool hold_fire = waited >= 0 && (waited < Arg("-interwait") || (waited / 250) % 2);
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         if (LocalPlayers[i].info)
-            LocalPlayers[i].info->cmd.forward = 40;
+        {
+            ticcmd_t &cmd = LocalPlayers[i].info->cmd;
+            cmd.forward = 40;
+            // -netfight: also wander and shoot, so that the game has something to disagree about
+            if (M_CheckParm("-netfight"))
+            {
+                static unsigned n = 0;
+                unsigned phase = (n++ / 20 + LocalPlayers[i].pnumber) % 4;
+                cmd.yaw += (phase == 1) ? 700 : (phase == 3) ? -400 : 0;
+                if (phase != 0)
+                    cmd.buttons |= ticcmd_t::BT_ATTACK;
+                if (phase == 2)
+                    cmd.buttons |= ticcmd_t::BT_USE;
+                if (waited >= 0)
+                    cmd.buttons = hold_fire ? 0 : ticcmd_t::BT_ATTACK;
+            }
+        }
 }
 
 /// -netpace MS sleeps that many milliseconds at the end of each map tic, so a headless
@@ -263,6 +366,8 @@ void OnTic(Map *m)
         return;
 
     AddBotAtTic(m);
+    CommandAtTic(m);
+    DesyncAtTic(m);
 
     DumpBotCmds(m);
 

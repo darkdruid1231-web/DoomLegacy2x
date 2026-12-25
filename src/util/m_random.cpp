@@ -29,14 +29,6 @@
 #include "parity_trace.h"
 #include <stdlib.h>
 
-#ifdef _WIN32
-// drand48() is not available on Windows, provide a replacement
-static double drand48(void)
-{
-    return (double)rand() / (double)RAND_MAX;
-}
-#endif
-
 //
 // M_Random
 // Returns a 0-255 number
@@ -86,6 +78,11 @@ static byte rndindex = 0;
 static byte prndindex = 0;
 static byte nrndindex = 0; // cosmetic 'new legacy' stream (1x m_random.c:68)
 static byte brndindex = 0; // bots and other automation (1x m_random.c:60)
+
+// the fractional numbers of the simulation and of the bots
+static const uint64_t FLOAT_SEED = 0x1234ABCD330EULL;
+static uint64_t play_state = FLOAT_SEED;
+static uint64_t bot_state = FLOAT_SEED;
 
 // the play stream's position, for code that has to undo a roll it cannot avoid (a temporary probe mobj)
 byte P_GetRandomIndex() { return prndindex; }
@@ -151,6 +148,7 @@ void M_ClearRandom()
     rndindex = prndindex = 0;
     brndindex = 0;
     nrndindex = 0;
+    play_state = bot_state = FLOAT_SEED;
 }
 
 // for savegame and join in game
@@ -165,14 +163,44 @@ void P_SetRandIndex(byte rindex)
     prndindex = rindex;
 }
 
+// The 48-bit generator of drand48 (SVID), with its state above where it can be saved.
+static float Draw(uint64_t &state)
+{
+    state = (state * 0x5DEECE66DULL + 0xB) & 0xFFFFFFFFFFFFULL;
+    return float(state >> 24) / float(1 << 24); // 24 bits, so that it stays below 1
+}
+
+void P_GetFloatState(uint32_t &lo, uint32_t &hi)
+{
+    lo = uint32_t(play_state);
+    hi = uint32_t(play_state >> 32);
+}
+
+void P_SetFloatState(uint32_t lo, uint32_t hi)
+{
+    play_state = (uint64_t(hi) << 32) | lo;
+}
+
+float B_Uniform()
+{
+    return Draw(bot_state);
+}
+
+float B_UniformS()
+{
+    float a = Draw(bot_state); // two statements: the order of evaluation must be fixed
+    return a - Draw(bot_state);
+}
+
 float RandomUniform()
 {
-    return drand48(); // Could be something else as well, this function is from SVID.
+    return Draw(play_state);
 }
 
 float RandomS()
 {
-    return drand48() - drand48();
+    float a = Draw(play_state);
+    return a - Draw(play_state);
 }
 
 float RandomGauss()

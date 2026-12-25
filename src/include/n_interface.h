@@ -25,6 +25,7 @@
 #ifndef n_interface_h
 #define n_interface_h 1
 
+#include "ticstream.h"
 #include "tnl_stub.h"
 #include "doomdef.h"
 #include "net/EnetNetworkAdapter.h"
@@ -47,6 +48,27 @@ class serverinfo_t;
 ///
 /// Kill a player's pawn as the player's own doing (the console command "kill me").
 void SV_Suicide(class PlayerInfo *p);
+
+/// A console command of the server's that changes the game.  Every machine carries it out,
+/// between the same two tics (docs/NETPLAY.md).
+struct ServerOrder
+{
+    enum Op : uint8_t
+    {
+        KILL,     ///< the player dies ("kill <player>")
+        MASSACRE, ///< the monsters on the player's map die ("kill monsters")
+        ACS,      ///< start an ACS script for the player ("runacs")
+        FSSCRIPT  ///< run a FraggleScript script for the player ("fs_runscript")
+    };
+    uint8_t op = KILL;
+    uint8_t player = 0; ///< player number
+    int32_t script = 0;
+    uint8_t args[5] = {0, 0, 0, 0, 0};
+};
+/// Carry an order out on this machine (sv_cmds.cpp).
+void SV_RunOrder(const ServerOrder &o);
+
+void ApplyMapChange(int mapnumber, int entrypoint); // net/sv_cmds.cpp
 
 class LNetInterface
 {
@@ -172,12 +194,10 @@ class LNetInterface
     void SV_SendGameStart();
     /// Server: tell the clients (one or all) who is in the game.
     void SV_SendRoster(LConnection *only = nullptr);
-    /// Server: tell the owner of `p` that the player has entered the map `mapnumber`.
-    void SV_SendEnterMap(class PlayerInfo *p, int mapnumber);
-    /// Client: the server put a player into a map; we do the same in our copy of the game.
-    void CL_HandleEnterMap(BitStream *stream);
-    /// Client: set instead of the map activation by tests (they have no maps).
-    std::function<void(int player, int mapnumber)> on_enter_map;
+    /// Client: the inputs of one tic.  We run the tic with them.
+    void CL_HandleTic(BitStream *stream);
+    uint32_t last_server_tic = 0; ///< client: the last tic run, 0 before the first
+    int16_t last_checksum = 0; ///< client: the world as that tic ended
     /// Client: the server started a game / told who is playing.
     void CL_HandleGameStart(BitStream *stream);
     void CL_HandleRoster(BitStream *stream);
@@ -219,6 +239,14 @@ class LNetInterface
     void ApplyPause(int by, bool on);
     /// Server: a client changed its player options (name, colour...). The options are already decoded.
     void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
+    /// Server: a player's suicide, here and on the clients.
+    void SV_DoSuicide(class PlayerInfo *p);
+    /// Server: tell the clients the order, then carry it out.
+    void SV_DoOrder(const ServerOrder &o);
+    /// Server: end the level here and on the clients (ApplyMapChange).
+    void SV_DoMapChange(int mapnumber, int entrypoint);
+    /// Server: show a line here and on every client but `except`.
+    void SV_Notice(const std::string &text, const class LConnection *except = nullptr);
     /// Server: a client wants its pawn killed.
     void SV_GotSuicide(LConnection *c, int pnum);
     /// Server: a client wants to look through another player's eyes.
@@ -230,6 +258,11 @@ class LNetInterface
     void broadcastPacket(const void *data, size_t size);
 
     // Send packet to specific client
+    void sendUnreliableTo(LConnection *conn, const void *data, size_t size);
+    ticstream::Sender tic_stream; ///< server: the tics sent lately
+    void CL_SendTicAck();
+    uint32_t acked = 0;    ///< client: the last acknowledgement sent
+    uint32_t acked_at = 0; ///< and when, in tics
     void sendPacketTo(LConnection *conn, const void *data, size_t size);
 
     //================================================
@@ -237,10 +270,13 @@ class LNetInterface
     //================================================
 
     /// Called when server receives a ticcmd from a client
-    void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0);
+    /// \param seen_tic the last server tic the client had run when it made the command
+    void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0,
+                         uint32_t seen_tic = 0);
 
-    /// Broadcast game state to all clients (server only)
-    void BroadcastGameState();
+    /// Server: called at the start of a level tic.  Takes the inputs that have arrived and
+    /// sends the set this tic will use to all clients.
+    void SV_SendTic();
 };
 
 ///

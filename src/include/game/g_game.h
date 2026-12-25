@@ -25,6 +25,7 @@
 #define g_game_h 1
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -218,6 +219,18 @@ class GameInfo
     void Ticker(); ///< ticks the game forward in time
     void StartIntermission();
     void EndIntermission();
+    /// Netgames, between two levels: pressing fire or use is a vote to skip ahead.  Call every
+    /// tic; true once every player in it has voted.
+    bool SkipVote();
+    unsigned skip_since = 0; ///< the tic the running vote began
+    void ResetSkipVotes();
+    /// The vote so far, with the seconds left if a timer runs (else negative).
+    void DrawSkipVotes(int seconds) const;
+    /// Is there a level running that a savegame for a joining client can be made of?
+    bool CanSnapshot();
+    std::map<int, int> skip_held; ///< player number -> the buttons SkipVote saw last
+    std::set<int> skip_wanted;    ///< players who have voted
+    int skip_for = 0, skip_voters = 0;
     void StartFinale(MapCluster *next);
 
     /// \name UMAPINFO: the map that was left and how, for the text and the end of the game
@@ -268,7 +281,7 @@ extern bool demo_raven; ///< meaningful while demoplayback is set
 extern bool timingdemo;
 extern bool singledemo;
 void G_RecordDemo(char *name);
-void G_DeferedPlayDemo(char *name);
+void G_DeferedPlayDemo(const char *name);
 void G_TimeDemo(char *name);
 
 #endif

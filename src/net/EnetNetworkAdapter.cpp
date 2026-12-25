@@ -231,6 +231,7 @@ void EnetNetworkAdapter::disconnect()
         enet_peer_disconnect(m_serverPeer, 0);
         m_serverPeer = nullptr;
     }
+    flush(); // we may be quitting: without this the other side waits for a timeout
 }
 
 void EnetNetworkAdapter::flush()
@@ -281,6 +282,15 @@ void EnetNetworkAdapter::sendToPeer(ENetPeer *peer, const void *data, size_t siz
         enet_packet_destroy(packet);
 }
 
+void EnetNetworkAdapter::sendUnreliable(ENetPeer *peer, const void *data, size_t size)
+{
+    if (!peer || !data || size == 0)
+        return;
+    ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
+    if (packet && enet_peer_send(peer, 0, packet) < 0)
+        enet_packet_destroy(packet);
+}
+
 size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
 {
     if (!buffer || size == 0 || !m_host)
@@ -306,6 +316,14 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
     switch (event.type)
     {
         case ENET_EVENT_TYPE_CONNECT:
+            // ENet's own limits give up after five lost resends in a row, which a link with a
+            // few percent loss reaches within minutes at 35 packets a second.  Wait for at
+            // least 10 s of silence (30 s at most).
+            enet_peer_timeout(event.peer, 128, 10000, 30000);
+            // ENet thins out unreliable packets when the delay rises, which is when the
+            // repeats in them are wanted most.
+            enet_peer_throttle_configure(event.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,
+                                         ENET_PEER_PACKET_THROTTLE_SCALE, 0);
             if (m_isServer)
             {
                 // Find empty slot for client

@@ -216,9 +216,8 @@ LocalPlayerInfo::LocalPlayerInfo(const string &n, int keyset) : PlayerOptions(n)
     ai = NULL;
 
     // Prediction state
-    predicted_x = predicted_y = predicted_z = 0;
-    predicted_angle = 0;
-    predicted_valid = false;
+    view_valid = false;
+    view_yaw = view_pitch = 0;
 
     // Sequence numbers for reliable ticcmd delivery
     ticcmd_seq = 0;
@@ -241,52 +240,21 @@ void LocalPlayerInfo::GetInput(int elapsed)
         info->cmd.Build(this, elapsed);
 }
 
-/// Apply ticcmd locally to generate predicted position
-/// This is a simple kinematic prediction - does not handle collision, friction, etc.
-void LocalPlayerInfo::ApplyPrediction(const ticcmd_t *cmd)
+/// Get and increment the sequence number for next ticcmd
+bool LocalView(const PlayerInfo *p, const Actor *viewer, angle_t &yaw, angle_t &pitch)
 {
-    if (!info || !info->pawn)
-        return;
-
-    // Get current position as starting point
-    if (!predicted_valid)
-    {
-        predicted_x = info->pawn->pos.x;
-        predicted_y = info->pawn->pos.y;
-        predicted_z = info->pawn->pos.z;
-        predicted_angle = info->pawn->yaw;
-    }
-
-    // Update angle from cmd
-    predicted_angle = (cmd->yaw << 16);
-
-    // Simple movement prediction (ignores friction, collision, etc.)
-    // cmd->forward and cmd->side are int8_t representing direction:
-    //   forward > 0 = forward, forward < 0 = backward
-    //   side > 0 = left strafe, side < 0 = right strafe
-    // Scale: each unit of cmd value = this many FRACUNIT of movement per tic
-    const int MOVE_SCALE = fixed_t::UNIT / 16; // ~0.06 FRACUNIT per unit
-
-    if (cmd->forward)
-    {
-        // Forward/backward movement
-        fixed_t move = cmd->forward * MOVE_SCALE;
-        predicted_x += (Cos(predicted_angle) >> 1) * move / (fixed_t::UNIT >> 1);
-        predicted_y += (Sin(predicted_angle) >> 1) * move / (fixed_t::UNIT >> 1);
-    }
-
-    if (cmd->side)
-    {
-        // Strafe movement (perpendicular to facing)
-        fixed_t move = cmd->side * MOVE_SCALE;
-        predicted_x += (Cos(predicted_angle - ANG90) >> 1) * move / (fixed_t::UNIT >> 1);
-        predicted_y += (Sin(predicted_angle - ANG90) >> 1) * move / (fixed_t::UNIT >> 1);
-    }
-
-    predicted_valid = true;
+    if (!p || !viewer || viewer != p->pawn || p->pawn->health <= 0)
+        return false;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == p && LocalPlayers[i].view_valid)
+        {
+            yaw = angle_t(uint16_t(LocalPlayers[i].view_yaw)) << 16;
+            pitch = angle_t(uint16_t(LocalPlayers[i].view_pitch)) << 16;
+            return true;
+        }
+    return false;
 }
 
-/// Get and increment the sequence number for next ticcmd
 uint16_t LocalPlayerInfo::NextTiccmdSeq()
 {
     ticcmd_seq++;
@@ -350,13 +318,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 
     cmd.Clear();
     invTics = invSlot = invPos = 0;
-    // not interpolating: these were left uninitialised, so a joined client's own pawn was snapped
-    // to a target of 0 (yaw 0, position 0,0) once the garbage interp_tics ran out
-    interp_x = interp_y = interp_z = target_x = target_y = target_z = 0;
-    interp_angle = target_angle = 0;
-    interp_frac = 0;
-    interp_tics = interp_elapsed = 0;
-    hasPendingCmd = false;
+    pendingCmds.Clear();
     last_seq = 0;
 
     // net stuff
@@ -692,44 +654,6 @@ void PlayerInfo::Ticker()
         itemuse--;
 }
 
-/// Advance interpolation toward target position (for remote players on client)
-void PlayerInfo::AdvanceInterpolation()
-{
-    // Check if interpolation is needed
-    if (interp_tics <= 0)
-        return;
-    if (!pawn)
-        return;
-
-    // Increment elapsed tics
-    interp_elapsed++;
-
-    // Calculate interpolation fraction (0 to 1)
-    if (interp_elapsed >= interp_tics)
-    {
-        // Interpolation complete - snap to target
-        pawn->apos.x = target_x;
-        pawn->apos.y = target_y;
-        pawn->apos.z = target_z;
-        pawn->yaw = target_angle;
-        interp_tics = 0; // Disable further interpolation
-    }
-    else
-    {
-        // Linear interpolation
-        fixed_t f = (fixed_t::UNIT * interp_elapsed) / interp_tics;
-        pawn->apos.x = interp_x + (target_x - interp_x) * f;
-        pawn->apos.y = interp_y + (target_y - interp_y) * f;
-        pawn->apos.z = interp_z + (target_z - interp_z) * f;
-        // Angle interpolation needs special handling for wrapping
-        angle_t delta = target_angle - interp_angle;
-        if (delta > ANG180)
-            delta -= ANGLE_MAX;
-        else if (delta < -ANG180)
-            delta += ANGLE_MAX;
-        pawn->yaw = static_cast<angle_t>((fixed_t(static_cast<int>(interp_angle)) + fixed_t(static_cast<int>(delta)) * f / fixed_t::UNIT).value());
-    }
-}
 
 // send a message to the player
 void PlayerInfo::SetMessage(const char *msg, int priority, int type, int extradata)

@@ -24,6 +24,9 @@
 
 void Command_ExitGame_f();
 
+void Command_CheatGod_f();
+void Command_CheatNoClip_f();
+
 namespace
 {
 const uint16_t PORT = 47741;
@@ -320,41 +323,6 @@ int main(int argc, char **argv)
     return RUN_ALL_TESTS();
 }
 
-// Joining a game that is already running: the server puts the new player into the map and tells
-// the owner (there are no ghosts to wait for, 1x had the map already on the other side).
-TEST_F(Talk, ServerTellsTheOwnerWhichMapItsPlayerEntered)
-{
-    std::vector<std::pair<int, int>> got;
-    client->on_enter_map = [&](int p, int m) { got.push_back({p, m}); };
-    game.state = GameInfo::GS_LEVEL; // the client is in the game
-    server->SV_SendEnterMap(game.Players[number], 7);
-    ASSERT_TRUE(Until([&] { return !got.empty(); }));
-    EXPECT_EQ(number, got[0].first);
-    EXPECT_EQ(7, got[0].second);
-}
-
-TEST_F(Talk, ClientNotYetInTheGameIgnoresEnterMap)
-{ // a savegame on its way holds the player in its map already
-    int calls = 0;
-    client->on_enter_map = [&](int, int) { calls++; };
-    game.state = GameInfo::GS_NULL;
-    server->SV_SendEnterMap(game.Players[number], 7);
-    Pump(300);
-    EXPECT_EQ(0, calls);
-}
-
-TEST_F(Talk, EnterMapOnlyGoesToTheOwner)
-{
-    PlayerInfo *other = new PlayerInfo(); // a server side player without a connection
-    game.AddPlayer(other);
-    int calls = 0;
-    client->on_enter_map = [&](int, int) { calls++; };
-    game.state = GameInfo::GS_LEVEL;
-    server->SV_SendEnterMap(other, 7);
-    Pump(300);
-    EXPECT_EQ(0, calls);
-}
-
 // Bots: the server makes them, the clients only hear about them through the roster.
 TEST_F(Talk, BotsComeToTheClientThroughTheRoster)
 {
@@ -482,8 +450,8 @@ TEST(RpcDecode, ShortPacketsAreRejected)
     c.handlePacket(PKT_TICCMD_C2S, &tic);
     EXPECT_TRUE(c.last_decode_failed);
 
-    lnet::BitStream state(few, 2);
-    c.handlePacket(PKT_GAME_STATE, &state);
+    lnet::BitStream server_tic(few, 2);
+    c.handlePacket(PKT_TIC_S2C, &server_tic);
     EXPECT_TRUE(c.last_decode_failed);
 
     lnet::BitStream pause(one, 1); // player number, no flag bit
@@ -520,6 +488,69 @@ TEST(PlayerOptionsWire, RoundTripAndACutOffTail)
     EXPECT_FALSE(d.Read(&r2));
 }
 
+// A lockstep client's body turns a round trip after the mouse does.  Its own screen must not wait.
+TEST(NetView, TheScreenTurnsAtOnceOnlyThroughOurOwnLivingBody)
+{
+    PlayerInfo pi;
+    PlayerPawn body, other;
+    pi.pawn = &body;
+    body.health = 100;
+    LocalPlayerInfo &lp = LocalPlayers[0];
+    PlayerInfo *old = lp.info;
+    lp.info = &pi;
+    lp.view_valid = true;
+    lp.view_yaw = short(0x8000); // a half turn
+    lp.view_pitch = -256;
+
+    angle_t yaw = 1, pitch = 1;
+    ASSERT_TRUE(LocalView(&pi, &body, yaw, pitch));
+    EXPECT_EQ(angle_t(0x80000000u), yaw);
+    EXPECT_EQ(angle_t(0xff000000u), pitch);
+
+    EXPECT_FALSE(LocalView(&pi, &other, yaw, pitch)) << "a camera";
+    body.health = 0;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "dead: the game turns us to the killer";
+    body.health = 100;
+    lp.view_valid = false;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "teleported, or not a client";
+    lp.view_valid = true;
+    lp.info = NULL;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "someone else's screen";
+
+    lp.info = old;
+    lp.view_valid = false;
+    pi.pawn = NULL;
+}
+
+// 1x refuses cheats once there is anyone else (m_cheat.c:491,505,575).  Here they would also
+// change this machine's game only.
+TEST(NetCheats, AreRefusedInANetGame)
+{
+    PlayerInfo pi;
+    PlayerPawn body;
+    pi.pawn = &body;
+    body.health = 100;
+    body.cheats = 0;
+    PlayerInfo *old = com_player;
+    const bool server = game.server, netgame = game.netgame;
+    com_player = &pi;
+    game.server = true;
+
+    game.netgame = true;
+    Command_CheatGod_f();
+    Command_CheatNoClip_f();
+    EXPECT_EQ(0, body.cheats);
+
+    game.netgame = false;
+    Command_CheatGod_f();
+    EXPECT_NE(0, body.cheats) << "playing alone they still work";
+
+    pi.pawn = NULL;
+    com_player = old;
+    game.server = server;
+    game.netgame = netgame;
+}
+
 TEST(JoinDecode, AShortRequestAddsNobody)
 {
     game.ClearPlayers();
@@ -531,13 +562,30 @@ TEST(JoinDecode, AShortRequestAddsNobody)
     uint8_t buf[128];
     lnet::BitStream w(buf, sizeof(buf));
     w.write(LEGACY_VERSION);
-    w.writeString(LEGACY_VERSIONSTRING);
+    w.writeString(NetVersionString().c_str());
     w.write(unsigned(1)); // one player, and then the packet ends
     lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
     const char *err = "";
     EXPECT_FALSE(c.readConnectRequest(&r, &err));
     EXPECT_TRUE(game.Players.empty());
     EXPECT_TRUE(c.player.empty());
+}
+
+// a build from before the tic stream has the same game version, but cannot follow it
+TEST(JoinDecode, ABuildWithAnotherNetworkFormatIsRefused)
+{
+    game.ClearPlayers();
+    LConnection c;
+    uint8_t buf[128];
+    lnet::BitStream w(buf, sizeof(buf));
+    w.write(LEGACY_VERSION);
+    w.writeString(LEGACY_VERSIONSTRING);
+    w.write(unsigned(1));
+    lnet::BitStream r(buf, (w.getBitPosition() + 7) / 8);
+    const char *err = "";
+    EXPECT_FALSE(c.readConnectRequest(&r, &err));
+    EXPECT_NE(nullptr, strstr(err, "same build")) << err;
+    EXPECT_TRUE(game.Players.empty());
 }
 
 TEST_F(Join, AShortRosterDoesNotDropTheOtherPlayers)
@@ -625,7 +673,7 @@ TEST(ThreeClients, JoinPlayAndRejoinOverENet)
 
     // Three ticcmds are queued, then the server reads the socket once.
     for (int k = 0; k < 3; k++)
-        cl[k].pi->hasPendingCmd = false;
+        cl[k].pi->pendingCmds.Clear();
     for (int k = 0; k < 3; k++)
     {
         ticcmd_t cmd;
@@ -639,8 +687,9 @@ TEST(ThreeClients, JoinPlayAndRejoinOverENet)
     server->Update();
     for (int k = 0; k < 3; k++)
     {
-        EXPECT_TRUE(cl[k].pi->hasPendingCmd) << names[k];
-        EXPECT_EQ(char(10 + k), cl[k].pi->pendingCmd.forward);
+        ticcmd_t got;
+        EXPECT_TRUE(cl[k].pi->pendingCmds.Take(got)) << names[k];
+        EXPECT_EQ(char(10 + k), got.forward);
     }
 
     std::vector<std::string> said;

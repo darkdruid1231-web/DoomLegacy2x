@@ -194,21 +194,6 @@ target_link_libraries(test_botcfg_gtest PRIVATE
 add_test(NAME botcfg_gtest COMMAND test_botcfg_gtest)
 
 # ---------------------------------------------------------------------------
-# test_netstate_gtest — the per-tic player state packet, bots included.
-# ---------------------------------------------------------------------------
-add_executable(test_netstate_gtest unit/test_netstate_gtest.cpp)
-target_include_directories(test_netstate_gtest PRIVATE
-    ${CMAKE_SOURCE_DIR}/include
-    ${CMAKE_SOURCE_DIR}/include/core
-)
-target_link_libraries(test_netstate_gtest PRIVATE
-    util_base
-    gtest
-)
-# SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
-target_compile_definitions(test_netstate_gtest PRIVATE SDL_MAIN_HANDLED)
-add_test(NAME netstate_gtest COMMAND test_netstate_gtest)
-
 # ---------------------------------------------------------------------------
 # test_netticcmd_gtest — the client's per-tic input packet.
 # ---------------------------------------------------------------------------
@@ -224,6 +209,40 @@ target_link_libraries(test_netticcmd_gtest PRIVATE
 # SDL.h (pulled in by the headers) renames main to SDL_main on Windows.
 target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
+
+# ---------------------------------------------------------------------------
+# test_random_gtest: the simulation's fractional random numbers can be saved.
+# ---------------------------------------------------------------------------
+add_executable(test_random_gtest unit/test_random_gtest.cpp ${CMAKE_SOURCE_DIR}/util/m_random.cpp)
+target_include_directories(test_random_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_random_gtest PRIVATE gtest)
+target_compile_definitions(test_random_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME random_gtest COMMAND test_random_gtest)
+
+# ---------------------------------------------------------------------------
+# test_cmdqueue_gtest: the server's queue of a netgame player's inputs.
+# ---------------------------------------------------------------------------
+add_executable(test_cmdqueue_gtest unit/test_cmdqueue_gtest.cpp)
+target_include_directories(test_cmdqueue_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_cmdqueue_gtest PRIVATE gtest)
+target_compile_definitions(test_cmdqueue_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME cmdqueue_gtest COMMAND test_cmdqueue_gtest)
+
+# ---------------------------------------------------------------------------
+# test_ticstream_gtest: netgame tics repeated until acknowledged.
+# ---------------------------------------------------------------------------
+add_executable(test_ticstream_gtest unit/test_ticstream_gtest.cpp
+    ${CMAKE_SOURCE_DIR}/util_base/ticstream.cpp)
+target_include_directories(test_ticstream_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_ticstream_gtest PRIVATE gtest)
+target_compile_definitions(test_ticstream_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME ticstream_gtest COMMAND test_ticstream_gtest)
 
 # ---------------------------------------------------------------------------
 # test_rpc_decode_gtest — variable-length string reads fail closed when the
@@ -455,7 +474,73 @@ add_test(NAME enet_multiclient
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(enet_multiclient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+
+add_test(NAME enet_worldsync_patrol
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} patrol)
+set_tests_properties(enet_worldsync_patrol PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_combat
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} combat)
+set_tests_properties(enet_worldsync_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_join
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} join)
+set_tests_properties(enet_worldsync_join PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_kick
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} kick)
+set_tests_properties(enet_worldsync_kick PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_maps
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} maps)
+set_tests_properties(enet_worldsync_maps PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_warp
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} warp)
+set_tests_properties(enet_worldsync_warp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_vote
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} vote)
+set_tests_properties(enet_worldsync_vote PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_long
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
+set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
+foreach(_s repair_nudge repair_massacre dm bots split orders)
+  add_test(NAME enet_worldsync_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_worldsync_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
+# The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
+foreach(_s combat join kick maps vote repair_massacre dm bots)
+  add_test(NAME enet_netsim_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_netsim_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+      ENVIRONMENT "DL_NETSIM=150 80 10")
+endforeach()
 endif()
+
+add_test(NAME wait_players_cmdline
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(wait_players_cmdline PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+add_test(NAME save_exact
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
@@ -1253,6 +1338,30 @@ if(WIN32)
       umapinfo_smoke
       switches_smoke
       enet_multiclient
+      enet_worldsync_patrol
+      enet_worldsync_combat
+      enet_worldsync_join
+      enet_worldsync_kick
+      enet_worldsync_maps
+      enet_worldsync_warp
+      enet_worldsync_vote
+      enet_worldsync_long
+      enet_worldsync_dm
+      enet_worldsync_bots
+      enet_worldsync_split
+      enet_worldsync_orders
+      enet_netsim_dm
+      enet_netsim_bots
+      enet_netsim_combat
+      enet_netsim_join
+      enet_netsim_kick
+      enet_netsim_maps
+      enet_netsim_vote
+      enet_netsim_repair_massacre
+      enet_worldsync_repair_nudge
+      enet_worldsync_repair_massacre
+      save_exact
+      wait_players_cmdline
       chex_smoke
       fsflags_system
       fsfuncs_system

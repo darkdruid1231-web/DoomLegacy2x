@@ -666,10 +666,13 @@ ticcmd_t *I_BaseTiccmd()
 /// returns time in 1/TICRATE second tics
 tic_t I_GetTics()
 {
-    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.
+    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.  A
+    // headless netgame keeps real time, as its timeouts are about the other machines.
     // The framedump loop itself does not use this value to decide how many tics to run;
     // the wipe inside a frame does, and it still completes a normal wipe.
-    if (headless::Active() || FrameDump_FastClock())
+    static const bool netgame_run =
+        M_CheckParm("-connect") || M_CheckParm("-server") || M_CheckParm("-dedicated");
+    if ((headless::Active() && !netgame_run) || FrameDump_FastClock())
     {
         static tic_t virt = 0;
         return virt++;
@@ -758,7 +761,7 @@ void I_JoystickInit()
         if (devparm)
         {
             CONS_Printf(" Properties of joystick %d:\n", i);
-            CONS_Printf("    %s.\n", SDL_JoystickName(i));
+            CONS_Printf("    %s.\n", SDL_JoystickName(joy));
             CONS_Printf("    %d axes.\n", SDL_JoystickNumAxes(joy));
             CONS_Printf("    %d buttons.\n", SDL_JoystickNumButtons(joy));
             CONS_Printf("    %d hats.\n", SDL_JoystickNumHats(joy));
@@ -775,7 +778,7 @@ void I_ShutdownJoystick()
     CONS_Printf("Shutting down joysticks.\n");
     for (i = 0; i < (int)joysticks.size(); i++)
     {
-        CONS_Printf("Closing joystick %s.\n", SDL_JoystickName(i));
+        CONS_Printf("Closing joystick %s.\n", SDL_JoystickName(joysticks[i]));
         SDL_JoystickClose(joysticks[i]);
     }
     joysticks.clear();

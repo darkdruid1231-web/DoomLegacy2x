@@ -412,7 +412,6 @@ class Actor : public Thinker, public NetObject
     virtual void Detach(); ///< detaches the Actor from the Map
 
     virtual void Think();
-    virtual void ClientThink(); ///< movement interpolation
     virtual void CheckPointers();
 
     void ClientInterpolate(); ///< Netcode: clientside movement interpolation
@@ -473,6 +472,7 @@ class Actor : public Thinker, public NetObject
         PC_TOUCH_THINGS = 0x04, ///< Touch() contacted things
         PC_TOUCH_LINES = 0x08,  ///< collect special lines, push
         PC_TELEFRAG = 0x10,     ///< telefrag contacted things
+        PC_LOOK_ONLY = 0x20,    ///< with PC_TOUCH_LINES: collect the lines but push nothing
 
         PC_FIT = PC_THINGS | PC_LINES,
         PC_MOVE = PC_FIT | PC_TOUCH_THINGS | PC_TOUCH_LINES,

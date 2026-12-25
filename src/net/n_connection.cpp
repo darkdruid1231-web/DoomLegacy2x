@@ -33,7 +33,6 @@
 #include "n_netfil.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
-#include "netstate.h"
 #include "netserver.h"
 #include "netfile.h"
 
@@ -95,18 +94,64 @@ Address LConnection::getNetAddress() const
 void LConnection::sendPacket(const void *data, size_t size)
 {
     last_sent_size = size;
-    if (netInterface && netInterface->adapter)
+    if (!netInterface || !netInterface->adapter || !size)
+        return;
+
+    // What changes the game reaches a client between the same two tics as on the server: it
+    // carries the number of the last tic sent (the tics themselves travel unreliably).
+    if (peer)
+        switch (static_cast<const uint8_t *>(data)[0])
+        {
+            case PKT_ROSTER_S2C:
+            case PKT_NETVAR_S2C:
+            case PKT_PAUSE:
+            case PKT_SUICIDE_S2C:
+            case PKT_ORDER_S2C:
+            case PKT_MAPCHANGE_S2C:
+            case PKT_KICK_S2C:
+            case PKT_GAME_START_S2C:
+            case PKT_REPAIR:
+            {
+                std::vector<uint8_t> out(1, uint8_t(PKT_AFTER_S2C));
+                const uint32_t after = netInterface->tic_stream.Head();
+                for (int i = 0; i < 4; i++)
+                    out.push_back(uint8_t(after >> (8 * i)));
+                out.insert(out.end(), static_cast<const uint8_t *>(data),
+                           static_cast<const uint8_t *>(data) + size);
+                netInterface->sendPacketTo(this, out.data(), out.size());
+                return;
+            }
+            default:
+                break;
+        }
+    netInterface->sendPacketTo(this, data, size);
+}
+
+void LConnection::Drain()
+{
+    LNetInterface *net = netInterface;
+    ticstream::Item item;
+    // what is applied may end the connection (a kick), which deletes it
+    while (net && net->server_con == this && stream_in.Next(item))
     {
-        // Send to specific connection
-        netInterface->sendPacketTo(this, data, size);
+        lnet::BitStream bs(item.data.data(), item.data.size());
+        if (item.is_tic)
+            net->CL_HandleTic(&bs);
+        else
+            handlePacket(PacketType(item.type), &bs);
     }
+}
+
+std::string NetVersionString()
+{
+    return std::string(LEGACY_VERSIONSTRING) + " net" NET_PROTOCOL;
 }
 
 // client
 void LConnection::writeConnectRequest(lnet::BitStream *stream)
 {
     stream->write(LEGACY_VERSION);
-    stream->writeString(LEGACY_VERSIONSTRING);
+    stream->writeString(NetVersionString().c_str());
 
     joining_players.clear();
 
@@ -170,10 +215,10 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         return false;
     }
 
-    if (version != LEGACY_VERSION || strcmp(temp, LEGACY_VERSIONSTRING))
+    if (version != LEGACY_VERSION || NetVersionString() != temp)
     {
         sprintf(temp,
-                "Different Legacy versions cannot play a net game! (Server version %d.%d%s)",
+                "Both ends need the same build to play a net game! (Server version %d.%d%s)",
                 LEGACY_VERSION / 100,
                 LEGACY_VERSION % 100,
                 LEGACY_VERSIONSTRING);
@@ -295,7 +340,9 @@ void LConnection::writeConnectAccept(lnet::BitStream *stream)
     game.gtype->WriteServerInfo(*stream);
 
     // 1x d_clisrv.c:4475: a level is running -> savegame download, or wait for the next game
-    join_command = netfile::ChooseJoinCommand(game.state == GameInfo::GS_LEVEL,
+    join_command = netfile::ChooseJoinCommand(game.state == GameInfo::GS_LEVEL ||
+                                                   game.state == GameInfo::GS_INTERMISSION ||
+                                                   game.state == GameInfo::GS_FINALE,
                                               (join_flags & JOINFLAG_DOWNLOAD_SAVEGAME) != 0,
                                               cv_sv_download_savegame.value != 0);
     stream->write(join_command);
@@ -380,7 +427,10 @@ void LConnection::onConnectionEstablished()
         int k = player.size();
         for (int i = 0; i < k; i++)
         {
-            CONS_Printf("%s entered the game (player %d)\n", player[i]->name.c_str(), player[i]->number);
+            // the others are told; the newcomer is not
+            netInterface->SV_Notice(va("%s entered the game (player %d)", player[i]->name.c_str(),
+                                       player[i]->number),
+                                    this);
         }
     }
 }
@@ -388,13 +438,30 @@ void LConnection::onConnectionEstablished()
 // server: a client wants the savegame (1x SV_Send_SaveGame, d_clisrv.c:2350)
 void LConnection::SendSavegameToClient()
 {
-    if (!cv_sv_download_savegame.value || game.state != GameInfo::GS_LEVEL)
+    savegame_wanted = false;
+    if (!cv_sv_download_savegame.value)
     {
         CONS_Printf("Send savegame not allowed\n");
         return;
     }
+    if (!game.CanSnapshot())
+    {
+        savegame_wanted = true; // between two levels: SV_SendTic sends it once the next one runs
+        CONS_Printf("The savegame follows when the next level has started.\n");
+        return;
+    }
     std::vector<uint8_t> data;
-    if (!game.SV_MakeSavegame(data) || !NetFile_ServerSendSavegame(this, data))
+    bool made = game.SV_MakeSavegame(data);
+    if (made)
+    {
+        // the savegame holds everything up to this tic: what follows is news to the client
+        const uint32_t head = netInterface->tic_stream.Head();
+        stream_ack = head;
+        uint8_t marker[5] = {PKT_SNAPSHOT_S2C, uint8_t(head), uint8_t(head >> 8),
+                             uint8_t(head >> 16), uint8_t(head >> 24)};
+        sendPacket(marker, sizeof(marker));
+    }
+    if (!made || !NetFile_ServerSendSavegame(this, data))
     {
         CONS_Printf("Send_savegame: cannot make a savegame small enough\n");
         return;
@@ -487,6 +554,7 @@ void LConnection::ConnectionTerminated(bool established)
         NetFile_ClientAbort();
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
+        stream_in.Stop();
         netInterface->CL_Reset();
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
@@ -499,11 +567,12 @@ void LConnection::ConnectionTerminated(bool established)
             int n = player.size();
             for (int i = 0; i < n; i++)
             {
-                CONS_Printf("Player (%d) dropped.\n", player[i]->number);
                 player[i]->playerstate = PST_REMOVE;
                 player[i]->connection = nullptr; // this connection is about to go
             }
             netInterface->SV_RemoveConnection(this);
+            for (int i = 0; i < n; i++)
+                netInterface->SV_Notice(player[i]->name + " left the game");
             netInterface->SV_SendRoster(); // the others learn who left
         }
         else
@@ -627,19 +696,32 @@ void LConnection::rpcTiccmd_c2s(S32 pnum, const ticcmd_t *cmd, uint16_t seq)
     netticcmd::Packet p;
     p.pnum = pnum;
     p.seq = seq;
-    p.tic = uint32_t(game.tic); // for the consistency check (1x clientpak.consistency)
-    p.checksum = uint16_t(NetRepair_Checksum());
+    // for the consistency check (1x clientpak.consistency): the last tic we ran, if any
+    p.tic = netInterface ? netInterface->last_server_tic : 0;
+    p.checksum = uint16_t(netInterface ? netInterface->last_checksum : 0);
     p.cmd = *cmd;
+    std::deque<std::pair<ticcmd_t, uint32_t>> &sent = sent_cmds[pnum];
+    p.earlier.resize(sent.size());
+    for (size_t k = 0; k < sent.size(); k++)
+    {
+        static_cast<ticcmd_t &>(p.earlier[k]) = sent[k].first;
+        const uint32_t age = p.tic > sent[k].second ? p.tic - sent[k].second : 0;
+        p.earlier[k].age = uint8_t(age < 255 ? age : 255);
+    }
+    sent.push_front(std::make_pair(*cmd, p.tic));
+    if (sent.size() > 6) // a fifth of a second
+        sent.pop_back();
 
-    uint8_t buf[48];
+    uint8_t buf[256];
     size_t n = netticcmd::Encode(PKT_TICCMD_C2S, p, buf, sizeof(buf));
-    if (n)
-        sendPacket(buf, n);
+    if (n && netInterface)
+        netInterface->sendUnreliableTo(this, buf, n);
 }
 
 void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 {
     last_decode_failed = false;
+
     switch (type)
     {
         case PKT_TEST:
@@ -774,153 +856,112 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
             // Forward to server for processing (includes player number and sequence)
             if (netInterface)
-                netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq);
+                {
+                // the ones that may not have arrived first, oldest first
+                for (size_t k = pk.earlier.size(); k-- > 0;)
+                    netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.earlier[k],
+                                                  uint16_t(pk.seq - (k + 1)),
+                                                  pk.tic > pk.earlier[k].age ? pk.tic - pk.earlier[k].age : 0);
+                netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq, pk.tic);
+            }
         }
         break;
 
-        case PKT_GAME_STATE:
-        {
-            // Client receives authoritative game state from server
-            uint32_t serverTic = 0;
-            std::vector<netstate::PlayerSnap> snaps;
-            if (!netstate::Decode(*stream, serverTic, snaps))
-            {
+        case PKT_TIC_S2C:
+            if (stream->getRemainingBits() < 8 * 5)
                 last_decode_failed = true;
-                break; // truncated packet
-            }
-
-            for (size_t si = 0; si < snaps.size(); si++)
+            else if (isConnectionToServer())
             {
-                const netstate::PlayerSnap &sn = snaps[si];
-                uint8_t pnum = sn.number;
-                bool hasMobj = sn.has_mobj;
-                // the snapshot holds raw 16.16 values (fixed_t(int) would shift them again)
-                fixed_t server_x = netstate::FixedFromWire(sn.x), server_y = netstate::FixedFromWire(sn.y),
-                        server_z = netstate::FixedFromWire(sn.z);
-                uint32_t server_angle = sn.yaw;
-                uint16_t stateIndex = sn.state;
-
-                // Find local player info (this machine's players)
-                LocalPlayerInfo *lp = nullptr;
-                for (int j = 0; j < NUM_LOCALPLAYERS; j++)
-                {
-                    if (LocalPlayers[j].pnumber == pnum)
-                    {
-                        lp = &LocalPlayers[j];
-                        break;
-                    }
-                }
-
-                if (lp && lp->info && lp->info->pawn)
-                {
-                    // Local player: compare prediction with server state
-                    if (lp->predicted_valid && hasMobj)
-                    {
-                        // Compute prediction error
-                        fixed_t dx = abs(lp->predicted_x - server_x);
-                        fixed_t dy = abs(lp->predicted_y - server_y);
-                        fixed_t dz = abs(lp->predicted_z - server_z);
-                        // Use predicted position if error is small (< 8 pixels = 8 << FRACBITS)
-                        fixed_t ERROR_THRESHOLD = fixed_t::UNIT * 8; // 8 pixel threshold
-                        if (dx < ERROR_THRESHOLD && dy < ERROR_THRESHOLD && dz < ERROR_THRESHOLD)
-                        {
-                            // Prediction was good - use predicted position
-                            lp->info->pawn->apos.x = lp->predicted_x;
-                            lp->info->pawn->apos.y = lp->predicted_y;
-                            lp->info->pawn->apos.z = lp->predicted_z;
-                            lp->info->pawn->yaw = lp->predicted_angle;
-                        }
-                        else
-                        {
-                            // Prediction was wrong - snap to server
-                            lp->info->pawn->apos.x = server_x;
-                            lp->info->pawn->apos.y = server_y;
-                            lp->info->pawn->apos.z = server_z;
-                            lp->info->pawn->yaw = server_angle;
-                        }
-                    }
-                    else if (hasMobj)
-                    {
-                        // No prediction yet: snap to server
-                        lp->info->pawn->apos.x = server_x;
-                        lp->info->pawn->apos.y = server_y;
-                        lp->info->pawn->apos.z = server_z;
-                        lp->info->pawn->yaw = server_angle;
-                    }
-                    // Update predicted state from server for next prediction
-                    if (hasMobj)
-                    {
-                        lp->predicted_x = server_x;
-                        lp->predicted_y = server_y;
-                        lp->predicted_z = server_z;
-                        lp->predicted_angle = server_angle;
-                        lp->predicted_valid = true;
-                    }
-                }
-                else
-                {
-                    // Remote player: set up interpolation to new position
-                    PlayerInfo *remotePlayer = nullptr;
-                    GameInfo::player_iter_t rp = game.Players.find(pnum); // a map, not an array
-                    if (rp != game.Players.end())
-                        remotePlayer = rp->second;
-                    if (remotePlayer && remotePlayer->pawn && hasMobj)
-                    {
-                        // Set up interpolation from current position to server position
-                        // Save current position as start of interpolation
-                        remotePlayer->interp_x = remotePlayer->pawn->apos.x;
-                        remotePlayer->interp_y = remotePlayer->pawn->apos.y;
-                        remotePlayer->interp_z = remotePlayer->pawn->apos.z;
-                        remotePlayer->interp_angle = remotePlayer->pawn->yaw;
-
-                        // Set target position
-                        remotePlayer->target_x = server_x;
-                        remotePlayer->target_y = server_y;
-                        remotePlayer->target_z = server_z;
-                        remotePlayer->target_angle = server_angle;
-
-                        // Interpolation duration: 1 tic (will be refined by tic rate)
-                        remotePlayer->interp_frac = 0;
-                        remotePlayer->interp_tics = 1;
-                        remotePlayer->interp_elapsed = 0;
-                    }
-                }
-                // Pawn state (no player thinkers run on a client, so this is the only update).
-                {
-                    GameInfo::player_iter_t pi = game.Players.find(pnum);
-                    PlayerPawn *pw = (pi != game.Players.end() && pi->second) ? pi->second->pawn : nullptr;
-                    if (pw && hasMobj)
-                    {
-                        pw->health = sn.health;
-                        for (int k = 0; k < NUMARMOR; k++)
-                            pw->armorpoints[k] = sn.armor[k];
-                        for (int k = 0; k < NUMAMMO; k++)
-                            pw->ammo[k] = sn.ammo[k];
-                        pw->keycards = (int)sn.keycards;
-                        if (sn.readyweapon < NUMWEAPONS)
-                            pw->readyweapon = (weapontype_t)sn.readyweapon;
-                        for (int k = 0; k < NUMWEAPONS; k++)
-                            pw->weaponowned[k] = (sn.weaponowned >> k) & 1;
-                        for (int k = 0; k < NUMAMMO; k++)
-                            pw->maxammo[k] = sn.maxammo[k];
-                        if (sn.has_ext)
-                        {
-                            for (int k = 0; k < NUMPOWERS; k++)
-                                pw->powers[k] = sn.powers[k];
-                            pw->inventory.clear();
-                            for (int k = 0; k < sn.inv_n; k++)
-                                pw->inventory.push_back(inventory_t(sn.inv_type[k], sn.inv_count[k]));
-                            pw->morphTics = sn.morph_tics;
-                            pw->pclass = sn.pclass;
-                            // 1x p_saveg: the level 2 weapon table follows the tome of power
-                            pw->weaponinfo = pw->powers[pw_weaponlevel2] ? wpnlev2info : wpnlev1info;
-                        }
-                    }
-                }
-                (void)stateIndex; // State lookup would be needed for full implementation
+                if (!stream_in.Add(stream->getBuffer() + stream->getBitPosition() / 8,
+                                   stream->getRemainingBits() / 8))
+                    last_decode_failed = true;
+                Drain();
             }
-        }
-        break;
+            break;
+
+        case PKT_STREAM_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 32)
+                stream_in.Start(stream->readUInt32());
+            break;
+
+        case PKT_AFTER_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 40)
+            {
+                const uint32_t after = stream->readUInt32();
+                const int inner = stream->readUInt8();
+                const uint8_t *from = stream->getBuffer() + stream->getBitPosition() / 8;
+                if (inner == PKT_AFTER_S2C)
+                    break; // never nested
+                if (!stream_in.Hold(after, inner,
+                                    ticstream::Bytes(from, from + stream->getRemainingBits() / 8)))
+                    handlePacket(PacketType(inner), stream);
+                else
+                    Drain();
+            }
+            break;
+
+        case PKT_TICACK_C2S:
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 32)
+            {
+                const uint32_t ack = stream->readUInt32();
+                if (ack > stream_ack && ack <= netInterface->tic_stream.Head())
+                    stream_ack = ack; // they can arrive out of order
+            }
+            break;
+
+        case PKT_ORDER_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 88)
+            {
+                ServerOrder o;
+                o.op = stream->readUInt8();
+                o.player = stream->readUInt8();
+                o.script = int32_t(stream->readUInt32());
+                for (int i = 0; i < 5; i++)
+                    o.args[i] = stream->readUInt8();
+                SV_RunOrder(o);
+            }
+            break;
+
+        case PKT_SUICIDE_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 8)
+            {
+                GameInfo::player_iter_t i = game.Players.find(stream->readUInt8());
+                if (i != game.Players.end() && i->second)
+                    SV_Suicide(i->second);
+            }
+            break;
+
+        case PKT_MAPCHANGE_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 72)
+            {
+                int32_t mapnumber, entrypoint;
+                stream->read(&mapnumber);
+                stream->read(&entrypoint);
+                game.skill = skill_t(stream->readUInt8());
+                ApplyMapChange(mapnumber, entrypoint);
+            }
+            break;
+
+        case PKT_NOTICE_S2C:
+            if (isConnectionToServer())
+            {
+                char msg[256];
+                if (!stream->readString(msg, sizeof(msg)))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
+                CONS_Printf("%s\n", msg);
+            }
+            break;
+
+        case PKT_SNAPSHOT_S2C:
+            if (isConnectionToServer() && awaiting_savegame && stream->getRemainingBits() >= 32)
+            {
+                stream_in.Start(stream->readUInt32());
+                stream_in.Pause(true);
+            }
+            break;
 
         case PKT_FILE_REQUEST_C2S:
             if (!isConnectionToServer())
@@ -940,6 +981,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             awaiting_savegame = false;
                             std::vector<uint8_t> sg = NetFile_ClientTakeSavegame();
                             bool ok = !sg.empty() && game.CL_LoadSavegame(&sg[0], sg.size());
+                            if (!ok)
+                                stream_in.Stop();
                             if (repairing)
                             {
                                 repairing = false;
@@ -949,7 +992,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                             {
                                 CONS_Printf("Cannot load the savegame sent by the server.\n");
                                 netInterface->CL_Reset();
+                                break;
                             }
+                            stream_in.Pause(false);
+                            Drain(); // catch up with the server
                         }
                         else
                             clientFilesReady();
@@ -1104,11 +1150,6 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
         case PKT_ROSTER_S2C:
             if (isConnectionToServer())
                 netInterface->CL_HandleRoster(stream);
-            break;
-
-        case PKT_ENTERMAP_S2C:
-            if (isConnectionToServer())
-                netInterface->CL_HandleEnterMap(stream);
             break;
 
         default:

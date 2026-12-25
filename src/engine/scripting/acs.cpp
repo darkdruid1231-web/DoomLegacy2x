@@ -22,6 +22,7 @@
 
 #include "g_actor.h"
 #include "g_game.h"
+#include "n_interface.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
@@ -70,11 +71,22 @@ void Command_RunACS_f()
     byte args[5] = {0, 0, 0, 0, 0};
     int num = atoi(COM.Argv(1));
     int i, n = COM.Argc() - 2;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n && i < 5; i++)
         args[i] = atoi(COM.Argv(i + 2));
 
-    // line_t trigger is always NULL...
-    com_player->mp->ACS_StartScript(num, args, com_player->pawn, NULL, 0);
+    if (!game.server)
+    {
+        CONS_Printf("Only the server can run scripts\n");
+        return;
+    }
+
+    ServerOrder o;
+    o.op = ServerOrder::ACS;
+    o.player = com_player->number;
+    o.script = num;
+    for (i = 0; i < 5; i++)
+        o.args[i] = args[i];
+    game.net->SV_DoOrder(o);
 }
 
 //========================================================================

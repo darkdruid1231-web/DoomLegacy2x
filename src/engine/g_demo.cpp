@@ -638,7 +638,7 @@ bool GameInfo::RunDemoTic()
 // G_PlayDemo
 //
 
-void G_DeferedPlayDemo(char *name)
+void G_DeferedPlayDemo(const char *name)
 {
     COM.AppendText("playdemo \"");
     COM.AppendText(name);

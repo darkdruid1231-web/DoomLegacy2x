@@ -400,8 +400,13 @@ void CL_SendTiccmds()
         // Send ticcmd for each local player
         for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         {
-            if (LocalPlayers[i].info)
+            // not before the pawn exists: there is no view angle to send yet
+            if (LocalPlayers[i].info &&
+                (LocalPlayers[i].info->pawn || game.state != GameInfo::GS_LEVEL))
             {
+                LocalPlayers[i].view_valid = true;
+                LocalPlayers[i].view_yaw = LocalPlayers[i].info->cmd.yaw;
+                LocalPlayers[i].view_pitch = LocalPlayers[i].info->cmd.pitch;
                 uint16_t seq = LocalPlayers[i].NextTiccmdSeq();
                 game.net->server_con->rpcTiccmd_c2s(LocalPlayers[i].pnumber, &LocalPlayers[i].info->cmd, seq);
             }

@@ -24,6 +24,7 @@
 #ifndef g_player_h
 #define g_player_h 1
 
+#include "cmdqueue.h"
 #include "core/ISerializer.h"
 #include "d_items.h"
 #include "d_ticcmd.h"
@@ -101,6 +102,7 @@ class PlayerOptions
 class LocalPlayerInfo : public PlayerOptions
 {
   public:
+    bool wait_release = false; ///< netgame, between levels: fire or use still held from the level
     int controlkeyset;
     bool autorun;
     int crosshair; // TODO problem
@@ -109,10 +111,9 @@ class LocalPlayerInfo : public PlayerOptions
     class PlayerInfo *info; ///< Pointer to the corresponding (ghosted) PlayerInfo object.
     class BotAI *ai;        ///< possible bot AI controlling the player
 
-    // Client-side prediction state
-    fixed_t predicted_x, predicted_y, predicted_z;  ///< Predicted position for local player
-    angle_t predicted_angle;                        ///< Predicted angle for local player
-    bool predicted_valid;                            ///< True if prediction is valid
+    /// Netgame client: the view angles last asked for, ahead of the simulated pawn.
+    bool view_valid;
+    short view_yaw, view_pitch;
 
     // Ticcmd sequence numbers for reliable delivery
     uint16_t ticcmd_seq;        ///< Current ticcmd sequence number
@@ -125,12 +126,13 @@ class LocalPlayerInfo : public PlayerOptions
     void UpdatePreferences(); ///< Propagates the preferences to the PlayerInfo or sends them to the
                               ///< server.
 
-    /// Apply a ticcmd locally to generate predicted position
-    void ApplyPrediction(const ticcmd_t *cmd);
-
     /// Get and increment the sequence number for next ticcmd
     uint16_t NextTiccmdSeq();
 };
+
+/// The angle to draw player p's screen at when it is not the body's: a netgame client looking
+/// through its own living body sees where it has asked to look, a round trip before the body does.
+bool LocalView(const class PlayerInfo *p, const class Actor *viewer, angle_t &yaw, angle_t &pitch);
 
 /// \brief Describes a single player, either human or AI.
 /// \ingroup g_central
@@ -250,18 +252,9 @@ class PlayerInfo : public NetConnection
 
     /// \name Network controls (for multiplayer)
     //@{
-    ticcmd_t pendingCmd;     ///< Pending ticcmd received from network
-    bool hasPendingCmd;      ///< True if pendingCmd contains a valid received ticcmd
+    CmdQueue pendingCmds;    ///< netgame server: received from the network, not yet used
     uint16_t last_seq;      ///< Last ticcmd sequence number received from client
 
-    // Remote player interpolation state
-    fixed_t interp_x, interp_y, interp_z;  ///< Start of interpolation
-    fixed_t target_x, target_y, target_z;  ///< Target of interpolation
-    angle_t interp_angle;                   ///< Start angle
-    angle_t target_angle;                  ///< Target angle
-    fixed_t interp_frac;                   ///< Interpolation fraction (0 to FRACUNIT)
-    int interp_tics;                       ///< Total tics for interpolation
-    int interp_elapsed;                    ///< Elapsed tics since interpolation started
     //@}
 
   public:
@@ -282,8 +275,6 @@ class PlayerInfo : public NetConnection
 
     void Ticker(); ///< called once a tic for each player
 
-    /// Advance interpolation for remote players (called on client)
-    void AdvanceInterpolation();
 
     bool InventoryResponder(short (*gc)[2], struct event_t *ev);
 

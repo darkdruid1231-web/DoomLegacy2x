@@ -253,6 +253,8 @@ consvar_t cv_voodoo_mode = {"voodoo_mode", "3", CV_CALL | CV_SAVE | CV_NETVAR, v
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
+// netgames: seconds until the next level comes without everyone's vote (0: wait for everyone)
+consvar_t cv_intermissiontime = {"intermissiontime", "15", CV_NETVAR, CV_Unsigned};
 consvar_t cv_fraglimit = {
     "fraglimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, fraglimit_cons_t, FragLimit_OnChange};
 consvar_t cv_timelimit = {
@@ -487,13 +489,25 @@ void GameInfo::TryRunTics(tic_t elapsed)
         for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         {
             LocalPlayers[i].GetInput(elapsed);
-
-            // Apply client-side prediction based on built ticcmd
-            if (LocalPlayers[i].info)
-                LocalPlayers[i].ApplyPrediction(&LocalPlayers[i].info->cmd);
         }
 
         headless::StampNetMove();
+
+        // Between two levels of a netgame fire and use vote to skip (GameInfo::SkipVote).  A
+        // button still held from the level does not count until it has been let go.
+        for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        {
+            LocalPlayerInfo &lp = LocalPlayers[i];
+            if (!lp.info)
+                continue;
+            const int vote = ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE;
+            if (!netgame || (state != GS_INTERMISSION && state != GS_FINALE))
+                lp.wait_release = true;
+            else if (!(lp.info->cmd.buttons & vote))
+                lp.wait_release = false;
+            else if (lp.wait_release)
+                lp.info->cmd.buttons &= ~vote;
+        }
 
         // Send ticcmds to server (client only)
         if (!server)
@@ -502,6 +516,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
 
     else
     {
+        headless::StampNetMove(); // paces a headless server between two levels
+
         // a dedicated server has no human players, but its bots must still think
         for (int i = NUM_LOCALHUMANS; i < NUM_LOCALPLAYERS; i++)
             LocalPlayers[i].GetInput(elapsed);
@@ -518,21 +534,12 @@ void GameInfo::TryRunTics(tic_t elapsed)
 
     net->Update();
 
-    // Client: advance interpolation for remote players
-    if (!server)
-    {
-        // Players is a map keyed by player number: indexing it would insert null entries
-        for (player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
-            if (i->second)
-                i->second->AdvanceInterpolation();
-    }
-
+    // Lockstep: a client runs a level tic only when the server's packet for it arrives
+    // (CL_HandleTic, from net->Update above).
     while (elapsed-- > 0)
-        Ticker();
-
-    // Server broadcasts game state to all clients after running simulation
-    if (server && net)
-        net->BroadcastGameState();
+        if (server ||
+            (state != GS_LEVEL && !(netgame && (state == GS_INTERMISSION || state == GS_FINALE))))
+            Ticker();
 }
 
 /// is there a game running?
@@ -1013,6 +1020,7 @@ void SV_Init()
     cv_teamdamage.Reg();
     cv_hiddenplayers.Reg();
     cv_intermission.Reg();
+    cv_intermissiontime.Reg();
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();

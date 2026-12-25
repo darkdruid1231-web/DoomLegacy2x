@@ -44,9 +44,10 @@ inline bool ShouldQuit(int maxtics, unsigned tics_run)
 
 // engine side, engine/headless.cpp
 bool Active();        ///< -headless was given
+bool ClientDump();    ///< -clientdump was given: a netgame client writes the dump too
 void Init();          ///< parse the command line (call before I_SysInit)
 void OnGameStart();   ///< -rndindex
-void OnTic(Map *m);   ///< end of Map::Ticker on the server: dump state, quit when done
+void OnTic(Map *m);   ///< end of Map::Ticker (server, or -clientdump): dump state, quit when done
 void StampNetMove();  ///< -netmove: local players walk forward (multi-client loopback tests)
 
 } // namespace headless

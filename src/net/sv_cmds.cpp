@@ -33,6 +33,8 @@ void G_SetTurbo(int scale); // engine/g_input.cpp
 #include "parser.h"
 
 #include "n_interface.h"
+#include "t_parse.h"
+#include "t_script.h"
 
 #include "g_actor.h"
 #include "g_game.h"
@@ -617,6 +619,30 @@ void Command_StartGame_f()
 
 /// Warp to a new map.
 /// Called either from map <mapname> console command, or idclev cheat.
+// What exitlevel (mapnumber 0) and map do.  Every machine of a netgame runs this (SV_DoMapChange).
+void ApplyMapChange(int mapnumber, int entrypoint)
+{
+    if (!game.currentcluster)
+        return;
+    if (mapnumber)
+    {
+        game.currentcluster->Finish(mapnumber, entrypoint);
+        return;
+    }
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            Map *map = m->me;
+            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
+            game.exit_secret = false;
+            game.umi_exit_pending = true;
+            size_t n = map->players.size();
+            for (size_t i = 0; i < n; i++)
+                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
+            return;
+        }
+}
+
 void Command_Map_f()
 {
     if (COM.Argc() < 2 || COM.Argc() > 7)
@@ -671,7 +697,7 @@ void Command_Map_f()
     int ep = atoi(COM.Argv(2));
 
     CONS_Printf("Warping to %s (%s)...\n", m->nicename.c_str(), m->lumpname.c_str());
-    game.currentcluster->Finish(m->mapnumber, ep);
+    game.net->SV_DoMapChange(m->mapnumber, ep);
 }
 
 void Command_RestartLevel_f()
@@ -718,18 +744,7 @@ void Command_ExitLevel_f()
     // subject to allowexitlevel (exitmode), which guards the exit lines and bosses in 1x.
     if (!v.send || !exitlevel::Acts(game.state == GameInfo::GS_LEVEL) || !game.currentcluster)
         return;
-    for (MapInfo *m : game.currentcluster->maps)
-        if (m->me)
-        {
-            Map *map = m->me;
-            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
-            game.exit_secret = false;
-            game.umi_exit_pending = true;
-            size_t n = map->players.size();
-            for (size_t i = 0; i < n; i++)
-                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
-            return;
-        }
+    game.net->SV_DoMapChange(0, 0);
 }
 
 // turbo <10-255> : scale the player's speed (1x g_game.c:1490 Command_Turbo_f)
@@ -795,6 +810,41 @@ void SV_Suicide(PlayerInfo *p)
         Kill_pawn(p->pawn, p->pawn);
 }
 
+void SV_RunOrder(const ServerOrder &o)
+{
+    PlayerInfo *p = NULL;
+    GameInfo::player_iter_t i = game.Players.find(o.player);
+    if (i != game.Players.end())
+        p = i->second;
+    if (!p)
+        return;
+
+    switch (o.op)
+    {
+        case ServerOrder::KILL:
+            Kill_pawn(p->pawn, NULL); // the server does the killing
+            break;
+        case ServerOrder::MASSACRE:
+            if (p->mp)
+                CONS_Printf("%d monsters killed.\n", p->mp->Massacre());
+            break;
+        case ServerOrder::ACS:
+            if (p->mp && p->pawn)
+            {
+                byte args[5];
+                for (int k = 0; k < 5; k++)
+                    args[k] = o.args[k];
+                p->mp->ACS_StartScript(o.script, args, p->pawn, NULL, 0); // no trigger line
+            }
+            break;
+        case ServerOrder::FSSCRIPT:
+            if (p->mp && p->pawn && o.script >= 0 && o.script < MAXSCRIPTS && p->mp->FS_levelscript &&
+                p->mp->FS_levelscript->children[o.script])
+                p->mp->FS_RunScript(o.script, p->pawn);
+            break;
+    }
+}
+
 // Kills just about anything
 void Command_Kill_f()
 {
@@ -820,22 +870,32 @@ void Command_Kill_f()
     for (int i = 1; i < COM.Argc(); i++)
     {
         const char *s = COM.Argv(i);
-        Actor *m = NULL;
 
         if (!strcasecmp(s, "me") && com_player)
         {
-            m = com_player->pawn; // suicide
-            Kill_pawn(m, m);
+            game.net->SV_DoSuicide(com_player);
         }
-        else if (!strcasecmp(s, "monsters") && com_player && com_player->mp)
+        else if (!strcasecmp(s, "monsters"))
         {
-            // monsters
-            CONS_Printf("%d monsters killed.\n", com_player->mp->Massacre());
+            // the map the one asking is on; a dedicated server takes the first player's
+            PlayerInfo *who = com_player && com_player->mp ? com_player : NULL;
+            for (GameInfo::player_iter_t t = game.Players.begin(); !who && t != game.Players.end(); t++)
+                if (t->second->mp)
+                    who = t->second;
+            if (who)
+            {
+                ServerOrder o;
+                o.op = ServerOrder::MASSACRE;
+                o.player = who->number;
+                game.net->SV_DoOrder(o);
+            }
         }
         else if ((p = game.FindPlayer(s)))
         {
-            m = p->pawn;        // another player by number or name
-            Kill_pawn(m, NULL); // server does the killing
+            ServerOrder o; // another player by number or name
+            o.op = ServerOrder::KILL;
+            o.player = p->number;
+            game.net->SV_DoOrder(o);
         }
         else
         {

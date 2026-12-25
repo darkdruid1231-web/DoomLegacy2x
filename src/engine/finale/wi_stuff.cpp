@@ -524,6 +524,9 @@ Intermission::Intermission()
 
 bool Intermission::Responder(event_t *ev)
 {
+    if (game.netgame)
+        return false; // fire and use skip ahead, for everyone: see Ticker
+
     if (ev->type == ev_keydown)
     {
         acceleratestage = true;
@@ -1104,6 +1107,9 @@ void Intermission::DrawCoopStats()
 
 void Intermission::LoadData()
 {
+    if (game.dedicated)
+        return; // nothing is drawn: a dedicated server only counts the intermission
+
     intermission_bg = materials.Get(interpic);
     // TODO in doom2, darken the background image with colormap[25]? Nah.
 
@@ -1248,6 +1254,9 @@ void Intermission::LoadData()
 
 void Intermission::UnloadData()
 {
+    if (game.dedicated)
+        return; // nothing is drawn: a dedicated server only counts the intermission
+
     int i, j;
 
     switch (game.mode)
@@ -1348,6 +1357,14 @@ void Intermission::Drawer()
         default:
             break;
     }
+
+    if (state == StatCount)
+    {
+        const int left = cv_intermissiontime.value * TICRATE - net_tics;
+        game.DrawSkipVotes(cv_intermissiontime.value ? (left + TICRATE - 1) / TICRATE : -1);
+    }
+    else if (state == ShowNextLoc)
+        game.DrawSkipVotes(count / TICRATE);
 }
 
 // Updates stuff each tick
@@ -1355,6 +1372,29 @@ void Intermission::Ticker()
 {
     // counter for general background animation
     bcount++;
+
+    // netgames: everybody's vote, or the timer (see SkipVote)
+    if (game.netgame && (state == StatCount || state == ShowNextLoc))
+    {
+        if (game.SkipVote())
+        {
+            CONS_Debug(dbg::CAT_GAME, "everyone wants to skip\n");
+            InitWait();
+        }
+        else if (state == StatCount && cv_intermissiontime.value &&
+                 ++net_tics >= cv_intermissiontime.value * TICRATE)
+        {
+            CONS_Debug(dbg::CAT_GAME, "intermission time is up\n");
+            if (episode)
+            {
+                state = ShowNextLoc; // still say where we are going
+                acceleratestage = false;
+                count = SHOWNEXTLOCDELAY * TICRATE;
+            }
+            else
+                InitWait();
+        }
+    }
 
     if (game.mode == gm_doom1)
         UpdateAnimatedBack();
@@ -1420,6 +1460,8 @@ void Intermission::Start(
     acceleratestage = false;
     count = bcount = 0;
     state = StatCount;
+    game.ResetSkipVotes();
+    net_tics = 0;
 
     s_count = sfx_menu_choose;
 

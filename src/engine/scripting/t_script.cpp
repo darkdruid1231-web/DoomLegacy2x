@@ -30,6 +30,7 @@
 #include "command.h"
 #include "g_actor.h"
 #include "g_game.h"
+#include "n_interface.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "g_pawn.h"
@@ -494,7 +495,17 @@ void COM_FS_RunScript_f()
         return;
     }
 
-    m->FS_RunScript(sn, com_player->pawn);
+    if (!game.server)
+    {
+        CONS_Printf("Only the server can run scripts\n");
+        return;
+    }
+
+    ServerOrder o;
+    o.op = ServerOrder::FSSCRIPT;
+    o.player = com_player->number;
+    o.script = sn;
+    game.net->SV_DoOrder(o);
 }
 
 // running scripts

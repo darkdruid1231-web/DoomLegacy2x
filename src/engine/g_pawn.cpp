@@ -526,6 +526,12 @@ void PlayerPawn::PlayerThink()
         drown = tiredrun::DrownStep(drown, is_drowning, &tired);
     }
 
+    if (player->cmd.ticflags & ticcmd_t::TC_BRAKE)
+    {
+        vel.x.setvalue(vel.x.value() >> 3);
+        vel.y.setvalue(vel.y.value() >> 3);
+    }
+
     // Move around.
     // Reactiontime is used to prevent movement
     //  for a bit after a teleport.
