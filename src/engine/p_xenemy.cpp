@@ -34,6 +34,7 @@
 
 #include "command.h"
 #include "cvars.h"
+#include "hexen_rules.h"
 #include "d_items.h"
 #include "m_random.h"
 #include "r_defs.h"
@@ -403,8 +404,8 @@ extern Actor *blocksearch_self;
 
 static bool IT_XMinotaur(Actor *mo)
 {
-    // must be monster, alive and shootable
-    if (!(mo->flags & MF_MONSTER) || mo->health <= 0 || !(mo->flags & MF_SHOOTABLE))
+    // must count as a kill, be alive and shootable
+    if (!(mo->flags & MF_COUNTKILL) || mo->health <= 0 || !(mo->flags & MF_SHOOTABLE))
         return true;
 
     fixed_t dist = P_XYdist(mino->pos, mo->pos);
@@ -421,10 +422,11 @@ static bool IT_XMinotaur(Actor *mo)
 /// \ingroup g_iterators
 bool PIT_XMinotaurServantLook(Actor *mo)
 {
-    if ((mo->flags & MF_VALIDTARGET) // meaning "monster or player"
+    if ((mo->flags & (MF_COUNTKILL | MF_PLAYER)) // vanilla: counts as a kill, or a player
         && (mo->flags & MF_SHOOTABLE) && !(mo->flags2 & MF2_DORMANT) &&
         (mo != mino->owner)           // don't target master
         && (mo->owner != mino->owner) // or his little helpers TODO teammates
+        && !hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, mo->Inherits<PlayerPawn>() != NULL) // vanilla: nor fellow co-op players
     )
     {
         if (blocksearch_self->mp->CheckSight(blocksearch_self, mo))
@@ -3855,7 +3857,7 @@ void A_KSpiritSeeker(DActor *actor, angle_t thresh, angle_t turnMax)
     actor->vel.x = actor->info->speed * Cos(actor->yaw);
     actor->vel.y = actor->info->speed * Sin(actor->yaw);
 
-    if (!(game.tic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
+    if (!(actor->mp->maptic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
     {
         newZ = target->pos.z + ((P_Random() * target->info->height) >> 8);
         deltaZ = newZ - actor->pos.z;

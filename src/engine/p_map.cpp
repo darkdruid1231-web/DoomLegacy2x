@@ -163,6 +163,19 @@ bool blockmap_t::IterateThingsBox(fixed_t left, fixed_t bottom, fixed_t right, f
 
 // iterates things around (x,y) using func
 /// yfirst: walk the blocks row by row (1x P_RadiusAttack); otherwise column by column (P_CheckPosition)
+// Vanilla Hexen keeps the mover in globals (tmthing, tmx, tmy). If a hit inside the walk makes something
+// else check its position (a monster woken by a Wraithverge spirit steps at once), the rest of the walk is
+// done for that one, and the spirit touches nothing more. Only its demos need that. Kept to the spirits,
+// where it was seen.
+static unsigned check_serial = 0; ///< position checks made so far
+static unsigned walk_serial = 0;  ///< the check the current walk of things belongs to
+static bool walk_spirit = false;  ///< the current walk is a Wraithverge spirit's
+
+static bool WalkClobbered()
+{
+    return walk_spirit && walk_serial != check_serial && demoplayback && demo_raven && game.mode == gm_hexen;
+}
+
 bool blockmap_t::IterateThingsRadius(fixed_t x, fixed_t y, fixed_t radius, thing_iterator_t func, bool yfirst)
 {
     tmx = x;
@@ -645,6 +658,9 @@ static position_check_t PC_data;
 */
 static bool PIT_CheckThing(Actor *thing)
 {
+    if (WalkClobbered())
+        return true;
+
     // early out: unless thing has one of these qualifiers, it's immaterial to us
     if (PC_data.mode & Actor::PC_TOUCH_THINGS)
     {
@@ -870,6 +886,7 @@ static bool PIT_CheckLine(line_t *ld)
     // several line_t's and hence can appear here more than once.
 
     const fixed_t old_lowfloor = PC_data.op.lowfloor;
+    const fixed_t old_top = PC_data.op.top;
     sector_t *s = ld->frontsector;
     if (s->validcount != validcount)
     {
@@ -883,6 +900,9 @@ static bool PIT_CheckLine(line_t *ld)
         s->validcount = validcount;
         PC_data.op.SubtractFromOpening(tmthing, s);
     }
+
+    if (PC_data.op.top < old_top)
+        PC_data.ceilingline = ld;
 
     // 1x p_map.c:1699: remember the line that lowers the dropoff
     if (PC_data.op.lowfloor < old_lowfloor)
@@ -916,8 +936,23 @@ static bool PIT_CheckLine(line_t *ld)
   \param[in] mode Should we generate collisions or just check fit?
   \return A position_check_t* describing possible collisions.
  */
+static bool WalkThings(blockmap_t *bm, const vec_t<fixed_t> &p, fixed_t radius, bool spirit)
+{
+    const unsigned outer = walk_serial;
+    const bool outer_spirit = walk_spirit;
+    walk_spirit = spirit;
+    walk_serial = check_serial;
+    const bool clear = bm->IterateThingsRadius(p.x, p.y, radius, PIT_CheckThing);
+    walk_serial = outer;
+    walk_spirit = outer_spirit;
+    return clear;
+}
+
 position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
 {
+    // only a monster looking at what is in its way counts, as for the step a woken one takes
+    if ((flags & MF_COUNTKILL) && (mode & PC_THINGS))
+        check_serial++;
     PC_data.mode = mode; // should we touch or just look?
     tmthing = this;
     vtmthing = this;
@@ -942,6 +977,7 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.dropoffline = NULL;
         PC_data.felldown = false;
         PC_data.skyimpact = false;
+        PC_data.ceilingline = NULL;
         PC_data.op.Reset();
         PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
         PC_data.floor_pic = ss->sector->floorpic;
@@ -963,7 +999,8 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // 1x p_map.c:1919 (DarkWolf95): a thing that is neither solid nor a missile (a falling
         // corpse) is not checked against other things
         if (!(flags & MF_NOCLIPTHING) && (game.mode >= gm_heretic || (flags & (MF_SOLID | MF_MISSILE))) &&
-            !mp->blockmap->IterateThingsRadius(p.x, p.y, radius + MAXRADIUS, PIT_CheckThing))
+            !WalkThings(mp->blockmap, p, radius + MAXRADIUS,
+                        Inherits<DActor>() && Inherits<DActor>()->type == MT_HOLY_FX))
             ret = false;
     }
 
@@ -1654,7 +1691,9 @@ static bool PTR_AimTraverse(intercept_t *in)
     // only monsters and players, so requiring it made autoaim look past a barrel and the flat
     // shot then went over it.
     DActor *aimed = th->Inherits<DActor>();
-    if (!(th->flags & MF_SHOOTABLE) || (th->flags & MF_CORPSE) || (aimed && aimed->type == MT_POD))
+    // Vanilla Hexen asks only whether it can be shot, so a frozen corpse is aimed at too.
+    if (!(th->flags & MF_SHOOTABLE) || ((th->flags & MF_CORPSE) && game.mode != gm_hexen) ||
+        (aimed && aimed->type == MT_POD))
         return true; // corpse or something
 
     // 1x p_map.c:3194: friends do not aim at friends (except players), at least not first
@@ -1681,7 +1720,15 @@ static bool PTR_AimTraverse(intercept_t *in)
     {
         thingtopsine = (th->Top() - trace.start.z).Float() / dist;
         thingbottomsine = (th->Feet() - trace.start.z).Float() / dist;
+        // vanilla Hexen's aim slope is the same fixed-point one; only player missiles take it (SPMAngle)
+        if (game.mode == gm_hexen)
+        {
+            const int dist_fx = fixed_t(dist).value();
+            thingtopslope = DoomFixedDiv((th->Top() - trace.start.z).value(), dist_fx);
+            thingbottomslope = DoomFixedDiv((th->Feet() - trace.start.z).value(), dist_fx);
+        }
     }
+    const bool fixed_slope = doom_aim || game.mode == gm_hexen;
 
     if (thingtopsine < bottomsine)
         return true; // shot over the thing
@@ -1693,20 +1740,20 @@ static bool PTR_AimTraverse(intercept_t *in)
     if (thingtopsine > topsine)
     {
         thingtopsine = topsine;
-        if (doom_aim)
+        if (fixed_slope)
             thingtopslope = int(topsine * 65536.0f);
     }
 
     if (thingbottomsine < bottomsine)
     {
         thingbottomsine = bottomsine;
-        if (doom_aim)
+        if (fixed_slope)
             thingbottomslope = int(bottomsine * 65536.0f);
     }
 
     // added:15-02-98: find the sine just in the middle(y) of the thing!
     trace.sin_pitch = (thingtopsine + thingbottomsine) / 2;
-    if (doom_aim)
+    if (fixed_slope)
         doom_aimslope = (thingtopslope + thingbottomslope) / 2;
     target_actor = th;
 
@@ -1723,6 +1770,8 @@ static bool PTR_AimTraverse(intercept_t *in)
   \param[out] sinpitch sine of the pitch angle towards target
   \return pointer to the target or NULL if none was found
 */
+Actor *P_LineTarget = NULL;
+
 Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool friend_protect)
 {
     shootthing = this;
@@ -1780,6 +1829,7 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
     }
     if (PARITY_UNLIKELY(parity_trace_hot))
         PT_Aim(this, slope, sinpitch, target_actor);
+    P_LineTarget = target_actor;
     return target_actor;
 }
 

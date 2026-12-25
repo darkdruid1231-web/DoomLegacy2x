@@ -314,11 +314,6 @@ bool DActor::Touch(Actor *p)
         if (p == owner)
             return false;
 
-        // vanilla Hexen PIT_CheckThing: the Wraithverge's spirits fly through fellow co-op players
-        if (game.mode == gm_hexen && type == MT_HOLY_FX && (p->flags & MF_SHOOTABLE) &&
-            hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, p->Inherits<PlayerPawn>() != NULL))
-            return false;
-
         // superbouncy missiles
         if (flags2 & MF2_FULLBOUNCE)
         {
@@ -350,7 +345,11 @@ bool DActor::Touch(Actor *p)
         }
         // vanilla Hexen reflects only a missile whose move was blocked (p_mobj.c P_XYMovement), and a ripper is
         // never blocked (PIT_CheckThing lets it through), so a shield does not turn it
-        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)))
+        // Nor does a shield turn a Bloodscourge missile, which passes through any monster short of a boss
+        // (MT_MSTAFF_FX2_touchfunc).
+        else if ((p->flags2 & MF2_REFLECTIVE) && !(game.mode == gm_hexen && (flags2 & MF2_RIP)) &&
+                 !(game.mode == gm_hexen && type == MT_MSTAFF_FX2 && !p->Inherits<PlayerPawn>() &&
+                   !(p->flags2 & MF2_BOSS)))
         {
             yaw = R_PointToAngle2(p->pos, pos);
 
@@ -409,7 +408,9 @@ bool DActor::Touch(Actor *p)
         if (game.mode < gm_heretic)
             target = p;
 
-        if (flags & MF_TOUCHFUNC)
+        // vanilla Hexen: a wraithverge spirit has its own touch rule only while it is after a target
+        // (MF_SKULLFLY, above). Otherwise it is an ordinary ripper missile, which a solid thing stops.
+        if ((flags & MF_TOUCHFUNC) && type != MT_HOLY_FX)
         {
             int temp = info->touchf(this, p);
             if (temp >= 0)
@@ -733,7 +734,24 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
     if (health <= 0)
     {
         if (PlayerPawn *pp = Inherits<PlayerPawn>())
+        {
             pp->die_damage = damage;
+            pp->die_health = health;
+        }
+        // vanilla Hexen P_DamageMobj: a fire or ice object gives its death by splash damage too
+        if (game.mode == gm_hexen && inflictor)
+            if (DActor *hit = inflictor->Inherits<DActor>())
+            {
+                const int element = hit->info->damage & dt_TYPEMASK;
+                if (element == dt_heat || element == dt_cold)
+                    dtype = (dtype & ~dt_TYPEMASK) | element;
+            }
+        // vanilla Hexen: whatever a player holding a fourth weapon kills dies the extreme death
+        if (game.mode == gm_hexen && source)
+            if (PlayerPawn *killer = source->Inherits<PlayerPawn>())
+                if (killer->readyweapon == wp_quietus || killer->readyweapon == wp_wraithverge ||
+                    killer->readyweapon == wp_bloodscourge)
+                    health = -5000;
         Die(inflictor, source, dtype);
     }
 
@@ -879,8 +897,13 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         }
     }
 
+    revived = false;
     if (!Actor::Damage(inflictor, source, damage, dtype))
         return false; // not hurt after all
+
+    // vanilla P_DamageMobj is done after P_KillMobj, even when the death state stood the thing up again
+    if (revived)
+        return true;
 
     if (health <= 0)
     {
@@ -924,7 +947,7 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
             if (game.mode == gm_hexen && inflictor && inflictor->Inherits<DActor>() &&
                 inflictor->Inherits<DActor>()->type == MT_POISONCLOUD)
             {
-                if ((flags & MF_MONSTER) && P_Random() < 128)
+                if ((flags & MF_COUNTKILL) && P_Random() < 128)
                     Howl();
             }
         }
@@ -1398,6 +1421,11 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
             radius *= 0.9375;
     }
 
+    // Hexen: A_TreeDeath asks whether fire killed the tree (vanilla MF2_FIREDAMAGE on the corpse)
+    if (game.mode == gm_hexen && (dtype & dt_TYPEMASK) == dt_heat &&
+        (type == MT_ZXMAS_TREE || type == MT_ZSHRUB1 || type == MT_ZSHRUB2))
+        special1 = 1;
+
     // Hexen P_KillMobj: a destructible tree is 24 high from the moment it dies
     if (game.mode == gm_hexen && type == MT_TREEDESTRUCTIBLE && !gib_corpse)
         height = fixed_t(24);
@@ -1527,8 +1555,12 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     }
     // Hexen P_DamageMobj: a fire inflictor kills the player in a flame death when it leaves the health above -50 after
     // a hit over 25; P_KillMobj starts the burn death and returns before the roll
-    if (game.mode == gm_hexen && morphTics == 0 && (dtype & dt_TYPEMASK) == dt_heat && health > -50 && die_damage > 25)
+    if (game.mode == gm_hexen && morphTics == 0 && hexen::FlameDeath((dtype & dt_TYPEMASK) == dt_heat, die_health, die_damage))
         flame_death = true;
+    // vanilla Hexen burning death: S_PLAY_?_FDTH1, 2 and 3 take 14 tics, then A_Scream. Only a fourth weapon leaves
+    // the health at -100 or less here, where A_Scream draws one of three screams.
+    if (!was_corpse && game.mode == gm_hexen && flame_death && health <= -100)
+        scream_tics = 14;
     if (!was_corpse && game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0)
     {
         burn_phase = 1; // S_PLAY_FDTH1..18
@@ -1537,7 +1569,15 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     if (!was_corpse && !(game.mode == gm_heretic && (lava_hit || flame_death) && morphTics == 0) &&
         !(game.mode == gm_hexen && flame_death))
     {
+        // vanilla Hexen P_KillMobj: the extreme death of a player below -50 starts with A_Scream, which draws one of
+        // three screams when the health is -100 or less (a falling splat draws nothing)
+        const bool hexen_xdeath = game.mode == gm_hexen && morphTics == 0 && health < -50;
+        if (hexen_xdeath && health <= -100 && vel.z > -39)
+            P_Random();
         const int roll = P_Random() & 3;
+        // only the fighter's extreme death states pop the skull
+        if (hexen_xdeath && pclass == PCLASS_FIGHTER)
+            skullpop_tics = 5 - roll < 1 ? 1 : 5 - roll;
         if (game.mode == gm_heretic && health < -(info->spawnhealth >> 1) && info->xdeathstate)
         {
             // vanilla P_KillMobj runs the extreme death states: XDIE1 lasts 5 - roll tics, then

@@ -20,6 +20,7 @@
 /// \file
 /// \brief Pawn and PlayerPawn class implementations
 
+#include "hexen_rules.h"
 #include "g_pawn.h"
 #include "fsmove.h"
 #include "g_decorate.h"
@@ -178,6 +179,7 @@ Pawn::Pawn() : Actor()
 }
 
 void P_PlayerSkullPop(PlayerPawn *p);
+extern int doom_aimslope; // p_map.cpp: the fixed-point slope of the last aim
 
 PlayerPawn::PlayerPawn() : Pawn()
 {
@@ -388,6 +390,13 @@ fixed_t PlayerPawn::GetViewZ() const
 
 // vanilla Heretic flame death states: FDTH1..18 last 81 tics, FDTH19 (35 tics) runs A_CheckBurnGone on entry,
 // which goes to FDTH20 (8 tics, then S_NULL removes the mobj) once the player has pressed use.
+void PlayerPawn::BurnScreamTick()
+{
+    // a falling splat (momz -39 or less) draws nothing
+    if (scream_tics > 0 && --scream_tics == 0 && vel.z > -39)
+        P_Random();
+}
+
 bool PlayerPawn::BurnCorpseTick()
 {
     if (burn_phase == 0 || --burn_tics > 0)
@@ -421,6 +430,7 @@ void PlayerPawn::Think()
         // vanilla keeps running the corpse's states: the skull still pops after the player has pressed use
         if (skullpop_tics > 0 && --skullpop_tics == 0)
             P_PlayerSkullPop(this);
+        BurnScreamTick();
         if (BurnCorpseTick())
             return;
         // For remote players, update animation based on movement
@@ -451,6 +461,7 @@ void PlayerPawn::Think()
     // vanilla P_MobjThinker: the state tic countdown (A_SkullPop) follows the movement
     if (skullpop_tics > 0 && --skullpop_tics == 0)
         P_PlayerSkullPop(this);
+    BurnScreamTick();
     BurnCorpseTick();
 }
 
@@ -1329,6 +1340,15 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
             th->vel.z = fixed_t(int((spd * int64_t(int(slope * 65536.0f))) >> 16), true);
     }
 
+    // vanilla Hexen P_SpawnPlayerMissile: momz = FixedMul(speed, aimslope) in integers, not through a float
+    if (game.mode == gm_hexen && P_SPMAutoaimTarget && !(th->flags2 & (MF2_CEILINGHUGGER | MF2_FLOORHUGGER)))
+        th->vel.z = fixed_t(int((int64_t(fixed_t(th->info->speed).value()) * doom_aimslope) >> 16), true);
+
+    // vanilla A_CHolyAttack2 gives the wraithverge spirits whatever the cast was aimed at. Note it on the
+    // missile now: cast point blank it blows up, and releases them, inside CheckMissileSpawn.
+    if (type == MT_HOLY_MISSILE)
+        th->target = P_SPMAutoaimTarget;
+
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
 
@@ -2060,69 +2080,69 @@ bool PlayerPawn::GiveArtifact(artitype_t arti, DActor *from)
     }
     else
     {
-        // weapon piece
+        // weapon piece: vanilla TryPickupWeaponPiece
         p_remove = true;
-        int wclass = 1 + ((arti - arti_fsword1) / 3);
+        const int wclass = 1 + ((arti - arti_fsword1) / 3);
+        const int piece = (arti - arti_fsword1) % 3;
+        const artitype_t first = artitype_t(arti_fsword1 + 3 * (wclass - 1));
+        const bool coop = game.multiplayer && !cv_deathmatch.value;
+        const bool have = i != inventory.end();
+        const bool right_class = pclass == wclass;
 
-        bool gave_mana = false;
-        bool gave_piece = false;
-        bool coop_multiplayer = (game.multiplayer && !cv_deathmatch.value);
+        if (!right_class && coop)
+            return false; // you can't steal other players' weapons
+        if (right_class && coop && have)
+            return false;
 
-        if (pclass != wclass)
+        // both manas are offered, whether or not the first one was needed
+        const bool gave1 = GiveAmmo(am_mana1, 20);
+        const bool gave2 = GiveAmmo(am_mana2, 20);
+
+        if (!right_class || have)
         {
-            // wrong class, but try to pick up for mana
-            if (coop_multiplayer)
-                return false; // you can't steal other players' weapons
+            if (!gave1 && !gave2)
+                return false;
+            player->SetMessage(text[wclass - 1 + TXT_QUIETUS_PIECE], false);
+            p_sound = sfx_weaponup;
+            return true;
+        }
 
-            gave_mana = GiveAmmo(am_mana1, 20) || GiveAmmo(am_mana2, 20);
+        if (coop)
+            p_remove = false; // the piece stays for the others
+
+        // the pieces are kept as artifacts; TODO if you die outside coop they are lost
+        const int gained = hexen::PiecesGained(piece, coop);
+        int held = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            bool owned = false;
+            for (const inventory_t &item : inventory)
+                if (item.type == first + k)
+                    owned = true;
+            if (!owned && (gained & (1 << k)))
+            {
+                inventory.push_back(inventory_t(artitype_t(first + k), 1));
+                owned = true;
+            }
+            if (owned)
+                held |= 1 << k;
+        }
+
+        if (hexen::WeaponBuilt(held))
+        {
+            const weapontype_t fourth = weapontype_t(wp_quietus + wclass - 1);
+            weaponowned[fourth] = true;
+            pendingweapon = fourth;
+            player->SetMessage(text[TXT_WEAPON_F4 + 3 * (wclass - 1)], false);
+            p_sound = sfx_None;
+            S_StartAmbSound(NULL, SFX_WEAPON_BUILD); // every player hears it
         }
         else
         {
-            // right class
-            gave_piece = (i == inventory.end()); // only pick up pieces you don't have
-
-            if (coop_multiplayer)
-            {
-                if (!gave_piece)
-                    return false;
-
-                // TODO if you die, you lose all pieces gathered so far... leave them near the
-                // corpse?
-                GiveAmmo(am_mana1, 20);
-                GiveAmmo(am_mana2, 20);
-                p_remove = false;
-            }
-            else
-            {
-                // dm or single player game
-                gave_mana = GiveAmmo(am_mana1, 20) || GiveAmmo(am_mana2, 20);
-            }
+            player->SetMessage(text[wclass - 1 + TXT_QUIETUS_PIECE], false);
+            p_sound = sfx_weaponup;
         }
-
-        if (!gave_mana && !gave_piece)
-            return false;
-
-        // Picked up the weapon piece (or just the mana)
-        player->SetMessage(text[wclass - 1 + TXT_QUIETUS_PIECE], false);
-        p_sound = sfx_weaponup;
-
-        if (!gave_piece)
-            return true;
-
-        // TODO Automatically check if we have all pieces... For now you have to assemble the
-        // weapons yourself.
-        /*
-        if (all_pieces)
-      {
-        int wp = wp_quietus + wclass - 1;
-        weaponowned[wp] = true;
-        pendingweapon = wp;
-
-        player->SetMessage(..., false);
-        // Play the build-sound full volume for all players
-        S_StartAmbSound(NULL, SFX_WEAPON_BUILD);
-      }
-        */
+        return true;
     }
 
     if (i == inventory.end())

@@ -31,6 +31,7 @@
 
 #include "g_decorate.h"
 #include "g_game.h"
+#include "p_pspr.h"
 #include "g_input.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -464,6 +465,9 @@ void Actor::Detach()
 // have been NULLed in Map::RunThinkers()
 void Actor::Remove()
 {
+    if (P_LineTarget == this)
+        P_LineTarget = NULL;
+
     if (mp == NULL)
     {
         // should not happen
@@ -625,8 +629,9 @@ void Actor::Think()
             ZMovement();
             if (stale_onmobj)
                 eflags |= MFE_ONMOBJ;
-            // vanilla Heretic enters the crash state on any z movement at the floor, falling or not
-            if (game.mode == gm_heretic && (flags & MF_CORPSE) && Feet() <= floorz)
+            // vanilla Heretic and Hexen enter the crash state on any z movement at the floor, falling or not
+            // (a frozen Hexen corpse does not)
+            if (game.mode >= gm_heretic && (flags & MF_CORPSE) && !(flags & MF_ICECORPSE) && Feet() <= floorz)
                 eflags |= MFE_JUSTHITFLOOR;
         }
     }
@@ -904,8 +909,16 @@ void Actor::XYMovement()
             }
             else if (was_missile)
             {
+                // vanilla Hexen P_XYMovement carries on after the explosion, with what is left of the move and
+                // then friction. It shows when the death state pushes the thing again (a falling leaf).
+                const bool carry_on = game.mode == gm_hexen;
                 if (ccc->block_thing || !(flags & MF_MISSILE))
-                    return; // explosions already handled at Actor::Touch(), or while the move was tried
+                {
+                    // explosions already handled at Actor::Touch(), or while the move was tried
+                    if (carry_on && !(flags & MF_MISSILE) && !(eflags & (MFE_REMOVE | MFE_SKULLFLY)))
+                        continue;
+                    return;
+                }
 
                 // must have been blocked by a line
 
@@ -922,7 +935,14 @@ void Actor::XYMovement()
                 }
 
                 // explode a missile, but not against a sky wall
-                if (ccc->skyimpact)
+                // Vanilla Hexen asks only whether the line that lowered the ceiling has a sky behind it,
+                // wherever the missile was stopped.
+                // (a Wraithverge spirit explodes there instead)
+                const DActor *self = Inherits<DActor>();
+                const bool spirit = self && self->type == MT_HOLY_FX;
+                const line_t *cl = ccc->ceilingline;
+                if (ccc->skyimpact ||
+                    (game.mode == gm_hexen && !spirit && cl && cl->backsector && cl->backsector->SkyCeiling()))
                 {
                     // Hack to prevent missiles exploding against the sky.
                     // if (type == MT_HOLY_FX) ExplodeMissile(); // TODO some things do explode
@@ -949,6 +969,8 @@ void Actor::XYMovement()
                     if (DActor *d = Inherits<DActor>())
                     {
                         d->ExplodeMissile();
+                        if (carry_on && !(eflags & MFE_REMOVE))
+                            continue;
                         return;
                     }
                 }
@@ -1495,8 +1517,9 @@ void Actor::ZMovementAfterStep()
 
             if (eflags & MFE_SKULLFLY)
             {
-                // the skull slammed into floor. Vanilla Heretic zeroes downward momentum first, so it does not bounce
-                vel.z = (game.mode == gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
+                // the skull slammed into floor. Vanilla Heretic and Hexen zero downward momentum first, so it does not
+                // bounce
+                vel.z = (game.mode >= gm_heretic && vel.z < 0) ? fixed_t(0) : -vel.z;
             }
             else if (flags & MF_SHOOTABLE) // usually player or blasted mobj falling
             {
@@ -1507,10 +1530,10 @@ void Actor::ZMovementAfterStep()
         }
         else if (game.mode == gm_hexen && vel.z < 0 && (flags & MF_SHOOTABLE) && Inherits<PlayerPawn>())
             LandOnFloor(true); // vanilla Hexen: any downward momentum on the floor lands the player (jump delay)
-        else if (game.mode == gm_heretic)
+        else if (game.mode == gm_heretic || (game.mode == gm_hexen && (eflags & MFE_SKULLFLY)))
         {
-            // vanilla Heretic P_ZMovement: only downward momentum stops at the floor, a charging skull
-            // reverses whatever it has; a floater below a rising floor keeps its upward momentum
+            // vanilla Heretic (and Hexen for what is charging) P_ZMovement: only downward momentum stops at the
+            // floor, a charging skull reverses whatever it has; a floater below a rising floor keeps its upward momentum
             if (vel.z < 0)
                 vel.z = 0;
             if (eflags & MFE_SKULLFLY)
@@ -1520,6 +1543,18 @@ void Actor::ZMovementAfterStep()
             vel.z = 0;
 
         pos.z = floorz;
+
+        // vanilla Hexen P_ZMovement clips to the floor first and to the ceiling second, so where a thing does not
+        // fit between them it ends up against the ceiling (a spirit passing through a closed door)
+        if (game.mode == gm_hexen && Top() > ceilingz)
+        {
+            eflags |= MFE_JUSTHITCEILING;
+            if (vel.z > 0)
+                vel.z = 0;
+            if (eflags & MFE_SKULLFLY)
+                vel.z = -vel.z;
+            pos.z = ceilingz - height;
+        }
     }
     else if (!(flags & MF_NOGRAVITY) && !(eflags & MFE_ONMOBJ) && !heretic_gravity_done) // Gravity!
     {
@@ -1924,9 +1959,9 @@ void DActor::Think()
         // Don't explode on the sky!
         if (((eflags & MFE_JUSTHITCEILING) && subsector->sector->SkyCeiling()) ||
             ((eflags & MFE_JUSTHITFLOOR) && subsector->sector->SkyFloor()))
-            if (!(flags2 & MF2_FULLBOUNCE))
+            // (vanilla Hexen: a Wraithverge spirit explodes against a sky ceiling instead of vanishing)
+            if (!(flags2 & MF2_FULLBOUNCE) && !(type == MT_HOLY_FX && (eflags & MFE_JUSTHITCEILING)))
             {
-                // if (type == MT_HOLY_FX) return; // TODO some things do explode against sky
                 Remove();
                 return;
             }
@@ -1941,8 +1976,8 @@ void DActor::Think()
             goto after_missile_floor;
         }
 
-        if (type == MT_HOLY_FX)
-        { // The spirit struck the ground
+        if (type == MT_HOLY_FX && !(eflags & MFE_JUSTHITCEILING))
+        { // The spirit struck the ground; at the ceiling it explodes like any missile
             vel.z = 0;
             goto after_missile_floor;
         }
@@ -2175,7 +2210,7 @@ DActor *DActor::SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, 
 }
 
 /// Send a missile towards the given angle
-DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz)
+DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz, int speed)
 {
     h += Feet() - floorclip;
 
@@ -2187,6 +2222,11 @@ DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_
     mo->yaw = angle;
     mo->vel.x = mo->info->speed * Cos(angle);
     mo->vel.y = mo->info->speed * Sin(angle);
+    if (speed)
+    { // vanilla P_SpawnMissileAngleSpeed: the spawn nudge goes by this speed too
+        mo->vel.x = speed * finecosine[angle >> ANGLETOFINESHIFT];
+        mo->vel.y = speed * finesine[angle >> ANGLETOFINESHIFT];
+    }
     mo->vel.z = vz;
     return mo->CheckMissileSpawn() ? mo : NULL;
 }

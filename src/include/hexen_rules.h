@@ -29,6 +29,12 @@ inline bool CoopSparesPlayer(bool multiplayer, bool deathmatch, bool target_is_p
     return multiplayer && !deathmatch && target_is_player;
 }
 
+/// Vanilla P_DamageMobj: whether a killing hit burns a player. \p health_after is what the hit left.
+inline bool FlameDeath(bool fire, int health_after, int damage)
+{
+    return fire && health_after > -50 && damage > 25;
+}
+
 enum class WeaponPickup
 {
     Refuse,   ///< stays on the floor
@@ -71,6 +77,20 @@ inline bool PassesThing(bool passmobj, bool missile, bool thing_special, T feet,
 inline bool TypeBlocksAtAnyHeight(bool vanilla_demo, bool vanilla_passmobj, bool table_blocks)
 {
     return vanilla_demo ? !vanilla_passmobj : table_blocks;
+}
+
+/// Vanilla TryPickupWeaponPiece: the piece bits (1, 2, 4) that picking up piece 0, 1 or 2 counts as. In a
+/// cooperative netgame the piece stays for the others and pieceValueTrans gives the higher ones with it.
+inline int PiecesGained(int piece, bool coop)
+{
+    const int own = 1 << piece;
+    return coop ? 7 & ~(own - 1) : own;
+}
+
+/// Is the fourth weapon complete?
+inline bool WeaponBuilt(int pieces)
+{
+    return (pieces & 7) == 7;
 }
 
 } // namespace hexen

@@ -21,6 +21,8 @@
 /// \file
 /// \brief Hexen weapon action functions.
 
+#include "cvars.h"
+#include "hexen_rules.h"
 #include <cstdlib>
 #include "g_actor.h"
 #include "g_blockmap.h"
@@ -499,9 +501,10 @@ Actor *blocksearch_self;
 
 static bool PIT_BloodscourgeLook(Actor *mo)
 {
-    if ((mo->flags & MF_VALIDTARGET) // meaning "monster or player"
+    if ((mo->flags & (MF_COUNTKILL | MF_PLAYER)) // vanilla: counts as a kill (the serpents do), or a player
         && (mo->flags & MF_SHOOTABLE) && !(mo->flags2 & MF2_DORMANT) &&
-        (mo != blocksearch_self->owner) // don't target owner
+        (mo != blocksearch_self->owner) && // don't target owner
+        !hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, mo->Inherits<PlayerPawn>() != NULL)
         // TODO ignore owner's teammates
     )
     {
@@ -579,11 +582,11 @@ void A_MStaffWeave(DActor *actor)
     int weaveXY = actor->special2 >> 16;
     int weaveZ = actor->special2 & 0xFFFF;
     int angle = (actor->yaw + ANG90) >> ANGLETOFINESHIFT;
-    newX = actor->pos.x - (finecosine[angle] * FloatBobOffsets[weaveXY] << 2);
-    newY = actor->pos.y - (finesine[angle] * FloatBobOffsets[weaveXY] << 2);
+    newX = actor->pos.x - finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY = actor->pos.y - finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     weaveXY = (weaveXY + 6) & 63;
-    newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + 3) & 63;
@@ -773,7 +776,7 @@ void A_CStaffCheck(PlayerPawn *player, pspdef_t *psp)
         {
             player->LineAttack(angle, STAFFRANGE, sine, damage);
             player->yaw = R_PointToAngle2(player->pos, targ->pos);
-            if ((targ->flags & MF_VALIDTARGET) &&
+            if ((targ->flags & (MF_COUNTKILL | MF_PLAYER)) &&
                 !(targ->flags2 & (MF2_DORMANT | MF2_INVULNERABLE)))
             {
                 int newLife = player->health + (damage >> 3);
@@ -790,7 +793,7 @@ void A_CStaffCheck(PlayerPawn *player, pspdef_t *psp)
         {
             player->LineAttack(angle, STAFFRANGE, sine, damage);
             player->yaw = R_PointToAngle2(player->pos, targ->pos);
-            if (targ->flags & MF_VALIDTARGET)
+            if (targ->flags & (MF_COUNTKILL | MF_PLAYER))
             {
                 // FIXME cstaff wtf? different condition, different health leech on other side?
                 int newLife = player->health + (damage >> 4);
@@ -1116,9 +1119,14 @@ void A_CHolyAttack2(DActor *actor)
         if (cv_deathmatch.value)
             mo->health = 85; // Ghosts last slightly less longer in DeathMatch
 
-        if (actor->target)
+        // Vanilla Hexen hands the spirit its global linetarget: whatever was aimed at last, by anyone's
+        // attack, not what this shot was aimed at. Only its demos need that.
+        Actor *seek = actor->target;
+        if (demoplayback && demo_raven)
+            seek = P_LineTarget;
+        if (seek)
         {
-            mo->target = actor->target;
+            mo->target = seek;
             mo->flags |= MF_NOCLIPLINE; // |MF_NOCLIPTHING;
             mo->flags &= ~MF_MISSILE;
             mo->eflags |= MFE_SKULLFLY;
@@ -1149,8 +1157,10 @@ void A_CHolyAttack(PlayerPawn *p, pspdef_t *psp)
     p->ammo[am_mana2] -= mana;
     DActor *mo = p->SpawnPlayerMissile(MT_HOLY_MISSILE);
     float dummy;
-    mo->target =
-        p->AimLineAttack(p->yaw, AIMRANGE, dummy); // HACK to compensate SPMAngle without autoaim
+    // there is none if it blew up as it was cast
+    if (mo && !mo->target && !(demoplayback && demo_raven))
+        mo->target =
+            p->AimLineAttack(p->yaw, AIMRANGE, dummy); // HACK to compensate SPMAngle without autoaim
 
     p->player->palette = STARTHOLYPAL;
     S_StartSound(p, SFX_CHOLY_FIRE);
@@ -1179,9 +1189,10 @@ void A_CHolyPalette(PlayerPawn *p, pspdef_t *psp)
 
 static bool PIT_WraithvergeLook(Actor *mo)
 {
-    if ((mo->flags & MF_VALIDTARGET) // meaning "monster or player"
+    if ((mo->flags & (MF_COUNTKILL | MF_PLAYER)) // vanilla: counts as a kill (the serpents do), or a player
         && (mo->flags & MF_SHOOTABLE) && !(mo->flags2 & MF2_DORMANT) &&
-        (mo != blocksearch_self->owner) // don't target owner
+        (mo != blocksearch_self->owner) && // don't target owner
+        !hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, mo->Inherits<PlayerPawn>() != NULL)
         // TODO avoid owner's teammates
     )
     {
@@ -1219,7 +1230,7 @@ static void CHolySeekerMissile(DActor *actor, angle_t thresh, angle_t turnMax)
     if (target == NULL)
         return;
 
-    if (!(target->flags & MF_SHOOTABLE) || !(target->flags & MF_VALIDTARGET))
+    if (!(target->flags & MF_SHOOTABLE) || !(target->flags & (MF_COUNTKILL | MF_PLAYER)))
     { // Target died/target isn't a player or creature
         actor->target = NULL;
         actor->flags &= ~(MF_NOCLIPLINE | MF_NOCLIPTHING);
@@ -1251,7 +1262,7 @@ static void CHolySeekerMissile(DActor *actor, angle_t thresh, angle_t turnMax)
     int angle = actor->yaw >> ANGLETOFINESHIFT;
     actor->vel.x = actor->info->speed * finecosine[angle];
     actor->vel.y = actor->info->speed * finesine[angle];
-    if (!(game.tic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
+    if (!(actor->mp->maptic & 15) || actor->Feet() > target->Top() || actor->Top() < target->Feet())
     {
         fixed_t newZ = target->Feet() + ((P_Random() * target->height) >> 8);
         fixed_t deltaZ = newZ - actor->Feet();
@@ -1284,11 +1295,11 @@ static void CHolyWeave(DActor *actor)
     int weaveXY = actor->special2 >> 16;
     int weaveZ = actor->special2 & 0xFFFF;
     int angle = (actor->yaw + ANG90) >> ANGLETOFINESHIFT;
-    fixed_t newX = actor->pos.x - finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    fixed_t newY = actor->pos.y - finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    fixed_t newX = actor->pos.x - finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    fixed_t newY = actor->pos.y - finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     weaveXY = (weaveXY + (P_Random() % 5)) & 63;
-    newX += finecosine[angle] * FloatBobOffsets[weaveXY] << 2;
-    newY += finesine[angle] * FloatBobOffsets[weaveXY] << 2;
+    newX += finecosine[angle] * (FloatBobOffsets[weaveXY] << 2);
+    newY += finesine[angle] * (FloatBobOffsets[weaveXY] << 2);
     actor->WeaveMove(newX, newY);
     actor->pos.z -= FloatBobOffsets[weaveZ] << 1;
     weaveZ = (weaveZ + (P_Random() % 5)) & 63;
@@ -1318,7 +1329,7 @@ void A_CHolySeek(DActor *actor)
     if (actor->target)
     {
         CHolySeekerMissile(actor, actor->args[0] * ANGLE_1, actor->args[0] * ANGLE_1 * 2);
-        if (!((game.tic + 7) & 15))
+        if (!((actor->mp->maptic + 7) & 15))
             actor->args[0] = 5 + (P_Random() / 20);
     }
     CHolyWeave(actor);
@@ -1494,11 +1505,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_LEFT)
     {
         angle_t m_angle = actor->yaw + (ANG45 / 9);
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 20 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (20 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (20 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->special1 = SHARDSPAWN_LEFT;
             mo->special2 = spermcount;
@@ -1509,11 +1518,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_RIGHT)
     {
         angle_t m_angle = actor->yaw - (ANG45 / 9);
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 20 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (20 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (20 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->special1 = SHARDSPAWN_RIGHT;
             mo->special2 = spermcount;
@@ -1524,11 +1531,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_UP)
     {
         angle_t m_angle = actor->yaw;
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 15 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (15 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (15 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->pos.z += 8;
             if (spermcount & 1) // Every other reproduction
@@ -1543,11 +1548,9 @@ void A_ShedShard(DActor *actor)
     if (spawndir & SHARDSPAWN_DOWN)
     {
         angle_t m_angle = actor->yaw;
-        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle);
+        mo = actor->SpawnMissileAngle(MT_SHARDFX1, m_angle, 0, 0, 15 + 2 * spermcount);
         if (mo)
         {
-            mo->vel.x = (15 + 2 * spermcount) * finecosine[m_angle >> ANGLETOFINESHIFT];
-            mo->vel.y = (15 + 2 * spermcount) * finesine[m_angle >> ANGLETOFINESHIFT];
             mo->vel.z = actor->vel.z;
             mo->pos.z -= 4;
             if (spermcount & 1) // Every other reproduction

@@ -159,6 +159,7 @@ struct position_check_t
     vector<Actor *> thingshit; ///< contacted Actors
 
     bool skyimpact;  ///< Did the actor collide with a sky wall?
+    line_t *ceilingline; ///< vanilla: the last line that lowered the top of the opening
     bool floatok;    ///< If true, XY move would be ok if we were at the correct Z.
     bool xy_move_ok; ///< Move could be OK if the mover has correct z and is not too tall.
 };

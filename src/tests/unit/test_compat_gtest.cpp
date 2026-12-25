@@ -851,6 +851,16 @@ TEST(HexenCoop, FellowPlayersAreSpared)
     EXPECT_FALSE(hexen::CoopSparesPlayer(false, false, true)); // single player (voodoo)
 }
 
+// Vanilla Hexen P_DamageMobj: fire burns a player only if the hit was over 25 and left the health above -50. This is
+// judged before a fourth weapon's kill forces the health to -5000.
+TEST(HexenDeath, FlameDeath)
+{
+    EXPECT_TRUE(hexen::FlameDeath(true, -6, 32));
+    EXPECT_FALSE(hexen::FlameDeath(false, -6, 32)); // not fire
+    EXPECT_FALSE(hexen::FlameDeath(true, -50, 90)); // too far below
+    EXPECT_FALSE(hexen::FlameDeath(true, -1, 25));  // too small a hit
+}
+
 // Vanilla Hexen TryPickupWeapon (p_inter.c): another class' weapon stays on the floor in co-op and is mana
 // elsewhere.
 TEST(HexenCoop, ClassWeaponPickup)
@@ -895,4 +905,27 @@ TEST(HexenPassMobj, VanillaBlockingIsForOriginalDemosOnly)
     EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(true, true, true));    // vanilla: flagged type
     EXPECT_FALSE(hexen::TypeBlocksAtAnyHeight(false, false, false)); // normal play: the thing table decides
     EXPECT_TRUE(hexen::TypeBlocksAtAnyHeight(false, true, true));
+}
+
+// Vanilla Hexen TryPickupWeaponPiece: the three pieces of a fourth weapon build it on the last pickup. Pieces are
+// bits 1, 2, 4.
+TEST(HexenWeaponPiece, AloneEachPickupCountsOnlyItself)
+{
+    EXPECT_EQ(1, hexen::PiecesGained(0, false));
+    EXPECT_EQ(2, hexen::PiecesGained(1, false));
+    EXPECT_EQ(4, hexen::PiecesGained(2, false));
+}
+
+TEST(HexenWeaponPiece, InCoopTheFirstPieceCountsAsAllThree)
+{
+    EXPECT_EQ(7, hexen::PiecesGained(0, true));
+    EXPECT_EQ(6, hexen::PiecesGained(1, true));
+    EXPECT_EQ(4, hexen::PiecesGained(2, true));
+}
+
+TEST(HexenWeaponPiece, TheWeaponIsBuiltFromAllThree)
+{
+    EXPECT_FALSE(hexen::WeaponBuilt(1 | 2));
+    EXPECT_FALSE(hexen::WeaponBuilt(6));
+    EXPECT_TRUE(hexen::WeaponBuilt(7));
 }

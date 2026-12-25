@@ -25,6 +25,7 @@
 #include "translucency.h"
 #include "command.h"
 #include "cvars.h"
+#include "hexen_rules.h"
 #include "doomdef.h"
 
 #include "g_actor.h"
@@ -296,6 +297,10 @@ int MT_HOLY_FX_touchfunc(DActor *d, Actor *p)
     if (!(p->flags & MF_SHOOTABLE) || p == d->owner)
         return false;
 
+    // vanilla: the spirits pass through fellow co-op players
+    if (hexen::CoopSparesPlayer(game.multiplayer, cv_deathmatch.value, p->Inherits<PlayerPawn>() != NULL))
+        return false;
+
     if (d->owner->team && p->team == d->owner->team)
     {
         // don't attack teammembers
@@ -312,7 +317,7 @@ int MT_HOLY_FX_touchfunc(DActor *d, Actor *p)
         return false;
     }
 
-    if (p->flags & MF_VALIDTARGET)
+    if (p->flags & (MF_COUNTKILL | MF_PLAYER))
         d->target = p; // target monsters and players
 
     if (P_Random() < 96)
@@ -330,7 +335,7 @@ int MT_HOLY_FX_touchfunc(DActor *d, Actor *p)
         {
             d->mp->SpawnDActor(d->pos, MT_HOLY_PUFF);
             S_StartSound(d, SFX_SPIRIT_ATTACK);
-            if ((p->flags & MF_MONSTER) && P_Random() < 128)
+            if ((p->flags & MF_COUNTKILL) && P_Random() < 128)
                 p->Howl();
         }
     }
@@ -375,7 +380,7 @@ int MT_LIGHTNING_touchfunc(DActor *d, Actor *p)
         if (!(S_PlayingSound(d, SFX_MAGE_LIGHTNING_ZAP)))
             S_StartSound(d, SFX_MAGE_LIGHTNING_ZAP);
 
-        if ((p->flags & MF_MONSTER) && P_Random() < 64)
+        if ((p->flags & MF_COUNTKILL) && P_Random() < 64)
             p->Howl();
     }
 
@@ -430,9 +435,8 @@ int MT_LIGHTNING_ZAP_touchfunc(DActor *d, Actor *p)
 
 int MT_MSTAFF_FX2_touchfunc(DActor *d, Actor *p)
 {
-    if (!(p->flags & MF_SHOOTABLE))
-        return -1;
-
+    // vanilla PIT_CheckThing does not ask whether the thing can be shot: the missile passes through anything but a
+    // player or a boss, a solid tree too (the damage does nothing to it)
     Actor *ultimateowner = FindOwner(d);
 
     DActor *m = p->Inherits<DActor>();

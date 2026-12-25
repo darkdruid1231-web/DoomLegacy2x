@@ -41,6 +41,7 @@
 #include "g_blockmap.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "p_pspr.h"
 #include "hexen_rules.h"
 #include "m_random.h"
 #include "g_level.h"
@@ -1732,6 +1733,7 @@ void Map::SetupSky()
 bool Map::Setup(tic_t start, bool spawnthings)
 {
     extern bool precache;
+    P_LineTarget = NULL;
     extern void BloodTime_OnChange();
     BloodTime_OnChange(); // the blood duration depends on the game (vanilla Hexen: always 8 tics)
     if (game.mode == gm_heretic)

@@ -275,6 +275,10 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   `MF2_PASSMOBJ` types and missiles pass over or under a thing (original demos only; normal play keeps 2.x's
   wider passing, on purpose); a player's big splash alerts monsters, and a splash is judged by the recorded
   floor flat.
-- Not measured, seen in the code: holding all three pieces of a Hexen fourth weapon does not build it
-  (`engine/g_pawn.cpp`, the commented-out block after the piece pickup message). Vanilla does.
+- Hexen fourth weapons: the `parity_hexen_pieces_*` tests put the three pieces on player 1's start and compare with
+  chocolate-hexen. All 39 single-player and all 39 two-player co-op runs match.
+- Hexen quirks reproduced for demo playback only (normal play keeps 2x's behaviour): a new Wraithverge spirit seeks
+  whatever anyone's attack last aimed at, and a spirit whose hit wakes a monster touches nothing more on that step.
+  The second is reproduced for spirits only; vanilla's shared "mover" variables can be overwritten this way by any
+  nested position check.
 - Deathmatch is not measured.
