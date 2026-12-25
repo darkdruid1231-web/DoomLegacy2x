@@ -231,6 +231,7 @@ void EnetNetworkAdapter::disconnect()
         enet_peer_disconnect(m_serverPeer, 0);
         m_serverPeer = nullptr;
     }
+    flush(); // we may be quitting: without this the other side waits for a timeout
 }
 
 void EnetNetworkAdapter::flush()

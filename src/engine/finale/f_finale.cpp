@@ -119,7 +119,7 @@ static stage_t UMIPic[] = {{10, 10, F_TextInit, NULL, F_TextTicker, NULL},
 
 void F_StartFinale(const MapCluster *cd, bool enter, bool end)
 {
-    game.SkipPressed(); // what is held down now does not count
+    game.ResetSkipVotes();
     endgame = end;
     gameepisode = cd->episode;
     finaleflat = materials.Get(cd->finalepic.c_str(), TEX_floor);
@@ -240,8 +240,12 @@ bool F_Responder(event_t *event)
 
 void F_Ticker()
 {
-    if (game.netgame && game.SkipPressed())
+    // netgames: the text is hurried along once everybody has voted
+    if (game.netgame && game.SkipVote())
+    {
         keypressed = true;
+        game.ResetSkipVotes();
+    }
 
     // special ticker?
     if (finalestage->ticker)
@@ -292,13 +296,12 @@ void F_TextTicker()
 void F_Drawer()
 {
     if (finalestage->drawer)
-    {
         (finalestage->drawer)(finalestage->stage);
-        return;
+    else // else assume text
+    {
+        F_TextWrite(finalestage->wait, finalestage->stage);
+        game.DrawSkipVotes(-1);
     }
-
-    // else assume text
-    F_TextWrite(finalestage->wait, finalestage->stage);
 }
 
 void F_TextInit(int dummy)

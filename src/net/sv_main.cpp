@@ -253,6 +253,8 @@ consvar_t cv_voodoo_mode = {"voodoo_mode", "3", CV_CALL | CV_SAVE | CV_NETVAR, v
 consvar_t cv_allowexitlevel = {"allowexitlevel", "1", CV_NETVAR, CV_YesNo};
 consvar_t cv_allowturbo = {"allowturbo", "0", CV_NETVAR | CV_CALL, CV_YesNo, AllowTurbo_OnChange};
 consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
+// netgames: seconds until the next level comes without everyone's vote (0: wait for everyone)
+consvar_t cv_intermissiontime = {"intermissiontime", "15", CV_NETVAR, CV_Unsigned};
 consvar_t cv_fraglimit = {
     "fraglimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, fraglimit_cons_t, FragLimit_OnChange};
 consvar_t cv_timelimit = {
@@ -1002,6 +1004,7 @@ void SV_Init()
     cv_teamdamage.Reg();
     cv_hiddenplayers.Reg();
     cv_intermission.Reg();
+    cv_intermissiontime.Reg();
     cv_exitmode.Reg();
     cv_allowturbo.Reg();
     cv_allowexitlevel.Reg();

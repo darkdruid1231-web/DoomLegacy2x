@@ -60,6 +60,7 @@ extern consvar_t cv_pickupflash;
 extern consvar_t cv_allowjump;
 extern consvar_t cv_doordelay;
 extern consvar_t cv_intermission;
+extern consvar_t cv_intermissiontime;
 extern consvar_t cv_fraglimit;
 extern consvar_t cv_timelimit;
 

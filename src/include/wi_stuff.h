@@ -70,6 +70,7 @@ class Intermission
     int next, last;
 
     // used for general timing and bg animation timing
+    int net_tics = 0; ///< netgames: how long the intermission has lasted
     int count, bcount;
 
     // blinking pointer

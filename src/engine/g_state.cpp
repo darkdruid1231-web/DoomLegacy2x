@@ -22,6 +22,8 @@
 /// Methods related to game state changes.
 
 #include "g_game.h"
+#include "screen.h"
+#include "v_video.h"
 #include "n_netrepair.h"
 #include "n_netwait.h"
 #include "g_level.h"
@@ -473,22 +475,51 @@ bool GameInfo::CanSnapshot()
     return in_map;
 }
 
-// 1x WI_checkForAccelerate: has anybody pressed fire or use since the last call?  This is how a
-// netgame skips ahead, since a key press is only known to the machine it was made on.
-bool GameInfo::SkipPressed()
+// Pressing fire or use between two levels of a netgame votes to skip.  (1x moves on as soon as
+// anybody presses, WI_checkForAccelerate; here it takes everyone, or the intermission's timer.)
+bool GameInfo::SkipVote()
 {
-    bool pressed = false;
+    int wanted = 0, voters = 0;
     for (player_iter_t i = Players.begin(); i != Players.end(); i++)
     {
-        if (!i->second)
+        PlayerInfo *p = i->second;
+        if (!p || p->bot || p->playerstate == PST_REMOVE)
             continue;
-        const int now = i->second->cmd.buttons & (ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE);
+        // whoever joined between the levels has no say yet
+        if (state == GS_INTERMISSION ? p->playerstate != PST_INTERMISSION : !p->pawn)
+            continue;
+        const int now = p->cmd.buttons & (ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE);
         int &held = skip_held[i->first];
         if (now & ~held)
-            pressed = true;
+            skip_wanted.insert(i->first);
         held = now;
+        voters++;
+        wanted += int(skip_wanted.count(i->first));
     }
-    return pressed;
+
+    if (wanted != skip_for || voters != skip_voters)
+        CONS_Debug(dbg::CAT_GAME, "%d of %d want to skip\n", wanted, voters);
+    skip_for = wanted;
+    skip_voters = voters;
+    return voters > 0 && wanted == voters;
+}
+
+void GameInfo::ResetSkipVotes()
+{
+    SkipVote(); // what is held down now does not count
+    skip_wanted.clear();
+    skip_for = 0;
+}
+
+void GameInfo::DrawSkipVotes(int seconds) const
+{
+    if (!netgame || !hud_font)
+        return;
+    string s = va("%d of %d want to skip", skip_for, skip_voters);
+    if (seconds >= 0)
+        s += va(" - next level in %d", seconds);
+    hud_font->DrawString((BASEVIDWIDTH - hud_font->StringWidth(s.c_str())) / 2,
+                         BASEVIDHEIGHT - 10, s.c_str(), V_SCALE);
 }
 
 void GameInfo::StartFinale(MapCluster *next)

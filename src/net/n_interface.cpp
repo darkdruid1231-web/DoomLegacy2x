@@ -614,6 +614,7 @@ void LNetInterface::SV_Reset()
 
     if (adapter)
     {
+        adapter->disconnect(); // say goodbye first, so that nobody has to time us out
         adapter->reset();
     }
 

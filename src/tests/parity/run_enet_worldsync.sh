@@ -11,9 +11,11 @@
 # kick    two clients; the first one's player commits suicide, then the server kicks the second.
 # maps    two clients from E1M1; the server exits each level at its tic 150, so everyone goes
 #         through intermission after intermission.  A third joins during the first one.
+# vote    two clients; one presses fire between the levels and one never does, so the next level
+#         comes when the intermission's time is up and not before.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote]
 # Exits 77 when the WAD or the binary is not there.
 IWAD="$1"
 D2="$2"
@@ -49,9 +51,14 @@ kick)
     CLIENTS=2; TICS=500; KICKED_AT=250; SERVER_ARGS="-warp 15 -skill 4"
     CLIENT_ARGS="-netmove -netfight" ;;
 maps)
-    CLIENTS=2; TICS=500; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
+    CLIENTS=2; TICS=500; SERVER_ARGS="-warp 11 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
     CLIENT_ARGS="$CLIENT_ARGS -interwait 5000" # time to join between two levels
     ATTIC="150 exitlevel"; JOIN_AT="150"; JOIN_TICS=200 ;;
+vote)
+    CLIENTS=2; TICS=250; SERVER_ARGS="-warp 11 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    ATTIC="150 intermissiontime 6; exitlevel" ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
@@ -89,6 +96,8 @@ client() {
     number=$1
     tics=$2
     shift 2
+    # vote: the second player never presses anything between the levels
+    [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
         -connect "127.0.0.1:$PORT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
@@ -206,6 +215,21 @@ if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
         grep -q "when the next level has started" "$T/server.log" ||
             { echo "FAIL: client 3 did not join between two levels"; exit 1; }
     fi
+fi
+
+# logged <text>: did the server and the first client both write it?
+logged() {
+    grep -qF "$1" "$T/server.log" && { told 1 "$1"; }
+}
+if [ "$SCENARIO" = maps ]; then
+    logged "everyone wants to skip" || { echo "FAIL: the players did not vote to skip"; exit 1; }
+fi
+if [ "$SCENARIO" = vote ]; then
+    grep -q "^T 1 " "$T/client1.txt" && [ "$(grep -c "^T 1 " "$T/client1.txt")" -ge 2 ] ||
+        { echo "FAIL: client 1 never got to the next level"; exit 1; }
+    logged "1 of 2 want to skip" || { echo "FAIL: the one vote was not counted"; exit 1; }
+    logged "intermission time is up" || { echo "FAIL: the timer did not end it"; exit 1; }
+    ! logged "everyone wants to skip" || { echo "FAIL: one vote was enough"; exit 1; }
 fi
 
 # the others are told who joins and leaves, a joiner not about those who were there before it

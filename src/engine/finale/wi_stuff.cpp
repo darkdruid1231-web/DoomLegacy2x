@@ -1357,6 +1357,14 @@ void Intermission::Drawer()
         default:
             break;
     }
+
+    if (state == StatCount)
+    {
+        const int left = cv_intermissiontime.value * TICRATE - net_tics;
+        game.DrawSkipVotes(cv_intermissiontime.value ? (left + TICRATE - 1) / TICRATE : -1);
+    }
+    else if (state == ShowNextLoc)
+        game.DrawSkipVotes(count / TICRATE);
 }
 
 // Updates stuff each tick
@@ -1365,8 +1373,28 @@ void Intermission::Ticker()
     // counter for general background animation
     bcount++;
 
-    if (game.netgame && game.SkipPressed())
-        acceleratestage = true;
+    // netgames: everybody's vote, or the timer (see SkipVote)
+    if (game.netgame && (state == StatCount || state == ShowNextLoc))
+    {
+        if (game.SkipVote())
+        {
+            CONS_Debug(dbg::CAT_GAME, "everyone wants to skip\n");
+            InitWait();
+        }
+        else if (state == StatCount && cv_intermissiontime.value &&
+                 ++net_tics >= cv_intermissiontime.value * TICRATE)
+        {
+            CONS_Debug(dbg::CAT_GAME, "intermission time is up\n");
+            if (episode)
+            {
+                state = ShowNextLoc; // still say where we are going
+                acceleratestage = false;
+                count = SHOWNEXTLOCDELAY * TICRATE;
+            }
+            else
+                InitWait();
+        }
+    }
 
     if (game.mode == gm_doom1)
         UpdateAnimatedBack();
@@ -1432,7 +1460,8 @@ void Intermission::Start(
     acceleratestage = false;
     count = bcount = 0;
     state = StatCount;
-    game.SkipPressed(); // what is held down now does not count
+    game.ResetSkipVotes();
+    net_tics = 0;
 
     s_count = sfx_menu_choose;
 

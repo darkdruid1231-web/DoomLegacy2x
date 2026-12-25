@@ -63,14 +63,17 @@ their game because the host left.
      goes on tic for tic as the one that was saved), `random_gtest`.
 3. **Map changes.** *Done* for Doom: exit, intermission, the next level, the end of the game.
    - The server sends tics during intermissions and finales too, and every machine runs them.
-   - As in 1.x, any player's fire or use skips ahead for everyone; the screen does not wait for each
-     player. Other keys do nothing there in a netgame.
+   - Pressing fire or use between levels is a vote to skip, shown as "1 of 3 want to skip". The next
+     level comes when every player has voted, or after `intermissiontime` seconds (server setting,
+     default 15, 0 waits for everyone). Bots and players who joined meanwhile have no vote. This
+     departs from 1.x on purpose (decided 2026-12-25): there, one player's press skips for all. Story
+     screens use the same vote, and keep their own timing.
    - The server's `exitlevel` and `map` commands are sent to the clients and happen on every machine.
    - Someone who joins between two levels gets the game once the next level runs, and spawns on the
      map the others are on.
    - A dedicated server counts the intermission without loading its pictures.
    - With `exitmode 2` (players leave one by one) a netgame has no intermission.
-   - Checks: ctest `enet_worldsync_maps` and `enet_worldsync_warp`.
+   - Checks: ctest `enet_worldsync_maps`, `enet_worldsync_warp` and `enet_worldsync_vote`.
    - Not tried: the story screens between Doom 2 clusters, and hubs (step 5).
 4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
    test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
