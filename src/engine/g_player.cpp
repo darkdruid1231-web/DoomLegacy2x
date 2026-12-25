@@ -241,6 +241,20 @@ void LocalPlayerInfo::GetInput(int elapsed)
 }
 
 /// Get and increment the sequence number for next ticcmd
+bool LocalView(const PlayerInfo *p, const Actor *viewer, angle_t &yaw, angle_t &pitch)
+{
+    if (!p || !viewer || viewer != p->pawn || p->pawn->health <= 0)
+        return false;
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == p && LocalPlayers[i].view_valid)
+        {
+            yaw = angle_t(uint16_t(LocalPlayers[i].view_yaw)) << 16;
+            pitch = angle_t(uint16_t(LocalPlayers[i].view_pitch)) << 16;
+            return true;
+        }
+    return false;
+}
+
 uint16_t LocalPlayerInfo::NextTiccmdSeq()
 {
     ticcmd_seq++;

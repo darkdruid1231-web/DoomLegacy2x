@@ -485,6 +485,40 @@ TEST(PlayerOptionsWire, RoundTripAndACutOffTail)
     EXPECT_FALSE(d.Read(&r2));
 }
 
+// A lockstep client's body turns a round trip after the mouse does.  Its own screen must not wait.
+TEST(NetView, TheScreenTurnsAtOnceOnlyThroughOurOwnLivingBody)
+{
+    PlayerInfo pi;
+    PlayerPawn body, other;
+    pi.pawn = &body;
+    body.health = 100;
+    LocalPlayerInfo &lp = LocalPlayers[0];
+    PlayerInfo *old = lp.info;
+    lp.info = &pi;
+    lp.view_valid = true;
+    lp.view_yaw = short(0x8000); // a half turn
+    lp.view_pitch = -256;
+
+    angle_t yaw = 1, pitch = 1;
+    ASSERT_TRUE(LocalView(&pi, &body, yaw, pitch));
+    EXPECT_EQ(angle_t(0x80000000u), yaw);
+    EXPECT_EQ(angle_t(0xff000000u), pitch);
+
+    EXPECT_FALSE(LocalView(&pi, &other, yaw, pitch)) << "a camera";
+    body.health = 0;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "dead: the game turns us to the killer";
+    body.health = 100;
+    lp.view_valid = false;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "teleported, or not a client";
+    lp.view_valid = true;
+    lp.info = NULL;
+    EXPECT_FALSE(LocalView(&pi, &body, yaw, pitch)) << "someone else's screen";
+
+    lp.info = old;
+    lp.view_valid = false;
+    pi.pawn = NULL;
+}
+
 TEST(JoinDecode, AShortRequestAddsNobody)
 {
     game.ClearPlayers();

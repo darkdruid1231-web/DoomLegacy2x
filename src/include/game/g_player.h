@@ -130,6 +130,10 @@ class LocalPlayerInfo : public PlayerOptions
     uint16_t NextTiccmdSeq();
 };
 
+/// The angle to draw player p's screen at when it is not the body's: a netgame client looking
+/// through its own living body sees where it has asked to look, a round trip before the body does.
+bool LocalView(const class PlayerInfo *p, const class Actor *viewer, angle_t &yaw, angle_t &pitch);
+
 /// \brief Describes a single player, either human or AI.
 /// \ingroup g_central
 /*!

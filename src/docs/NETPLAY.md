@@ -105,6 +105,9 @@ their game because the host left.
      still land between the same two tics everywhere.
    - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
      Doom only, with every machine running the same Linux build.
+   - **Your own view turns at once** (`LocalView`): a client's screen is drawn at the angle it has
+     asked for, not the body's, which follows a round trip later. Shots still go where you looked
+     when you fired, as the angle and the button travel together. Moving still waits.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
    for equal results across platforms.
 6. **Host migration.** The server names a successor in advance and shares how to reach it. If the

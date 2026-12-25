@@ -696,8 +696,10 @@ void Rend::R_SetupFrame(PlayerInfo *player)
     int fixedcolormap_setup = player->pawn->fixedcolormap;
     // fixedcolormap_setup = script_camera->fixedcolormap;
 
-    viewangle = viewactor->yaw + viewangleoffset;
-    aimingangle = viewactor->pitch;
+    angle_t yaw = viewactor->yaw, pitch = viewactor->pitch;
+    LocalView(player, viewactor, yaw, pitch); // a netgame client does not wait to turn
+    viewangle = yaw + viewangleoffset;
+    aimingangle = pitch;
 
     viewsin = finesine[viewangle >> ANGLETOFINESHIFT];
     viewcos = finecosine[viewangle >> ANGLETOFINESHIFT];
