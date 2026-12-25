@@ -493,6 +493,22 @@ void GameInfo::TryRunTics(tic_t elapsed)
 
         headless::StampNetMove();
 
+        // Between two levels of a netgame fire and use vote to skip (GameInfo::SkipVote).  A
+        // button still held from the level does not count until it has been let go.
+        for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        {
+            LocalPlayerInfo &lp = LocalPlayers[i];
+            if (!lp.info)
+                continue;
+            const int vote = ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE;
+            if (!netgame || (state != GS_INTERMISSION && state != GS_FINALE))
+                lp.wait_release = true;
+            else if (!(lp.info->cmd.buttons & vote))
+                lp.wait_release = false;
+            else if (lp.wait_release)
+                lp.info->cmd.buttons &= ~vote;
+        }
+
         // Send ticcmds to server (client only)
         if (!server)
             CL_SendTiccmds();

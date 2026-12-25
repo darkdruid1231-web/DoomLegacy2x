@@ -65,7 +65,8 @@ their game because the host left.
    - The server sends tics during intermissions and finales too, and every machine runs them.
    - Pressing fire or use between levels is a vote to skip, shown as "1 of 3 want to skip". The next
      level comes when every player has voted, or after `intermissiontime` seconds (server setting,
-     default 15, 0 waits for everyone). Bots and players who joined meanwhile have no vote. This
+     default 15, 0 waits for everyone). Bots and players who joined meanwhile have no vote. A lagging player's last shots do
+     not count: nor does a button held since before the level ended. This
      departs from 1.x on purpose (decided 2026-12-25): there, one player's press skips for all. Story
      screens use the same vote, and keep their own timing.
    - The server's `exitlevel` and `map` commands are sent to the clients and happen on every machine.
@@ -77,6 +78,16 @@ their game because the host left.
    - Not tried: the story screens between Doom 2 clusters, and hubs (step 5).
 4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
    test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
+   - **Started.** `DL_NETSIM="delay jitter loss"` puts `parity/udp_proxy.py` between the clients
+     and the server in the worldsync runs. ctest `enet_netsim_*` runs them at 150 ms, 80 ms of
+     jitter and 10% loss each way; 60/40/5 and 400/20/2 were also run by hand.
+   - Found and fixed this way: the connect timeout was counted in milliseconds as if they were
+     tics; ENet gave up on a lossy link after five lost resends (now 10 to 30 s of silence);
+     headless netgames ran on a virtual clock, so their timeouts meant nothing; a clump of inputs
+     kept only the last one, losing taps (now queued, `cmdqueue.h`); and presses still waiting
+     from the level counted as votes to skip.
+   - To do: a playout buffer on the clients, the long-game consistency check, and then the
+     `sv_netrepair_enforce` default.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
    for equal results across platforms.
 6. **Host migration.** The server names a successor in advance and shares how to reach it. If the
@@ -95,4 +106,3 @@ their game because the host left.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.
 - A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.
-- A button press can be lost when two input packets from a client arrive within one server tic.

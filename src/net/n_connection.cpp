@@ -832,7 +832,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
             // Forward to server for processing (includes player number and sequence)
             if (netInterface)
-                netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq);
+                netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq, pk.tic);
         }
         break;
 

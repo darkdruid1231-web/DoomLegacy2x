@@ -307,6 +307,10 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
     switch (event.type)
     {
         case ENET_EVENT_TYPE_CONNECT:
+            // ENet's own limits give up after five lost resends in a row, which a link with a
+            // few percent loss reaches within minutes at 35 packets a second.  Wait for at
+            // least 10 s of silence (30 s at most).
+            enet_peer_timeout(event.peer, 128, 10000, 30000);
             if (m_isServer)
             {
                 // Find empty slot for client

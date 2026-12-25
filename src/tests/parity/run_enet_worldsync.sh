@@ -16,6 +16,8 @@
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
 # Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote]
+# DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
+# each way).  The machines must stay identical whatever the connection does.
 # Exits 77 when the WAD or the binary is not there.
 IWAD="$1"
 D2="$2"
@@ -25,9 +27,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 PORT=$((28000 + ($$ % 1000)))
 T=$(mktemp -d)
-SP=""; CP=""; JOIN_AT=""; ATTIC=""; KICKED_AT=""; STAYER=""
+SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; KICKED_AT=""; STAYER=""
 cleanup() {
-    kill $SP $CP 2>/dev/null || true
+    kill $SP $CP $PP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
     rm -rf "$T"
 }
@@ -91,6 +93,20 @@ while ! grep -q "ENet server initialized" "$T/server.log" 2>/dev/null; do
     sleep 0.25
 done
 
+CONNECT=$PORT
+if [ "$DL_NETSIM" ]; then
+    CONNECT=$((PORT + 1000))
+    # shellcheck disable=SC2086
+    python3 "$HERE/udp_proxy.py" "$CONNECT" "$PORT" $DL_NETSIM >"$T/proxy.log" 2>&1 &
+    PP=$!
+    i=0
+    until grep -q ready "$T/proxy.log" 2>/dev/null; do
+        i=$((i + 1))
+        [ "$i" -lt 80 ] && kill -0 "$PP" 2>/dev/null || { echo "FAIL: no proxy"; exit 1; }
+        sleep 0.25
+    done
+fi
+
 # client <number> <map tics to run before it quits>
 client() {
     number=$1
@@ -99,7 +115,7 @@ client() {
     # vote: the second player never presses anything between the levels
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
-        -connect "127.0.0.1:$PORT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
+        -connect "127.0.0.1:$CONNECT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
 }
 

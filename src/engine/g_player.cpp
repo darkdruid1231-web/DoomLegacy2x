@@ -304,7 +304,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 
     cmd.Clear();
     invTics = invSlot = invPos = 0;
-    hasPendingCmd = false;
+    pendingCmds.Clear();
     last_seq = 0;
 
     // net stuff

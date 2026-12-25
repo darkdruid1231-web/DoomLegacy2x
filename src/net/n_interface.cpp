@@ -213,7 +213,7 @@ static void SendInfo(EnetNetworkAdapter *adapter, const Address &to, lnet::BitSt
 void LNetInterface::CL_StartPinging(bool connectany, bool internet)
 {
     autoconnect = connectany;
-    nowtime = I_GetTime();
+    nowtime = I_GetTics();
     nextpingtime = nowtime;
     pingnonce.getRandom();
     SL_Clear();
@@ -473,7 +473,7 @@ void LNetInterface::CL_Connect(const Address &addr)
     server_con->initClientSide(this, a);
     server_con_established = false;
     request_sent = false;
-    connect_started = I_GetTime();
+    connect_started = I_GetTics();
     netstate = CL_Connecting;
 }
 
@@ -623,7 +623,7 @@ void LNetInterface::SV_Reset()
 
 void LNetInterface::Update()
 {
-    nowtime = I_GetTime();
+    nowtime = I_GetTics();
     unsigned prev_update = last_update;
     last_update = nowtime;
 
@@ -1340,7 +1340,8 @@ void LNetInterface::CL_GotKick(int pnum, const char *reason)
         server_con->onConnectionTerminated(ReasonSelfDisconnect, reason);
 }
 
-void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq)
+void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq,
+                                    uint32_t seen_tic)
 {
     // Store ticcmd in the correct player's pending slot
     if (conn && !conn->isConnectionToServer())
@@ -1371,8 +1372,13 @@ void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t 
                 p->last_seq = seq;
 
                 // Store ticcmd for this player - server will apply it during Ticker
-                p->pendingCmd = *cmd;
-                p->hasPendingCmd = true;
+                ticcmd_t in = *cmd;
+                // made while the player still saw the level: shooting, not a vote to skip
+                if ((game.state == GameInfo::GS_INTERMISSION ||
+                     game.state == GameInfo::GS_FINALE) &&
+                    seen_tic < game.skip_since)
+                    in.buttons &= ~(ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE);
+                p->pendingCmds.Add(in);
                 return;
             }
         }
@@ -1387,11 +1393,7 @@ void LNetInterface::SV_SendTic()
         PlayerInfo *p = i->second;
         if (!p)
             continue;
-        if (p->hasPendingCmd)
-        {
-            p->cmd = p->pendingCmd;
-            p->hasPendingCmd = false;
-        }
+        p->pendingCmds.Take(p->cmd); // if nothing new arrived the last one stays
         netticcmd::PlayerCmd c;
         c.pnum = p->number;
         c.cmd = p->cmd;

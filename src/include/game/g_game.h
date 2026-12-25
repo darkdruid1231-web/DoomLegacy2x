@@ -222,6 +222,7 @@ class GameInfo
     /// Netgames, between two levels: pressing fire or use is a vote to skip ahead.  Call every
     /// tic; true once every player in it has voted.
     bool SkipVote();
+    unsigned skip_since = 0; ///< the tic the running vote began
     void ResetSkipVotes();
     /// The vote so far, with the seconds left if a timer runs (else negative).
     void DrawSkipVotes(int seconds) const;

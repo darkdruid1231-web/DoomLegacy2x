@@ -242,7 +242,9 @@ class LNetInterface
     //================================================
 
     /// Called when server receives a ticcmd from a client
-    void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0);
+    /// \param seen_tic the last server tic the client had run when it made the command
+    void OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t *cmd, uint16_t seq = 0,
+                         uint32_t seen_tic = 0);
 
     /// Server: called at the start of a level tic.  Takes the inputs that have arrived and
     /// sends the set this tic will use to all clients.

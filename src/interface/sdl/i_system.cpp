@@ -666,10 +666,13 @@ ticcmd_t *I_BaseTiccmd()
 /// returns time in 1/TICRATE second tics
 tic_t I_GetTics()
 {
-    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.
+    // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.  A
+    // headless netgame keeps real time, as its timeouts are about the other machines.
     // The framedump loop itself does not use this value to decide how many tics to run;
     // the wipe inside a frame does, and it still completes a normal wipe.
-    if (headless::Active() || FrameDump_FastClock())
+    static const bool netgame_run =
+        M_CheckParm("-connect") || M_CheckParm("-server") || M_CheckParm("-dedicated");
+    if ((headless::Active() && !netgame_run) || FrameDump_FastClock())
     {
         static tic_t virt = 0;
         return virt++;

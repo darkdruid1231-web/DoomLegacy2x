@@ -509,6 +509,11 @@ void GameInfo::ResetSkipVotes()
     SkipVote(); // what is held down now does not count
     skip_wanted.clear();
     skip_for = 0;
+    skip_since = tic;
+    // inputs still waiting were made in the level: they must not turn into votes
+    for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+        if (i->second)
+            i->second->pendingCmds.Clear();
 }
 
 void GameInfo::DrawSkipVotes(int seconds) const

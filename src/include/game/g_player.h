@@ -24,6 +24,7 @@
 #ifndef g_player_h
 #define g_player_h 1
 
+#include "cmdqueue.h"
 #include "core/ISerializer.h"
 #include "d_items.h"
 #include "d_ticcmd.h"
@@ -101,6 +102,7 @@ class PlayerOptions
 class LocalPlayerInfo : public PlayerOptions
 {
   public:
+    bool wait_release = false; ///< netgame, between levels: fire or use still held from the level
     int controlkeyset;
     bool autorun;
     int crosshair; // TODO problem
@@ -246,8 +248,7 @@ class PlayerInfo : public NetConnection
 
     /// \name Network controls (for multiplayer)
     //@{
-    ticcmd_t pendingCmd;     ///< Pending ticcmd received from network
-    bool hasPendingCmd;      ///< True if pendingCmd contains a valid received ticcmd
+    CmdQueue pendingCmds;    ///< netgame server: received from the network, not yet used
     uint16_t last_seq;      ///< Last ticcmd sequence number received from client
 
     //@}

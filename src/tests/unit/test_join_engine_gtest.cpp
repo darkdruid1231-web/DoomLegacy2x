@@ -590,7 +590,7 @@ TEST(ThreeClients, JoinPlayAndRejoinOverENet)
 
     // Three ticcmds are queued, then the server reads the socket once.
     for (int k = 0; k < 3; k++)
-        cl[k].pi->hasPendingCmd = false;
+        cl[k].pi->pendingCmds.Clear();
     for (int k = 0; k < 3; k++)
     {
         ticcmd_t cmd;
@@ -604,8 +604,9 @@ TEST(ThreeClients, JoinPlayAndRejoinOverENet)
     server->Update();
     for (int k = 0; k < 3; k++)
     {
-        EXPECT_TRUE(cl[k].pi->hasPendingCmd) << names[k];
-        EXPECT_EQ(char(10 + k), cl[k].pi->pendingCmd.forward);
+        ticcmd_t got;
+        EXPECT_TRUE(cl[k].pi->pendingCmds.Take(got)) << names[k];
+        EXPECT_EQ(char(10 + k), got.forward);
     }
 
     std::vector<std::string> said;

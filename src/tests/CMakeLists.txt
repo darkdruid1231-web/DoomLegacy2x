@@ -223,6 +223,18 @@ target_compile_definitions(test_random_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME random_gtest COMMAND test_random_gtest)
 
 # ---------------------------------------------------------------------------
+# test_cmdqueue_gtest: the server's queue of a netgame player's inputs.
+# ---------------------------------------------------------------------------
+add_executable(test_cmdqueue_gtest unit/test_cmdqueue_gtest.cpp)
+target_include_directories(test_cmdqueue_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_cmdqueue_gtest PRIVATE gtest)
+target_compile_definitions(test_cmdqueue_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME cmdqueue_gtest COMMAND test_cmdqueue_gtest)
+
+# ---------------------------------------------------------------------------
 # test_rpc_decode_gtest — variable-length string reads fail closed when the
 # packet ends early or the text does not fit. Header-only BitStream, no engine.
 # ---------------------------------------------------------------------------
@@ -487,6 +499,15 @@ add_test(NAME enet_worldsync_vote
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} vote)
 set_tests_properties(enet_worldsync_vote PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+# The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
+foreach(_s combat join kick maps vote)
+  add_test(NAME enet_netsim_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_netsim_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+      ENVIRONMENT "DL_NETSIM=150 80 10")
+endforeach()
 endif()
 
 add_test(NAME wait_players_cmdline
@@ -1302,6 +1323,11 @@ if(WIN32)
       enet_worldsync_maps
       enet_worldsync_warp
       enet_worldsync_vote
+      enet_netsim_combat
+      enet_netsim_join
+      enet_netsim_kick
+      enet_netsim_maps
+      enet_netsim_vote
       save_exact
       wait_players_cmdline
       chex_smoke
