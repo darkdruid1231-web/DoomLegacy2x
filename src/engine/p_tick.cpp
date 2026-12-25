@@ -239,7 +239,8 @@ void Map::Ticker()
     // for par times etc.
     maptic++;
 
-    if (game.server)
+    // -clientdump: a netgame client writes the dump too, to compare it with the server's
+    if (game.server || headless::ClientDump())
         headless::OnTic(this);
     SD_Tick(this);
 

@@ -176,6 +176,15 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - Scattered TODOs in MD3, map and actor (mostly edge cases). Polyobject and morph TODOs in `p_polyobj.cpp` / `p_user.cpp` are done (`polyobj_morph_gtest`).
 - `legacy.md` multiplayer, bots, and splitscreen sections filled.
 
+### A netgame client has no world (blocks real play)
+
+A client of a newly started game spawns no map things and no player pawns (`p_setup.cpp` spawns them only when
+`game.server`; `Map::AddPlayer` returns early on a client) and runs no game logic (`Map::Ticker` only calls
+`ClientThink`). `PKT_GAME_STATE` carries player pawns only, so nothing creates them or the monsters, and nothing
+moves monsters, doors or items on a client that joined through a savegame. The replication that did this was
+OpenTNL ghosting. `tests/parity/run_enet_worldsync.sh` shows it (fails at tic 1); it is not in CTest until fixed.
+The join, chat and disconnect paths below work, but the smoke test only reads the server's dump.
+
 ### What already works for multiplayer
 - Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 

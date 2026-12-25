@@ -36,6 +36,7 @@ namespace headless
 {
 
 static bool active = false;
+static bool client_dump = false;
 static int maxtics = 0;
 static unsigned tics_run = 0;
 static FILE *out = NULL;
@@ -45,11 +46,17 @@ bool Active()
     return active;
 }
 
+bool ClientDump()
+{
+    return client_dump;
+}
+
 void Init()
 {
     if (!M_CheckParm("-headless"))
         return;
     active = true;
+    client_dump = M_CheckParm("-clientdump") != 0;
 
     if (M_CheckParm("-maxtics") && M_IsNextParm())
         maxtics = atoi(M_GetNextParm());
