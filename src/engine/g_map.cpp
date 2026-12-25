@@ -1052,35 +1052,37 @@ int Map::HandlePlayers()
                         }
 
                         // intermission?
-                    // Starts an intermission for the player if appropriate.
-                    MapInfo *next =
-                        game.FindMapInfo(p->requestmap); // do we need an intermission?
-
-                    // only use intermissions if mapchanges are synchronous
-                    if (next && cv_intermission.value)
-                    {
-                        if (p->connection)
-                            // nonlocal players need intermission data
-                            // TODO need we send Map kills, items or secrets?
-                            p->s2cStartIntermission(info->mapnumber,
-                                                    next->mapnumber,
-                                                    maptic,
-                                                    kills,
-                                                    items,
-                                                    secrets);
-                        else
                         {
-                            // for locals, the intermission is started
-                            wi.Start(info, next, maptic, kills, items, secrets);
-                            game.StartIntermission();
-                        }
+                        // Starts an intermission for the player if appropriate.
+                        MapInfo *next =
+                            game.FindMapInfo(p->requestmap); // do we need an intermission?
 
-                        p->playerstate =
-                            PST_INTERMISSION; // c2sIntermissionDone rpc resets this
-                        return true;
-                    }
-                    else
-                        p->playerstate = PST_NEEDMAP;
+                        // only use intermissions if mapchanges are synchronous
+                        if (next && cv_intermission.value)
+                        {
+                            if (p->connection)
+                                // nonlocal players need intermission data
+                                // TODO need we send Map kills, items or secrets?
+                                p->s2cStartIntermission(info->mapnumber,
+                                                        next->mapnumber,
+                                                        maptic,
+                                                        kills,
+                                                        items,
+                                                        secrets);
+                            else
+                            {
+                                // for locals, the intermission is started
+                                wi.Start(info, next, maptic, kills, items, secrets);
+                                game.StartIntermission();
+                            }
+
+                            p->playerstate =
+                                PST_INTERMISSION; // c2sIntermissionDone rpc resets this
+                            return true;
+                        }
+                        else
+                            p->playerstate = PST_NEEDMAP;
+                        }
                         break;
 
                     case PST_REMOVE:
