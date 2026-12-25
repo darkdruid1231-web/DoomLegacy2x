@@ -33,6 +33,8 @@ void G_SetTurbo(int scale); // engine/g_input.cpp
 #include "parser.h"
 
 #include "n_interface.h"
+#include "t_parse.h"
+#include "t_script.h"
 
 #include "g_actor.h"
 #include "g_game.h"
@@ -808,6 +810,41 @@ void SV_Suicide(PlayerInfo *p)
         Kill_pawn(p->pawn, p->pawn);
 }
 
+void SV_RunOrder(const ServerOrder &o)
+{
+    PlayerInfo *p = NULL;
+    GameInfo::player_iter_t i = game.Players.find(o.player);
+    if (i != game.Players.end())
+        p = i->second;
+    if (!p)
+        return;
+
+    switch (o.op)
+    {
+        case ServerOrder::KILL:
+            Kill_pawn(p->pawn, NULL); // the server does the killing
+            break;
+        case ServerOrder::MASSACRE:
+            if (p->mp)
+                CONS_Printf("%d monsters killed.\n", p->mp->Massacre());
+            break;
+        case ServerOrder::ACS:
+            if (p->mp && p->pawn)
+            {
+                byte args[5];
+                for (int k = 0; k < 5; k++)
+                    args[k] = o.args[k];
+                p->mp->ACS_StartScript(o.script, args, p->pawn, NULL, 0); // no trigger line
+            }
+            break;
+        case ServerOrder::FSSCRIPT:
+            if (p->mp && p->pawn && o.script >= 0 && o.script < MAXSCRIPTS && p->mp->FS_levelscript &&
+                p->mp->FS_levelscript->children[o.script])
+                p->mp->FS_RunScript(o.script, p->pawn);
+            break;
+    }
+}
+
 // Kills just about anything
 void Command_Kill_f()
 {
@@ -833,22 +870,32 @@ void Command_Kill_f()
     for (int i = 1; i < COM.Argc(); i++)
     {
         const char *s = COM.Argv(i);
-        Actor *m = NULL;
 
         if (!strcasecmp(s, "me") && com_player)
         {
-            m = com_player->pawn; // suicide
-            Kill_pawn(m, m);
+            game.net->SV_DoSuicide(com_player);
         }
-        else if (!strcasecmp(s, "monsters") && com_player && com_player->mp)
+        else if (!strcasecmp(s, "monsters"))
         {
-            // monsters
-            CONS_Printf("%d monsters killed.\n", com_player->mp->Massacre());
+            // the map the one asking is on; a dedicated server takes the first player's
+            PlayerInfo *who = com_player && com_player->mp ? com_player : NULL;
+            for (GameInfo::player_iter_t t = game.Players.begin(); !who && t != game.Players.end(); t++)
+                if (t->second->mp)
+                    who = t->second;
+            if (who)
+            {
+                ServerOrder o;
+                o.op = ServerOrder::MASSACRE;
+                o.player = who->number;
+                game.net->SV_DoOrder(o);
+            }
         }
         else if ((p = game.FindPlayer(s)))
         {
-            m = p->pawn;        // another player by number or name
-            Kill_pawn(m, NULL); // server does the killing
+            ServerOrder o; // another player by number or name
+            o.op = ServerOrder::KILL;
+            o.player = p->number;
+            game.net->SV_DoOrder(o);
         }
         else
         {

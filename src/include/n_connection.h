@@ -71,6 +71,7 @@ enum PacketType
     PKT_STREAM_S2C,     ///< the tic stream starts after the tic numbered here (ticstream.h)
     PKT_AFTER_S2C,      ///< an event, with the number of the tic it comes after
     PKT_TICACK_C2S,     ///< the client has every tic up to this number
+    PKT_ORDER_S2C,      ///< a ServerOrder
     PKT_TEST = 0xFF
 };
 
@@ -80,7 +81,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "3"
+#define NET_PROTOCOL "4"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet

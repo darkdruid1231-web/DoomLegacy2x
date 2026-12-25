@@ -18,10 +18,11 @@
 # dm      three clients in a deathmatch: dying, respawning and frags.
 # bots    two clients, and the server adds two bots.
 # split   two clients, the first with two players on one screen.
+# orders  two clients; the server kills a player, then every monster.
 # long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre|dm|bots|split|orders]
 # DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
@@ -83,6 +84,10 @@ bots)
 split)
     CLIENTS=2; TICS=700; SERVER_ARGS="-warp 15 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game" ;;
+orders)
+    CLIENTS=2; TICS=700; SERVER_ARGS="-warp 15 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight -debug game"
+    ATTIC="150 kill 1; kill monsters" ;;
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
@@ -304,6 +309,9 @@ if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
 fi
 
 # the server compares each client's checksum of the world with its own all along
+if [ "$SCENARIO" = orders ]; then
+    grep -q "monsters killed" "$T/server.log" || { echo "FAIL: the server killed no monsters"; exit 1; }
+fi
 if [ -z "$REPAIR" ] && grep -q "Consistency failure" "$T/server.log"; then
     echo "FAIL: the consistency check found a fault:"
     grep -m3 "Consistency failure" "$T/server.log"

@@ -106,6 +106,7 @@ void LConnection::sendPacket(const void *data, size_t size)
             case PKT_NETVAR_S2C:
             case PKT_PAUSE:
             case PKT_SUICIDE_S2C:
+            case PKT_ORDER_S2C:
             case PKT_MAPCHANGE_S2C:
             case PKT_KICK_S2C:
             case PKT_GAME_START_S2C:
@@ -905,6 +906,19 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 const uint32_t ack = stream->readUInt32();
                 if (ack > stream_ack && ack <= netInterface->tic_stream.Head())
                     stream_ack = ack; // they can arrive out of order
+            }
+            break;
+
+        case PKT_ORDER_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 88)
+            {
+                ServerOrder o;
+                o.op = stream->readUInt8();
+                o.player = stream->readUInt8();
+                o.script = int32_t(stream->readUInt32());
+                for (int i = 0; i < 5; i++)
+                    o.args[i] = stream->readUInt8();
+                SV_RunOrder(o);
             }
             break;
 

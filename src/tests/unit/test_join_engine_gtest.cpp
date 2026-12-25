@@ -24,6 +24,9 @@
 
 void Command_ExitGame_f();
 
+void Command_CheatGod_f();
+void Command_CheatNoClip_f();
+
 namespace
 {
 const uint16_t PORT = 47741;
@@ -517,6 +520,35 @@ TEST(NetView, TheScreenTurnsAtOnceOnlyThroughOurOwnLivingBody)
     lp.info = old;
     lp.view_valid = false;
     pi.pawn = NULL;
+}
+
+// 1x refuses cheats once there is anyone else (m_cheat.c:491,505,575).  Here they would also
+// change this machine's game only.
+TEST(NetCheats, AreRefusedInANetGame)
+{
+    PlayerInfo pi;
+    PlayerPawn body;
+    pi.pawn = &body;
+    body.health = 100;
+    body.cheats = 0;
+    PlayerInfo *old = com_player;
+    const bool server = game.server, netgame = game.netgame;
+    com_player = &pi;
+    game.server = true;
+
+    game.netgame = true;
+    Command_CheatGod_f();
+    Command_CheatNoClip_f();
+    EXPECT_EQ(0, body.cheats);
+
+    game.netgame = false;
+    Command_CheatGod_f();
+    EXPECT_NE(0, body.cheats) << "playing alone they still work";
+
+    pi.pawn = NULL;
+    com_player = old;
+    game.server = server;
+    game.netgame = netgame;
 }
 
 TEST(JoinDecode, AShortRequestAddsNobody)

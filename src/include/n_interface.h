@@ -49,6 +49,25 @@ class serverinfo_t;
 /// Kill a player's pawn as the player's own doing (the console command "kill me").
 void SV_Suicide(class PlayerInfo *p);
 
+/// A console command of the server's that changes the game.  Every machine carries it out,
+/// between the same two tics (docs/NETPLAY.md).
+struct ServerOrder
+{
+    enum Op : uint8_t
+    {
+        KILL,     ///< the player dies ("kill <player>")
+        MASSACRE, ///< the monsters on the player's map die ("kill monsters")
+        ACS,      ///< start an ACS script for the player ("runacs")
+        FSSCRIPT  ///< run a FraggleScript script for the player ("fs_runscript")
+    };
+    uint8_t op = KILL;
+    uint8_t player = 0; ///< player number
+    int32_t script = 0;
+    uint8_t args[5] = {0, 0, 0, 0, 0};
+};
+/// Carry an order out on this machine (sv_cmds.cpp).
+void SV_RunOrder(const ServerOrder &o);
+
 void ApplyMapChange(int mapnumber, int entrypoint); // net/sv_cmds.cpp
 
 class LNetInterface
@@ -222,6 +241,8 @@ class LNetInterface
     void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
     /// Server: a player's suicide, here and on the clients.
     void SV_DoSuicide(class PlayerInfo *p);
+    /// Server: tell the clients the order, then carry it out.
+    void SV_DoOrder(const ServerOrder &o);
     /// Server: end the level here and on the clients (ApplyMapChange).
     void SV_DoMapChange(int mapnumber, int entrypoint);
     /// Server: show a line here and on every client but `except`.

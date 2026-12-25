@@ -1275,6 +1275,21 @@ void LNetInterface::SV_DoSuicide(PlayerInfo *p)
     SV_Suicide(p);
 }
 
+void LNetInterface::SV_DoOrder(const ServerOrder &o)
+{
+    uint8_t buf[12];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_ORDER_S2C));
+    bs.write(U8(o.op));
+    bs.write(U8(o.player));
+    bs.write(uint32_t(o.script));
+    for (int i = 0; i < 5; i++)
+        bs.write(U8(o.args[i]));
+    for (size_t k = 0; k < client_con.size(); k++)
+        client_con[k]->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+    SV_RunOrder(o);
+}
+
 // Server: the client picks whose eyes it looks through.  -1 means the next player.  This only
 // records the choice: the client's own view is local, as in 1x (displayplayer).
 void LNetInterface::SV_GotPOVChange(LConnection *c, int pnum)
