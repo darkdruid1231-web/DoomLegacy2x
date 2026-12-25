@@ -281,7 +281,7 @@ extern bool demo_raven; ///< meaningful while demoplayback is set
 extern bool timingdemo;
 extern bool singledemo;
 void G_RecordDemo(char *name);
-void G_DeferedPlayDemo(char *name);
+void G_DeferedPlayDemo(const char *name);
 void G_TimeDemo(char *name);
 
 #endif

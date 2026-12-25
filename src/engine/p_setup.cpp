@@ -1773,7 +1773,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
             listed[t - MT_HEXEN] = true;
         for (int i = 0; i < count; i++)
         {
-            ActorInfo *ai = aid[MT_HEXEN + i];
+            ActorInfo *ai = aid[mobjtype_t(MT_HEXEN + i)];
             if (!saved)
                 table_blocks[i] = (ai->flags2 & MF2_NOPASSMOBJ) != 0;
             if (hexen::TypeBlocksAtAnyHeight(demoplayback && demo_raven, listed[i], table_blocks[i]))

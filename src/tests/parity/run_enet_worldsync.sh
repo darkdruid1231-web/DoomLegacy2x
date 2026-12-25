@@ -19,6 +19,7 @@
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
 # Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre]
+# DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
 # Exits 77 when the WAD or the binary is not there.
@@ -83,9 +84,11 @@ esac
 
 # run <working directory> <args>: the engine writes stdout.txt and friends where it runs
 run() {
+    BIN="$D2/doomlegacy"
+    case "$1" in client*) BIN="${DL_CLIENT_DIR:-$D2}/doomlegacy" ;; esac
     mkdir -p "$T/$1" && cd "$T/$1" && shift &&
         HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-            exec timeout "$LIMIT" "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" \
+            exec timeout "$LIMIT" "$BIN" -headless -nosound -iwad "$IWAD" \
             -file "$D2/legacy.wad" $PWAD "$@"
 }
 

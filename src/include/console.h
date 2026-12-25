@@ -110,7 +110,7 @@ class Console
     void DrawConsole();
     void DrawHudlines();
 
-    void Print(char *msg);
+    void Print(const char *msg);
     void Linefeed(int player);
 
   public:

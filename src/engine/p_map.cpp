@@ -2538,7 +2538,7 @@ static bool PIT_RadiusAttack(Actor *thing)
     {
         // Heretic p_map.c PIT_RadiusAttack: the Episode 2 and 3 bosses are immune, the distance is horizontal only
         // (L-infinity, whole units, no height), nobody is excluded (the owner is hurt too), no wall test
-        const mobjtype_t tt = P_ActorType(thing);
+        const mobjtype_t tt = mobjtype_t(P_ActorType(thing));
         if (tt == MT_MINOTAUR || tt == MT_SORCERER1 || tt == MT_SORCERER2)
             return true;
         fixed_t hdx = abs(thing->pos.x - Bomb.b->pos.x);

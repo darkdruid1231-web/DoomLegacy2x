@@ -761,7 +761,7 @@ void I_JoystickInit()
         if (devparm)
         {
             CONS_Printf(" Properties of joystick %d:\n", i);
-            CONS_Printf("    %s.\n", SDL_JoystickName(i));
+            CONS_Printf("    %s.\n", SDL_JoystickName(joy));
             CONS_Printf("    %d axes.\n", SDL_JoystickNumAxes(joy));
             CONS_Printf("    %d buttons.\n", SDL_JoystickNumButtons(joy));
             CONS_Printf("    %d hats.\n", SDL_JoystickNumHats(joy));
@@ -778,7 +778,7 @@ void I_ShutdownJoystick()
     CONS_Printf("Shutting down joysticks.\n");
     for (i = 0; i < (int)joysticks.size(); i++)
     {
-        CONS_Printf("Closing joystick %s.\n", SDL_JoystickName(i));
+        CONS_Printf("Closing joystick %s.\n", SDL_JoystickName(joysticks[i]));
         SDL_JoystickClose(joysticks[i]);
     }
     joysticks.clear();
