@@ -1205,6 +1205,18 @@ void LNetInterface::SV_GotSuicide(LConnection *c, int pnum)
         }
 }
 
+void LNetInterface::SV_Notice(const std::string &text, const LConnection *except)
+{
+    CONS_Printf("%s\n", text.c_str());
+    uint8_t buf[512];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_NOTICE_S2C));
+    bs.writeString(text.c_str());
+    for (size_t k = 0; k < client_con.size(); k++)
+        if (client_con[k] != except)
+            client_con[k]->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+}
+
 void LNetInterface::SV_DoSuicide(PlayerInfo *p)
 {
     // Whatever changes the game reaches the clients in order with the tics (docs/NETPLAY.md)
@@ -1279,6 +1291,7 @@ void LNetInterface::Kick(class PlayerInfo *p, const char *reason)
     }
 
     c->rpcKick_s2c(p->number, reason);
+    SV_Notice(p->name + " has been kicked (" + reason + ")", c); // as 1x words it
     for (size_t i = 0; i < c->player.size(); i++)
         if (c->player[i] == p)
         {

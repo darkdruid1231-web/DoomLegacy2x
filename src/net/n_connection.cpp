@@ -379,7 +379,10 @@ void LConnection::onConnectionEstablished()
         int k = player.size();
         for (int i = 0; i < k; i++)
         {
-            CONS_Printf("%s entered the game (player %d)\n", player[i]->name.c_str(), player[i]->number);
+            // the others are told; the newcomer is not
+            netInterface->SV_Notice(va("%s entered the game (player %d)", player[i]->name.c_str(),
+                                       player[i]->number),
+                                    this);
         }
     }
 }
@@ -519,11 +522,12 @@ void LConnection::ConnectionTerminated(bool established)
             int n = player.size();
             for (int i = 0; i < n; i++)
             {
-                CONS_Printf("Player (%d) dropped.\n", player[i]->number);
                 player[i]->playerstate = PST_REMOVE;
                 player[i]->connection = nullptr; // this connection is about to go
             }
             netInterface->SV_RemoveConnection(this);
+            for (int i = 0; i < n; i++)
+                netInterface->SV_Notice(player[i]->name + " left the game");
             netInterface->SV_SendRoster(); // the others learn who left
         }
         else
@@ -835,6 +839,19 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 GameInfo::player_iter_t i = game.Players.find(stream->readUInt8());
                 if (i != game.Players.end() && i->second)
                     SV_Suicide(i->second);
+            }
+            break;
+
+        case PKT_NOTICE_S2C:
+            if (isConnectionToServer())
+            {
+                char msg[256];
+                if (!stream->readString(msg, sizeof(msg)))
+                {
+                    last_decode_failed = true;
+                    break;
+                }
+                CONS_Printf("%s\n", msg);
             }
             break;
 

@@ -60,6 +60,7 @@ enum PacketType
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
     PKT_SUICIDE_S2C,    ///< a player commits suicide, before the next tic
     PKT_SNAPSHOT_S2C,   ///< the savegame on its way was made here: hold what follows until it has loaded
+    PKT_NOTICE_S2C,     ///< a line for the players to read
     PKT_TEST = 0xFF
 };
 

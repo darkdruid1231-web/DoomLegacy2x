@@ -122,6 +122,11 @@ kill "$SP" 2>/dev/null || true
 wait "$SP" 2>/dev/null || true
 CP=""; SP=""
 
+# told <client number> <text>: did that client see the message?
+told() {
+    grep -qF "$2" "$T/client$1.log" "$T/client$1/stdout.txt" 2>/dev/null
+}
+
 # Every T line (tic, random index) and M line (player or monster) must be the server's.
 # compare <client number> <map tics it ran>: from its first tic, block for block.  Tic numbers
 # start over when a level restarts (and when a kicked client plays the title demo), so a block is
@@ -157,8 +162,7 @@ compare() {
 if [ "$KICKED_AT" ]; then
     compare 1 "$TICS" || exit 1
     compare 2 $((KICKED_AT - 50)) || exit 1
-    grep -q "Player (2) dropped\|kicked" "$T/client2/stdout.txt" "$T/server.log" ||
-        { echo "FAIL: nobody was kicked"; exit 1; }
+    told 1 "has been kicked" || { echo "FAIL: client 1 was not told of the kick"; exit 1; }
 else
     n=1
     while [ "$n" -le "$CLIENTS" ]; do
@@ -177,5 +181,16 @@ for at in $JOIN_AT; do
     awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
         { echo "FAIL: client $n did not join a running game"; exit 1; }
 done
+
+# the others are told who joins and leaves, a joiner not about those who were there before it
+if [ "$JOIN_AT" ]; then
+    for p in 2 3; do
+        told 1 "entered the game (player $p)" ||
+            { echo "FAIL: client 1 was not told that player $p joined"; exit 1; }
+    done
+    told 1 "left the game" || { echo "FAIL: client 1 was not told that a player left"; exit 1; }
+    ! told 2 "entered the game (player 1)" ||
+        { echo "FAIL: client 2 was told of a player who was there before it"; exit 1; }
+fi
 
 echo "PASS: $CLIENTS client(s) identical to the server for $TICS tics"

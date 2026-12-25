@@ -57,6 +57,8 @@ their game because the host left.
      sector, blockmap and monster lists, waiting respawns, and the random number streams (save
      format 4; older saves are refused).
    - A player who is kicked or drops is taken out on every machine before the next tic.
+   - The game keeps running while someone joins (decided 2026-12-25; 1.x pauses instead). The
+     others are told who joined and who left.
    - Checks: ctest `enet_worldsync_join` and `enet_worldsync_kick`, and `save_exact` (a loaded game
      goes on tic for tic as the one that was saved), `random_gtest`.
 3. **Map changes.** Exit, intermission (wait for every player), finale, hubs.
@@ -72,8 +74,6 @@ their game because the host left.
 ## Known limits now
 
 - Steps 3 to 6 are not done.
-- The game does not pause while a player downloads. 1.x pauses it for everyone
-  (`SV_Send_SaveGame`, `d_clisrv.c`).
 - Server console commands that change the game (`kill <player>`, `kill monsters`, cheats) act on the
   server only and put the clients out of sync.
 - Joining during an intermission or finale, joining with splitscreen, and the network repair that

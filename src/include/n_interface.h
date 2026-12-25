@@ -218,6 +218,8 @@ class LNetInterface
     void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
     /// Server: a player's suicide, here and on the clients.
     void SV_DoSuicide(class PlayerInfo *p);
+    /// Server: show a line here and on every client but `except`.
+    void SV_Notice(const std::string &text, const class LConnection *except = nullptr);
     /// Server: a client wants its pawn killed.
     void SV_GotSuicide(LConnection *c, int pnum);
     /// Server: a client wants to look through another player's eyes.
