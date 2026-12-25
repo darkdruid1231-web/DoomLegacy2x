@@ -498,6 +498,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
 
     else
     {
+        headless::StampNetMove(); // paces a headless server between two levels
+
         // a dedicated server has no human players, but its bots must still think
         for (int i = NUM_LOCALHUMANS; i < NUM_LOCALPLAYERS; i++)
             LocalPlayers[i].GetInput(elapsed);
@@ -517,7 +519,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
     // Lockstep: a client runs a level tic only when the server's packet for it arrives
     // (CL_HandleTic, from net->Update above).
     while (elapsed-- > 0)
-        if (server || state != GS_LEVEL)
+        if (server ||
+            (state != GS_LEVEL && !(netgame && (state == GS_INTERMISSION || state == GS_FINALE))))
             Ticker();
 }
 

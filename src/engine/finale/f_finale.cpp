@@ -119,6 +119,7 @@ static stage_t UMIPic[] = {{10, 10, F_TextInit, NULL, F_TextTicker, NULL},
 
 void F_StartFinale(const MapCluster *cd, bool enter, bool end)
 {
+    game.SkipPressed(); // what is held down now does not count
     endgame = end;
     gameepisode = cd->episode;
     finaleflat = materials.Get(cd->finalepic.c_str(), TEX_floor);
@@ -220,6 +221,9 @@ bool F_StartUMAPINFOFinale(const MapCluster *cd, const umi_map_t *u, bool secret
 
 bool F_Responder(event_t *event)
 {
+    if (game.netgame)
+        return false; // fire and use skip ahead, for everyone: see F_Ticker
+
     // special responder?
     if (finalestage->responder)
         return (finalestage->responder)(event);
@@ -236,6 +240,9 @@ bool F_Responder(event_t *event)
 
 void F_Ticker()
 {
+    if (game.netgame && game.SkipPressed())
+        keypressed = true;
+
     // special ticker?
     if (finalestage->ticker)
         (finalestage->ticker)();

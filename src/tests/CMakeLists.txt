@@ -472,6 +472,16 @@ add_test(NAME enet_worldsync_kick
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} kick)
 set_tests_properties(enet_worldsync_kick PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_maps
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} maps)
+set_tests_properties(enet_worldsync_maps PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+
+add_test(NAME enet_worldsync_warp
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} warp)
+set_tests_properties(enet_worldsync_warp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endif()
 
 add_test(NAME wait_players_cmdline
@@ -1284,6 +1294,8 @@ if(WIN32)
       enet_worldsync_combat
       enet_worldsync_join
       enet_worldsync_kick
+      enet_worldsync_maps
+      enet_worldsync_warp
       save_exact
       wait_players_cmdline
       chex_smoke

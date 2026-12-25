@@ -61,7 +61,17 @@ their game because the host left.
      others are told who joined and who left.
    - Checks: ctest `enet_worldsync_join` and `enet_worldsync_kick`, and `save_exact` (a loaded game
      goes on tic for tic as the one that was saved), `random_gtest`.
-3. **Map changes.** Exit, intermission (wait for every player), finale, hubs.
+3. **Map changes.** *Done* for Doom: exit, intermission, the next level, the end of the game.
+   - The server sends tics during intermissions and finales too, and every machine runs them.
+   - As in 1.x, any player's fire or use skips ahead for everyone; the screen does not wait for each
+     player. Other keys do nothing there in a netgame.
+   - The server's `exitlevel` and `map` commands are sent to the clients and happen on every machine.
+   - Someone who joins between two levels gets the game once the next level runs, and spawns on the
+     map the others are on.
+   - A dedicated server counts the intermission without loading its pictures.
+   - With `exitmode 2` (players leave one by one) a netgame has no intermission.
+   - Checks: ctest `enet_worldsync_maps` and `enet_worldsync_warp`.
+   - Not tried: the story screens between Doom 2 clusters, and hubs (step 5).
 4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
    test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
@@ -73,14 +83,12 @@ their game because the host left.
 
 ## Known limits now
 
-- Steps 3 to 6 are not done.
+- Steps 4 to 6 are not done.
 - Server console commands that change the game (`kill <player>`, `kill monsters`, cheats) act on the
   server only and put the clients out of sync.
-- Joining during an intermission or finale, joining with splitscreen, and the network repair that
-  resends the savegame are not tested.
+- Joining with splitscreen, and the network repair that resends the savegame, are not tested.
 - The exact savegame state has only been checked with Doom. Heretic and Hexen keep more (scripts,
   sound sequences, polyobjects, ambient sounds).
-- Step 3: a client has no working intermission. Changing maps in a netgame is not tested.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.
 - A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.

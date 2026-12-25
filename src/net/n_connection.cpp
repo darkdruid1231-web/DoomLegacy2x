@@ -294,7 +294,9 @@ void LConnection::writeConnectAccept(lnet::BitStream *stream)
     game.gtype->WriteServerInfo(*stream);
 
     // 1x d_clisrv.c:4475: a level is running -> savegame download, or wait for the next game
-    join_command = netfile::ChooseJoinCommand(game.state == GameInfo::GS_LEVEL,
+    join_command = netfile::ChooseJoinCommand(game.state == GameInfo::GS_LEVEL ||
+                                                   game.state == GameInfo::GS_INTERMISSION ||
+                                                   game.state == GameInfo::GS_FINALE,
                                               (join_flags & JOINFLAG_DOWNLOAD_SAVEGAME) != 0,
                                               cv_sv_download_savegame.value != 0);
     stream->write(join_command);
@@ -402,9 +404,16 @@ void LConnection::ReplayHeld()
 // server: a client wants the savegame (1x SV_Send_SaveGame, d_clisrv.c:2350)
 void LConnection::SendSavegameToClient()
 {
-    if (!cv_sv_download_savegame.value || game.state != GameInfo::GS_LEVEL)
+    savegame_wanted = false;
+    if (!cv_sv_download_savegame.value)
     {
         CONS_Printf("Send savegame not allowed\n");
+        return;
+    }
+    if (!game.CanSnapshot())
+    {
+        savegame_wanted = true; // between two levels: SV_SendTic sends it once the next one runs
+        CONS_Printf("The savegame follows when the next level has started.\n");
         return;
     }
     std::vector<uint8_t> data;
@@ -676,6 +685,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             case PKT_NETVAR_S2C:
             case PKT_PAUSE:
             case PKT_SUICIDE_S2C:
+            case PKT_MAPCHANGE_S2C:
             case PKT_KICK_S2C:
             case PKT_GAME_START_S2C:
             {
@@ -839,6 +849,17 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 GameInfo::player_iter_t i = game.Players.find(stream->readUInt8());
                 if (i != game.Players.end() && i->second)
                     SV_Suicide(i->second);
+            }
+            break;
+
+        case PKT_MAPCHANGE_S2C:
+            if (isConnectionToServer() && stream->getRemainingBits() >= 72)
+            {
+                int32_t mapnumber, entrypoint;
+                stream->read(&mapnumber);
+                stream->read(&entrypoint);
+                game.skill = skill_t(stream->readUInt8());
+                ApplyMapChange(mapnumber, entrypoint);
             }
             break;
 

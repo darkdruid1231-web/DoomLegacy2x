@@ -401,7 +401,8 @@ void CL_SendTiccmds()
         for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         {
             // not before the pawn exists: there is no view angle to send yet
-            if (LocalPlayers[i].info && LocalPlayers[i].info->pawn)
+            if (LocalPlayers[i].info &&
+                (LocalPlayers[i].info->pawn || game.state != GameInfo::GS_LEVEL))
             {
                 LocalPlayers[i].view_valid = true;
                 LocalPlayers[i].view_yaw = LocalPlayers[i].info->cmd.yaw;

@@ -60,6 +60,7 @@ enum PacketType
     PKT_ROSTER_S2C,     ///< the server lists the players in the game (number, name)
     PKT_SUICIDE_S2C,    ///< a player commits suicide, before the next tic
     PKT_SNAPSHOT_S2C,   ///< the savegame on its way was made here: hold what follows until it has loaded
+    PKT_MAPCHANGE_S2C,  ///< the server ends the level: exitlevel or map
     PKT_NOTICE_S2C,     ///< a line for the players to read
     PKT_TEST = 0xFF
 };
@@ -214,6 +215,7 @@ class LConnection : public GhostConnection
     /// It changes the game, so it must be applied to the loaded savegame, in order.
     std::vector<std::pair<PacketType, std::vector<uint8_t>>> held;
     bool holding = false;
+    bool savegame_wanted = false; ///< server: waits for a level that can be sent
     void ReplayHeld(); ///< apply and forget them
 
     /// Client: waiting for the savegame after the files are done.

@@ -278,7 +278,7 @@ void GameInfo::Ticker()
     // Lockstep: the server tells the clients what everyone's input for this tic is, before it
     // uses it.  A client gets here only through that packet (LNetInterface::CL_HandleTic).
     const bool level_tic = state == GS_LEVEL;
-    if (level_tic && server && net)
+    if ((level_tic || state == GS_INTERMISSION || state == GS_FINALE) && server && net)
         net->SV_SendTic();
 
     // demo cmds are read/written when the map is about to tick, see below
@@ -366,6 +366,15 @@ void GameInfo::Ticker()
             {
                 m = initial_map; // first map in game
                 p->entrypoint = initial_ep;
+
+                // whoever joins a netgame later goes where the others are
+                if (netgame)
+                    for (player_iter_t o = Players.begin(); o != Players.end(); o++)
+                        if (o->second && o->second->mp)
+                        {
+                            m = o->second->mp->info;
+                            break;
+                        }
             }
             else
                 m = FindMapInfo(p->requestmap);
@@ -440,17 +449,46 @@ void GameInfo::EndIntermission()
 {
     SetState(GS_LEVEL);
 
-    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+    for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+        if (i->second && i->second->playerstate == PST_INTERMISSION)
+            i->second->playerstate = PST_NEEDMAP;
+}
+
+bool GameInfo::CanSnapshot()
+{
+    if (state != GS_LEVEL)
+        return false;
+    bool in_map = false;
+    for (player_iter_t i = Players.begin(); i != Players.end(); i++)
     {
-        PlayerInfo *p = LocalPlayers[i].info;
-        if (p && p->playerstate == PST_INTERMISSION)
-        {
-            if (server)
-                p->playerstate = PST_NEEDMAP;
-            else
-                p->c2sIntermissionDone();
-        }
+        if (!i->second)
+            continue;
+        if (i->second->playerstate == PST_LEAVINGMAP)
+            return false; // about to leave for the intermission
+        if (i->second->pawn && i->second->mp && i->second->pawn->mp != i->second->mp)
+            return false; // assigned to the map, but not spawned in it yet
+        if (i->second->mp)
+            in_map = true;
     }
+    return in_map;
+}
+
+// 1x WI_checkForAccelerate: has anybody pressed fire or use since the last call?  This is how a
+// netgame skips ahead, since a key press is only known to the machine it was made on.
+bool GameInfo::SkipPressed()
+{
+    bool pressed = false;
+    for (player_iter_t i = Players.begin(); i != Players.end(); i++)
+    {
+        if (!i->second)
+            continue;
+        const int now = i->second->cmd.buttons & (ticcmd_t::BT_ATTACK | ticcmd_t::BT_USE);
+        int &held = skip_held[i->first];
+        if (now & ~held)
+            pressed = true;
+        held = now;
+    }
+    return pressed;
 }
 
 void GameInfo::StartFinale(MapCluster *next)

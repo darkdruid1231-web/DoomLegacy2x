@@ -617,6 +617,30 @@ void Command_StartGame_f()
 
 /// Warp to a new map.
 /// Called either from map <mapname> console command, or idclev cheat.
+// What exitlevel (mapnumber 0) and map do.  Every machine of a netgame runs this (SV_DoMapChange).
+void ApplyMapChange(int mapnumber, int entrypoint)
+{
+    if (!game.currentcluster)
+        return;
+    if (mapnumber)
+    {
+        game.currentcluster->Finish(mapnumber, entrypoint);
+        return;
+    }
+    for (MapInfo *m : game.currentcluster->maps)
+        if (m->me)
+        {
+            Map *map = m->me;
+            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
+            game.exit_secret = false;
+            game.umi_exit_pending = true;
+            size_t n = map->players.size();
+            for (size_t i = 0; i < n; i++)
+                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
+            return;
+        }
+}
+
 void Command_Map_f()
 {
     if (COM.Argc() < 2 || COM.Argc() > 7)
@@ -671,7 +695,7 @@ void Command_Map_f()
     int ep = atoi(COM.Argv(2));
 
     CONS_Printf("Warping to %s (%s)...\n", m->nicename.c_str(), m->lumpname.c_str());
-    game.currentcluster->Finish(m->mapnumber, ep);
+    game.net->SV_DoMapChange(m->mapnumber, ep);
 }
 
 void Command_RestartLevel_f()
@@ -718,18 +742,7 @@ void Command_ExitLevel_f()
     // subject to allowexitlevel (exitmode), which guards the exit lines and bosses in 1x.
     if (!v.send || !exitlevel::Acts(game.state == GameInfo::GS_LEVEL) || !game.currentcluster)
         return;
-    for (MapInfo *m : game.currentcluster->maps)
-        if (m->me)
-        {
-            Map *map = m->me;
-            game.exit_map = map->info; // for UMAPINFO, like Map::ExitMap
-            game.exit_secret = false;
-            game.umi_exit_pending = true;
-            size_t n = map->players.size();
-            for (size_t i = 0; i < n; i++)
-                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
-            return;
-        }
+    game.net->SV_DoMapChange(0, 0);
 }
 
 // turbo <10-255> : scale the player's speed (1x g_game.c:1490 Command_Turbo_f)

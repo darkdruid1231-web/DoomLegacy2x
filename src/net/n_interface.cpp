@@ -1205,6 +1205,19 @@ void LNetInterface::SV_GotSuicide(LConnection *c, int pnum)
         }
 }
 
+void LNetInterface::SV_DoMapChange(int mapnumber, int entrypoint)
+{
+    uint8_t buf[64];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_MAPCHANGE_S2C));
+    bs.write(int32_t(mapnumber));
+    bs.write(int32_t(entrypoint));
+    bs.write(uint8_t(game.skill)); // "map -skill"
+    for (size_t k = 0; k < client_con.size(); k++)
+        client_con[k]->sendPacket(buf, (bs.getBitPosition() + 7) / 8);
+    ApplyMapChange(mapnumber, entrypoint);
+}
+
 void LNetInterface::SV_Notice(const std::string &text, const LConnection *except)
 {
     CONS_Printf("%s\n", text.c_str());
@@ -1387,6 +1400,11 @@ void LNetInterface::SV_SendTic()
     if (client_con.empty())
         return;
 
+    // joiners who asked between two levels get the game as it is before this tic
+    for (size_t k = 0; k < client_con.size(); k++)
+        if (client_con[k]->savegame_wanted && game.CanSnapshot())
+            client_con[k]->SendSavegameToClient();
+
     // Players removed since the last tic (kicked, dropped) have to be gone on the clients too
     // before they run this one.
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
@@ -1409,7 +1427,8 @@ void LNetInterface::CL_HandleTic(BitStream *stream)
     std::vector<netticcmd::PlayerCmd> cmds;
     if (!netticcmd::DecodeTic(*stream, tic, cmds))
         return;
-    if (game.state != GameInfo::GS_LEVEL)
+    if (game.state != GameInfo::GS_LEVEL && game.state != GameInfo::GS_INTERMISSION &&
+        game.state != GameInfo::GS_FINALE)
         return;
 
     for (const netticcmd::PlayerCmd &c : cmds)

@@ -9,8 +9,11 @@
 #         the other and leave it again before the end: every one must stay in step while it is
 #         there, and the first one after they have gone.
 # kick    two clients; the first one's player commits suicide, then the server kicks the second.
+# maps    two clients from E1M1; the server exits each level at its tic 150, so everyone goes
+#         through intermission after intermission.  A third joins during the first one.
+# warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp]
 # Exits 77 when the WAD or the binary is not there.
 IWAD="$1"
 D2="$2"
@@ -20,7 +23,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 PORT=$((28000 + ($$ % 1000)))
 T=$(mktemp -d)
-SP=""; CP=""; JOIN_AT=""; KICKED_AT=""; STAYER=""
+SP=""; CP=""; JOIN_AT=""; ATTIC=""; KICKED_AT=""; STAYER=""
 cleanup() {
     kill $SP $CP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
@@ -45,6 +48,13 @@ kick)
     # the second client is kicked at tic 250; only the first stays to the end
     CLIENTS=2; TICS=500; KICKED_AT=250; SERVER_ARGS="-warp 15 -skill 4"
     CLIENT_ARGS="-netmove -netfight" ;;
+maps)
+    CLIENTS=2; TICS=500; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
+    CLIENT_ARGS="$CLIENT_ARGS -interwait 5000" # time to join between two levels
+    ATTIC="150 exitlevel"; JOIN_AT="150"; JOIN_TICS=200 ;;
+warp)
+    CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
+    ATTIC="150 map E1M7" ;;
 *)
     echo "unknown scenario $SCENARIO"; exit 1 ;;
 esac
@@ -59,6 +69,7 @@ run() {
 
 set --
 [ "$KICKED_AT" ] && set -- -attic "$KICKED_AT" "kick 2"
+[ "$ATTIC" ] && set -- -attic "${ATTIC%% *}" "${ATTIC#* }"
 run server -statedump "$T/server.txt" -dedicated -server "$CLIENTS" -port "$PORT" -netpace 28 \
     -maxtics $((TICS * 3)) $SERVER_ARGS "$@" >"$T/server.log" 2>&1 &
 SP=$!
@@ -178,12 +189,27 @@ for at in $JOIN_AT; do
     n=$((n + 1))
     compare "$n" "$JOIN_TICS" || exit 1
     # it must have joined a game that was already running
-    awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
+    # (in maps it arrives between two levels, so its first tic is the next level's first)
+    [ "$SCENARIO" = maps ] ||
+        awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
         { echo "FAIL: client $n did not join a running game"; exit 1; }
 done
 
+if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
+    # the clients must really have been through the level changes
+    [ "$(grep -c "^T 1 " "$T/client1.txt")" -ge 3 ] ||
+        { echo "FAIL: client 1 did not get through two level changes"; exit 1; }
+    if [ "$SCENARIO" = warp ]; then
+        grep -q "Loading map E1M7" "$T/client1/stdout.txt" ||
+            { echo "FAIL: client 1 never went to E1M7"; exit 1; }
+    else
+        grep -q "when the next level has started" "$T/server.log" ||
+            { echo "FAIL: client 3 did not join between two levels"; exit 1; }
+    fi
+fi
+
 # the others are told who joins and leaves, a joiner not about those who were there before it
-if [ "$JOIN_AT" ]; then
+if [ "$SCENARIO" = join ]; then
     for p in 2 3; do
         told 1 "entered the game (player $p)" ||
             { echo "FAIL: client 1 was not told that player $p joined"; exit 1; }

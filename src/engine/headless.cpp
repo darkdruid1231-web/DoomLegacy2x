@@ -3,7 +3,9 @@
 //   -headless            SDL dummy video/audio, virtual clock, no rendering
 //   -maxtics N           quit after N map tics (default: run forever)
 //   -netmove             local players walk forward (multi-client tests)
-//   -netpace MS          sleep MS milliseconds at the end of each map tic
+//   -netpace MS          sleep MS milliseconds at the end of each map tic (and, on a server,
+//                        each tic of an intermission or finale)
+//   -interwait MS        -netfight players press nothing until a map has been over for MS
 //   -attic N CMD         run the console command CMD at map tic N
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
@@ -13,6 +15,7 @@
 #include "headless.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <list>
@@ -267,10 +270,39 @@ static void CommandAtTic(Map *m)
         COM.AppendText(va("%s\n", cmd));
 }
 
+static int Arg(const char *name)
+{
+    return (M_CheckParm(name) && M_IsNextParm()) ? atoi(M_GetNextParm()) : 0;
+}
+
+/// Between two levels: how long it has been, and keep a server from racing through.
+static int MsBetweenLevels()
+{
+    using std::chrono::steady_clock;
+    static steady_clock::time_point since;
+    static bool between = false;
+    if (game.state != GameInfo::GS_INTERMISSION && game.state != GameInfo::GS_FINALE)
+    {
+        between = false;
+        return -1;
+    }
+    if (!between)
+        since = steady_clock::now();
+    between = true;
+    if (game.server && Arg("-netpace") > 0)
+        I_Sleep(unsigned(Arg("-netpace")));
+    return int(std::chrono::duration_cast<std::chrono::milliseconds>(steady_clock::now() - since).count());
+}
+
 void StampNetMove()
 {
-    if (!active || !M_CheckParm("-netmove"))
+    if (!active)
         return;
+    const int waited = MsBetweenLevels();
+    if (!M_CheckParm("-netmove"))
+        return;
+    // fire and use for a quarter second in every half, once -interwait has passed
+    const bool hold_fire = waited >= 0 && (waited < Arg("-interwait") || (waited / 250) % 2);
     for (int i = 0; i < NUM_LOCALPLAYERS; i++)
         if (LocalPlayers[i].info)
         {
@@ -286,6 +318,8 @@ void StampNetMove()
                     cmd.buttons |= ticcmd_t::BT_ATTACK;
                 if (phase == 2)
                     cmd.buttons |= ticcmd_t::BT_USE;
+                if (waited >= 0)
+                    cmd.buttons = hold_fire ? 0 : ticcmd_t::BT_ATTACK;
             }
         }
 }

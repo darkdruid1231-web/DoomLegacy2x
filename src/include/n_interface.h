@@ -48,6 +48,8 @@ class serverinfo_t;
 /// Kill a player's pawn as the player's own doing (the console command "kill me").
 void SV_Suicide(class PlayerInfo *p);
 
+void ApplyMapChange(int mapnumber, int entrypoint); // net/sv_cmds.cpp
+
 class LNetInterface
 {
     friend class LConnection;
@@ -218,6 +220,8 @@ class LNetInterface
     void SV_GotOptions(LConnection *c, int pnum, const class PlayerOptions &o);
     /// Server: a player's suicide, here and on the clients.
     void SV_DoSuicide(class PlayerInfo *p);
+    /// Server: end the level here and on the clients (ApplyMapChange).
+    void SV_DoMapChange(int mapnumber, int entrypoint);
     /// Server: show a line here and on every client but `except`.
     void SV_Notice(const std::string &text, const class LConnection *except = nullptr);
     /// Server: a client wants its pawn killed.

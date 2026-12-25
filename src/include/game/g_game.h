@@ -218,6 +218,11 @@ class GameInfo
     void Ticker(); ///< ticks the game forward in time
     void StartIntermission();
     void EndIntermission();
+    /// Netgames: has any player pressed fire or use since the last call? (1x)
+    bool SkipPressed();
+    /// Is there a level running that a savegame for a joining client can be made of?
+    bool CanSnapshot();
+    std::map<int, int> skip_held; ///< player number -> the buttons SkipPressed saw last
     void StartFinale(MapCluster *next);
 
     /// \name UMAPINFO: the map that was left and how, for the text and the end of the game

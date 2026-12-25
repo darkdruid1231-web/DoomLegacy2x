@@ -524,6 +524,9 @@ Intermission::Intermission()
 
 bool Intermission::Responder(event_t *ev)
 {
+    if (game.netgame)
+        return false; // fire and use skip ahead, for everyone: see Ticker
+
     if (ev->type == ev_keydown)
     {
         acceleratestage = true;
@@ -1104,6 +1107,9 @@ void Intermission::DrawCoopStats()
 
 void Intermission::LoadData()
 {
+    if (game.dedicated)
+        return; // nothing is drawn: a dedicated server only counts the intermission
+
     intermission_bg = materials.Get(interpic);
     // TODO in doom2, darken the background image with colormap[25]? Nah.
 
@@ -1248,6 +1254,9 @@ void Intermission::LoadData()
 
 void Intermission::UnloadData()
 {
+    if (game.dedicated)
+        return; // nothing is drawn: a dedicated server only counts the intermission
+
     int i, j;
 
     switch (game.mode)
@@ -1356,6 +1365,9 @@ void Intermission::Ticker()
     // counter for general background animation
     bcount++;
 
+    if (game.netgame && game.SkipPressed())
+        acceleratestage = true;
+
     if (game.mode == gm_doom1)
         UpdateAnimatedBack();
 
@@ -1420,6 +1432,7 @@ void Intermission::Start(
     acceleratestage = false;
     count = bcount = 0;
     state = StatCount;
+    game.SkipPressed(); // what is held down now does not count
 
     s_count = sfx_menu_choose;
 
