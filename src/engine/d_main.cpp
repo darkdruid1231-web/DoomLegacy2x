@@ -77,6 +77,7 @@
 
 void GenerateTables();
 void SV_Init();
+void NetWait_ParseCommandLine();
 void CL_Init();
 void PrepareGameData();
 
@@ -1000,6 +1001,7 @@ bool D_DoomMain()
     // Second config load: all CVars (including client CVars from CL_Init) are now
     // registered, so saved video/input/sound settings are properly applied.
     M_FirstLoadConfig(true);
+    NetWait_ParseCommandLine(); // -server N wins over the saved wait_players
 
     // Convert old static game data structures into dynamic ones.
     // DEHACKED patches etc. must be applied before this.

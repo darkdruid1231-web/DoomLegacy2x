@@ -474,6 +474,11 @@ add_test(NAME enet_worldsync_kick
 set_tests_properties(enet_worldsync_kick PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endif()
 
+add_test(NAME wait_players_cmdline
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.sh
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(wait_players_cmdline PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
 add_test(NAME save_exact
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -1280,6 +1285,7 @@ if(WIN32)
       enet_worldsync_join
       enet_worldsync_kick
       save_exact
+      wait_players_cmdline
       chex_smoke
       fsflags_system
       fsfuncs_system

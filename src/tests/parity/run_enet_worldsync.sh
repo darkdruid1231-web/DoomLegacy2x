@@ -163,6 +163,9 @@ else
     n=1
     while [ "$n" -le "$CLIENTS" ]; do
         compare "$n" "$TICS" || exit 1
+        # the server waited for it, so it was there from the start
+        head -n 1 "$T/client$n.txt" | grep -q "^T 1 " ||
+            { echo "FAIL: client $n was not there from the start"; exit 1; }
         n=$((n + 1))
     done
 fi
