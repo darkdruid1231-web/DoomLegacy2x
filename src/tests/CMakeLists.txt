@@ -505,8 +505,15 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
+foreach(_s repair_nudge repair_massacre)
+  add_test(NAME enet_worldsync_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_worldsync_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
-foreach(_s combat join kick maps vote)
+foreach(_s combat join kick maps vote repair_massacre)
   add_test(NAME enet_netsim_${_s}
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -1334,6 +1341,9 @@ if(WIN32)
       enet_netsim_kick
       enet_netsim_maps
       enet_netsim_vote
+      enet_netsim_repair_massacre
+      enet_worldsync_repair_nudge
+      enet_worldsync_repair_massacre
       save_exact
       wait_players_cmdline
       chex_smoke

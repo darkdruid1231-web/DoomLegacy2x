@@ -106,13 +106,52 @@ TEST(NetRepairEscalation, LevelAggressive)
         EXPECT_EQ(want[i], a[i]) << "fault " << i + 1;
 }
 
+// The reports a node had already sent when its repair set out say nothing about the repair.
+// (A 2x deviation from 1x, which counts them: its client stops sending while it downloads.)
+TEST(NetRepairEscalation, AFaultThatComesBackEscalates)
+{
+    FaultTracker t;
+    EXPECT_EQ(ACT_REPAIR_PLAYER, t.Fault(2, true, false));
+    for (int i = 0; i < FaultTracker::FORGIVE_AFTER / 2; i++)
+        t.Ok();
+    EXPECT_EQ(ACT_REPAIR_ALL, t.Fault(2, true, false));
+    for (int i = 0; i < FaultTracker::FORGIVE_AFTER - 1; i++)
+        t.Ok(); // the run starts over after each fault
+    EXPECT_EQ(ACT_SUGGEST_SAVEGAME, t.Fault(2, true, false));
+}
+
+TEST(NetRepairEscalation, ReportsDuringARepairAreNotCounted)
+{
+    FaultTracker t;
+    EXPECT_FALSE(t.Repairing(100));
+    t.RepairSent(100, 70);
+    EXPECT_TRUE(t.Repairing(101));
+    EXPECT_TRUE(t.Repairing(169));
+    t.Closed();
+    EXPECT_FALSE(t.Repairing(101));
+}
+
+TEST(NetRepairEscalation, ARepairNeverAnsweredRunsOut)
+{
+    FaultTracker t;
+    t.RepairSent(100, 70);
+    EXPECT_FALSE(t.Repairing(170)); // no close: count again, so the node can be kicked
+    EXPECT_FALSE(t.Repairing(171));
+}
+
 TEST(NetRepairEscalation, GoodTicsForgiveFaults)
 {
     FaultTracker t;
     EXPECT_EQ(ACT_REPAIR_PLAYER, t.Fault(2, true, false));
-    t.Ok(); // 4958: a consistent tic lowers the count
-    EXPECT_EQ(0, t.count);
+    // 1x lowers the count with every consistent tic (4958).  A repair of the players alone
+    // gives a few of those while the worlds still differ, so 2x asks for a run of them.
+    for (int i = 1; i < FaultTracker::FORGIVE_AFTER; i++)
+        t.Ok();
+    EXPECT_EQ(1, t.count);
     t.Ok();
+    EXPECT_EQ(0, t.count);
+    for (int i = 0; i < FaultTracker::FORGIVE_AFTER; i++)
+        t.Ok();
     EXPECT_EQ(0, t.count); // never below zero
     EXPECT_EQ(ACT_REPAIR_PLAYER, t.Fault(2, true, false)); // first again
 }

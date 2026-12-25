@@ -7,6 +7,7 @@
 //                        each tic of an intermission or finale)
 //   -interwait MS        -netfight players press nothing until a map has been over for MS
 //   -attic N CMD         run the console command CMD at map tic N
+//   -desync N HOW        at map tic N change the game on this machine only (nudge, massacre)
 //   -statedump FILE      write the per-tic state lines (default: stdout)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
@@ -270,6 +271,30 @@ static void CommandAtTic(Map *m)
         COM.AppendText(va("%s\n", cmd));
 }
 
+static int Arg(const char *name);
+
+// -desync N nudge|massacre: at map tic N spoil this machine's game, to try out the repair
+static void DesyncAtTic(Map *m)
+{
+    static bool done = false;
+    if (done || !M_CheckParm("-desync") || !M_IsNextParm())
+        return;
+    if (int(m->maptic) != atoi(M_GetNextParm()) || !M_IsNextParm())
+        return;
+    const string how = M_GetNextParm();
+    done = true;
+    if (how == "massacre")
+        CONS_Printf("desync: %d monsters killed here only\n", m->Massacre());
+    else if (LocalPlayers[0].info && LocalPlayers[0].info->pawn)
+    {
+        PlayerPawn *p = LocalPlayers[0].info->pawn;
+        p->UnsetPosition();
+        p->pos.x += 8;
+        p->SetPosition();
+        CONS_Printf("desync: own player moved here only\n");
+    }
+}
+
 static int Arg(const char *name)
 {
     return (M_CheckParm(name) && M_IsNextParm()) ? atoi(M_GetNextParm()) : 0;
@@ -342,6 +367,7 @@ void OnTic(Map *m)
 
     AddBotAtTic(m);
     CommandAtTic(m);
+    DesyncAtTic(m);
 
     DumpBotCmds(m);
 

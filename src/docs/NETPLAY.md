@@ -92,9 +92,15 @@ their game because the host left.
      The first run of this found false faults: a client took its checksum when it sent its next
      input, by which time a suicide or kick message could have changed the world. It now takes it
      as the tic ends, like the server.
-   - To do: a playout buffer on the clients, and the `sv_netrepair_enforce` default. That default
-     waits on a test that the savegame resend really brings a split game back together. The
-     evidence so far is Doom only, with every machine running the same Linux build.
+   - **Repair** (`sv_netrepair_enforce 1`): ctest `enet_worldsync_repair_nudge`,
+     `enet_worldsync_repair_massacre` and `enet_netsim_repair_massacre` spoil one client's game
+     and require it to end up identical again without a kick. It got one instead, for two reasons:
+     reports sent before the repair arrived each counted as a new fault, and one matching tic
+     forgave a fault, so repairing the players alone never escalated to resending the game.
+     2x now differs from 1x in both: a client's reports are not looked at while it is being
+     repaired (up to 60 s), and a fault is forgiven only after 5 s of matching tics.
+   - To do: a playout buffer on the clients, and deciding whether `sv_netrepair_enforce` defaults
+     to on. The evidence so far is Doom only, with every machine running the same Linux build.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
    for equal results across platforms.
 6. **Host migration.** The server names a successor in advance and shares how to reach it. If the
@@ -107,7 +113,7 @@ their game because the host left.
 - Steps 4 to 6 are not done.
 - Server console commands that change the game (`kill <player>`, `kill monsters`, cheats) act on the
   server only and put the clients out of sync.
-- Joining with splitscreen, and the network repair that resends the savegame, are not tested.
+- Joining with splitscreen is not tested.
 - The exact savegame state has only been checked with Doom. Heretic and Hexen keep more (scripts,
   sound sequences, polyobjects, ambient sounds).
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,

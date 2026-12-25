@@ -13,10 +13,12 @@
 #         through intermission after intermission.  A third joins during the first one.
 # vote    two clients; one presses fire between the levels and one never does, so the next level
 #         comes when the intermission's time is up and not before.
+# repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
+#         player moved, or every monster killed) and the server has to put it right.
 # long    three clients for 3000 tics, leaving the level at tic 600 of every map.
 # warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
 #
-# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long]
+# Usage: run_enet_worldsync.sh <DOOM1.WAD> <dir with doomlegacy and legacy.wad> [patrol|combat|join|kick|maps|warp|vote|long|repair_nudge|repair_massacre]
 # DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
 # each way).  The machines must stay identical whatever the connection does.
 # Exits 77 when the WAD or the binary is not there.
@@ -28,7 +30,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 PORT=$((28000 + ($$ % 1000)))
 T=$(mktemp -d)
-SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; KICKED_AT=""; STAYER=""
+SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""
 cleanup() {
     kill $SP $CP $PP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
@@ -63,6 +65,11 @@ vote)
     CLIENTS=2; TICS=250; SERVER_ARGS="-warp 11 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     ATTIC="150 intermissiontime 6; exitlevel" ;;
+repair_nudge|repair_massacre)
+    CLIENTS=2; TICS=900; LIMIT=200; SERVER_ARGS="-warp 15 -skill 4 -debug game"
+    CLIENT_ARGS="-netmove -netfight"
+    REPAIR=${SCENARIO#repair_}
+    ATTIC="5 sv_netrepair_enforce 1" ;;
 long)
     # a few minutes of play through several maps, for slow drift
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
@@ -121,6 +128,7 @@ client() {
     shift 2
     # vote: the second player never presses anything between the levels
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
+    [ "$REPAIR" ] && [ "$number" = 2 ] && set -- -desync 150 "$REPAIR" "$@"
     run "client$number" -statedump "$T/client$number.txt" -clientdump $CLIENT_ARGS \
         -connect "127.0.0.1:$CONNECT" -maxtics "$tics" "$@" >"$T/client$number.log" 2>&1 &
     CP="$CP $!"
@@ -202,6 +210,37 @@ compare() {
     ' "$T/server.txt" "$T/client$1.txt"
 }
 
+# tail <client number> <tics>: the last tics it ran are the server's again
+same_at_end() {
+    awk -v tics="$2" '
+    FNR == 1 { file++ }
+    /^T / { if (file == 1) ns++; else nc++ }
+    /^[TM] / {
+        if (file == 1) server[ns] = server[ns] $0 "\n"
+        else client[nc] = client[nc] $0 "\n"
+    }
+    END {
+        for (first = 1; first <= ns; first++)
+            if (server[first] == client[nc - tics + 1]) break
+        for (i = 0; i < tics; i++)
+            if (server[first + i] != client[nc - tics + 1 + i]) exit 1
+    }
+    ' "$T/server.txt" "$T/client$1.txt"
+}
+
+if [ "$REPAIR" ]; then
+    compare 1 "$TICS" || exit 1
+    grep -q "desync:" "$T/client2/stdout.txt" || { echo "FAIL: nothing was spoiled"; exit 1; }
+    grep -q "Consistency failure" "$T/server.log" || { echo "FAIL: no fault was noticed"; exit 1; }
+    ! grep -q "Kick node" "$T/server.log" ||
+        { echo "FAIL: the player was kicked"; grep -E "Consistency|Repair|Kick|savegame" "$T/server.log" | head -30; exit 1; }
+    same_at_end 2 300 || {
+        echo "FAIL: client 2 is still different at the end"
+        grep -E "Consistency|Repair|Kick|savegame" "$T/server.log" | head -30; exit 1; }
+    echo "PASS: client 2 was repaired"
+    exit 0
+fi
+
 if [ "$KICKED_AT" ]; then
     compare 1 "$TICS" || exit 1
     compare 2 $((KICKED_AT - 50)) || exit 1
@@ -241,7 +280,7 @@ if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
 fi
 
 # the server compares each client's checksum of the world with its own all along
-if grep -q "Consistency failure" "$T/server.log"; then
+if [ -z "$REPAIR" ] && grep -q "Consistency failure" "$T/server.log"; then
     echo "FAIL: the consistency check found a fault:"
     grep -m3 "Consistency failure" "$T/server.log"
     exit 1

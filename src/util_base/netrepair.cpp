@@ -49,13 +49,17 @@ int16_t Checksum(const int32_t *x, size_t n, int p_rand_index)
 
 void FaultTracker::Ok()
 {
-    if (count > 0)
+    if (count > 0 && ++good >= FORGIVE_AFTER)
+    {
         count--;
+        good = 0;
+    }
 }
 
 Action FaultTracker::Fault(int level, bool sg_allowed, bool intermission)
 {
     count++; // 1x: a byte
+    good = 0;
     if (intermission)
         return ACT_NONE;
     if (count >= FatalLimit(level))

@@ -56,12 +56,35 @@ enum Action
 class FaultTracker
 {
   public:
-    /// A tic from this node matched the server: the count falls (4958).
+    enum
+    {
+        FORGIVE_AFTER = 175 ///< matching tics in a row that forgive one fault (5 s)
+    };
+    /// A tic from this node matched the server: after enough of them the count falls.
     void Ok();
     /// A tic did not match (4771).  intermission: no repair then, joining players have no
     /// position yet, but the fault is still counted.
     Action Fault(int level, bool savegame_download_allowed, bool intermission);
     int count = 0;
+
+    /// A repair went to the node at tic now.  Its reports are not looked at until it says it is
+    /// done (Closed), or for limit tics if it never does.
+    void RepairSent(uint32_t now, uint32_t limit)
+    {
+        busy_until = now + limit;
+    }
+    void Closed()
+    {
+        busy_until = 0;
+    }
+    bool Repairing(uint32_t now) const
+    {
+        return now < busy_until;
+    }
+
+  private:
+    uint32_t busy_until = 0;
+    int good = 0; ///< matching tics since the last fault
 };
 
 //--- repair messages -------------------------------------------------------

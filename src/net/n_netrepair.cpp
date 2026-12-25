@@ -234,6 +234,8 @@ struct hist_t
 };
 hist_t history[256];
 std::map<LConnection *, FaultTracker> trackers;
+// how long a node has to finish a repair, savegame download included (tics)
+const uint32_t REPAIR_PATIENCE = 60 * TICRATE;
 } // namespace
 
 void NetRepair_ServerRecordTic(uint32_t tic)
@@ -255,6 +257,8 @@ void NetRepair_ServerCheck(LConnection *c, uint32_t tic, int16_t cs)
     if (!h.valid || h.tic != tic)
         return; // too old or not yet run (1x BACKUPTICS window)
     FaultTracker &t = trackers[c];
+    if (t.Repairing(game.tic))
+        return;
     if (h.checksum == cs)
     {
         t.Ok();
@@ -272,6 +276,8 @@ void NetRepair_ServerCheck(LConnection *c, uint32_t tic, int16_t cs)
         return; // report only, see the file comment
 
     int pn = c->player.empty() ? -1 : c->player[0]->number;
+    if (a == ACT_SUGGEST_SAVEGAME || a == ACT_REPAIR_ALL || a == ACT_REPAIR_PLAYER)
+        t.RepairSent(game.tic, REPAIR_PATIENCE);
     switch (a)
     {
         case ACT_KICK:
@@ -307,6 +313,11 @@ void NetRepair_ClientSavegameDone(LConnection *c, bool ok)
 {
     if (ok)
     {
+        if (c->getNetInterface())
+        {
+            c->getNetInterface()->last_server_tic = game.tic;
+            c->getNetInterface()->last_checksum = NetRepair_Checksum(); // d_clisrv.c:2416
+        }
         error_status = 1;
         SendHeader(c, RQ_CLOSE_ACK, NULL, 0); // 1x close_repair
         return;
@@ -395,6 +406,9 @@ void NetRepair_Handle(LConnection *c, lnet::BitStream *s)
                     bool inv = plen >= 1 && (payload[0] & PDI_INVENTORY);
                     for (size_t i = 0; i < receiver.players.size(); i++)
                         ApplyDesc(receiver.players[i], inv);
+                    // the next report must be of the world as repaired (d_clisrv.c:2643)
+                    if (c->getNetInterface())
+                        c->getNetInterface()->last_checksum = NetRepair_Checksum();
                     SendHeader(c, RQ_CLOSE_ACK, NULL, 0);
                 }
                 break;
@@ -424,6 +438,7 @@ void NetRepair_Handle(LConnection *c, lnet::BitStream *s)
             SendPlayerRepair(c, plen >= 1 ? payload[0] : (int)ALL_PLAYERS, 3);
             break;
         case SR_CLOSE:
+            trackers[c].Closed();
             CONS_Printf("Repair: closed.\n");
             break;
         default:
