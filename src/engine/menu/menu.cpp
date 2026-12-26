@@ -151,6 +151,12 @@ static const MenuStyle menu_style = {
 //        Message box
 //==========================================================================
 
+/// The font menu text is written in.
+static inline font_t *MenuText()
+{
+    return font_t::GetMenuFont();
+}
+
 /// \brief Message box used in the menu
 class MsgBox
 {
@@ -201,11 +207,6 @@ static MsgBox mbox;
 /// Set by Menu::Init: before that (and in the engine tests) there is nowhere to show a message.
 static bool menus_ready = false;
 
-/// The font menu text is written in.
-static inline font_t *MenuText()
-{
-    return font_t::GetMenuFont();
-}
 
 void M_StartMessage(const char *str)
 {
@@ -245,24 +246,24 @@ void MsgBox::SetText(const char *str)
     // compute max rowlength and the number of lines
 
     int rows = 1;
-    int columns = 0;
+    int columns = 0;  // of the longest line
+    float widest = 0; // of the widest, in the font it is drawn in
 
     int rowlength = 0;
-    for (char *start = text; *start; start++)
+    for (char *p = text;; p++)
     {
-        if (*start == '\n')
+        if (*p && *p != '\n')
         {
-            if (rowlength > columns)
-                columns = rowlength;
-            rowlength = 0;
-            rows++;
-        }
-        else
             rowlength++;
+            continue;
+        }
+        columns = max(columns, rowlength);
+        widest = max(widest, MenuText()->StringWidth(p - rowlength, rowlength));
+        rowlength = 0;
+        if (!*p)
+            break;
+        rows++;
     }
-    // last row
-    if (rowlength > columns)
-        columns = rowlength;
 
     if (columns > MAXMSGLINELEN)
     {
@@ -271,8 +272,8 @@ void MsgBox::SetText(const char *str)
         return;
     }
 
-    height = 16 * ceil(rows * hud_font->Height() / 16);
-    width = 16 * ceil(columns * hud_font->Width() / 16);
+    height = 16 * ceil(rows * MenuText()->Height() / 16);
+    width = 16 * ceil(widest / 16);
 
     x = (BASEVIDWIDTH - width) / 2;
     y = (BASEVIDHEIGHT - height) / 2;
