@@ -124,8 +124,12 @@ TEST_F(Discovery, InternetSearchPingsTheServersTheMasterLists)
     sockaddr_in a = {};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    a.sin_port = htons(47726);
+    // any free port: a fixed one may be in use, not least by another test's connection
+    a.sin_port = 0;
     ASSERT_EQ(0, bind(ls, (sockaddr *)&a, sizeof(a)));
+    socklen_t length = sizeof(a);
+    ASSERT_EQ(0, getsockname(ls, (sockaddr *)&a, &length));
+    const std::string master_address = "127.0.0.1:" + std::to_string(ntohs(a.sin_port));
     listen(ls, 1);
     std::thread master([ls] {
         int c = accept(ls, nullptr, nullptr);
@@ -142,7 +146,7 @@ TEST_F(Discovery, InternetSearchPingsTheServersTheMasterLists)
         close(c);
     });
     cv_server1.Set(""); // no LAN search address
-    cv_masterserver.Set("127.0.0.1:47726");
+    cv_masterserver.Set(master_address.c_str());
     client->ping_address = Address("127.0.0.1", 47799); // nobody there
 
     client->CL_StartPinging(false, true);

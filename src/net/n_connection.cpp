@@ -37,6 +37,8 @@
 #include "netfile.h"
 
 #include "g_game.h"
+#include "i_system.h"
+#include "m_argv.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_type.h"
@@ -557,6 +559,10 @@ void LConnection::clientFilesReady()
 
 void LConnection::clientStartGame()
 {
+    // tests: -joinstall S stands for a machine that takes S seconds to load
+    if (M_CheckParm("-joinstall") && M_IsNextParm())
+        I_Sleep(1000 * atoi(M_GetNextParm()));
+
     // Joined, with whatever files the server needs.  The level starts when the server says so
     // (PKT_GAME_START_S2C), or has come with the savegame.
     if (netInterface->on_joined)
@@ -589,7 +595,8 @@ void LConnection::ConnectionTerminated(bool established)
     NetRepair_ServerForget(this);
     if (isConnectionToServer())
     {
-        const bool go_on = established && !awaiting_savegame && netInterface->CL_HostLost();
+        // the one who is to take over needs the game; the others get it from him
+        const bool go_on = established && netInterface->CL_HostLost(awaiting_savegame);
         NetFile_ClientAbort();
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
@@ -948,6 +955,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 const uint32_t ack = stream->readUInt32();
                 if (ack > stream_ack && ack <= netInterface->tic_stream.Head())
                     stream_ack = ack; // they can arrive out of order
+                if (stream->getRemainingBits() >= 8 && stream->readUInt8() && !playing)
+                {
+                    playing = true;
+                    netInterface->SV_SendSuccessor(); // it can take over now
+                }
             }
             break;
 

@@ -6,7 +6,10 @@
 /// them.  Lockstep means the successor already has the whole game: it opens a server, waits for the
 /// others to come back with their keys, and sends each the game the way it does to a joiner.
 
+#include <cstdlib>
 #include <random>
+
+#include <enet/enet.h>
 
 #include "command.h"
 #include "cvars.h"
@@ -18,6 +21,8 @@
 #include "lnet.h"
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netwait.h"
+#include "successor.h"
 #include "ticstream.h"
 
 // Machines notice a lost host up to 30 s apart (the ENet peer timeout).
@@ -29,6 +34,9 @@ static const unsigned REJOIN_FOR = 60;
 static CV_PossibleValue_t hostmigration_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
 /// Auto: a game hosted by a player goes on without them, a dedicated server's game ends with it.
 consvar_t cv_sv_hostmigration = {"sv_hostmigration", "2", CV_SAVE, hostmigration_cons_t};
+
+/// A player name or number: who should host next, whatever the pings say.
+consvar_t cv_sv_nexthost = {"sv_nexthost", "", CV_SAVE, NULL};
 
 static bool MigrationOn()
 {
@@ -52,21 +60,47 @@ uint32_t NewResumeToken()
     return t;
 }
 
-void LNetInterface::SV_SendSuccessor()
+static bool IsPreferred(const PlayerInfo *p)
+{
+    const char *want = cv_sv_nexthost.str;
+    return *want && (!strcasecmp(want, p->name.c_str()) || atoi(want) == p->number);
+}
+
+LConnection *LNetInterface::SV_ChooseSuccessor(int current)
+{
+    // Only one who is in the game can take it over: one still loading has nothing to go on with.
+    std::vector<successor::Candidate> who;
+    for (LConnection *c : client_con)
+        if (!c->player.empty() && c->listen_port && c->playing && c->peer)
+            who.push_back({c->player[0]->number, c->peer->roundTripTime,
+                           IsPreferred(c->player[0])});
+
+    const int number = successor::Choose(who, current);
+    for (LConnection *c : client_con)
+        if (!c->player.empty() && c->player[0]->number == number)
+            return c;
+    return nullptr;
+}
+
+void LNetInterface::SV_CheckSuccessor()
+{
+    // pings and the preference change while the game runs
+    if (nowtime - successor_checked < 2 * TICRATE || !MigrationOn())
+        return;
+    successor_checked = nowtime;
+    LConnection *next = SV_ChooseSuccessor(successor_number);
+    if (next && next->player[0]->number != successor_number)
+        SV_SendSuccessor(next);
+}
+
+void LNetInterface::SV_SendSuccessor(LConnection *next)
 {
     if (!MigrationOn())
         return;
 
-    // The lowest player number.  Not the order of arrival: after a change of host that is whoever
-    // reconnected first, while numbers stay.
-    LConnection *next = nullptr;
-    for (size_t k = 0; k < client_con.size(); k++)
-    {
-        LConnection *c = client_con[k];
-        if (!c->player.empty() && c->listen_port &&
-            (!next || c->player[0]->number < next->player[0]->number))
-            next = c;
-    }
+    if (!next)
+        next = SV_ChooseSuccessor(-1); // who is here has changed
+    successor_number = next ? next->player[0]->number : -1;
     if (!next)
         return;
 
@@ -144,11 +178,16 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
     plan = p;
 }
 
-bool LNetInterface::CL_HostLost()
+bool LNetInterface::InGame()
 {
-    return plan.valid && (game.state == GameInfo::GS_LEVEL ||
-                          game.state == GameInfo::GS_INTERMISSION ||
-                          game.state == GameInfo::GS_FINALE);
+    return game.state == GameInfo::GS_LEVEL || game.state == GameInfo::GS_INTERMISSION ||
+           game.state == GameInfo::GS_FINALE;
+}
+
+bool LNetInterface::CL_HostLost(bool awaiting_game)
+{
+    // following another is possible from anywhere, being followed only with the game
+    return plan.valid && (!plan.me || (!awaiting_game && InGame()));
 }
 
 void LNetInterface::CL_Migrate()
@@ -161,6 +200,7 @@ void LNetInterface::CL_Migrate()
     if (!p.me)
     {
         CONS_Printf("The host has left. Looking for the new one...\n");
+        NetWait_EndJoiner(); // we may have been waiting for the game to start
         CL_Connect(p.host);
         last_server_tic = 0; // the old host's numbering ends here
         resume_token = p.token;

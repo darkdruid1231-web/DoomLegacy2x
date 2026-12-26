@@ -24,6 +24,10 @@ migrate_crash  the same, but the host is killed and says nothing.
 migrate_bots   the host has a bot, which the new host takes over.
 migrate_twice  the new host leaves too, and client 2 takes over.
 migrate_exit   the host leaves between two levels.
+migrate_slow   the host leaves while client 1, next in line, is still loading.  Client 2 takes over
+               and client 1 follows.
+migrate_ping   client 1 has the worse connection, so client 2 is to take over.
+migrate_prefer the host names client 2 with sv_nexthost, so it takes over.
 hosted_bots    a player hosts, two clients join, and there is a bot.
 crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 long    three clients for 3000 tics, leaving the level at tic 600 of every map.
@@ -49,7 +53,8 @@ import dltest
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
-MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit")
+MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
+              "migrate_slow", "migrate_ping", "migrate_prefer")
 
 # ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
 # +2+n the port client n hosts on if it takes over
@@ -105,8 +110,10 @@ elif SCENARIO == "orders":
     s.update(ATTIC="150 kill 1; kill monsters")
 elif SCENARIO in MIGRATIONS:
     s.update(CLIENTS=3, LIMIT=150)
-    if SCENARIO == "migrate_twice":
+    if SCENARIO in ("migrate_twice", "migrate_slow"):
         s.update(TICS=900, LIMIT=200)
+    if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
+        s.update(CLIENTS=2)  # two, so that there is one right answer
 elif SCENARIO == "hosted_bots":
     # like bots, but the server is a player too
     s.update(TICS=600, LIMIT=150, SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 1")
@@ -149,6 +156,16 @@ if SCENARIO == "migrate_exit":
     CLIENT_ARGS += ["-interwait", "999999"]
 if SCENARIO == "migrate_twice":
     HEIR, OTHERS, LEFT = 2, (3,), 2
+# client 1 loads for this long (s): longer than the host stays, shorter than it takes to be dropped
+STALL = 15 if SCENARIO == "migrate_slow" else 0
+SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
+if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
+    HEIR, OTHERS, LEFT = 2, (1,), 2
+
+# Whom a host is to name (sv_nexthost), so that the pings of a busy machine do not decide the
+# test.  migrate_ping leaves it to the pings; in migrate_slow the one named is not ready.
+NEXT_HOST = {"migrate_ping": None, "migrate_prefer": 2}.get(SCENARIO, 1)
+LAG_PORT = PORT + 10  # migrate_ping: client 1 goes through a slow line of its own
 
 # the scenarios name Doom's maps (Heretic has the same); Hexen's are MAP01, MAP02...
 NEXT_MAP = "E1M7"
@@ -200,6 +217,8 @@ def server_args():
             attic = ["-attic", str(HOSTQUIT), "quit"]
         if SCENARIO == "migrate_exit":
             attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
+        if NEXT_HOST:
+            hosted += ["+sv_nexthost", str(NEXT_HOST)]
     return (["-statedump", path("server.txt")] + hosted
             + ["-server", str(players), "-port", str(PORT), "-netpace", "28", "-maxtics", str(TICS * 3)]
             + SERVER_ARGS.split() + attic)
@@ -227,6 +246,16 @@ if NETSIM:
         dltest.fail("no proxy")
 
 
+if SCENARIO == "migrate_ping":
+    lag = dltest.Game(dltest.script("udp_proxy.py", LAG_PORT, PORT, 150, 0, 0), log=path("lag.log"))
+    for _ in range(80):
+        if "ready" in dltest.read(path("lag.log")) or not lag.alive():
+            break
+        time.sleep(0.25)
+    if "ready" not in dltest.read(path("lag.log")):
+        dltest.fail("no slow line")
+
+
 def client(number, tics, extra=()):
     """Start client <number>, which runs <tics> map tics before it quits."""
     args = list(extra)
@@ -245,10 +274,12 @@ def client(number, tics, extra=()):
         if number == HEIR:
             tics += 300
         if SCENARIO == "migrate_twice" and number == 1:
-            args = ["-attic", "500", "quit"] + args
+            args = ["-attic", "500", "quit", "+sv_nexthost", "2"] + args
     name = "client%d" % number
     return start(name, ["-statedump", path(name + ".txt"), "-clientdump"] + CLIENT_ARGS
-                 + ["-connect", "127.0.0.1:%d" % connect_port, "-maxtics", str(tics)] + args, name + ".log")
+                 + ["-connect",
+                    "127.0.0.1:%d" % (LAG_PORT if SCENARIO == "migrate_ping" and number == 1
+                                      else connect_port), "-maxtics", str(tics)] + args, name + ".log")
 
 
 players = []
@@ -264,7 +295,10 @@ elif HOSTQUIT:
     # One at a time: their player numbers say who hosts next, so client n must be player n.
     # Starting them in order is not enough; a lost packet lets a later one get in first.
     for n in range(1, CLIENTS + 1):
-        players.append(client(n, TICS))
+        if STALL and n == 1:
+            players.append(client(n, TICS - SHORT, ["-joinstall", str(STALL)]))
+        else:
+            players.append(client(n, TICS))
         for _ in range(120):
             if "(player %d)" % n in server_log() or not server.alive():
                 break
@@ -405,6 +439,8 @@ if REPAIR:
     sys.exit(0)
 
 if HOSTQUIT:
+    if STALL and "You are the host now" in client_log(1):
+        dltest.fail("client 1 was made host although it was not in the game yet")
     if "You are the host now" not in client_log(HEIR):
         print("FAIL: client %d never took over" % HEIR)
         dltest.tail(path("client%d.log" % HEIR), 8)
@@ -419,7 +455,7 @@ if HOSTQUIT:
     shutil.copyfile(path("client%d.txt" % HEIR), path("server.txt"))
     for n in OTHERS:
         ran = len(tic_lines("client%d.txt" % n))
-        if ran < TICS:
+        if ran < TICS - (SHORT if n == 1 else 0):
             print("FAIL: client %d stopped after %d tics" % (n, ran))
             dltest.tail(path("client%d.log" % n), 8)
             dltest.tail(path("client%d" % n, "stdout.txt"), 30)
