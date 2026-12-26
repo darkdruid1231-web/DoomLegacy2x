@@ -2253,6 +2253,8 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_server1, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_server2, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_server3, 0),
+    // who takes over if we leave: a player's name or number (n_migrate.cpp)
+    menuitem_t(IT_TEXTBOX, NULL, "Next host", &cv_sv_nexthost, 0),
 };
 
 Menu ServerOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(ServerOptions_MI), 28, 40);

@@ -115,7 +115,8 @@ their game because the host left.
      server, whose game ends with it.
    - While all is well the server names a successor and tells every client its address and port.
      Only a client that is in the game can be named; one still loading follows the new host. The
-     client the host names with `sv_nexthost` (name or number) comes first; else the lowest round
+     client the host names with `sv_nexthost` (name or number; "Next host" in the server options menu)
+     comes first; else the lowest round
      trip to the host, where pings within 30 ms count as equal and go by player number.  Each
      client gets a private key to its own players, the successor all of them.
    - Before that the others try to reach each possible successor on the port it would host on
