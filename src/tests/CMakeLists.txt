@@ -1419,14 +1419,18 @@ if(UNIX)
 endif()
 
 
-# "ctest -j" is safe: each test that opens a socket has its own ports, and counts as the two
-# processors its server and client need, so that the machine is not crowded out of its timing.
+# "ctest -j" is safe: each test that opens a socket has its own ports.  The tests over a bad
+# connection (label "netsim", left out by "ctest -LE netsim") count as two processors, so that
+# the machine is not crowded out of their timing.
 get_property(_all DIRECTORY PROPERTY TESTS)
 set(_port 30000)
 foreach(_t ${_all})
   if(_t MATCHES "^(enet_(worldsync|netsim)_|menu_netplay_|enet_multiclient$|wait_players_cmdline$)")
     set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "DL_TEST_PORT=${_port}")
-    set_property(TEST ${_t} PROPERTY PROCESSORS 2)
+    if(_t MATCHES "^enet_netsim_")
+      set_property(TEST ${_t} PROPERTY PROCESSORS 2)
+      set_property(TEST ${_t} APPEND PROPERTY LABELS netsim)
+    endif()
     math(EXPR _port "${_port} + 20")
   endif()
   # xvfb-run -a can hand two tests the same display
