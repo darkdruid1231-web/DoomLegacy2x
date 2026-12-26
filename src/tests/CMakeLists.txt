@@ -1543,8 +1543,11 @@ foreach(_t ${_all})
   endif()
 endforeach()
 
-# The third player must arrive in the break between two levels, which a busy machine on a bad
-# connection can miss (seen twice under "ctest -j4", never alone).
-if(TEST enet_netsim_maps)
-  set_tests_properties(enet_netsim_maps PROPERTIES RUN_SERIAL TRUE)
-endif()
+# Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
+# third player of "maps" must arrive between two levels, and in the migrations the next host must be
+# in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.
+foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit)
+  if(TEST enet_netsim_${_s})
+    set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
+  endif()
+endforeach()
