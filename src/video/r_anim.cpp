@@ -30,6 +30,7 @@
 #include "r_data.h"
 #include "r_defs.h" // for floortypes
 
+#include "m_archive.h"
 #include "m_random.h"
 #include "m_swap.h"
 #include "parser.h"
@@ -105,7 +106,7 @@ class AnimatedMaterial
     framedef_t *frames; ///< the animation frames
     int numframes;      ///< number of frames
     int currentframe;   ///< current frame index
-    float nextchange;   ///< when will the current frame end?
+    float nextchange;   ///< when will the current frame end?  (random ones: in anim_clock tics)
     bool master;        ///< master copy (the one which owns (and deletes) the frames)
     const AnimatedMaterial *follow = nullptr; ///< random-tic slaves copy this master's timing
     int offset = 0;                           ///< ... shifted by this many frames
@@ -203,11 +204,46 @@ AnimatedMaterial::~AnimatedMaterial()
         Z_Free(frames);
 }
 
+// Random animations are part of the game (they roll P_Random), so they run on a clock of their own:
+// one step per tic played, whatever this machine's game.tic says, as a saved game must carry it.
+static tic_t anim_clock = 0;
+static tic_t anim_last_tic = tic_t(-1);
+
+void R_ArchiveAnimations(LArchive &a)
+{
+    // the same WADs make the same list in the same order
+    for (AnimatedMaterial *m : AnimatedMaterial::animated_materials)
+    {
+        if (!m->random || m->follow)
+            continue;
+        Sint32 frame = m->currentframe;
+        Sint32 left = m->started ? Sint32(m->nextchange - anim_clock) : -1;
+        a << frame << left;
+
+        // loading (writing left the values alone)
+        if (frame >= 0 && frame < m->numframes)
+            m->currentframe = frame;
+        m->started = left >= 0;
+        m->nextchange = anim_clock + (left >= 0 ? left : 0);
+        m->mat->tex[0].t = m->frames[m->currentframe].tx;
+    }
+    if (!a.IsStoring())
+        anim_last_tic = tic_t(-1); // the next tic played counts
+}
+
 void R_Update(tic_t t)
 {
+    if (t != anim_last_tic) // once a tic, however many maps are running
+    {
+        anim_last_tic = t;
+        anim_clock++;
+    }
     int n = AnimatedMaterial::animated_materials.size();
     for (int i = 0; i < n; i++)
-        AnimatedMaterial::animated_materials[i]->Update(t);
+    {
+        AnimatedMaterial *m = AnimatedMaterial::animated_materials[i];
+        m->Update(m->random ? anim_clock : t);
+    }
 }
 
 /// Reads and interprets the Boom ANIMATED lump

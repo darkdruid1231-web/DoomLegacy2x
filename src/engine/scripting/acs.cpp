@@ -1074,17 +1074,22 @@ bool Map::ACS_LoadScripts(int lump)
     for (int i = 0; i < ACS_num_scripts; i++)
     {
         int num = LONG(*rover++);
-        acs_script_t &temp = ACS_scripts[num]; // into the map
+        // An "open" script is stored as 1000 + its number.  Hexen knows it by the number alone,
+        // and so must the map: ACS_Terminate and a saved game look it up by that.
+        const bool open = num >= ACS_AUTOSTART_BASE;
+        int number = open ? num - ACS_AUTOSTART_BASE : num;
+        if (ACS_scripts.count(number))
+            number = num; // both N and 1000 + N: keep the two apart
+        acs_script_t &temp = ACS_scripts[number]; // into the map
 
         // fill in the properties
-        temp.number = num;
+        temp.number = number;
         temp.code = reinterpret_cast<Sint32 *>(ACS_base + LONG(*rover++));
         temp.num_args = LONG(*rover++);
         temp.wait_data = 0;
 
-        if (temp.number >= ACS_AUTOSTART_BASE)
+        if (open)
         {
-            temp.number -= ACS_AUTOSTART_BASE; // TODO overlap with normal scripts?
             ACS_StartOpenScript(&temp);
             temp.state = ACS_running;
         }

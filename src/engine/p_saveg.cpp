@@ -33,6 +33,7 @@
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "r_main.h"
 #include "g_level.h"
 #include "g_blockmap.h"
 #include "g_map.h"
@@ -129,6 +130,9 @@ int acs_t::Marshal(LArchive &a)
     {
         a << temp;
         def = mp->ACS_FindScript(temp);
+        if (!def)
+            I_Error("Saved game runs ACS script %d, which this map does not have!\n", temp);
+        def->instance = this;
         a << temp;
         ip = reinterpret_cast<Sint32 *>(&mp->ACS_base[temp]);
         a.Read((byte *)stack, sizeof(stack));
@@ -1518,6 +1522,9 @@ int Map::Unserialize(LArchive &a)
         delete th;
     }
     InitThinkers();
+    // the running scripts went with the thinkers; the loaded ones claim theirs again
+    for (acs_script_iter_t i = ACS_scripts.begin(); i != ACS_scripts.end(); i++)
+        i->second.instance = NULL;
 
     a << starttic << maptic;
     a << kills << items << secrets;
@@ -2438,6 +2445,8 @@ int GameInfo::Serialize(LArchive &a)
     a.Marker(MARK_GROUP);
     {
         a << (n = P_GetRandIndex());
+        if (game.mode == gm_hexen)
+            R_ArchiveAnimations(a);
 
         const char *temp = S.GetMusic();
         string mus;
@@ -2578,6 +2587,8 @@ int GameInfo::Unserialize(LArchive &a)
 
     a << n;
     P_SetRandIndex(n);
+    if (game.mode == gm_hexen)
+        R_ArchiveAnimations(a);
 
     string mus;
     a << mus;

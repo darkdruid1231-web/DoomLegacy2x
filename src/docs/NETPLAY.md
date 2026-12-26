@@ -155,8 +155,10 @@ their game because the host left.
   not).
 - Joining with splitscreen is not tested.
 - The exact savegame state has been checked with Doom and with Heretic (`save_exact_heretic`,
-  `enet_worldsync_heretic_*`; both need `heretic.wad` in the build directory). Hexen keeps more
-  (scripts, sound sequences, polyobjects) and has not been checked.
+  `enet_worldsync_heretic_*`; both need `heretic.wad` in the build directory).
+- Hexen: players who start together stay in step (combat, deathmatch and kicking tried on MAP01,
+  no automated test yet). **Joining a running game does not work yet**: a loaded game drifts after
+  about half a minute of play, first seen in the falling leaves. Changing maps is untested.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.
 - A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.

@@ -599,6 +599,11 @@ void R_ServerInit()
     materials.ReadTextures();
     // materials.Inventory();
 
+    // Texture animations, inserted into the cache in place of the originals.  Hexen's random frame
+    // lengths roll the game's P_Random, so a dedicated server must run them as a player does.
+    if (R_Read_ANIMDEFS(fc.FindNumForName("ANIMDEFS")) < 0)
+        R_Read_ANIMATED(fc.FindNumForName("ANIMATED"));
+
     // set the default items for sprite and model caches
     CONS_Printf("Initializing sprites and models...\n");
     R_InitSprites();
@@ -610,11 +615,6 @@ void R_Init()
 {
     CONS_Printf("Initializing the renderer...\n");
     // TestAnims();
-
-    // Read texture animations, insert them into the cache, replacing the originals.
-    CONS_Debug(dbg::CAT_VIDEO, "R_Init: reading ANIMDEFS/ANIMATED\n");
-    if (R_Read_ANIMDEFS(fc.FindNumForName("ANIMDEFS")) < 0)
-        R_Read_ANIMATED(fc.FindNumForName("ANIMATED"));
 
     // prepare the window border textures
     CONS_Debug(dbg::CAT_VIDEO, "R_Init: R_InitViewBorder\n");

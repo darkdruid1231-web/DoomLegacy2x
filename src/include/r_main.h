@@ -167,6 +167,8 @@ void R_Init();
 
 /// Updates internal renderer state to the given tic.
 void R_Update(tic_t t);
+/// Saves or loads where the animations with random frame lengths stand (Hexen).
+void R_ArchiveAnimations(class LArchive &a);
 
 // just sets setsizeneeded true
 extern bool setsizeneeded;
