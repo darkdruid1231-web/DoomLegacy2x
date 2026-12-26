@@ -86,7 +86,7 @@
 // the player preview on the player setup screen, in pixels
 #define PLBOXX 228
 #define PLBOXW 64
-#define PLBOXH 72
+#define PLBOXH (game.mode >= gm_heretic ? 80 : 72) // whole border tiles
 #define PLAYER_VALUES_END 216 // the values end left of it
 #define SLIDER_RANGE 10
 #define SLIDER_WIDTH (8 * SLIDER_RANGE + 6)
@@ -864,8 +864,12 @@ void Menu::DrawMenu()
                     break;
 
                 case IT_CV_TEXTBOX:
-                    // under the label, clear of it; DrawTextBox takes pixels
-                    s_menuBackend->DrawTextBox(x + 8, dy + 18, MAXSTRINGLENGTH * 8, 8);
+                    // under the label, and clear of it and the next row; DrawTextBox takes
+                    // pixels.  Heretic and Hexen border tiles are 16 high, and 4 outside.
+                    if (game.mode >= gm_heretic)
+                        s_menuBackend->DrawTextBox(x + 8, dy + 14, MAXSTRINGLENGTH * 8, 16);
+                    else
+                        s_menuBackend->DrawTextBox(x + 8, dy + 18, MAXSTRINGLENGTH * 8, 8);
                     if (items[i].flags & IT_TEXTBOX_IN_USE)
                     {
                         const char *t = textbox.GetText();
@@ -1845,9 +1849,9 @@ void serverinfo_t::Draw(int x, int y)
     char *p = va("%d", ping);
     MenuText()->DrawString(x + 184 - MenuText()->StringWidth(p), y, p, V_SCALE);
     p = va("%d/%d", players, maxplayers);
-    MenuText()->DrawString(x + 250 - MenuText()->StringWidth(p), y, p, V_SCALE);
+    MenuText()->DrawString(x + 240 - MenuText()->StringWidth(p), y, p, V_SCALE);
     p = va("%s", gt_name.c_str());
-    MenuText()->DrawString(x + 256, y, p, V_SCALE); // after the count, whatever its width
+    MenuText()->DrawString(x + 248, y, p, V_SCALE); // after the count, whatever its width
 }
 
 // Only rows with a server behind them can be chosen.  Kept up to date by the ticker as well as
@@ -1871,9 +1875,12 @@ void Menu::DrawConnect()
     UpdateServerRows();
     DrawMenu();
     const int hy = cy - STRINGHEIGHT;
-    MenuText()->DrawString(x + 164, hy, "ping", V_WHITEMAP | V_SCALE);
-    MenuText()->DrawString(x + 222, hy, "plys", V_WHITEMAP | V_SCALE);
-    MenuText()->DrawString(x + 256, hy, "type", V_WHITEMAP | V_SCALE);
+    // each over its column: ping and players end where their numbers do
+    MenuText()->DrawString(x + 184 - MenuText()->StringWidth("ping"), hy, "ping",
+                           V_WHITEMAP | V_SCALE);
+    MenuText()->DrawString(x + 240 - MenuText()->StringWidth("plys"), hy, "plys",
+                           V_WHITEMAP | V_SCALE);
+    MenuText()->DrawString(x + 248, hy, "type", V_WHITEMAP | V_SCALE);
     if (n <= 0)
         MenuText()->DrawString(x, cy, "No servers found", V_SCALE);
     else
