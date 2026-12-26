@@ -261,11 +261,16 @@ if KICKED_AT:
         time.sleep(0.25)
     players.append(client(2, TICS))
 elif HOSTQUIT:
-    # One at a time: their player numbers say who hosts next.  A playing host's log is buffered,
-    # so there is nothing to wait for; the game does not start before the last one is in.
+    # One at a time: their player numbers say who hosts next, so client n must be player n.
+    # Starting them in order is not enough; a lost packet lets a later one get in first.
     for n in range(1, CLIENTS + 1):
         players.append(client(n, TICS))
-        time.sleep(2)
+        for _ in range(120):
+            if "(player %d)" % n in server_log() or not server.alive():
+                break
+            time.sleep(0.25)
+        if "(player %d)" % n not in server_log():
+            dltest.fail("client %d did not become player %d" % (n, n))
     if SCENARIO == "migrate_crash":
         # The case is about players who are in the game: each must be running it, too, before
         # the host dies.  One that is still loading Freedoom on a small CI machine is not.
@@ -346,6 +351,28 @@ def same_at_end(number, tics):
     return theirs[first:first + tics] == mine
 
 
+def show_difference(number, tics):
+    """Where same_at_end() found the client to part from the server."""
+    mine = dltest.blocks(path("client%d.txt" % number))
+    theirs = dltest.blocks(path("server.txt"))
+    print("client %d: %d tics, the server: %d; compared the last %d" % (number, len(mine), len(theirs), tics))
+    mine = mine[-tics:]
+    print("client's last:", mine[-1].split("\n")[0], " server's last:", theirs[-1].split("\n")[0])
+    if mine[0] not in theirs:
+        print("the server never had the first of them:", mine[0].split("\n")[0])
+        return
+    theirs = theirs[theirs.index(mine[0]):]
+    for i, (a, b) in enumerate(zip(mine, theirs)):
+        if a != b:
+            print("first difference, %d tics in:" % i)
+            differing = [(x, y) for x, y in zip(a.split("\n"), b.split("\n")) if x != y]
+            for x, y in differing[:3]:
+                print("  client:", x)
+                print("  server:", y)
+            return
+    print("the server has only %d of them" % len(theirs))
+
+
 def tic_lines(name):
     return [line for line in dltest.lines(path(name)) if line.startswith("T ")]
 
@@ -398,6 +425,7 @@ if HOSTQUIT:
             dltest.tail(path("client%d" % n, "stdout.txt"), 30)
             sys.exit(1)
         if not same_at_end(n, 300):
+            show_difference(n, 300)
             dltest.fail("client %d differs from the new host" % n)
     last = int(tic_lines("server.txt")[-1].split()[1])
     if last < HOSTQUIT + 300:

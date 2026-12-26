@@ -44,6 +44,13 @@ cd src/build
 ctest --output-on-failure
 ```
 
+While working, leave out the slow netplay tests over a bad connection unless the change touches networking. Run the full set before each pull request.
+
+```bash
+ctest -j4 -LE netsim    # quick set
+ctest -j4               # full set
+```
+
 WAD and 1.48.18 tests exit **77** when their inputs are missing (`SKIP_RETURN_CODE 77`). That is a skip, not a failure. CTest passes `${CMAKE_BINARY_DIR}/DOOM1.WAD` and the build directory. To run them instead of skipping:
 
 1. Put shareware `DOOM1.WAD` in the build directory (`src/build/DOOM1.WAD`). Do not commit it.
