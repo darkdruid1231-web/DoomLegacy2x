@@ -548,7 +548,7 @@ set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 
 
 foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
-           migrate_ping migrate_prefer)
+           migrate_ping migrate_prefer migrate_unreachable)
   add_test(NAME enet_worldsync_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

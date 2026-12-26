@@ -118,6 +118,10 @@ their game because the host left.
      client the host names with `sv_nexthost` (name or number) comes first; else the lowest round
      trip to the host, where pings within 30 ms count as equal and go by player number.  Each
      client gets a private key to its own players, the successor all of them.
+   - Before that the others try to reach each possible successor on the port it would host on
+     (`netprobe.h`, small datagrams, 4 s). Whoever the fewest cannot reach is considered first, ahead
+     of the preference and the ping; the host is warned if even they cannot be reached by all.
+     Nothing is opened in any router.
    - When the host is lost the successor opens a server, takes over the bots, and waits up to 40 s.
      The others reconnect, reclaim their players by key, and get the game from the successor the way
      a joiner does.  Then the host's players leave and play goes on.  Machines can notice the loss

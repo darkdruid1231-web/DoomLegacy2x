@@ -25,6 +25,7 @@
 #ifndef n_interface_h
 #define n_interface_h 1
 
+#include "netprobe.h"
 #include "ticstream.h"
 #include "tnl_stub.h"
 #include "doomdef.h"
