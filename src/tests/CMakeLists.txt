@@ -593,6 +593,17 @@ add_test(NAME save_exact_hexen
 set_tests_properties(save_exact_hexen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "DL_MAPS=1 2 3")
 
+# Saving, loading and joining while Hexen's polyobjs move.
+add_test(NAME save_exact_hexen_polys
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "DL_MAPS=1 2 5;DL_ARGS=-movepolys 60")
+add_test(NAME enet_worldsync_hexen_polys
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} polys)
+set_tests_properties(enet_worldsync_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
         ${CMAKE_BINARY_DIR}/chex.wad ${CMAKE_BINARY_DIR})

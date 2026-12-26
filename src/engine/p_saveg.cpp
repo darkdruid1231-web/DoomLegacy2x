@@ -320,7 +320,16 @@ int pusher_t::Marshal(LArchive &a)
 
 int polyobject_t::Marshal(LArchive &a)
 {
-    a << poly->id;
+    unsigned id = a.IsStoring() ? poly->id : 0;
+    a << id;
+    if (!a.IsStoring())
+    {
+        // the map has built its polyobjs already, mover and polyobj point at each other
+        poly = mp->PO_FindPolyobj(id);
+        if (!poly)
+            I_Error("A saved mover has an unknown polyobj %u.\n", id);
+        poly->thinker = this;
+    }
     return 0;
 }
 

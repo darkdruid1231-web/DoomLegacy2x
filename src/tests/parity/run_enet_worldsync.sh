@@ -119,6 +119,11 @@ long)
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     ATTIC="600 exitlevel" ;;
+polys)
+    # Hexen: every polyobj moves from tic 100 and two clients join while they do
+    CLIENTS=1; TICS=700; SERVER_ARGS="-warp 1 -skill 4 -movepolys 100"
+    CLIENT_ARGS="-netmove -netfight -movepolys 100"
+    JOIN_AT="150 250"; JOIN_TICS=300 ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
