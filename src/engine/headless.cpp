@@ -527,8 +527,8 @@ void OnTic(Map *m)
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)
-            fprintf(out, "M poly %u %d %d %u\n", m->polyobjs[i].id, m->polyobjs[i].origin.x.value(),
-                    m->polyobjs[i].origin.y.value(), unsigned(m->polyobjs[i].angle));
+            fprintf(out, "M poly %u %d %d %u\n", m->polyobjs[i].id, int(m->polyobjs[i].origin.x.value()),
+                    int(m->polyobjs[i].origin.y.value()), unsigned(m->polyobjs[i].angle));
     // Flush every tic so a parity bisect can stop the process at the first mismatch
     // instead of waiting for the whole demo to exit.
     fflush(out);
