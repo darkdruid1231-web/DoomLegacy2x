@@ -544,11 +544,19 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # The same in Heretic; skipped without heretic.wad in the build directory.
-foreach(_s combat join kick maps dm bots)
+foreach(_s combat join kick maps warp dm bots)
   add_test(NAME enet_worldsync_heretic_${_s}
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
           ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_worldsync_heretic_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
+# And in Hexen; skipped without hexen.wad.
+foreach(_s combat join kick maps warp dm bots)
+  add_test(NAME enet_worldsync_hexen_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_worldsync_hexen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
@@ -577,6 +585,13 @@ add_test(NAME save_exact_heretic
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
         ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact_heretic PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
+# And Hexen, with its scripts, leaves, lightning and random animations.
+add_test(NAME save_exact_hexen
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact_hexen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "DL_MAPS=1 2 3")
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
