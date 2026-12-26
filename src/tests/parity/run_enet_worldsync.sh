@@ -211,21 +211,12 @@ if [ "$KICKED_AT" ]; then
     done
     client 2 "$TICS"
 elif [ "$HOSTQUIT" ]; then
-    client 1 "$TICS"
-    i=0
-    until grep -qs "(player 2)" "$T/server.log" "$T/server/stdout.txt" || [ "$i" -ge 80 ]; do
-        i=$((i + 1))
-        sleep 0.25
-    done
-    # one at a time: their player numbers say who hosts next
-    n=2
+    # One at a time: their player numbers say who hosts next.  A playing host's log is buffered,
+    # so there is nothing to wait for; the game does not start before the last one is in.
+    n=1
     while [ "$n" -le "$CLIENTS" ]; do
         client "$n" "$TICS"
-        i=0
-        until grep -qs "(player $((n + 1)))" "$T/server.log" "$T/server/stdout.txt" || [ "$i" -ge 80 ]; do
-            i=$((i + 1))
-            sleep 0.25
-        done
+        sleep 2
         n=$((n + 1))
     done
     if [ "$SCENARIO" = migrate_crash ]; then
