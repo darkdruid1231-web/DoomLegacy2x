@@ -24,6 +24,8 @@ migrate_crash  the same, but the host is killed and says nothing.
 migrate_bots   the host has a bot, which the new host takes over.
 migrate_twice  the new host leaves too, and client 2 takes over.
 migrate_exit   the host leaves between two levels.
+migrate_slow   the host leaves while client 1, next in line, is still loading.  Client 2 takes over
+               and client 1 follows.
 hosted_bots    a player hosts, two clients join, and there is a bot.
 crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 long    three clients for 3000 tics, leaving the level at tic 600 of every map.
@@ -49,7 +51,8 @@ import dltest
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
-MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit")
+MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
+              "migrate_slow")
 
 # ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
 # +2+n the port client n hosts on if it takes over
@@ -105,7 +108,7 @@ elif SCENARIO == "orders":
     s.update(ATTIC="150 kill 1; kill monsters")
 elif SCENARIO in MIGRATIONS:
     s.update(CLIENTS=3, LIMIT=150)
-    if SCENARIO == "migrate_twice":
+    if SCENARIO in ("migrate_twice", "migrate_slow"):
         s.update(TICS=900, LIMIT=200)
 elif SCENARIO == "hosted_bots":
     # like bots, but the server is a player too
@@ -149,6 +152,11 @@ if SCENARIO == "migrate_exit":
     CLIENT_ARGS += ["-interwait", "999999"]
 if SCENARIO == "migrate_twice":
     HEIR, OTHERS, LEFT = 2, (3,), 2
+# client 1 loads for this long (s): longer than the host stays, shorter than it takes to be dropped
+STALL = 15 if SCENARIO == "migrate_slow" else 0
+SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
+if STALL:
+    HEIR, OTHERS = 2, (1, 3)
 
 # the scenarios name Doom's maps (Heretic has the same); Hexen's are MAP01, MAP02...
 NEXT_MAP = "E1M7"
@@ -264,7 +272,10 @@ elif HOSTQUIT:
     # One at a time: their player numbers say who hosts next, so client n must be player n.
     # Starting them in order is not enough; a lost packet lets a later one get in first.
     for n in range(1, CLIENTS + 1):
-        players.append(client(n, TICS))
+        if STALL and n == 1:
+            players.append(client(n, TICS - SHORT, ["-joinstall", str(STALL)]))
+        else:
+            players.append(client(n, TICS))
         for _ in range(120):
             if "(player %d)" % n in server_log() or not server.alive():
                 break
@@ -405,6 +416,8 @@ if REPAIR:
     sys.exit(0)
 
 if HOSTQUIT:
+    if STALL and "You are the host now" in client_log(1):
+        dltest.fail("client 1 was made host although it was not in the game yet")
     if "You are the host now" not in client_log(HEIR):
         print("FAIL: client %d never took over" % HEIR)
         dltest.tail(path("client%d.log" % HEIR), 8)
@@ -419,7 +432,7 @@ if HOSTQUIT:
     shutil.copyfile(path("client%d.txt" % HEIR), path("server.txt"))
     for n in OTHERS:
         ran = len(tic_lines("client%d.txt" % n))
-        if ran < TICS:
+        if ran < TICS - (SHORT if n == 1 else 0):
             print("FAIL: client %d stopped after %d tics" % (n, ran))
             dltest.tail(path("client%d.log" % n), 8)
             dltest.tail(path("client%d" % n, "stdout.txt"), 30)

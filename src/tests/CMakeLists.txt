@@ -532,7 +532,7 @@ add_test(NAME enet_worldsync_long
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
-           migrate migrate_crash migrate_bots migrate_twice migrate_exit)
+           migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   add_test(NAME enet_worldsync_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -585,7 +585,7 @@ endforeach()
 
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
 foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
-           migrate migrate_crash migrate_bots migrate_twice migrate_exit)
+           migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   add_test(NAME enet_netsim_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -1440,7 +1440,7 @@ endforeach()
 # Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
 # third player of "maps" must arrive between two levels, and in the migrations the next host must be
 # in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.
-foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit)
+foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   if(TEST enet_netsim_${_s})
     set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
   endif()

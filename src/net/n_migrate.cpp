@@ -18,6 +18,7 @@
 #include "lnet.h"
 #include "n_connection.h"
 #include "n_interface.h"
+#include "n_netwait.h"
 #include "ticstream.h"
 
 // Machines notice a lost host up to 30 s apart (the ENet peer timeout).
@@ -57,13 +58,14 @@ void LNetInterface::SV_SendSuccessor()
     if (!MigrationOn())
         return;
 
+    // Only one who is in the game can take it over: one still loading has nothing to go on with.
     // The lowest player number.  Not the order of arrival: after a change of host that is whoever
     // reconnected first, while numbers stay.
     LConnection *next = nullptr;
     for (size_t k = 0; k < client_con.size(); k++)
     {
         LConnection *c = client_con[k];
-        if (!c->player.empty() && c->listen_port &&
+        if (!c->player.empty() && c->listen_port && c->playing &&
             (!next || c->player[0]->number < next->player[0]->number))
             next = c;
     }
@@ -144,11 +146,16 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
     plan = p;
 }
 
-bool LNetInterface::CL_HostLost()
+bool LNetInterface::InGame()
 {
-    return plan.valid && (game.state == GameInfo::GS_LEVEL ||
-                          game.state == GameInfo::GS_INTERMISSION ||
-                          game.state == GameInfo::GS_FINALE);
+    return game.state == GameInfo::GS_LEVEL || game.state == GameInfo::GS_INTERMISSION ||
+           game.state == GameInfo::GS_FINALE;
+}
+
+bool LNetInterface::CL_HostLost(bool awaiting_game)
+{
+    // following another is possible from anywhere, being followed only with the game
+    return plan.valid && (!plan.me || (!awaiting_game && InGame()));
 }
 
 void LNetInterface::CL_Migrate()
@@ -161,6 +168,7 @@ void LNetInterface::CL_Migrate()
     if (!p.me)
     {
         CONS_Printf("The host has left. Looking for the new one...\n");
+        NetWait_EndJoiner(); // we may have been waiting for the game to start
         CL_Connect(p.host);
         last_server_tic = 0; // the old host's numbering ends here
         resume_token = p.token;

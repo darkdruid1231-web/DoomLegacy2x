@@ -299,7 +299,8 @@ class LNetInterface
 
     void SV_SendSuccessor();
     void CL_HandleSuccessor(BitStream *stream);
-    bool CL_HostLost(); ///< client: can the game go on without the host?
+    bool CL_HostLost(bool awaiting_game); ///< client: can the game go on without the host?
+    static bool InGame(); ///< is a game under way here?
     void CL_Migrate();  ///< then go on: become the host, or find the new one
     bool MigrationWaiting(); ///< new host: true while the game waits for the others
 

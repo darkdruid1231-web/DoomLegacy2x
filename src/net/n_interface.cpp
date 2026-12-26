@@ -819,8 +819,10 @@ void LNetInterface::CL_SendTicAck()
         return;
     acked = got;
     acked_at = nowtime;
-    uint8_t buf[5] = {PKT_TICACK_C2S, uint8_t(got), uint8_t(got >> 8), uint8_t(got >> 16),
-                      uint8_t(got >> 24)};
+    // whether we have the game, so that we could take it over
+    const bool playing = !server_con->awaiting_game() && InGame();
+    uint8_t buf[6] = {PKT_TICACK_C2S,     uint8_t(got),        uint8_t(got >> 8),
+                      uint8_t(got >> 16), uint8_t(got >> 24), uint8_t(playing)};
     sendUnreliableTo(server_con, buf, sizeof(buf));
 }
 
