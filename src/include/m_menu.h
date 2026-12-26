@@ -24,6 +24,7 @@
 #ifndef m_menu_h
 #define m_menu_h 1
 
+#include <string>
 #include "doomtype.h"
 
 //===========================================================================
@@ -181,6 +182,9 @@ class Menu
 
   public:
     static bool active; ///< menu is currently open
+
+    /// "Title / item" of what is showing, "closed" without a menu (headless -keys)
+    static std::string Describe();
 
     /// constructor
     Menu(const char *tpic,

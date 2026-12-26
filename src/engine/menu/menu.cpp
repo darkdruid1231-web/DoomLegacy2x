@@ -81,6 +81,7 @@
 #define FONTBHEIGHT 20
 #define SMALLLINEHEIGHT 8
 #define STRINGHEIGHT 10
+#define TEXTBOXHEIGHT 26
 #define SLIDER_RANGE 10
 #define SLIDER_WIDTH (8 * SLIDER_RANGE + 6)
 #define MAXSTRINGLENGTH 32
@@ -719,6 +720,7 @@ void Menu::DrawMenu()
         int panel_w = BASEVIDWIDTH - (menu_style.panel_margin * 2);
         int panel_y = max(menu_style.panel_margin, y - menu_style.panel_padding);
         int panel_h = numitems * LINEHEIGHT + menu_style.panel_padding * 2;
+        panel_h = min(panel_h, BASEVIDHEIGHT - panel_y); // never past the screen
         s_menuBackend->DrawBackgroundFill(panel_x, panel_y, panel_w, panel_h);
     }
 
@@ -803,6 +805,7 @@ void Menu::DrawMenu()
 
                 case IT_CV_TEXTBOX:
                     s_menuBackend->DrawTextBox(x, dy + 4, MAXSTRINGLENGTH, 1);
+                    s_menuBackend->DrawHudFontString(x, dy, items[i].text, flags);
                     if (items[i].flags & IT_TEXTBOX_IN_USE)
                     {
                         const char *t = textbox.GetText();
@@ -816,7 +819,7 @@ void Menu::DrawMenu()
                     }
                     else
                         s_menuBackend->DrawHudFontString(x + 8, dy + 12, cv->str, V_SCALE);
-                    h = 26;
+                    h = TEXTBOXHEIGHT;
                     break;
 
                 case IT_CV_BIGSLIDER:
@@ -1710,12 +1713,19 @@ void M_StartServerMenu(int choice)
 
 CV_PossibleValue_t serversearch_cons_t[] = {{0, "LAN"}, {1, "Internet"}, {0, NULL}};
 static consvar_t cv_menu_serversearch = {"serversearch", "0", CV_HIDDEN, serversearch_cons_t};
+// where a friend is, for a game no search finds: "host" or "host:port"
+static consvar_t cv_menu_joinaddress = {"joinaddress", "", CV_SAVE, NULL};
+// the rows of the Connect menu before the first server
+static const int CONNECT_ROWS = 5;
 
 void M_Connect(int choice)
 {
+    const int row = choice - CONNECT_ROWS;
+    if (row < 0 || size_t(row) >= game.net->serverlist.size())
+        return; // the row was emptied by a new search
     // do not call menuexitfunc
     Menu::Close(false);
-    game.net->CL_Connect(game.net->serverlist[choice - 3]->addr);
+    game.net->CL_Connect(game.net->serverlist[row]->addr);
 }
 
 // m_menu.c:1202: search the LAN, or the Internet through the master server
@@ -1724,15 +1734,30 @@ void M_Refresh(int choice)
     game.net->CL_StartPinging(false, cv_menu_serversearch.value == 1);
 }
 
+static void M_ConnectAddress(int choice)
+{
+    if (!cv_menu_joinaddress.str[0])
+    {
+        mbox.Set("Enter the server's address first\n");
+        return;
+    }
+    Address a(std::string(cv_menu_joinaddress.str), game.net->game_port);
+    if (!a.valid)
+    {
+        mbox.Set("That address was not found\n");
+        return;
+    }
+    Menu::Close(false);
+    game.net->CL_Connect(a);
+}
+
 static menuitem_t Connect_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Search the", &cv_menu_serversearch, 0),
     menuitem_t(IT_CALL, NULL, "Refresh", M_Refresh, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Address", &cv_menu_joinaddress, 0),
+    menuitem_t(IT_CALL, NULL, "Join this address", M_ConnectAddress, 0),
     menuitem_t(
         IT_NONE | IT_STRING | IT_WHITE, NULL, "Server Name                    ping   plys type"),
-    menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
-    menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
-    menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
-    menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
@@ -1746,36 +1771,40 @@ static menuitem_t Connect_MI[] = {
 
 void serverinfo_t::Draw(int x, int y)
 {
-    hud_font->DrawString(x, y, name.c_str(), V_SCALE);
+    hud_font->DrawString(x, y, va("%.18s", name.c_str()), V_SCALE); // clear of the ping
     char *p = va("%d", ping);
     hud_font->DrawString(x + 184 - hud_font->StringWidth(p), y, p, V_SCALE);
     p = va("%d/%d", players, maxplayers);
     hud_font->DrawString(x + 250 - hud_font->StringWidth(p), y, p, V_SCALE);
     p = va("%s", gt_name.c_str());
-    hud_font->DrawString(x + 270 - hud_font->StringWidth(p), y, p, V_SCALE);
+    hud_font->DrawString(x + 256, y, p, V_SCALE); // after the count, whatever its width
+}
+
+// Only rows with a server behind them can be chosen.  Kept up to date by the ticker as well as
+// by the drawer: a search empties the list at once.
+static void UpdateServerRows()
+{
+    const size_t n = game.net ? game.net->serverlist.size() : 0;
+    for (size_t i = CONNECT_ROWS; i < sizeof(Connect_MI) / sizeof(Connect_MI[0]); i++)
+        Connect_MI[i].flags = (i - CONNECT_ROWS < n) ? IT_CALL : IT_NONE | IT_STRING;
 }
 
 void Menu::DrawConnect()
 {
     int i = 0, n = game.net->serverlist.size();
-    int cy = y + 3 * STRINGHEIGHT;
-    int m = numitems - 3;
+    // below the rows before it: CONNECT_ROWS of them, one the taller address box
+    int cy = y + (CONNECT_ROWS - 1) * STRINGHEIGHT + TEXTBOXHEIGHT;
+    int m = numitems - CONNECT_ROWS;
 
     n = min(n, m);
 
+    UpdateServerRows();
+    DrawMenu(); // first: its background panel would cover the list
     if (n <= 0)
         hud_font->DrawString(x, cy, "No servers found", V_SCALE);
     else
         for (; i < n; i++)
-        {
             game.net->serverlist[i]->Draw(x, cy + i * STRINGHEIGHT);
-            Connect_MI[i + 3].flags = IT_CALL;
-        }
-
-    for (; i < m; i++)
-        Connect_MI[i + 3].flags = IT_NONE | IT_STRING;
-
-    DrawMenu();
 }
 
 bool M_CancelConnect()
@@ -2050,7 +2079,6 @@ void M_StartHostGame(int local_players)
     }
 
     cv_splitscreen.Set(va("%d", local_players)); // index 0=1p→sc=0, 1=2p→sc=1, etc.
-    cv_publicserver.Set("1"); // Allow network connections
 
     // Start the server setup menu
     Menu::SetupNextMenu(&Serverdef);
@@ -2905,6 +2933,9 @@ Menu::Menu(const char *tpic,
 /// Updates pointer animation, implements vidmode testing
 void Menu::Ticker()
 {
+    if (active && currentMenu == &Connectdef)
+        UpdateServerRows();
+
     if (--AnimCount <= 0)
     {
         AnimCount = 8;
@@ -2921,6 +2952,26 @@ void Menu::Ticker()
 }
 
 /// Open menu eats all events. Closed menu only eats F-keys and esc.
+std::string Menu::Describe()
+{
+    if (mbox.Active())
+    {
+        std::string s = mbox.text ? mbox.text : "";
+        return "message: " + s.substr(0, s.find('\n'));
+    }
+    if (!active || !currentMenu)
+        return "closed";
+    std::string s = currentMenu->title ? currentMenu->title : "?";
+    const menuitem_t &item = currentMenu->items[itemOn];
+    s += " / ";
+    const int row = itemOn - CONNECT_ROWS;
+    if (currentMenu == &Connectdef && row >= 0 && size_t(row) < game.net->serverlist.size())
+        s += "server " + game.net->serverlist[row]->name;
+    else
+        s += item.text ? item.text : item.pic ? item.pic : "";
+    return s;
+}
+
 bool Menu::Responder(event_t *ev)
 {
     static tic_t mousewait = 0;
@@ -3533,6 +3584,7 @@ void Menu::Startup()
     cv_menu_skill.Reg();
     cv_menu_startmap.Reg();
     cv_menu_serversearch.Reg();
+    cv_menu_joinaddress.Reg();
 
     cv_menu_playername.Reg();
     cv_menu_playercolor.Reg();

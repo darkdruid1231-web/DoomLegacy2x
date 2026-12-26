@@ -125,6 +125,17 @@ their game because the host left.
    - Checks: ctest `enet_worldsync_migrate`, `_crash` (the host is killed), `_bots`, `_twice`,
      `_exit` (between levels), and the same as `enet_netsim_*`.
 
+## Hosting and joining from the menus
+
+- **Host:** Multiplayer > Online Play > Host Game. "Public Server" on the next screen lists the game
+  with the internet master server; it is the owner's choice, and LAN players find the game without it.
+- **Join:** Multiplayer > Online Play > Join Game. Games on the local network are listed. "Address"
+  takes `host` or `host:port` for a game the search cannot find, then "Join this address".
+- A player whose join fails, or who loses the server, is told on screen.
+- Checks: ctest `menu_netplay_*` (`tests/parity/run_menu_netplay.sh`, which presses keys with
+  `-keys`). They run on one computer: two computers on a real network have not been tried, and a
+  firewall may need to let the game's UDP port (5029, `-port`) through.
+
 ## Known limits now
 
 - **Host migration:** over the internet the successor must be reachable (port forwarding); there is
@@ -137,7 +148,7 @@ their game because the host left.
   Playing alone is as in 1x.
 - Both ends need the same network format: raise `NET_PROTOCOL` (`n_connection.h`) with every change
   to the packets.
-- Steps 4 to 6 are not done.
+- Steps 4 and 5 are not finished.
 - Server console commands that change the game (`kill <player>`, `kill monsters`, `runacs`,
   `fs_runscript`) are sent to every machine as a `ServerOrder`.  A new one must be too.
 - Cheats are off in a net game, as in 1x (which also refuses them in local multiplayer; 2x does
