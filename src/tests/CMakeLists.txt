@@ -486,7 +486,6 @@ add_test(NAME switches_smoke
 set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
-if(UNIX)
 add_test(NAME enet_multiclient
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -593,7 +592,6 @@ foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
   set_tests_properties(enet_netsim_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
       ENVIRONMENT "DL_NETSIM=150 80 10")
 endforeach()
-endif()
 
 add_test(NAME wait_players_cmdline
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.py
@@ -1419,14 +1417,18 @@ if(UNIX)
 endif()
 
 
-# "ctest -j" is safe: each test that opens a socket has its own ports, and counts as the two
-# processors its server and client need, so that the machine is not crowded out of its timing.
+# "ctest -j" is safe: each test that opens a socket has its own ports.  The tests over a bad
+# connection (label "netsim", left out by "ctest -LE netsim") count as two processors, so that
+# the machine is not crowded out of their timing.
 get_property(_all DIRECTORY PROPERTY TESTS)
 set(_port 30000)
 foreach(_t ${_all})
   if(_t MATCHES "^(enet_(worldsync|netsim)_|menu_netplay_|enet_multiclient$|wait_players_cmdline$)")
     set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "DL_TEST_PORT=${_port}")
-    set_property(TEST ${_t} PROPERTY PROCESSORS 2)
+    if(_t MATCHES "^enet_netsim_")
+      set_property(TEST ${_t} PROPERTY PROCESSORS 2)
+      set_property(TEST ${_t} APPEND PROPERTY LABELS netsim)
+    endif()
     math(EXPR _port "${_port} + 20")
   endif()
   # xvfb-run -a can hand two tests the same display
