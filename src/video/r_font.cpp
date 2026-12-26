@@ -586,12 +586,12 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
 
     // letter and outline: red as the raster font's (palettes 179 and 191); white and gray (the
-    // headings and disabled rows) brighter than the raster font's, on black, to be readable.
+    // headings and disabled rows) brighter than the raster font's, to be readable.
     // GL takes the colours, the software renderer the palette numbers.
     static const byte body[3][3] = {{215, 0, 0}, {239, 239, 239}, {183, 183, 183}};
-    static const byte rim[3][3] = {{67, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    static const byte rim[3][3] = {{67, 0, 0}, {79, 79, 79}, {63, 63, 63}};
     static const byte body_index[3] = {179, 80, 88};
-    static const byte rim_indices[3] = {191, 0, 0};
+    static const byte rim_indices[3] = {191, 104, 106};
     const byte index = body_index[colour];
     const byte rim_index = rim_indices[colour];
 

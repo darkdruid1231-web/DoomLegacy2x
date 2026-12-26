@@ -83,6 +83,11 @@
 #define SMALLLINEHEIGHT 8
 #define STRINGHEIGHT 10
 #define TEXTBOXHEIGHT 34
+// the player preview on the player setup screen, in pixels
+#define PLBOXX 228
+#define PLBOXW 64
+#define PLBOXH 72
+#define PLAYER_VALUES_END 216 // the values end left of it
 #define SLIDER_RANGE 10
 #define SLIDER_WIDTH (8 * SLIDER_RANGE + 6)
 #define MAXSTRINGLENGTH 32
@@ -759,6 +764,8 @@ void Menu::DrawMenu()
 
     int cursory = 0;
     int dy = y; // y for drawing
+    // where the right-hand column ends: the player screen keeps its right side for the preview
+    const int right = drawroutine == &Menu::DrawSetupPlayer ? PLAYER_VALUES_END : BASEVIDWIDTH - x;
 
     DrawTitle();
 
@@ -850,7 +857,7 @@ void Menu::DrawMenu()
             switch (items[i].flags & IT_TYPE_MASK)
             {
                 case IT_CV_SLIDER:
-                    s_menuBackend->DrawSlider(BASEVIDWIDTH - x - SLIDER_WIDTH,
+                    s_menuBackend->DrawSlider(right - SLIDER_WIDTH,
                                               dy,
                                               ((cv->value - cv->PossibleValue[0].value) * 100 /
                                                (cv->PossibleValue[1].value - cv->PossibleValue[0].value)));
@@ -882,7 +889,7 @@ void Menu::DrawMenu()
                 {
                     float strw = s_menuBackend->HudFontStringWidth(cv->str);
                     s_menuBackend->DrawHudFontString(
-                        BASEVIDWIDTH - x - static_cast<int>(strw), dy, cv->str, V_WHITEMAP | V_SCALE);
+                        right - static_cast<int>(strw), dy, cv->str, V_WHITEMAP | V_SCALE);
                     break;
                 }
             }
@@ -913,7 +920,7 @@ void Menu::DrawMenu()
             const int after =
                 x + static_cast<int>(s_menuBackend->HudFontStringWidth(items[i].text)) + 8;
             // the right-hand column, unless the keys' names would run into the label
-            int kx = BASEVIDWIDTH - x - strw;
+            int kx = right - strw;
             if (kx < after)
                 kx = min(after, BASEVIDWIDTH - 4 - strw);
             s_menuBackend->DrawHudFontString(kx, dy, tmp, V_WHITEMAP | V_SCALE);
@@ -2177,8 +2184,6 @@ void M_SetupPlayerDirect(int choice)
 }
 
 //  Draw the multi player setup menu, had some fun with player anim
-#define PLBOXW 8
-#define PLBOXH 9
 void Menu::DrawSetupPlayer()
 {
     LocalPlayerInfo &p = LocalPlayers[cv_menu_setupplayer.value];
@@ -2193,9 +2198,9 @@ void Menu::DrawSetupPlayer()
     //  hud_font->DrawCharacter(x+98+hud_font->StringWidth(setupm_player->name.c_str()), y, '_',
     //  V_WHITEMAP | V_SCALE);
 
-    // draw box around guy
-    M_DrawTextBox(4, y + 44, PLBOXW, PLBOXH);
-    M_DrawTextBox(236, y + 44, PLBOXW, PLBOXH);
+    // draw box around guy (1x m_menu.c:1875, 8 by 9 tiles; M_DrawTextBox here takes pixels)
+    const int boxy = y + 58;
+    M_DrawTextBox(PLBOXX, boxy, PLBOXW, PLBOXH);
 
     // draw skin string
     // TODO draw pawntype name? draw pawntype stats like Hexen?
@@ -2221,9 +2226,8 @@ void Menu::DrawSetupPlayer()
     int color = cv_menu_playercolor.value;
     current_colormap = translationtables[color];
 
-    // draw player sprites
-    sprframe->tex[0]->Draw(12 + (PLBOXW * 8 / 2), y + 44 + (PLBOXH * 8), V_SCALE | V_MAP);
-    sprframe->tex[2]->Draw(244 + (PLBOXW * 8 / 2), y + 44 + (PLBOXH * 8), V_SCALE | V_MAP);
+    // the player, standing near the bottom of the box (1x m_menu.c:1883)
+    sprframe->tex[0]->Draw(PLBOXX + PLBOXW / 2, boxy + PLBOXH - 8, V_SCALE | V_MAP);
 
     // TODO it would be easier to draw menus if menuitems had an optional x coord as well...
     // use generic drawer for cursor, items and title
