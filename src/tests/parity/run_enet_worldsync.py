@@ -346,6 +346,28 @@ def same_at_end(number, tics):
     return theirs[first:first + tics] == mine
 
 
+def show_difference(number, tics):
+    """Where same_at_end() found the client to part from the server."""
+    mine = dltest.blocks(path("client%d.txt" % number))
+    theirs = dltest.blocks(path("server.txt"))
+    print("client %d: %d tics, the server: %d; compared the last %d" % (number, len(mine), len(theirs), tics))
+    mine = mine[-tics:]
+    print("client's last:", mine[-1].split("\n")[0], " server's last:", theirs[-1].split("\n")[0])
+    if mine[0] not in theirs:
+        print("the server never had the first of them:", mine[0].split("\n")[0])
+        return
+    theirs = theirs[theirs.index(mine[0]):]
+    for i, (a, b) in enumerate(zip(mine, theirs)):
+        if a != b:
+            print("first difference, %d tics in:" % i)
+            differing = [(x, y) for x, y in zip(a.split("\n"), b.split("\n")) if x != y]
+            for x, y in differing[:3]:
+                print("  client:", x)
+                print("  server:", y)
+            return
+    print("the server has only %d of them" % len(theirs))
+
+
 def tic_lines(name):
     return [line for line in dltest.lines(path(name)) if line.startswith("T ")]
 
@@ -398,6 +420,7 @@ if HOSTQUIT:
             dltest.tail(path("client%d" % n, "stdout.txt"), 30)
             sys.exit(1)
         if not same_at_end(n, 300):
+            show_difference(n, 300)
             dltest.fail("client %d differs from the new host" % n)
     last = int(tic_lines("server.txt")[-1].split()[1])
     if last < HOSTQUIT + 300:
