@@ -81,7 +81,8 @@ struct savegame_header_t
 ///   2: Actors save tipcount (MBF torque).
 ///   3: PlayerPawn saves tired and drown.
 ///   4: exact simulation state, so that a machine which loads plays on exactly as one which saved.
-#define SAVE_FORMAT 4
+///   5: things keep their args; Hexen's stored hub maps travel inside the save.
+#define SAVE_FORMAT 5
 
 class LArchive
 {

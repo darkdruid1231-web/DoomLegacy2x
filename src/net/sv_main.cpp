@@ -853,7 +853,6 @@ void Command_Connect_f();
 void Command_Reset_f();
 void Command_ExitGame_f();
 extern consvar_t cv_sv_hostmigration;
-extern consvar_t cv_sv_nexthost;
 static void Command_Migrate_f()
 {
     if (game.net)
