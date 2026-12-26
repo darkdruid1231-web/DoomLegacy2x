@@ -1466,3 +1466,19 @@ if(WIN32)
     endif()
   endforeach()
 endif()
+
+# "ctest -j" is safe: each test that opens a socket has its own ports, and counts as the two
+# processors its server and client need, so that the machine is not crowded out of its timing.
+get_property(_all DIRECTORY PROPERTY TESTS)
+set(_port 30000)
+foreach(_t ${_all})
+  if(_t MATCHES "^(enet_(worldsync|netsim)_|menu_netplay_|enet_multiclient$|wait_players_cmdline$)")
+    set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "DL_TEST_PORT=${_port}")
+    set_property(TEST ${_t} PROPERTY PROCESSORS 2)
+    math(EXPR _port "${_port} + 20")
+  endif()
+  # xvfb-run -a can hand two tests the same display
+  if(_t MATCHES "frame|^menu_netplay_screen$")
+    set_property(TEST ${_t} APPEND PROPERTY RESOURCE_LOCK xvfb)
+  endif()
+endforeach()

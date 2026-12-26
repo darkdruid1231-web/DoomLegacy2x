@@ -10,7 +10,7 @@ D2="$2"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 cd "$T" || exit 1
-PORT=$((29000 + ($$ % 1000)))
+PORT=${DL_TEST_PORT:-$((29000 + ($$ % 1000)))}
 
 # nobody connects, so the server waits until the time is up
 for n in 3 2; do

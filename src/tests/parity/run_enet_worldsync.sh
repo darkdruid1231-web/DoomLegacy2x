@@ -40,7 +40,9 @@ SCENARIO="${3:-patrol}"
 [ -f "$IWAD" ] && [ -x "$D2/doomlegacy" ] && [ -f "$D2/legacy.wad" ] || exit 77
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-PORT=$((28000 + ($$ % 1000)))
+# ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
+# +2+n the port client n hosts on if it takes over
+PORT=${DL_TEST_PORT:-$((28000 + ($$ % 1000)))}
 T=$(mktemp -d)
 SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""
 cleanup() {
@@ -168,7 +170,7 @@ done
 
 CONNECT=$PORT
 if [ "$DL_NETSIM" ]; then
-    CONNECT=$((PORT + 1000))
+    CONNECT=$((PORT + 1))
     # shellcheck disable=SC2086
     python3 "$HERE/udp_proxy.py" "$CONNECT" "$PORT" $DL_NETSIM >"$T/proxy.log" 2>&1 &
     PP=$!
@@ -191,7 +193,7 @@ client() {
     [ "$SCENARIO" = split ] && [ "$number" = 1 ] && set -- -splitscreen "$@"
     # the first one in will be the next host: it listens here, and stays to the end
     if [ "$HOSTQUIT" ]; then
-        set -- -port $((PORT + 2000 + number)) "$@"
+        set -- -port $((PORT + 2 + number)) "$@"
         [ "$number" = "$HEIR" ] && tics=$((tics + 300))
         [ "$SCENARIO" = migrate_twice ] && [ "$number" = 1 ] && set -- -attic 500 "quit" "$@"
     fi
@@ -242,6 +244,8 @@ for at in $JOIN_AT; do
         i=$((i + 1))
         if [ "$i" -ge 240 ] || ! kill -0 "$SP" 2>/dev/null; then
             echo "FAIL: the server never reached tic $at"
+            echo "server's last: $(grep '^T ' "$T/server.txt" 2>/dev/null | tail -n 1)"
+            tail -n 15 "$T/server.log" "$T/server/stdout.txt" 2>/dev/null
             exit 1
         fi
         sleep 0.25

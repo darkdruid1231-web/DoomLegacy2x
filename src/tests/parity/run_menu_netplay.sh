@@ -25,6 +25,7 @@ trap cleanup EXIT
 # our own port, so that a search finds only our host
 PORT=$((24000 + $$ % 2000))
 [ "$HOW" = address ] && PORT=$((PORT + 2000))
+PORT=${DL_TEST_PORT:-$PORT}
 TICS=300
 
 run() {
