@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""A server and its clients over ENet must run the same game: every machine's players and
+monsters, and its random number index, are compared on every map tic (docs/NETPLAY.md).
+
+patrol  one client on E1M1 with only the player start and a zombieman that a script walks
+        between two path nodes (mk_patrol_wad.py): something that must move by itself.
+combat  three clients on E1M5, skill 4, who walk, turn, shoot and press use.
+join    as combat, but with one client at the start.  Two more join the running game one after
+        the other and leave it again before the end: every one must stay in step while it is
+        there, and the first one after they have gone.
+kick    two clients; the first one's player commits suicide, then the server kicks the second.
+maps    two clients from E1M1; the server exits each level at its tic 150, so everyone goes
+        through intermission after intermission.  A third joins during the first one.
+vote    two clients; one presses fire between the levels and one never does, so the next level
+        comes when the intermission's time is up and not before.
+repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
+        player moved, or every monster killed) and the server has to put it right.
+dm      three clients in a deathmatch: dying, respawning and frags.
+bots    two clients, and the server adds two bots.
+split   two clients, the first with two players on one screen.
+orders  two clients; the server kills a player, then every monster.
+migrate three clients; a player hosts, and leaves.  Client 1 takes over and the game goes on.
+migrate_crash  the same, but the host is killed and says nothing.
+migrate_bots   the host has a bot, which the new host takes over.
+migrate_twice  the new host leaves too, and client 2 takes over.
+migrate_exit   the host leaves between two levels.
+hosted_bots    a player hosts, two clients join, and there is a bot.
+crowd   more players than the map has starts (three clients and three bots), and a late joiner.
+long    three clients for 3000 tics, leaving the level at tic 600 of every map.
+warp    two clients; the server changes to E1M7 with "map" at tic 150 of every map.
+polys, hubs, classes   Hexen only: moving polyobjs, travel between the maps of a hub, and the
+        three player classes.
+
+Usage: run_enet_worldsync.py <IWAD> <dir with doomlegacy and legacy.wad> [scenario]
+DL_CLIENT_DIR=<dir> takes the clients' doomlegacy from there (another build of the same source).
+DL_NETSIM="delay jitter loss" puts udp_proxy.py between the clients and the server (ms, ms, %,
+each way).  The machines must stay identical whatever the connection does.
+DL_TEST_LOGS=<dir> keeps what every machine printed and dumped.
+DL_ARGS: more switches for every machine, such as -tracedemo 420:440 -tracefile rnd.txt
+Exits 77 when the WAD or the binary is not there.
+"""
+import os
+import shutil
+import sys
+import time
+
+import dltest
+
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+SCENARIO = dltest.arg(3, "patrol")
+NETSIM = os.environ.get("DL_NETSIM", "")
+MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit")
+
+# ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
+# +2+n the port client n hosts on if it takes over
+PORT = int(os.environ.get("DL_TEST_PORT") or 28000 + os.getpid() % 1000)
+
+T = dltest.workdir()
+os.makedirs(os.path.join(T, "home"))
+
+
+def path(*parts):
+    return os.path.join(T, *parts)
+
+
+MOVE = "-netmove -netfight"
+MOVE_DEBUG = MOVE + " -debug game"
+s = dict(LIMIT=90,  # seconds a machine may run
+         TICS=700, CLIENTS=2, SERVER_ARGS="-warp 15 -skill 4 -debug game", CLIENT_ARGS=MOVE_DEBUG,
+         ATTIC="", JOIN_AT=(), JOIN_TICS=0)
+PWAD = []
+
+if SCENARIO == "patrol":
+    # 148 is MT_NODE in 2.x
+    if dltest.run(dltest.script("mk_patrol_wad.py", iwad, 148, path("patrol.wad")),
+                  log=path("mk.log")) != 0:
+        dltest.fail("no patrol map\n" + dltest.read(path("mk.log")))
+    PWAD = [path("patrol.wad")]
+    s.update(CLIENTS=1, TICS=100, SERVER_ARGS="", CLIENT_ARGS="-netmove")
+elif SCENARIO == "combat":
+    s.update(CLIENTS=3, SERVER_ARGS="-warp 15 -skill 4", CLIENT_ARGS=MOVE)
+elif SCENARIO == "join":
+    s.update(CLIENTS=1, SERVER_ARGS="-warp 15 -skill 4", CLIENT_ARGS=MOVE, JOIN_AT=(150, 250), JOIN_TICS=300)
+    # over a bad connection a joiner gets in late: stay until one has left again
+    if NETSIM:
+        s.update(TICS=1100, LIMIT=150)
+elif SCENARIO == "kick":
+    # the second client is kicked at tic 250; only the first stays to the end
+    s.update(TICS=500, SERVER_ARGS="-warp 15 -skill 4", CLIENT_ARGS=MOVE)
+elif SCENARIO == "maps":
+    s.update(TICS=500, SERVER_ARGS="-warp 11 -skill 4 -debug game",
+             CLIENT_ARGS=MOVE_DEBUG + " -interwait 5000",  # time to join between two levels
+             ATTIC="150 exitlevel", JOIN_AT=(150,), JOIN_TICS=200)
+elif SCENARIO == "vote":
+    s.update(TICS=250, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="150 intermissiontime 6; exitlevel")
+elif SCENARIO in ("repair_nudge", "repair_massacre"):
+    s.update(TICS=900, LIMIT=200)  # repair is on by default
+elif SCENARIO == "dm":
+    s.update(CLIENTS=3, TICS=1200, SERVER_ARGS="-warp 11 -skill 4 -deathmatch -debug game")
+elif SCENARIO == "bots":
+    s.update(TICS=900, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="5 addbot; addbot")
+elif SCENARIO == "split":
+    pass
+elif SCENARIO == "orders":
+    s.update(ATTIC="150 kill 1; kill monsters")
+elif SCENARIO in MIGRATIONS:
+    s.update(CLIENTS=3, LIMIT=150)
+    if SCENARIO == "migrate_twice":
+        s.update(TICS=900, LIMIT=200)
+elif SCENARIO == "hosted_bots":
+    # like bots, but the server is a player too
+    s.update(TICS=600, LIMIT=150, SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 1")
+elif SCENARIO == "crowd":
+    s.update(CLIENTS=3, TICS=900, LIMIT=200, SERVER_ARGS="-warp 15 -skill 4 -debug game +bots 3",
+             JOIN_AT=(200,), JOIN_TICS=300)
+elif SCENARIO == "long":
+    # a few minutes of play through several maps, for slow drift
+    s.update(CLIENTS=3, TICS=3000, LIMIT=300, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="600 exitlevel")
+elif SCENARIO == "polys":
+    # Hexen: every polyobj moves from tic 100 and two clients join while they do
+    s.update(CLIENTS=1, SERVER_ARGS="-warp 1 -skill 4 -movepolys 100", CLIENT_ARGS=MOVE + " -movepolys 100",
+             JOIN_AT=(150, 250), JOIN_TICS=300)
+elif SCENARIO == "hubs":
+    # Hexen: to and fro between two maps of a hub.  The second client joins while the first map
+    # is stored away, so it must be given that too.
+    s.update(CLIENTS=1, TICS=900, LIMIT=200, SERVER_ARGS="-warp 1 -skill 4 -debug game -hubtravel 150",
+             CLIENT_ARGS=MOVE + " -hubtravel 150", JOIN_AT=(150,), JOIN_TICS=500)
+elif SCENARIO == "classes":
+    # Hexen: a fighter, a cleric and a mage with all their weapons, and a fourth who joins
+    s.update(CLIENTS=3, TICS=1400, LIMIT=200, SERVER_ARGS="-warp 1 -skill 2 -arm 105",
+             CLIENT_ARGS=MOVE + " -arm 105", JOIN_AT=(400,), JOIN_TICS=600)
+elif SCENARIO == "warp":
+    s.update(TICS=400, SERVER_ARGS="-warp 11 -skill 4", CLIENT_ARGS=MOVE, ATTIC="150 map E1M7")
+else:
+    dltest.fail("unknown scenario " + SCENARIO)
+
+CLIENTS, TICS, LIMIT, JOIN_AT, JOIN_TICS = (s[k] for k in ("CLIENTS", "TICS", "LIMIT", "JOIN_AT", "JOIN_TICS"))
+SERVER_ARGS, CLIENT_ARGS, ATTIC = s["SERVER_ARGS"], s["CLIENT_ARGS"].split(), s["ATTIC"]
+KICKED_AT = 250 if SCENARIO == "kick" else 0
+REPAIR = SCENARIO[len("repair_"):] if SCENARIO.startswith("repair_") else ""
+CLASSES = SCENARIO == "classes"
+HOSTQUIT = 250 if SCENARIO in MIGRATIONS else 0
+HEIR, OTHERS, LEFT = 1, (2, 3), 3
+if SCENARIO == "migrate_bots":  # five in all, on a map with four starts
+    SERVER_ARGS += " +bots 1"
+    LEFT = 4
+if SCENARIO == "migrate_exit":
+    SERVER_ARGS += " +intermissiontime 8"
+    CLIENT_ARGS += ["-interwait", "999999"]
+if SCENARIO == "migrate_twice":
+    HEIR, OTHERS, LEFT = 2, (3,), 2
+
+# the scenarios name Doom's maps (Heretic has the same); Hexen's are MAP01, MAP02...
+NEXT_MAP = "E1M7"
+if os.path.basename(iwad).startswith("hexen"):
+    NEXT_MAP = "MAP02"
+    SERVER_ARGS = SERVER_ARGS.replace("-warp 11", "-warp 1").replace("-warp 15", "-warp 1")
+    if SCENARIO == "warp":
+        ATTIC = "150 map " + NEXT_MAP
+
+
+def start(name, args, log):
+    """Start a machine in its own directory: the engine writes stdout.txt and friends there."""
+    build = d2
+    if name.startswith("client"):
+        build = os.environ.get("DL_CLIENT_DIR") or d2
+    os.makedirs(path(name), exist_ok=True)
+    argv = [dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2)]
+    argv += PWAD + os.environ.get("DL_ARGS", "").split() + args
+    return dltest.Game(argv, cwd=path(name), log=path(log), limit=LIMIT, env=dltest.environment(path("home")))
+
+
+def server_log():
+    # a dedicated server prints to the console, a playing one to stdout.txt
+    return dltest.read(path("server.log"), path("server", "stdout.txt"))
+
+
+def client_log(number):
+    return dltest.read(path("client%d.log" % number), path("client%d" % number, "stdout.txt"))
+
+
+def reached(tic):
+    return any(line.startswith("T %d " % tic) for line in dltest.lines(path("server.txt")))
+
+
+def server_args():
+    attic = []
+    if KICKED_AT:
+        attic = ["-attic", str(KICKED_AT), "kick 2"]
+    if ATTIC:
+        attic = ["-attic"] + ATTIC.split(" ", 1)
+    # the server starts when this many players are in
+    players, hosted = CLIENTS, ["-dedicated"]
+    if SCENARIO == "split":
+        players = CLIENTS + 1
+    if SCENARIO == "hosted_bots" or HOSTQUIT:
+        players, hosted = CLIENTS + 1, MOVE.split()  # the host plays too
+    if HOSTQUIT:
+        if SCENARIO != "migrate_crash":
+            attic = ["-attic", str(HOSTQUIT), "quit"]
+        if SCENARIO == "migrate_exit":
+            attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
+    return (["-statedump", path("server.txt")] + hosted
+            + ["-server", str(players), "-port", str(PORT), "-netpace", "28", "-maxtics", str(TICS * 3)]
+            + SERVER_ARGS.split() + attic)
+
+
+server = start("server", server_args(), "server.log")
+for _ in range(80):
+    if "ENet server initialized" in server_log() or not server.alive():
+        break
+    time.sleep(0.25)
+if "ENet server initialized" not in server_log():
+    print("FAIL: server never opened the ENet socket")
+    print(dltest.read(path("server.log")))
+    sys.exit(1)
+
+connect_port = PORT
+if NETSIM:
+    connect_port = PORT + 1
+    proxy = dltest.Game(dltest.script("udp_proxy.py", connect_port, PORT, *NETSIM.split()), log=path("proxy.log"))
+    for _ in range(80):
+        if "ready" in dltest.read(path("proxy.log")) or not proxy.alive():
+            break
+        time.sleep(0.25)
+    if "ready" not in dltest.read(path("proxy.log")):
+        dltest.fail("no proxy")
+
+
+def client(number, tics, extra=()):
+    """Start client <number>, which runs <tics> map tics before it quits."""
+    args = list(extra)
+    # vote: the second player never presses anything between the levels
+    if SCENARIO == "vote" and number == 2:
+        args = ["-interwait", "999999"] + args
+    if REPAIR and number == 2:
+        args = ["-desync", "150", REPAIR] + args
+    if CLASSES:
+        args = ["-pclass", str((number - 1) % 3)] + args
+    if SCENARIO == "split" and number == 1:
+        args = ["-splitscreen"] + args
+    # the first one in will be the next host: it listens here, and stays to the end
+    if HOSTQUIT:
+        args = ["-port", str(PORT + 2 + number)] + args
+        if number == HEIR:
+            tics += 300
+        if SCENARIO == "migrate_twice" and number == 1:
+            args = ["-attic", "500", "quit"] + args
+    name = "client%d" % number
+    return start(name, ["-statedump", path(name + ".txt"), "-clientdump"] + CLIENT_ARGS
+                 + ["-connect", "127.0.0.1:%d" % connect_port, "-maxtics", str(tics)] + args, name + ".log")
+
+
+players = []
+if KICKED_AT:
+    players.append(client(1, TICS, ["-attic", "100", "kill me"]))
+    # the second one must be player 2
+    for _ in range(80):
+        if "(player 1)" in dltest.read(path("server.log")):
+            break
+        time.sleep(0.25)
+    players.append(client(2, TICS))
+elif HOSTQUIT:
+    # One at a time: their player numbers say who hosts next.  A playing host's log is buffered,
+    # so there is nothing to wait for; the game does not start before the last one is in.
+    for n in range(1, CLIENTS + 1):
+        players.append(client(n, TICS))
+        time.sleep(2)
+    if SCENARIO == "migrate_crash":
+        # The case is about players who are in the game: each must be running it, too, before
+        # the host dies.  One that is still loading Freedoom on a small CI machine is not.
+        def playing():
+            return all(dltest.blocks(path("client%d.txt" % n)) for n in range(1, CLIENTS + 1))
+
+        for _ in range(240):
+            if reached(HOSTQUIT) and playing():
+                break
+            time.sleep(0.25)
+        server.stop(hard=True)
+else:
+    for n in range(1, CLIENTS + 1):
+        players.append(client(n, TICS))
+
+number = CLIENTS
+for at in JOIN_AT:
+    for _ in range(240):
+        if reached(at) or not server.alive():
+            break
+        time.sleep(0.25)
+    if not reached(at):
+        print("FAIL: the server never reached tic %d" % at)
+        print("server's last:", ([x for x in dltest.lines(path("server.txt")) if x.startswith("T ")] or [""])[-1])
+        dltest.tail(path("server.log"))
+        dltest.tail(path("server", "stdout.txt"))
+        sys.exit(1)
+    number += 1
+    players.append(client(number, JOIN_TICS))
+
+# a kicked client goes back to its title screen and stays there
+for game in (players[:1] if KICKED_AT else players):
+    game.wait()
+for game in players:
+    game.stop()
+server.stop()  # it has nobody left to play with
+
+
+def told(number, text):
+    """Did that client see the message?"""
+    return text in client_log(number)
+
+
+def compare(number, tics):
+    """From its first tic, block for block, the client's dump must be the server's.
+
+    Tic numbers start over when a level restarts (and when a kicked client plays the title demo),
+    so a block is found by what it says, not by its number."""
+    who = "client %d" % number
+    mine = dltest.blocks(path("client%d.txt" % number))
+    theirs = dltest.blocks(path("server.txt"))
+    if not mine:  # it never got into the game: say what it and the server printed
+        print("---", who)
+        dltest.tail(path("client%d.log" % number))
+        dltest.tail(path("client%d" % number, "stdout.txt"))
+        print("--- server")
+        dltest.tail(path("server.log"))
+    if len(mine) < tics:
+        dltest.fail("%s ran only %d tics" % (who, len(mine)))
+    if mine[0] not in theirs:
+        dltest.fail("the server never had the first tic of %s:\n%s" % (who, mine[0]))
+    first = theirs.index(mine[0])
+    for i in range(tics):
+        block = theirs[first + i] if first + i < len(theirs) else ""
+        if mine[i] != block:
+            dltest.fail("%s differs from the server\nserver:\n%s%s:\n%s" % (who, block, who, mine[i]))
+    if "M 1 " not in mine[tics - 1]:
+        dltest.fail("no players")
+
+
+def same_at_end(number, tics):
+    """Are the last tics this client ran the server's again?"""
+    mine = dltest.blocks(path("client%d.txt" % number))[-tics:]
+    theirs = dltest.blocks(path("server.txt"))
+    if len(mine) < tics or mine[0] not in theirs:
+        return False
+    first = theirs.index(mine[0])
+    return theirs[first:first + tics] == mine
+
+
+def tic_lines(name):
+    return [line for line in dltest.lines(path(name)) if line.startswith("T ")]
+
+
+def grep(text, *words):
+    return [line for line in text.splitlines() if any(word in line for word in words)]
+
+
+def show_faults():
+    for line in grep(dltest.read(path("server.log")), "Consistency", "Repair", "Kick", "savegame")[:30]:
+        print(line)
+
+
+if REPAIR:
+    compare(1, TICS)
+    if "desync:" not in dltest.read(path("client2", "stdout.txt")):
+        dltest.fail("nothing was spoiled")
+    log = dltest.read(path("server.log"))
+    if "Consistency failure" not in log:
+        dltest.fail("no fault was noticed")
+    if "Kick node" in log:
+        print("FAIL: the player was kicked")
+        show_faults()
+        sys.exit(1)
+    if not same_at_end(2, 300):
+        print("FAIL: client 2 is still different at the end")
+        show_faults()
+        sys.exit(1)
+    print("PASS: client 2 was repaired")
+    sys.exit(0)
+
+if HOSTQUIT:
+    if "You are the host now" not in client_log(HEIR):
+        print("FAIL: client %d never took over" % HEIR)
+        dltest.tail(path("client%d.log" % HEIR), 8)
+        sys.exit(1)
+    died = int(tic_lines("server.txt")[-1].split()[1])
+    if died >= HOSTQUIT + 150:
+        dltest.fail("the host was still there at tic %d" % died)
+    faults = grep(server_log() + client_log(HEIR), "Consistency failure")
+    if faults:
+        dltest.fail("the machines disagreed\n" + "\n".join(faults[:4]))
+    # from here the new host is the reference
+    shutil.copyfile(path("client%d.txt" % HEIR), path("server.txt"))
+    for n in OTHERS:
+        ran = len(tic_lines("client%d.txt" % n))
+        if ran < TICS:
+            print("FAIL: client %d stopped after %d tics" % (n, ran))
+            dltest.tail(path("client%d.log" % n), 8)
+            dltest.tail(path("client%d" % n, "stdout.txt"), 30)
+            sys.exit(1)
+        if not same_at_end(n, 300):
+            dltest.fail("client %d differs from the new host" % n)
+    last = int(tic_lines("server.txt")[-1].split()[1])
+    if last < HOSTQUIT + 300:
+        dltest.fail("the game ended at tic %d" % last)
+    # the old host's own player is gone, everyone else is there
+    if "goes on with %d players" % LEFT not in client_log(HEIR):
+        dltest.fail("not %d players:\n%s" % (LEFT, "\n".join(grep(client_log(HEIR), "goes on with"))))
+    print("PASS: the game went on with client %d as host" % HEIR)
+    sys.exit(0)
+
+if KICKED_AT:
+    compare(1, TICS)
+    compare(2, KICKED_AT - 50)
+    if not told(1, "has been kicked"):
+        dltest.fail("client 1 was not told of the kick")
+else:
+    for n in range(1, CLIENTS + 1):
+        compare(n, TICS)
+        # the server waited for it, so it was there from the start
+        if not dltest.blocks(path("client%d.txt" % n))[0].startswith("T 1 "):
+            dltest.fail("client %d was not there from the start" % n)
+
+n = CLIENTS
+for at in JOIN_AT:
+    n += 1
+    compare(n, JOIN_TICS)
+    # it must have joined a game that was already running
+    # (in maps it arrives between two levels, so its first tic is the next level's first)
+    if SCENARIO not in ("maps", "hubs") and int(tic_lines("client%d.txt" % n)[0].split()[1]) <= at:
+        dltest.fail("client %d did not join a running game" % n)
+
+
+def level_starts(number):
+    return sum(line.startswith("T 1 ") for line in tic_lines("client%d.txt" % number))
+
+
+if SCENARIO == "hubs":
+    loaded = grep(dltest.read(path("client2", "stdout.txt")), "Loading map MAP0")
+    if not loaded or "Loading map MAP02" not in loaded[0]:
+        dltest.fail("client 2 did not join while the first map was stored")
+    if len(grep(server_log(), "Loading a hubsave")) < 3:
+        dltest.fail("no travel back to a stored map")
+
+if SCENARIO in ("maps", "warp"):
+    # the clients must really have been through the level changes
+    if level_starts(1) < 3:
+        dltest.fail("client 1 did not get through two level changes")
+    if SCENARIO == "warp":
+        if "Loading map " + NEXT_MAP not in dltest.read(path("client1", "stdout.txt")):
+            dltest.fail("client 1 never went to " + NEXT_MAP)
+    elif "when the next level has started" not in dltest.read(path("server.log")):
+        dltest.fail("client 3 did not join between two levels")
+
+# the server compares each client's checksum of the world with its own all along
+if SCENARIO == "orders" and "monsters killed" not in dltest.read(path("server.log")):
+    dltest.fail("the server killed no monsters")
+faults = grep(dltest.read(path("server.log")), "Consistency failure")
+if faults:
+    dltest.fail("the consistency check found a fault:\n" + "\n".join(faults[:3]))
+
+
+def logged(text):
+    """Did the server and the first client both write it?"""
+    return text in dltest.read(path("server.log")) and told(1, text)
+
+
+if SCENARIO == "maps" and not logged("everyone wants to skip"):
+    dltest.fail("the players did not vote to skip")
+if SCENARIO == "vote":
+    if level_starts(1) < 2:
+        dltest.fail("client 1 never got to the next level")
+    if not logged("1 of 2 want to skip"):
+        dltest.fail("the one vote was not counted")
+    if not logged("intermission time is up"):
+        dltest.fail("the timer did not end it")
+    if logged("everyone wants to skip"):
+        dltest.fail("one vote was enough")
+
+# the others are told who joins and leaves, a joiner not about those who were there before it
+if SCENARIO == "join":
+    for p in (2, 3):
+        if not told(1, "entered the game (player %d)" % p):
+            dltest.fail("client 1 was not told that player %d joined" % p)
+    if not told(1, "left the game"):
+        dltest.fail("client 1 was not told that a player left")
+    if told(2, "entered the game (player 1)"):
+        dltest.fail("client 2 was told of a player who was there before it")
+
+print("PASS: %d client(s) identical to the server for %d tics" % (CLIENTS, TICS))

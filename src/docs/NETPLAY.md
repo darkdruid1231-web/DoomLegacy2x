@@ -46,7 +46,7 @@ their game because the host left.
 
 1. **A new game stays in sync** (Doom, one server, clients present from the start). *Done.*
    Checks: ctest `enet_worldsync_patrol` and `enet_worldsync_combat`
-   (`tests/parity/run_enet_worldsync.sh`): every player, monster and the random number index are the
+   (`tests/parity/run_enet_worldsync.py`): every player, monster and the random number index are the
    same on every machine on every tic. Both run on one computer; machines on different platforms
    have not been compared.
 2. **Joining and leaving a running game.** *Done* for Doom during a level.
@@ -132,7 +132,7 @@ their game because the host left.
 - **Join:** Multiplayer > Online Play > Join Game. Games on the local network are listed. "Address"
   takes `host` or `host:port` for a game the search cannot find, then "Join this address".
 - A player whose join fails, or who loses the server, is told on screen.
-- Checks: ctest `menu_netplay_*` (`tests/parity/run_menu_netplay.sh`, which presses keys with
+- Checks: ctest `menu_netplay_*` (`tests/parity/run_menu_netplay.py`, which presses keys with
   `-keys`). They run on one computer: two computers on a real network have not been tried, and a
   firewall may need to let the game's UDP port (5029, `-port`) through.
 

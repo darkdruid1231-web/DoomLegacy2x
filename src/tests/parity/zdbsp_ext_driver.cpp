@@ -1,4 +1,4 @@
-// Test helper for run_extnodes_test.sh: rebuilds one map of a WAD with ZDBSP and writes its extended
+// Test helper for run_extnodes_test.py: rebuilds one map of a WAD with ZDBSP and writes its extended
 // nodes (XNOD, ZNOD, XGLN or ZGLN), to make test maps for the extended node loader (p_extnodes.cpp).
 // usage: zdbsp_ext_driver <in.wad> <out.wad> <map> <xnod|znod|xgln|zgln>
 #include <stdio.h>
