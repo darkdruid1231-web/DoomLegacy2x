@@ -113,12 +113,11 @@ their game because the host left.
 6. **Host migration.** *Done* for Doom co-op (`net/n_migrate.cpp`).
    - `sv_hostmigration`: Auto (default) is on for a game hosted by a player and off for a dedicated
      server, whose game ends with it.
-   - While all is well the server names a successor, by ping, among those in the game. The client the host names with `sv_nexthost` (name or
-     number) comes first; else the lowest round trip to the host, where pings within 30 ms count as
-     equal and go by player number
-     (only those in the game (one still loading cannot take over, and follows the new host), and tells every
-     client its address and port.  Each client gets a private key to its own players, the successor
-     all of them.
+   - While all is well the server names a successor and tells every client its address and port.
+     Only a client that is in the game can be named; one still loading follows the new host. The
+     client the host names with `sv_nexthost` (name or number) comes first; else the lowest round
+     trip to the host, where pings within 30 ms count as equal and go by player number.  Each
+     client gets a private key to its own players, the successor all of them.
    - When the host is lost the successor opens a server, takes over the bots, and waits up to 40 s.
      The others reconnect, reclaim their players by key, and get the game from the successor the way
      a joiner does.  Then the host's players leave and play goes on.  Machines can notice the loss
