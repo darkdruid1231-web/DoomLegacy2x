@@ -633,6 +633,8 @@ void LNetInterface::Update()
     last_update = nowtime;
 
     NetFile_ServerTick(); // no-op unless a client asked for files
+    if (netstate == SV_WaitingClients || netstate == SV_Running)
+        SV_CheckSuccessor();
 
     // d_clisrv.c:5969: the server acks the master server every 2 seconds
     if (cv_publicserver.value && (netstate == SV_WaitingClients || netstate == SV_Running))

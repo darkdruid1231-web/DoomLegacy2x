@@ -853,6 +853,7 @@ void Command_Connect_f();
 void Command_Reset_f();
 void Command_ExitGame_f();
 extern consvar_t cv_sv_hostmigration;
+extern consvar_t cv_sv_nexthost;
 static void Command_Migrate_f()
 {
     if (game.net)
@@ -1009,6 +1010,7 @@ void SV_Init()
     cv_servername.Reg();
     cv_allownewplayers.Reg();
     cv_sv_hostmigration.Reg();
+    cv_sv_nexthost.Reg();
     NetFile_Register();
     NetRepair_Register();
     NetWait_Register();

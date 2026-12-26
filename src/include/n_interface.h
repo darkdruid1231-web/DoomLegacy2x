@@ -297,7 +297,12 @@ class LNetInterface
     std::map<uint32_t, std::vector<int>> expected; ///< new host: who has yet to come back
     unsigned migrate_deadline = 0; ///< new host: when to stop waiting for them, in tics
 
-    void SV_SendSuccessor();
+    /// Server: name who takes over if we go (`next`, or choose), and tell everybody.
+    void SV_SendSuccessor(LConnection *next = nullptr);
+    LConnection *SV_ChooseSuccessor(int current);
+    void SV_CheckSuccessor(); ///< server: now and then, has the best choice changed?
+    int successor_number = -1;        ///< server: the player named
+    unsigned successor_checked = 0;   ///< server: when that was last looked at, in tics
     void CL_HandleSuccessor(BitStream *stream);
     bool CL_HostLost(bool awaiting_game); ///< client: can the game go on without the host?
     static bool InGame(); ///< is a game under way here?

@@ -361,6 +361,12 @@ if(WIN32)
 endif()
 add_test(NAME netaddr_gtest COMMAND test_netaddr_gtest)
 
+# test_successor_gtest — which player takes over when the host leaves.
+add_executable(test_successor_gtest unit/test_successor_gtest.cpp)
+target_include_directories(test_successor_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_successor_gtest PRIVATE gtest gtest_main)
+add_test(NAME successor_gtest COMMAND test_successor_gtest)
+
 # the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
 if(UNIX)
 # test_mserv_client_gtest — master server client against a fake master on loopback.
@@ -532,7 +538,8 @@ add_test(NAME enet_worldsync_long
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
-           migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
+           migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
+           migrate_ping migrate_prefer)
   add_test(NAME enet_worldsync_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
