@@ -598,7 +598,8 @@ int DActor::Marshal(LArchive &a)
 
         if (tid)
             diff |= MD_TID;
-        if (special)
+        // args are also a thing's own working values (a Wraithverge spirit's turn speed)
+        if (special || args[0] || args[1] || args[2] || args[3] || args[4])
             diff |= MD_SPECIAL;
         if (reactiontime != info->reactiontime)
             diff |= MD_RTIME;

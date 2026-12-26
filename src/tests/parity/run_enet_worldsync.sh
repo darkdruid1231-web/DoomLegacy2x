@@ -155,6 +155,7 @@ hexen*)
     [ "$SCENARIO" = warp ] && ATTIC="150 map $NEXT_MAP" ;;
 esac
 
+# DL_ARGS: more switches for every machine, such as -tracedemo 420:440 -tracefile rnd.txt
 # run <working directory> <args>: the engine writes stdout.txt and friends where it runs
 run() {
     BIN="$D2/doomlegacy"
@@ -162,7 +163,7 @@ run() {
     mkdir -p "$T/$1" && cd "$T/$1" && shift &&
         HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             exec timeout "$LIMIT" "$BIN" -headless -nosound -iwad "$IWAD" \
-            -file "$D2/legacy.wad" $PWAD "$@"
+            -file "$D2/legacy.wad" $PWAD $DL_ARGS "$@"
 }
 
 set --
