@@ -15,19 +15,26 @@ struct Candidate
     int number;     ///< player number
     unsigned ping;  ///< round trip to the present host, ms
     bool preferred; ///< named by sv_nexthost
+    unsigned unreached; ///< other players who could not reach this one
 };
 
 /// Pings closer than this count as the same, so that their jitter does not move the choice about.
 static const unsigned PING_MARGIN = 30;
 
-/// The preferred one if there is one.  Else `current` as long as nobody's ping is better by the
+/// Only those whom the fewest cannot reach are considered.  Of them
+/// the preferred one if there is one.  Else `current` as long as nobody's ping is better by the
 /// margin, else the lowest number among the best pings.  -1 if there is nobody.
 /// `current` is -1 to choose afresh.
 inline int Choose(const std::vector<Candidate> &c, int current)
 {
-    unsigned best = ~0u;
+    unsigned best = ~0u, unreached = ~0u;
+    for (const Candidate &p : c)
+        if (p.unreached < unreached)
+            unreached = p.unreached;
     for (const Candidate &p : c)
     {
+        if (p.unreached > unreached)
+            continue;
         if (p.preferred)
             return p.number;
         if (p.ping < best)
@@ -36,7 +43,7 @@ inline int Choose(const std::vector<Candidate> &c, int current)
     int lowest = -1;
     for (const Candidate &p : c)
     {
-        if (p.ping >= best + PING_MARGIN)
+        if (p.unreached > unreached || p.ping >= best + PING_MARGIN)
             continue;
         if (p.number == current)
             return current;

@@ -28,6 +28,7 @@ migrate_slow   the host leaves while client 1, next in line, is still loading.  
                and client 1 follows.
 migrate_ping   client 1 has the worse connection, so client 2 is to take over.
 migrate_prefer the host names client 2 with sv_nexthost, so it takes over.
+migrate_unreachable  the host names client 1, but the others cannot reach it: client 2 takes over.
 hosted_bots    a player hosts, two clients join, and there is a bot.
 crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 long    three clients for 3000 tics, leaving the level at tic 600 of every map.
@@ -54,7 +55,7 @@ iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
 MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
-              "migrate_slow", "migrate_ping", "migrate_prefer")
+              "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable")
 
 # ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
 # +2+n the port client n hosts on if it takes over
@@ -110,7 +111,7 @@ elif SCENARIO == "orders":
     s.update(ATTIC="150 kill 1; kill monsters")
 elif SCENARIO in MIGRATIONS:
     s.update(CLIENTS=3, LIMIT=150)
-    if SCENARIO in ("migrate_twice", "migrate_slow"):
+    if SCENARIO in ("migrate_twice", "migrate_slow", "migrate_unreachable"):
         s.update(TICS=900, LIMIT=200)
     if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
         s.update(CLIENTS=2)  # two, so that there is one right answer
@@ -161,6 +162,10 @@ STALL = 15 if SCENARIO == "migrate_slow" else 0
 SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
 if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
     HEIR, OTHERS, LEFT = 2, (1,), 2
+
+if SCENARIO == "migrate_unreachable":
+    HEIR, OTHERS = 2, (1, 3)
+    HOSTQUIT = 500  # it takes some seconds to find out that nobody answers
 
 # Whom a host is to name (sv_nexthost), so that the pings of a busy machine do not decide the
 # test.  migrate_ping leaves it to the pings; in migrate_slow the one named is not ready.
@@ -275,6 +280,8 @@ def client(number, tics, extra=()):
             tics += 300
         if SCENARIO == "migrate_twice" and number == 1:
             args = ["-attic", "500", "quit", "+sv_nexthost", "2"] + args
+    if SCENARIO == "migrate_unreachable" and number == 1:
+        args = ["-deafprobe"] + args
     name = "client%d" % number
     return start(name, ["-statedump", path(name + ".txt"), "-clientdump"] + CLIENT_ARGS
                  + ["-connect",

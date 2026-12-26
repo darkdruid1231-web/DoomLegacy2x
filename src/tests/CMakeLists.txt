@@ -367,6 +367,15 @@ target_include_directories(test_successor_gtest PRIVATE ${CMAKE_SOURCE_DIR}/incl
 target_link_libraries(test_successor_gtest PRIVATE gtest gtest_main)
 add_test(NAME successor_gtest COMMAND test_successor_gtest)
 
+# test_netprobe_gtest — asking whether a player can be reached, over loopback.
+add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
+target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
+target_link_libraries(test_netprobe_gtest PRIVATE gtest gtest_main ${ENET_LIBRARIES})
+if(WIN32)
+  target_link_libraries(test_netprobe_gtest PRIVATE ws2_32 winmm)
+endif()
+add_test(NAME netprobe_gtest COMMAND test_netprobe_gtest)
+
 # the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
 if(UNIX)
 # test_mserv_client_gtest — master server client against a fake master on loopback.
@@ -539,7 +548,7 @@ set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 
 
 foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
-           migrate_ping migrate_prefer)
+           migrate_ping migrate_prefer migrate_unreachable)
   add_test(NAME enet_worldsync_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

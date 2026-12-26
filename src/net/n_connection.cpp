@@ -976,6 +976,21 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             }
             break;
 
+        case PKT_PROBE_S2C:
+            if (isConnectionToServer())
+                netInterface->CL_HandleProbe(stream);
+            break;
+
+        case PKT_PROBE_C2S:
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 16)
+            {
+                const int number = stream->readUInt8();
+                const bool reached = stream->readUInt8() != 0;
+                if (probe_asked.count(number))
+                    reaches[number] = reached;
+            }
+            break;
+
         case PKT_SUCCESSOR_S2C:
             if (isConnectionToServer())
                 netInterface->CL_HandleSuccessor(stream);

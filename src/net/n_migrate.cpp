@@ -12,6 +12,7 @@
 #include <enet/enet.h>
 
 #include "command.h"
+#include "m_argv.h"
 #include "cvars.h"
 #include "g_game.h"
 #include "g_player.h"
@@ -72,8 +73,8 @@ LConnection *LNetInterface::SV_ChooseSuccessor(int current)
     std::vector<successor::Candidate> who;
     for (LConnection *c : client_con)
         if (!c->player.empty() && c->listen_port && c->playing && c->peer)
-            who.push_back({c->player[0]->number, c->peer->roundTripTime,
-                           IsPreferred(c->player[0])});
+            who.push_back({c->player[0]->number, c->peer->roundTripTime, IsPreferred(c->player[0]),
+                           SV_Unreached(c->player[0]->number)});
 
     const int number = successor::Choose(who, current);
     for (LConnection *c : client_con)
@@ -82,12 +83,82 @@ LConnection *LNetInterface::SV_ChooseSuccessor(int current)
     return nullptr;
 }
 
+void LNetInterface::SV_AskProbes()
+{
+    if (client_con.size() < 2)
+        return; // nobody would have to reach a new host
+    for (LConnection *asker : client_con)
+    {
+        if (!asker->playing)
+            continue;
+        std::vector<LConnection *> targets;
+        for (LConnection *c : client_con)
+            if (c != asker && c->playing && c->listen_port && !c->player.empty() &&
+                !asker->probe_asked.count(c->player[0]->number))
+                targets.push_back(c);
+        // the first message also tells it to listen for the others
+        if (targets.empty() && asker->probe_told)
+            continue;
+        asker->probe_told = true;
+        uint8_t buf[512];
+        lnet::BitStream bs(buf, sizeof(buf));
+        bs.write(U8(PKT_PROBE_S2C));
+        bs.write(U8(targets.size()));
+        for (LConnection *c : targets)
+        {
+            const int number = c->player[0]->number;
+            asker->probe_asked.insert(number);
+            bs.write(U8(number));
+            bs.write(uint32_t(c->getRemoteAddress().host));
+            bs.write(uint16_t(c->listen_port));
+        }
+        asker->sendPacket(bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
+    }
+}
+
+unsigned LNetInterface::SV_Unreached(int number)
+{
+    unsigned n = 0;
+    for (LConnection *c : client_con)
+    {
+        const std::map<int, bool>::const_iterator i = c->reaches.find(number);
+        n += i != c->reaches.end() && !i->second;
+    }
+    return n;
+}
+
+void LNetInterface::CL_HandleProbe(lnet::BitStream *s)
+{
+    if (s->getRemainingBits() < 8)
+        return;
+    probe.deaf = M_CheckParm("-deafprobe"); // tests: a player behind a closed port
+    probe.Listen(uint16_t(game_port));      // where we would host
+    for (unsigned n = s->readUInt8(); n > 0 && s->getRemainingBits() >= 56; n--)
+    {
+        const int number = s->readUInt8();
+        const uint32_t host = s->readUInt32();
+        probe.Ask(number, host, s->readUInt16());
+    }
+}
+
+void LNetInterface::CL_TickProbe()
+{
+    const unsigned now = unsigned(uint64_t(I_GetTics()) * 1000 / TICRATE);
+    for (const NetProbe::Result &r : probe.Tick(now))
+    {
+        uint8_t buf[3] = {PKT_PROBE_C2S, uint8_t(r.number), uint8_t(r.reached)};
+        if (server_con)
+            server_con->sendPacket(buf, sizeof(buf));
+    }
+}
+
 void LNetInterface::SV_CheckSuccessor()
 {
     // pings and the preference change while the game runs
     if (nowtime - successor_checked < 2 * TICRATE || !MigrationOn())
         return;
     successor_checked = nowtime;
+    SV_AskProbes();
     LConnection *next = SV_ChooseSuccessor(successor_number);
     if (next && next->player[0]->number != successor_number)
         SV_SendSuccessor(next);
@@ -100,7 +171,11 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
 
     if (!next)
         next = SV_ChooseSuccessor(-1); // who is here has changed
-    successor_number = next ? next->player[0]->number : -1;
+    const int number = next ? next->player[0]->number : -1;
+    if (next && number != successor_number && SV_Unreached(number))
+        CONS_Printf("Warning: not everybody can reach %s, who would host if you left.\n",
+                    next->player[0]->name.c_str());
+    successor_number = number;
     if (!next)
         return;
 
@@ -194,6 +269,7 @@ void LNetInterface::CL_Migrate()
 {
     if (!plan.valid)
         return;
+    probe.Close(); // we may want its port
     const MigrationPlan p = plan;
     plan = MigrationPlan(); // one go
 

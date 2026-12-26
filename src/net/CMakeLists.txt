@@ -5,6 +5,7 @@ n_netfil.cpp
 n_netrepair.cpp
 n_netwait.cpp
 n_migrate.cpp
+n_probe.cpp
 n_mserv.cpp
 sv_main.cpp
 sv_cmds.cpp

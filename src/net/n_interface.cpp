@@ -484,6 +484,7 @@ void LNetInterface::CL_Connect(const Address &addr)
 
 void LNetInterface::CL_Reset()
 {
+    probe.Close();
     if (server_con)
     {
         // TODO: proper disconnect
@@ -635,6 +636,8 @@ void LNetInterface::Update()
     NetFile_ServerTick(); // no-op unless a client asked for files
     if (netstate == SV_WaitingClients || netstate == SV_Running)
         SV_CheckSuccessor();
+    if (netstate == CL_Connected)
+        CL_TickProbe();
 
     // d_clisrv.c:5969: the server acks the master server every 2 seconds
     if (cv_publicserver.value && (netstate == SV_WaitingClients || netstate == SV_Running))

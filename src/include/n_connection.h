@@ -32,6 +32,7 @@
 #include <string>
 #include <deque>
 #include <map>
+#include <set>
 #include "data/d_ticcmd.h"
 #include <list>
 #include <vector>
@@ -73,6 +74,8 @@ enum PacketType
     PKT_TICACK_C2S,     ///< the client has every tic up to this number
     PKT_ORDER_S2C,      ///< a ServerOrder
     PKT_SUCCESSOR_S2C,  ///< who hosts if this server is lost (n_migrate.cpp)
+    PKT_PROBE_S2C,      ///< try whether you can reach these players
+    PKT_PROBE_C2S,      ///< whether one of them answered
     PKT_TEST = 0xFF
 };
 
@@ -82,7 +85,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "6"
+#define NET_PROTOCOL "7"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
@@ -217,6 +220,9 @@ class LConnection : public GhostConnection
     ticstream::Receiver stream_in; ///< client: the server's tics and events
     uint32_t stream_ack = 0;       ///< server: the client has every tic up to this one
     bool playing = false;          ///< server: the client has said it is in the game
+    bool probe_told = false;       ///< server: it has been asked to listen
+    std::set<int> probe_asked;     ///< server: players it was asked to reach
+    std::map<int, bool> reaches;   ///< server: whether it could, by player number
     bool awaiting_game() const { return awaiting_savegame; } ///< client: still to get the game
     std::map<int, std::deque<std::pair<ticcmd_t, uint32_t>>> sent_cmds; ///< client: per player, newest first, with the tic
 
