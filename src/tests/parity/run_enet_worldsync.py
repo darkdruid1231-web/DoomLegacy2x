@@ -261,11 +261,16 @@ if KICKED_AT:
         time.sleep(0.25)
     players.append(client(2, TICS))
 elif HOSTQUIT:
-    # One at a time: their player numbers say who hosts next.  A playing host's log is buffered,
-    # so there is nothing to wait for; the game does not start before the last one is in.
+    # One at a time: their player numbers say who hosts next, so client n must be player n.
+    # Starting them in order is not enough; a lost packet lets a later one get in first.
     for n in range(1, CLIENTS + 1):
         players.append(client(n, TICS))
-        time.sleep(2)
+        for _ in range(120):
+            if "(player %d)" % n in server_log() or not server.alive():
+                break
+            time.sleep(0.25)
+        if "(player %d)" % n not in server_log():
+            dltest.fail("client %d did not become player %d" % (n, n))
     if SCENARIO == "migrate_crash":
         # The case is about players who are in the game: each must be running it, too, before
         # the host dies.  One that is still loading Freedoom on a small CI machine is not.
