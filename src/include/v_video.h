@@ -94,6 +94,10 @@ class font_t
 
     /// Get the TrueType console font (or NULL if not available).
     static font_t *GetConsoleFont();
+
+    /// Menu text: the TrueType font, or hud_font if that could not be loaded.  Heretic and Hexen
+    /// keep hud_font: the TrueType glyphs are coloured by Doom palette numbers.
+    static font_t *GetMenuFont();
 };
 
 extern font_t *hud_font;

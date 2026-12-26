@@ -325,12 +325,13 @@ float rasterfont_t::StringWidth(const char *str, int n)
 class FTTexture : public LumpTexture
 {
     byte *pixels_rgba; // owned, allocated with new byte[]
+    byte pal_index;    // the colour in the software renderer
 
     virtual void GLGetData() {}
 
   public:
-    FTTexture(const char *n, int w, int h, byte *rgba)
-        : LumpTexture(n, -1, w, h), pixels_rgba(rgba) {}
+    FTTexture(const char *n, int w, int h, byte *rgba, byte index)
+        : LumpTexture(n, -1, w, h), pixels_rgba(rgba), pal_index(index) {}
 
     virtual ~FTTexture()
     {
@@ -408,7 +409,6 @@ void FTTexture::Draw(byte *dest_tl,
                      int flags)
 {
     const byte *base = pixels_rgba; // row-major RGBA
-    const byte palette_idx = 179;   // STCFN average red palette index
 
     const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
 
@@ -430,7 +430,7 @@ void FTTexture::Draw(byte *dest_tl,
             if (alpha < 16)
                 continue; // transparent
 
-            swpixel::Put(dest, palette_idx); // palette index, or its highcolor value
+            swpixel::Put(dest, pal_index); // palette index, or its highcolor value
         }
     }
 }
@@ -462,9 +462,9 @@ class ttfont_t : public font_t
         }
     };
 
-    glyph_t glyphcache[256]; ///< Prerendered glyphs for Latin-1 chars to improve efficiency.
+    glyph_t glyphcache[3][256]; ///< Prerendered Latin-1 glyphs: red, white, gray.
 
-    bool BuildGlyph(glyph_t &g, int c);
+    bool BuildGlyph(glyph_t &g, int c, int colour);
 
   public:
     FT_Library ft_library;
@@ -474,11 +474,16 @@ class ttfont_t : public font_t
     {
         data = static_cast<byte *>(fc.CacheLumpNum(lump, PU_DAVE));
 
-        if (FT_Init_FreeType(&ft_library))
-            I_Error("FT_Init_FreeType failed\n");
-        if (FT_New_Memory_Face(ft_library, (const FT_Byte *)data,
+        ft_face = NULL;
+        ft_library = NULL;
+        // a font that cannot be read is done without: see Valid()
+        if (FT_Init_FreeType(&ft_library) ||
+            FT_New_Memory_Face(ft_library, (const FT_Byte *)data,
                                (FT_Long)fc.LumpLength(lump), 0, &ft_face))
-            I_Error("FT_New_Memory_Face failed\n");
+        {
+            ft_face = NULL;
+            return;
+        }
 
         // Explicitly select Unicode charmap so FT_Load_Char uses Unicode codepoints.
         // Without this, FreeType may pick Symbol or Mac Roman encoding and map
@@ -502,13 +507,17 @@ class ttfont_t : public font_t
         FT_Load_Char(ft_face, '0', FT_LOAD_DEFAULT);
         advance = (ft_face->glyph->advance.x >> 6) / SCALE;
 
-        for (int k = 0; k < 256; k++)
-            glyphcache[k].mat = NULL;
+    }
+
+    bool Valid() const
+    {
+        return ft_face != NULL;
     }
 
     virtual ~ttfont_t()
     {
-        FT_Done_Face(ft_face);       ft_face    = NULL;
+        if (ft_face)
+            FT_Done_Face(ft_face);       ft_face    = NULL;
         FT_Done_FreeType(ft_library); ft_library = NULL;
         Z_Free(data);                data       = NULL;
     }
@@ -547,7 +556,7 @@ class ttfont_t : public font_t
     virtual float DrawCharacter(float x, float y, int c, int flags);
 };
 
-bool ttfont_t::BuildGlyph(glyph_t &g, int c)
+bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
 {
     if (FT_Load_Char(ft_face, c, FT_LOAD_RENDER))
         return false;
@@ -569,6 +578,10 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c)
     // Draw2DGraphic hardcodes glColor4f(1,1,1,1) so GL color cannot tint;
     // the pixel data must carry the desired color.
     byte *rgba = new byte[w * h * 4]();
+
+    // the colours of the raster font's red (palette 179), and of it through whitemap and graymap
+    static const byte rgb[3][3] = {{179, 0, 0}, {215, 215, 215}, {127, 127, 127}};
+    const byte index = colour == 1 ? whitemap[179] : colour == 2 ? graymap[179] : 179;
     if (bm.buffer)
     {
         // Fill column-by-column to match FTTexture::Draw's column-major read pattern.
@@ -578,9 +591,9 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c)
             for (int row = 0; row < (int)bm.rows; row++)
             {
                 byte *dst = rgba + ((size_t)col * h + row) * 4;
-                dst[0] = 179; // R — matches STCFN raster font average (~palette index 182)
-                dst[1] = 0;   // G
-                dst[2] = 0;   // B
+                dst[0] = rgb[colour][0];
+                dst[1] = rgb[colour][1];
+                dst[2] = rgb[colour][2];
                 dst[3] = bm.buffer[row * bm.pitch + col]; // A = coverage
             }
         }
@@ -589,7 +602,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c)
     string name("glyph ");
     name += (char)c;
 
-    Texture *t = new FTTexture(name.c_str(), w, h, rgba);
+    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index);
     // topoffs: pixels the glyph top sits ABOVE the draw origin.
     // For baseline alignment: glyph top is (ascent - bitmap_top) pixels BELOW cursor.
     // "Below" means a negative topoffs value (Draw2DGraphic subtracts topoffs from t,
@@ -606,23 +619,27 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c)
 
 float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
 {
+    // coloured as the raster font would be
+    const byte *map = (flags & V_WHITEMAP) ? whitemap : (flags & V_MAP) ? current_colormap : NULL;
+    const int colour = map == whitemap ? 1 : map == graymap ? 2 : 0;
+
     if (c < 32)
         return 0;
     else if (c < 256)
     {
-        glyph_t &g = glyphcache[c];
-        if (!g.mat && !BuildGlyph(g, c))
+        glyph_t &g = glyphcache[colour][c];
+        if (!g.mat && !BuildGlyph(g, c, colour))
             return 0;
         g.mat->Draw(x, y, flags);
-        return g.advance / SCALE;
+        return float(g.advance) / SCALE;
     }
     else
     {
         glyph_t temp;
-        if (!BuildGlyph(temp, c))
+        if (!BuildGlyph(temp, c, colour))
             return 0;
         temp.mat->Draw(x, y, flags);
-        return temp.advance / SCALE;
+        return float(temp.advance) / SCALE;
     }
 }
 
@@ -671,6 +688,13 @@ void font_t::Init()
         return;
     }
     console_ttf = new ttfont_t(lump);
+    if (!console_ttf->Valid())
+    {
+        CONS_Printf("FreeType: the TTFCONSL font could not be read\n");
+        delete console_ttf;
+        console_ttf = NULL;
+        return;
+    }
     CONS_Printf("FreeType: loaded %s %s\n",
                 console_ttf->ft_face->family_name,
                 console_ttf->ft_face->style_name);
@@ -679,6 +703,12 @@ void font_t::Init()
 }
 
 // Get the TTF font for console rendering (or NULL if not available)
+font_t *font_t::GetMenuFont()
+{
+    font_t *ttf = game.mode < gm_heretic ? GetConsoleFont() : NULL;
+    return ttf ? ttf : hud_font;
+}
+
 font_t *font_t::GetConsoleFont()
 {
 #ifdef NO_TTF

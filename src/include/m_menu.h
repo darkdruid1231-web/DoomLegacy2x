@@ -176,6 +176,7 @@ class Menu
     short numitems;           ///< # of menu items
     struct menuitem_t *items; ///< array of menu items
     short lastOn;             ///< last active item
+    int scroll = 0;    ///< pixels scrolled, in a menu taller than the screen
     short x, y;               ///< menu screen coords
     drawfunc_t drawroutine;   ///< draw routine
     quitfunc_t quitroutine;   ///< called before quit a menu return true if we can

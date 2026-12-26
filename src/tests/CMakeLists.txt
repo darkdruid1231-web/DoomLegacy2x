@@ -217,6 +217,12 @@ target_include_directories(test_darkback_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inclu
 target_link_libraries(test_darkback_gtest PRIVATE gtest gtest_main)
 add_test(NAME darkback_gtest COMMAND test_darkback_gtest)
 
+# test_menu_scroll_gtest: menus taller than the screen
+add_executable(test_menu_scroll_gtest unit/test_menu_scroll_gtest.cpp)
+target_include_directories(test_menu_scroll_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_menu_scroll_gtest PRIVATE gtest gtest_main)
+add_test(NAME menu_scroll_gtest COMMAND test_menu_scroll_gtest)
+
 # test_random_gtest: the simulation's fractional random numbers can be saved.
 # ---------------------------------------------------------------------------
 add_executable(test_random_gtest unit/test_random_gtest.cpp ${CMAKE_SOURCE_DIR}/util/m_random.cpp)

@@ -37,6 +37,7 @@
 #include "doomdef.h"
 
 #include "m_menu.h"
+#include "menu_scroll.h"
 #include "widget.h"
 #include "backends/SoftwareRenderBackend.h"
 #include "backends/IMenuBackend.h"
@@ -200,6 +201,12 @@ static MsgBox mbox;
 /// Set by Menu::Init: before that (and in the engine tests) there is nowhere to show a message.
 static bool menus_ready = false;
 
+/// The font menu text is written in.
+static inline font_t *MenuText()
+{
+    return font_t::GetMenuFont();
+}
+
 void M_StartMessage(const char *str)
 {
     if (!menus_ready)
@@ -287,9 +294,9 @@ void MsgBox::Draw()
             slength = p - s;
 
             *p = '\0';
-            hud_font->DrawString(
-                (BASEVIDWIDTH - slength * hud_font->Width()) / 2, ytemp, s, V_SCALE);
-            ytemp += hud_font->Height();
+            MenuText()->DrawString(
+                (BASEVIDWIDTH - MenuText()->StringWidth(s, slength)) / 2, ytemp, s, V_SCALE);
+            ytemp += MenuText()->Height();
             s = p + 1;
             *p = '\n';
         }
@@ -297,7 +304,7 @@ void MsgBox::Draw()
 
     // last line
     slength = p - s;
-    hud_font->DrawString((BASEVIDWIDTH - slength * hud_font->Width()) / 2, ytemp, s, V_SCALE);
+    MenuText()->DrawString((BASEVIDWIDTH - MenuText()->StringWidth(s, slength)) / 2, ytemp, s, V_SCALE);
 }
 
 // Messagebox receives input (basically a keydown event)
@@ -614,8 +621,8 @@ void M_DrawTextBox(int x, int y, int width, int height)
 /// Write a string centered using the hud_font
 static void M_CenterText(int y, const char *str)
 {
-    float x = (BASEVIDWIDTH - hud_font->StringWidth(str)) / 2;
-    hud_font->DrawString(x, y, str, V_SCALE);
+    float x = (BASEVIDWIDTH - MenuText()->StringWidth(str)) / 2;
+    MenuText()->DrawString(x, y, str, V_SCALE);
 }
 
 static Material *MenuGetMaterial(const char *name, Material *fallback)
@@ -706,6 +713,33 @@ void Menu::DrawTitle()
     }
 }
 
+/// Pixels from this item to the next one, as DrawMenu lays them out.
+static int ItemHeight(const menuitem_t &item, bool big_font_loaded)
+{
+    int h = LINEHEIGHT;
+    switch (item.flags & IT_DISPLAY_MASK)
+    {
+        case IT_PATCH:
+            if ((item.pic && item.pic[0] && game.mode < gm_heretic) || (big_font_loaded && item.text))
+                h = FONTBHEIGHT;
+            break;
+        case IT_STRING:
+            h = STRINGHEIGHT;
+            break;
+        case IT_CSTRING:
+            h = SMALLLINEHEIGHT;
+            break;
+    }
+    if (item.GetCV())
+    {
+        if ((item.flags & IT_TYPE_MASK) == IT_CV_TEXTBOX)
+            h = TEXTBOXHEIGHT;
+        else if ((item.flags & IT_TYPE_MASK) == IT_CV_BIGSLIDER)
+            h += LINEHEIGHT;
+    }
+    return h;
+}
+
 void Menu::DrawMenu()
 {
     if (menu_use_newui && MenuIsSubMenu(this))
@@ -719,11 +753,32 @@ void Menu::DrawMenu()
 
     DrawTitle();
 
+    // a menu taller than the screen scrolls to keep the cursor in sight
+    int total = 0, top = 0;
+    for (int i = 0; i < numitems; i++)
+    {
+        if (items[i].flags & IT_DY)
+            total += items[i].alphaKey;
+        if (i == itemOn)
+            top = total;
+        total += ItemHeight(items[i], font != NULL);
+    }
+    const int view = BASEVIDHEIGHT - y;
+    scroll = menuscroll::Follow(scroll, top, ItemHeight(items[itemOn], font != NULL), total, view);
+    dy -= scroll;
+
     for (int i = 0; i < numitems; i++)
     {
         // extra y spacing in alphakey (HACK)
         if (items[i].flags & IT_DY)
             dy += items[i].alphaKey;
+
+        // scrolled off the top, or past the bottom
+        if (total > view && (dy < y || dy + ItemHeight(items[i], font != NULL) > BASEVIDHEIGHT))
+        {
+            dy += ItemHeight(items[i], font != NULL);
+            continue;
+        }
 
         bool disabled = MenuItemDisabled(items[i]);
         // colormap?
@@ -742,7 +797,7 @@ void Menu::DrawMenu()
         if (i == itemOn)
             cursory = dy;
 
-        int h = LINEHEIGHT; // delta dy
+        const int h = ItemHeight(items[i], font != NULL); // delta dy
 
         switch (items[i].flags & IT_DISPLAY_MASK)
         {
@@ -763,24 +818,20 @@ void Menu::DrawMenu()
                     }
                     else
                         s_menuBackend->DrawPatch(items[i].pic, x, dy, flags);
-                    h = FONTBHEIGHT;
                 }
                 else if (font && items[i].text)
                 {
                     s_menuBackend->DrawMenuFontString(x, dy, items[i].text, flags);
-                    h = FONTBHEIGHT;
                 }
                 break;
 
                 // then the "short" ones:
             case IT_STRING:
                 s_menuBackend->DrawHudFontString(x, dy, items[i].text, flags);
-                h = STRINGHEIGHT;
                 break;
 
             case IT_CSTRING:
                 s_menuBackend->DrawHudFontString(x, dy, items[i].text, flags);
-                h = SMALLLINEHEIGHT;
                 break;
         }
 
@@ -812,12 +863,10 @@ void Menu::DrawMenu()
                     }
                     else
                         s_menuBackend->DrawHudFontString(x + 8, dy + 12, cv->str, V_SCALE);
-                    h = TEXTBOXHEIGHT;
                     break;
 
                 case IT_CV_BIGSLIDER:
-                    s_menuBackend->DrawThermo(x, dy + h, items[i].GetCV());
-                    dy += LINEHEIGHT;
+                    s_menuBackend->DrawThermo(x, dy + h - LINEHEIGHT, items[i].GetCV());
                     break;
 
                 default:
@@ -869,6 +918,13 @@ void Menu::DrawMenu()
         s_menuBackend->DrawCursor(x - 32, cursory - 5, which_pointer);
     else if (AnimCount < 4) // blink cursor
         s_menuBackend->DrawHudFontCharacter(x - 10, cursory, '*', V_WHITEMAP | V_SCALE);
+
+    // there is more this way
+    if (scroll > 0)
+        s_menuBackend->DrawHudFontString(BASEVIDWIDTH - 12, y, "^", V_WHITEMAP | V_SCALE);
+    if (total - scroll > view)
+        s_menuBackend->DrawHudFontString(
+            BASEVIDWIDTH - 12, BASEVIDHEIGHT - STRINGHEIGHT, "v", V_WHITEMAP | V_SCALE);
 }
 
 /// Build a WidgetPanel from this menu's item array.
@@ -1357,7 +1413,7 @@ void Menu::DrawLoad()
     for (int i = 0; i < 6; i++)
     {
         M_DrawSaveLoadBorder(x, y + LINEHEIGHT * i);
-        hud_font->DrawString(x, y + LINEHEIGHT * i, savegamestrings[i], V_SCALE);
+        MenuText()->DrawString(x, y + LINEHEIGHT * i, savegamestrings[i], V_SCALE);
     }
 }
 
@@ -1459,11 +1515,11 @@ void Menu::DrawSave()
         if (items[i].flags & IT_TEXTBOX_IN_USE)
         {
             const char *p = textbox.GetText();
-            hud_font->DrawString(x, y + LINEHEIGHT * i, p, V_SCALE);
-            hud_font->DrawString(x + hud_font->StringWidth(p), y + LINEHEIGHT * i, "_", V_SCALE);
+            MenuText()->DrawString(x, y + LINEHEIGHT * i, p, V_SCALE);
+            MenuText()->DrawString(x + MenuText()->StringWidth(p), y + LINEHEIGHT * i, "_", V_SCALE);
         }
         else
-            hud_font->DrawString(x, y + LINEHEIGHT * i, savegamestrings[i], V_SCALE);
+            MenuText()->DrawString(x, y + LINEHEIGHT * i, savegamestrings[i], V_SCALE);
     }
 }
 
@@ -1756,7 +1812,7 @@ static menuitem_t Connect_MI[] = {
     menuitem_t(IT_TEXTBOX, NULL, "Address", &cv_menu_joinaddress, 0),
     menuitem_t(IT_CALL, NULL, "Join this address", M_ConnectAddress, 0),
     menuitem_t(
-        IT_NONE | IT_STRING | IT_WHITE, NULL, "Server Name                    ping   plys type"),
+        IT_NONE | IT_STRING | IT_WHITE, NULL, "Server Name"),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
@@ -1770,13 +1826,13 @@ static menuitem_t Connect_MI[] = {
 
 void serverinfo_t::Draw(int x, int y)
 {
-    hud_font->DrawString(x, y, va("%.18s", name.c_str()), V_SCALE); // clear of the ping
+    MenuText()->DrawString(x, y, va("%.18s", name.c_str()), V_SCALE); // clear of the ping
     char *p = va("%d", ping);
-    hud_font->DrawString(x + 184 - hud_font->StringWidth(p), y, p, V_SCALE);
+    MenuText()->DrawString(x + 184 - MenuText()->StringWidth(p), y, p, V_SCALE);
     p = va("%d/%d", players, maxplayers);
-    hud_font->DrawString(x + 250 - hud_font->StringWidth(p), y, p, V_SCALE);
+    MenuText()->DrawString(x + 250 - MenuText()->StringWidth(p), y, p, V_SCALE);
     p = va("%s", gt_name.c_str());
-    hud_font->DrawString(x + 256, y, p, V_SCALE); // after the count, whatever its width
+    MenuText()->DrawString(x + 256, y, p, V_SCALE); // after the count, whatever its width
 }
 
 // Only rows with a server behind them can be chosen.  Kept up to date by the ticker as well as
@@ -1798,9 +1854,13 @@ void Menu::DrawConnect()
     n = min(n, m);
 
     UpdateServerRows();
-    DrawMenu(); // first: its background panel would cover the list
+    DrawMenu();
+    const int hy = cy - STRINGHEIGHT;
+    MenuText()->DrawString(x + 164, hy, "ping", V_WHITEMAP | V_SCALE);
+    MenuText()->DrawString(x + 222, hy, "plys", V_WHITEMAP | V_SCALE);
+    MenuText()->DrawString(x + 256, hy, "type", V_WHITEMAP | V_SCALE);
     if (n <= 0)
-        hud_font->DrawString(x, cy, "No servers found", V_SCALE);
+        MenuText()->DrawString(x, cy, "No servers found", V_SCALE);
     else
         for (; i < n; i++)
             game.net->serverlist[i]->Draw(x, cy + i * STRINGHEIGHT);
