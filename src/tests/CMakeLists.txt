@@ -559,6 +559,12 @@ foreach(_s combat join kick maps warp dm bots)
   set_tests_properties(enet_worldsync_hexen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
+# Hexen's three classes with all their weapons.
+add_test(NAME enet_worldsync_hexen_classes
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} classes)
+set_tests_properties(enet_worldsync_hexen_classes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # Hexen's hubs, and the host leaving in both games.
 add_test(NAME enet_worldsync_hexen_hubs
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh

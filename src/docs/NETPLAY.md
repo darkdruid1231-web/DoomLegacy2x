@@ -157,8 +157,9 @@ their game because the host left.
 - The exact savegame state is checked with Doom, Heretic and Hexen (`save_exact*`), and netgames in
   Heretic and Hexen with `enet_worldsync_{heretic,hexen}_*`: combat, joining, kicking, changing maps,
   deathmatch and bots. These need `heretic.wad` or `hexen.wad` in the build directory, so CI skips
-  them. Hexen was only tried on its first maps: hub travel back and forth, polygon objects in motion,
-  the other player classes, host migration and a bad connection are untested.
+  them. The scenarios also cover Hexen's polyobjs in motion (`polys`), travel between hub maps
+  (`hubs`), its three classes (`classes`) and host migration in both games. Only the first few maps
+  have been tried, and the classes not with the porkalator or other artifacts.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.
 - A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.

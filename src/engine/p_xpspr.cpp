@@ -286,7 +286,9 @@ void A_LightningClip(DActor *actor)
     {
         actor->pos.z = actor->floorz;
         Actor *twin = actor->target; // special case
-        t = twin->target;            // real target for the pair
+        // the ceiling bolt is missing when it hit something as it was fired (vanilla reads a null
+        // pointer there, which DOS let pass)
+        t = twin ? twin->target : NULL; // real target for the pair
 
         // floor lightning zig-zags, and forces the ceiling lightning to mimic
         int zigZag = P_Random();

@@ -44,7 +44,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # +2+n the port client n hosts on if it takes over
 PORT=${DL_TEST_PORT:-$((28000 + ($$ % 1000)))}
 T=$(mktemp -d)
-SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""
+SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""; CLASSES=""
 cleanup() {
     kill $SP $CP $PP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
@@ -67,7 +67,9 @@ combat)
     CLIENTS=3; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight" ;;
 join)
     CLIENTS=1; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight"
-    JOIN_AT="150 250"; JOIN_TICS=300 ;;
+    JOIN_AT="150 250"; JOIN_TICS=300
+    # over a bad connection a joiner gets in late: stay until one has left again
+    [ -z "$DL_NETSIM" ] || { TICS=1100; LIMIT=150; } ;;
 kick)
     # the second client is kicked at tic 250; only the first stays to the end
     CLIENTS=2; TICS=500; KICKED_AT=250; SERVER_ARGS="-warp 15 -skill 4"
@@ -132,6 +134,11 @@ hubs)
     CLIENTS=1; TICS=900; LIMIT=200; SERVER_ARGS="-warp 1 -skill 4 -debug game -hubtravel 150"
     CLIENT_ARGS="-netmove -netfight -hubtravel 150"
     JOIN_AT=150; JOIN_TICS=500 ;;
+classes)
+    # Hexen: a fighter, a cleric and a mage with all their weapons, and a fourth who joins
+    CLIENTS=3; TICS=1400; LIMIT=200; SERVER_ARGS="-warp 1 -skill 2 -arm 105"
+    CLIENT_ARGS="-netmove -netfight -arm 105"
+    CLASSES=1; JOIN_AT=400; JOIN_TICS=600 ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
@@ -212,6 +219,7 @@ client() {
     # vote: the second player never presses anything between the levels
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     [ "$REPAIR" ] && [ "$number" = 2 ] && set -- -desync 150 "$REPAIR" "$@"
+    [ "$CLASSES" ] && set -- -pclass $(((number - 1) % 3)) "$@"
     [ "$SCENARIO" = split ] && [ "$number" = 1 ] && set -- -splitscreen "$@"
     # the first one in will be the next host: it listens here, and stays to the end
     if [ "$HOSTQUIT" ]; then

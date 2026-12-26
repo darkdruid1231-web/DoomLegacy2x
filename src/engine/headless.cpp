@@ -69,6 +69,10 @@ void Init()
     active = true;
     client_dump = M_CheckParm("-clientdump") != 0;
 
+    // -pclass N: play as Hexen's fighter (0), cleric (1) or mage (2), as the class menu would
+    if (M_CheckParm("-pclass") && M_IsNextParm())
+        LocalPlayers[0].ptype = 37 + atoi(M_GetNextParm()) % 3;
+
     if (M_CheckParm("-maxtics") && M_IsNextParm())
         maxtics = atoi(M_GetNextParm());
 
@@ -466,6 +470,34 @@ static void HubTravel(Map *m)
         m->ExitMap(NULL, m->info->mapnumber == 1 ? 2 : 1, 0);
 }
 
+/// -arm N: at map tic N every player gets the weapons and ammunition of the game (of their class in
+/// Hexen), and every N tics changes to the next one.  Given to the server and every client.
+static void Arm(Map *m)
+{
+    const int every = Arg("-arm");
+    if (every <= 0 || !m->maptic || m->maptic % every)
+        return;
+    const int turn = m->maptic / every;
+    for (PlayerInfo *player : m->players)
+    {
+        PlayerPawn *p = player->pawn;
+        if (!p || p->health <= 0)
+            continue;
+        int first = wp_heretic, step = 1, count = wp_beak - wp_heretic;
+        if (game.mode == gm_hexen)
+        {
+            first = wp_hexen + max(p->pclass - 1, 0);
+            step = 3; // fighter, cleric, mage take turns in the list
+            count = 4;
+        }
+        for (int i = 0; i < count; i++)
+            p->weaponowned[first + i * step] = true;
+        for (int i = 0; i < NUMAMMO; i++)
+            p->ammo[i] = p->maxammo[i];
+        p->pendingweapon = weapontype_t(first + (turn % count) * step);
+    }
+}
+
 void OnTic(Map *m)
 {
     if (!active)
@@ -476,6 +508,7 @@ void OnTic(Map *m)
     DesyncAtTic(m);
     MovePolys(m);
     HubTravel(m);
+    Arm(m);
 
     DumpBotCmds(m);
 
