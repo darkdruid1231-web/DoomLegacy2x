@@ -451,6 +451,10 @@ void LNetInterface::CL_Connect(const Address &addr)
     game.server = false;
     game.netgame = true;
     game.multiplayer = true;
+    plan = MigrationPlan(); // this server will give its own
+    resume_token = 0;
+    migrate_deadline = 0;
+    expected.clear();
 
     // Close client adapter and create connection to server
     if (adapter)
@@ -662,6 +666,17 @@ void LNetInterface::Update()
                 // The wait for the answer starts now: a client that was busy starting up (video,
                 // WADs) has already used up the time it had to bring the link up.
                 connect_started = nowtime;
+            }
+            // the next host may not have noticed the loss yet: keep trying
+            else if (resume_token && nowtime < rejoin_deadline)
+            {
+                if (nowtime - connect_started > 6 * TICRATE)
+                {
+                    const uint32_t token = resume_token;
+                    CL_Connect(rejoin_address);
+                    resume_token = token;
+                    return;
+                }
             }
             else if (nowtime - connect_started > 20 * TICRATE)
             {
@@ -998,6 +1013,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
     // Netvars and the file list can grow past the stack buffer; send the stream's own bytes.
     EnetNetworkAdapter::sendToPeer(peer, bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
 
+    c->resume_token = NewResumeToken();
     c->onConnectionEstablished(); // adds it to client_con
     c->stream_ack = tic_stream.Head();
     uint8_t start[5] = {PKT_STREAM_S2C, uint8_t(c->stream_ack), uint8_t(c->stream_ack >> 8),
@@ -1035,6 +1051,8 @@ void LNetInterface::SV_SendRoster(LConnection *only)
     else
         for (size_t k = 0; k < client_con.size(); k++)
             client_con[k]->sendPacket(raw, len);
+    if (!only)
+        SV_SendSuccessor(); // who is here has changed
 }
 
 void LNetInterface::SV_SendGameStart()
@@ -1374,6 +1392,7 @@ void LNetInterface::Kick(class PlayerInfo *p, const char *reason)
 // Client: 1x Got_KickCmd.  A kick names one player; the connection ends with its last one.
 void LNetInterface::CL_GotKick(int pnum, const char *reason)
 {
+    plan = MigrationPlan(); // being removed is not losing the host
     last_kick_reason = reason;
     CONS_Printf("You have been kicked: %s\n", reason);
     int left = 0;
@@ -1490,6 +1509,10 @@ void LNetInterface::CL_HandleTic(BitStream *stream)
         return;
     if (game.state != GameInfo::GS_LEVEL && game.state != GameInfo::GS_INTERMISSION &&
         game.state != GameInfo::GS_FINALE)
+        return;
+    // Looking for a new host, we still have the old world: the new one's tics are not for it.
+    // Its savegame replaces the world and says where the stream starts.
+    if (resume_token)
         return;
 
     for (const netticcmd::PlayerCmd &c : cmds)

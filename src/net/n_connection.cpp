@@ -177,8 +177,11 @@ void LConnection::writeConnectRequest(lnet::BitStream *stream)
     }
 
     // 1x CL_Send_Join: what this client allows
-    uint8_t flags = cv_download_savegame.value ? JOINFLAG_DOWNLOAD_SAVEGAME : 0;
+    const uint32_t token = netInterface ? netInterface->resume_token : 0; // tests write one unattached
+    uint8_t flags = cv_download_savegame.value || token ? JOINFLAG_DOWNLOAD_SAVEGAME : 0;
     stream->write(flags);
+    stream->write(uint16_t(netInterface ? netInterface->game_port : 0)); // where we would host
+    stream->write(uint32_t(token));
 }
 
 /// A saved remote player with no connection is waiting for that client to come back.
@@ -254,6 +257,13 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
     }
     uint8_t flags = 0;
     stream->read(&flags);
+    if (stream->getRemainingBits() < 48)
+    {
+        snprintf(temp, sizeof(temp), "truncated join");
+        return false;
+    }
+    listen_port = stream->readUInt16();
+    const uint32_t token = stream->readUInt32();
 
     // Players already in the save, waiting with no connection, keep their numbers.
     std::vector<PlayerInfo *> waiting;
@@ -263,8 +273,28 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
     std::vector<PlayerInfo *> slot(n, nullptr);
     std::vector<bool> taken(waiting.size(), false);
     int fresh = 0;
+
+    // back after a host migration: the key says which players are theirs
+    std::vector<int> theirs;
+    if (token)
+    {
+        std::map<uint32_t, std::vector<int>>::iterator e = netInterface->expected.find(token);
+        if (e != netInterface->expected.end())
+            theirs = e->second;
+    }
+
     for (unsigned i = 0; i < n; i++)
     {
+        if (i < theirs.size())
+        {
+            GameInfo::player_iter_t it = game.Players.find(theirs[i]);
+            if (it != game.Players.end() && SlotWaitingForRejoin(it->second))
+            {
+                slot[i] = it->second;
+                it->second->last_seq = 0; // their input numbers go on from the old host's
+                continue;
+            }
+        }
         if (opts[i].name.empty())
         {
             fresh++;
@@ -324,6 +354,8 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
     }
 
     join_flags = flags;
+    if (!theirs.empty())
+        netInterface->expected.erase(token);
     return true;
 }
 
@@ -551,6 +583,7 @@ void LConnection::ConnectionTerminated(bool established)
     NetRepair_ServerForget(this);
     if (isConnectionToServer())
     {
+        const bool go_on = established && !awaiting_savegame && netInterface->CL_HostLost();
         NetFile_ClientAbort();
         NetFile_ClientCancelSavegame(); // 1x CL_Cancel_download_savegame
         awaiting_savegame = false;
@@ -558,7 +591,8 @@ void LConnection::ConnectionTerminated(bool established)
         netInterface->CL_Reset();
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
-        COM.AppendText("exitgame\n"); // also when the server refused us
+        // the game goes on under another host if this one gave us the means
+        COM.AppendText(go_on ? "migrate\n" : "exitgame\n"); // exitgame also when refused
     }
     else
     {
@@ -922,6 +956,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             }
             break;
 
+        case PKT_SUCCESSOR_S2C:
+            if (isConnectionToServer())
+                netInterface->CL_HandleSuccessor(stream);
+            break;
+
         case PKT_SUICIDE_S2C:
             if (isConnectionToServer() && stream->getRemainingBits() >= 8)
             {
@@ -988,6 +1027,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                                 repairing = false;
                                 NetRepair_ClientSavegameDone(this, ok); // 1x close_repair / retry
                             }
+                            else if (ok)
+                                netInterface->resume_token = 0; // back in the game
                             else if (!ok)
                             {
                                 CONS_Printf("Cannot load the savegame sent by the server.\n");

@@ -1,0 +1,237 @@
+/// \file
+/// \brief Host migration: when the player hosting leaves, another takes over (docs/NETPLAY.md).
+///
+/// While all is well the server names a successor, the client with the lowest player number, and tells every
+/// client how to reach it.  Each gets a private key for its own players; the successor gets all of
+/// them.  Lockstep means the successor already has the whole game: it opens a server, waits for the
+/// others to come back with their keys, and sends each the game the way it does to a joiner.
+
+#include <random>
+
+#include "command.h"
+#include "cvars.h"
+#include "g_game.h"
+#include "g_player.h"
+#include "b_bot.h"
+
+#include "i_system.h"
+#include "lnet.h"
+#include "n_connection.h"
+#include "n_interface.h"
+#include "ticstream.h"
+
+// Machines notice a lost host up to 30 s apart (the ENet peer timeout).
+/// seconds the new host waits for the others
+static const unsigned MIGRATE_WAIT = 40;
+/// seconds a client keeps trying to reach the new host
+static const unsigned REJOIN_FOR = 60;
+
+static CV_PossibleValue_t hostmigration_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
+/// Auto: a game hosted by a player goes on without them, a dedicated server's game ends with it.
+consvar_t cv_sv_hostmigration = {"sv_hostmigration", "2", CV_SAVE, hostmigration_cons_t};
+
+static bool MigrationOn()
+{
+    return cv_sv_hostmigration.value == 1 || (cv_sv_hostmigration.value == 2 && !game.dedicated);
+}
+
+static bool IsLocal(const PlayerInfo *p)
+{
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (LocalPlayers[i].info == p)
+            return true;
+    return false;
+}
+
+uint32_t NewResumeToken()
+{
+    static std::random_device rd;
+    uint32_t t = 0;
+    while (!t) // 0 means none
+        t = uint32_t(rd());
+    return t;
+}
+
+void LNetInterface::SV_SendSuccessor()
+{
+    if (!MigrationOn())
+        return;
+
+    // The lowest player number.  Not the order of arrival: after a change of host that is whoever
+    // reconnected first, while numbers stay.
+    LConnection *next = nullptr;
+    for (size_t k = 0; k < client_con.size(); k++)
+    {
+        LConnection *c = client_con[k];
+        if (!c->player.empty() && c->listen_port &&
+            (!next || c->player[0]->number < next->player[0]->number))
+            next = c;
+    }
+    if (!next)
+        return;
+
+    std::vector<uint8_t> mine; // the host's own players leave with it
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        if (i->second && !i->second->bot && IsLocal(i->second))
+            mine.push_back(uint8_t(i->second->number));
+
+    const Address &to = next->getRemoteAddress();
+    for (size_t k = 0; k < client_con.size(); k++)
+    {
+        LConnection *c = client_con[k];
+        uint8_t buf[2048];
+        lnet::BitStream bs(buf, sizeof(buf));
+        bs.write(U8(PKT_SUCCESSOR_S2C));
+        bs.write(U8(c == next));
+        bs.write(uint32_t(to.host));
+        bs.write(uint16_t(next->listen_port));
+        bs.write(uint32_t(c->resume_token));
+        bs.write(U8(mine.size()));
+        for (uint8_t n : mine)
+            bs.write(U8(n));
+        if (c == next)
+        {
+            bs.write(U8(client_con.size() - 1));
+            for (LConnection *other : client_con)
+            {
+                if (other == next)
+                    continue;
+                bs.write(uint32_t(other->resume_token));
+                bs.write(U8(other->player.size()));
+                for (PlayerInfo *p : other->player)
+                    bs.write(U8(p->number));
+            }
+        }
+        c->sendPacket(bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
+    }
+}
+
+void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
+{
+    MigrationPlan p;
+    if (s->getRemainingBits() < 8 * 12)
+        return;
+    p.me = s->readUInt8() != 0;
+    uint32_t host = s->readUInt32();
+    uint16_t port = s->readUInt16();
+    p.host = Address(host, port);
+    p.token = s->readUInt32();
+    for (unsigned n = s->readUInt8(); n > 0; n--)
+    {
+        if (s->getRemainingBits() < 8)
+            return;
+        p.old_host.push_back(s->readUInt8());
+    }
+    if (p.me)
+    {
+        if (s->getRemainingBits() < 8)
+            return;
+        for (unsigned n = s->readUInt8(); n > 0; n--)
+        {
+            if (s->getRemainingBits() < 40)
+                return;
+            uint32_t token = s->readUInt32();
+            std::vector<int> &players = p.others[token];
+            for (unsigned m = s->readUInt8(); m > 0; m--)
+            {
+                if (s->getRemainingBits() < 8)
+                    return;
+                players.push_back(s->readUInt8());
+            }
+        }
+    }
+    p.valid = true;
+    plan = p;
+}
+
+bool LNetInterface::CL_HostLost()
+{
+    return plan.valid && (game.state == GameInfo::GS_LEVEL ||
+                          game.state == GameInfo::GS_INTERMISSION ||
+                          game.state == GameInfo::GS_FINALE);
+}
+
+void LNetInterface::CL_Migrate()
+{
+    if (!plan.valid)
+        return;
+    const MigrationPlan p = plan;
+    plan = MigrationPlan(); // one go
+
+    if (!p.me)
+    {
+        CONS_Printf("The host has left. Looking for the new one...\n");
+        CL_Connect(p.host);
+        last_server_tic = 0; // the old host's numbering ends here
+        resume_token = p.token;
+        rejoin_address = p.host;
+        rejoin_deadline = I_GetTics() + REJOIN_FOR * TICRATE;
+        return;
+    }
+
+    game.server = true;
+    SV_Open(false);
+    if (!adapter)
+    {
+        CONS_Printf("Cannot host the game.\n");
+        COM.AppendText("exitgame\n");
+        return;
+    }
+    client_con.clear();
+    tic_stream = ticstream::Sender();
+    server_con_established = false;
+
+    // the others have no connection until they come back, and stand still meanwhile
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+    {
+        PlayerInfo *q = i->second;
+        if (!q)
+            continue;
+        q->connection = nullptr;
+        q->pendingCmds = CmdQueue();
+        if (!IsLocal(q))
+            q->cmd.forward = q->cmd.side = q->cmd.buttons = 0;
+    }
+    for (int n : p.old_host)
+    {
+        GameInfo::player_iter_t i = game.Players.find(n);
+        if (i != game.Players.end() && i->second && !IsLocal(i->second))
+            i->second->playerstate = PST_REMOVE;
+    }
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        LocalPlayers[i].view_valid = false;
+    B_AdoptBots();
+
+    expected = p.others;
+    migrate_deadline = I_GetTics() + MIGRATE_WAIT * TICRATE;
+    CONS_Printf("The host has left. You are the host now.\n");
+}
+
+bool LNetInterface::MigrationWaiting()
+{
+    if (!migrate_deadline)
+        return false;
+    if (!expected.empty() && I_GetTics() < migrate_deadline)
+        return true;
+
+    // whoever has not come back has gone
+    for (std::map<uint32_t, std::vector<int>>::iterator t = expected.begin(); t != expected.end(); ++t)
+        for (int n : t->second)
+        {
+            GameInfo::player_iter_t i = game.Players.find(n);
+            if (i != game.Players.end() && i->second && !i->second->connection)
+            {
+                i->second->playerstate = PST_REMOVE;
+                SV_Notice(i->second->name + " left the game");
+            }
+        }
+    expected.clear();
+    migrate_deadline = 0;
+    int left = 0;
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        if (i->second && i->second->playerstate != PST_REMOVE)
+            left++;
+    CONS_Printf("The game goes on with %d players.\n", left);
+    SV_SendRoster();
+    return false;
+}

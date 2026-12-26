@@ -428,11 +428,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // of a player the server does not control builds that from the pawn.  Start both from the
     // spawn angle, as 1x does with localangle, or a remote player would face 0 until it turns.
     // (A bot builds its ticcmd from the pawn each tic and, as in 1x, its last ticcmd is left alone.)
-    bool is_bot = false;
-    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
-        if (LocalPlayers[i].info == pi && LocalPlayers[i].ai)
-            is_bot = true;
-    if (!is_bot)
+    // pi->bot, not whether this machine runs the bot's AI: every machine has to do the same.
+    if (!pi->bot)
     {
         extern short demo_spawn_turn;
         pi->cmd.yaw = (p->yaw >> 16) + demo_spawn_turn;
@@ -759,7 +756,7 @@ bool Map::CoopRespawn(PlayerInfo *p)
         }
     }
 
-    return false;
+    return CrowdRespawn(p);
 }
 
 // tries to respawn the players waiting in respawnqueue
@@ -1605,6 +1602,80 @@ static bool CrossesBlockingLine(Map *mp, fixed_t x1, fixed_t y1, fixed_t x2, fix
     cl_y2 = y2;
     fixed_t r = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
     return !mp->blockmap->IterateLinesRadius((x1 + x2) / 2, (y1 + y2) / 2, r, PIT_CrossLine);
+}
+
+// 1x G_Player_SpawnSpot (g_game.c:2268): is anything standing there, and may this team use it?
+bool Map::StartUsable(PlayerInfo *p, mapthing_t *spot)
+{
+    subsector_t *ss = GetSubsector(fixed_t(spot->x), fixed_t(spot->y));
+    if (cv_teamplay.value && ss->sector->teamstartsec && p->team != ss->sector->teamstartsec)
+        return false;
+    return RavenSpotFree(spot, spot);
+}
+
+// 1x G_CoopSpawnPlayer (g_game.c:2429): a free start, else a free place near the player's own start
+// (or the first one), else a deathmatch start, else on top of whoever is at the own start.
+bool Map::CrowdRespawn(PlayerInfo *p)
+{
+    mapthing_t *own = NULL, *first = NULL;
+    for (auto it = playerstarts.begin(); it != playerstarts.end(); ++it)
+    {
+        mapthing_t *m = it->second;
+        if (m->args[0] != p->entrypoint)
+            continue;
+        if (!first)
+            first = m;
+        if (it->first == p->number)
+            own = m;
+    }
+    mapthing_t *base = own ? own : first;
+    if (!base)
+        return false;
+
+    // 1x demos from before version 113 have only the free starts, then the own one
+    if (!(demoplayback && game.demoversion < 113))
+    {
+        if (own && StartUsable(p, own))
+        {
+            SpawnPlayer(p, own);
+            return true;
+        }
+        for (auto it = playerstarts.begin(); it != playerstarts.end(); ++it)
+            if (it->second->args[0] == p->entrypoint && StartUsable(p, it->second))
+            {
+                SpawnPlayer(p, it->second);
+                return true;
+            }
+
+        // 1x scatter_spawn (g_game.c:1950).  1x keeps a counter from one search to the next; a
+        // machine that joins later would not have it, so the pattern starts from the level time
+        // and the player number, which all machines share.
+        int spind = 1 + 83 * int(maptic + p->number);
+        for (int i = 255; i > 0; i--)
+        {
+            spind += 83;
+            mapthing_t cand = *base;
+            cand.x = base->x + (((spind & 0x0F) - 8) * 18);
+            cand.y = base->y + ((((spind >> 4) & 0x0F) - 8) * 18);
+            if (CrossesBlockingLine(this, base->x, base->y, cand.x, cand.y) || !StartUsable(p, &cand))
+                continue;
+            cand.mobj = NULL;
+            SpawnPlayer(p, &cand);
+            p->pawn->spawnpoint = NULL; // cand is a temporary, not one of the map's starts
+            return true;
+        }
+
+        if (!cv_deathmatch.value)
+            for (mapthing_t *m : dmstarts)
+                if (StartUsable(p, m))
+                {
+                    SpawnPlayer(p, m);
+                    return true;
+                }
+    }
+
+    SpawnPlayer(p, base); // probably within someone
+    return true;
 }
 
 // 1x G_SpawnExtraDog (g_game.c:1989): spawn a friendly helper at a player start that no player

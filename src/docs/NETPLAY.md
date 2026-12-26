@@ -110,13 +110,27 @@ their game because the host left.
      when you fired, as the angle and the button travel together. Moving still waits.
 5. **Heretic, Hexen, deathmatch, bots, splitscreen.** Floating-point game logic has to be checked
    for equal results across platforms.
-6. **Host migration.** The server names a successor in advance and shares how to reach it. If the
-   host is lost, the game pauses, the others connect to the successor, and play resumes from the last
-   tic all of them ran. Tried on a local network first: over the internet the successor has to be
-   reachable (port forwarding), as there is no relay service.
+6. **Host migration.** *Done* for Doom co-op (`net/n_migrate.cpp`).
+   - `sv_hostmigration`: Auto (default) is on for a game hosted by a player and off for a dedicated
+     server, whose game ends with it.
+   - While all is well the server names a successor, the client with the lowest player number, and tells every
+     client its address and port.  Each client gets a private key to its own players, the successor
+     all of them.
+   - When the host is lost the successor opens a server, takes over the bots, and waits up to 40 s.
+     The others reconnect, reclaim their players by key, and get the game from the successor the way
+     a joiner does.  Then the host's players leave and play goes on.  Machines can notice the loss
+     30 s apart (ENet's timeout), hence the wait; a survivor retries for 60 s.
+   - The successor's copy of the game wins.  This replaces the earlier plan to resume from the last
+     tic all had run: resending the game needs no agreement about tics.
+   - Checks: ctest `enet_worldsync_migrate`, `_crash` (the host is killed), `_bots`, `_twice`,
+     `_exit` (between levels), and the same as `enet_netsim_*`.
 
 ## Known limits now
 
+- **Host migration:** over the internet the successor must be reachable (port forwarding); there is
+  no relay, and no second choice if it is not.  A player the server drops for falling too far behind
+  cannot tell that from a lost host.  Server settings that are not netvars (player limit and such)
+  become the successor's own.  If someone does not come back, the game stands still for 40 s.
 - **Bots think on the server only, so thinking must change nothing.**  In a net game their look
   ahead collects no items and pushes no walls, and stopping short of a drop travels as an input
   (`TC_BRAKE`).  1x does both while thinking (`b_game.c` 2658, 2854) and lets its repair catch up.

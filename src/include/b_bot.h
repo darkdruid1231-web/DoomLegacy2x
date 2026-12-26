@@ -65,6 +65,9 @@ void B_Register();
 /// Server: add bots until `req` of them are in the game (1x B_Regulate_Bots).
 void B_RegulateBots(int req);
 
+/// A new host takes over the bots, which only the old one was running.
+void B_AdoptBots();
+
 /// The player has gone: delete its bot AI.
 void B_DestroyBot(class LocalPlayerInfo *lp);
 
