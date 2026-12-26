@@ -18,7 +18,7 @@ run() {
         timeout 90 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" -file "$D2/legacy.wad" "$@"
 }
 
-for map in 11 15 19; do
+for map in ${DL_MAPS:-11 15 19}; do
     rm -f saved.txt loaded.txt
     run -warp $map -skill 4 -netpace 3 -statedump "$T/saved.txt" -attic 100 "save 1 test" \
         -maxtics 600 >save.log 2>&1

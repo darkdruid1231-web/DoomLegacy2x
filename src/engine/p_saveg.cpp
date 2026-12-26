@@ -33,6 +33,7 @@
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "p_effects.h"
 #include "r_main.h"
 #include "g_level.h"
 #include "g_blockmap.h"
@@ -1492,6 +1493,8 @@ int Map::Serialize(LArchive &a)
 
     if (game.mode == gm_heretic)
         ArchiveHereticAmbient(a);
+    if (game.mode == gm_hexen && effects)
+        effects->Archive(a);
 
     // TODO Sound sequences
 
@@ -1771,6 +1774,8 @@ int Map::Unserialize(LArchive &a)
 
     if (game.mode == gm_heretic)
         ArchiveHereticAmbient(a);
+    if (game.mode == gm_hexen && effects)
+        effects->Archive(a);
 
     return 0;
 }

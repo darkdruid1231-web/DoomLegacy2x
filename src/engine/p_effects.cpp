@@ -23,6 +23,7 @@
 #include "g_game.h"
 #include "chex.h"
 #include "p_effects.h"
+#include "m_archive.h"
 #include "g_actor.h"
 #include "g_decorate.h"
 #include "g_map.h"
@@ -186,6 +187,17 @@ MapEffect::MapEffect(Map *m)
 
     flash_duration = 0;
     flash_delay = ((P_Random() & 15) + 5) * TICRATE; // first flash
+}
+
+void MapEffect::Archive(LArchive &a)
+{
+    a << flash_duration << flash_delay;
+    // the same map makes the same list of sectors
+    for (sectorflash_t &f : flash_sectors)
+        a << f.orig_light;
+
+    if (!a.IsStoring() && flash_duration > 0)
+        mp->skytexture = materials.Get(mp->info->sky2.c_str(), TEX_wall); // in mid flash
 }
 
 bool MapEffect::Force()

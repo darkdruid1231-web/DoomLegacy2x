@@ -138,7 +138,9 @@ bool GameInfo::Downgrade(int version)
             compat::Get() = saved;
             have_saved = false;
         }
-        else
+        // Heretic and Hexen run without Boom and MBF (compat::SetFamily).  Loading a game asks
+        // for the current version, which must not switch them on.
+        else if (!(compat::Get().heretic_hexen && version >= LEGACY_VERSION))
             compat::SetFromLegacyDemoVersion(compat::Get(), version);
     }
     if (version < 129)
