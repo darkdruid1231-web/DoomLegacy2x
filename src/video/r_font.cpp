@@ -604,14 +604,14 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
         for (int row = 0; row < h; row++)
         {
             const int a = coverage(col - edge, row - edge);
-            int near = a; // the most the letter covers within the outline's reach
+            int around = a; // the most the letter covers within the outline's reach
             for (int dx = -edge; dx <= edge; dx++)
                 for (int dy = -edge; dy <= edge; dy++)
-                    near = max(near, coverage(col - edge + dx, row - edge + dy));
+                    around = max(around, coverage(col - edge + dx, row - edge + dy));
             byte *dst = rgba + ((size_t)col * h + row) * 4;
             for (int c3 = 0; c3 < 3; c3++)
                 dst[c3] = byte((body[colour][c3] * a + rim[colour][c3] * (255 - a)) / 255);
-            dst[3] = byte(near);
+            dst[3] = byte(around);
         }
 
     string name("glyph ");
