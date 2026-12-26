@@ -217,9 +217,15 @@ elif [ "$HOSTQUIT" ]; then
         i=$((i + 1))
         sleep 0.25
     done
+    # one at a time: their player numbers say who hosts next
     n=2
     while [ "$n" -le "$CLIENTS" ]; do
         client "$n" "$TICS"
+        i=0
+        until grep -qs "(player $((n + 1)))" "$T/server.log" "$T/server/stdout.txt" || [ "$i" -ge 80 ]; do
+            i=$((i + 1))
+            sleep 0.25
+        done
         n=$((n + 1))
     done
     if [ "$SCENARIO" = migrate_crash ]; then

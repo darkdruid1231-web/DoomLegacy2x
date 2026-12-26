@@ -1,7 +1,7 @@
 /// \file
 /// \brief Host migration: when the player hosting leaves, another takes over (docs/NETPLAY.md).
 ///
-/// While all is well the server names a successor, the client connected longest, and tells every
+/// While all is well the server names a successor, the client with the lowest player number, and tells every
 /// client how to reach it.  Each gets a private key for its own players; the successor gets all of
 /// them.  Lockstep means the successor already has the whole game: it opens a server, waits for the
 /// others to come back with their keys, and sends each the game the way it does to a joiner.
@@ -57,11 +57,16 @@ void LNetInterface::SV_SendSuccessor()
     if (!MigrationOn())
         return;
 
-    // client_con is in order of arrival: the first with a player has been here longest
+    // The lowest player number.  Not the order of arrival: after a change of host that is whoever
+    // reconnected first, while numbers stay.
     LConnection *next = nullptr;
-    for (size_t k = 0; k < client_con.size() && !next; k++)
-        if (!client_con[k]->player.empty() && client_con[k]->listen_port)
-            next = client_con[k];
+    for (size_t k = 0; k < client_con.size(); k++)
+    {
+        LConnection *c = client_con[k];
+        if (!c->player.empty() && c->listen_port &&
+            (!next || c->player[0]->number < next->player[0]->number))
+            next = c;
+    }
     if (!next)
         return;
 
@@ -157,6 +162,7 @@ void LNetInterface::CL_Migrate()
     {
         CONS_Printf("The host has left. Looking for the new one...\n");
         CL_Connect(p.host);
+        last_server_tic = 0; // the old host's numbering ends here
         resume_token = p.token;
         rejoin_address = p.host;
         rejoin_deadline = I_GetTics() + REJOIN_FOR * TICRATE;

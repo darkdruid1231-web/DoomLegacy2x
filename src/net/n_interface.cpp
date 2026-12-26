@@ -1510,6 +1510,10 @@ void LNetInterface::CL_HandleTic(BitStream *stream)
     if (game.state != GameInfo::GS_LEVEL && game.state != GameInfo::GS_INTERMISSION &&
         game.state != GameInfo::GS_FINALE)
         return;
+    // Looking for a new host, we still have the old world: the new one's tics are not for it.
+    // Its savegame replaces the world and says where the stream starts.
+    if (resume_token)
+        return;
 
     for (const netticcmd::PlayerCmd &c : cmds)
     {
