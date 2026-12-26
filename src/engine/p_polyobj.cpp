@@ -204,7 +204,7 @@ polydoor_swing_t::polydoor_swing_t(polyobj_t *p, float av, float d, int delay)
 {
     closing = false;
     open_delay = delay;
-    delay = 0;
+    this->delay = 0; // the wait before closing: nothing to wait for yet
     initial_dist = dist;
 }
 
@@ -268,7 +268,7 @@ polydoor_slide_t::polydoor_slide_t(polyobj_t *p, float sp, angle_t ang, float d,
 {
     closing = false;
     open_delay = delay;
-    delay = 0;
+    this->delay = 0; // the wait before closing: nothing to wait for yet
     initial_dist = dist;
 }
 

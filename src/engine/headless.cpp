@@ -37,6 +37,7 @@
 #include "g_player.h"
 #include "b_path.h"
 #include "g_pawn.h"
+#include "p_polyobj.h"
 #include "i_system.h"
 #include "info.h"
 #include "m_argv.h"
@@ -67,6 +68,10 @@ void Init()
         return;
     active = true;
     client_dump = M_CheckParm("-clientdump") != 0;
+
+    // -pclass N: play as Hexen's fighter (0), cleric (1) or mage (2), as the class menu would
+    if (M_CheckParm("-pclass") && M_IsNextParm())
+        LocalPlayers[0].ptype = 37 + atoi(M_GetNextParm()) % 3;
 
     if (M_CheckParm("-maxtics") && M_IsNextParm())
         maxtics = atoi(M_GetNextParm());
@@ -441,6 +446,58 @@ static void Pace()
         I_Sleep(unsigned(ms));
 }
 
+/// -movepolys TIC: at that map tic every polyobj starts a movement, perpetual rotators, long moves
+/// and doors by turns.  Netgame tests give it to the server and every client.
+static void MovePolys(Map *m)
+{
+    const int at = Arg("-movepolys");
+    if (at <= 0 || int(m->maptic) != at)
+        return;
+    for (int i = 0; i < m->NumPolyobjs; i++)
+    {
+        const auto type = polyobject_t::po_type_e(i % 4);
+        const angle_t turn = (type == polyobject_t::po_rotate) ? 0xff000000u : 0x40000000u;
+        m->EV_ActivatePolyobj(m->polyobjs[i].id, type, 1 << 21, turn, 2000, 70, false);
+    }
+}
+
+/// -hubtravel N: every N map tics the players leave by an exit for the other one of maps 1 and 2,
+/// which in a Hexen hub is stored away and brought back.  Given to the server and every client.
+static void HubTravel(Map *m)
+{
+    const int every = Arg("-hubtravel");
+    if (every > 0 && m->maptic && m->maptic % every == 0)
+        m->ExitMap(NULL, m->info->mapnumber == 1 ? 2 : 1, 0);
+}
+
+/// -arm N: at map tic N every player gets the weapons and ammunition of the game (of their class in
+/// Hexen), and every N tics changes to the next one.  Given to the server and every client.
+static void Arm(Map *m)
+{
+    const int every = Arg("-arm");
+    if (every <= 0 || !m->maptic || m->maptic % every)
+        return;
+    const int turn = m->maptic / every;
+    for (PlayerInfo *player : m->players)
+    {
+        PlayerPawn *p = player->pawn;
+        if (!p || p->health <= 0)
+            continue;
+        int first = wp_heretic, step = 1, count = wp_beak - wp_heretic;
+        if (game.mode == gm_hexen)
+        {
+            first = wp_hexen + max(p->pclass - 1, 0);
+            step = 3; // fighter, cleric, mage take turns in the list
+            count = 4;
+        }
+        for (int i = 0; i < count; i++)
+            p->weaponowned[first + i * step] = true;
+        for (int i = 0; i < NUMAMMO; i++)
+            p->ammo[i] = p->maxammo[i];
+        p->pendingweapon = weapontype_t(first + (turn % count) * step);
+    }
+}
+
 void OnTic(Map *m)
 {
     if (!active)
@@ -449,6 +506,9 @@ void OnTic(Map *m)
     AddBotAtTic(m);
     CommandAtTic(m);
     DesyncAtTic(m);
+    MovePolys(m);
+    HubTravel(m);
+    Arm(m);
 
     DumpBotCmds(m);
 
@@ -464,6 +524,11 @@ void OnTic(Map *m)
     for (size_t i = 0; i < lines.size(); i++)
         fprintf(out, "%s\n",
                 FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+    // where the polyobjs are, for the tests that move them
+    if (Arg("-movepolys") > 0)
+        for (int i = 0; i < m->NumPolyobjs; i++)
+            fprintf(out, "M poly %u %d %d %u\n", m->polyobjs[i].id, int(m->polyobjs[i].origin.x.value()),
+                    int(m->polyobjs[i].origin.y.value()), unsigned(m->polyobjs[i].angle));
     // Flush every tic so a parity bisect can stop the process at the first mismatch
     // instead of waiting for the whole demo to exit.
     fflush(out);

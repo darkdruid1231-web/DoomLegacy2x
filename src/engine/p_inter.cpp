@@ -104,6 +104,13 @@ void DActor::Killed(PlayerPawn *victim, Actor *inflictor)
 void PlayerPawn::Killed(PlayerPawn *victim, Actor *inflictor)
 {
     // player killer
+    if (!player)
+    {
+        // the body a player left behind on respawning: what it had fired is nobody's (vanilla
+        // P_KillMobj counts a frag only for a source with a player)
+        victim->player->SetMessage(va(text[TXT_DEATHMSG_DEAD], victim->player->name.c_str()));
+        return;
+    }
     game.gtype->Frag(player, victim->player);
 
     S_StartAmbSound(player, sfx_frag);
@@ -1237,7 +1244,7 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
         // added teamplay and teamdamage
         // (a Heretic or Hexen demo plays by vanilla rules: players in a cooperative game hurt each other)
-        if (s && (s->player->team == player->team) && !cv_teamdamage.value && (s != this) &&
+        if (s && s->player && (s->player->team == player->team) && !cv_teamdamage.value && (s != this) &&
             !(demoplayback && game.mode >= gm_heretic))
             return false;
 
@@ -1375,7 +1382,7 @@ void Actor::Die(Actor *inflictor, Actor *source, int dtype)
     if (flags & MF_COUNTKILL)
     {
         PlayerPawn *s;
-        if (source && (s = source->Inherits<PlayerPawn>()))
+        if (source && (s = source->Inherits<PlayerPawn>()) && s->player)
         {
             // count for intermission
             s->player->kills++;

@@ -118,7 +118,7 @@ void MapInfo::Ticker()
         }
         else if (state == MAP_RESET)
         {
-            if (!savename.empty())
+            if (!hubsave.empty())
             {
                 delete me; // the current map goes
                 state = MAP_SAVED;
@@ -211,12 +211,7 @@ int MapInfo::EvictPlayers(int next, int ep, bool force)
 /// shuts the map down
 void MapInfo::Close(int next, int ep, bool force)
 {
-    // delete the save file
-    if (!savename.empty())
-    {
-        unlink(savename.c_str());
-        savename.clear();
-    }
+    hubsave.clear();
 
     if (me)
     {
@@ -236,10 +231,6 @@ bool MapInfo::HubSave()
     EvictPlayers(-1);
     CONS_Printf("Making a hubsave...");
 
-    char fname[256];
-    snprintf(fname, sizeof(fname), "%s%02d.sav", hubsavename, mapnumber);
-    savename = fname;
-
     LArchive a;
     a.Create("Hubsave");
     me->Serialize(a);
@@ -247,7 +238,7 @@ bool MapInfo::HubSave()
     byte *buffer;
     unsigned length = a.Compress(&buffer, 1);
 
-    FIL_WriteFile(savename.c_str(), buffer, length);
+    hubsave.assign(buffer, buffer + length);
     CONS_Printf("done. %d bytes written.\n", length);
     Z_Free(buffer);
 
@@ -266,19 +257,9 @@ bool MapInfo::HubLoad()
 
     CONS_Printf("Loading a hubsave...");
 
-    byte *buffer;
-    int length = FIL_ReadFile(savename.c_str(), &buffer);
-    if (!length)
-    {
-        I_Error("\nCouldn't open hubsave file '%s'", savename.c_str());
-        return false;
-    }
-
     LArchive a;
-    if (!a.Open(buffer, length))
+    if (hubsave.empty() || !a.Open(hubsave.data(), hubsave.size()))
         I_Error("\nCouldn't uncompress hubsave!\n");
-
-    Z_Free(buffer);
 
     // dearchive the map
     me = new Map(this);

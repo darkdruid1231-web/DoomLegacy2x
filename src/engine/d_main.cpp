@@ -713,7 +713,6 @@ void D_SetPaths()
 
     // savegame path prefixes (not format strings; use snprintf("%s%d.sav") at each site)
     snprintf(savegamename, sizeof(savegamename), "%s/savegame_", legacyhome.c_str());
-    snprintf(hubsavename, sizeof(hubsavename), "%s/hubsave_", legacyhome.c_str());
 }
 
 //

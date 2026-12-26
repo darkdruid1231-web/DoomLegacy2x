@@ -15,7 +15,7 @@ cd "$T" || exit 1
 
 run() {
     HOME="$T" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
-        timeout 90 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" -file "$D2/legacy.wad" "$@"
+        timeout 90 "$D2/doomlegacy" -headless -nosound -iwad "$IWAD" -file "$D2/legacy.wad" $DL_ARGS "$@"
 }
 
 for map in ${DL_MAPS:-11 15 19}; do

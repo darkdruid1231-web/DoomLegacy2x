@@ -44,10 +44,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # +2+n the port client n hosts on if it takes over
 PORT=${DL_TEST_PORT:-$((28000 + ($$ % 1000)))}
 T=$(mktemp -d)
-SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""
+SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""; CLASSES=""
 cleanup() {
     kill $SP $CP $PP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
+    # DL_TEST_LOGS=DIR keeps what every machine printed and dumped
+    [ -z "$DL_TEST_LOGS" ] || cp -r "$T/." "$DL_TEST_LOGS"
     rm -rf "$T"
 }
 trap cleanup EXIT
@@ -65,7 +67,9 @@ combat)
     CLIENTS=3; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight" ;;
 join)
     CLIENTS=1; TICS=700; SERVER_ARGS="-warp 15 -skill 4"; CLIENT_ARGS="-netmove -netfight"
-    JOIN_AT="150 250"; JOIN_TICS=300 ;;
+    JOIN_AT="150 250"; JOIN_TICS=300
+    # over a bad connection a joiner gets in late: stay until one has left again
+    [ -z "$DL_NETSIM" ] || { TICS=1100; LIMIT=150; } ;;
 kick)
     # the second client is kicked at tic 250; only the first stays to the end
     CLIENTS=2; TICS=500; KICKED_AT=250; SERVER_ARGS="-warp 15 -skill 4"
@@ -119,6 +123,22 @@ long)
     CLIENTS=3; TICS=3000; LIMIT=300; SERVER_ARGS="-warp 11 -skill 4 -debug game"
     CLIENT_ARGS="-netmove -netfight -debug game"
     ATTIC="600 exitlevel" ;;
+polys)
+    # Hexen: every polyobj moves from tic 100 and two clients join while they do
+    CLIENTS=1; TICS=700; SERVER_ARGS="-warp 1 -skill 4 -movepolys 100"
+    CLIENT_ARGS="-netmove -netfight -movepolys 100"
+    JOIN_AT="150 250"; JOIN_TICS=300 ;;
+hubs)
+    # Hexen: to and fro between two maps of a hub.  The second client joins while the first map
+    # is stored away, so it must be given that too.
+    CLIENTS=1; TICS=900; LIMIT=200; SERVER_ARGS="-warp 1 -skill 4 -debug game -hubtravel 150"
+    CLIENT_ARGS="-netmove -netfight -hubtravel 150"
+    JOIN_AT=150; JOIN_TICS=500 ;;
+classes)
+    # Hexen: a fighter, a cleric and a mage with all their weapons, and a fourth who joins
+    CLIENTS=3; TICS=1400; LIMIT=200; SERVER_ARGS="-warp 1 -skill 2 -arm 105"
+    CLIENT_ARGS="-netmove -netfight -arm 105"
+    CLASSES=1; JOIN_AT=400; JOIN_TICS=600 ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
@@ -135,6 +155,7 @@ hexen*)
     [ "$SCENARIO" = warp ] && ATTIC="150 map $NEXT_MAP" ;;
 esac
 
+# DL_ARGS: more switches for every machine, such as -tracedemo 420:440 -tracefile rnd.txt
 # run <working directory> <args>: the engine writes stdout.txt and friends where it runs
 run() {
     BIN="$D2/doomlegacy"
@@ -142,7 +163,7 @@ run() {
     mkdir -p "$T/$1" && cd "$T/$1" && shift &&
         HOME="$T/home" XDG_RUNTIME_DIR=/tmp SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
             exec timeout "$LIMIT" "$BIN" -headless -nosound -iwad "$IWAD" \
-            -file "$D2/legacy.wad" $PWAD "$@"
+            -file "$D2/legacy.wad" $PWAD $DL_ARGS "$@"
 }
 
 set --
@@ -199,6 +220,7 @@ client() {
     # vote: the second player never presses anything between the levels
     [ "$SCENARIO" = vote ] && [ "$number" = 2 ] && set -- -interwait 999999 "$@"
     [ "$REPAIR" ] && [ "$number" = 2 ] && set -- -desync 150 "$REPAIR" "$@"
+    [ "$CLASSES" ] && set -- -pclass $(((number - 1) % 3)) "$@"
     [ "$SCENARIO" = split ] && [ "$number" = 1 ] && set -- -splitscreen "$@"
     # the first one in will be the next host: it listens here, and stays to the end
     if [ "$HOSTQUIT" ]; then
@@ -386,10 +408,17 @@ for at in $JOIN_AT; do
     compare "$n" "$JOIN_TICS" || exit 1
     # it must have joined a game that was already running
     # (in maps it arrives between two levels, so its first tic is the next level's first)
-    [ "$SCENARIO" = maps ] ||
+    [ "$SCENARIO" = maps ] || [ "$SCENARIO" = hubs ] ||
         awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
         { echo "FAIL: client $n did not join a running game"; exit 1; }
 done
+
+if [ "$SCENARIO" = hubs ]; then
+    [ "$(grep -a -m1 -o "Loading map MAP0." "$T/client2/stdout.txt")" = "Loading map MAP02" ] ||
+        { echo "FAIL: client 2 did not join while the first map was stored"; exit 1; }
+    [ "$(cat "$T/server.log" "$T/server/stdout.txt" 2>/dev/null | grep -a -c "Loading a hubsave")" -ge 3 ] ||
+        { echo "FAIL: no travel back to a stored map"; exit 1; }
+fi
 
 if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
     # the clients must really have been through the level changes

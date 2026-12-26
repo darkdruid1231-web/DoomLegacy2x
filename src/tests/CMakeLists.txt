@@ -559,6 +559,26 @@ foreach(_s combat join kick maps warp dm bots)
   set_tests_properties(enet_worldsync_hexen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
+# Hexen's three classes with all their weapons.
+add_test(NAME enet_worldsync_hexen_classes
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} classes)
+set_tests_properties(enet_worldsync_hexen_classes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+# Hexen's hubs, and the host leaving in both games.
+add_test(NAME enet_worldsync_hexen_hubs
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} hubs)
+set_tests_properties(enet_worldsync_hexen_hubs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+foreach(_g heretic hexen)
+  foreach(_s migrate migrate_crash migrate_twice migrate_exit)
+    add_test(NAME enet_worldsync_${_g}_${_s}
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+            ${CMAKE_BINARY_DIR}/${_g}.wad ${CMAKE_BINARY_DIR} ${_s})
+    set_tests_properties(enet_worldsync_${_g}_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  endforeach()
+endforeach()
+
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
 foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit)
@@ -592,6 +612,17 @@ add_test(NAME save_exact_hexen
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact_hexen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "DL_MAPS=1 2 3")
+
+# Saving, loading and joining while Hexen's polyobjs move.
+add_test(NAME save_exact_hexen_polys
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
+    ENVIRONMENT "DL_MAPS=1 2 5;DL_ARGS=-movepolys 60")
+add_test(NAME enet_worldsync_hexen_polys
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} polys)
+set_tests_properties(enet_worldsync_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
@@ -1512,8 +1543,11 @@ foreach(_t ${_all})
   endif()
 endforeach()
 
-# The third player must arrive in the break between two levels, which a busy machine on a bad
-# connection can miss (seen twice under "ctest -j4", never alone).
-if(TEST enet_netsim_maps)
-  set_tests_properties(enet_netsim_maps PROPERTIES RUN_SERIAL TRUE)
-endif()
+# Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
+# third player of "maps" must arrive between two levels, and in the migrations the next host must be
+# in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.
+foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit)
+  if(TEST enet_netsim_${_s})
+    set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
+  endif()
+endforeach()

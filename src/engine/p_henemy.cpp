@@ -745,7 +745,7 @@ void A_MinotaurAtk1(DActor *actor)
         t->Damage(actor, actor, HITDICE(4));
 
         PlayerPawn *p = t->Inherits<PlayerPawn>();
-        if (p)
+        if (p && p->player)
         { // Squish the player
             p->player->deltaviewheight = -16;
         }
@@ -873,7 +873,7 @@ void A_MinotaurAtk3(DActor *actor)
         actor->target->Damage(actor, actor, HITDICE(5));
 
         PlayerPawn *p = t->Inherits<PlayerPawn>();
-        if (p)
+        if (p && p->player)
         { // Squish the player
             ((PlayerPawn *)t)->player->deltaviewheight = -16;
         }
