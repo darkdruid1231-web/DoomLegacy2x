@@ -543,6 +543,14 @@ foreach(_s lan address noanswer screen)
   set_tests_properties(menu_netplay_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
+# The same in Heretic; skipped without heretic.wad in the build directory.
+foreach(_s combat join kick maps dm bots)
+  add_test(NAME enet_worldsync_heretic_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+          ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(enet_worldsync_heretic_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
 foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit)
@@ -563,6 +571,12 @@ add_test(NAME save_exact
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
+# The same for Heretic, whose ambient sounds roll the game's random numbers.
+add_test(NAME save_exact_heretic
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+        ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(save_exact_heretic PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 add_test(NAME chex_smoke
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh

@@ -1486,6 +1486,9 @@ int Map::Serialize(LArchive &a)
             I_Error("Crap in TIDmap!\n");
     }
 
+    if (game.mode == gm_heretic)
+        ArchiveHereticAmbient(a);
+
     // TODO Sound sequences
 
     return 0;
@@ -1758,6 +1761,9 @@ int Map::Unserialize(LArchive &a)
         else
             I_Error("Crap in TIDmap!\n");
     }
+
+    if (game.mode == gm_heretic)
+        ArchiveHereticAmbient(a);
 
     return 0;
 }

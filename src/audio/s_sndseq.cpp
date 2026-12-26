@@ -30,6 +30,7 @@
 
 #include "g_game.h"
 #include "g_map.h"
+#include "m_archive.h"
 #include "s_sound.h"
 #include "sounds.h"
 #include "w_wad.h"
@@ -617,6 +618,37 @@ void Map::UpdateHereticAmbientSound()
             break;
         }
     }
+}
+
+void Map::ArchiveHereticAmbient(LArchive &a)
+{
+    // the place in a sequence as (table, offset): 0 is HAmbInit, 1.. are HAmbSeqs, -1 nowhere yet
+    struct table_t
+    {
+        const int *start;
+        int length;
+    };
+#define T(x) {x, int(sizeof(x) / sizeof(*x))}
+    static const table_t tables[] = {T(HAmbInit), T(HAmb1), T(HAmb2), T(HAmb3), T(HAmb4), T(HAmb5),
+                                     T(HAmb6),    T(HAmb7), T(HAmb8), T(HAmb9), T(HAmb10)};
+#undef T
+    const int count = sizeof(tables) / sizeof(*tables);
+
+    int table = -1, offset = 0;
+    for (int i = 0; AmbSfxPtr && i < count; i++)
+        if (AmbSfxPtr >= tables[i].start && AmbSfxPtr < tables[i].start + tables[i].length)
+        {
+            table = i;
+            offset = int(AmbSfxPtr - tables[i].start);
+        }
+
+    a << AmbSfxTics << AmbSfxVolume << table << offset;
+
+    // loading; a damaged file must not point outside the tables
+    if (table >= 0 && table < count && offset >= 0 && offset < tables[table].length)
+        AmbSfxPtr = tables[table].start + offset;
+    else
+        AmbSfxPtr = NULL;
 }
 
 void Map::UpdateSoundSequences()

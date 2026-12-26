@@ -518,6 +518,8 @@ class Map
     bool SN_StopSequence(void *origin, bool quiet = false);
     void UpdateSoundSequences();
     void UpdateHereticAmbientSound();
+    /// Its state is part of the game: it rolls the gameplay P_Random.  Saves or loads it.
+    void ArchiveHereticAmbient(class LArchive &a);
 
     // elsewhere, usually former R_* functions
     void PrecacheMap();
