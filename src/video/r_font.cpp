@@ -585,13 +585,15 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     const int h = (int)bm.rows + 2 * edge;
     byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
 
-    // letter and outline: the raster font's red (palettes 179 and 191), and those through
-    // whitemap and graymap.  GL takes the colours, the software renderer the palette numbers.
-    static const byte body[3][3] = {{203, 0, 0}, {215, 215, 215}, {135, 135, 135}};
-    static const byte rim[3][3] = {{43, 0, 0}, {47, 47, 47}, {27, 27, 27}};
-    const byte *map = colour == 1 ? whitemap : colour == 2 ? graymap : NULL;
-    const byte index = map ? map[179] : 179;
-    const byte rim_index = map ? map[191] : 191;
+    // letter and outline: red as the raster font's (palettes 179 and 191); white and gray (the
+    // headings and disabled rows) brighter than the raster font's, on black, to be readable.
+    // GL takes the colours, the software renderer the palette numbers.
+    static const byte body[3][3] = {{215, 0, 0}, {239, 239, 239}, {183, 183, 183}};
+    static const byte rim[3][3] = {{67, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    static const byte body_index[3] = {179, 80, 88};
+    static const byte rim_indices[3] = {191, 0, 0};
+    const byte index = body_index[colour];
+    const byte rim_index = rim_indices[colour];
 
     auto coverage = [&bm](int col, int row) -> int {
         if (col < 0 || row < 0 || col >= (int)bm.width || row >= (int)bm.rows)

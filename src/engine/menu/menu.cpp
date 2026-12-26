@@ -82,7 +82,7 @@
 #define FONTBHEIGHT 20
 #define SMALLLINEHEIGHT 8
 #define STRINGHEIGHT 10
-#define TEXTBOXHEIGHT 26
+#define TEXTBOXHEIGHT 34
 #define SLIDER_RANGE 10
 #define SLIDER_WIDTH (8 * SLIDER_RANGE + 6)
 #define MAXSTRINGLENGTH 32
@@ -857,21 +857,21 @@ void Menu::DrawMenu()
                     break;
 
                 case IT_CV_TEXTBOX:
-                    s_menuBackend->DrawTextBox(x, dy + 4, MAXSTRINGLENGTH, 1);
-                    s_menuBackend->DrawHudFontString(x, dy, items[i].text, flags);
+                    // under the label, clear of it; DrawTextBox takes pixels
+                    s_menuBackend->DrawTextBox(x + 8, dy + 18, MAXSTRINGLENGTH * 8, 8);
                     if (items[i].flags & IT_TEXTBOX_IN_USE)
                     {
                         const char *t = textbox.GetText();
-                        s_menuBackend->DrawHudFontString(x + 8, dy + 12, t, V_SCALE);
+                        s_menuBackend->DrawHudFontString(x + 8, dy + 18, t, V_SCALE);
                         if (AnimCount < 4)
                         {
                             float tw = s_menuBackend->HudFontStringWidth(t);
                             s_menuBackend->DrawHudFontCharacter(
-                                static_cast<int>(x + 8 + tw), dy + 12, '_', V_WHITEMAP | V_SCALE);
+                                static_cast<int>(x + 8 + tw), dy + 18, '_', V_WHITEMAP | V_SCALE);
                         }
                     }
                     else
-                        s_menuBackend->DrawHudFontString(x + 8, dy + 12, cv->str, V_SCALE);
+                        s_menuBackend->DrawHudFontString(x + 8, dy + 18, cv->str, V_SCALE);
                     break;
 
                 case IT_CV_BIGSLIDER:
@@ -1822,7 +1822,6 @@ static menuitem_t Connect_MI[] = {
     menuitem_t(IT_CALL, NULL, "Join this address", M_ConnectAddress, 0),
     menuitem_t(
         IT_NONE | IT_STRING | IT_WHITE, NULL, "Server Name"),
-    menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
     menuitem_t(IT_NONE | IT_STRING, NULL, "", M_Connect, 0),
