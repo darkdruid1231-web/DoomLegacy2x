@@ -52,6 +52,8 @@ class MapEffect
 
     bool Force();
     void LightningFlash();
+    /// The timers roll the game's P_Random.  Saves or loads them.
+    void Archive(class LArchive &a);
 };
 
 #endif

@@ -126,6 +126,15 @@ warp)
     echo "unknown scenario $SCENARIO"; exit 1 ;;
 esac
 
+# the scenarios name Doom's maps (Heretic has the same); Hexen's are MAP01, MAP02...
+NEXT_MAP=E1M7
+case "$(basename "$IWAD")" in
+hexen*)
+    NEXT_MAP=MAP02
+    SERVER_ARGS=$(echo "$SERVER_ARGS" | sed 's/-warp 1[15]/-warp 1/')
+    [ "$SCENARIO" = warp ] && ATTIC="150 map $NEXT_MAP" ;;
+esac
+
 # run <working directory> <args>: the engine writes stdout.txt and friends where it runs
 run() {
     BIN="$D2/doomlegacy"
@@ -387,8 +396,8 @@ if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
     [ "$(grep -c "^T 1 " "$T/client1.txt")" -ge 3 ] ||
         { echo "FAIL: client 1 did not get through two level changes"; exit 1; }
     if [ "$SCENARIO" = warp ]; then
-        grep -q "Loading map E1M7" "$T/client1/stdout.txt" ||
-            { echo "FAIL: client 1 never went to E1M7"; exit 1; }
+        grep -q "Loading map $NEXT_MAP" "$T/client1/stdout.txt" ||
+            { echo "FAIL: client 1 never went to $NEXT_MAP"; exit 1; }
     else
         grep -q "when the next level has started" "$T/server.log" ||
             { echo "FAIL: client 3 did not join between two levels"; exit 1; }
