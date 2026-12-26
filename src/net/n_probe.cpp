@@ -6,7 +6,7 @@
 #include "netprobe.h"
 
 // "DLP?" or "DLP!" and a number that the answer repeats
-static const size_t SIZE = 8;
+static const size_t DATAGRAM = 8;
 
 static ENetSocket Open(uint16_t port)
 {
@@ -25,20 +25,20 @@ static ENetSocket Open(uint16_t port)
 }
 
 /// One datagram of ours, if there is one.
-static bool Read(ENetSocket s, ENetAddress &from, uint8_t (&data)[SIZE], char kind)
+static bool Read(ENetSocket s, ENetAddress &from, uint8_t (&data)[DATAGRAM], char kind)
 {
     for (int i = 0; i < 16; i++)
     {
-        uint8_t in[SIZE + 1];
+        uint8_t in[DATAGRAM + 1];
         ENetBuffer b;
         b.data = in;
         b.dataLength = sizeof(in);
         const int n = enet_socket_receive(s, &from, &b, 1);
         if (n == 0)
             return false;
-        if (n != int(SIZE) || memcmp(in, "DLP", 3) || in[3] != uint8_t(kind))
+        if (n != int(DATAGRAM) || memcmp(in, "DLP", 3) || in[3] != uint8_t(kind))
             continue; // not ours, or an error from an earlier send (Windows)
-        memcpy(data, in, SIZE);
+        memcpy(data, in, DATAGRAM);
         return true;
     }
     return false;
@@ -48,7 +48,7 @@ static void Send(ENetSocket s, const ENetAddress &to, uint8_t *data)
 {
     ENetBuffer b;
     b.data = data;
-    b.dataLength = SIZE;
+    b.dataLength = DATAGRAM;
     enet_socket_send(s, &to, &b, 1);
 }
 
@@ -88,7 +88,7 @@ std::vector<NetProbe::Result> NetProbe::Tick(unsigned now)
 {
     std::vector<Result> done;
     ENetAddress from;
-    uint8_t data[SIZE];
+    uint8_t data[DATAGRAM];
 
     while (listener != ENET_SOCKET_NULL && Read(listener, from, data, '?'))
         if (!deaf)
@@ -120,7 +120,7 @@ std::vector<NetProbe::Result> NetProbe::Tick(unsigned now)
             pending.erase(pending.begin() + i);
             continue;
         }
-        uint8_t ask[SIZE] = {'D', 'L', 'P', '?'};
+        uint8_t ask[DATAGRAM] = {'D', 'L', 'P', '?'};
         memcpy(ask + 4, &p.nonce, 4);
         Send(asker, p.to, ask);
         p.sent = now;
