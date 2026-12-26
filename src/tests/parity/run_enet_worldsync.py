@@ -267,8 +267,13 @@ elif HOSTQUIT:
         players.append(client(n, TICS))
         time.sleep(2)
     if SCENARIO == "migrate_crash":
+        # The case is about players who are in the game: each must be running it, too, before
+        # the host dies.  One that is still loading Freedoom on a small CI machine is not.
+        def playing():
+            return all(dltest.blocks(path("client%d.txt" % n)) for n in range(1, CLIENTS + 1))
+
         for _ in range(240):
-            if reached(HOSTQUIT):
+            if reached(HOSTQUIT) and playing():
                 break
             time.sleep(0.25)
         server.stop(hard=True)
@@ -390,6 +395,7 @@ if HOSTQUIT:
         if ran < TICS:
             print("FAIL: client %d stopped after %d tics" % (n, ran))
             dltest.tail(path("client%d.log" % n), 8)
+            dltest.tail(path("client%d" % n, "stdout.txt"), 30)
             sys.exit(1)
         if not same_at_end(n, 300):
             dltest.fail("client %d differs from the new host" % n)
