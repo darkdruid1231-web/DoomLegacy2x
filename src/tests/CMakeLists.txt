@@ -1511,3 +1511,9 @@ foreach(_t ${_all})
     set_property(TEST ${_t} APPEND PROPERTY RESOURCE_LOCK xvfb)
   endif()
 endforeach()
+
+# The third player must arrive in the break between two levels, which a busy machine on a bad
+# connection can miss (seen twice under "ctest -j4", never alone).
+if(TEST enet_netsim_maps)
+  set_tests_properties(enet_netsim_maps PROPERTIES RUN_SERIAL TRUE)
+endif()
