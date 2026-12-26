@@ -24,6 +24,7 @@
 #ifndef m_menu_h
 #define m_menu_h 1
 
+#include <string>
 #include "doomtype.h"
 
 //===========================================================================
@@ -175,12 +176,16 @@ class Menu
     short numitems;           ///< # of menu items
     struct menuitem_t *items; ///< array of menu items
     short lastOn;             ///< last active item
+    int scroll = 0;    ///< pixels scrolled, in a menu taller than the screen
     short x, y;               ///< menu screen coords
     drawfunc_t drawroutine;   ///< draw routine
     quitfunc_t quitroutine;   ///< called before quit a menu return true if we can
 
   public:
     static bool active; ///< menu is currently open
+
+    /// "Title / item" of what is showing, "closed" without a menu (headless -keys)
+    static std::string Describe();
 
     /// constructor
     Menu(const char *tpic,

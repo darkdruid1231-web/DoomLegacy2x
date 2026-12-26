@@ -20,10 +20,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <list>
+#include <sstream>
+#include <string>
 #include <tuple>
 #include <vector>
 
 #include "command.h"
+#include "d_event.h"
+#include "keys.h"
+#include "m_menu.h"
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_level.h"
@@ -347,6 +352,82 @@ void StampNetMove()
                     cmd.buttons = hold_fire ? 0 : ticcmd_t::BT_ATTACK;
             }
         }
+}
+
+/// -keys "esc down enter wait:70 type:hello look": one key press every few tics, posted like the
+/// keyboard's.  After each, a "KEY" line says which menu and item are showing; "look" only says.
+void PostKeys()
+{
+    static std::vector<std::string> script;
+    static size_t next = 0;
+    static unsigned due = 0;
+    static std::string last;
+    if (due == 0)
+    {
+        due = 1;
+        if (M_CheckParm("-keys") && M_IsNextParm())
+        {
+            std::istringstream in(M_GetNextParm());
+            for (std::string word; in >> word;)
+                script.push_back(word);
+        }
+    }
+    // without a script, leave the clock alone: a headless run counts the calls of I_GetTics
+    if (script.empty() || (next >= script.size() && last.empty()))
+        return;
+    if (I_GetTics() < due)
+        return;
+    // the screen as the last key left it
+    if (!last.empty())
+    {
+        printf("KEY %s -> %s\n", last.c_str(), Menu::Describe().c_str());
+        fflush(stdout);
+        last.clear();
+    }
+    if (next >= script.size())
+        return;
+
+    const std::string word = script[next++];
+    due = I_GetTics() + 5;
+    if (word.compare(0, 5, "wait:") == 0)
+    {
+        due = I_GetTics() + atoi(word.c_str() + 5);
+        return;
+    }
+
+    std::vector<int> keys;
+    if (word == "look")
+        ;
+    else if (word == "shot")
+        keys.push_back(KEY_F1);
+    else if (word.compare(0, 5, "type:") == 0)
+        for (size_t i = 5; i < word.size(); i++)
+            keys.push_back(static_cast<unsigned char>(word[i]));
+    else if (word == "esc")
+        keys.push_back(KEY_ESCAPE);
+    else if (word == "enter")
+        keys.push_back(KEY_ENTER);
+    else if (word == "up")
+        keys.push_back(KEY_UPARROW);
+    else if (word == "down")
+        keys.push_back(KEY_DOWNARROW);
+    else if (word == "left")
+        keys.push_back(KEY_LEFTARROW);
+    else if (word == "right")
+        keys.push_back(KEY_RIGHTARROW);
+    else if (word == "bs")
+        keys.push_back(KEY_BACKSPACE);
+    else
+        I_Error("-keys: unknown key '%s'\n", word.c_str());
+
+    for (int k : keys)
+    {
+        event_t ev = {ev_keydown, k, 0, 0};
+        D_PostEvent(&ev);
+        ev.type = ev_keyup;
+        D_PostEvent(&ev);
+    }
+    last = word;
 }
 
 /// -netpace MS sleeps that many milliseconds at the end of each map tic, so a headless

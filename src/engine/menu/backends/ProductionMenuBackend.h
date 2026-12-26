@@ -64,14 +64,14 @@ public:
 
     void DrawHudFontString(int x, int y, const char *str, int flags) override
     {
-        if (hud_font)
-            hud_font->DrawString(static_cast<float>(x), static_cast<float>(y), str, flags);
+        if (font_t::GetMenuFont())
+            font_t::GetMenuFont()->DrawString(static_cast<float>(x), static_cast<float>(y), str, flags);
     }
 
     float DrawHudFontCharacter(int x, int y, int c, int flags) override
     {
-        if (hud_font)
-            return hud_font->DrawCharacter(static_cast<float>(x), static_cast<float>(y), c, flags);
+        if (font_t::GetMenuFont())
+            return font_t::GetMenuFont()->DrawCharacter(static_cast<float>(x), static_cast<float>(y), c, flags);
         return 0.f;
     }
 
@@ -126,7 +126,7 @@ public:
 
     float HudFontStringWidth(const char *str) const override
     {
-        return hud_font ? hud_font->StringWidth(str) : 0.f;
+        return font_t::GetMenuFont() ? font_t::GetMenuFont()->StringWidth(str) : 0.f;
     }
 };
 

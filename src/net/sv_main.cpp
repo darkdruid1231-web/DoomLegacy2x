@@ -523,6 +523,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
             LocalPlayers[i].GetInput(elapsed);
     }
 
+    headless::PostKeys();
+
     D_ProcessEvents(); // read control events, feed them to responders
 
     // get packets? (maybe connection is lost...)

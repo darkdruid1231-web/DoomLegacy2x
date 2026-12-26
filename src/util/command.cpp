@@ -1160,7 +1160,7 @@ static const struct
 /// accepted so that an old config.cfg loads without errors; the first use of each prints a note.
 static const char *const legacy_cvar_ignored[] = {
     "black",         "bright",       "blockmap_gen",   "cd_update",     "config",        "corona_draw",
-    "corona_draw_mode", "corrclipwidth", "crosshairscale", "darkback",  "dmm",           "doomwaddir",
+    "corona_draw_mode", "corrclipwidth", "crosshairscale", "dmm",     "doomwaddir",
     "drawmode",          "game",           "gammafunc",     "gr_corona_draw", "gr_polygon_shape",
     "gr_polytile",   "gr_translucenthud", "jigglecdvolume", "joydeadzone", "joydouble",
     "menusound",     "mouse2type",   "mousedouble",    "mousemotion",   "musserver_arg", "musserver_cmd",

@@ -671,7 +671,8 @@ tic_t I_GetTics()
     // The framedump loop itself does not use this value to decide how many tics to run;
     // the wipe inside a frame does, and it still completes a normal wipe.
     static const bool netgame_run =
-        M_CheckParm("-connect") || M_CheckParm("-server") || M_CheckParm("-dedicated");
+        M_CheckParm("-connect") || M_CheckParm("-server") || M_CheckParm("-dedicated") ||
+        M_CheckParm("-keys"); // a netgame can be started from the menus
     if ((headless::Active() && !netgame_run) || FrameDump_FastClock())
     {
         static tic_t virt = 0;

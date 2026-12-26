@@ -40,6 +40,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_type.h"
+#include "m_menu.h"
 
 #include "w_wad.h"
 
@@ -421,6 +422,11 @@ bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorS
 void LConnection::onConnectTerminated(int reason, const char *reasonStr)
 {
     CONS_Printf("Connect terminated (%d), %s\n", reason, reasonStr);
+    // a player back at the title screen has to be told why (the console is not showing)
+    if (isConnectionToServer() && !game.dedicated)
+        M_StartMessage(reason == ReasonConnectionRejected
+                           ? va("The server refused the connection:\n%.60s\n", reasonStr)
+                           : "No answer from the server\n");
     ConnectionTerminated(false);
 }
 
@@ -589,6 +595,8 @@ void LConnection::ConnectionTerminated(bool established)
         awaiting_savegame = false;
         stream_in.Stop();
         netInterface->CL_Reset();
+        if (established && !go_on && !game.dedicated)
+            M_StartMessage("The connection to the server was lost\n");
         // d_clisrv.c Net_Packet_Handler: server shutdown or timeout sends the client back to the
         // title.  Queued as a command: this connection is deleted by CL_Reset above.
         // the game goes on under another host if this one gave us the means

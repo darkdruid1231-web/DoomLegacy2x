@@ -49,6 +49,7 @@ void Init();          ///< parse the command line (call before I_SysInit)
 void OnGameStart();   ///< -rndindex
 void OnTic(Map *m);   ///< end of Map::Ticker (server, or -clientdump): dump state, quit when done
 void StampNetMove();  ///< -netmove: local players walk forward (multi-client loopback tests)
+void PostKeys();      ///< -keys "SCRIPT": press keys as a player would (menu tests)
 
 } // namespace headless
 

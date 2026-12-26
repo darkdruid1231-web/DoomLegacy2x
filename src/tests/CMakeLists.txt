@@ -211,6 +211,18 @@ target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
+# test_darkback_gtest: the fade behind the menus, as 1.48.18 has it
+add_executable(test_darkback_gtest unit/test_darkback_gtest.cpp)
+target_include_directories(test_darkback_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_darkback_gtest PRIVATE gtest gtest_main)
+add_test(NAME darkback_gtest COMMAND test_darkback_gtest)
+
+# test_menu_scroll_gtest: menus taller than the screen
+add_executable(test_menu_scroll_gtest unit/test_menu_scroll_gtest.cpp)
+target_include_directories(test_menu_scroll_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_menu_scroll_gtest PRIVATE gtest gtest_main)
+add_test(NAME menu_scroll_gtest COMMAND test_menu_scroll_gtest)
+
 # test_random_gtest: the simulation's fractional random numbers can be saved.
 # ---------------------------------------------------------------------------
 add_executable(test_random_gtest unit/test_random_gtest.cpp ${CMAKE_SOURCE_DIR}/util/m_random.cpp)
@@ -521,6 +533,14 @@ foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_worldsync_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
+# Hosting and joining through the menus
+foreach(_s lan address noanswer screen)
+  add_test(NAME menu_netplay_${_s}
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_menu_netplay.sh
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(menu_netplay_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
@@ -1356,6 +1376,10 @@ if(WIN32)
       enet_netsim_hosted_bots
       enet_worldsync_crowd
       enet_netsim_crowd
+      menu_netplay_lan
+      menu_netplay_address
+      menu_netplay_noanswer
+      menu_netplay_screen
       enet_worldsync_migrate
       enet_netsim_migrate
       enet_worldsync_migrate_crash

@@ -125,8 +125,8 @@ static void CON_SetupColormaps()
                 float c = (pal[k].r + pal[k].g + pal[k].b) / (3 * 255.0);
 
                 greenmap[k] = 11 * 16 + 10 + byte(c * 15); // remaps to greens(209-224)
-                graymap[k] = byte(c * 35);                 // remaps to grays(0-35)
-                whitemap[k] = 145 + byte(c * 15);          // remaps to reds(145-168)
+                graymap[k] = byte(c * 31);                 // remaps to grays(0-31)
+                whitemap[k] = 204 + byte(c * 6);           // remaps to golds(204-210)
             }
             break;
 
@@ -137,7 +137,8 @@ static void CON_SetupColormaps()
 
                 greenmap[k] = 209 + byte(c * 15); // remaps to greens(209-224)
                 graymap[k] = byte(c * 35);        // remaps to grays(0-35)
-                whitemap[k] = 145 + byte(c * 15); // remaps to reds(145-168)
+                // greens, as the main menu's letters are (1x has reds 145-168 here)
+                whitemap[k] = 217 + byte(c * 7); // remaps to greens(217-224)
             }
             break;
 
