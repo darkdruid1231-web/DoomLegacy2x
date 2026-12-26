@@ -486,7 +486,6 @@ add_test(NAME switches_smoke
 set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
-if(UNIX)
 add_test(NAME enet_multiclient
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -593,7 +592,6 @@ foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
   set_tests_properties(enet_netsim_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
       ENVIRONMENT "DL_NETSIM=150 80 10")
 endforeach()
-endif()
 
 add_test(NAME wait_players_cmdline
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.py
