@@ -559,6 +559,20 @@ foreach(_s combat join kick maps warp dm bots)
   set_tests_properties(enet_worldsync_hexen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
+# Hexen's hubs, and the host leaving in both games.
+add_test(NAME enet_worldsync_hexen_hubs
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} hubs)
+set_tests_properties(enet_worldsync_hexen_hubs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+foreach(_g heretic hexen)
+  foreach(_s migrate migrate_crash migrate_twice migrate_exit)
+    add_test(NAME enet_worldsync_${_g}_${_s}
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+            ${CMAKE_BINARY_DIR}/${_g}.wad ${CMAKE_BINARY_DIR} ${_s})
+    set_tests_properties(enet_worldsync_${_g}_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  endforeach()
+endforeach()
+
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
 foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit)

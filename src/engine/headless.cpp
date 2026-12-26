@@ -457,6 +457,15 @@ static void MovePolys(Map *m)
     }
 }
 
+/// -hubtravel N: every N map tics the players leave by an exit for the other one of maps 1 and 2,
+/// which in a Hexen hub is stored away and brought back.  Given to the server and every client.
+static void HubTravel(Map *m)
+{
+    const int every = Arg("-hubtravel");
+    if (every > 0 && m->maptic && m->maptic % every == 0)
+        m->ExitMap(NULL, m->info->mapnumber == 1 ? 2 : 1, 0);
+}
+
 void OnTic(Map *m)
 {
     if (!active)
@@ -466,6 +475,7 @@ void OnTic(Map *m)
     CommandAtTic(m);
     DesyncAtTic(m);
     MovePolys(m);
+    HubTravel(m);
 
     DumpBotCmds(m);
 

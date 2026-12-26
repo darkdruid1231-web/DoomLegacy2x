@@ -102,7 +102,9 @@ class MapInfo
 
     string lumpname; ///< map lump name ("MAP04")
     string nicename; ///< map long nice name ("The Nuclear Plant")
-    string savename; ///< name of the file the map is currently saved in
+    /// The map as it was when the players left it for another map of its hub, compressed.  Held in
+    /// memory: it goes into savegames and to joining players, and no machine names a file for another.
+    std::vector<byte> hubsave;
 
     int cluster;   ///< in which cluster does this map belong?
     int mapnumber; ///< real map number, used with Teleport_NewMap

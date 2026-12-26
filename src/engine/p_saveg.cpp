@@ -1849,7 +1849,7 @@ int MapInfo::Serialize(LArchive &a)
     a << (temp = state);
     a << found;
 
-    a << lumpname << nicename << savename;
+    a << lumpname << nicename;
     a << cluster << mapnumber << hub;
 
     a << version << author << description;
@@ -1870,22 +1870,14 @@ int MapInfo::Serialize(LArchive &a)
 
     a << interpic << intermusic;
 
-    if (state == MAP_SAVED)
-    {
-        // utilize the existing hubsave file
-        a << (temp = 2);
-        byte *buffer;
-        int length = FIL_ReadFile(savename.c_str(), &buffer);
-        if (!length)
-        {
-            I_Error("Couldn't read hubsave file %s", savename.c_str());
-            return -1;
-        }
+    // what is left of the map from the last visit in this hub
+    int length = hubsave.size();
+    a << length;
+    if (length)
+        a.Write(hubsave.data(), length);
 
-        a << length;
-        a.Write(buffer, length);
-        Z_Free(buffer);
-    }
+    if (state == MAP_SAVED)
+        a << (temp = 2);
     else if (me)
     {
         a << (temp = 1);
@@ -1909,7 +1901,7 @@ int MapInfo::Unserialize(LArchive &a)
     state = mapstate_e(temp);
     a << found;
 
-    a << lumpname << nicename << savename;
+    a << lumpname << nicename;
     a << cluster << mapnumber << hub;
 
     a << version << author << description;
@@ -1929,18 +1921,19 @@ int MapInfo::Unserialize(LArchive &a)
 
     a << interpic << intermusic;
 
-    a << temp;
-    if (temp == 2)
+    int length = 0;
+    a << length;
+    if (length < 0 || length > 0x4000000) // the server sends this to joining players
     {
-        // extract the hubsave file
-        int length = 0;
-        a << length;
-        byte *buffer = (byte *)Z_Malloc(length, PU_STATIC, NULL);
-        a.Read(buffer, length);
-        FIL_WriteFile(savename.c_str(), buffer, length);
-        Z_Free(buffer);
+        I_Error("Map archive corrupted!\n");
+        return -1;
     }
-    else if (temp == 1)
+    hubsave.resize(length);
+    if (length)
+        a.Read(hubsave.data(), length);
+
+    a << temp; // 2: not running, HubLoad brings it back when somebody goes there
+    if (temp == 1)
     {
         me = new Map(this);
         if (me->Unserialize(a))

@@ -179,7 +179,6 @@ const char *FIL_StripPath(const char *s)
 char configfile[MAX_CONFIGNAME];
 
 char savegamename[256]; // path + name template
-char hubsavename[256];  // path + name template
 
 // ==========================================================================
 //                          CONFIGURATION

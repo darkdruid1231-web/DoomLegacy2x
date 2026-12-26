@@ -48,6 +48,8 @@ SP=""; CP=""; PP=""; JOIN_AT=""; ATTIC=""; REPAIR=""; KICKED_AT=""; STAYER=""
 cleanup() {
     kill $SP $CP $PP 2>/dev/null || true
     wait $SP $CP 2>/dev/null || true
+    # DL_TEST_LOGS=DIR keeps what every machine printed and dumped
+    [ -z "$DL_TEST_LOGS" ] || cp -r "$T/." "$DL_TEST_LOGS"
     rm -rf "$T"
 }
 trap cleanup EXIT
@@ -124,6 +126,12 @@ polys)
     CLIENTS=1; TICS=700; SERVER_ARGS="-warp 1 -skill 4 -movepolys 100"
     CLIENT_ARGS="-netmove -netfight -movepolys 100"
     JOIN_AT="150 250"; JOIN_TICS=300 ;;
+hubs)
+    # Hexen: to and fro between two maps of a hub.  The second client joins while the first map
+    # is stored away, so it must be given that too.
+    CLIENTS=1; TICS=900; LIMIT=200; SERVER_ARGS="-warp 1 -skill 4 -debug game -hubtravel 150"
+    CLIENT_ARGS="-netmove -netfight -hubtravel 150"
+    JOIN_AT=150; JOIN_TICS=500 ;;
 warp)
     CLIENTS=2; TICS=400; SERVER_ARGS="-warp 11 -skill 4"; CLIENT_ARGS="-netmove -netfight"
     ATTIC="150 map E1M7" ;;
@@ -391,10 +399,17 @@ for at in $JOIN_AT; do
     compare "$n" "$JOIN_TICS" || exit 1
     # it must have joined a game that was already running
     # (in maps it arrives between two levels, so its first tic is the next level's first)
-    [ "$SCENARIO" = maps ] ||
+    [ "$SCENARIO" = maps ] || [ "$SCENARIO" = hubs ] ||
         awk -v at="$at" '/^T / { if ($2 <= at) exit 1; exit 0 }' "$T/client$n.txt" ||
         { echo "FAIL: client $n did not join a running game"; exit 1; }
 done
+
+if [ "$SCENARIO" = hubs ]; then
+    [ "$(grep -a -m1 -o "Loading map MAP0." "$T/client2/stdout.txt")" = "Loading map MAP02" ] ||
+        { echo "FAIL: client 2 did not join while the first map was stored"; exit 1; }
+    [ "$(cat "$T/server.log" "$T/server/stdout.txt" 2>/dev/null | grep -a -c "Loading a hubsave")" -ge 3 ] ||
+        { echo "FAIL: no travel back to a stored map"; exit 1; }
+fi
 
 if [ "$SCENARIO" = maps ] || [ "$SCENARIO" = warp ]; then
     # the clients must really have been through the level changes

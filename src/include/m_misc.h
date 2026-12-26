@@ -46,7 +46,6 @@ void M_ScreenShot();
 
 extern char configfile[128];
 extern char savegamename[256];
-extern char hubsavename[256];
 
 void Command_SaveConfig_f();
 void Command_LoadConfig_f();
