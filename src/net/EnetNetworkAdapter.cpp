@@ -139,9 +139,20 @@ EnetNetworkAdapter::~EnetNetworkAdapter()
     reset();
 }
 
+/// Windows opens no socket before ENet has started Winsock; elsewhere this does nothing.
+static bool StartENet()
+{
+    static const bool up = enet_initialize() == 0;
+    if (!up)
+        CONS_Printf("Failed to initialize ENet\n");
+    return up;
+}
+
 bool EnetNetworkAdapter::initializeServer(uint16_t port, size_t maxClients)
 {
     reset();
+    if (!StartENet())
+        return false;
     // m_clientPeers is a fixed table. A larger host would accept peers we then forget.
     if (maxClients < 1)
         maxClients = 1;
@@ -172,6 +183,8 @@ bool EnetNetworkAdapter::initializeServer(uint16_t port, size_t maxClients)
 bool EnetNetworkAdapter::initializeClient()
 {
     reset();
+    if (!StartENet())
+        return false;
 
     m_host = enet_host_create(nullptr, 1, 2, 0, 0);
     if (!m_host)
