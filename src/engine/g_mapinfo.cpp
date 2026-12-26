@@ -567,6 +567,30 @@ static void ApplyChexQuest(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> 
         episodes.resize(1);
 }
 
+// UMAPINFO wins over DeHackEd (the IWAD's own, as Freedoom has one, or a patch): put back the
+// level names, par times and episode names that DEH.ApplyPars() has just overwritten.
+static void ReapplyUMAPINFONames(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
+{
+    // ApplyUMAPINFO() added its episodes at the end
+    const size_t added = umapinfo.episodes.size();
+    for (size_t i = 0; i < added && added <= episodes.size(); i++)
+        episodes[episodes.size() - added + i]->name = umapinfo.episodes[i].name;
+
+    const bool doom2 = (game.mode == gm_doom2);
+    for (const umi_map_t &e : umapinfo.maps)
+    {
+        if ((e.episode == 0) != doom2)
+            continue;
+        map<int, MapInfo *>::iterator it = mapinfo.find(e.episode ? e.episode * 10 + e.map : e.map);
+        if (it == mapinfo.end())
+            continue;
+        if (e.levelname.set)
+            it->second->nicename = UMI_LevelName(e);
+        if (e.partime)
+            it->second->partime = e.partime > 24 * 60 * 60 ? 24 * 60 * 60 : e.partime;
+    }
+}
+
 static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episodes)
 {
     UMI_LoadAll();
@@ -937,6 +961,7 @@ int GameInfo::Read_MAPINFO()
 
     // Apply any BEX [PARS] overrides now that MapInfo is populated
     DEH.ApplyPars();
+    ReapplyUMAPINFONames(mapinfo, episodes);
 
     return n;
 }

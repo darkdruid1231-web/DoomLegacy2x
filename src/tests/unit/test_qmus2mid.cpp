@@ -396,7 +396,8 @@ int main(int argc, char **argv)
     if (argc >= 2)
     {
         std::vector<byte> mus = LoadLump(argv[1], "D_E1M1");
-        if (!mus.empty())
+        // only an IWAD with MUS music: Freedoom's is MIDI already
+        if (mus.size() > 4 && !memcmp(&mus[0], "MUS\032", 4))
         {
             std::vector<byte> a = Convert(mus, true, false);
             std::vector<byte> b = Convert(mus, true, true);

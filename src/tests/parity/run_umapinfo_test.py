@@ -42,6 +42,14 @@ map E1M2 { episode = "M_NEW1", "New One", "n" }
 ''')])
 
 
+# what the game calls things by itself: Freedoom, which stands in for Doom in CI, has its own names
+with open(iwad, "rb") as f:
+    freedoom = b"FREEDOOM" in f.read()
+FIRST_MAP = "Outer Prison" if freedoom else "Hangar"
+FOURTH_EPISODE = "Double Impact" if freedoom else "Thy Flesh Consumed"
+EPISODE_4 = "episode 4 E4M1 | %s | M_EPI4" % FOURTH_EPISODE
+
+
 def run(*extra):
     argv = [dltest.exe(d2), "-headless", "-iwad", iwad, "-file", dltest.legacy_wad(d2)] + list(extra)
     argv += ["-nosound", "-warp", "11", "-maxtics", "3", "-mapinfodump", info]
@@ -58,10 +66,10 @@ def expect(line):
 
 
 run()
-expect("nicename E1M1: Hangar")
+expect("nicename E1M1: " + FIRST_MAP)
 expect("nextlevel 12")
 expect("secretlevel 19")
-expect("episode 4 E4M1 | Thy Flesh Consumed | M_EPI4")
+expect(EPISODE_4)
 
 run("-file", a)
 expect("nicename E1M1: Test Hangar")  # the default label is the map name
@@ -73,7 +81,7 @@ expect("namepic WILV01")
 expect("partime 5")
 expect("nextlevel 13")
 expect("secretlevel 19")  # E1M9 is a number that exists, 1x does not check either
-expect("episode 4 E4M1 | Thy Flesh Consumed | M_EPI4")
+expect(EPISODE_4)
 
 # the later file wins, endgame ends the game after the map and has priority over next
 run("-file", a, "-file", b)
@@ -82,5 +90,16 @@ expect("nextlevel -1")
 expect("secretlevel -1")
 expect("author Tester")
 expect("episode 1 E1M1 | New One | M_NEW1")
+
+# UMAPINFO also wins over the level names and par times of a DeHackEd patch (Freedoom has one inside)
+patch = os.path.join(T, "names.deh")
+dltest.write(patch, "Patch File for DeHackEd v3.0\nDoom version = 21\nPatch format = 6\n\n"
+             "[STRINGS]\nHUSTR_E1M1 = E1M1: From The Patch\n\n[PARS]\npar 1 1 99\n")
+run("-deh", patch)
+expect("nicename E1M1: From The Patch")
+expect("partime 99")
+run("-deh", patch, "-file", a)
+expect("nicename E1M1: Test Hangar")
+expect("partime 5")
 
 print("umapinfo test passed")
