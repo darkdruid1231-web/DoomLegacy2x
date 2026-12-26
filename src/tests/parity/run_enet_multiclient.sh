@@ -9,7 +9,7 @@ IWAD="$1"
 D2="$2"
 [ -f "$IWAD" ] && [ -x "$D2/doomlegacy" ] && [ -f "$D2/legacy.wad" ] || exit 77
 
-PORT=$((27000 + ($$ % 1000)))
+PORT=${DL_TEST_PORT:-$((27000 + ($$ % 1000)))}
 T=$(mktemp -d)
 SP=""; C1=""; C2=""; C3=""
 cleanup() {
