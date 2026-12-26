@@ -301,6 +301,11 @@ class LNetInterface
     void SV_SendSuccessor(LConnection *next = nullptr);
     LConnection *SV_ChooseSuccessor(int current);
     void SV_CheckSuccessor(); ///< server: now and then, has the best choice changed?
+    void SV_AskProbes();      ///< server: have the players try to reach each other
+    unsigned SV_Unreached(int number); ///< server: how many could not reach that player
+    void CL_HandleProbe(BitStream *stream);
+    void CL_TickProbe();
+    NetProbe probe; ///< client: whether we and the others can be reached
     int successor_number = -1;        ///< server: the player named
     unsigned successor_checked = 0;   ///< server: when that was last looked at, in tics
     void CL_HandleSuccessor(BitStream *stream);

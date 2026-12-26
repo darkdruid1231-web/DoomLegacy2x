@@ -35,6 +35,16 @@ TEST(Successor, ThePreferredOneWinsWhateverThePing)
     EXPECT_EQ(4, Choose({{2, 10, false}, {4, 300, true}}, 2));
 }
 
+TEST(Successor, OneWhomOthersCannotReachIsPassedOver)
+{
+    EXPECT_EQ(3, Choose({{2, 10, true, 1}, {3, 200, false, 0}}, 2));
+}
+
+TEST(Successor, IfNobodyCanBeReachedByAllTheFewestFailuresWin)
+{
+    EXPECT_EQ(3, Choose({{2, 10, false, 2}, {3, 200, false, 1}}, -1));
+}
+
 TEST(Successor, AChoiceWhoHasGoneIsReplaced)
 {
     EXPECT_EQ(2, Choose({{2, 50, false}}, 3));

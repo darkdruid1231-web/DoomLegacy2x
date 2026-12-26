@@ -367,6 +367,15 @@ target_include_directories(test_successor_gtest PRIVATE ${CMAKE_SOURCE_DIR}/incl
 target_link_libraries(test_successor_gtest PRIVATE gtest gtest_main)
 add_test(NAME successor_gtest COMMAND test_successor_gtest)
 
+# test_netprobe_gtest — asking whether a player can be reached, over loopback.
+add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
+target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
+target_link_libraries(test_netprobe_gtest PRIVATE gtest gtest_main ${ENET_LIBRARIES})
+if(WIN32)
+  target_link_libraries(test_netprobe_gtest PRIVATE ws2_32 winmm)
+endif()
+add_test(NAME netprobe_gtest COMMAND test_netprobe_gtest)
+
 # the fake master uses POSIX sockets (arpa/inet.h): not built on Windows
 if(UNIX)
 # test_mserv_client_gtest — master server client against a fake master on loopback.
