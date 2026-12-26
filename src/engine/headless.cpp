@@ -372,6 +372,9 @@ void PostKeys()
                 script.push_back(word);
         }
     }
+    // without a script, leave the clock alone: a headless run counts the calls of I_GetTics
+    if (script.empty() || (next >= script.size() && last.empty()))
+        return;
     if (I_GetTics() < due)
         return;
     // the screen as the last key left it
