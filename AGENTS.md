@@ -58,7 +58,7 @@ ctest --output-on-failure -R 'parity_|fsflags|fsfuncs'
 
 `fsflags_system` and `fsfuncs_system` need only the IWAD, `doomlegacy`, and `legacy.wad` in the build directory. `parity_patrol`, `parity_combat`, `parity_mbf_*`, `parity_demo1`–`parity_demo3`, `parity_botnodes_*`, `parity_botpath_*`, and `parity_botcmd*` also need `DL_1X_DIR`. `MBF_ONLY` selects an MBF subset (`parity_mbf_enemies` is `2,3`, `parity_mbf_friends` is `4,5`, `parity_mbf_slide` is `1,2,3`, `parity_mbf_corpse` is `1,2,4`). `BOT_SCENARIO` selects the bot map (`combat`, `missile`, `weapons`, `doors`).
 
-`phobia_regression` skips unless `DOOMLEGACY_IWAD` and `DOOMLEGACY_PHOBIA` are set. Shell tests are disabled on Windows.
+`phobia_regression` skips unless `DOOMLEGACY_IWAD` and `DOOMLEGACY_PHOBIA` are set. The script tests are Python (`parity/dltest.py` holds what they share), so they run on Windows too.
 
 ## Parity tools (`src/tests/parity/`)
 
@@ -87,7 +87,7 @@ python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b 
 
 `compare` prints the fields that differ on the first bad tic, then the first trace line that differs (two logs), or the one log for that tic and one tic on either side. `bisect` replays only as far as the first mismatch (exponential, then binary, on `{maxtics}`). `watch` starts the full cap and kills both as soon as a flushed tic differs (2.x fflush each tic).
 
-`compare_dumps.py` is the state-dump diff (first diverging tic: RNG index or actor state). A death restart sends the dump tic back to 1; the comparer walks each stretch between restarts in dump order. `run_demo_test.sh <DOOM1.WAD> <2x dir> [demo] [tics]` is the ctest wrapper for `parity_demo1` (5025), `parity_demo2` (3835), and `parity_demo3` (2133). It skips with 77 without `DL_1X_DIR`, the IWAD, both binaries, and both `legacy.wad` files. `run_state_compare.sh` is the patrol/combat/MBF driver behind `run_parity_test.sh`.
+`compare_dumps.py` is the state-dump diff (first diverging tic: RNG index or actor state). A death restart sends the dump tic back to 1; the comparer walks each stretch between restarts in dump order. `run_demo_test.py <DOOM1.WAD> <2x dir> [demo] [tics]` is the ctest wrapper for `parity_demo1` (5025), `parity_demo2` (3835), and `parity_demo3` (2133). It skips with 77 without `DL_1X_DIR`, the IWAD, both binaries, and both `legacy.wad` files. `run_state_compare.py` is the patrol/combat/MBF driver behind `run_parity_test.py`.
 
 ### Software and OpenGL frames
 
@@ -105,7 +105,7 @@ python3 src/tests/parity/compare_frames.py report a.ppm b.ppm --thr 8 --mae 6 --
 python3 src/tests/parity/compare_frames.py selftest
 ```
 
-`--renderer gl` is the OpenGL path. Scenes: `e1m1_open`, `demo1_e1m5`, `colortst`, `e1m1_corona`, `e1m1_skygen`. Tolerances are in the script (software MAE about 2–3; GL is looser). `run_frame_test.sh <scene> <DOOM1.WAD> <2x dir> <common/wads> [soft|gl]` is the ctest wrapper. It uses `xvfb-run` when `DISPLAY` is unset.
+`--renderer gl` is the OpenGL path. Scenes: `e1m1_open`, `demo1_e1m5`, `colortst`, `e1m1_corona`, `e1m1_skygen`. Tolerances are in the script (software MAE about 2–3; GL is looser). `run_frame_test.py <scene> <DOOM1.WAD> <2x dir> <common/wads> [soft|gl]` is the ctest wrapper. It uses `xvfb-run` when `DISPLAY` is unset.
 
 ctest names:
 

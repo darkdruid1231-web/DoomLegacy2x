@@ -28,12 +28,12 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | `chocolate_raven_actors.patch` | Apply after the dump patch: adds `M tic x y z health` for every shootable thing to the dump. The cooperative tests and `actor_diff.py` need it. |
 | `chocolate_raven_rng_callers.patch` | Apply after the dump patch: `HX_W=<tic>` or `<lo>-<hi>` prints every `P_Random` call with the caller's address. |
 | `gen_raven_demo.py`, `gen_hexen_demo.py` | Write a seeded random-input demo as a PWAD (`demo.wad`, lump `XDEMO`). Players 1 to 4, skill, class (Hexen). |
-| `run_raven_synth_test.sh`, `run_hexen_synth_test.sh` | Generate a demo, play it in chocolate and in headless 2.x, compare. Exit 77 = skipped (inputs missing). `KEEP_DIR=<dir>` keeps `demo.wad`, `ref.txt` and `s2.txt`. |
+| `run_raven_synth_test.py`, `run_hexen_synth_test.py` | Generate a demo, play it in chocolate and in headless 2.x, compare. Exit 77 = skipped (inputs missing). `KEEP_DIR=<dir>` keeps `demo.wad`, `ref.txt` and `s2.txt`. |
 | `compare_raven_dump.py` | The comparison. `RUN0_ONLY=1` compares only the first life (see traps). |
 | `actor_diff.py` | The first tic where *any* shootable thing differs, which is usually several tics before the RNG index does, and which thing and which field (`z 191.92 -> 223.20`). `actor_diff.py <s2.txt> <ref.txt>`; the synth scripts already ask 2.x for the full list (`DL_DUMP_SHOOTABLE=1`). |
-| `parity_sweep.sh` | Runs many cases in parallel and prints one table (in sync, or first bad tic and first bad actor). Vanilla dumps are cached, so the second sweep after a 2.x change only reruns 2.x. |
-| `raven_callers.sh` | Side by side list of vanilla and 2.x `P_Random` callers at one tic. This is how you find *which* call is missing or extra. |
-| `run_raven_demo_test.sh` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate. |
+| `parity_sweep.py` | Runs many cases in parallel and prints one table (in sync, or first bad tic and first bad actor). Vanilla dumps are cached, so the second sweep after a 2.x change only reruns 2.x. |
+| `raven_callers.py` | Side by side list of vanilla and 2.x `P_Random` callers at one tic. This is how you find *which* call is missing or extra. |
+| `run_raven_demo_test.py` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate. |
 | `diff_trace.py`, `compare_dumps.py`, ... | The Doom (1.x) side; see the README. |
 
 2.x switches used: `-headless -nosound -statedump FILE -maxtics N -playdemo XDEMO -demoextend`, plus
@@ -49,7 +49,7 @@ cd chocolate-doom && for p in chocolate_raven_dump chocolate_raven_actors chocol
 mkdir -p build && cd build && cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo .. && ninja chocolate-heretic chocolate-hexen
 # binaries: build/src/chocolate-heretic and build/src/chocolate-hexen
 # (if cmake trips over FluidSynth, add -DCMAKE_DISABLE_FIND_PACKAGE_FluidSynth=ON; the sound is not used)
-# keep the symbols: raven_callers.sh reads function names with addr2line
+# keep the symbols: raven_callers.py reads function names with addr2line
 
 # shipped-demo dumps for DL_RAVEN_REF (repeat for demo2, demo3, and chocolate-hexen / hexen.wad)
 mkdir -p /path/to/shipped-demo-dumps
@@ -70,17 +70,17 @@ The IWADs, and any commercial data, stay out of the repository.
 ```bash
 cd src/build
 # 1. find a divergence: Hexen map 7, seed 8, 1500 tics, skill 3, fighter, 1 player
-KEEP_DIR=/tmp/w ../tests/parity/run_hexen_synth_test.sh $PWD 7 8 1500 3 0 1
+KEEP_DIR=/tmp/w ../tests/parity/run_hexen_synth_test.py $PWD 7 8 1500 3 0 1
 #    -> "RNG diverges at tic 344: 2x 179 vanilla 180"
 # 2. which call? vanilla (left) and 2.x (right), same tic
-../tests/parity/raven_callers.sh hexen $PWD /tmp/w 344
+../tests/parity/raven_callers.py hexen $PWD /tmp/w 344
 #    a vanilla-only line (e.g. P_TryWalk) is the roll 2.x never makes; read the names around it
 # 3. find out why: usually the state of one actor differs a few tics earlier. Look at where it first differs.
 # 4. fix 2.x so that it does what *vanilla* does (see the traps), rerun step 1 until "in sync for N tics"
 # 5. add the case to tests/CMakeLists.txt (the `foreach(spec ...)` list), `cmake .`, run ctest, commit
 ```
 
-Heretic: `run_raven_synth_test.sh <2x dir> <episode> <map> <seed> [tics skill players deathmatch]`, e.g.
+Heretic: `run_raven_synth_test.py <2x dir> <episode> <map> <seed> [tics skill players deathmatch]`, e.g.
 `... 4 3 40 3000 3 4 1` is e4m3, seed 40, 3000 tics, skill 3, 4 players, deathmatch.
 
 For a difference that is not an RNG roll (a position, a health value) the dumps give the tic. Look at what differs
@@ -90,9 +90,9 @@ and at the tics before it.
 
 ```bash
 # a quick tier after every change: 300 tics, a few dozen cases, in parallel
-TICS=300 ../tests/parity/parity_sweep.sh heretic $PWD 1-5:1-9:1        # episodes x maps are given as ranges E:M:SEED
-TICS=1500 CLASS=1 ../tests/parity/parity_sweep.sh hexen $PWD 1-13:4     # cleric, maps 1 to 13, seed 4
-DM=1 PLAYERS=4 TICS=3000 ../tests/parity/parity_sweep.sh heretic $PWD 4:3:40
+TICS=300 ../tests/parity/parity_sweep.py heretic $PWD 1-5:1-9:1        # episodes x maps are given as ranges E:M:SEED
+TICS=1500 CLASS=1 ../tests/parity/parity_sweep.py hexen $PWD 1-13:4     # cleric, maps 1 to 13, seed 4
+DM=1 PLAYERS=4 TICS=3000 ../tests/parity/parity_sweep.py heretic $PWD 4:3:40
 ```
 
 `REF_CACHE=<dir>` (the sweep sets it to `$OUT/refcache`) makes the synth scripts keep the slow vanilla dump keyed by
@@ -101,7 +101,7 @@ far fewer tics than asked is marked SHORT: vanilla ended the run early (a death 
 case was not compared.
 
 When a case differs, look at it in this order: `actor_diff.py` (which thing, which field, how many tics before the RNG
-moved), then `raven_callers.sh` (which roll), then a temporary print.
+moved), then `raven_callers.py` (which roll), then a temporary print.
 
 ### Getting at what vanilla did
 
@@ -114,7 +114,7 @@ must be empty before a commit. The chocolate tree is never committed either.
 ## Traps (each one cost time)
 
 - **Run chocolate with `setarch -R`** (ASLR off). Vanilla reads freed memory in a few places and a fixed layout keeps
-  the reference run repeatable. `raven_callers.sh` also needs it to turn addresses into names.
+  the reference run repeatable. `raven_callers.py` also needs it to turn addresses into names.
 - **Tic labels.** The 2.x dump and trace label a tic one higher than 2.x's raw `maptic`. Vanilla `leveltime+1` is the
   label. The scripts use the label everywhere. Do not mix.
 - **Single player death.** With `-demoextend` vanilla reloads the level after a death and keeps its RNG index; 2.x

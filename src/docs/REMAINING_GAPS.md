@@ -166,7 +166,7 @@ Networking is ENet (`EnetNetworkAdapter`, `LNetInterface`). `TNL_STUB_BUILD` onl
 - The listen host accepts up to `sv_maxplayers` (32). It used to stop at 16.
 - Game-state packets are up to 8 KB, which fits 32 players, and the receive buffer matches that. A 1450-byte buffer was cutting the packet off once it held about 15 pawns.
 - Multiplayer save/rejoin: remote slots are kept on load. A joining client with the same name takes that slot back (the address hash includes the UDP port, so a new connection does not match it). A full server still accepts that rejoin. A mid-game disconnect is `PST_REMOVE` and the next join is a new player.
-- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
+- Checked with one server and three clients on localhost (`ThreeClients.JoinPlayAndRejoinOverENet`: join, one ticcmd each in a single server update, chat, rename, suicide, viewpoint, disconnect, rejoin into the same slot). `enet_multiclient` runs the same shape in the real binary against `DOOM1.WAD` (three players walk on E1M1). Heretic and Hexen pass the same `run_enet_multiclient.py` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 ### Other incomplete areas
 - 1x savegame format reader missing.
@@ -182,7 +182,7 @@ New games, joining, leaving and changing maps stay in sync. See `NETPLAY.md` for
 steps still open (packet loss, Heretic/Hexen, host migration).
 
 ### What already works for multiplayer
-- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.sh` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
+- Join, play, download missing files, chat, suicide, options, viewpoint, disconnect and save-slot rejoin, over ENet, with more than two clients (Doom shareware). Heretic and Hexen pass the same `run_enet_multiclient.py` smoke run (three clients join and walk); vanilla comparison exists only for Heretic cooperative play as a multi-player demo (see Netgame parity).
 
 
 ## RPC edge cases (December 2026)
@@ -244,7 +244,7 @@ by 2x's different weapon order (gauntlets second, phoenix rod before skull rod),
 
 ## Hexen random-input comparison
 
-`gen_hexen_demo.py` writes a seeded random-input Hexen demo; `run_hexen_synth_test.sh <build> <map> <seed> [tics skill class players]`
+`gen_hexen_demo.py` writes a seeded random-input Hexen demo; `run_hexen_synth_test.py <build> <map> <seed> [tics skill class players]`
 plays it in chocolate-hexen (`DL_CHOCOLATE_HEXEN`, built with `chocolate_raven_dump.patch`, `-demoextend`) and in 2.x
 headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<map>s<seed>` (skip 77 without
 `DL_HEXEN_WAD` and `DL_CHOCOLATE_HEXEN`). One player, fighter, 1500 tics, skill 3:

@@ -46,6 +46,7 @@ jobs:
         update: true
         install: >-
           mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-python
           mingw-w64-ucrt-x86_64-ninja
           mingw-w64-ucrt-x86_64-cmake
           mingw-w64-ucrt-x86_64-pkg-config
@@ -99,11 +100,22 @@ jobs:
         cd src/build-windows
         ninja -j4
 
+    # Freedoom stands in for Doom: the tests that need an IWAD run on it.
+    - name: Game data for the tests
+      shell: msys2 {0}
+      run: |
+        curl -sSfL --retry 3 -o freedoom.zip \
+          https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
+        echo "3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59  freedoom.zip" | sha256sum -c
+        python3 -m zipfile -e freedoom.zip freedoom
+        cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-windows/DOOM1.WAD
+        cp src/resources/legacy.wad src/build-windows/legacy.wad
+
     - name: Run tests
       shell: msys2 {0}
       run: |
         cd src/build-windows
-        ctest --output-on-failure
+        ctest --output-on-failure -j4
 
     - name: sccache stats
       if: success()
@@ -186,10 +198,20 @@ jobs:
         cd src/build-linux
         ninja -j$(nproc)
 
+    # Freedoom stands in for Doom: the tests that need an IWAD run on it.
+    - name: Game data for the tests
+      run: |
+        curl -sSfL --retry 3 -o freedoom.zip \
+          https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
+        echo "3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59  freedoom.zip" | sha256sum -c
+        python3 -m zipfile -e freedoom.zip freedoom
+        cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-linux/DOOM1.WAD
+        cp src/resources/legacy.wad src/build-linux/legacy.wad
+
     - name: Run tests
       run: |
         cd src/build-linux
-        ctest --output-on-failure
+        ctest --output-on-failure -j4
 
     - name: sccache stats
       if: always()

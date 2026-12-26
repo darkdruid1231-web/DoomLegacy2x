@@ -19,7 +19,7 @@ for i in range(n):
     L.append((nm.rstrip(b'\0').decode(), p, s))
 i = [x[0] for x in L].index('E1M1')
 
-# (x, y, doomednum): positions are bot node positions of E1M1 (the graph is compared by run_botnodes_compare.sh)
+# (x, y, doomednum): positions are bot node positions of E1M1 (the graph is compared by run_botnodes_compare.py)
 ITEMS = [
     (960, -3520, 2011),   # stimpack
     (1536, -3552, 2008),  # shells

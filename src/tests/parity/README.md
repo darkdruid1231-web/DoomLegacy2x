@@ -12,29 +12,29 @@ and run it with the real 1x `legacy.wad`.
 2x runs headless: `doomlegacy -headless -maxtics N -statedump f [-rndindex N] ...` (virtual clock, SDL
 dummy drivers, no rendering; 300 tics take ~0.3 s).
 
-* `run_state_compare.sh` – patrol map in both engines, then `compare_dumps.py` reports the first
+* `run_state_compare.py` – patrol map in both engines, then `compare_dumps.py` reports the first
   diverging tic (RNG index or actor state). A single-player death restarts the map and the dump
   tic goes back to 1; `compare_dumps.py` walks each stretch between restarts in dump order, and
   `diff_trace.py` reads the first stretch only.
-* `run_botnodes_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
+* `run_botnodes_compare.py <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [--verbose]` – builds the bot node graph
   of a stock map in both engines (1x `DL_BOTNODES=file`, 2x `-botnodes file`) and `compare_botnodes.py`
   compares node positions, links and costs.
-* `run_botpath_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [queries]` – runs 1x `B_FindNextNode`
+* `run_botpath_compare.py <DOOM1.WAD> <1x dir> <2x dir> [ep] [map] [queries]` – runs 1x `B_FindNextNode`
   (`DL_BOTPATH=file`, `DL_BOTPATHQ="sx,sy,dx,dy;..."`) and 2x `BotNodes::FindPath` (`-botpath file -botpathq
   qSX,SY,DX,DY;...`) on seeded node pairs and compares the returned node lists. The 1x hook clears every
   node's `total_cost` between queries (1x never does, so a repeated search of the same route fails there;
   set `DL_BOTPATH_STALE=1` to see that); 2x always clears them.
-* `run_botcmd_compare.sh <DOOM1.WAD> <1x dir> <2x dir> [tics]` – E1M1 with pickups and no monsters
+* `run_botcmd_compare.py <DOOM1.WAD> <1x dir> <2x dir> [tics]` – E1M1 with pickups and no monsters
   (`mk_bot_wad.py`), a bot added at tic 5 (1x `DL_ADDBOT_TIC`, 2x `-addbottic`) and the ticcmd it builds each
   tic dumped (1x `DL_CMDDUMP`, 2x `-cmddump`); `compare_cmds.py` reports the first differing tics.
-  1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.sh` is the ctest wrapper
+  1x values are doubled (2x commands are twice the 1x units). `run_botcmd_test.py` is the ctest wrapper
   (`parity_botcmd`). This needs the Doom-family fixed-point player thrust in `PlayerPawn::Move`.
   `BOT_SCENARIO=combat` adds a zombieman, shotgun guy and imp (`parity_botcmd_combat`).
   The script runs 2x with `-stalecost`, a test hook that keeps 1x's stale `total_cost`: 1x never clears the
   costs of a path search, so a bot that searches the same route twice fails the second time. The game does not
   reproduce that bug (it clears the costs); without the hook the combat run differs from tic 370 on. The 1x reference is occasionally non-deterministic,
   so the test allows 3 tries (`DL_TRIES`).
-* `run_patrol_compare.sh` – script-output comparison of the same map.
+* `run_patrol_compare.py` – script-output comparison of the same map.
 * `mk_patrol_wad.py`, `mk_combat_wad.py`, `mk_mbf_wad.py` – build the scenario PWADs (`SCENARIO=patrol|combat|mbf`).
 
 Dump format: see `include/headless.h`.
@@ -125,7 +125,7 @@ python3 src/tests/parity/diff_trace.py watch --hi 1953 --dump-a s1.txt --dump-b 
 Placeholders in the commands: `{maxtics}` `{dump}` `{lo}` `{hi}` `{trace}`.
 Exit 0 when the dumps agree, 1 on the first divergence, 2 if a run produces no dump.
 
-Status of the patrol scenario (`run_state_compare.sh <DOOM1.WAD> <1x> <2x> 3000 --tol 1.0`): the RNG index
+Status of the patrol scenario (`run_state_compare.py <DOOM1.WAD> <1x> <2x> 3000 --tol 1.0`): the RNG index
 is identical to 1x over 3000 tics and the zombie follows the same path; positions drift by about
 0.1 map units over 2800 tics because 2x multiplies the friction in floating point where 1x uses
 truncating fixed point (`--tol 0.1` reports tic 2798; `--rng-only` ignores positions).
@@ -195,7 +195,7 @@ through the nukage room and on. Tics 1-376 agree (`parity_botcmd_doors`). Notes:
 
 ## FS player functions (fsfuncs_system)
 
-`mk_fsfuncs_wad.py` + `run_fsfuncs_test.sh` run `playerarmor`, `playeraddfrag` and `skincolor` in E1M1;
+`mk_fsfuncs_wad.py` + `run_fsfuncs_test.py` run `playerarmor`, `playeraddfrag` and `skincolor` in E1M1;
 the expected lines are what 1x prints for the same script. Notes:
 - 1x prints every fixed-point value as `array` (`playerpitch`, `objangle`, `0.0`), so fixed results are not compared.
 - `script_error` aborts the running script in both engines, so error paths are not in the sequence.
@@ -219,7 +219,7 @@ the expected lines are what 1x prints for the same script. Notes:
 
 ### Heretic and Hexen demos against chocolate-doom
 
-`run_raven_demo_test.sh <heretic|hexen> <2x dir> <demo>` replays `demo1`–`demo3` in headless 2.x and
+`run_raven_demo_test.py <heretic|hexen> <2x dir> <demo>` replays `demo1`–`demo3` in headless 2.x and
 `compare_raven_dump.py` requires the same RNG index (`prndindex`) and player x/y/z/health on every tic
 as a reference dump. Make the reference: apply `chocolate_raven_dump.patch` (`patch -p1`) to
 chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
@@ -231,7 +231,7 @@ chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
 
 ### Heretic random-input demos against chocolate-heretic
 
-`run_raven_synth_test.sh <2x dir> <episode> <map> <seed> [tics] [skill]` builds a demo of seeded random
+`run_raven_synth_test.py <2x dir> <episode> <map> <seed> [tics] [skill]` builds a demo of seeded random
 inputs (`gen_raven_demo.py`: movement, turning, fire, use, weapon changes), plays it in headless 2.x and in
 chocolate-heretic (built with `chocolate_raven_dump.patch`, run live with `HX_DUMP`), and compares RNG index and
 player state on every tic with `compare_raven_dump.py`. It reaches maps, monsters, lava and sludge, volcanoes and
@@ -239,25 +239,25 @@ weapons that the three shipped demos never use. Needs `DL_HERETIC_WAD` and `DL_C
 binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
 `tests/CMakeLists.txt` still diverge: see `docs/REMAINING_GAPS.md`.
 
-### Finding the missing roll: `raven_callers.sh`
+### Finding the missing roll: `raven_callers.py`
 
 When a synth test says `RNG diverges at tic N`, run it again with `KEEP_DIR=<dir>`, then
-`raven_callers.sh <heretic|hexen> <2x dir> <dir> N [-deathmatch]`. It prints the vanilla and 2.x `P_Random` callers for
+`raven_callers.py <heretic|hexen> <2x dir> <dir> N [-deathmatch]`. It prints the vanilla and 2.x `P_Random` callers for
 that tic side by side. It needs chocolate built with `chocolate_raven_dump.patch` and `chocolate_raven_rng_callers.patch`.
 
-### `actor_diff.py` and `parity_sweep.sh`
+### `actor_diff.py` and `parity_sweep.py`
 
 `actor_diff.py <s2.txt> <ref.txt>` names the first shootable thing that differs between the two dumps, tic by tic
-(needs the actors patch for chocolate). `parity_sweep.sh <heretic|hexen> <2x dir> <specs...>` runs many random-input
+(needs the actors patch for chocolate). `parity_sweep.py <heretic|hexen> <2x dir> <specs...>` runs many random-input
 cases in parallel and prints one table; see the header of each script and `src/docs/PARITY_METHOD.md`.
 
 ### Doom cases the shareware demos miss
 
-`run_doom_case_test.sh order-sp|order-coop|order-dm|order-148|crush <DOOM1.WAD> <2x dir>` builds a small
+`run_doom_case_test.py order-sp|order-coop|order-dm|order-148|crush <DOOM1.WAD> <2x dir>` builds a small
 E1M1 PWAD and a demo. `order-*` lists a zombieman before the player start, so thinker order and the coop
 lastlook roll are visible. `order-dm` is a deathmatch demo: the player starts on a deathmatch spot, and
 the dumps are checked for thinker order and spawn RNG. `order-148` records a version 148 demo with
 1.48.18 and compares through tic 50, including the tic 9 wake. `crush` walks backward onto a W1 fast
 crusher; the dumps are compared through tic 150, past the rising stroke where crushing pauses. Needs
 `DL_1X_DIR`.
-`run_addbottic_test.sh <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.
+`run_addbottic_test.py <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.

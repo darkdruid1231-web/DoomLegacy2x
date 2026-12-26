@@ -14,6 +14,12 @@
 # ---------------------------------------------------------------------------
 add_subdirectory(libraries)
 
+# The script tests (parity/, integration/) are Python, so that they run on every system.
+find_package(Python3 COMPONENTS Interpreter)
+if(NOT Python3_Interpreter_FOUND)
+  set(Python3_EXECUTABLE python3)
+endif()
+
 # ---------------------------------------------------------------------------
 # test_sprite_logic — pure-math replicas of sprite rendering formulas.
 # Tests: rotation index, Z-clamp, frame-clamp (no game/GL deps).
@@ -463,74 +469,73 @@ target_include_directories(test_umapinfo PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/
 add_test(NAME umapinfo COMMAND test_umapinfo)
 
 add_test(NAME umapinfo_smoke
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_umapinfo_test.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_umapinfo_test.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # 1x command-line switches: -nomonsters and -deh.
 # Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
-find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME inventory_names
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/inventory/inventory.py check ${CMAKE_SOURCE_DIR})
 endif()
 
 add_test(NAME switches_smoke
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_switches_test.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
 if(UNIX)
 add_test(NAME enet_multiclient
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(enet_multiclient PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 
 add_test(NAME enet_worldsync_patrol
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} patrol)
 set_tests_properties(enet_worldsync_patrol PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_combat
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} combat)
 set_tests_properties(enet_worldsync_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_join
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} join)
 set_tests_properties(enet_worldsync_join PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_kick
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} kick)
 set_tests_properties(enet_worldsync_kick PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_maps
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} maps)
 set_tests_properties(enet_worldsync_maps PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_warp
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} warp)
 set_tests_properties(enet_worldsync_warp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_vote
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} vote)
 set_tests_properties(enet_worldsync_vote PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 
 add_test(NAME enet_worldsync_long
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit)
   add_test(NAME enet_worldsync_${_s}
-      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_worldsync_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
@@ -538,7 +543,7 @@ endforeach()
 # Hosting and joining through the menus
 foreach(_s lan address noanswer screen)
   add_test(NAME menu_netplay_${_s}
-      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_menu_netplay.sh
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_menu_netplay.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(menu_netplay_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
@@ -546,7 +551,7 @@ endforeach()
 # The same in Heretic; skipped without heretic.wad in the build directory.
 foreach(_s combat join kick maps warp dm bots)
   add_test(NAME enet_worldsync_heretic_${_s}
-      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_worldsync_heretic_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
@@ -554,26 +559,26 @@ endforeach()
 # And in Hexen; skipped without hexen.wad.
 foreach(_s combat join kick maps warp dm bots)
   add_test(NAME enet_worldsync_hexen_${_s}
-      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_worldsync_hexen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
 # Hexen's three classes with all their weapons.
 add_test(NAME enet_worldsync_hexen_classes
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} classes)
 set_tests_properties(enet_worldsync_hexen_classes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Hexen's hubs, and the host leaving in both games.
 add_test(NAME enet_worldsync_hexen_hubs
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} hubs)
 set_tests_properties(enet_worldsync_hexen_hubs PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 foreach(_g heretic hexen)
   foreach(_s migrate migrate_crash migrate_twice migrate_exit)
     add_test(NAME enet_worldsync_${_g}_${_s}
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
             ${CMAKE_BINARY_DIR}/${_g}.wad ${CMAKE_BINARY_DIR} ${_s})
     set_tests_properties(enet_worldsync_${_g}_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   endforeach()
@@ -583,7 +588,7 @@ endforeach()
 foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit)
   add_test(NAME enet_netsim_${_s}
-      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(enet_netsim_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
       ENVIRONMENT "DL_NETSIM=150 80 10")
@@ -591,41 +596,41 @@ endforeach()
 endif()
 
 add_test(NAME wait_players_cmdline
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_wait_players.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(wait_players_cmdline PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
 add_test(NAME save_exact
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 # The same for Heretic, whose ambient sounds roll the game's random numbers.
 add_test(NAME save_exact_heretic
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.py
         ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact_heretic PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 # And Hexen, with its scripts, leaves, lightning and random animations.
 add_test(NAME save_exact_hexen
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.py
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact_hexen PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "DL_MAPS=1 2 3")
 
 # Saving, loading and joining while Hexen's polyobjs move.
 add_test(NAME save_exact_hexen_polys
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.py
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(save_exact_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "DL_MAPS=1 2 5;DL_ARGS=-movepolys 60")
 add_test(NAME enet_worldsync_hexen_polys
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
         ${CMAKE_BINARY_DIR}/hexen.wad ${CMAKE_BINARY_DIR} polys)
 set_tests_properties(enet_worldsync_hexen_polys PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 add_test(NAME chex_smoke
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.sh
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_chex_test.py
         ${CMAKE_BINARY_DIR}/chex.wad ${CMAKE_BINARY_DIR})
 set_tests_properties(chex_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -1007,7 +1012,7 @@ endif()
 
 # trace_flag_cli — -tracedemo / DL_TRACEDDEMO are recorded before the IWAD check.
 add_test(NAME trace_flag_cli
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_trace_flag_test.sh $<TARGET_FILE:doomlegacy>)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_trace_flag_test.py $<TARGET_FILE:doomlegacy>)
 set_tests_properties(trace_flag_cli PROPERTIES TIMEOUT 60)
 
 # test_lightrules_gtest — sector light timing rules.  1x p_lights.c.
@@ -1061,32 +1066,32 @@ add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
 
 # fsflags_system — objflag2/objeflag/lineflag in a real map (needs DOOM1.WAD in the build dir; skipped otherwise).
 add_test(NAME fsflags_system
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
 
 # fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
 add_test(NAME fsfuncs_system
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(fsfuncs_system PROPERTIES SKIP_RETURN_CODE 77)
 
 # parity_patrol / parity_combat — 1x vs 2x state dumps must agree (see tests/parity/README.md).
 # Skipped unless DL_1X_DIR points at a 1x reference build and DOOM1.WAD is in the build dir.
 add_test(NAME parity_patrol
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py patrol 1500 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_combat
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py combat 1200 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 # Stock DEMO1 replayed in both engines (vanilla demo format, 1x EN_demotic_109 path).
 # 5025 dumps: the shareware lump is 5026 command tics; 1.x writes one extra idle tic.
 add_test(NAME parity_demo1
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 5025)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 1 5025)
 set_tests_properties(parity_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # DEMO2 matches 1x for 3835 dumps (the shareware lump is 3836 command tics;
 # 2.x leaves the level one dump before 1.x, with no state difference before that).
 add_test(NAME parity_demo2
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 3835)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 2 3835)
 set_tests_properties(parity_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_demo3
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 3 2133)
 set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # Registered doom.wad DEMO1-3, and doom2.wad DEMO1 and DEMO2, match 1.48.18
 # through the last gameplay tic. 1.x writes one extra idle tic, same as the shareware
@@ -1095,50 +1100,50 @@ set_tests_properties(parity_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # Skip 77 when the IWAD is not in the build directory. doom2.wad DEMO3 still diverges
 # on the second life.
 add_test(NAME parity_doom_demo1
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 1 1709)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 1 1709)
 set_tests_properties(parity_doom_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom_demo2
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 2 2346)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 2 2346)
 set_tests_properties(parity_doom_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom_demo3
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 3 3862)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom.wad ${CMAKE_BINARY_DIR} 3 3862)
 set_tests_properties(parity_doom_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom2_demo1
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 1 1204)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 1 1204)
 set_tests_properties(parity_doom2_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME parity_doom2_demo2
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.sh ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 2 2000)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 2 2000)
 set_tests_properties(parity_doom2_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # -addbottic must add a bot. Needs the IWAD, not the 1.48.18 binary.
 add_test(NAME addbottic_smoke
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_addbottic_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_addbottic_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(addbottic_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 # Monster listed before the player start: version 109 demo, single player and coop.
 add_test(NAME parity_doom_order_sp
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-sp ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py order-sp ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_order_sp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 add_test(NAME parity_doom_order_coop
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-coop ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py order-coop ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_order_coop PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Deathmatch demo: player starts on a deathmatch spot, then thinker order and spawn RNG.
 add_test(NAME parity_doom_order_dm
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-dm ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py order-dm ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_order_dm PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Version 148 demo, monster listed before the player start. Tic 9 used to diverge (RNG 8 vs 7).
 add_test(NAME parity_doom_order_148
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh order-148 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py order-148 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_order_148 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Version 109 crusher blood uses the gameplay RNG. Compared through tic 150, past the
 # rising stroke where 1.48.18 pauses crushing and the next downward hits.
 add_test(NAME parity_doom_crusher
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.sh crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
 # state every tic. Skip (77) without DL_HERETIC_WAD / DL_HEXEN_WAD and DL_RAVEN_REF.
 foreach(game heretic hexen)
     foreach(k 1 2 3)
         add_test(NAME parity_${game}_demo${k}
-            COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_demo_test.sh ${game} ${CMAKE_BINARY_DIR} ${k})
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_demo_test.py ${game} ${CMAKE_BINARY_DIR} ${k})
         set_tests_properties(parity_${game}_demo${k} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     endforeach()
 endforeach()
@@ -1150,7 +1155,7 @@ foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2
     list(GET spec_l 1 mp)
     list(GET spec_l 2 sd)
     add_test(NAME parity_heretic_synth_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd})
     set_tests_properties(parity_heretic_synth_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Random-input Hexen demos against chocolate-hexen, one per map and seed (map_seed). Skips with 77 without DL_HEXEN_WAD
@@ -1161,7 +1166,7 @@ foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
     list(GET spec_l 0 mp)
     list(GET spec_l 1 sd)
     add_test(NAME parity_hexen_synth_m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.py ${CMAKE_BINARY_DIR} ${mp} ${sd})
     set_tests_properties(parity_hexen_synth_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # The same maps with the cleric (class 1) and mage (class 2): map_seed_class
@@ -1171,7 +1176,7 @@ foreach(cls 1 2)
         list(GET spec_l 0 mp)
         list(GET spec_l 1 sd)
         add_test(NAME parity_hexen_synth_c${cls}_m${mp}s${sd}
-            COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 ${cls})
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.py ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 ${cls})
         set_tests_properties(parity_hexen_synth_c${cls}_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     endforeach()
 endforeach()
@@ -1183,7 +1188,7 @@ foreach(np 1 2)
             list(GET spec_l 0 mp)
             list(GET spec_l 1 sd)
             add_test(NAME parity_hexen_pieces_c${cls}_p${np}_m${mp}s${sd}
-                COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 ${cls} ${np} pieces)
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.py ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 ${cls} ${np} pieces)
             set_tests_properties(parity_hexen_pieces_c${cls}_p${np}_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
         endforeach()
     endforeach()
@@ -1195,7 +1200,7 @@ foreach(spec 3_4_2 2_3_2 1_1_2 1_2_2 9_10_2 10_11_2 11_12_2 12_13_2 4_5_2 1_1_3 
     list(GET spec_l 1 sd)
     list(GET spec_l 2 np)
     add_test(NAME parity_hexen_synth_coop${np}_m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.sh ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 0 ${np})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_hexen_synth_test.py ${CMAKE_BINARY_DIR} ${mp} ${sd} 1500 3 0 ${np})
     set_tests_properties(parity_hexen_synth_coop${np}_m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 
@@ -1206,7 +1211,7 @@ foreach(spec 1_4_19 1_4_20 3_3_19 5_1_19 5_6_19)
     list(GET spec_l 1 mp)
     list(GET spec_l 2 sd)
     add_test(NAME parity_heretic_synth_nightmare_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 4)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 4)
     set_tests_properties(parity_heretic_synth_nightmare_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # The baby skill: ep_map_seed
@@ -1216,7 +1221,7 @@ foreach(spec 3_9_21 5_6_22)
     list(GET spec_l 1 mp)
     list(GET spec_l 2 sd)
     add_test(NAME parity_heretic_synth_baby_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 0)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 0)
     set_tests_properties(parity_heretic_synth_baby_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Long runs (4000 tics, hard): ep_map_seed. e3m5s27 needs the Minotaur fire owner, the raw momx = 1 and the
@@ -1227,7 +1232,7 @@ foreach(spec 3_5_27 5_8_27 3_3_29 5_6_28 3_5_31 4_3_34 5_8_35)
     list(GET spec_l 1 mp)
     list(GET spec_l 2 sd)
     add_test(NAME parity_heretic_synth_long_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 4000 3)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 4000 3)
     set_tests_properties(parity_heretic_synth_long_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Cooperative netgames played as a demo with 2 to 4 players: players_ep_map_seed. The chocolate-heretic reference
@@ -1239,7 +1244,7 @@ foreach(spec 2_1_1_21 3_2_8_21 4_5_6_21 3_3_5_21 2_5_6_22 3_4_2_22 4_1_4_22 3_2_
     list(GET spec_l 2 mp)
     list(GET spec_l 3 sd)
     add_test(NAME parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np})
     set_tests_properties(parity_heretic_synth_coop${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Deathmatch (-deathmatch on both engines): spawn spots and fog, respawn, friendly fire, weapon pickups
@@ -1250,7 +1255,7 @@ foreach(spec 2_1_1_5 3_1_1_6 2_2_7_31 3_5_3_43 4_3_4_14 4_2_7_31 2_1_3_12 3_1_3_
     list(GET spec_l 2 mp)
     list(GET spec_l 3 sd)
     add_test(NAME parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np} 1)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 1500 3 ${np} 1)
     set_tests_properties(parity_heretic_synth_dm${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()
 # Long deathmatch runs (3000 tics): respawns probe G_CheckSpot with the old mobj (a bloody skull or a crushed corpse),
@@ -1262,13 +1267,13 @@ foreach(spec 3_3_2_34 4_4_3_40)
     list(GET spec_l 2 mp)
     list(GET spec_l 3 sd)
     add_test(NAME parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.sh ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 3000 3 ${np} 1)
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_raven_synth_test.py ${CMAKE_BINARY_DIR} ${ep} ${mp} ${sd} 3000 3 ${np} 1)
     set_tests_properties(parity_heretic_synth_dmlong${np}_e${ep}m${mp}s${sd} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endforeach()
 # Software-frame image comparison against 1.48.18 (task 115). Same skip rule as parity_demo*.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_frame_${scene}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.py ${scene}
                 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
                 ${CMAKE_SOURCE_DIR}/../common/wads)
     set_tests_properties(parity_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
@@ -1276,24 +1281,24 @@ endforeach()
 # OpenGL frames, same scenes. Skips (77) without DOOM1.WAD, DL_1X_DIR, or Xvfb/GL.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_gl_frame_${scene}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.sh ${scene}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_frame_test.py ${scene}
                 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR}
                 ${CMAKE_SOURCE_DIR}/../common/wads gl)
     set_tests_properties(parity_gl_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 endforeach()
 # MBF compat scenario (all five monsters, then the subsets that keep the pair interactions apart)
 add_test(NAME parity_mbf_all
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py mbf 1000 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_enemies
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 add_test(NAME parity_mbf_friends
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py mbf 300 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 # 1,2,3 and 1,2,4: the player slides along a wall, a corpse is pushed past a living monster
 add_test(NAME parity_mbf_slide
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_mbf_slide PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,3")
 add_test(NAME parity_mbf_corpse
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.sh mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_parity_test.py mbf 700 ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_mbf_corpse PROPERTIES ENVIRONMENT "MBF_ONLY=1,2,4")
 set_tests_properties(parity_mbf_enemies PROPERTIES ENVIRONMENT "MBF_ONLY=2,3")
 set_tests_properties(parity_mbf_friends PROPERTIES ENVIRONMENT "MBF_ONLY=4,5")
@@ -1302,56 +1307,56 @@ set_tests_properties(parity_mbf_friends PROPERTIES ENVIRONMENT "MBF_ONLY=4,5")
 # Same requirements as the parity tests above. E1M1 has no teleporter, E1M3 and E1M8 have doors and lifts.
 foreach(m 1 3 8)
     add_test(NAME parity_botnodes_e1m${m}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botnodes_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botnodes_test.py 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
     set_tests_properties(parity_botnodes_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 
 # hostage_smoke — hostage map variation (#90): headless E1M1 with add_hostage, every hostage_action.
 add_test(NAME hostage_smoke
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_hostage_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_hostage_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(hostage_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # extnodes_smoke — XNOD, ZNOD, XGLN and ZGLN versions of E1M1 (built with the bundled ZDBSP) play like the stock map.
 add_test(NAME extnodes_smoke
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_extnodes_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR})
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_extnodes_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR})
 set_tests_properties(extnodes_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
 # parity_botpath_* — BotNodes::FindPath must return the same node list as 1x B_FindNextNode for the
 # same start/destination pairs (a seeded set per map, one repeated, one start == destination).
 foreach(m 1 3 8)
     add_test(NAME parity_botpath_e1m${m}
-        COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botpath_test.sh 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botpath_test.py 1 ${m} ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
     set_tests_properties(parity_botpath_e1m${m} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 # parity_botcmd — the ticcmd stream of a bot (B_BuildTiccmd) in an E1M1 pickup scenario must match 1x.
 add_test(NAME parity_botcmd
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 300)
 set_tests_properties(parity_botcmd PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 # parity_botcmd_combat — the same with a zombieman, shotgun guy and imp on the bot's way (aim, weapon change,
 # drops, item pickup by another player). All 693 tics agree with 2x run with -stalecost (1x fails a repeated
 # path search on its stale total_cost, the game does not reproduce that, see README.md).
 add_test(NAME parity_botcmd_combat
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_combat PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=combat;DL_TRIES=3")
 # parity_botcmd_missile — two imps, a demon, a cacodemon and a barrel: missile avoidance, weapon change, death
 # (a dead bot keeps its yaw in the ticcmd). All 693 tics agree.
 add_test(NAME parity_botcmd_missile
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_missile PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=missile;DL_TRIES=3")
 # parity_botcmd_weapons — an arsenal and ammo next to the bot and a baron, a lost soul, an arachnotron and a
 # cacodemon: weapon choice, missile and skull damage, a corpse lying under a monster, and the respawn
 # (1x resets the bot's memory when it spawns). All 693 tics agree.
 add_test(NAME parity_botcmd_weapons
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 690)
 set_tests_properties(parity_botcmd_weapons PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=weapons;DL_TRIES=3")
 # parity_botcmd_doors — no pickups at all: the bot looks for special lines, opens a door (use), walks through the
 # nukage room (sector damage) and keeps going. Checked up to tic 376: at tic 349 1x commands a forward speed
 # beyond what 2x's char ticcmd can hold (see README.md).
 add_test(NAME parity_botcmd_doors
-    COMMAND ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.sh ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 376)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_botcmd_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} 376)
 set_tests_properties(parity_botcmd_doors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400
     ENVIRONMENT "BOT_SCENARIO=doors;DL_TRIES=3")
 set_tests_properties(parity_patrol parity_combat parity_mbf_all parity_mbf_enemies parity_mbf_friends parity_mbf_slide parity_mbf_corpse PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
@@ -1404,128 +1409,15 @@ add_test(NAME dehthing_gtest COMMAND test_dehthing_gtest)
 # ---------------------------------------------------------------------------
 if(UNIX)
     add_test(NAME phobia_regression
-             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/phobia_regression.sh
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration/phobia_regression.py
                      $<TARGET_FILE:doomlegacy>)
     set_tests_properties(phobia_regression PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     add_test(NAME gl_vs_soft_parity
-             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.sh
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/integration/gl_vs_soft_parity.py
                      $<TARGET_FILE:doomlegacy>)
     set_tests_properties(gl_vs_soft_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endif()
 
-# The shell-script based smoke/parity tests cannot be launched by CTest on Windows
-# (the .sh is not an executable there); disable them rather than report BAD_COMMAND.
-if(WIN32)
-  foreach(_t
-      umapinfo_smoke
-      switches_smoke
-      enet_multiclient
-      enet_worldsync_patrol
-      enet_worldsync_combat
-      enet_worldsync_join
-      enet_worldsync_kick
-      enet_worldsync_maps
-      enet_worldsync_warp
-      enet_worldsync_vote
-      enet_worldsync_long
-      enet_worldsync_dm
-      enet_worldsync_bots
-      enet_worldsync_split
-      enet_worldsync_orders
-      enet_worldsync_hosted_bots
-      enet_netsim_hosted_bots
-      enet_worldsync_crowd
-      enet_netsim_crowd
-      menu_netplay_lan
-      menu_netplay_address
-      menu_netplay_noanswer
-      menu_netplay_screen
-      enet_worldsync_migrate
-      enet_netsim_migrate
-      enet_worldsync_migrate_crash
-      enet_netsim_migrate_crash
-      enet_worldsync_migrate_bots
-      enet_netsim_migrate_bots
-      enet_worldsync_migrate_twice
-      enet_netsim_migrate_twice
-      enet_worldsync_migrate_exit
-      enet_netsim_migrate_exit
-      enet_netsim_dm
-      enet_netsim_bots
-      enet_netsim_combat
-      enet_netsim_join
-      enet_netsim_kick
-      enet_netsim_maps
-      enet_netsim_vote
-      enet_netsim_repair_massacre
-      enet_worldsync_repair_nudge
-      enet_worldsync_repair_massacre
-      save_exact
-      wait_players_cmdline
-      chex_smoke
-      fsflags_system
-      fsfuncs_system
-      parity_patrol
-      parity_demo1
-      parity_demo2
-      parity_demo3
-      parity_doom_demo1
-      parity_doom_demo2
-      parity_doom_demo3
-      parity_doom2_demo1
-      parity_doom2_demo2
-      addbottic_smoke
-      parity_doom_order_sp
-      parity_doom_order_coop
-      parity_doom_order_dm
-      parity_doom_order_148
-      parity_doom_crusher
-      parity_frame_e1m1_open
-      parity_frame_demo1_e1m5
-      parity_frame_colortst
-      parity_frame_e1m1_corona
-      parity_frame_e1m1_skygen
-      parity_gl_frame_e1m1_open
-      parity_gl_frame_demo1_e1m5
-      parity_gl_frame_colortst
-      parity_gl_frame_e1m1_corona
-      parity_gl_frame_e1m1_skygen
-      parity_combat
-      parity_mbf_all
-      parity_mbf_enemies
-      parity_mbf_friends
-      parity_mbf_slide
-      parity_mbf_corpse
-      parity_botnodes_e1m1
-      parity_botnodes_e1m3
-      parity_botnodes_e1m8
-      hostage_smoke
-      extnodes_smoke
-      parity_botpath_e1m1
-      parity_botpath_e1m3
-      parity_botpath_e1m8
-      parity_botcmd
-      parity_botcmd_combat
-      parity_botcmd_missile
-      parity_botcmd_weapons
-      parity_botcmd_doors
-      phobia_regression
-      gl_vs_soft_parity
-      trace_flag_cli
-  )
-    if(TEST ${_t})
-      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
-    endif()
-  endforeach()
-  # Heretic and Hexen parity and netplay tests are the same kind of shell script. Their names
-  # are generated, so disable every one rather than listing each spec.
-  get_property(_raven_tests DIRECTORY PROPERTY TESTS)
-  foreach(_t ${_raven_tests})
-    if(_t MATCHES "^(parity_(heretic|hexen)_|enet_worldsync_(heretic|hexen)_|save_exact_)")
-      set_tests_properties(${_t} PROPERTIES DISABLED TRUE)
-    endif()
-  endforeach()
-endif()
 
 # "ctest -j" is safe: each test that opens a socket has its own ports, and counts as the two
 # processors its server and client need, so that the machine is not crowded out of its timing.

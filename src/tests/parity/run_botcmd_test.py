@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""The ticcmds of a bot built by 1x B_BuildTiccmd and 2x ACBot::BuildTiccmd must agree.
+
+Usage: run_botcmd_test.py <DOOM1.WAD> <2x dir> [tics]
+Needs a 1x reference build (see README.md) in $DL_1X_DIR and an X server for it.  Exit 77 (skip)
+otherwise.
+"""
+import os
+import sys
+
+import dltest
+import ref1x
+
+iwad, d1, d2 = ref1x.need(dltest.arg(1), dltest.arg(2))
+TICS = dltest.arg(3, "300")
+# The 1x reference build is occasionally non-deterministic (its bot may start a tic late): a real
+# difference shows in every run, so allow DL_TRIES (default 1) runs.
+said = ""
+for attempt in range(int(os.environ.get("DL_TRIES") or 1)):
+    _, said = dltest.output(dltest.script("run_botcmd_compare.py", iwad, d1, d2, TICS))
+    if "bot ticcmds agree" in said:
+        break
+print("\n".join(said.splitlines()[-5:]))
+sys.exit(0 if "bot ticcmds agree" in said else 1)

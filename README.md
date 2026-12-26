@@ -183,7 +183,7 @@ About a hundred tests are registered (unit tests with GoogleTest, engine-level t
 
 Much of the compatibility work is checked against Doom Legacy 1.48.18 ("1x"). A patched reference build of 1x and the 2x engine are run headless on the same scenario PWADs (patrol, combat, MBF monsters, bots with pickups, doors and missiles) and their per-tic state dumps are compared: RNG index, actor positions, bot node graphs, found paths and the ticcmds a bot builds. Set `DL_1X_DIR` to the 1x reference build to enable them; without it they skip. Setup and the list of scenarios are in [`src/tests/parity/README.md`](src/tests/parity/README.md).
 
-These tests are driven by shell scripts, so they run on Linux only and are disabled in the Windows build. The Windows build skips the tests that need POSIX sockets as well.
+These tests are driven by Python scripts, so they run on Windows as well as Linux (the few that need a 1x reference build and an X server skip without them). The Windows build leaves out the tests that need POSIX sockets.
 
 ### Smoke test
 
