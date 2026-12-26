@@ -325,13 +325,18 @@ float rasterfont_t::StringWidth(const char *str, int n)
 class FTTexture : public LumpTexture
 {
     byte *pixels_rgba; // owned, allocated with new byte[]
-    byte pal_index;    // the colour in the software renderer
+    byte pal_index;    // the letter's colour in the software renderer
+    byte rim_index;    // and its outline's
+    byte split;        // red channel from which a texel is letter, not outline
 
     virtual void GLGetData() {}
 
   public:
-    FTTexture(const char *n, int w, int h, byte *rgba, byte index)
-        : LumpTexture(n, -1, w, h), pixels_rgba(rgba), pal_index(index) {}
+    FTTexture(const char *n, int w, int h, byte *rgba, byte index, byte rim, byte split_at)
+        : LumpTexture(n, -1, w, h), pixels_rgba(rgba), pal_index(index), rim_index(rim),
+          split(split_at)
+    {
+    }
 
     virtual ~FTTexture()
     {
@@ -427,10 +432,11 @@ void FTTexture::Draw(byte *dest_tl,
             if (r < 0 || r >= height)
                 continue;
             Uint8 alpha = source[(size_t)r * 4 + 3];
-            if (alpha < 16)
+            if (alpha < 96)
                 continue; // transparent
 
-            swpixel::Put(dest, pal_index); // palette index, or its highcolor value
+            // palette index, or its highcolor value
+            swpixel::Put(dest, source[(size_t)r * 4] >= split ? pal_index : rim_index); // palette index, or its highcolor value
         }
     }
 }
@@ -461,6 +467,8 @@ class ttfont_t : public font_t
             }
         }
     };
+
+    static const int SPACING = 2; ///< texels between letters, for their outlines
 
     glyph_t glyphcache[3][256]; ///< Prerendered Latin-1 glyphs: red, white, gray.
 
@@ -532,9 +540,9 @@ class ttfont_t : public font_t
             if (!skip) break;
             str += skip;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += ft_face->glyph->advance.x >> 6;
+                total += (ft_face->glyph->advance.x >> 6) + SPACING;
         }
-        return total / SCALE;
+        return float(total) / SCALE; // as DrawCharacter advances
     }
 
     virtual float StringWidth(const char *str, int n)
@@ -548,9 +556,9 @@ class ttfont_t : public font_t
             str += skip;
             n--;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += ft_face->glyph->advance.x >> 6;
+                total += (ft_face->glyph->advance.x >> 6) + SPACING;
         }
-        return total / SCALE;
+        return float(total) / SCALE; // as DrawCharacter advances
     }
 
     virtual float DrawCharacter(float x, float y, int c, int flags);
@@ -564,51 +572,57 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     FT_GlyphSlot slot = ft_face->glyph;
     FT_Bitmap   &bm   = slot->bitmap;
 
-    g.advance = slot->advance.x >> 6;
+    g.advance = (slot->advance.x >> 6) + SPACING;
     g.minx    = slot->bitmap_left;
     g.maxy    = slot->bitmap_top;
     g.miny    = g.maxy - (int)bm.rows;
     g.maxx    = g.minx + (int)bm.width;
 
-    int w = (bm.width > 0) ? (int)bm.width : 1;
-    int h = (bm.rows  > 0) ? (int)bm.rows  : 1;
+    // As the raster font's letters are: a one unit (SCALE texels) outline in a darker shade of
+    // the letter's own colour, which is what lets them be read over any background.
+    const int edge = SCALE;
+    const int w = (int)bm.width + 2 * edge;
+    const int h = (int)bm.rows + 2 * edge;
+    byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
 
-    // Convert FT_PIXEL_MODE_GRAY coverage bytes to red+alpha RGBA.
-    // Red matches the Doom raster console font (STCFN* patches are red pixels).
-    // Draw2DGraphic hardcodes glColor4f(1,1,1,1) so GL color cannot tint;
-    // the pixel data must carry the desired color.
-    byte *rgba = new byte[w * h * 4]();
+    // letter and outline: the raster font's red (palettes 179 and 191), and those through
+    // whitemap and graymap.  GL takes the colours, the software renderer the palette numbers.
+    static const byte body[3][3] = {{203, 0, 0}, {215, 215, 215}, {135, 135, 135}};
+    static const byte rim[3][3] = {{43, 0, 0}, {47, 47, 47}, {27, 27, 27}};
+    const byte *map = colour == 1 ? whitemap : colour == 2 ? graymap : NULL;
+    const byte index = map ? map[179] : 179;
+    const byte rim_index = map ? map[191] : 191;
 
-    // the colours of the raster font's red (palette 179), and of it through whitemap and graymap
-    static const byte rgb[3][3] = {{179, 0, 0}, {215, 215, 215}, {127, 127, 127}};
-    const byte index = colour == 1 ? whitemap[179] : colour == 2 ? graymap[179] : 179;
-    if (bm.buffer)
-    {
-        // Fill column-by-column to match FTTexture::Draw's column-major read pattern.
-        // Draw reads: source[col * height + row] — must match our layout here.
-        for (int col = 0; col < (int)bm.width; col++)
+    auto coverage = [&bm](int col, int row) -> int {
+        if (col < 0 || row < 0 || col >= (int)bm.width || row >= (int)bm.rows)
+            return 0;
+        return bm.buffer[row * bm.pitch + col];
+    };
+    for (int col = 0; col < w; col++)
+        for (int row = 0; row < h; row++)
         {
-            for (int row = 0; row < (int)bm.rows; row++)
-            {
-                byte *dst = rgba + ((size_t)col * h + row) * 4;
-                dst[0] = rgb[colour][0];
-                dst[1] = rgb[colour][1];
-                dst[2] = rgb[colour][2];
-                dst[3] = bm.buffer[row * bm.pitch + col]; // A = coverage
-            }
+            const int a = coverage(col - edge, row - edge);
+            int near = a; // the most the letter covers within the outline's reach
+            for (int dx = -edge; dx <= edge; dx++)
+                for (int dy = -edge; dy <= edge; dy++)
+                    near = max(near, coverage(col - edge + dx, row - edge + dy));
+            byte *dst = rgba + ((size_t)col * h + row) * 4;
+            for (int c3 = 0; c3 < 3; c3++)
+                dst[c3] = byte((body[colour][c3] * a + rim[colour][c3] * (255 - a)) / 255);
+            dst[3] = byte(near);
         }
-    }
 
     string name("glyph ");
     name += (char)c;
 
-    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index);
+    const byte split = byte((body[colour][0] + rim[colour][0]) / 2);
+    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index, rim_index, split);
     // topoffs: pixels the glyph top sits ABOVE the draw origin.
     // For baseline alignment: glyph top is (ascent - bitmap_top) pixels BELOW cursor.
     // "Below" means a negative topoffs value (Draw2DGraphic subtracts topoffs from t,
     // so negative topoffs increases t → moves image down toward the screen bottom).
-    t->topoffs  = (short)(slot->bitmap_top - ascent);
-    t->leftoffs = (short)(-slot->bitmap_left);
+    t->topoffs  = (short)(slot->bitmap_top - ascent + edge);
+    t->leftoffs = (short)(-slot->bitmap_left + edge);
 
     g.mat = new Material(name.c_str(), t, SCALE, SCALE);
     g.mat->tex[0].min_filter = GL_LINEAR;

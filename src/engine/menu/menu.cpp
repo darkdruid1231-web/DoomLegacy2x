@@ -685,7 +685,15 @@ static int MenuPossibleValueIndex(const consvar_t *cv)
 
 void Menu::DrawTitle()
 {
-    if (font && title)
+    if (font && title && font == hud_font)
+    {
+        // no big font for this game: written as the menu text is
+        const float w = s_menuBackend->HudFontStringWidth(title);
+        const int h = static_cast<int>(MenuText()->Height());
+        s_menuBackend->DrawHudFontString(
+            max(0, static_cast<int>((BASEVIDWIDTH - w) / 2)), max(0, (y - h) / 2), title, V_SCALE);
+    }
+    else if (font && title)
     {
         float w = s_menuBackend->MenuFontStringWidth(title);
         int   h = s_menuBackend->MenuFontHeight();
