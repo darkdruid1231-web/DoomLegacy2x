@@ -124,6 +124,7 @@ void V_GetBlock(int x, int y, int scrn, int width, int height, byte *dest);
 void V_DrawFill(int x, int y, int w, int h, int c);
 
 // added:10-02-98: fade down the screen buffer before drawing the menu over
+extern struct consvar_t cv_darkback; ///< how dark the screen is behind a menu
 void V_DrawFadeScreen();
 
 /// FraggleScript setfade(): a translucent colour laid over the whole view (1x fs_fadecolor/alpha).

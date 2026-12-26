@@ -42,6 +42,7 @@
 using namespace std;
 
 #include "swpixel.h"
+#include "darkback.h"
 
 byte *current_colormap; // for applying colormaps to Drawn Textures
 
@@ -579,22 +580,28 @@ void V_DrawFill(int x, int y, int w, int h, int c)
 //  Fade all the screen buffer, so that the menu is more readable,
 //  especially now that we use the small hufont in the menus...
 //
+static CV_PossibleValue_t darkback_cons_t[] = {{0, "Half"}, {1, "Med"}, {2, "Dark"}, {0, NULL}};
+consvar_t cv_darkback = {"darkback", "1", CV_SAVE, darkback_cons_t};
+
 void V_DrawFadeScreen()
 {
+    const int setting = cv_darkback.value;
     if (rendermode != render_soft)
     {
-        OGLRenderer::FadeScreenMenuBack(0x01010160, 0); // faB: hack, 0 means full height :o
+        // 1x HWR_FadeScreenMenuBack: black, as opaque as what the software screen loses
+        if (oglrenderer && oglrenderer->ReadyToDraw())
+            oglrenderer->DrawTint(0, 0, 0, (255 - darkback::Alpha(setting)) / 255.0f);
         return;
     }
 
     if (swpixel::Bpp() == 2)
     {
-        // highcolor: halve every colour component (5:5:5)
+        // highcolor (5:5:5): scale every colour component
         for (int y = 0; y < vid.height; y++)
         {
             short *wput = reinterpret_cast<short *>(vid.screens[0] + size_t(vid.width) * y * 2);
             for (int x = 0; x < vid.width; x++, wput++)
-                *wput = (*wput >> 1) & 0x3def;
+                *wput = short(darkback::Dim555(*wput, darkback::Alpha(setting)));
         }
         return;
     }
@@ -602,7 +609,7 @@ void V_DrawFadeScreen()
     int w = vid.width >> 2;
 
     byte p1, p2, p3, p4;
-    byte *fadetable = R_GetFadetable(0)->colormap + 16 * 256;
+    byte *fadetable = R_GetFadetable(0)->colormap + darkback::ColormapLevel(setting) * 256;
 
     for (int y = 0; y < vid.height; y++)
     {

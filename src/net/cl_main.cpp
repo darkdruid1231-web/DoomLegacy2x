@@ -241,6 +241,7 @@ void CL_Init()
     cv_fullscreen.Reg();
     cv_aspectratio.Reg();
     cv_video_gamma.Reg();
+    cv_darkback.Reg();
     cv_vsync.Reg();
     cv_msaa.Reg();
 

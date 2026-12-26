@@ -197,8 +197,13 @@ class MsgBox
 /// message box used by the menu
 static MsgBox mbox;
 
+/// Set by Menu::Init: before that (and in the engine tests) there is nowhere to show a message.
+static bool menus_ready = false;
+
 void M_StartMessage(const char *str)
 {
+    if (!menus_ready)
+        return;
     Menu::Open(); // open menu
     mbox.Set(str, NULL, MsgBox::NOTHING);
 }
@@ -712,18 +717,6 @@ void Menu::DrawMenu()
     int cursory = 0;
     int dy = y; // y for drawing
 
-    // For sub-menus draw a background panel so text is readable regardless of
-    // the game view behind it (e.g. red-heavy Doom 1 scenes).
-    if (MenuIsSubMenu(this) && window_background)
-    {
-        int panel_x = menu_style.panel_margin;
-        int panel_w = BASEVIDWIDTH - (menu_style.panel_margin * 2);
-        int panel_y = max(menu_style.panel_margin, y - menu_style.panel_padding);
-        int panel_h = numitems * LINEHEIGHT + menu_style.panel_padding * 2;
-        panel_h = min(panel_h, BASEVIDHEIGHT - panel_y); // never past the screen
-        s_menuBackend->DrawBackgroundFill(panel_x, panel_y, panel_w, panel_h);
-    }
-
     DrawTitle();
 
     for (int i = 0; i < numitems; i++)
@@ -858,9 +851,14 @@ void Menu::DrawMenu()
                 if (keys[1] != KEY_NULL)
                     strcat(tmp, G_KeynumToString(keys[1]));
             }
-            float strw = s_menuBackend->HudFontStringWidth(tmp);
-            s_menuBackend->DrawHudFontString(
-                BASEVIDWIDTH - x - static_cast<int>(strw), dy, tmp, V_WHITEMAP | V_SCALE);
+            const int strw = static_cast<int>(s_menuBackend->HudFontStringWidth(tmp));
+            const int after =
+                x + static_cast<int>(s_menuBackend->HudFontStringWidth(items[i].text)) + 8;
+            // the right-hand column, unless the keys' names would run into the label
+            int kx = BASEVIDWIDTH - x - strw;
+            if (kx < after)
+                kx = min(after, BASEVIDWIDTH - 4 - strw);
+            s_menuBackend->DrawHudFontString(kx, dy, tmp, V_WHITEMAP | V_SCALE);
         }
 
         dy += h;
@@ -1583,6 +1581,7 @@ static menuitem_t Options_MI[] = {
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Game Options...", M_GameOption, 0),
     menuitem_t(IT_LINK, NULL, "Sound Options...", &SoundDef, 0),
     menuitem_t(IT_LINK, NULL, "Video Options...", &VideoOptionsDef, 0),
+    menuitem_t(IT_CVAR, NULL, "Dark back", &cv_darkback, 0),
 
     menuitem_t(IT_CVAR, NULL, "Controls per key", &cv_controlperkey, 0),
     menuitem_t(IT_NONE | IT_STRING | IT_DISABLED | IT_WHITE | IT_DY, NULL, "Shared controls:", 4),
@@ -3651,6 +3650,7 @@ void Menu::DrawMenuForTesting()
 // changes menu font, structure etc.
 void Menu::Init()
 {
+    menus_ready = true;
     int i;
     // which pawn types can be played?
     int minpawn, maxpawn;

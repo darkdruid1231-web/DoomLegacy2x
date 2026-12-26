@@ -211,6 +211,12 @@ target_compile_definitions(test_netticcmd_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME netticcmd_gtest COMMAND test_netticcmd_gtest)
 
 # ---------------------------------------------------------------------------
+# test_darkback_gtest: the fade behind the menus, as 1.48.18 has it
+add_executable(test_darkback_gtest unit/test_darkback_gtest.cpp)
+target_include_directories(test_darkback_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_darkback_gtest PRIVATE gtest gtest_main)
+add_test(NAME darkback_gtest COMMAND test_darkback_gtest)
+
 # test_random_gtest: the simulation's fractional random numbers can be saved.
 # ---------------------------------------------------------------------------
 add_executable(test_random_gtest unit/test_random_gtest.cpp ${CMAKE_SOURCE_DIR}/util/m_random.cpp)
