@@ -625,8 +625,7 @@ void GameInfo::ReadResourceLumps()
 {
     // read these lumps _after_ MAPINFO but not separately for each map
     // The sound list is read with sound off too, as the game still starts sounds by number.
-    // The sound sequences are not: they draw on the game's random numbers as they play, so
-    // loading them changes what happens (and their pace depends on what is audible).
+    // The sound sequences are only played, so they are left out.
     extern bool nosound;
     S_ClearSounds();
     int n = fc.Size();
