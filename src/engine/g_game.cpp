@@ -642,6 +642,9 @@ void GameInfo::Drawer()
                 CONS_Printf("GL error after SetFullScreenViewport(): 0x%04x\n", err);
         }
     }
+
+    if (cv_splitscreen.value && n > 0)
+        V_DrawSplitFrame(cv_splitscreen.value + 1);
     else
         vid.scaledofs = 0;
 

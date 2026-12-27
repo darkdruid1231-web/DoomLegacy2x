@@ -377,10 +377,15 @@ void R_ExecuteSetViewSize()
     int hhh = vid.height / rows;
 
     // added 01-01-98: full screen view, without statusbar
-    if (cv_viewsize.value > 10 || cv_splitscreen.value) // no statusbar
+    if (cv_viewsize.value > 10) // no statusbar
     {
         viewwidth  = www;
         viewheight = hhh;
+    }
+    else if (cv_splitscreen.value) // each view stands on its own, shrunk, status bar
+    {
+        viewwidth = www;
+        viewheight = (hhh - hud.stbarheight / SplitShrink(1 + cv_splitscreen.value)) & ~1;
     }
     else
     {
@@ -441,7 +446,9 @@ void R_ExecuteSetViewSize()
         pspritescale = fixed_t(vid.width / shrink) / BASEVIDWIDTH;
         pspriteiscale = fixed_t(BASEVIDWIDTH) / (vid.width / shrink);
         pspriteyscale = fixed_t(vid.height / shrink) / BASEVIDHEIGHT;
-        centerypsp = viewheight - vid.height / shrink / 2;
+        // as on the full screen, the status bar hides the bottom of the weapon
+        int bar = cv_viewsize.value > 10 ? 0 : hud.stbarheight;
+        centerypsp = viewheight - (vid.height - bar) / shrink / 2;
     }
 
     int i;
@@ -768,7 +775,7 @@ void R_SetViewport(int viewport)
 
     SplitCell c = SplitViewCell(1 + cv_splitscreen.value, viewport, vid.width, vid.height);
     viewwindowx = c.x + ((c.w - viewwidth) >> 1);
-    viewwindowy = c.y + ((c.h - viewheight) >> 1);
+    viewwindowy = c.y; // the status bar is below
 
     // Each view starts at another place on the screen: rebuild columnofs[] and ylookup[] for it,
     // and the angle-to-x tables (xtoviewangle/viewangletox/clipangle).

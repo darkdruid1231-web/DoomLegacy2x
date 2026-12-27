@@ -589,7 +589,9 @@ void ST_unloadData()
 // refresh the status bar background
 void HUD::ST_RefreshBackground()
 {
-    int flags = (fgbuffer & V_FLAGMASK) | BG;
+    // A split-screen view's bar is shrunk, so it cannot be copied from the background buffer:
+    // it is drawn straight to the screen, every frame.
+    int flags = (fgbuffer & V_FLAGMASK) | (cv_splitscreen.value ? FG : BG);
 
     if (game.mode == gm_hexen)
     {
@@ -618,7 +620,7 @@ void HUD::ST_RefreshBackground()
     }
 
     // copy the statusbar buffer to the screen
-    if (rendermode == render_soft)
+    if (rendermode == render_soft && !cv_splitscreen.value)
         V_CopyRect(0,
                    vid.height - stbarheight,
                    BG,
@@ -660,12 +662,11 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
     const int largeammo = 1994; // means "n/a"
     int i;
 
-    // a split-screen view is too small for the status bar: it gets the overlay
-    statusbar_on = (cv_viewsize.value < 11 && !cv_splitscreen.value) || automap.active;
+    statusbar_on = (cv_viewsize.value < 11) || automap.active;
 
     // status bar overlay at viewsize 11
     // 1x r_main.c: no overlay status bar in Chex Quest
-    overlay_on = (cv_viewsize.value == 11 || cv_splitscreen.value) && !D_IsChexQuest();
+    overlay_on = (cv_viewsize.value == 11) && !D_IsChexQuest();
     if (overlay_on)
         fgbuffer |= V_TL;
     else
@@ -1281,7 +1282,7 @@ void HUD::ST_Drawer(int vp)
     // is either statusbar or overlay on?
     if (statusbar_on)
     {
-        if (rendermode == render_opengl)
+        if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
 
         // The pickup flashes are drawn over the background: redraw it while one is shown and

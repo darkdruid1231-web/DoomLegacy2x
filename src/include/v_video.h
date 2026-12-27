@@ -49,6 +49,8 @@ enum texture_draw_e
 /// Software renderer: shrink 2D drawing into one split-screen view (splitlayout.h) until reset.
 void V_SetSplitHud(int players, int view);
 void V_ResetSplitHud();
+/// Separate the split-screen views with lines and black out the unused cells.
+void V_DrawSplitFrame(int players);
 
 /// \brief ABC for fonts
 class font_t

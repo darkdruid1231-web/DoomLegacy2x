@@ -65,6 +65,47 @@ void V_ResetSplitHud()
     split_shrink = 1;
 }
 
+/// Fill a box given in screen pixels with one colour.
+static void FillScreen(int x, int y, int w, int h, byte r, byte g, byte b)
+{
+    if (rendermode == render_opengl)
+    {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x, vid.height - y - h, w, h);
+        glClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glClearColor(0, 0, 0, 1.0f);
+        glDisable(GL_SCISSOR_TEST);
+        return;
+    }
+
+    byte colour = NearestColor(r, g, b);
+    byte *dest = swpixel::At(0, x, y);
+    for (; h > 0; h--, dest += swpixel::RowBytes())
+        swpixel::Fill(dest, w, colour);
+}
+
+void V_DrawSplitFrame(int players)
+{
+    int cols, rows;
+    SplitGrid(players, cols, rows);
+    int cw = vid.width / cols, ch = vid.height / rows;
+
+    // cells nobody is in
+    for (int i = players; i < cols * rows; i++)
+    {
+        SplitCell c = SplitViewCell(players, i, vid.width, vid.height);
+        FillScreen(c.x, c.y, c.w, c.h, 0, 0, 0);
+    }
+
+    // a silver line between the views
+    int t = max(2, vid.height / 240);
+    for (int i = 1; i < cols; i++)
+        FillScreen(i * cw - t / 2, 0, t, vid.height, 168, 168, 176);
+    for (int i = 1; i < rows; i++)
+        FillScreen(0, i * ch - t / 2, vid.width, t, 168, 168, 176);
+}
+
 void Material::Draw(float x, float y, int scrn)
 {
     if (rendermode == render_opengl)
@@ -502,6 +543,10 @@ void V_CopyRect(float srcx,
                 float desty,
                 int destscrn)
 {
+    // Only used to restore the status bar from the background; a split-screen view redraws it whole.
+    if (split_shrink > 1)
+        return;
+
     // WARNING don't mix
     if ((srcscrn & V_SLOC) || (destscrn & V_SLOC))
     {
