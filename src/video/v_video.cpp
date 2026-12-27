@@ -46,6 +46,7 @@ using namespace std;
 #include "darkback.h"
 
 byte *current_colormap; // for applying colormaps to Drawn Textures
+float v_magnify = 1;
 
 //=================================================================
 //                    2D Drawing of Textures
@@ -238,6 +239,11 @@ void Material::Draw(float x, float y, int scrn)
 
     float scalex = flags & V_SSIZE ? vid.dupx : 1;
     float scaley = flags & V_SSIZE ? vid.dupy : 1;
+    if (flags & V_SSIZE)
+    {
+        scalex *= v_magnify;
+        scaley *= v_magnify;
+    }
     if (split_shrink > 1)
     {
         SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, x, y);

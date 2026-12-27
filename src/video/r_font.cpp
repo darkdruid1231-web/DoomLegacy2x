@@ -193,6 +193,21 @@ float rasterfont_t::DrawCharacter(float x, float y, int c, int flags)
     return m->worldwidth;
 }
 
+void font_t::DrawScaled(float x, float y, const char *str, float size, int flags)
+{
+    v_magnify = size;
+    while (*str)
+    {
+        Uint16 c;
+        int skip = utf8_to_ucs2(str, &c);
+        if (!skip)
+            break;
+        str += skip;
+        x += DrawCharacter(x, y, c, flags) * size;
+    }
+    v_magnify = 1;
+}
+
 //  Draw a string using the font
 //  NOTE: the text is centered for screens larger than the base width
 float font_t::DrawString(float x, float y, const char *str, int flags)

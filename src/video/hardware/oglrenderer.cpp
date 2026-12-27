@@ -2375,11 +2375,11 @@ void OGLRenderer::Draw2DGraphic_Doom(GLfloat x, GLfloat y, Material *mat, int fl
     // assume offsets in world units
     if (flags & V_SSIZE)
     {
-        l -= mat->leftoffs / BASEVIDWIDTH;
-        r = l + tr.worldwidth / BASEVIDWIDTH;
+        l -= v_magnify * mat->leftoffs / BASEVIDWIDTH;
+        r = l + v_magnify * tr.worldwidth / BASEVIDWIDTH;
 
-        t -= mat->topoffs / BASEVIDHEIGHT;
-        b = t + tr.worldheight / BASEVIDHEIGHT;
+        t -= v_magnify * mat->topoffs / BASEVIDHEIGHT;
+        b = t + v_magnify * tr.worldheight / BASEVIDHEIGHT;
     }
     else
     {

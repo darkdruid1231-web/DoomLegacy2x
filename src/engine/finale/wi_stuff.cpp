@@ -426,10 +426,55 @@ static void WI_drawAuthor(const char *author, float &y)
     y += 5 * hud_font->Height() / 4;
 }
 
+// The results screen's words and numbers in the menus' TrueType font.  NULL where there is none
+// (Heretic, Hexen): the screen then keeps its pictures.
+static font_t *WI_font()
+{
+    font_t *f = font_t::GetMenuFont();
+    return f != hud_font ? f : NULL;
+}
+
+static const float WI_BIG = 2; // headings, about the size of the pictures they replace
+
+static float WI_textWidth(const char *str, float size)
+{
+    return WI_font()->StringWidth(str) * size;
+}
+
+static void WI_text(float x, float y, const char *str, float size, int flags = 0)
+{
+    WI_font()->DrawScaled(x, y, str, size, FB | flags);
+}
+
+// a level name across the middle, without the "E1M1: " or "level 1: " in front of it
+static float WI_levelName(const char *name, float y)
+{
+    const char *colon = strstr(name, ": ");
+    if (colon && (!strncasecmp(name, "level ", 6) || (toupper(name[0]) == 'E' && colon == name + 4)))
+        name = colon + 2;
+
+    float size = min(WI_BIG, (BASEVIDWIDTH - 10) / max(1.0f, WI_textWidth(name, 1)));
+    WI_text((BASEVIDWIDTH - WI_textWidth(name, size)) / 2, y, name, size, V_WHITEMAP);
+    return y + 11 * size;
+}
+
+static void WI_heading(const char *str, float y)
+{
+    WI_text((BASEVIDWIDTH - WI_textWidth(str, WI_BIG)) / 2, y, str, WI_BIG);
+}
+
 // Draws "<Levelname> Finished!"
 static void WI_drawLF(const char *name)
 {
     float y = WI_TITLEY;
+
+    if (WI_font())
+    {
+        y = WI_levelName(name, y);
+        WI_drawAuthor(last_author, y);
+        WI_heading("Finished", y);
+        return;
+    }
 
     // draw <LevelName>
     if (lastname_tex)
@@ -458,6 +503,14 @@ static void WI_drawLF(const char *name)
 static void WI_drawEL(const char *nextname)
 {
     float y = WI_TITLEY;
+
+    if (WI_font())
+    {
+        WI_heading("Entering", y);
+        y = WI_levelName(nextname, y + 11 * WI_BIG);
+        WI_drawAuthor(next_author, y);
+        return;
+    }
 
     // draw "Entering"
     if (entering_tex)
@@ -489,6 +542,15 @@ static void WI_drawTime(float x, float y, int t)
 {
     if (t < 0)
         return;
+
+    if (WI_font()) // x is the right-hand end
+    {
+        const char *str = t > 61 * 59 ? "Sucks"
+                          : t >= 3600 ? va("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+                                      : va("%d:%02d", t / 60, t % 60);
+        WI_text(x - WI_textWidth(str, WI_BIG), y, str, WI_BIG);
+        return;
+    }
 
     if (t <= 61 * 59)
     {
@@ -999,7 +1061,22 @@ void Intermission::DrawCoopStats()
         // line height
         float lh = (3 * (num[0]->worldheight)) / 2;
 
-        if (big_font)
+        if (WI_font())
+        {
+            const char *label[3] = {"Kills", "Items", "Secrets"};
+            int count[3] = {cnt[0].kills, cnt[0].items, cnt[0].secrets};
+            for (int k = 0; k < 3; k++)
+            {
+                WI_text(SP_STATSX, SP_STATSY + k * lh, label[k], WI_BIG);
+                if (count[k] >= 0)
+                {
+                    const char *str = va("%d%%", count[k]);
+                    WI_text(BASEVIDWIDTH - SP_STATSX - WI_textWidth(str, WI_BIG), SP_STATSY + k * lh,
+                            str, WI_BIG);
+                }
+            }
+        }
+        else if (big_font)
         {
             // use FontB if any
             big_font->DrawString(SP_STATSX, SP_STATSY, "Kills", FB);
@@ -1012,9 +1089,12 @@ void Intermission::DrawCoopStats()
             items->Draw(SP_STATSX, SP_STATSY + lh, FB);
             sp_secret->Draw(SP_STATSX, SP_STATSY + 2 * lh, FB);
         }
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY, cnt[0].kills);
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + lh, cnt[0].items);
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + 2 * lh, cnt[0].secrets);
+        if (!WI_font())
+        {
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY, cnt[0].kills);
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + lh, cnt[0].items);
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + 2 * lh, cnt[0].secrets);
+        }
     }
     else
     {
@@ -1047,7 +1127,12 @@ void Intermission::DrawCoopStats()
     }
 
     // draw time and par
-    if (big_font)
+    if (WI_font())
+    {
+        WI_text(SP_TIMEX, SP_TIMEY, "Time", WI_BIG);
+        WI_text(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par", WI_BIG);
+    }
+    else if (big_font)
     {
         big_font->DrawString(SP_TIMEX, SP_TIMEY, "Time", FB);
         big_font->DrawString(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par", FB);
