@@ -1384,7 +1384,11 @@ int Map::Serialize(LArchive &a)
     a.Marker(MARK_POLYOBJ);
 
     for (i = 0; i < NumPolyobjs; i++)
-        a << polyobjs[i].id << polyobjs[i].angle << polyobjs[i].origin.x << polyobjs[i].origin.y;
+    {
+        // turns are whole fine angles, so the lowest bit is free to say that it has turned
+        angle_t ang = polyobjs[i].angle | angle_t(polyobjs[i].turned ? 1 : 0);
+        a << polyobjs[i].id << ang << polyobjs[i].origin.x << polyobjs[i].origin.y;
+    }
 
     //----------------------------------------------
     // scripts
@@ -1665,7 +1669,10 @@ int Map::Unserialize(LArchive &a)
 
         angle_t ang = 0;
         a << ang;
-        polyobjs[i].Rotate(ang);
+        // "turning" one that never turned would move its walls by a hair, and a player against
+        // them would end up elsewhere than on the machines that did not load
+        if (ang)
+            polyobjs[i].Rotate(ang & ~angle_t(1));
         fixed_t x, y;
         a << x << y;
         polyobjs[i].Move(x - polyobjs[i].origin.x, y - polyobjs[i].origin.y);

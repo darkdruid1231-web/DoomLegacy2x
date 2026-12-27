@@ -42,6 +42,9 @@ struct polyobj_t
     unsigned sound_seq; ///< sound sequence
     int damage;         ///< crushing damage
     angle_t angle;      ///< current rotation of the polyobj
+    /// Has it ever been turned?  Turned vertices come from the sine tables, which are not exact
+    /// even at angle 0, so a savegame has to tell the two apart.
+    bool turned;
 
     mappoint_t origin; ///< current origin, also sound source
 

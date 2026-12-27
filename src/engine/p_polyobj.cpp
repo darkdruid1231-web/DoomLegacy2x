@@ -568,6 +568,7 @@ bool polyobj_t::Rotate(angle_t da)
     center += orig;
 
     angle += da;
+    turned = true;
     for (int i = 0; i < n_lines; i++)
         segs[i].angle += da;
 
