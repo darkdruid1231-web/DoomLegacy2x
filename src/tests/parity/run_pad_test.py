@@ -63,6 +63,12 @@ def expect(text, times=1):
         dltest.fail("'%s' was said %d times, not %d\n%s" % (text, n, times, said[-3000:]))
 
 
+def walked(before, after):
+    """How far the one who went farthest is from where anybody was.  Which way "forward" is
+    depends on the map, so only distance counts."""
+    return max(min(((x - a) ** 2 + (y - b) ** 2) ** 0.5 for a, b in before) for x, y in after)
+
+
 counts = [len(p) for p in players]
 start = players[0][0]
 if scenario == "join":
@@ -76,7 +82,7 @@ if scenario == "join":
         dltest.fail("players on the map: at most %d, %d at the end" % (max(counts), counts[-1]))
     if start not in players[-1]:
         dltest.fail("player 1, with no controller, moved")
-    moved = max(y for _, y in players[gone]) - max(y for _, y in players[counts.index(3)])
+    moved = walked(players[counts.index(3)], players[gone])
     if moved < 100:
         dltest.fail("player 2's stick moved them %d units" % moved)
 elif scenario == "maps":
@@ -89,13 +95,13 @@ elif scenario == "maps":
     last = max(i for i in range(len(counts)) if counts[i])
     if last <= new or counts[last] != 2:
         dltest.fail("%d players on the next map" % (counts[last] if last > new else 0))
-    before, after = sorted(players[new + 2]), sorted(players[last])
-    if max(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(before, after)) < 100:
+    before, after = players[new + 2], players[last]
+    if walked(before, after) < 100:
         dltest.fail("the stick moved nobody on the next map: %s to %s" % (before, after))
 else:
     expect("Controller is player 1.")
     if max(counts) != 1:
         dltest.fail("somebody joined")
-    if players[-1][0][1] - start[1] < 100:
+    if walked([start], players[-1]) < 100:
         dltest.fail("the stick did not move player 1: %s to %s" % (start, players[-1][0]))
 print("PASS")
