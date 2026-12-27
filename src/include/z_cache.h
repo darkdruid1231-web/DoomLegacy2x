@@ -41,6 +41,8 @@ class cacheitem_t
     cacheitem_t(const char *name);
     virtual ~cacheitem_t(){}; // TODO unnecessary virtualization???
 
+    const char *Name() const { return name; }
+
     /// Get the usefulness value (negative means it's a link placeholder)
     int GetUsefulness() const { return usefulness; }
 

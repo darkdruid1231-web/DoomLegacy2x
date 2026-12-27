@@ -13,13 +13,19 @@
 #include "console.h"
 #include "d_event.h"
 #include "doomdef.h"
+#include "g_decorate.h"
 #include "g_game.h"
 #include "g_input.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "i_pad.h"
+#include "hud.h"
+#include "info.h"
 #include "keys.h"
 #include "m_menu.h"
+#include "m_misc.h"
+#include "padsetup.h"
+#include "r_sprite.h"
 
 extern vector<joybinding_t> joybindings;
 extern vector<SDL_Joystick *> joysticks;
@@ -36,6 +42,8 @@ struct Device
     int weapon_step; ///< pressed and not yet in a ticcmd
     bool center;
     int back_held;   ///< tics the back button has been down, -1 up
+    bool panel_open;
+    padsetup::Panel panel;
 };
 
 PadSeats seats;
@@ -65,6 +73,79 @@ void PostKey(int key)
     D_PostEvent(&ev);
 }
 
+using padsetup::Panel;
+
+/// The species a player may be in this game.
+int Species()
+{
+    return int(M_PawnTypes().size());
+}
+
+void OpenPanel(Device &d, int seat)
+{
+    const LocalPlayerInfo &lp = LocalPlayers[seat];
+    padsetup::Profile p;
+    p.name = lp.name;
+    // the colour they are seen in, which may not be the saved one (two alike)
+    p.colour = lp.info ? lp.info->options.color : lp.color;
+    p.skin = lp.skin;
+    p.crosshair = lp.crosshair;
+    p.autoaim = lp.autoaim;
+    for (int i = 0; i < Species(); i++)
+        if (M_PawnTypes()[i] == lp.ptype)
+            p.pclass = i;
+    d.panel = Panel(p, R_NumSkins(), Species());
+    d.panel_open = true;
+}
+
+/// The player takes on what the panel says.
+void ApplyPanel(const Device &d, int seat)
+{
+    LocalPlayerInfo &lp = LocalPlayers[seat];
+    const padsetup::Profile &p = d.panel.Get();
+    lp.name = p.name;
+    lp.color = p.colour;
+    lp.skin = p.skin;
+    lp.crosshair = p.crosshair;
+    lp.autoaim = p.autoaim;
+    if (p.pclass >= 0 && p.pclass < Species() && Species() > 1)
+        lp.ptype = M_PawnTypes()[p.pclass]; // from the next time they start
+    lp.UpdatePreferences();
+}
+
+/// The panel goes away and what it says is kept.
+void ClosePanel(Device &d, int seat)
+{
+    if (!d.panel_open)
+        return;
+    d.panel_open = false;
+    if (seat < 0)
+        return;
+    ApplyPanel(d, seat);
+    M_SaveConfig(NULL);
+}
+
+void PanelButton(Device &d, int seat, int button)
+{
+    Panel::Key k;
+    switch (button)
+    {
+        case SDL_CONTROLLER_BUTTON_DPAD_UP: k = Panel::UP; break;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: k = Panel::DOWN; break;
+        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: k = Panel::LEFT; break;
+        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: k = Panel::RIGHT; break;
+        case SDL_CONTROLLER_BUTTON_A: k = Panel::ACCEPT; break;
+        case SDL_CONTROLLER_BUTTON_B: k = Panel::BACK; break;
+        default: return;
+    }
+    d.panel.Press(k);
+    if (d.panel.Closed())
+        ClosePanel(d, seat);
+    // seen at once in a local game; a network game is told when the panel closes
+    else if (!game.netgame)
+        ApplyPanel(d, seat);
+}
+
 void Open(int index)
 {
     if (!SDL_IsGameController(index))
@@ -79,7 +160,7 @@ void Open(int index)
         SDL_GameControllerClose(c); // already open
         return;
     }
-    devices[id] = Device{c, 0, false, -1};
+    devices[id] = Device{c, 0, false, -1, false, Panel()};
 
     char guid[40];
     SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joy), guid, sizeof(guid));
@@ -187,6 +268,20 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     }
 
+    if (i->second.panel_open)
+    {
+        if (button == SDL_CONTROLLER_BUTTON_BACK)
+            i->second.back_held = 0; // a tap closes it, holding still leaves
+        else if (button == SDL_CONTROLLER_BUTTON_START)
+        {
+            ClosePanel(i->second, seat);
+            PostKey(KEY_ESCAPE);
+        }
+        else
+            PanelButton(i->second, seat, button);
+        return;
+    }
+
     switch (button)
     {
         case SDL_CONTROLLER_BUTTON_START: PostKey(KEY_ESCAPE); break;
@@ -221,7 +316,19 @@ bool I_PadEvent(const SDL_Event &e)
         {
             auto i = devices.find(e.cbutton.which);
             if (i != devices.end() && e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)
-                i->second.back_held = -1;
+            {
+                // let go soon enough it was a tap: the player's own set-up panel
+                const int seat = seats.SeatOf(e.cbutton.which);
+                Device &d = i->second;
+                if (d.back_held >= 0 && seat >= 0 && !Menu::active && game.state == GameInfo::GS_LEVEL)
+                {
+                    if (d.panel_open)
+                        ClosePanel(d, seat);
+                    else
+                        OpenPanel(d, seat);
+                }
+                d.back_held = -1;
+            }
             return true;
         }
         case SDL_JOYBUTTONDOWN:
@@ -230,6 +337,60 @@ bool I_PadEvent(const SDL_Event &e)
             return devices.count(e.jbutton.which) && !BoundByHand(e.jbutton.which);
         default:
             return false;
+    }
+}
+
+void I_PadDrawPanel(PlayerInfo *p, int vp)
+{
+    if (!p)
+        return;
+    for (auto &d : devices)
+    {
+        const int seat = seats.SeatOf(d.first);
+        if (!d.second.panel_open || seat < 0 || LocalPlayers[seat].info != p)
+            continue;
+
+        static const char *colours[padsetup::COLOURS] = {"green", "gray", "brown", "red", "light gray",
+            "light brown", "light red", "light blue", "blue", "yellow", "beige"};
+        static const char *crosshairs[4] = {"off", "cross", "angle", "point"};
+        const Panel &panel = d.second.panel;
+        const padsetup::Profile &now = panel.Get();
+
+        std::vector<std::string> lines;
+        int cursor = 0;
+        for (int row : panel.Rows())
+        {
+            if (row == panel.Row())
+                cursor = lines.size();
+            switch (row)
+            {
+                case Panel::NAME:
+                    if (panel.Spelling())
+                    {
+                        std::string word = panel.Word() + " ";
+                        const int at = panel.Cursor();
+                        lines.push_back("Name: " + word.substr(0, at) + "[" + word.substr(at, 1) + "]" +
+                                        word.substr(at + 1));
+                    }
+                    else
+                        lines.push_back("Name: " + now.name);
+                    break;
+                case Panel::COLOUR:
+                    lines.push_back(std::string("Colour: ") + colours[now.colour % padsetup::COLOURS]);
+                    break;
+                case Panel::SKIN: lines.push_back(std::string("Skin: ") + R_SkinName(now.skin)); break;
+                case Panel::CLASS:
+                    lines.push_back(std::string("Species: ") +
+                                    pawn_aid[M_PawnTypes()[now.pclass]]->GetName());
+                    break;
+                case Panel::CROSSHAIR:
+                    lines.push_back(std::string("Crosshair: ") + crosshairs[now.crosshair % 4]);
+                    break;
+                case Panel::AUTOAIM: lines.push_back(now.autoaim ? "Autoaim: on" : "Autoaim: off"); break;
+                case Panel::DONE: lines.push_back("Done"); break;
+            }
+        }
+        hud.DrawViewPanel(vp, lines, cursor);
     }
 }
 
@@ -242,6 +403,10 @@ void I_PadTicker(int tics)
         seats.Prune(playing);
     }
 
+    if (game.state != GameInfo::GS_LEVEL)
+        for (auto &d : devices)
+            ClosePanel(d.second, seats.SeatOf(d.first));
+
     for (auto &d : devices)
     {
         if (d.second.back_held < 0)
@@ -249,6 +414,7 @@ void I_PadTicker(int tics)
         d.second.back_held += tics;
         if (d.second.back_held < LEAVE_TICS)
             continue;
+        ClosePanel(d.second, seats.SeatOf(d.first));
         d.second.back_held = -1;
         int seat = seats.SeatOf(d.first);
         // player 1 stays; the controller only lets go
@@ -270,8 +436,8 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     auto axis = [&d](SDL_GameControllerAxis a) { return SDL_GameControllerGetAxis(d.handle, a); };
     auto held = [&d](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(d.handle, b) != 0; };
 
-    // while the menu is open the controller works the menu, not the player
-    if (Menu::active)
+    // while the menu or their set-up panel is open the controller works that, not the player
+    if (Menu::active || d.panel_open)
     {
         out = PadInput();
         d.weapon_step = 0;

@@ -21,6 +21,7 @@
 /// \brief Handles keyboard/mouse/joystick inputs,
 /// maps inputs to game controls (forward, use, fire...).
 
+#include "r_sprite.h"
 #include "m_statedump.h"
 #include <stdlib.h>
 #include <string.h>
@@ -852,9 +853,13 @@ void G_SavePlayerPrefs(FILE *f)
     {
         LocalPlayerInfo *p = &LocalPlayers[i];
 
-        // TODO skin, weaponpref, originalweaponswitch, chasecam...
+        // TODO weaponpref, originalweaponswitch, chasecam...
         fprintf(f, "player %d name \"%s\"\n", i, p->name.c_str());
         fprintf(f, "player %d color %d\n", i, p->color); // TODO replace with color name
+        if (p->skin > 0)
+            fprintf(f, "player %d skin \"%s\"\n", i, R_SkinName(p->skin));
+        if (p->ptype >= 0)
+            fprintf(f, "player %d species %d\n", i, p->ptype);
         fprintf(f, "player %d autoaim %d\n", i, p->autoaim);
         fprintf(f, "player %d messages %d\n", i, p->messagefilter);
         fprintf(f, "player %d autorun %d\n", i, p->autorun);

@@ -23,6 +23,11 @@ struct PadInput
 /// Returns true if the event is dealt with.
 bool I_PadEvent(const union SDL_Event &e);
 
+class PlayerInfo;
+
+/// Draws the set-up panel of this view's player, if they have it open.
+void I_PadDrawPanel(PlayerInfo *p, int vp);
+
 /// Call once a frame with the number of game tics gone by.
 void I_PadTicker(int tics);
 

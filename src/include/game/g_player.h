@@ -269,6 +269,7 @@ class PlayerInfo : public NetConnection
 
     void SavePawn();
     void LoadPawn();
+    void ApplyLook(); ///< the pawn takes on the colour and skin of the options
 
     // Stub method for networking disabled builds
     void setMaskBits(U32 mask) {}

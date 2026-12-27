@@ -27,6 +27,11 @@
 #include <string>
 #include "doomtype.h"
 
+#include <vector>
+
+/// The species a player may be in this game.
+const std::vector<int> &M_PawnTypes();
+
 //===========================================================================
 //  Menu item flags
 //===========================================================================

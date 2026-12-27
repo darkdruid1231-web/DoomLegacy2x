@@ -32,6 +32,7 @@
 #include "g_game.h"
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
+#include "i_pad.h"
 #include "g_input.h"
 #include "g_map.h"
 #include "g_pawn.h"
@@ -670,6 +671,7 @@ void GameInfo::Drawer()
         if (rendermode == render_soft && n > 1)
             V_SetSplitHud(n, i);
         hud.Draw(p, i); // draw hud on top anyway (uses Texture::Draw funcs)
+        I_PadDrawPanel(p, i);
         V_ResetSplitHud();
         if (devparm && rendermode == render_opengl) {
             GLenum err;

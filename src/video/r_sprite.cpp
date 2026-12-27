@@ -196,6 +196,24 @@ skin_t *R_SkinByIndex(int index)
     return skin_list[index];
 }
 
+int R_NumSkins()
+{
+    return skin_count;
+}
+
+const char *R_SkinName(int index)
+{
+    return R_SkinByIndex(index)->Name();
+}
+
+int R_FindSkin(const char *name)
+{
+    for (int i = 0; i < skin_count; i++)
+        if (skin_list[i] && !strcasecmp(skin_list[i]->Name(), name))
+            return i;
+    return -1;
+}
+
 byte *R_GetSkinColormap(int skin)
 {
     skin_t *s = R_SkinByIndex(skin);

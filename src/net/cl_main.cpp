@@ -22,6 +22,7 @@
 ///
 /// Uses OpenTNL
 
+#include "r_sprite.h"
 #include "cl_splitscreen.h"
 #include "command.h"
 #include "cvars.h"
@@ -220,6 +221,21 @@ void Command_Player_f()
         p->name = val;
     else if (!strcasecmp(attr, "color"))
         p->color = ival;
+    else if (!strcasecmp(attr, "skin"))
+    {
+        int k = R_FindSkin(val);
+        if (k >= 0)
+            p->skin = k;
+        else
+            CONS_Printf("No skin called '%s'.\n", val);
+    }
+    else if (!strcasecmp(attr, "species"))
+    {
+        // one saved while playing another game does not fit this one
+        for (int t : M_PawnTypes())
+            if (t == ival)
+                p->ptype = ival;
+    }
     else if (!strcasecmp(attr, "autoaim"))
         p->autoaim = ival;
     else if (!strcasecmp(attr, "messages"))
