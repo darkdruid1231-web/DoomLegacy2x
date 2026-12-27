@@ -385,6 +385,12 @@ target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(test_silence_gtest PRIVATE gtest gtest_main)
 add_test(NAME silence_gtest COMMAND test_silence_gtest)
 
+# test_padsetup_gtest — the panel a controller player sets name, colour and skin in.
+add_executable(test_padsetup_gtest unit/test_padsetup_gtest.cpp)
+target_include_directories(test_padsetup_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_padsetup_gtest PRIVATE gtest gtest_main)
+add_test(NAME padsetup_gtest COMMAND test_padsetup_gtest)
+
 # test_netprobe_gtest — asking whether a player can be reached, over loopback.
 add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
 target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
@@ -582,7 +588,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # Game controllers on a split screen, with virtual ones.
-foreach(_s join solo maps)
+foreach(_s join solo maps setup)
   add_test(NAME pad_splitscreen_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -1487,7 +1493,8 @@ endforeach()
 # Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
 # third player of "maps" must arrive between two levels, and in the migrations the next host must be
 # in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.
-foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
+# dm and repair_massacre are long games that ran into their time limits beside other tests.
+foreach(_s dm repair_massacre maps migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   if(TEST enet_netsim_${_s})
     set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
   endif()

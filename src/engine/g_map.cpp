@@ -422,8 +422,7 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
         p->UseFavoriteWeapon();
 
     // TODO: apply skin sprite via SetSkin/spritepres_t here at spawn time
-    if (p->pres)
-        p->pres->color = pi->options.color;
+    pi->ApplyLook();
 
     p->yaw = ANG45 * (mthing->angle / 45);
     // The pawn takes its yaw from the player's ticcmd every tic (PlayerPawn::Move), and the view

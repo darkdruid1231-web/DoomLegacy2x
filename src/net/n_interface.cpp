@@ -1163,6 +1163,7 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         {
             // ours too: every machine has to use what the server uses
             it->second->options = options;
+            it->second->ApplyLook();
             if (!mine)
             {
                 it->second->name = name;
@@ -1234,6 +1235,7 @@ void LNetInterface::SV_GotOptions(LConnection *c, int pnum, const PlayerOptions 
     std::string oldname = p->name;
     p->options = o;
     p->name = o.name;
+    p->ApplyLook();
     if (oldname != p->name)
         CONS_Printf("%s renamed to %s\n", oldname.c_str(), p->name.c_str());
     SV_SendRoster(); // everybody learns the new name

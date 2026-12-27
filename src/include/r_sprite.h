@@ -156,6 +156,9 @@ struct skin_t : public cacheitem_t
 
 skin_t *GetSkin();
 skin_t *R_SkinByIndex(int index);
+int R_NumSkins();
+const char *R_SkinName(int index);
+int R_FindSkin(const char *name); ///< -1 if there is no skin of that name
 byte *R_GetSkinColormap(int skin);
 /// Build a 256-byte remap from an S_SKIN lump. NULL when it names no translation.
 byte *R_BuildSkinTranslation(const char *text);

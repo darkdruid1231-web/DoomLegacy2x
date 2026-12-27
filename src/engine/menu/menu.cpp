@@ -499,6 +499,11 @@ void BeginGame(int episode, int skill, bool public_server);
 
 static vector<int> allowed_pawntypes;
 
+const vector<int> &M_PawnTypes()
+{
+    return allowed_pawntypes;
+}
+
 // shhh... what am I doing... nooooo!
 static int vidm_testingmode;
 static int vidm_previousmode;
@@ -1959,7 +1964,9 @@ CV_PossibleValue_t Color_cons_t[] = {{0, "green"},
                                      {10, "beige"},
                                      {0, NULL}};
 static consvar_t cv_menu_playercolor = {"color", "0", 0, Color_cons_t};
-// static consvar_t cv_menu_skin        = {"skin", "marine", CV_HIDDEN, NULL};
+// the skins there are, filled in by Menu::Startup
+static CV_PossibleValue_t skin_menu_cons_t[64];
+static consvar_t cv_menu_skin = {"skin", "0", 0, skin_menu_cons_t};
 static consvar_t cv_menu_autoaim = {"autoaim", "1", 0, CV_OnOff};
 
 static consvar_t cv_menu_owswitch = {"originalweaponswitch", "0", CV_HIDDEN, CV_OnOff};
@@ -2033,6 +2040,7 @@ static void StorePlayerPrefs(LocalPlayerInfo &p)
 {
     p.name = cv_menu_playername.str;
     p.color = cv_menu_playercolor.value;
+    p.skin = cv_menu_skin.value;
     p.autoaim = cv_menu_autoaim.value;
     p.originalweaponswitch = cv_menu_owswitch.value;
     int n = min(int(strlen(cv_menu_weaponpref.str)), int(NUMWEAPONS));
@@ -2073,6 +2081,7 @@ static menuitem_t SetupPlayer_MI[] = {
     menuitem_t(IT_TEXTBOX, NULL, "Name", &cv_menu_playername, 0),
     menuitem_t(IT_KEYHANDLER | IT_STRING, NULL, "Species", M_HandleSetupPlayerClass, 0),
     menuitem_t(IT_CVAR, NULL, "Color", &cv_menu_playercolor, 0),
+    menuitem_t(IT_CVAR, NULL, "Skin", &cv_menu_skin, 0),
     // menuitem_t(IT_KEYHANDLER | IT_STRING, NULL, "Your skin" , M_HandleSetupPlayerSkin, 0},
     menuitem_t(IT_CVAR, NULL, "Autoaim", &cv_menu_autoaim, 0),
     menuitem_t(IT_CVAR, NULL, "Orig. weapon switch", &cv_menu_owswitch, 0),
@@ -2097,7 +2106,7 @@ Menu SetupPlayerDef("M_MULTI",
 
 enum setupplayer_e
 {
-    MI_setupp_mousecfg = 10
+    MI_setupp_mousecfg = 11
 };
 
 static void SetupPlayer_OnChange()
@@ -2126,6 +2135,7 @@ static void SetupPlayer_OnChange()
 
     cv_menu_playername.Set(p.name.c_str());
     cv_menu_playercolor.Set(p.color);
+    cv_menu_skin.Set(p.skin);
     cv_menu_autoaim.Set(p.autoaim);
     cv_menu_owswitch.Set(p.originalweaponswitch);
     char temp[40];
@@ -3765,6 +3775,14 @@ void Menu::Init()
             minpawn = 0;
             maxpawn = 10;
     }
+
+    for (i = 0; i < R_NumSkins() && i < 63; i++)
+    {
+        skin_menu_cons_t[i].value = i;
+        skin_menu_cons_t[i].strvalue = R_SkinName(i);
+    }
+    skin_menu_cons_t[i].value = 0;
+    skin_menu_cons_t[i].strvalue = NULL;
 
     allowed_pawntypes.clear();
     for (i = minpawn; i <= maxpawn; i++)

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
 solo   one controller presses A: it drives player 1, and nobody joins
 maps   a player who joined is still there, and still driven, on the next map
+setup  a player sets their own name, colour and skin from the panel in their view (a tap of Back);
+       they stand still meanwhile, and the next run of the game remembers it
 """
 
 import os
+import struct
 
 import dltest
 
@@ -20,6 +23,18 @@ iwad, build = dltest.need_game(iwad, build)
 T = dltest.workdir()
 
 EXTRA = []
+FILES = [dltest.legacy_wad(build)]
+
+
+def skin_wad(path):
+    """A PWAD with one skin, the marine's own pictures under another name."""
+    lump = b"name = greenguy\nsprite = PLAY\nface = STF\n"
+    with open(path, "wb") as w:
+        w.write(struct.pack("<4sii", b"PWAD", 1, 12 + len(lump)) + lump +
+                struct.pack("<ii8s", 12, len(lump), b"S_SKIN"))
+    return path
+
+
 if scenario == "join":
     KEYS = ("wait:20 pad:1:on pad:2:on wait:10 pad:1:start wait:10 pad:2:start wait:30 "
             "pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:10 "
@@ -32,11 +47,19 @@ elif scenario == "maps":
     EXTRA = ["-attic", "100", "exitlevel"]
 elif scenario == "solo":
     KEYS = "wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:20"
+elif scenario == "setup":
+    KEYS = ("wait:20 pad:1:on pad:2:on wait:10 pad:2:start wait:30 pad:2:back wait:10 "
+            "pad:2:dpright wait:5 pad:2:dpdown wait:5 pad:2:dpright wait:5 "
+            "pad:2:dpdown wait:5 pad:2:dpright wait:5 "
+            "pad:2:ly:-32767 wait:30 pad:2:ly:0 wait:10 pad:2:back wait:10 "
+            "pad:2:ly:-32767 wait:30 pad:2:ly:0 wait:10 quit")
+    FILES.append(skin_wad(os.path.join(T, "skin.wad")))
 else:
     dltest.fail("unknown scenario " + scenario)
 
+os.makedirs(os.path.join(T, "home"), exist_ok=True)
 dump = os.path.join(T, "state.txt")
-code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(build),
+code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file"] + FILES + [
                    "-warp", "1", "1", "-maxtics", "400", "-statedump", dump, "-keys", KEYS] + EXTRA,
                   cwd=T, log=os.path.join(T, "run.log"), limit=150,
                   env=dltest.environment(os.path.join(T, "home")))
@@ -98,6 +121,36 @@ elif scenario == "maps":
     before, after = players[new + 2], players[last]
     if walked(before, after) < 100:
         dltest.fail("the stick moved nobody on the next map: %s to %s" % (before, after))
+elif scenario == "setup":
+    expect("Controller is player 2.")
+    # pushed twice, but only the push after the panel closed moves anybody
+    moving = [tics[i] for i in range(1, len(players))
+              if len(players[i]) == 2 and len(players[i - 1]) == 2 and players[i] != players[i - 1]]
+    bouts = sum(1 for k, t in enumerate(moving) if k == 0 or t - moving[k - 1] > 20)
+    if bouts != 1:
+        dltest.fail("players moved in %d bouts, not 1 (tics %s)" % (bouts, moving))
+    saved = ""
+    for root, _, files in os.walk(os.path.join(T, "home")):
+        for name in files:
+            saved += dltest.read(os.path.join(root, name))
+    for line in ('player 1 name "Sarge"', "player 1 color 2", 'player 1 skin "greenguy"'):
+        if line not in saved:
+            dltest.fail("not saved: %s\n%s" % (line, saved[-3000:]))
+
+    # the next run of the game knows them
+    again = os.path.join(T, "again")
+    os.mkdir(again)
+    code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file"] + FILES + [
+                       "-warp", "1", "1", "-maxtics", "200", "-keys",
+                       "wait:20 pad:1:on wait:10 pad:1:start wait:20 quit"],
+                      cwd=again, log=os.path.join(again, "run.log"), limit=150,
+                      env=dltest.environment(os.path.join(T, "home")))
+    said = dltest.read(os.path.join(again, "run.log"), os.path.join(again, "stdout.txt"))
+    if code != 0:
+        dltest.fail("the game exited with %d the second time\n%s" % (code, said[-3000:]))
+    expect("Sarge joined the game.")
+    if "No skin called" in said:
+        dltest.fail("the saved skin was not found\n" + said[-3000:])
 else:
     expect("Controller is player 1.")
     if max(counts) != 1:

@@ -441,6 +441,8 @@ if REPAIR:
     if not same_at_end(2, 300):
         print("FAIL: client 2 is still different at the end")
         show_faults()
+        show_difference(2, 300)
+        dltest.tail(path("client2", "stdout.txt"), 40)  # whether it heard the server at all
         sys.exit(1)
     print("PASS: client 2 was repaired")
     sys.exit(0)
@@ -451,6 +453,7 @@ if HOSTQUIT:
     if "You are the host now" not in client_log(HEIR):
         print("FAIL: client %d never took over" % HEIR)
         dltest.tail(path("client%d.log" % HEIR), 8)
+        dltest.tail(path("client%d" % HEIR, "stdout.txt"), 40)  # what the game itself said
         sys.exit(1)
     died = int(tic_lines("server.txt")[-1].split()[1])
     if died >= HOSTQUIT + 150:

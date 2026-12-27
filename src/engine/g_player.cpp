@@ -275,7 +275,10 @@ void LocalPlayerInfo::UpdatePreferences()
     {
         info->options = *this;
         info->name = name;
+        info->ApplyLook();
         info->setMaskBits(PlayerInfo::M_IDENTITY);
+        if (game.netgame && game.net)
+            game.net->SV_SendRoster(); // everybody learns what they look like
     }
     else
         game.net->SendPlayerOptions(info->number, *this);
@@ -853,5 +856,14 @@ void PlayerInfo::LoadPawn()
     }
     else
         pawn->pres = new spritepres_t(pawn->info, 0);
+    ApplyLook();
+}
+
+/// The pawn takes on the player's colour and skin (the latter for the status bar face).
+void PlayerInfo::ApplyLook()
+{
+    if (!pawn || !pawn->pres)
+        return;
     pawn->pres->color = options.color;
+    pawn->skin = R_SkinByIndex(options.skin);
 }
