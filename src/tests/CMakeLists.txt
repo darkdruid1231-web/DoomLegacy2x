@@ -1493,7 +1493,8 @@ endforeach()
 # Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
 # third player of "maps" must arrive between two levels, and in the migrations the next host must be
 # in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.
-foreach(_s maps migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
+# dm and repair_massacre are long games that ran into their time limits beside other tests.
+foreach(_s dm repair_massacre maps migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   if(TEST enet_netsim_${_s})
     set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
   endif()
