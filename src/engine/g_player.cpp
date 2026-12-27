@@ -56,14 +56,14 @@
 LocalPlayerInfo LocalPlayers[NUM_LOCALPLAYERS] = {
     // these constructors are required only define correct control key sets for the human players,
     // otherwise the default constructor is enough
-    LocalPlayerInfo("Bruce", 0),
-    LocalPlayerInfo("Dick", 1),
-    LocalPlayerInfo("Alfred", 2),
-    LocalPlayerInfo("Barbara", 3),
-    LocalPlayerInfo("Selina", 4),
-    LocalPlayerInfo("Harvey", 5),
-    LocalPlayerInfo("Lucius", 6),
-    LocalPlayerInfo("Helena", 7)};
+    LocalPlayerInfo("Doomguy", 0),
+    LocalPlayerInfo("Ranger", 1),
+    LocalPlayerInfo("Sarge", 2),
+    LocalPlayerInfo("Phobos", 3),
+    LocalPlayerInfo("Deimos", 4),
+    LocalPlayerInfo("Reaper", 5),
+    LocalPlayerInfo("Slayer", 6),
+    LocalPlayerInfo("Daisy", 7)};
 
 /// Locally observed players (multiple viewports...)
 vector<PlayerInfo *> ViewPlayers;

@@ -697,7 +697,8 @@ void LNetInterface::Update()
     }
 
     // The connection to the server was lost (the server shut down or timed out)
-    if (netstate == CL_Connected && server_con && adapter && !adapter->isConnected())
+    if (netstate == CL_Connected && server_con && adapter &&
+        (!adapter->isConnected() || adapter->ServerSilent()))
     {
         server_con->onConnectionTerminated(ReasonConnectionLost, "Connection lost");
         return;
@@ -1023,6 +1024,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
     c->resume_token = NewResumeToken();
     c->onConnectionEstablished(); // adds it to client_con
     c->stream_ack = tic_stream.Head();
+    c->stream_heard = I_GetTics();
     uint8_t start[5] = {PKT_STREAM_S2C, uint8_t(c->stream_ack), uint8_t(c->stream_ack >> 8),
                         uint8_t(c->stream_ack >> 16), uint8_t(c->stream_ack >> 24)};
     c->sendPacket(start, sizeof(start));
@@ -1449,6 +1451,7 @@ void LNetInterface::OnReceiveTiccmd(LConnection *conn, S32 pnum, const ticcmd_t 
 
 // ENet splits a packet larger than the link takes; past this the backlog goes in the next one
 static const size_t TIC_PACKET_MAX = 8192;
+static const size_t TIC_PACKET_QUIET = 1200; // for one who is not answering
 
 void LNetInterface::SV_SendTic()
 {
@@ -1500,8 +1503,19 @@ void LNetInterface::SV_SendTic()
             adapter->disconnectPeer(c->peer);
             c->stream_ack = tic_stream.Head(); // once
         }
-        else if (tic_stream.Packet(c->stream_ack, TIC_PACKET_MAX, body))
+        else
         {
+            // One who has stopped answering is most likely loading, and reads nothing: repeats at
+            // the full rate would fill its socket buffer within seconds, and everything sent after
+            // that is lost, the word on who hosts next included.  Once a second will do, in one
+            // datagram.
+            const unsigned now = I_GetTics();
+            const bool quiet = now - c->stream_heard > TICRATE;
+            if (quiet && now - c->stream_sent < TICRATE)
+                continue;
+            if (!tic_stream.Packet(c->stream_ack, quiet ? TIC_PACKET_QUIET : TIC_PACKET_MAX, body))
+                continue;
+            c->stream_sent = now;
             body.insert(body.begin(), uint8_t(PKT_TIC_S2C));
             sendUnreliableTo(c, body.data(), body.size());
         }

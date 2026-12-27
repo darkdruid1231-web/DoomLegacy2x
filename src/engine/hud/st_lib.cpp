@@ -270,7 +270,9 @@ HudFace::HudFace(int nx, int ny) : HudWidget(nx, ny)
 
     color = 0;
 
-    faceindex = 0;
+    // nothing to draw until the player has a pawn: one who joins a running game is shown
+    // before they are on the map
+    faceindex = -1;
     oldfaceindex = -1;
 
     faces = NULL;

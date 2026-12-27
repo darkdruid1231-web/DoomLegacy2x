@@ -91,6 +91,7 @@ polymorph Map, PlayerInfo? (and Actor descendants, of course)
 Have polymorphed class GameType which creates these into GameInfo containers
  */
 
+#include "i_pad.h"
 #include "headless.h"
 #include "m_random.h"
 #include <vector>
@@ -524,6 +525,8 @@ void GameInfo::TryRunTics(tic_t elapsed)
     }
 
     headless::PostKeys();
+    if (!dedicated)
+        I_PadTicker(elapsed);
 
     D_ProcessEvents(); // read control events, feed them to responders
 

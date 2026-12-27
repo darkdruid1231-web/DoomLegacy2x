@@ -369,8 +369,8 @@ void GameInfo::Ticker()
                 m = initial_map; // first map in game
                 p->entrypoint = initial_ep;
 
-                // whoever joins a netgame later goes where the others are
-                if (netgame)
+                // whoever joins a netgame or a split screen later goes where the others are
+                if (netgame || multiplayer)
                     for (player_iter_t o = Players.begin(); o != Players.end(); o++)
                         if (o->second && o->second->mp)
                         {

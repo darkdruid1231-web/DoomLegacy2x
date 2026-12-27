@@ -954,7 +954,10 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             {
                 const uint32_t ack = stream->readUInt32();
                 if (ack > stream_ack && ack <= netInterface->tic_stream.Head())
+                {
                     stream_ack = ack; // they can arrive out of order
+                    stream_heard = I_GetTics();
+                }
                 if (stream->getRemainingBits() >= 8 && stream->readUInt8() && !playing)
                 {
                     playing = true;

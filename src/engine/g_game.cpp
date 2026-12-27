@@ -30,6 +30,7 @@
 
 #include "dstrings.h"
 #include "g_game.h"
+#include "cl_splitscreen.h"
 #include "splitlayout.h"
 #include "g_input.h"
 #include "g_map.h"
@@ -584,8 +585,33 @@ void GameInfo::Display()
 
 void R_SetViewport(int i);
 
-/// Split screen: which views show their map instead of the world.
+/// Split screen: whose view shows their map instead of the world, by seat.
 static bool split_map[NUM_LOCALHUMANS];
+
+/// The seat of a local player, or -1.
+static int SeatOfPlayer(const PlayerInfo *p)
+{
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        if (p && LocalPlayers[k].info == p)
+            return k;
+    return -1;
+}
+
+void G_ToggleMapOfPlayer(int seat)
+{
+    if (seat < 0 || seat >= NUM_LOCALHUMANS)
+        return;
+    if (cv_splitscreen.value)
+        split_map[seat] = !split_map[seat];
+    else if (seat == 0)
+    {
+        // the whole screen: as the map key does
+        event_t ev = {ev_keydown, KEY_TAB, 0, 0};
+        D_PostEvent(&ev);
+        ev.type = ev_keyup;
+        D_PostEvent(&ev);
+    }
+}
 
 void Command_ViewMap_f()
 {
@@ -614,7 +640,8 @@ void GameInfo::Drawer()
             R_SetViewport(i);
 
         PlayerInfo *p = ViewPlayers[i];
-        bool show_map = cv_splitscreen.value && i < NUM_LOCALHUMANS && split_map[i];
+        int seat = SeatOfPlayer(p);
+        bool show_map = cv_splitscreen.value && seat >= 0 && split_map[seat];
 
         // Skip rendering for players that haven't been added to a map yet
         // This can happen during split screen game startup when not all players
