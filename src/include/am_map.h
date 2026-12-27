@@ -97,6 +97,8 @@ class AutoMap
 
     // drawing
     void Drawer();
+    /// Split screen: draw p's map in the box (screen pixels) of p's view.
+    void DrawView(const PlayerPawn *p, int x, int y, int w, int h);
     void clearFB(int color);
     void drawGrid(int color);
     void drawWalls();

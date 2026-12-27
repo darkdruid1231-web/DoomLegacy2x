@@ -49,9 +49,16 @@ enum texture_draw_e
 /// Software renderer: shrink 2D drawing into one split-screen view (splitlayout.h) until reset.
 void V_SetSplitHud(int players, int view);
 void V_ResetSplitHud();
+/// Until V_EndTextBox, graphics drawn without flags are placed at (x, y) screen pixels plus
+/// scale times their own position, and are scale times their own size.  Used for text whose
+/// size depends on the room it has rather than on the screen's.
+void V_BeginTextBox(float scale, float x, float y);
+void V_EndTextBox(int view);
 /// Give one split-screen view the colours of PLAYPAL palette number \p palette.
 void V_TintView(int players, int view, int palette);
-/// Separate the split-screen views with lines and black out the unused cells.
+/// Fill a box given in screen pixels with one colour.
+void V_FillScreenBox(int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
+/// Separate the split-screen views with lines.
 void V_DrawSplitFrame(int players);
 
 /// \brief ABC for fonts

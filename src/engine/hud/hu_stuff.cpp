@@ -31,6 +31,7 @@
 
 #include "d_event.h"
 #include "hud.h"
+#include "splitlayout.h"
 
 #include "g_game.h"
 #include "g_input.h"
@@ -234,19 +235,96 @@ void HUD::AddViewMessage(int player, const string &text, int tics)
 }
 
 /// Whose view this is, and what has just been told to them.
-void HUD::DrawViewInfo(PlayerInfo *p)
+/// Size of split-screen text: it follows the screen, not the number of views.
+static float SplitTextScale()
 {
-    const char *name = p->name.c_str();
-    float x = (BASEVIDWIDTH - hud_font->StringWidth(name)) / 2;
-    hud_font->DrawString(x, 2, name, V_SCALE);
+    return max(1.0f, vid.height / 320.0f);
+}
 
-    int y = 12;
+void HUD::DrawViewInfo(PlayerInfo *p, int vp)
+{
+    SplitCell c = SplitViewCell(1 + cv_splitscreen.value, vp, vid.width, vid.height);
+    float scale = SplitTextScale();
+
+    // a string that would not fit across the view is made smaller
+    auto line = [&](const char *str, bool centre, float y)
+    {
+        float w = max(1.0f, hud_font->StringWidth(str));
+        float s = min(scale, (c.w - 4 * scale) / w);
+        V_BeginTextBox(s, c.x + (centre ? (c.w - w * s) / 2 : 2 * scale), c.y + y * scale);
+        hud_font->DrawString(0, 0, str, 0);
+        V_EndTextBox(vp);
+    };
+
+    line(p->name.c_str(), true, 2);
+
+    float y = 12;
     for (const view_message_t &m : view_messages)
         if (m.player == p->number)
         {
-            hud_font->DrawString(2, y, m.text.c_str(), V_SCALE);
+            line(m.text.c_str(), false, y);
             y += 10;
         }
+}
+
+void HUD::DrawSplitScores(int cell)
+{
+    SplitCell c = SplitViewCell(1 + cv_splitscreen.value, cell, vid.width, vid.height);
+    bool dm = cv_deathmatch.value;
+    const char *score = dm ? "FRAGS" : "KILLS";
+    int rows = game.Players.size();
+    float lh = hud_font->Height() + 2;
+
+    // one line per player: name, health and score in columns
+    float namew = hud_font->StringWidth("PLAYER");
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        namew = max(namew, hud_font->StringWidth(i->second->name.c_str()));
+    float healthx = namew + 12;
+    float scorex = healthx + hud_font->StringWidth("HEALTH") + 12;
+    float wide_w = scorex + hud_font->StringWidth(score);
+    float wide_h = (rows + 1) * lh;
+
+    // two lines per player, for a narrow cell
+    float tall_w = max(namew, hud_font->StringWidth(va("100 HP   000 %s", score)));
+    float tall_h = rows * (2 * lh + 2);
+
+    // as large as the cell allows
+    float wide = min(0.9f * c.w / wide_w, 0.9f * c.h / wide_h);
+    float tall = min(0.9f * c.w / tall_w, 0.9f * c.h / tall_h);
+    bool two = tall > wide;
+    float s = min(two ? tall : wide, 2 * SplitTextScale());
+    float w = two ? tall_w : wide_w;
+    float h = two ? tall_h : wide_h;
+
+    V_BeginTextBox(s, c.x + (c.w - w * s) / 2, c.y + (c.h - h * s) / 2);
+    float y = 0;
+    if (!two)
+    {
+        hud_font->DrawString(0, y, "PLAYER", 0);
+        hud_font->DrawString(healthx, y, "HEALTH", 0);
+        hud_font->DrawString(scorex, y, score, 0);
+        y += lh;
+    }
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+    {
+        PlayerInfo *p = i->second;
+        int health = p->pawn ? max(0, p->pawn->health) : 0;
+        int points = dm ? p->score : p->kills;
+        hud_font->DrawString(0, y, p->name.c_str(), 0);
+        if (two)
+        {
+            y += lh;
+            hud_font->DrawString(0, y, va("%d HP   %d %s", health, points, score), 0);
+            y += lh + 2;
+        }
+        else
+        {
+            hud_font->DrawString(healthx, y, va("%d", health), 0);
+            hud_font->DrawString(scorex, y, va("%d", points), 0);
+            y += lh;
+        }
+    }
+    V_EndTextBox(cell);
 }
 
 void HUD::Ticker()
@@ -431,7 +509,7 @@ void HUD::Draw(PlayerInfo *p, int vp)
     }
     int palette = FlashPalette(p); // before ST_Drawer: it uses what UpdateWidgets just set
     ST_Drawer(vp);
-    DrawViewInfo(p);
+    DrawViewInfo(p, vp);
     if (palette)
         V_TintView(1 + cv_splitscreen.value, vp, palette);
 }

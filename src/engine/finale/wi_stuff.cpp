@@ -1018,74 +1018,31 @@ void Intermission::DrawCoopStats()
     }
     else
     {
-        float x, y;
+        // one compact row per player, so that eight of them fit above the time
+        int n = plrs.size();
+        float spacing = min(14.0f, 96.0f / max(1, n));
+        float right[4] = {170, 215, 260, 305}; // right edges of the number columns
+        const char *title[4] = {"Kills", "Items", "Scrt", "Frags"};
+        int columns = dofrags ? 4 : 3;
 
-        // draw stat titles (top line)
-        if (big_font)
+        auto number = [](float x, float y, const char *str)
+        { hud_font->DrawString(x - hud_font->StringWidth(str), y, str, FB); };
+
+        for (int k = 0; k < columns; k++)
+            number(right[k], 52, title[k]);
+
+        float y = 64;
+        for (int i = 0; i < n; i++, y += spacing)
         {
-            // use FontB if any
-            big_font->DrawString(
-                NG_STATSX + NG_SPACINGX - big_font->StringWidth("Kills"), NG_STATSY, "Kills", FB);
-            big_font->DrawString(NG_STATSX + 2 * NG_SPACINGX - big_font->StringWidth("Items"),
-                                 NG_STATSY,
-                                 "Items",
-                                 FB);
-            big_font->DrawString(
-                NG_STATSX + 3 * NG_SPACINGX - big_font->StringWidth("Scrt"), NG_STATSY, "Scrt", FB);
+            // a square of the player's colour, then the name
+            V_DrawFill(20, int(y), 6, 6, translationtables[plrs[i]->options.color % MAXSKINCOLORS][116]);
+            hud_font->DrawString(30, y, plrs[i]->options.name.c_str(), FB);
+
+            number(right[0], y, va("%d%%", cnt[i].kills));
+            number(right[1], y, va("%d%%", cnt[i].items));
+            number(right[2], y, va("%d%%", cnt[i].secrets));
             if (dofrags)
-                big_font->DrawString(NG_STATSX + 4 * NG_SPACINGX - big_font->StringWidth("Frgs"),
-                                     NG_STATSY,
-                                     "Frgs",
-                                     FB);
-
-            y = NG_STATSY + big_font->Height();
-        }
-        else
-        {
-            kills->Draw(NG_STATSX + NG_SPACINGX - kills->worldwidth, NG_STATSY, FB);
-            items->Draw(NG_STATSX + 2 * NG_SPACINGX - items->worldwidth, NG_STATSY, FB);
-            secret->Draw(NG_STATSX + 3 * NG_SPACINGX - secret->worldwidth, NG_STATSY, FB);
-            if (dofrags)
-                frags->Draw(NG_STATSX + 4 * NG_SPACINGX - frags->worldwidth, NG_STATSY, FB);
-
-            y = NG_STATSY + kills->worldheight;
-        }
-        // draw stats
-        int i, n = plrs.size();
-        float pwidth = percent->worldwidth;
-        int you = ViewPlayers.size() ? ViewPlayers[0]->number : 0;
-
-        for (i = 0; i < n; i++)
-        {
-            // Draw player name above the face
-            font_t *namefont = big_font ? big_font : hud_font;
-            if (namefont && !plrs[i]->options.name.empty())
-                namefont->DrawString(x, y - 10, plrs[i]->options.name.c_str(), FB);
-            // draw face
-            int color = plrs[i]->options.color;
-
-            x = NG_STATSX - (i & 1) ? 10 : 0;
-            current_colormap = translationtables[color];
-
-            stpb->Draw(x - stpb->worldwidth, y, FB | V_MAP);
-
-            // TODO splitscreen
-            if (plrs[i]->number == you)
-                star->Draw(x - stpb->worldwidth, y, FB);
-
-            // draw stats
-            x = NG_STATSX + NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].kills);
-            x += NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].items);
-            x += NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].secrets);
-            x += NG_SPACINGX;
-
-            if (dofrags)
-                Num.Draw(x, y + 10, cnt[i].frags, -1);
-
-            y += WI_SPACINGY;
+                number(right[3], y, va("%d", cnt[i].frags));
         }
     }
 

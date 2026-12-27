@@ -81,7 +81,7 @@ class HUD
     };
     list<view_message_t> view_messages;
     void AddViewMessage(int player, const string &text, int tics);
-    void DrawViewInfo(PlayerInfo *p);
+    void DrawViewInfo(PlayerInfo *p, int vp);
 
     void ST_RefreshBackground();
 
@@ -117,6 +117,8 @@ class HUD
     bool Responder(struct event_t *ev);
     void Ticker();
     void Draw(PlayerInfo *player, int vp);
+    /// Names, health and score of everybody, for a split-screen cell that no player has.
+    void DrawSplitScores(int cell);
     void DrawCommon();
 
     void ST_Drawer(int vp);

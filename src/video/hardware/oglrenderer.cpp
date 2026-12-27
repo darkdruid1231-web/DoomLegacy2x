@@ -2156,8 +2156,10 @@ void OGLRenderer::SetViewport(unsigned vp)
 {
     // Splitscreen.
     unsigned players = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS);
+    int cols, rows;
+    SplitGrid(players, cols, rows);
 
-    if (vp >= players)
+    if (vp >= unsigned(cols * rows)) // cells without a player can be drawn in too
         return;
 
 #ifdef SDL2
@@ -2542,6 +2544,24 @@ void OGLRenderer::DrawFullscreenGraphic(Material *mat, float worldwidth, float w
 }
 
 /// Currently a no-op. Possibly do something in the future.
+void OGLRenderer::BeginHudAtBottom()
+{
+    // Setup2DMode centres the 4:3 HUD area: the space below it is this much of the view
+    GLfloat offset = viewportar < hudar ? (hudar - viewportar) / (hudar * 2.0f) : 0.0f;
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    if (offset > 0)
+        glTranslatef(0.0f, -offset * hudar / viewportar, 0.0f); // in HUD area units
+    glMatrixMode(GL_MODELVIEW);
+}
+
+void OGLRenderer::EndHudAtBottom()
+{
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+}
+
 void OGLRenderer::ClearAutomap()
 {
 }
@@ -2559,8 +2579,11 @@ void OGLRenderer::DrawAutomapLine(const fline_t *line, const int color)
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glBegin(GL_LINES);
-    glVertex2f(line->a.x / GLfloat(BASEVIDWIDTH), 1.0 - line->a.y / GLfloat(BASEVIDHEIGHT));
-    glVertex2f(line->b.x / GLfloat(BASEVIDWIDTH), 1.0 - line->b.y / GLfloat(BASEVIDHEIGHT));
+    // the automap is drawn in the pixels of whatever it covers
+    GLfloat w = automap_width ? automap_width : vid.width;
+    GLfloat h = automap_height ? automap_height : vid.height;
+    glVertex2f(line->a.x / w, 1.0 - line->a.y / h);
+    glVertex2f(line->b.x / w, 1.0 - line->b.y / h);
     glEnd();
 }
 

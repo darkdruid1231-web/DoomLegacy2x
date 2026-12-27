@@ -23,6 +23,7 @@
 #include "bossdeath.h"
 #include "chex.h"
 #include "g_map.h"
+#include "r_presentation.h"
 #include "p_enemy.h"
 #include "compat.h"
 #include "dehacked.h"
@@ -421,7 +422,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
         p->UseFavoriteWeapon();
 
     // TODO: apply skin sprite via SetSkin/spritepres_t here at spawn time
-    // set color translations for player sprites
+    if (p->pres)
+        p->pres->color = pi->options.color;
 
     p->yaw = ANG45 * (mthing->angle / 45);
     // The pawn takes its yaw from the player's ticcmd every tic (PlayerPawn::Move), and the view

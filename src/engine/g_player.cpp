@@ -853,4 +853,5 @@ void PlayerInfo::LoadPawn()
     }
     else
         pawn->pres = new spritepres_t(pawn->info, 0);
+    pawn->pres->color = options.color;
 }

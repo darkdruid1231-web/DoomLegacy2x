@@ -65,8 +65,33 @@ void V_ResetSplitHud()
     split_shrink = 1;
 }
 
+static float box_scale = 0; // 0: no text box
+static float box_x, box_y;
+
+void V_BeginTextBox(float scale, float x, float y)
+{
+    box_scale = scale;
+    box_x = x;
+    box_y = y;
+    if (rendermode == render_opengl)
+    {
+        oglrenderer->SetFullScreenViewport();
+        oglrenderer->Setup2DMode_Full(); // screen pixels, no HUD pillarboxing
+    }
+}
+
+void V_EndTextBox(int view)
+{
+    box_scale = 0;
+    if (rendermode == render_opengl)
+    {
+        oglrenderer->SetViewport(view);
+        oglrenderer->Setup2DMode();
+    }
+}
+
 /// Fill a box given in screen pixels with one colour.
-static void FillScreen(int x, int y, int w, int h, byte r, byte g, byte b)
+void V_FillScreenBox(int x, int y, int w, int h, byte r, byte g, byte b)
 {
     if (rendermode == render_opengl)
     {
@@ -159,23 +184,23 @@ void V_DrawSplitFrame(int players)
     SplitGrid(players, cols, rows);
     int cw = vid.width / cols, ch = vid.height / rows;
 
-    // cells nobody is in
-    for (int i = players; i < cols * rows; i++)
-    {
-        SplitCell c = SplitViewCell(players, i, vid.width, vid.height);
-        FillScreen(c.x, c.y, c.w, c.h, 0, 0, 0);
-    }
-
     // a silver line between the views
     int t = max(2, vid.height / 240);
     for (int i = 1; i < cols; i++)
-        FillScreen(i * cw - t / 2, 0, t, vid.height, 168, 168, 176);
+        V_FillScreenBox(i * cw - t / 2, 0, t, vid.height, 168, 168, 176);
     for (int i = 1; i < rows; i++)
-        FillScreen(0, i * ch - t / 2, vid.width, t, 168, 168, 176);
+        V_FillScreenBox(0, i * ch - t / 2, vid.width, t, 168, 168, 176);
 }
 
 void Material::Draw(float x, float y, int scrn)
 {
+    if (box_scale > 0)
+    {
+        DrawStretched(box_x + (x - leftoffs) * box_scale, box_y + (y - topoffs) * box_scale,
+                      worldwidth * box_scale, worldheight * box_scale);
+        return;
+    }
+
     if (rendermode == render_opengl)
     {
         if (oglrenderer && oglrenderer->ReadyToDraw())

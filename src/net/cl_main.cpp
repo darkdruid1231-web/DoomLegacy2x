@@ -102,6 +102,7 @@ consvar_t cv_splitscreen = {"splitscreen", "0", CV_CALL, CV_Splitscreen, SplitSc
 //=========================================================================
 
 void Command_Setcontrol_f();
+void Command_ViewMap_f();
 void Command_BindJoyaxis_f();
 void Command_UnbindJoyaxis_f();
 
@@ -195,6 +196,7 @@ void CL_Init()
 
     COM.AddCommand("player", Command_Player_f);
     COM.AddCommand("setcontrol", Command_Setcontrol_f);
+    COM.AddCommand("viewmap", Command_ViewMap_f);
     COM.AddCommand("setcontrol2", Command_Setcontrol2_f);
     COM.AddCommand("bindjoyaxis", Command_BindJoyaxis_f);
     COM.AddCommand("unbindjoyaxis", Command_UnbindJoyaxis_f);
@@ -358,6 +360,19 @@ bool GameInfo::CL_StartGame()
         if (!LocalPlayers[i].info)
         {
             PlayerInfo *p = new PlayerInfo(&LocalPlayers[i]);
+            // split-screen players who would look alike get a colour of their own for this game
+            // (not in team play, where the colour is the team, and not saved)
+            if (n > 1 && !cv_teamplay.value)
+            {
+                bool taken[MAXSKINCOLORS] = {};
+                for (int k = 0; k < i; k++)
+                    if (LocalPlayers[k].info)
+                        taken[LocalPlayers[k].info->options.color % MAXSKINCOLORS] = true;
+                int c = p->options.color % MAXSKINCOLORS;
+                for (int k = 0; k < MAXSKINCOLORS && taken[c]; k++)
+                    c = k;
+                p->options.color = c;
+            }
             // a client plays under the number the server gave it
             if (!server && LocalPlayers[i].pnumber > 0)
                 p->number = LocalPlayers[i].pnumber;

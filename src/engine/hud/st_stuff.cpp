@@ -1287,6 +1287,10 @@ void HUD::ST_Drawer(int vp)
     // is either statusbar or overlay on?
     if (statusbar_on)
     {
+        bool at_bottom = cv_splitscreen.value && rendermode == render_opengl;
+        if (at_bottom)
+            oglrenderer->BeginHudAtBottom();
+
         if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
 
@@ -1323,6 +1327,9 @@ void HUD::ST_Drawer(int vp)
         else if (automap.active)
             for (i = keybar.size() - 1; i >= 0; i--)
                 keybar[i]->Update(st_refresh);
+
+        if (at_bottom)
+            oglrenderer->EndHudAtBottom();
     }
     else if (overlay_on)
     {
