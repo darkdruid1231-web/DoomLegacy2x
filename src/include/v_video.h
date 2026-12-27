@@ -49,6 +49,8 @@ enum texture_draw_e
 /// Software renderer: shrink 2D drawing into one split-screen view (splitlayout.h) until reset.
 void V_SetSplitHud(int players, int view);
 void V_ResetSplitHud();
+/// Give one split-screen view the colours of PLAYPAL palette number \p palette.
+void V_TintView(int players, int view, int palette);
 /// Separate the split-screen views with lines and black out the unused cells.
 void V_DrawSplitFrame(int players);
 

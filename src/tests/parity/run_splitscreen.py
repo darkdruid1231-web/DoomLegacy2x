@@ -33,7 +33,7 @@ def main():
         frame = os.path.join(work, "split%d.ppm" % players)
         dltest.run([dltest.exe(build), "-headless", "-width", str(WIDTH), "-height", str(HEIGHT),
                     "-iwad", iwad, "-file", dltest.legacy_wad(build), "-warp", "1", "1",
-                    "+splitscreen", str(players - 1), "-framedump", frame, "-frametic", "40"],
+                    "-splitscreen", str(players), "-framedump", frame, "-frametic", "40"],
                    cwd=work, limit=60, env=dltest.environment(home=work))
         if not os.path.exists(frame):
             dltest.fail("%d players: no frame (the game did not get there)" % players)

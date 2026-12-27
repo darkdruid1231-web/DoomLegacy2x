@@ -412,6 +412,8 @@ void PostKeys()
         keys.push_back(KEY_ESCAPE);
     else if (word == "enter")
         keys.push_back(KEY_ENTER);
+    else if (word == "tab")
+        keys.push_back(KEY_TAB);
     else if (word == "up")
         keys.push_back(KEY_UPARROW);
     else if (word == "down")

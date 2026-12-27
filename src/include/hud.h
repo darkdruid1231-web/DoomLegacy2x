@@ -70,6 +70,18 @@ class HUD
 
     void UpdateWidgets(class PlayerInfo *p, int vp);
     void PaletteFlash(PlayerInfo *p);
+    int FlashPalette(PlayerInfo *p);
+
+    /// A message waiting to be shown in one split-screen view.
+    struct view_message_t
+    {
+        int player; ///< PlayerInfo number
+        int tics;   ///< how much longer to show it
+        string text;
+    };
+    list<view_message_t> view_messages;
+    void AddViewMessage(int player, const string &text, int tics);
+    void DrawViewInfo(PlayerInfo *p);
 
     void ST_RefreshBackground();
 

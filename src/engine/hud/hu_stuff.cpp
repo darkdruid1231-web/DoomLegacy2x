@@ -214,8 +214,49 @@ bool HUD::Responder(event_t *ev)
     return eatkey;
 }
 
+void HUD::AddViewMessage(int player, const string &text, int tics)
+{
+    // at most three lines of them per view: the oldest goes first
+    int count = 0;
+    for (const view_message_t &m : view_messages)
+        count += m.player == player;
+
+    for (list<view_message_t>::iterator i = view_messages.begin(); count >= 3 && i != view_messages.end();)
+        if (i->player == player)
+        {
+            i = view_messages.erase(i);
+            count--;
+        }
+        else
+            ++i;
+
+    view_messages.push_back({player, tics, text});
+}
+
+/// Whose view this is, and what has just been told to them.
+void HUD::DrawViewInfo(PlayerInfo *p)
+{
+    const char *name = p->name.c_str();
+    float x = (BASEVIDWIDTH - hud_font->StringWidth(name)) / 2;
+    hud_font->DrawString(x, 2, name, V_SCALE);
+
+    int y = 12;
+    for (const view_message_t &m : view_messages)
+        if (m.player == p->number)
+        {
+            hud_font->DrawString(2, y, m.text.c_str(), V_SCALE);
+            y += 10;
+        }
+}
+
 void HUD::Ticker()
 {
+    for (list<view_message_t>::iterator i = view_messages.begin(); i != view_messages.end();)
+        if (--i->tics <= 0)
+            i = view_messages.erase(i);
+        else
+            ++i;
+
     hu_tick++;
     hu_tick &= 7; // currently only to blink chat input cursor
 
@@ -234,6 +275,16 @@ void HUD::Ticker()
         {
             PlayerInfo::message_t &m = pl->messages.front();
             // Message priority handled by replacement order in the message queue
+
+            // in split screen a message belongs to its player's view, not to the whole screen
+            if (cv_splitscreen.value && (m.type == PlayerInfo::M_CONSOLE || m.type == PlayerInfo::M_HUD))
+            {
+                int tics = m.type == PlayerInfo::M_HUD ? m.extradata : cons_msgtimeout.value * TICRATE;
+                printf("%s: %s\n", pl->name.c_str(), m.msg.c_str());
+                AddViewMessage(pl->number, m.msg, tics);
+                pl->messages.pop_front();
+                continue;
+            }
 
             switch (m.type)
             {
@@ -364,10 +415,25 @@ void HUD::Draw(PlayerInfo *p, int vp)
     UpdateWidgets(p, vp);
 
     // Do red-/gold-shifts from damage/items
-    if (vp == 0)
-        PaletteFlash(p);
+    if (!cv_splitscreen.value)
+    {
+        if (vp == 0)
+            PaletteFlash(p);
+        ST_Drawer(vp);
+        return;
+    }
 
+    // Split screen: the screen keeps its normal palette, and each view is tinted by itself.
+    if (st_palette != 0)
+    {
+        vid.SetPalette(0);
+        st_palette = 0;
+    }
+    int palette = FlashPalette(p); // before ST_Drawer: it uses what UpdateWidgets just set
     ST_Drawer(vp);
+    DrawViewInfo(p);
+    if (palette)
+        V_TintView(1 + cv_splitscreen.value, vp, palette);
 }
 
 //

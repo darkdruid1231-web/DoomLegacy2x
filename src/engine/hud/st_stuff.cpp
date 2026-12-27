@@ -305,9 +305,8 @@ static void ST_SetClassData(int num, int cls)
         else
             Patch_ChainSlider[2] = materials.GetLumpnum(base + 4 * cls + num % 4);
     }
-    else
+    else if (game.mode == gm_heretic) // Doom has no chain slider, nor its lumps
     {
-        // heretic
         if (!game.multiplayer)
             // single player game uses red life gem
             Patch_ChainSlider[2] = materials.Get("LIFEGEM2");
@@ -811,7 +810,8 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 
 // sets the new palette based upon current values of damagecount
 // and bonuscount
-void HUD::PaletteFlash(PlayerInfo *p)
+/// The PLAYPAL palette this player's damage, pickups and powers call for (0: none).
+int HUD::FlashPalette(PlayerInfo *p)
 {
     int palette = 0;
     int dcount = p->damagecount;
@@ -859,7 +859,12 @@ void HUD::PaletteFlash(PlayerInfo *p)
         palette = ICEPAL;
     }
 
-    palette = min(palette, NUM_PALETTES - 1);
+    return min(palette, NUM_PALETTES - 1);
+}
+
+void HUD::PaletteFlash(PlayerInfo *p)
+{
+    int palette = FlashPalette(p);
 
     if (palette != st_palette)
     {

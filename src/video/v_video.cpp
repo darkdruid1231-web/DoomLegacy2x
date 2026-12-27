@@ -85,6 +85,74 @@ static void FillScreen(int x, int y, int w, int h, byte r, byte g, byte b)
         swpixel::Fill(dest, w, colour);
 }
 
+void V_TintView(int players, int view, int palette)
+{
+    SplitCell c = SplitViewCell(players, view, vid.width, vid.height);
+    const RGB_t *tinted = &vid.palette[palette * 256];
+
+    if (rendermode == render_soft && swpixel::Bpp() == 1)
+    {
+        byte map[256];
+        for (int i = 0; i < 256; i++)
+            map[i] = NearestColor(tinted[i].r, tinted[i].g, tinted[i].b);
+
+        byte *row = swpixel::At(0, c.x, c.y);
+        for (int y = 0; y < c.h; y++, row += swpixel::RowBytes())
+            for (int x = 0; x < c.w; x++)
+                row[x] = map[row[x]];
+        return;
+    }
+
+    // Other modes blend a colour over the view.  The tinted palette is (1 - a) * colour + a * tint;
+    // black and white in it give a and the tint.
+    const RGB_t &black = tinted[NearestColor(0, 0, 0)];
+    const RGB_t &white = tinted[NearestColor(255, 255, 255)];
+    float a = 1.0f - ((white.r - black.r) + (white.g - black.g) + (white.b - black.b)) / 765.0f;
+    a = max(0.0f, min(a, 1.0f));
+    if (a <= 0)
+        return;
+    float tint[3] = {min(black.r / a, 255.0f), min(black.g / a, 255.0f), min(black.b / a, 255.0f)};
+
+    if (rendermode == render_opengl)
+    {
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+        glDisable(GL_TEXTURE_2D);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(tint[0] / 255, tint[1] / 255, tint[2] / 255, a);
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadIdentity();
+        glMatrixMode(GL_MODELVIEW);
+        glPushMatrix();
+        glLoadIdentity();
+        glRectf(-1, -1, 1, 1); // the whole viewport, which is this view
+        glPopMatrix();
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+        glMatrixMode(GL_MODELVIEW);
+        glPopAttrib();
+        return;
+    }
+
+    short *row = reinterpret_cast<short *>(swpixel::At(0, c.x, c.y));
+    for (int y = 0; y < c.h; y++, row += vid.width)
+        for (int x = 0; x < c.w; x++)
+        {
+            int out = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                int shift = 10 - 5 * k;
+                int v = ((row[x] >> shift) & 31) * (1 - a) + tint[k] / 8 * a;
+                out |= min(v, 31) << shift;
+            }
+            row[x] = short(out);
+        }
+}
+
 void V_DrawSplitFrame(int players)
 {
     int cols, rows;
