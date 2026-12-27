@@ -154,7 +154,9 @@ SERVER_ARGS, CLIENT_ARGS, ATTIC = s["SERVER_ARGS"], s["CLIENT_ARGS"].split(), s[
 KICKED_AT = 250 if SCENARIO == "kick" else 0
 REPAIR = SCENARIO[len("repair_"):] if SCENARIO.startswith("repair_") else ""
 CLASSES = SCENARIO == "classes"
-HOSTQUIT = 250 if SCENARIO in MIGRATIONS else 0
+# Over a bad line the one the host names may be late into the game, and the change to it takes a
+# few seconds: give it those, or the one named before rightly takes over (migrate_halfway).
+HOSTQUIT = (360 if NETSIM else 250) if SCENARIO in MIGRATIONS else 0
 HEIR, OTHERS, LEFT = 1, (2, 3), 3
 if SCENARIO == "migrate_bots":  # five in all, on a map with four starts
     SERVER_ARGS += " +bots 1"
