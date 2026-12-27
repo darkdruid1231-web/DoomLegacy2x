@@ -725,9 +725,10 @@ void font_t::Init()
                 console_ttf->ft_face->style_name);
     // about as tall as the pictures of the results screen, and less heavy than the small text
     // doubled: a 2/3 unit edge
-    // lettering in the small capitals ('x'), and digits as tall as those letters
-    title_ttf  = new ttfont_t(lump, 50, 3, 2, 1, 'x');
-    number_ttf = new ttfont_t(lump, 38, 3, 2, 1, '0');
+    // the menu text's look at a larger size: the same one unit edge (3 texels), the capitals
+    // at the top, and digits about as tall as the small capitals
+    title_ttf  = new ttfont_t(lump, 46, 3, 3, 2, 'H');
+    number_ttf = new ttfont_t(lump, 36, 3, 3, 2, '0');
 #endif
 
 }

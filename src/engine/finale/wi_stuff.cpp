@@ -433,29 +433,24 @@ static font_t *WI_font()
     return font_t::GetTitleFont();
 }
 
-// Words are written in small capitals, all of one height as the pictures' letters were; a string
-// that starts with a digit or a colon is a number, in the face whose digits are that height too.
+// Words are written as the menus write them, a capital and then small capitals; a string that
+// starts with a digit or a colon is a number, in the face whose digits match.
 static font_t *WI_fontFor(const char *str)
 {
     return (*str == ':' || (*str >= '0' && *str <= '9')) ? font_t::GetNumberFont() : WI_font();
 }
 
-static string WI_lower(const char *str)
-{
-    string s(str);
-    for (char &c : s)
-        c = tolower(static_cast<unsigned char>(c));
-    return s;
-}
-
 static float WI_textWidth(const char *str)
 {
-    return WI_fontFor(str)->StringWidth(WI_lower(str).c_str());
+    return WI_fontFor(str)->StringWidth(str);
 }
 
 static void WI_text(float x, float y, const char *str, int flags = 0)
 {
-    WI_fontFor(str)->DrawString(x, y, WI_lower(str).c_str(), FB | flags);
+    font_t *f = WI_fontFor(str);
+    if (f != WI_font())
+        y += 2; // digits are shorter than the capitals: keep them on the same base line
+    f->DrawString(x, y, str, FB | flags);
 }
 
 // a level name across the middle, without the "E1M1: " or "level 1: " in front of it
@@ -465,9 +460,7 @@ static float WI_levelName(const char *name, float y)
     if (colon && (!strncasecmp(name, "level ", 6) || (toupper(name[0]) == 'E' && colon == name + 4)))
         name = colon + 2;
 
-    // silver, as the pictures of the names are
-    current_colormap = graymap;
-    WI_text((BASEVIDWIDTH - WI_textWidth(name)) / 2, y, name, V_MAP);
+    WI_text((BASEVIDWIDTH - WI_textWidth(name)) / 2, y, name, V_WHITEMAP);
     return y + 16;
 }
 

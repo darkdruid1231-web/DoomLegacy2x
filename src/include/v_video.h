@@ -115,8 +115,8 @@ class font_t
     static font_t *GetMenuFont();
 
     /// The TrueType font at the size of the game's large lettering (level names, "Finished"),
-    /// with a thinner edge, placed by the top of its small capitals: write in lower case to get
-    /// letters of one height.  NULL where GetMenuFont() is not the TrueType font.
+    /// edged as the menu text is and placed by the top of its capitals.  NULL where
+    /// GetMenuFont() is not the TrueType font.
     static font_t *GetTitleFont();
     /// The digits that go with it.
     static font_t *GetNumberFont();
