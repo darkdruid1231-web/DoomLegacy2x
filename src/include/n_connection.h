@@ -76,6 +76,7 @@ enum PacketType
     PKT_SUCCESSOR_S2C,  ///< who hosts if this server is lost (n_migrate.cpp)
     PKT_PROBE_S2C,      ///< try whether you can reach these players
     PKT_PROBE_C2S,      ///< whether one of them answered
+    PKT_HEIR_C2S,       ///< the player named to host next has got the word
     PKT_TEST = 0xFF
 };
 
@@ -85,7 +86,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "7"
+#define NET_PROTOCOL "8"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
@@ -222,6 +223,7 @@ class LConnection : public GhostConnection
     bool playing = false;          ///< server: the client has said it is in the game
     unsigned stream_heard = 0;     ///< server: when stream_ack last moved (I_GetTics)
     unsigned stream_sent = 0;      ///< server: when the client was last sent tics
+    bool unheard = false;          ///< server: was named to host next and did not say so
     bool probe_told = false;       ///< server: it has been asked to listen
     std::set<int> probe_asked;     ///< server: players it was asked to reach
     std::map<int, bool> reaches;   ///< server: whether it could, by player number

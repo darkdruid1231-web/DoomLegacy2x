@@ -29,6 +29,8 @@ migrate_slow   the host leaves while client 1, next in line, is still loading.  
 migrate_ping   client 1 has the worse connection, so client 2 is to take over.
 migrate_prefer the host names client 2 with sv_nexthost, so it takes over.
 migrate_unreachable  the host names client 1, but the others cannot reach it: client 2 takes over.
+migrate_unheard the host names client 1, which never gets the word that it is next: client 2
+                takes over, and nobody is left calling a player who is not expecting them.
 hosted_bots    a player hosts, two clients join, and there is a bot.
 crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 long    three clients for 3000 tics, leaving the level at tic 600 of every map.
@@ -55,7 +57,7 @@ iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
 MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
-              "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable")
+              "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable", "migrate_unheard")
 
 # ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
 # +2+n the port client n hosts on if it takes over
@@ -111,7 +113,7 @@ elif SCENARIO == "orders":
     s.update(ATTIC="150 kill 1; kill monsters")
 elif SCENARIO in MIGRATIONS:
     s.update(CLIENTS=3, LIMIT=150)
-    if SCENARIO in ("migrate_twice", "migrate_slow", "migrate_unreachable"):
+    if SCENARIO in ("migrate_twice", "migrate_slow", "migrate_unreachable", "migrate_unheard"):
         s.update(TICS=900, LIMIT=200)
     if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
         s.update(CLIENTS=2)  # two, so that there is one right answer
@@ -163,7 +165,7 @@ SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before t
 if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
     HEIR, OTHERS, LEFT = 2, (1,), 2
 
-if SCENARIO == "migrate_unreachable":
+if SCENARIO in ("migrate_unreachable", "migrate_unheard"):
     HEIR, OTHERS = 2, (1, 3)
     HOSTQUIT = 500  # it takes some seconds to find out that nobody answers
 
@@ -282,6 +284,8 @@ def client(number, tics, extra=()):
             args = ["-attic", "500", "quit", "+sv_nexthost", "2"] + args
     if SCENARIO == "migrate_unreachable" and number == 1:
         args = ["-deafprobe"] + args
+    if SCENARIO == "migrate_unheard" and number == 1:
+        args = ["-deafplan"] + args
     name = "client%d" % number
     return start(name, ["-statedump", path(name + ".txt"), "-clientdump"] + CLIENT_ARGS
                  + ["-connect",
