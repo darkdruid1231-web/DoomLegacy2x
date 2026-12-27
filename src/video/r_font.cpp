@@ -599,8 +599,13 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
 
     // As the raster font's letters are: a one unit (SCALE texels) outline in a darker shade of
     // the letter's own colour, which is what lets them be read over any background.
-    const int w = (int)bm.width + 2 * edge;
-    const int h = (int)bm.rows + 2 * edge;
+    // The large lettering is built from square blocks, one to a 320x200 pixel as the pictures
+    // were drawn: 'cell' texels across, with one block of outline around.
+    const int cell = bevel ? max(1, (int)scale) : 1;
+    const int cw = ((int)bm.width + cell - 1) / cell;
+    const int ch = ((int)bm.rows + cell - 1) / cell;
+    const int w = bevel ? cw * cell + 2 * edge : (int)bm.width + 2 * edge;
+    const int h = bevel ? ch * cell + 2 * edge : (int)bm.rows + 2 * edge;
     byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
 
     // letter and outline: red as the raster font's (palettes 179 and 191); white and gray (the
@@ -613,10 +618,6 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     const byte index = body_index[colour];
     const byte rim_index = rim_indices[colour];
 
-    // The large menu pictures are shaded: bright across the middle of a letter, darker towards
-    // its top and bottom, and a little at the sides.  Four steps, from dark to bright.
-    static const byte shade[3][4] = {{151, 179, 215, 255}, {175, 199, 231, 255}, {127, 147, 167, 183}};
-    static const byte shade_index[3][4] = {{184, 182, 179, 176}, {89, 85, 81, 4}, {96, 92, 90, 88}};
     byte *indices = bevel ? new byte[w * h]() : NULL;
 
     auto coverage = [&bm](int col, int row) -> int {
@@ -624,7 +625,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
             return 0;
         return bm.buffer[row * bm.pitch + col];
     };
-    for (int col = 0; col < w; col++)
+    for (int col = 0; col < w && !bevel; col++)
         for (int row = 0; row < h; row++)
         {
             const int a = coverage(col - edge, row - edge);
@@ -636,31 +637,91 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
             for (int c3 = 0; c3 < 3; c3++)
                 dst[c3] = byte((body[colour][c3] * a + rim[colour][c3] * (255 - a)) / 255);
             dst[3] = byte(around);
-
-            if (!bevel)
-                continue;
-            indices[(size_t)col * h + row] = rim_index;
-            if (a < 128)
-                continue;
-            // by height in the letter first
-            const int y = row - edge;
-            const float in = float(min(y, (int)bm.rows - 1 - y)) / max(1, (int)bm.rows / 2);
-            int depth = in < 0.15f ? 0 : in < 0.35f ? 1 : in < 0.6f ? 2 : 3;
-            // then the sides, two texels wide
-            int side = 0;
-            while (side < 2 && coverage(col - edge - side - 1, y) >= 128 &&
-                   coverage(col - edge + side + 1, y) >= 128)
-                side++;
-            depth = min(depth, side + 1);
-            indices[(size_t)col * h + row] = shade_index[colour][depth];
-            // the grays keep their one channel; red is red alone
-            const byte level = shade[colour][depth];
-            for (int c3 = 0; c3 < 3; c3++)
-            {
-                const int lit = colour == 0 && c3 ? 0 : level;
-                dst[c3] = byte((lit * a + rim[colour][c3] * (255 - a)) / 255);
-            }
         }
+
+    if (bevel)
+    {
+        // six steps from dark to bright
+        static const byte shade[3][6] = {{127, 155, 179, 203, 227, 255},
+                                         {127, 147, 175, 199, 231, 255},
+                                         {127, 147, 167, 167, 183, 183}};
+        static const byte shade_index[3][6] = {{186, 184, 182, 180, 178, 176},
+                                               {96, 92, 89, 85, 81, 4},
+                                               {96, 92, 90, 90, 88, 88}};
+
+        // is this block of the letter filled?
+        auto block = [&](int x, int y) -> bool {
+            if (x < 0 || y < 0 || x >= cw || y >= ch)
+                return false;
+            int sum = 0;
+            for (int i = 0; i < cell; i++)
+                for (int j = 0; j < cell; j++)
+                    sum += coverage(x * cell + i, y * cell + j);
+            return sum >= 112 * cell * cell;
+        };
+
+        for (int x = -1; x <= cw; x++)
+            for (int y = -1; y <= ch; y++)
+            {
+                const bool filled = block(x, y);
+                bool outline = false;
+                for (int dx = -1; dx <= 1 && !filled; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                        outline = outline || block(x + dx, y + dy);
+                if (!filled && !outline)
+                    continue;
+
+                int level = 0;
+                if (filled)
+                {
+                    // Where the block is across its stroke: a glint runs along the middle of
+                    // an upright stroke, and along the upper part of a level one.
+                    int left = 0, right = 0, up = 0, down = 0;
+                    while (block(x - left - 1, y))
+                        left++;
+                    while (block(x + right + 1, y))
+                        right++;
+                    while (block(x, y - up - 1))
+                        up++;
+                    while (block(x, y + down + 1))
+                        down++;
+                    if (left + right <= up + down) // upright
+                        level = min(left, right) > 0 ? 4 : right > 0 ? 3 : 2;
+                    else
+                        level = up == 1 || (up == 0 && down == 0) ? 4 : up == 0 ? 3 : down == 0 ? 1 : 2;
+
+                    // darker towards the top and bottom of the letter
+                    const float in = float(min(y, ch - 1 - y)) / max(1, ch / 2);
+                    level += in < 0.2f ? -1 : in > 0.6f ? 1 : 0;
+
+                    // speckle, the same every time for a given letter
+                    unsigned n = (c * 73856093u) ^ ((x + 2) * 19349663u) ^ ((y + 2) * 83492791u);
+                    n = (n ^ (n >> 13)) * 1274126177u;
+                    n >>= 28;
+                    level += n < 5 ? -1 : n < 13 ? 0 : 1;
+                    // one step down overall: the pictures are mostly the darker shades
+                    level = max(0, min(level - 1, 5));
+                }
+
+                const byte index_here = filled ? shade_index[colour][level] : rim_index;
+                byte rgb[3];
+                for (int c3 = 0; c3 < 3; c3++)
+                    rgb[c3] = !filled                ? rim[colour][c3]
+                              : (colour == 0 && c3) ? 0 // red is red alone
+                                                     : shade[colour][level];
+                for (int i = 0; i < cell; i++)
+                    for (int j = 0; j < cell; j++)
+                    {
+                        const int col = edge + x * cell + i, row = edge + y * cell + j;
+                        if (col < 0 || row < 0 || col >= w || row >= h)
+                            continue;
+                        const size_t at = (size_t)col * h + row;
+                        indices[at] = index_here;
+                        memcpy(rgba + at * 4, rgb, 3);
+                        rgba[at * 4 + 3] = 255;
+                    }
+            }
+    }
 
     string name("glyph ");
     name += (char)c;
@@ -676,7 +737,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
 
     g.mat = new Material(name.c_str(), t, scale, scale);
     g.mat->tex[0].min_filter = GL_LINEAR;
-    g.mat->tex[0].mag_filter = GL_LINEAR;
+    g.mat->tex[0].mag_filter = bevel ? GL_NEAREST : GL_LINEAR; // keep the blocks square
     materials.RegisterMaterial(g.mat); // ensures ClearGLTextures() resets gl_id on context recreation
     return true;
 }
