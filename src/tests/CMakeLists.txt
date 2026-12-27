@@ -530,6 +530,12 @@ add_test(NAME switches_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(switches_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# With sound off the sound list is still read: no "Sound ID n not found!" on the screen.
+add_test(NAME nosound_smoke
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_nosound_test.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(nosound_smoke PROPERTIES SKIP_RETURN_CODE 77)
+
 # Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
 add_test(NAME enet_multiclient
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.py

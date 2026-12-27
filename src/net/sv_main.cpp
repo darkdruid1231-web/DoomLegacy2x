@@ -624,21 +624,20 @@ void P_InitSwitchList();
 void GameInfo::ReadResourceLumps()
 {
     // read these lumps _after_ MAPINFO but not separately for each map
+    // With sound off too: the game still starts sounds and sound sequences by number, and every
+    // machine of a netgame should know the same ones.
     extern bool nosound;
-    if (!nosound)
+    S_ClearSounds();
+    int n = fc.Size();
+    for (int i = 0; i < n; i++)
     {
-        S_ClearSounds();
-        int n = fc.Size();
-        for (int i = 0; i < n; i++)
-        {
-            // cumulative reading
-            S_Read_SNDINFO(fc.FindNumForNameFile("SNDINFO", i));
-            S_Read_SNDSEQ(fc.FindNumForNameFile("SNDSEQ", i));
-        }
-
-        if (cv_precachesound.value)
-            S_PrecacheSounds();
+        // cumulative reading
+        S_Read_SNDINFO(fc.FindNumForNameFile("SNDINFO", i));
+        S_Read_SNDSEQ(fc.FindNumForNameFile("SNDSEQ", i));
     }
+
+    if (!nosound && cv_precachesound.value)
+        S_PrecacheSounds();
 
     // set switch texture names/numbers, read "SWITCHES" lump
     P_InitSwitchList();

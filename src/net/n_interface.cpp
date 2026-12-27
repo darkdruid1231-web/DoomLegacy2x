@@ -1190,8 +1190,12 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
         for (int j = 0; j < NUM_LOCALPLAYERS; j++)
             if (LocalPlayers[j].pnumber == it->first)
                 mine = true;
-        if (!mine && !listed.count(it->first) && it->second)
+        if (!mine && !listed.count(it->first) && it->second && it->second->playerstate != PST_REMOVE)
+        {
+            const unsigned at = it->second->mp ? unsigned(it->second->mp->maptic) : 0;
+            CONS_Debug(dbg::CAT_GAME, "The host says player %d has left, at tic %u.\n", it->first, at);
             it->second->playerstate = PST_REMOVE;
+        }
     }
 }
 

@@ -414,8 +414,19 @@ def show_difference(number, tics):
             for x, y in differing[:3]:
                 print("  client:", x)
                 print("  server:", y)
+            for who, block in (("client", a), ("server", b)):
+                print("  players on the %s:" % who, [x for x in block.split("\n") if x.startswith("M 1 ")])
             return
     print("the server has only %d of them" % len(theirs))
+
+
+def show_departures():
+    """When each machine saw players leave (map tics), and how far each one got."""
+    for n in range(1, CLIENTS + 1):
+        said = client_log(n)
+        print("client %d ran %d tics" % (n, len(tic_lines("client%d.txt" % n))))
+        for line in grep(said, "left the map at tic", "has left, at tic", "You are the host now")[:12]:
+            print("   ", line)
 
 
 def tic_lines(name):
@@ -476,6 +487,7 @@ if HOSTQUIT:
             sys.exit(1)
         if not same_at_end(n, 300):
             show_difference(n, 300)
+            show_departures()
             dltest.fail("client %d differs from the new host" % n)
     last = int(tic_lines("server.txt")[-1].split()[1])
     if last < HOSTQUIT + 300:
