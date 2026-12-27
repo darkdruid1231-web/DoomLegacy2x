@@ -629,7 +629,7 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
     j = i = P_Random() % n;
     do
     {
-        if (CheckRespawnSpot(p, dmstarts[j]))
+        if (CheckRespawnSpot(p, dmstarts[j]) && StartEmpty(dmstarts[j]))
         {
             SpawnPlayer(p, dmstarts[j]);
             return true;
@@ -664,6 +664,14 @@ void Map::SpawnTargetVoodoos(PlayerInfo *p)
         }
         s = e;
     }
+}
+
+// 1x G_Player_SpawnSpot (g_game.c:2268): test_spot_unoccupied, so that nobody is put on top of
+// a player or anything else solid, and telefrags or gets stuck.  A demo recorded before 128
+// spawns as vanilla did and keeps its old course.
+bool Map::StartEmpty(mapthing_t *m)
+{
+    return game.demoversion < 128 || RavenSpotFree(m, m);
 }
 
 bool Map::CoopRespawn(PlayerInfo *p)
@@ -716,7 +724,7 @@ bool Map::CoopRespawn(PlayerInfo *p)
     {
         mapthing_t *m = t->second;
         // the pawn is spawned at the last playerstart
-        if (CheckRespawnSpot(p, m))
+        if (CheckRespawnSpot(p, m) && StartEmpty(m))
         {
             SpawnPlayer(p, m);
 
@@ -750,7 +758,7 @@ bool Map::CoopRespawn(PlayerInfo *p)
     for (; s != t; s++)
     {
         mapthing_t *m = s->second;
-        if (CheckRespawnSpot(p, m))
+        if (CheckRespawnSpot(p, m) && StartEmpty(m))
         {
             SpawnPlayer(p, m);
             return true;

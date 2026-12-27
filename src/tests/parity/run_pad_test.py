@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
@@ -11,6 +11,8 @@ setup  a player sets their own name, colour and skin from the panel in their vie
        they stand still meanwhile, and the next run of the game remembers it
 extras the controller lights up in its player's colour and shakes when they shoot, until
        rumble is switched off in the panel, which the next run remembers too
+eight  eight players on a map with four starts, joining and then all changing map: nobody is
+       put on top of anybody else
 """
 
 import os
@@ -60,6 +62,11 @@ elif scenario == "extras":
     # A: player 1.  Shoot, then Back for the panel, up to Rumble, off, close.
     KEYS = ("wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:40 pad:1:rt:-32768 wait:20 "
             "pad:1:back wait:10 " + "pad:1:dpup wait:5 " * 4 + "pad:1:dpright wait:5 pad:1:back wait:10 quit")
+elif scenario == "eight":
+    KEYS = ("wait:20 " + " ".join("pad:%d:on" % n for n in range(1, 9)) + " wait:10 " +
+            "".join("pad:%d:start wait:12 " % n for n in range(2, 9)) +
+            "wait:60 " + "pad:2:a wait:20 " * 10 + "quit")
+    EXTRA = ["-attic", "200", "exitlevel"]
 else:
     dltest.fail("unknown scenario " + scenario)
 
@@ -175,6 +182,23 @@ elif scenario == "extras":
         dltest.fail("the second run failed (%d)\n%s" % (code, said[-3000:]))
     if "pad 1 rumbles" in said:
         dltest.fail("rumble was switched off and it still shook\n" + said[-3000:])
+elif scenario == "eight":
+    if "telefrag" in said:
+        dltest.fail("\n".join(x for x in said.splitlines() if "telefrag" in x))
+    if "Loading map E1M2" not in said:
+        dltest.fail("the game did not get to the next map")
+    # both maps are left at tic 200: everybody is there before, and again after
+    new = next(i for i in range(1, len(tics)) if tics[i] < tics[i - 1])
+    last = max(i for i in range(len(counts)) if counts[i])
+    first = max(i for i in range(new) if counts[i])
+    for what, i in (("first", first), ("next", last)):
+        apart = players[i]
+        if len(apart) != 8:
+            dltest.fail("%d players on the %s map" % (len(apart), what))
+        for k, (x, y) in enumerate(apart):
+            for a, b in apart[k + 1:]:
+                if abs(x - a) < 32 and abs(y - b) < 32:
+                    dltest.fail("two players on top of each other on the %s map: %s" % (what, apart))
 else:
     expect("Controller is player 1.")
     if max(counts) != 1:
