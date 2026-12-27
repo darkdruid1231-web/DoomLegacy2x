@@ -125,7 +125,8 @@ their game because the host left.
      nobody is there after 35 s, the others learn both places.  Then the new one is told, and
      answers.  Then everybody hears that it is the new one.  A player that stops answering holds the
      change back (the old successor stays) until it answers or is dropped.  A new successor that
-     does not answer within 2 s is passed over until it does.
+     does not answer within 2 s is passed over until it does; one that has answered before is not
+     timed again.
    - Before that the others try to reach each possible successor on the port it would host on
      (`netprobe.h`, small datagrams, 4 s). Whoever the fewest cannot reach is considered first, ahead
      of the preference and the ping; the host is warned if even they cannot be reached by all.

@@ -159,8 +159,10 @@ void LNetInterface::CL_TickProbe()
 void LNetInterface::SV_CheckSuccessor()
 {
     // pings and the preference change while the game runs
-    // one who does not answer would be no use as a host: name somebody else
-    if (plan_sent && nowtime - plan_sent > 2 * TICRATE && MigrationOn())
+    // one who does not answer would be no use as a host: name somebody else.  Not one that
+    // everybody already knows as next, and is only slow with a later telling (loading a map, say).
+    if (plan_sent && successor_number != heir_number && nowtime - plan_sent > 2 * TICRATE &&
+        MigrationOn())
     {
         for (LConnection *c : client_con)
             if (!c->player.empty() && c->player[0]->number == successor_number)
@@ -225,6 +227,8 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
     if (heir == next)
         heir = nullptr;
     plan_serial++;
+    CONS_Debug(dbg::CAT_NET, "A change of next host to player %d is coming (%u).\n", successor_number,
+               unsigned(plan_serial));
     for (LConnection *c : client_con)
         if (c != next)
         {
@@ -238,6 +242,7 @@ void LNetInterface::SV_NameSuccessor(LConnection *next)
     told_number = next->player[0]->number;
     plan_sent = nowtime ? nowtime : 1;
     plan_serial++;
+    CONS_Debug(dbg::CAT_NET, "Telling player %d that it is next (%u).\n", told_number, unsigned(plan_serial));
     SV_SendPlan(next, next, nullptr, true);
 }
 
@@ -361,6 +366,8 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
         return; // tests: a player whom the word that it is next never reaches
     p.valid = true;
     plan = p;
+    CONS_Debug(dbg::CAT_NET, "Next host: %s%s (%u).\n", p.me ? "us" : "another",
+               p.alt.valid ? ", a change coming" : "", unsigned(serial));
     if (server_con)
     {
         const uint8_t got[2] = {PKT_HEIR_C2S, serial};
