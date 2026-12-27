@@ -25,6 +25,7 @@
 #ifndef ENETNETWORKADAPTER_H
 #define ENETNETWORKADAPTER_H
 
+#include "net/silence.h"
 #include "INetworkAdapter.h"
 #include <enet/enet.h>
 #include <cstddef>
@@ -58,6 +59,10 @@ class EnetNetworkAdapter : public INetworkAdapter
     void connect(const char *host, uint16_t port);
     void disconnect();
     void flush();
+    /// server: disconnect everybody once what was sent to them has arrived
+    void LingerAndDisconnect();
+    /// client: the server has not answered for too long
+    bool ServerSilent();
 
     // Server operations
     void broadcast(const void *data, size_t size);
@@ -118,6 +123,7 @@ class EnetNetworkAdapter : public INetworkAdapter
     bool popInfoPacket(std::string &payload, uint32_t &host, uint16_t &port);
 
   private:
+    SilenceWatch m_silence;
     ENetHost *m_host;
     ENetPeer *m_serverPeer;  // For clients: connection to server
     ENetPeer *m_clientPeers[32];  // For servers: connections to clients

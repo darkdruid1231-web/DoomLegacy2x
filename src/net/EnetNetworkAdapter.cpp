@@ -228,16 +228,7 @@ void EnetNetworkAdapter::disconnect()
 {
     if (m_isServer)
     {
-        // Disconnect all clients
-        for (size_t i = 0; i < 32; i++)
-        {
-            if (m_clientPeers[i])
-            {
-                enet_peer_disconnect(m_clientPeers[i], 0);
-                m_clientPeers[i] = nullptr;
-            }
-        }
-        m_clientCount = 0;
+        LingerAndDisconnect();
     }
     else if (m_serverPeer)
     {
@@ -245,6 +236,47 @@ void EnetNetworkAdapter::disconnect()
         m_serverPeer = nullptr;
     }
     flush(); // we may be quitting: without this the other side waits for a timeout
+}
+
+/// A plain disconnect throws away what has not been acknowledged yet, such as a late word about
+/// who is to host next.  So a server that is leaving first sees it all delivered, for a little
+/// while.
+void EnetNetworkAdapter::LingerAndDisconnect()
+{
+    static const uint32_t LINGER_MS = 3000; // somebody who has crashed never answers
+
+    if (!m_host)
+        return;
+    for (size_t i = 0; i < m_host->peerCount; i++)
+        if (m_host->peers[i].state != ENET_PEER_STATE_DISCONNECTED)
+            enet_peer_disconnect_later(&m_host->peers[i], 0);
+
+    const uint32_t start = enet_time_get();
+    for (;;)
+    {
+        bool waiting = false;
+        for (size_t i = 0; i < m_host->peerCount; i++)
+            waiting |= m_host->peers[i].state != ENET_PEER_STATE_DISCONNECTED &&
+                       m_host->peers[i].state != ENET_PEER_STATE_ZOMBIE;
+        if (!waiting || enet_time_get() - start >= LINGER_MS)
+            break;
+        ENetEvent event;
+        if (enet_host_service(m_host, &event, 10) > 0 && event.type == ENET_EVENT_TYPE_RECEIVE)
+            enet_packet_destroy(event.packet);
+    }
+    // Whoever still has not got it all is told nothing more.  A goodbye would make ENet throw away
+    // what has arrived there and not been read yet, the plan of who hosts next among it (a
+    // machine busy loading a level).  It notices the silence by itself (net/silence.h).
+    for (size_t i = 0; i < 32; i++)
+        m_clientPeers[i] = nullptr;
+    m_clientCount = 0;
+}
+
+bool EnetNetworkAdapter::ServerSilent()
+{
+    if (!m_serverPeer || m_serverPeer->state != ENET_PEER_STATE_CONNECTED)
+        return false;
+    return m_silence.Silent(enet_time_get(), m_serverPeer->lastReceiveTime);
 }
 
 void EnetNetworkAdapter::flush()

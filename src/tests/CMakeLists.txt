@@ -379,6 +379,12 @@ target_include_directories(test_padcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inc
 target_link_libraries(test_padcontrol_gtest PRIVATE gtest gtest_main)
 add_test(NAME padcontrol_gtest COMMAND test_padcontrol_gtest)
 
+# test_silence_gtest — noticing on time that a server has gone quiet.
+add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
+target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_silence_gtest PRIVATE gtest gtest_main)
+add_test(NAME silence_gtest COMMAND test_silence_gtest)
+
 # test_netprobe_gtest — asking whether a player can be reached, over loopback.
 add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
 target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})

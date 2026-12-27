@@ -220,6 +220,8 @@ class LConnection : public GhostConnection
     ticstream::Receiver stream_in; ///< client: the server's tics and events
     uint32_t stream_ack = 0;       ///< server: the client has every tic up to this one
     bool playing = false;          ///< server: the client has said it is in the game
+    unsigned stream_heard = 0;     ///< server: when stream_ack last moved (I_GetTics)
+    unsigned stream_sent = 0;      ///< server: when the client was last sent tics
     bool probe_told = false;       ///< server: it has been asked to listen
     std::set<int> probe_asked;     ///< server: players it was asked to reach
     std::map<int, bool> reaches;   ///< server: whether it could, by player number
