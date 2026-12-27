@@ -624,8 +624,9 @@ void P_InitSwitchList();
 void GameInfo::ReadResourceLumps()
 {
     // read these lumps _after_ MAPINFO but not separately for each map
-    // With sound off too: the game still starts sounds and sound sequences by number, and every
-    // machine of a netgame should know the same ones.
+    // The sound list is read with sound off too, as the game still starts sounds by number.
+    // The sound sequences are not: they draw on the game's random numbers as they play, so
+    // loading them changes what happens (and their pace depends on what is audible).
     extern bool nosound;
     S_ClearSounds();
     int n = fc.Size();
@@ -633,7 +634,8 @@ void GameInfo::ReadResourceLumps()
     {
         // cumulative reading
         S_Read_SNDINFO(fc.FindNumForNameFile("SNDINFO", i));
-        S_Read_SNDSEQ(fc.FindNumForNameFile("SNDSEQ", i));
+        if (!nosound)
+            S_Read_SNDSEQ(fc.FindNumForNameFile("SNDSEQ", i));
     }
 
     if (!nosound && cv_precachesound.value)
