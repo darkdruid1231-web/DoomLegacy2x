@@ -72,7 +72,7 @@ LConnection *LNetInterface::SV_ChooseSuccessor(int current)
     // Only one who is in the game can take it over: one still loading has nothing to go on with.
     std::vector<successor::Candidate> who;
     for (LConnection *c : client_con)
-        if (!c->player.empty() && c->listen_port && c->playing && c->peer)
+        if (!c->player.empty() && c->listen_port && c->playing && c->peer && !c->unheard)
             who.push_back({c->player[0]->number, c->peer->roundTripTime, IsPreferred(c->player[0]),
                            SV_Unreached(c->player[0]->number)});
 
@@ -155,6 +155,16 @@ void LNetInterface::CL_TickProbe()
 void LNetInterface::SV_CheckSuccessor()
 {
     // pings and the preference change while the game runs
+    // one who does not answer would be no use as a host: name somebody else
+    if (plan_sent && nowtime - plan_sent > 2 * TICRATE && MigrationOn())
+    {
+        for (LConnection *c : client_con)
+            if (!c->player.empty() && c->player[0]->number == successor_number)
+                c->unheard = true;
+        plan_sent = 0;
+        successor_number = -1;
+        SV_SendSuccessor();
+    }
     if (nowtime - successor_checked < 2 * TICRATE || !MigrationOn())
         return;
     successor_checked = nowtime;
@@ -175,44 +185,65 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
     if (next && number != successor_number && SV_Unreached(number))
         CONS_Printf("Warning: not everybody can reach %s, who would host if you left.\n",
                     next->player[0]->name.c_str());
-    successor_number = number;
     if (!next)
+    {
+        successor_number = -1;
+        plan_sent = 0;
         return;
+    }
+    // a name already on its way keeps its time limit
+    if (number != successor_number || !plan_sent)
+        plan_sent = nowtime ? nowtime : 1;
+    successor_number = number;
+    plan_serial++;
+    SV_SendPlan(next, next);
+}
 
+void LNetInterface::SV_HeirHeard(LConnection *heir, uint8_t serial)
+{
+    heir->unheard = false; // however late
+    if (!plan_sent || serial != plan_serial || heir->player.empty() ||
+        heir->player[0]->number != successor_number)
+        return;
+    plan_sent = 0;
+    for (LConnection *c : client_con)
+        if (c != heir)
+            SV_SendPlan(c, heir);
+}
+
+void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next)
+{
     std::vector<uint8_t> mine; // the host's own players leave with it
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
         if (i->second && !i->second->bot && IsLocal(i->second))
             mine.push_back(uint8_t(i->second->number));
 
     const Address &to = next->getRemoteAddress();
-    for (size_t k = 0; k < client_con.size(); k++)
+    uint8_t buf[2048];
+    lnet::BitStream bs(buf, sizeof(buf));
+    bs.write(U8(PKT_SUCCESSOR_S2C));
+    bs.write(U8(c == next));
+    bs.write(uint32_t(to.host));
+    bs.write(uint16_t(next->listen_port));
+    bs.write(uint32_t(c->resume_token));
+    bs.write(U8(mine.size()));
+    for (uint8_t n : mine)
+        bs.write(U8(n));
+    if (c == next)
     {
-        LConnection *c = client_con[k];
-        uint8_t buf[2048];
-        lnet::BitStream bs(buf, sizeof(buf));
-        bs.write(U8(PKT_SUCCESSOR_S2C));
-        bs.write(U8(c == next));
-        bs.write(uint32_t(to.host));
-        bs.write(uint16_t(next->listen_port));
-        bs.write(uint32_t(c->resume_token));
-        bs.write(U8(mine.size()));
-        for (uint8_t n : mine)
-            bs.write(U8(n));
-        if (c == next)
+        bs.write(U8(plan_serial));
+        bs.write(U8(client_con.size() - 1));
+        for (LConnection *other : client_con)
         {
-            bs.write(U8(client_con.size() - 1));
-            for (LConnection *other : client_con)
-            {
-                if (other == next)
-                    continue;
-                bs.write(uint32_t(other->resume_token));
-                bs.write(U8(other->player.size()));
-                for (PlayerInfo *p : other->player)
-                    bs.write(U8(p->number));
-            }
+            if (other == next)
+                continue;
+            bs.write(uint32_t(other->resume_token));
+            bs.write(U8(other->player.size()));
+            for (PlayerInfo *p : other->player)
+                bs.write(U8(p->number));
         }
-        c->sendPacket(bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
     }
+    c->sendPacket(bs.getBuffer(), (bs.getBitPosition() + 7) / 8);
 }
 
 void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
@@ -231,10 +262,12 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
             return;
         p.old_host.push_back(s->readUInt8());
     }
+    uint8_t serial = 0;
     if (p.me)
     {
-        if (s->getRemainingBits() < 8)
+        if (s->getRemainingBits() < 16)
             return;
+        serial = s->readUInt8();
         for (unsigned n = s->readUInt8(); n > 0; n--)
         {
             if (s->getRemainingBits() < 40)
@@ -249,8 +282,15 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
             }
         }
     }
+    if (p.me && M_CheckParm("-deafplan"))
+        return; // tests: a player whom the word that it is next never reaches
     p.valid = true;
     plan = p;
+    if (p.me && server_con)
+    {
+        const uint8_t got[2] = {PKT_HEIR_C2S, serial};
+        server_con->sendPacket(got, sizeof(got));
+    }
 }
 
 bool LNetInterface::InGame()
@@ -295,6 +335,8 @@ void LNetInterface::CL_Migrate()
     }
     client_con.clear();
     tic_stream = ticstream::Sender();
+    successor_number = -1;
+    plan_sent = 0;
     server_con_established = false;
 
     // the others have no connection until they come back, and stand still meanwhile

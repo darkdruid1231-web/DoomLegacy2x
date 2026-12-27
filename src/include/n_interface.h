@@ -298,8 +298,11 @@ class LNetInterface
     std::map<uint32_t, std::vector<int>> expected; ///< new host: who has yet to come back
     unsigned migrate_deadline = 0; ///< new host: when to stop waiting for them, in tics
 
-    /// Server: name who takes over if we go (`next`, or choose), and tell everybody.
+    /// Server: name who takes over if we go (`next`, or choose).  That player is told first, and
+    /// the others only once it has answered: they must never call on one who does not know.
     void SV_SendSuccessor(LConnection *next = nullptr);
+    void SV_SendPlan(LConnection *to, LConnection *next); ///< server: tell one of the players
+    void SV_HeirHeard(LConnection *c, uint8_t serial);    ///< server: it answered
     LConnection *SV_ChooseSuccessor(int current);
     void SV_CheckSuccessor(); ///< server: now and then, has the best choice changed?
     void SV_AskProbes();      ///< server: have the players try to reach each other
@@ -309,6 +312,8 @@ class LNetInterface
     NetProbe probe; ///< client: whether we and the others can be reached
     int successor_number = -1;        ///< server: the player named
     unsigned successor_checked = 0;   ///< server: when that was last looked at, in tics
+    uint8_t plan_serial = 0;          ///< server: which telling of the player named this is
+    unsigned plan_sent = 0;           ///< server: waiting for that player's answer since (0: not)
     void CL_HandleSuccessor(BitStream *stream);
     bool CL_HostLost(bool awaiting_game); ///< client: can the game go on without the host?
     static bool InGame(); ///< is a game under way here?

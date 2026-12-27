@@ -966,6 +966,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             }
             break;
 
+        case PKT_HEIR_C2S:
+            if (!isConnectionToServer() && stream->getRemainingBits() >= 8)
+                netInterface->SV_HeirHeard(this, stream->readUInt8());
+            break;
+
         case PKT_ORDER_S2C:
             if (isConnectionToServer() && stream->getRemainingBits() >= 88)
             {
