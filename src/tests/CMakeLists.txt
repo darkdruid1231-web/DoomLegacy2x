@@ -536,6 +536,12 @@ add_test(NAME nosound_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(nosound_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# Random sound sequences leave the game's random numbers alone.
+add_test(NAME sndseq_random
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_sndseq_test.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(sndseq_random PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
 # Server plus three clients over ENet on localhost. Skips (77) without DOOM1.WAD or the binary.
 add_test(NAME enet_multiclient
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_multiclient.py

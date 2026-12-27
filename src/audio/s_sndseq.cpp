@@ -433,7 +433,9 @@ bool ActiveSndSeq::Update()
             break;
 
         case SSEQ_DELAYRAND:
-            delay = seq->data[ip + 1] + P_Random() % (seq->data[ip + 2] - seq->data[ip + 1] + 1);
+            // M_Random as in vanilla (sn_sonix.c): a sequence is only sound, how far it has got
+            // depends on what is audible, and it must not move the game's random numbers
+            delay = seq->data[ip + 1] + M_Random() % (seq->data[ip + 2] - seq->data[ip + 1] + 1);
             ip += 3;
             break;
 
@@ -453,7 +455,7 @@ bool ActiveSndSeq::Update()
 
         case SSEQ_VOLUMERAND:
             volume = float(seq->data[ip + 1] +
-                           P_Random() % (seq->data[ip + 2] - seq->data[ip + 1] + 1)) /
+                           M_Random() % (seq->data[ip + 2] - seq->data[ip + 1] + 1)) /
                      100;
             ip += 3;
             break;
@@ -690,7 +692,7 @@ void Map::UpdateSoundSequences()
     }
     else
     {
-        n = P_Random() % n;
+        n = M_Random() % n;
         int s = AmbientSeqs[n] + 1000;
         sndseq_iter_t i = SoundSeqs.find(s);
         if (i == SoundSeqs.end())
