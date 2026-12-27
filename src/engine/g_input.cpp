@@ -39,6 +39,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 
+#include "i_pad.h"
 #include "i_system.h"
 #include "i_video.h"
 
@@ -350,6 +351,36 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
             yaw -= mousex[cks] << 3;
 
         mousex[cks] = mousey[cks] = 0;
+    }
+
+    // The controller that drives this player
+    PadInput pad;
+    const int seat = static_cast<int>(pref - LocalPlayers);
+    if (seat < NUM_LOCALHUMANS && I_PadBuild(seat, forwardspeed[1], sidespeed[1], pad))
+    {
+        fw += pad.move.forward;
+        sd += pad.move.side;
+        yaw += pad.move.yaw;
+        if (pad.move.pitch)
+        {
+            pitch += pad.move.pitch;
+            keyboard_look[cks] = true; // stays where the stick left it
+        }
+        else if (pad.center)
+        {
+            pitch = 0;
+            keyboard_look[cks] = false;
+        }
+        if (pad.fire)
+            buttons |= BT_ATTACK;
+        if (pad.use)
+            buttons |= BT_USE;
+        if (pad.jump && cv_allowjump.value)
+            buttons |= BT_JUMP;
+        if (pad.flydown)
+            buttons |= BT_FLYDOWN;
+        if (pad.weapon_step && pawn)
+            buttons |= ((NextWeapon(pawn, pad.weapon_step) + 1) << WEAPONSHIFT);
     }
 
     // Finally the joysticks.

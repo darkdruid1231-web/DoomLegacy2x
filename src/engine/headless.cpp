@@ -27,6 +27,7 @@
 
 #include "command.h"
 #include "d_event.h"
+#include "i_pad.h"
 #include "keys.h"
 #include "m_menu.h"
 #include "g_actor.h"
@@ -361,6 +362,7 @@ void StampNetMove()
 
 /// -keys "esc down enter wait:70 type:hello look": one key press every few tics, posted like the
 /// keyboard's.  After each, a "KEY" line says which menu and item are showing; "look" only says.
+/// "pad:N:..." works a virtual controller (see I_PadScript) and "quit" ends the run.
 void PostKeys()
 {
     static std::vector<std::string> script;
@@ -394,6 +396,8 @@ void PostKeys()
 
     const std::string word = script[next++];
     due = I_GetTics() + 5;
+    if (word == "quit")
+        I_Quit();
     if (word.compare(0, 5, "wait:") == 0)
     {
         due = I_GetTics() + atoi(word.c_str() + 5);
@@ -422,6 +426,11 @@ void PostKeys()
         keys.push_back(KEY_LEFTARROW);
     else if (word == "right")
         keys.push_back(KEY_RIGHTARROW);
+    else if (word.compare(0, 4, "pad:") == 0)
+    {
+        if (!I_PadScript(word.substr(4)))
+            I_Error("-keys: bad controller command '%s'\n", word.c_str());
+    }
     else if (word == "bs")
         keys.push_back(KEY_BACKSPACE);
     else

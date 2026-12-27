@@ -22,6 +22,7 @@
 ///
 /// Uses OpenTNL
 
+#include "cl_splitscreen.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -56,6 +57,21 @@
 //        Client consvars
 //=========================================================================
 
+/// Which seats have a player, for the next game; bit 0 is player 1.
+static unsigned local_seats = 1;
+/// cv_splitscreen is being set to match players who joined or left.
+static bool seats_changing = false;
+
+/// The seats of the local players in the game, in order.
+static vector<int> ActiveSeats()
+{
+    vector<int> seats;
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        if (LocalPlayers[k].info && LocalPlayers[k].info->playerstate != PST_REMOVE)
+            seats.push_back(k);
+    return seats;
+}
+
 void SplitScreen_OnChange()
 {
     // recompute screen size
@@ -64,31 +80,31 @@ void SplitScreen_OnChange()
     // change the menu
     M_SwitchSplitscreen();
 
+    if (seats_changing)
+        return; // the players and views are already as they should be
+
     if (game.state < GameInfo::GS_LEVEL)
         return;
 
     int n = 1 + cv_splitscreen.value; // this many viewports
-    int old = ViewPlayers.size();
 
-    ViewPlayers.resize(n);
-    for (int i = old; i < n; i++)
+    // Remove local players beyond the split screen count, the last seats first
+    vector<int> seats = ActiveSeats();
+    while (static_cast<int>(seats.size()) > n)
     {
-        if (i >= NUM_LOCALPLAYERS)
-            i = 0;
-        PlayerInfo *p = LocalPlayers[i].info;
-        ViewPlayers[i] = p ? p : LocalPlayers[0].info;
+        int k = seats.back();
+        seats.pop_back();
+        game.RemovePlayer(LocalPlayers[k].info->number);
+        LocalPlayers[k].info = NULL;
+        local_seats &= ~(1u << k);
     }
 
-    // Add or remove local players to match splitscreen count
-    for (int i = n; i < NUM_LOCALPLAYERS; i++)
-    {
-        if (LocalPlayers[i].info)
-        {
-            // Remove excess local player
-            game.RemovePlayer(LocalPlayers[i].info->number);
-            LocalPlayers[i].info = NULL;
-        }
-    }
+    ViewPlayers.clear();
+    for (int k : seats)
+        ViewPlayers.push_back(LocalPlayers[k].info);
+    while (static_cast<int>(ViewPlayers.size()) < n)
+        ViewPlayers.push_back(LocalPlayers[0].info);
+
     // Demo: open another viewport for additional local players
     if (demoplayback && n > 1)
         CONS_Printf("Splitscreen demo: %d viewports\n", n);
@@ -96,6 +112,79 @@ void SplitScreen_OnChange()
 
 static CV_PossibleValue_t CV_Splitscreen[] = {{0, "MIN"}, {NUM_LOCALHUMANS - 1, "MAX"}, {0, NULL}};
 consvar_t cv_splitscreen = {"splitscreen", "0", CV_CALL, CV_Splitscreen, SplitScreen_OnChange};
+
+/// A new player for a seat, not yet in the game.
+static PlayerInfo *NewLocalPlayer(int seat, int players)
+{
+    PlayerInfo *p = new PlayerInfo(&LocalPlayers[seat]);
+    // split-screen players who would look alike get a colour of their own for this game
+    // (not in team play, where the colour is the team, and not saved)
+    if (players > 1 && !cv_teamplay.value)
+    {
+        bool taken[MAXSKINCOLORS] = {};
+        for (int k = 0; k < NUM_LOCALHUMANS; k++)
+            if (k != seat && LocalPlayers[k].info)
+                taken[LocalPlayers[k].info->options.color % MAXSKINCOLORS] = true;
+        int c = p->options.color % MAXSKINCOLORS;
+        for (int k = 0; k < MAXSKINCOLORS && taken[c]; k++)
+            c = k;
+        p->options.color = c;
+    }
+    return p;
+}
+
+/// Gives every local player a view, and nobody else.
+static void ShowActiveSeats()
+{
+    ViewPlayers.clear();
+    local_seats = 1;
+    for (int k : ActiveSeats())
+    {
+        ViewPlayers.push_back(LocalPlayers[k].info);
+        local_seats |= 1u << k;
+    }
+    seats_changing = true;
+    cv_splitscreen.Set(va("%d", max<int>(ViewPlayers.size(), 1) - 1));
+    seats_changing = false;
+}
+
+bool CL_AddLocalPlayer(int seat)
+{
+    if (seat < 0 || seat >= NUM_LOCALHUMANS || game.state != GameInfo::GS_LEVEL || !game.server ||
+        game.netgame || demoplayback)
+    {
+        if (game.netgame)
+            CONS_Printf("Players can't join in the middle of a network game yet.\n");
+        return false;
+    }
+    if (LocalPlayers[seat].info)
+        return LocalPlayers[seat].info->playerstate != PST_REMOVE;
+
+    PlayerInfo *p = NewLocalPlayer(seat, ActiveSeats().size() + 1);
+    if (!game.AddPlayer(p))
+    {
+        CONS_Printf("The game is full.\n");
+        delete p;
+        return false;
+    }
+    LocalPlayers[seat].info = p;
+    ShowActiveSeats();
+    CONS_Printf("%s joined the game.\n", p->name.c_str());
+    return true;
+}
+
+bool CL_RemoveLocalPlayer(int seat)
+{
+    if (seat <= 0 || seat >= NUM_LOCALHUMANS || game.state != GameInfo::GS_LEVEL || !game.server ||
+        game.netgame || demoplayback || !LocalPlayers[seat].info)
+        return false;
+
+    CONS_Printf("%s left the game.\n", LocalPlayers[seat].info->name.c_str());
+    // the game takes the player out on its next tic
+    LocalPlayers[seat].info->playerstate = PST_REMOVE;
+    ShowActiveSeats();
+    return true;
+}
 
 //=========================================================================
 //        Client commands
@@ -354,25 +443,22 @@ bool GameInfo::CL_StartGame()
 {
     CONS_Debug(dbg::CAT_NET, "starting client game...\n");
 
-    // add local players
+    // add local players: in the seats of the last game if their number still fits
     int n = 1 + cv_splitscreen.value;
-    for (int i = 0; i < n; i++)
+    vector<int> seats;
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        if (local_seats & (1u << k))
+            seats.push_back(k);
+    if (static_cast<int>(seats.size()) != n)
+    {
+        seats.clear();
+        for (int k = 0; k < n; k++)
+            seats.push_back(k);
+    }
+    for (int i : seats)
         if (!LocalPlayers[i].info)
         {
-            PlayerInfo *p = new PlayerInfo(&LocalPlayers[i]);
-            // split-screen players who would look alike get a colour of their own for this game
-            // (not in team play, where the colour is the team, and not saved)
-            if (n > 1 && !cv_teamplay.value)
-            {
-                bool taken[MAXSKINCOLORS] = {};
-                for (int k = 0; k < i; k++)
-                    if (LocalPlayers[k].info)
-                        taken[LocalPlayers[k].info->options.color % MAXSKINCOLORS] = true;
-                int c = p->options.color % MAXSKINCOLORS;
-                for (int k = 0; k < MAXSKINCOLORS && taken[c]; k++)
-                    c = k;
-                p->options.color = c;
-            }
+            PlayerInfo *p = NewLocalPlayer(i, n);
             // a client plays under the number the server gave it
             if (!server && LocalPlayers[i].pnumber > 0)
                 p->number = LocalPlayers[i].pnumber;
@@ -383,7 +469,7 @@ bool GameInfo::CL_StartGame()
     if (server)
         B_RegulateBots(cv_bots.value);
     ViewPlayers.clear();
-    for (int i = 0; i < n; i++)
+    for (int i : seats)
         ViewPlayers.push_back(LocalPlayers[i].info);
 
     hud.ST_Start();

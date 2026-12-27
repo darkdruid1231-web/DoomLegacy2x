@@ -373,6 +373,12 @@ target_include_directories(test_splitlayout_gtest PRIVATE ${CMAKE_SOURCE_DIR}/in
 target_link_libraries(test_splitlayout_gtest PRIVATE gtest gtest_main)
 add_test(NAME splitlayout_gtest COMMAND test_splitlayout_gtest)
 
+# test_padcontrol_gtest — which controller drives which player, and what the sticks ask for.
+add_executable(test_padcontrol_gtest unit/test_padcontrol_gtest.cpp)
+target_include_directories(test_padcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_padcontrol_gtest PRIVATE gtest gtest_main)
+add_test(NAME padcontrol_gtest COMMAND test_padcontrol_gtest)
+
 # test_netprobe_gtest — asking whether a player can be reached, over loopback.
 add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
 target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
@@ -567,6 +573,14 @@ foreach(_s lan address noanswer screen)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_menu_netplay.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(menu_netplay_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
+# Game controllers on a split screen, with virtual ones.
+foreach(_s join solo maps)
+  add_test(NAME pad_splitscreen_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(pad_splitscreen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endforeach()
 
 # The same in Heretic; skipped without heretic.wad in the build directory.

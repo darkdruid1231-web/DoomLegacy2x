@@ -118,6 +118,7 @@ extern SDL_Window* GetSDLWindow();
 #include "d_ticcmd.h"
 #include "m_misc.h"
 
+#include "i_pad.h"
 #include "i_sound.h"
 #include "i_system.h"
 #include "m_argv.h"
@@ -302,6 +303,9 @@ void I_GetEvent()
     // SDL_PumpEvents(); //SDL_PollEvent calls this automatically
     while (SDL_PollEvent(&inputEvent))
     {
+        if (I_PadEvent(inputEvent))
+            continue;
+
         switch (inputEvent.type)
         {
             case SDL_KEYDOWN:
@@ -720,7 +724,8 @@ void I_SysInit()
     }
 
     // Initialize Audio as well, otherwise DirectX can not use audio
-    if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0)
+    if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK |
+                 SDL_INIT_GAMECONTROLLER) < 0)
     {
         // the console is not up yet, so CONS_Printf would print nothing
         fprintf(stderr, "Couldn't initialize SDL: %s\n", SDL_GetError());
