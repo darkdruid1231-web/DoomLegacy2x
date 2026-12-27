@@ -1033,7 +1033,9 @@ int Map::HandlePlayers()
 
         if (p->playerstate == PST_LEAVINGMAP || p->playerstate == PST_REMOVE)
         {
-            // CONS_Printf(" Map:: Removing player %s.\n", p->name.c_str());
+            // with -debug game, on every machine: two of them that part can be compared
+            if (p->playerstate == PST_REMOVE)
+                CONS_Debug(dbg::CAT_GAME, "Player %d left the map at tic %u.\n", p->number, unsigned(maptic));
             r++;
             players.erase(t);
             p->mp = NULL;
