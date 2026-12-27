@@ -329,12 +329,17 @@ class FTTexture : public LumpTexture
     byte rim_index;    // and its outline's
     byte split;        // red channel from which a texel is letter, not outline
 
+    /// Column-major palette numbers for the software renderer, for a shaded letter; NULL for a
+    /// flat one, which needs only the two above.
+    byte *shaded;
+
     virtual void GLGetData() {}
 
   public:
-    FTTexture(const char *n, int w, int h, byte *rgba, byte index, byte rim, byte split_at)
+    FTTexture(const char *n, int w, int h, byte *rgba, byte index, byte rim, byte split_at,
+              byte *indices = NULL)
         : LumpTexture(n, -1, w, h), pixels_rgba(rgba), pal_index(index), rim_index(rim),
-          split(split_at)
+          split(split_at), shaded(indices)
     {
     }
 
@@ -342,6 +347,8 @@ class FTTexture : public LumpTexture
     {
         delete[] pixels_rgba;
         pixels_rgba = NULL;
+        delete[] shaded;
+        shaded = NULL;
     }
 
     virtual byte *GetData() { return pixels_rgba; }
@@ -436,7 +443,10 @@ void FTTexture::Draw(byte *dest_tl,
                 continue; // transparent
 
             // palette index, or its highcolor value
-            swpixel::Put(dest, source[(size_t)r * 4] >= split ? pal_index : rim_index); // palette index, or its highcolor value
+            if (shaded)
+                swpixel::Put(dest, shaded[(size_t)c * height + r]);
+            else
+                swpixel::Put(dest, source[(size_t)r * 4] >= split ? pal_index : rim_index);
         }
     }
 }
@@ -471,6 +481,7 @@ class ttfont_t : public font_t
     const float scale; ///< texels to a 320x200 unit
     const int edge;    ///< outline width in texels
     const int spacing; ///< texels between letters, for their outlines
+    const bool bevel;  ///< shaded as the large menu pictures are
 
     glyph_t glyphcache[3][256]; ///< Prerendered Latin-1 glyphs: red, white, gray.
 
@@ -482,8 +493,8 @@ class ttfont_t : public font_t
 
     /// The usual text is 16 texels high at 2 to a unit, with a one unit edge.
     ttfont_t(int lump, int texels = 16, float per_unit = SCALE, int edge_texels = 2,
-             int spacing_texels = 2, char top_of = 0)
-        : scale(per_unit), edge(edge_texels), spacing(spacing_texels)
+             int spacing_texels = 2, char top_of = 0, bool bevelled = false)
+        : scale(per_unit), edge(edge_texels), spacing(spacing_texels), bevel(bevelled)
     {
         data = static_cast<byte *>(fc.CacheLumpNum(lump, PU_DAVE));
 
@@ -602,6 +613,12 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     const byte index = body_index[colour];
     const byte rim_index = rim_indices[colour];
 
+    // The large menu pictures are shaded: bright across the middle of a letter, darker towards
+    // its top and bottom, and a little at the sides.  Four steps, from dark to bright.
+    static const byte shade[3][4] = {{151, 179, 215, 255}, {175, 199, 231, 255}, {127, 147, 167, 183}};
+    static const byte shade_index[3][4] = {{184, 182, 179, 176}, {89, 85, 81, 4}, {96, 92, 90, 88}};
+    byte *indices = bevel ? new byte[w * h]() : NULL;
+
     auto coverage = [&bm](int col, int row) -> int {
         if (col < 0 || row < 0 || col >= (int)bm.width || row >= (int)bm.rows)
             return 0;
@@ -619,13 +636,37 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
             for (int c3 = 0; c3 < 3; c3++)
                 dst[c3] = byte((body[colour][c3] * a + rim[colour][c3] * (255 - a)) / 255);
             dst[3] = byte(around);
+
+            if (!bevel)
+                continue;
+            indices[(size_t)col * h + row] = rim_index;
+            if (a < 128)
+                continue;
+            // by height in the letter first
+            const int y = row - edge;
+            const float in = float(min(y, (int)bm.rows - 1 - y)) / max(1, (int)bm.rows / 2);
+            int depth = in < 0.15f ? 0 : in < 0.35f ? 1 : in < 0.6f ? 2 : 3;
+            // then the sides, two texels wide
+            int side = 0;
+            while (side < 2 && coverage(col - edge - side - 1, y) >= 128 &&
+                   coverage(col - edge + side + 1, y) >= 128)
+                side++;
+            depth = min(depth, side + 1);
+            indices[(size_t)col * h + row] = shade_index[colour][depth];
+            // the grays keep their one channel; red is red alone
+            const byte level = shade[colour][depth];
+            for (int c3 = 0; c3 < 3; c3++)
+            {
+                const int lit = colour == 0 && c3 ? 0 : level;
+                dst[c3] = byte((lit * a + rim[colour][c3] * (255 - a)) / 255);
+            }
         }
 
     string name("glyph ");
     name += (char)c;
 
     const byte split = byte((body[colour][0] + rim[colour][0]) / 2);
-    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index, rim_index, split);
+    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index, rim_index, split, indices);
     // topoffs: pixels the glyph top sits ABOVE the draw origin.
     // For baseline alignment: glyph top is (ascent - bitmap_top) pixels BELOW cursor.
     // "Below" means a negative topoffs value (Draw2DGraphic subtracts topoffs from t,
@@ -727,8 +768,8 @@ void font_t::Init()
     // doubled: a 2/3 unit edge
     // the menu text's look at a larger size: the same one unit edge (3 texels), the capitals
     // at the top, and digits about as tall as the small capitals
-    title_ttf  = new ttfont_t(lump, 46, 3, 3, 2, 'H');
-    number_ttf = new ttfont_t(lump, 36, 3, 3, 2, '0');
+    title_ttf  = new ttfont_t(lump, 46, 3, 3, 2, 'H', true);
+    number_ttf = new ttfont_t(lump, 36, 3, 3, 2, '0', true);
 #endif
 
 }
