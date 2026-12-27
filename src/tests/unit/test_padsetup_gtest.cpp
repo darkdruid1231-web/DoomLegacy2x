@@ -21,9 +21,14 @@ static void Down(Panel &s, int row)
 TEST(PadSetup, RowsThatOfferNoChoiceAreLeftOut)
 {
     Panel s = Open(1, 1);
-    EXPECT_EQ((std::vector<int>{Panel::NAME, Panel::COLOUR, Panel::CROSSHAIR, Panel::AUTOAIM, Panel::DONE}), s.Rows());
+    EXPECT_EQ((std::vector<int>{Panel::NAME, Panel::COLOUR, Panel::CROSSHAIR, Panel::AUTOAIM, Panel::RUMBLE,
+                                Panel::TURNING, Panel::DEADZONE, Panel::DONE}),
+              s.Rows());
     Panel all = Open(3, 3);
-    EXPECT_EQ(7u, all.Rows().size());
+    EXPECT_EQ(10u, all.Rows().size());
+    Profile p;
+    Panel gyro(p, 1, 1, true);
+    EXPECT_EQ(9u, gyro.Rows().size());
 }
 
 TEST(PadSetup, UpAndDownGoRound)
@@ -128,4 +133,34 @@ TEST(PadSetup, DoneAndBackClose)
     Down(t, Panel::DONE);
     t.Press(Panel::ACCEPT);
     EXPECT_TRUE(t.Closed());
+}
+
+TEST(PadSetup, SticksAndRumble)
+{
+    Profile p;
+    Panel s(p, 1, 1, true);
+    Down(s, Panel::RUMBLE);
+    s.Press(Panel::RIGHT);
+    EXPECT_FALSE(s.Get().rumble);
+    Down(s, Panel::TURNING);
+    s.Press(Panel::RIGHT);
+    EXPECT_EQ(125, s.Get().turning);
+    for (int i = 0; i < 20; i++)
+        s.Press(Panel::RIGHT);
+    EXPECT_EQ(200, s.Get().turning); // stops at the ends
+    for (int i = 0; i < 20; i++)
+        s.Press(Panel::LEFT);
+    EXPECT_EQ(25, s.Get().turning);
+    Down(s, Panel::DEADZONE);
+    s.Press(Panel::LEFT);
+    EXPECT_EQ(15, s.Get().deadzone);
+    for (int i = 0; i < 20; i++)
+        s.Press(Panel::LEFT);
+    EXPECT_EQ(5, s.Get().deadzone);
+    for (int i = 0; i < 20; i++)
+        s.Press(Panel::RIGHT);
+    EXPECT_EQ(40, s.Get().deadzone);
+    Down(s, Panel::GYRO);
+    s.Press(Panel::RIGHT);
+    EXPECT_TRUE(s.Get().gyro);
 }

@@ -276,6 +276,9 @@ void PlayerPawn::FireWeapon()
     if (!CheckAmmo())
         return;
 
+    if (player)
+        player->shots++;
+
     // go to melee state (later move to shooting state if needed....)
     pres->SetAnim(presentation_t::Melee);
     //  P_SetMobjState(player->mo, PStateAttack[player->class]); // S_PLAY_ATK1);

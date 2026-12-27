@@ -391,6 +391,12 @@ target_include_directories(test_padsetup_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inclu
 target_link_libraries(test_padsetup_gtest PRIVATE gtest gtest_main)
 add_test(NAME padsetup_gtest COMMAND test_padsetup_gtest)
 
+# test_padextras_gtest — button names, light colour, rumble and gyro of a controller.
+add_executable(test_padextras_gtest unit/test_padextras_gtest.cpp)
+target_include_directories(test_padextras_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_padextras_gtest PRIVATE gtest gtest_main)
+add_test(NAME padextras_gtest COMMAND test_padextras_gtest)
+
 # test_netprobe_gtest — asking whether a player can be reached, over loopback.
 add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
 target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
@@ -588,7 +594,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # Game controllers on a split screen, with virtual ones.
-foreach(_s join solo maps setup)
+foreach(_s join solo maps setup extras)
   add_test(NAME pad_splitscreen_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

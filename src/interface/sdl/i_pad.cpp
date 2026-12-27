@@ -24,6 +24,7 @@
 #include "keys.h"
 #include "m_menu.h"
 #include "m_misc.h"
+#include "padextras.h"
 #include "padsetup.h"
 #include "r_sprite.h"
 
@@ -44,6 +45,11 @@ struct Device
     int back_held;   ///< tics the back button has been down, -1 up
     bool panel_open;
     padsetup::Panel panel;
+
+    PlayerInfo *watched;     ///< whose shots and hits it shakes for
+    padextras::Shake shake;
+    int light;               ///< player colour its light shows, -1 none yet
+    bool sensing;            ///< the gyroscope is switched on
 };
 
 PadSeats seats;
@@ -75,6 +81,63 @@ void PostKey(int key)
 
 using padsetup::Panel;
 
+padextras::Kind KindOf(SDL_GameController *c)
+{
+    switch (SDL_GameControllerGetType(c))
+    {
+        case SDL_CONTROLLER_TYPE_PS3:
+        case SDL_CONTROLLER_TYPE_PS4:
+        case SDL_CONTROLLER_TYPE_PS5: return padextras::PLAYSTATION;
+        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: return padextras::SWITCH;
+        default: return padextras::XBOX;
+    }
+}
+
+const char *Named(SDL_GameController *c, padextras::Button b)
+{
+    return padextras::ButtonName(KindOf(c), b);
+}
+
+bool HasGyro(SDL_GameController *c)
+{
+    return SDL_GameControllerHasSensor(c, SDL_SENSOR_GYRO) == SDL_TRUE;
+}
+
+/// Light, rumble and gyroscope follow the player whose controller it is.
+void Extras(Device &d, int seat)
+{
+    PlayerInfo *p = seat < 0 ? NULL : LocalPlayers[seat].info;
+    if (!p)
+    {
+        d.watched = NULL;
+        return;
+    }
+
+    const int colour = p->options.color;
+    if (colour != d.light)
+    {
+        const padextras::Rgb l = padextras::Light(colour);
+        SDL_GameControllerSetLED(d.handle, l.r, l.g, l.b); // no light, no matter
+        d.light = colour;
+    }
+
+    if (p != d.watched)
+    {
+        d.watched = p;
+        d.shake.Reset(p->shots, p->damagecount);
+    }
+    const padextras::Rumble r = d.shake.Next(p->shots, p->damagecount);
+    if (r.strength && LocalPlayers[seat].pad_rumble && !demoplayback)
+        SDL_GameControllerRumble(d.handle, r.strength, r.strength, r.ms);
+
+    const bool wanted = LocalPlayers[seat].pad_gyro && HasGyro(d.handle);
+    if (wanted != d.sensing)
+    {
+        SDL_GameControllerSetSensorEnabled(d.handle, SDL_SENSOR_GYRO, wanted ? SDL_TRUE : SDL_FALSE);
+        d.sensing = wanted;
+    }
+}
+
 /// The species a player may be in this game.
 int Species()
 {
@@ -91,10 +154,14 @@ void OpenPanel(Device &d, int seat)
     p.skin = lp.skin;
     p.crosshair = lp.crosshair;
     p.autoaim = lp.autoaim;
+    p.rumble = lp.pad_rumble;
+    p.turning = lp.pad_turning;
+    p.deadzone = lp.pad_deadzone;
+    p.gyro = lp.pad_gyro;
     for (int i = 0; i < Species(); i++)
         if (M_PawnTypes()[i] == lp.ptype)
             p.pclass = i;
-    d.panel = Panel(p, R_NumSkins(), Species());
+    d.panel = Panel(p, R_NumSkins(), Species(), HasGyro(d.handle));
     d.panel_open = true;
 }
 
@@ -108,6 +175,10 @@ void ApplyPanel(const Device &d, int seat)
     lp.skin = p.skin;
     lp.crosshair = p.crosshair;
     lp.autoaim = p.autoaim;
+    lp.pad_rumble = p.rumble;
+    lp.pad_turning = p.turning;
+    lp.pad_deadzone = p.deadzone;
+    lp.pad_gyro = p.gyro;
     if (p.pclass >= 0 && p.pclass < Species() && Species() > 1)
         lp.ptype = M_PawnTypes()[p.pclass]; // from the next time they start
     lp.UpdatePreferences();
@@ -160,7 +231,7 @@ void Open(int index)
         SDL_GameControllerClose(c); // already open
         return;
     }
-    devices[id] = Device{c, 0, false, -1, false, Panel()};
+    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false};
 
     char guid[40];
     SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joy), guid, sizeof(guid));
@@ -168,8 +239,8 @@ void Open(int index)
     if (seat >= 0)
         CONS_Printf("Controller of player %d is back.\n", seat + 1);
     else
-        CONS_Printf("Controller connected: %s.  Press A to play, Start for a player of your own.\n",
-                    SDL_GameControllerName(c));
+        CONS_Printf("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
+                    SDL_GameControllerName(c), Named(c, padextras::A), Named(c, padextras::START));
 }
 
 void Close(SDL_JoystickID id)
@@ -387,7 +458,13 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
                     lines.push_back(std::string("Crosshair: ") + crosshairs[now.crosshair % 4]);
                     break;
                 case Panel::AUTOAIM: lines.push_back(now.autoaim ? "Autoaim: on" : "Autoaim: off"); break;
-                case Panel::DONE: lines.push_back("Done"); break;
+                case Panel::RUMBLE: lines.push_back(now.rumble ? "Rumble: on" : "Rumble: off"); break;
+                case Panel::TURNING: lines.push_back(va("Turn speed: %d%%", now.turning)); break;
+                case Panel::DEADZONE: lines.push_back(va("Deadzone: %d%%", now.deadzone)); break;
+                case Panel::GYRO: lines.push_back(now.gyro ? "Gyro aim: on" : "Gyro aim: off"); break;
+                case Panel::DONE:
+                    lines.push_back(std::string("Done (") + Named(d.second.handle, padextras::B) + ")");
+                    break;
             }
         }
         hud.DrawViewPanel(vp, lines, cursor);
@@ -406,6 +483,9 @@ void I_PadTicker(int tics)
     if (game.state != GameInfo::GS_LEVEL)
         for (auto &d : devices)
             ClosePanel(d.second, seats.SeatOf(d.first));
+
+    for (auto &d : devices)
+        Extras(d.second, seats.SeatOf(d.first));
 
     for (auto &d : devices)
     {
@@ -447,7 +527,15 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
 
     out.move = PadSticks(axis(SDL_CONTROLLER_AXIS_LEFTX), axis(SDL_CONTROLLER_AXIS_LEFTY),
                          axis(SDL_CONTROLLER_AXIS_RIGHTX), axis(SDL_CONTROLLER_AXIS_RIGHTY),
-                         forward_speed, side_speed);
+                         forward_speed, side_speed, LocalPlayers[seat].pad_deadzone,
+                         LocalPlayers[seat].pad_turning);
+    float rates[3];
+    if (d.sensing && SDL_GameControllerGetSensorData(d.handle, SDL_SENSOR_GYRO, rates, 3) == 0)
+    {
+        const padextras::Turn t = padextras::Gyro(rates[0], rates[1]);
+        out.move.yaw += t.yaw;
+        out.move.pitch += t.pitch;
+    }
     out.fire = axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000;
     out.use = held(SDL_CONTROLLER_BUTTON_A);
     out.jump = held(SDL_CONTROLLER_BUTTON_B) || axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000;
@@ -458,6 +546,44 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     d.weapon_step = 0;
     return true;
 }
+
+namespace
+{
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+int SDLCALL VirtualRumble(void *n, Uint16 low, Uint16)
+{
+    if (low)
+        CONS_Printf("pad %d rumbles\n", int(reinterpret_cast<intptr_t>(n)));
+    return 0;
+}
+
+int SDLCALL VirtualLight(void *n, Uint8 r, Uint8 g, Uint8 b)
+{
+    CONS_Printf("pad %d light %d %d %d\n", int(reinterpret_cast<intptr_t>(n)), r, g, b);
+    return 0;
+}
+#endif
+
+/// A virtual controller for the tests; returns its device index.
+int AttachVirtual(int n)
+{
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    SDL_VirtualJoystickDesc desc;
+    SDL_zero(desc);
+    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+    desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    desc.userdata = reinterpret_cast<void *>(static_cast<intptr_t>(n));
+    desc.Rumble = VirtualRumble;
+    desc.SetLED = VirtualLight;
+    return SDL_JoystickAttachVirtualEx(&desc);
+#else
+    return SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
+                                     SDL_CONTROLLER_BUTTON_MAX, 0);
+#endif
+}
+} // namespace
 
 bool I_PadScript(const std::string &command)
 {
@@ -480,8 +606,7 @@ bool I_PadScript(const std::string &command)
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER) && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
             return false;
-        int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,
-                                              SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+        int index = AttachVirtual(n);
         if (index < 0)
             return false;
         SDL_Joystick *joy = SDL_JoystickOpen(index);

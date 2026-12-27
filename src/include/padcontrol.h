@@ -122,9 +122,9 @@ class PadSeats
 };
 
 /// A stick at (x, y), each -32768 ... 32767, as -1 ... 1 with the middle cut out.
-inline void PadStick(int x, int y, float &out_x, float &out_y)
+inline void PadStick(int x, int y, float &out_x, float &out_y, int deadzone = 20)
 {
-    const float dead = 0.2f;
+    const float dead = deadzone / 100.0f;
     float fx = x / 32767.0f, fy = y / 32767.0f;
     float len = sqrtf(fx * fx + fy * fy);
     if (len <= dead)
@@ -143,20 +143,22 @@ struct PadMove
     int yaw, pitch;    ///< change in the view angle, ticcmd units: left and up positive
 };
 
-/// What two sticks ask for.  'forward' and 'side' are the running speeds.
-inline PadMove PadSticks(int lx, int ly, int rx, int ry, int forward, int side)
+/// What two sticks ask for.  'forward' and 'side' are the running speeds, 'deadzone' the middle
+/// of a stick that does nothing and 'turning' how fast the right one turns, both in percent.
+inline PadMove PadSticks(int lx, int ly, int rx, int ry, int forward, int side, int deadzone = 20,
+                         int turning = 100)
 {
     float mx, my, tx, ty;
-    PadStick(lx, ly, mx, my);
-    PadStick(rx, ry, tx, ty);
+    PadStick(lx, ly, mx, my, deadzone);
+    PadStick(rx, ry, tx, ty, deadzone);
 
     PadMove m;
     // stick y grows downwards
     m.forward = static_cast<int>(lroundf(-my * forward));
     m.side = static_cast<int>(lroundf(mx * side));
     // squared: fine aim near the middle, a fast turn at the edge
-    m.yaw = static_cast<int>(lroundf(-tx * fabsf(tx) * 1400));
-    m.pitch = static_cast<int>(lroundf(-ty * fabsf(ty) * 700));
+    m.yaw = static_cast<int>(lroundf(-tx * fabsf(tx) * 14 * turning));
+    m.pitch = static_cast<int>(lroundf(-ty * fabsf(ty) * 7 * turning));
     return m;
 }
 

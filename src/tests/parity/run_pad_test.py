@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
@@ -9,6 +9,8 @@ solo   one controller presses A: it drives player 1, and nobody joins
 maps   a player who joined is still there, and still driven, on the next map
 setup  a player sets their own name, colour and skin from the panel in their view (a tap of Back);
        they stand still meanwhile, and the next run of the game remembers it
+extras the controller lights up in its player's colour and shakes when they shoot, until
+       rumble is switched off in the panel, which the next run remembers too
 """
 
 import os
@@ -54,6 +56,10 @@ elif scenario == "setup":
             "pad:2:ly:-32767 wait:30 pad:2:ly:0 wait:10 pad:2:back wait:10 "
             "pad:2:ly:-32767 wait:30 pad:2:ly:0 wait:10 quit")
     FILES.append(skin_wad(os.path.join(T, "skin.wad")))
+elif scenario == "extras":
+    # A: player 1.  Shoot, then Back for the panel, up to Rumble, off, close.
+    KEYS = ("wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:40 pad:1:rt:-32768 wait:20 "
+            "pad:1:back wait:10 " + "pad:1:dpup wait:5 " * 4 + "pad:1:dpright wait:5 pad:1:back wait:10 quit")
 else:
     dltest.fail("unknown scenario " + scenario)
 
@@ -151,6 +157,24 @@ elif scenario == "setup":
     expect("Sarge joined the game.")
     if "No skin called" in said:
         dltest.fail("the saved skin was not found\n" + said[-3000:])
+elif scenario == "extras":
+    if "pad 1 light 0 255 0" not in said:
+        dltest.fail("the controller did not turn green\n" + said[-3000:])
+    if "pad 1 rumbles" not in said:
+        dltest.fail("shooting did not shake the controller\n" + said[-3000:])
+
+    again = os.path.join(T, "again")
+    os.mkdir(again)
+    code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file"] + FILES + [
+                       "-warp", "1", "1", "-maxtics", "200", "-keys",
+                       "wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:40 quit"],
+                      cwd=again, log=os.path.join(again, "run.log"), limit=150,
+                      env=dltest.environment(os.path.join(T, "home")))
+    said = dltest.read(os.path.join(again, "run.log"), os.path.join(again, "stdout.txt"))
+    if code != 0 or "pad 1 light" not in said:
+        dltest.fail("the second run failed (%d)\n%s" % (code, said[-3000:]))
+    if "pad 1 rumbles" in said:
+        dltest.fail("rumble was switched off and it still shook\n" + said[-3000:])
 else:
     expect("Controller is player 1.")
     if max(counts) != 1:

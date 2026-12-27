@@ -1,0 +1,82 @@
+// Controller extras: what buttons are called, what colour its light is, when it shakes, gyro aim.
+
+#include <gtest/gtest.h>
+
+#include "padextras.h"
+
+using namespace padextras;
+
+TEST(PadButtons, AreCalledWhatIsPrintedOnThem)
+{
+    EXPECT_STREQ("Start", ButtonName(XBOX, START));
+    EXPECT_STREQ("Options", ButtonName(PLAYSTATION, START));
+    EXPECT_STREQ("+", ButtonName(SWITCH, START));
+    EXPECT_STREQ("Back", ButtonName(XBOX, BACK));
+    EXPECT_STREQ("Share", ButtonName(PLAYSTATION, BACK));
+    EXPECT_STREQ("-", ButtonName(SWITCH, BACK));
+    EXPECT_STREQ("A", ButtonName(XBOX, A));
+    EXPECT_STREQ("Cross", ButtonName(PLAYSTATION, A));
+    EXPECT_STREQ("A", ButtonName(SWITCH, A));
+    EXPECT_STREQ("B", ButtonName(XBOX, B));
+    EXPECT_STREQ("Circle", ButtonName(PLAYSTATION, B));
+}
+
+TEST(PadLight, EveryPlayerColourHasItsOwn)
+{
+    for (int i = 0; i < 11; i++)
+        for (int j = i + 1; j < 11; j++)
+        {
+            Rgb a = Light(i), b = Light(j);
+            EXPECT_TRUE(a.r != b.r || a.g != b.g || a.b != b.b) << i << " and " << j;
+        }
+    EXPECT_GT(Light(0).g, Light(0).r); // green
+    EXPECT_GT(Light(3).r, Light(3).g); // red
+    EXPECT_EQ(Light(0).g, Light(99).g); // nonsense is green
+}
+
+TEST(PadShake, ShakesForAShotAndHarderForAHit)
+{
+    Shake s;
+    EXPECT_EQ(0, s.Next(0, 0).strength); // nothing has happened
+    Rumble shot = s.Next(1, 0);
+    EXPECT_GT(shot.strength, 0);
+    EXPECT_GT(shot.ms, 0);
+    EXPECT_EQ(0, s.Next(1, 0).strength);
+    Rumble hit = s.Next(1, 20);
+    EXPECT_GT(hit.strength, shot.strength);
+    EXPECT_EQ(0, s.Next(1, 19).strength); // the red fading is not another hit
+    EXPECT_GT(s.Next(1, 40).strength, 0);
+}
+
+TEST(PadShake, AHarderHitShakesHarder)
+{
+    Shake a, b;
+    EXPECT_LT(a.Next(0, 5).strength, b.Next(0, 80).strength);
+    Shake c;
+    EXPECT_LE(c.Next(0, 1000).strength, 0xFFFF);
+}
+
+TEST(PadShake, ANewPlayerDoesNotShake)
+{
+    Shake s;
+    s.Next(50, 60);
+    s.Reset(3, 30);
+    EXPECT_EQ(0, s.Next(3, 29).strength);
+}
+
+TEST(PadGyro, TurningTheControllerTurnsTheView)
+{
+    // a quarter turn a second to the left, over a second of tics
+    int yaw = 0;
+    for (int i = 0; i < 35; i++)
+        yaw += Gyro(0, 1.5708f).yaw;
+    EXPECT_NEAR(16384, yaw, 300); // 65536 is all the way round
+    EXPECT_GT(Gyro(1, 0).pitch, 0); // tipped up: look up
+    EXPECT_LT(Gyro(0, -1).yaw, 0);
+}
+
+TEST(PadGyro, AHandIsNotQuiteStill)
+{
+    EXPECT_EQ(0, Gyro(0.02f, -0.02f).yaw);
+    EXPECT_EQ(0, Gyro(0.02f, -0.02f).pitch);
+}

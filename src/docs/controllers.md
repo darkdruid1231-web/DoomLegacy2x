@@ -20,6 +20,12 @@ Left stick moves, right stick turns and looks. **RT** fires, **A** uses,
 the map, **R3** looks straight ahead, the d-pad works the inventory, **Start**
 opens the menu.
 
+## Light and button names
+
+A controller with a light shows its player's colour. PlayStation and Switch
+controllers are told about with the names printed on their buttons (**Cross** for
+**A**, **Options** or **+** for **Start**, and so on); this page uses the Xbox names.
+
 ## Your own name, colour and skin
 
 Tap **Back**. A panel opens in your own view; the others play on.
@@ -30,7 +36,13 @@ D-pad up and down pick a line, left and right change it, **B** or another tap of
   up and down change the letter, left and right move, **A** keeps it, **B** does not.
 - **Colour**, **Skin** (when skins are loaded), **Species**, **Crosshair**, **Autoaim**.
   A new species takes effect the next time you start.
+- **Rumble**: the controller shakes when you fire and harder when you are hit.
+- **Turn speed**: how fast the right stick turns you, 25% to 200%.
+- **Deadzone**: how far a stick moves before anything happens, 5% to 40%. Raise it
+  if a worn stick drifts.
+- **Gyro aim** (only on controllers that have a gyroscope): turning the
+  controller itself turns the view, on top of the right stick.
 
 The choices are saved for each player number in `config.cfg` and come back on the
 next run. The same settings are in the menu under *Setup Player*, and on the
-console as `player <0-7> <name|color|skin|species|...> <value>`.
+console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|...> <value>`.
