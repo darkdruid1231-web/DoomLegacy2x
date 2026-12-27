@@ -46,7 +46,6 @@ using namespace std;
 #include "darkback.h"
 
 byte *current_colormap; // for applying colormaps to Drawn Textures
-float v_magnify = 1;
 
 //=================================================================
 //                    2D Drawing of Textures
@@ -239,11 +238,6 @@ void Material::Draw(float x, float y, int scrn)
 
     float scalex = flags & V_SSIZE ? vid.dupx : 1;
     float scaley = flags & V_SSIZE ? vid.dupy : 1;
-    if (flags & V_SSIZE)
-    {
-        scalex *= v_magnify;
-        scaley *= v_magnify;
-    }
     if (split_shrink > 1)
     {
         SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, x, y);
@@ -726,7 +720,16 @@ void V_DrawFill(int x, int y, int w, int h, int c)
 {
     if (rendermode != render_soft)
     {
-        OGLRenderer::DrawFill(x, y, w, h, c);
+        const RGB_t &rgb = vid.palette[c & 255];
+        float l = x / float(BASEVIDWIDTH), r = (x + w) / float(BASEVIDWIDTH);
+        float t = 1 - y / float(BASEVIDHEIGHT), b = 1 - (y + h) / float(BASEVIDHEIGHT);
+        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_TEXTURE_2D);
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_CULL_FACE);
+        glColor4ub(rgb.r, rgb.g, rgb.b, 255);
+        glRectf(l, b, r, t);
+        glPopAttrib();
         return;
     }
 

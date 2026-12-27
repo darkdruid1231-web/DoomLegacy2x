@@ -193,21 +193,6 @@ float rasterfont_t::DrawCharacter(float x, float y, int c, int flags)
     return m->worldwidth;
 }
 
-void font_t::DrawScaled(float x, float y, const char *str, float size, int flags)
-{
-    v_magnify = size;
-    while (*str)
-    {
-        Uint16 c;
-        int skip = utf8_to_ucs2(str, &c);
-        if (!skip)
-            break;
-        str += skip;
-        x += DrawCharacter(x, y, c, flags) * size;
-    }
-    v_magnify = 1;
-}
-
 //  Draw a string using the font
 //  NOTE: the text is centered for screens larger than the base width
 float font_t::DrawString(float x, float y, const char *str, int flags)
@@ -483,7 +468,9 @@ class ttfont_t : public font_t
         }
     };
 
-    static const int SPACING = 2; ///< texels between letters, for their outlines
+    const float scale; ///< texels to a 320x200 unit
+    const int edge;    ///< outline width in texels
+    const int spacing; ///< texels between letters, for their outlines
 
     glyph_t glyphcache[3][256]; ///< Prerendered Latin-1 glyphs: red, white, gray.
 
@@ -493,7 +480,10 @@ class ttfont_t : public font_t
     FT_Library ft_library;
     FT_Face    ft_face;
 
-    ttfont_t(int lump)
+    /// The usual text is 16 texels high at 2 to a unit, with a one unit edge.
+    ttfont_t(int lump, int texels = 16, float per_unit = SCALE, int edge_texels = 2,
+             int spacing_texels = 2, char top_of = 0)
+        : scale(per_unit), edge(edge_texels), spacing(spacing_texels)
     {
         data = static_cast<byte *>(fc.CacheLumpNum(lump, PU_DAVE));
 
@@ -522,13 +512,16 @@ class ttfont_t : public font_t
                             ft_face->charmaps[i]->encoding_id);
         }
 
-        FT_Set_Pixel_Sizes(ft_face, 0, 16); // render at 2x; SCALE=2 halves world size → 8px display
+        FT_Set_Pixel_Sizes(ft_face, 0, texels);
 
         ascent   = ft_face->size->metrics.ascender >> 6;
-        lineskip = (ft_face->size->metrics.height  >> 6) / SCALE;
+        // text is placed by the top of this letter's outline, as a picture would be
+        if (top_of && !FT_Load_Char(ft_face, top_of, FT_LOAD_RENDER))
+            ascent = ft_face->glyph->bitmap_top;
+        lineskip = (ft_face->size->metrics.height  >> 6) / scale;
 
         FT_Load_Char(ft_face, '0', FT_LOAD_DEFAULT);
-        advance = (ft_face->glyph->advance.x >> 6) / SCALE;
+        advance = (ft_face->glyph->advance.x >> 6) / scale;
 
     }
 
@@ -555,9 +548,9 @@ class ttfont_t : public font_t
             if (!skip) break;
             str += skip;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += (ft_face->glyph->advance.x >> 6) + SPACING;
+                total += (ft_face->glyph->advance.x >> 6) + spacing;
         }
-        return float(total) / SCALE; // as DrawCharacter advances
+        return float(total) / scale; // as DrawCharacter advances
     }
 
     virtual float StringWidth(const char *str, int n)
@@ -571,9 +564,9 @@ class ttfont_t : public font_t
             str += skip;
             n--;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += (ft_face->glyph->advance.x >> 6) + SPACING;
+                total += (ft_face->glyph->advance.x >> 6) + spacing;
         }
-        return float(total) / SCALE; // as DrawCharacter advances
+        return float(total) / scale; // as DrawCharacter advances
     }
 
     virtual float DrawCharacter(float x, float y, int c, int flags);
@@ -587,7 +580,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     FT_GlyphSlot slot = ft_face->glyph;
     FT_Bitmap   &bm   = slot->bitmap;
 
-    g.advance = (slot->advance.x >> 6) + SPACING;
+    g.advance = (slot->advance.x >> 6) + spacing;
     g.minx    = slot->bitmap_left;
     g.maxy    = slot->bitmap_top;
     g.miny    = g.maxy - (int)bm.rows;
@@ -595,7 +588,6 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
 
     // As the raster font's letters are: a one unit (SCALE texels) outline in a darker shade of
     // the letter's own colour, which is what lets them be read over any background.
-    const int edge = SCALE;
     const int w = (int)bm.width + 2 * edge;
     const int h = (int)bm.rows + 2 * edge;
     byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
@@ -641,7 +633,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     t->topoffs  = (short)(slot->bitmap_top - ascent + edge);
     t->leftoffs = (short)(-slot->bitmap_left + edge);
 
-    g.mat = new Material(name.c_str(), t, SCALE, SCALE);
+    g.mat = new Material(name.c_str(), t, scale, scale);
     g.mat->tex[0].min_filter = GL_LINEAR;
     g.mat->tex[0].mag_filter = GL_LINEAR;
     materials.RegisterMaterial(g.mat); // ensures ClearGLTextures() resets gl_id on context recreation
@@ -662,7 +654,7 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
         if (!g.mat && !BuildGlyph(g, c, colour))
             return 0;
         g.mat->Draw(x, y, flags);
-        return float(g.advance) / SCALE;
+        return float(g.advance) / scale;
     }
     else
     {
@@ -670,7 +662,7 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
         if (!BuildGlyph(temp, c, colour))
             return 0;
         temp.mat->Draw(x, y, flags);
-        return float(temp.advance) / SCALE;
+        return float(temp.advance) / scale;
     }
 }
 
@@ -679,6 +671,8 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
 // Global pointer to TTF font for console use (separate from HUD font)
 #ifndef NO_TTF
 static ttfont_t *console_ttf = NULL;
+static ttfont_t *title_ttf = NULL;
+static ttfont_t *number_ttf = NULL;
 #endif
 
 // initialize the font system, load the fonts
@@ -729,6 +723,11 @@ void font_t::Init()
     CONS_Printf("FreeType: loaded %s %s\n",
                 console_ttf->ft_face->family_name,
                 console_ttf->ft_face->style_name);
+    // about as tall as the pictures of the results screen, and less heavy than the small text
+    // doubled: a 2/3 unit edge
+    // lettering in the small capitals ('x'), and digits as tall as those letters
+    title_ttf  = new ttfont_t(lump, 50, 3, 2, 1, 'x');
+    number_ttf = new ttfont_t(lump, 38, 3, 2, 1, '0');
 #endif
 
 }
@@ -738,6 +737,24 @@ font_t *font_t::GetMenuFont()
 {
     font_t *ttf = game.mode < gm_heretic ? GetConsoleFont() : NULL;
     return ttf ? ttf : hud_font;
+}
+
+font_t *font_t::GetTitleFont()
+{
+#ifdef NO_TTF
+    return NULL;
+#else
+    return game.mode < gm_heretic ? title_ttf : NULL;
+#endif
+}
+
+font_t *font_t::GetNumberFont()
+{
+#ifdef NO_TTF
+    return NULL;
+#else
+    return game.mode < gm_heretic ? number_ttf : NULL;
+#endif
 }
 
 font_t *font_t::GetConsoleFont()

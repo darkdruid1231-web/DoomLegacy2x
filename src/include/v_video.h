@@ -76,8 +76,6 @@ class font_t
     virtual float DrawCharacter(float x, float y, int c, int flags) = 0;
     /// Draw an unkerned UTF-8 string, return string width.
     float DrawString(float x, float y, const char *str, int flags);
-    /// One line in 320x200 units (flags with V_SCALE), `size` times the font's usual size.
-    void DrawScaled(float x, float y, const char *str, float size, int flags);
 
     /// Returns the width of the unkerned UTF-8 string in world units.
     virtual float StringWidth(const char *str) = 0;
@@ -115,6 +113,13 @@ class font_t
     /// Menu text: the TrueType font, or hud_font if that could not be loaded.  Heretic and Hexen
     /// keep hud_font: the TrueType glyphs are coloured by Doom palette numbers.
     static font_t *GetMenuFont();
+
+    /// The TrueType font at the size of the game's large lettering (level names, "Finished"),
+    /// with a thinner edge, placed by the top of its small capitals: write in lower case to get
+    /// letters of one height.  NULL where GetMenuFont() is not the TrueType font.
+    static font_t *GetTitleFont();
+    /// The digits that go with it.
+    static font_t *GetNumberFont();
 };
 
 extern font_t *hud_font;
@@ -122,8 +127,6 @@ extern font_t *big_font;
 
 /// color translation
 extern byte translationtables[MAXSKINCOLORS][256];
-/// Drawn graphics given in 320x200 units (V_SCALE) are this many times their size.
-extern float v_magnify;
 extern byte *current_colormap; // for applying colormaps to Drawn Textures
 
 void VID_BlitLinearScreen(

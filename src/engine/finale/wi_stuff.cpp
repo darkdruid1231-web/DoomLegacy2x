@@ -430,20 +430,32 @@ static void WI_drawAuthor(const char *author, float &y)
 // (Heretic, Hexen): the screen then keeps its pictures.
 static font_t *WI_font()
 {
-    font_t *f = font_t::GetMenuFont();
-    return f != hud_font ? f : NULL;
+    return font_t::GetTitleFont();
 }
 
-static const float WI_BIG = 2; // headings, about the size of the pictures they replace
-
-static float WI_textWidth(const char *str, float size)
+// Words are written in small capitals, all of one height as the pictures' letters were; a string
+// that starts with a digit or a colon is a number, in the face whose digits are that height too.
+static font_t *WI_fontFor(const char *str)
 {
-    return WI_font()->StringWidth(str) * size;
+    return (*str == ':' || (*str >= '0' && *str <= '9')) ? font_t::GetNumberFont() : WI_font();
 }
 
-static void WI_text(float x, float y, const char *str, float size, int flags = 0)
+static string WI_lower(const char *str)
 {
-    WI_font()->DrawScaled(x, y, str, size, FB | flags);
+    string s(str);
+    for (char &c : s)
+        c = tolower(static_cast<unsigned char>(c));
+    return s;
+}
+
+static float WI_textWidth(const char *str)
+{
+    return WI_fontFor(str)->StringWidth(WI_lower(str).c_str());
+}
+
+static void WI_text(float x, float y, const char *str, int flags = 0)
+{
+    WI_fontFor(str)->DrawString(x, y, WI_lower(str).c_str(), FB | flags);
 }
 
 // a level name across the middle, without the "E1M1: " or "level 1: " in front of it
@@ -453,14 +465,15 @@ static float WI_levelName(const char *name, float y)
     if (colon && (!strncasecmp(name, "level ", 6) || (toupper(name[0]) == 'E' && colon == name + 4)))
         name = colon + 2;
 
-    float size = min(WI_BIG, (BASEVIDWIDTH - 10) / max(1.0f, WI_textWidth(name, 1)));
-    WI_text((BASEVIDWIDTH - WI_textWidth(name, size)) / 2, y, name, size, V_WHITEMAP);
-    return y + 11 * size;
+    // silver, as the pictures of the names are
+    current_colormap = graymap;
+    WI_text((BASEVIDWIDTH - WI_textWidth(name)) / 2, y, name, V_MAP);
+    return y + 16;
 }
 
 static void WI_heading(const char *str, float y)
 {
-    WI_text((BASEVIDWIDTH - WI_textWidth(str, WI_BIG)) / 2, y, str, WI_BIG);
+    WI_text((BASEVIDWIDTH - WI_textWidth(str)) / 2, y, str);
 }
 
 // Draws "<Levelname> Finished!"
@@ -507,7 +520,7 @@ static void WI_drawEL(const char *nextname)
     if (WI_font())
     {
         WI_heading("Entering", y);
-        y = WI_levelName(nextname, y + 11 * WI_BIG);
+        y = WI_levelName(nextname, y + 16);
         WI_drawAuthor(next_author, y);
         return;
     }
@@ -547,8 +560,9 @@ static void WI_drawTime(float x, float y, int t)
     {
         const char *str = t > 61 * 59 ? "Sucks"
                           : t >= 3600 ? va("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
-                                      : va("%d:%02d", t / 60, t % 60);
-        WI_text(x - WI_textWidth(str, WI_BIG), y, str, WI_BIG);
+                                      : t >= 60 ? va("%d:%02d", t / 60, t % 60)
+                                      : va(":%02d", t);
+        WI_text(x - WI_textWidth(str), y, str);
         return;
     }
 
@@ -1063,16 +1077,15 @@ void Intermission::DrawCoopStats()
 
         if (WI_font())
         {
-            const char *label[3] = {"Kills", "Items", "Secrets"};
+            const char *label[3] = {"Kills", "Items", "Secret"};
             int count[3] = {cnt[0].kills, cnt[0].items, cnt[0].secrets};
             for (int k = 0; k < 3; k++)
             {
-                WI_text(SP_STATSX, SP_STATSY + k * lh, label[k], WI_BIG);
+                WI_text(SP_STATSX, SP_STATSY + k * lh, label[k]);
                 if (count[k] >= 0)
                 {
                     const char *str = va("%d%%", count[k]);
-                    WI_text(BASEVIDWIDTH - SP_STATSX - WI_textWidth(str, WI_BIG), SP_STATSY + k * lh,
-                            str, WI_BIG);
+                    WI_text(BASEVIDWIDTH - SP_STATSX - WI_textWidth(str), SP_STATSY + k * lh, str);
                 }
             }
         }
@@ -1129,8 +1142,8 @@ void Intermission::DrawCoopStats()
     // draw time and par
     if (WI_font())
     {
-        WI_text(SP_TIMEX, SP_TIMEY, "Time", WI_BIG);
-        WI_text(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par", WI_BIG);
+        WI_text(SP_TIMEX, SP_TIMEY, "Time");
+        WI_text(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par");
     }
     else if (big_font)
     {
