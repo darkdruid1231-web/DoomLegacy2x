@@ -26,6 +26,12 @@ permissions:
 jobs:
   windows-build:
     runs-on: windows-latest
+    # The tests are shared out over three machines: most are netplay tests, which play in real
+    # time, so more machines is what shortens them.  Release files are made by the first one.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -115,7 +121,7 @@ jobs:
       shell: msys2 {0}
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j4
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3
 
     - name: sccache stats
       if: success()
@@ -123,6 +129,7 @@ jobs:
       run: sccache --show-stats
 
     - name: Build legacy.wad
+      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         mkdir -p src/release
@@ -130,6 +137,7 @@ jobs:
         test -f src/release/legacy.wad
 
     - name: Gather release files
+      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         mkdir -p src/release
@@ -137,12 +145,14 @@ jobs:
         ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
 
     - name: Package release
+      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         cd src/release
         zip -r ../doomlegacy-windows.zip .
 
     - name: Upload Windows release
+      if: matrix.shard == 1
       uses: actions/upload-artifact@v5
       with:
         name: doomlegacy-windows
@@ -152,6 +162,12 @@ jobs:
 
   linux-build:
     runs-on: ubuntu-latest
+    # The tests are shared out over three machines: most are netplay tests, which play in real
+    # time, so more machines is what shortens them.  Release files are made by the first one.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -211,13 +227,14 @@ jobs:
     - name: Run tests
       run: |
         cd src/build-linux
-        ctest --output-on-failure -j4
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3
 
     - name: sccache stats
       if: always()
       run: sccache --show-stats
 
     - name: Audit binary hardening (checksec)
+      if: matrix.shard == 1
       run: |
         sudo apt-get install -y checksec
         checksec --file=src/build-linux/doomlegacy --format=json | tee checksec_result.json
@@ -238,16 +255,19 @@ jobs:
         "
 
     - name: Build legacy.wad
+      if: matrix.shard == 1
       run: |
         mkdir -p src/release-linux
         bash src/build_wad.sh src/release-linux/legacy.wad
 
     - name: Gather release files
+      if: matrix.shard == 1
       run: |
         mkdir -p src/release-linux
         cp src/build-linux/doomlegacy src/release-linux/
 
     - name: Create portable Linux bundle
+      if: matrix.shard == 1
       run: |
         # Create directory structure
         mkdir -p src/portable/usr/bin
@@ -311,6 +331,7 @@ jobs:
         patchelf --set-rpath '$ORIGIN/../lib' src/portable/usr/bin/doomlegacy 2>/dev/null || true
 
     - name: Package release
+      if: matrix.shard == 1
       run: |
         cd src
         # Create tar.gz for portable distribution
@@ -319,6 +340,7 @@ jobs:
         tar -czf doomlegacy-linux.tar.gz -C release-linux .
 
     - name: Upload Linux release
+      if: matrix.shard == 1
       uses: actions/upload-artifact@v5
       with:
         name: doomlegacy-linux
