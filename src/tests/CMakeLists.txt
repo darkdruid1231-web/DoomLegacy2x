@@ -594,7 +594,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # Game controllers on a split screen, with virtual ones.
-foreach(_s join solo maps setup extras)
+foreach(_s join solo maps setup extras eight)
   add_test(NAME pad_splitscreen_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
