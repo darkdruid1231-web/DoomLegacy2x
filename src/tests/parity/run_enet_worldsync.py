@@ -241,7 +241,8 @@ def server_args():
         if SCENARIO == "migrate_exit":
             attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
         if HANDOVER:
-            attic = ["-attic", "200", "sv_nexthost 1; wait %d; quit" % (HOSTQUIT - 200)]
+            # both at a map tic: "wait" counts turns of the loop, which a slow machine skips
+            attic = ["-attic", "200", "sv_nexthost 1", "-attic", str(HOSTQUIT), "quit"]
         if NEXT_HOST:
             hosted += ["+sv_nexthost", str(NEXT_HOST)]
     return (["-statedump", path("server.txt")] + hosted

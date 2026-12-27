@@ -260,26 +260,21 @@ static void AddBotAtTic(Map *m)
         COM.AppendText("addbot\n");
 }
 
-// -attic N CMD: a server or client command in the middle of a game (kick, suicide)
+// -attic N CMD: a server or client command in the middle of a game (kick, suicide); may be repeated
 static void CommandAtTic(Map *m)
 {
-    static int when = -2;
-    static const char *cmd = NULL;
-    if (when == -2)
+    static std::vector<std::pair<int, const char *>> commands;
+    static bool read = false;
+    if (!read)
     {
-        when = -1;
-        if (M_CheckParm("-attic") && M_IsNextParm())
-        {
-            int n = atoi(M_GetNextParm());
-            if (M_IsNextParm())
-            {
-                cmd = M_GetNextParm();
-                when = n;
-            }
-        }
+        read = true;
+        for (int i = 1; i + 2 < myargc; i++)
+            if (!strcasecmp(myargv[i], "-attic"))
+                commands.push_back({atoi(myargv[i + 1]), myargv[i + 2]});
     }
-    if (when >= 0 && int(m->maptic) == when)
-        COM.AppendText(va("%s\n", cmd));
+    for (const std::pair<int, const char *> &c : commands)
+        if (int(m->maptic) == c.first)
+            COM.AppendText(va("%s\n", c.second));
 }
 
 static int Arg(const char *name);
