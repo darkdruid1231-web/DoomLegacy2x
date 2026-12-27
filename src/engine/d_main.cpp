@@ -722,8 +722,6 @@ void D_SetPaths()
 /// command line (the cvars are NETVARs, so a server sends them to its clients).
 static void D_ApplyGameSwitches()
 {
-    if (M_CheckParm("-splitscreen"))
-        cv_splitscreen.Set(1);
     if (M_CheckParm("-nomonsters"))
         cv_nomonsters.Set(1);
     if (M_CheckParm("-respawn"))
@@ -1106,6 +1104,14 @@ bool D_DoomMain()
     }
     else if ((p = M_CheckParm("-record")) && M_IsNextParm())
         G_RecordDemo(myargv[p + 1]);
+
+    // -splitscreen [players], two if not given.  Set here, once the graphics are loaded (the
+    // screen layout changes with it) and before a -warp starts the level.
+    if (M_CheckParm("-splitscreen"))
+    {
+        int players = M_IsNextParm() ? atoi(M_GetNextParm()) : 2;
+        cv_splitscreen.Set(max(1, min(players, int(NUM_LOCALHUMANS))) - 1);
+    }
 
     p = M_CheckParm("-loadgame");
     if (p && M_IsNextParm())

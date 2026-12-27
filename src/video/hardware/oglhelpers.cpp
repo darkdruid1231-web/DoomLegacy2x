@@ -38,19 +38,6 @@ static byte lightleveltonumlut[256];
 // views onto the screen. The first index tells how many total viewports-1
 // there are on this screen. The second one tells the viewport number
 // and must be less or equal to the first one.
-viewportdef_t gl_viewports[MAX_GLVIEWPORTS][MAX_GLVIEWPORTS] = {
-    // 1 Player
-    {{0.0, 0.0, 1.0, 1.0}},
-
-    // 2 players
-    {{0.0, 0.5, 1.0, 0.5}, {0.0, 0.0, 1.0, 0.5}},
-
-    // 3 players
-    {{0.0, 0.5, 1.0, 0.5}, {0.0, 0.0, 0.5, 0.5}, {0.5, 0.0, 0.5, 0.5}},
-
-    // 4 players
-    {{0.0, 0.5, 0.5, 0.5}, {0.5, 0.5, 0.5, 0.5}, {0.0, 0.0, 0.5, 0.5}, {0.5, 0.0, 0.5, 0.5}}};
-
 // Only list mipmapping filter modes, since we always use them.
 CV_PossibleValue_t grfiltermode_cons_t[] = {{0, "NN"}, {1, "LN"}, {2, "NL"}, {3, "LL"}, {0, NULL}};
 consvar_t cv_grfiltermode = {"gr_filtermode", "NN", CV_SAVE, grfiltermode_cons_t, NULL};

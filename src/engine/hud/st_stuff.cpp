@@ -305,9 +305,8 @@ static void ST_SetClassData(int num, int cls)
         else
             Patch_ChainSlider[2] = materials.GetLumpnum(base + 4 * cls + num % 4);
     }
-    else
+    else if (game.mode == gm_heretic) // Doom has no chain slider, nor its lumps
     {
-        // heretic
         if (!game.multiplayer)
             // single player game uses red life gem
             Patch_ChainSlider[2] = materials.Get("LIFEGEM2");
@@ -589,7 +588,9 @@ void ST_unloadData()
 // refresh the status bar background
 void HUD::ST_RefreshBackground()
 {
-    int flags = (fgbuffer & V_FLAGMASK) | BG;
+    // A split-screen view's bar is shrunk, so it cannot be copied from the background buffer:
+    // it is drawn straight to the screen, every frame.
+    int flags = (fgbuffer & V_FLAGMASK) | (cv_splitscreen.value ? FG : BG);
 
     if (game.mode == gm_hexen)
     {
@@ -618,7 +619,7 @@ void HUD::ST_RefreshBackground()
     }
 
     // copy the statusbar buffer to the screen
-    if (rendermode == render_soft)
+    if (rendermode == render_soft && !cv_splitscreen.value)
         V_CopyRect(0,
                    vid.height - stbarheight,
                    BG,
@@ -809,7 +810,8 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
 
 // sets the new palette based upon current values of damagecount
 // and bonuscount
-void HUD::PaletteFlash(PlayerInfo *p)
+/// The PLAYPAL palette this player's damage, pickups and powers call for (0: none).
+int HUD::FlashPalette(PlayerInfo *p)
 {
     int palette = 0;
     int dcount = p->damagecount;
@@ -857,7 +859,12 @@ void HUD::PaletteFlash(PlayerInfo *p)
         palette = ICEPAL;
     }
 
-    palette = min(palette, NUM_PALETTES - 1);
+    return min(palette, NUM_PALETTES - 1);
+}
+
+void HUD::PaletteFlash(PlayerInfo *p)
+{
+    int palette = FlashPalette(p);
 
     if (palette != st_palette)
     {
@@ -930,7 +937,7 @@ void HUD::ST_Recalc()
             break;
     }
 
-    if (cv_scalestatusbar.value || cv_viewsize.value > 10)
+    if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
     {
         fgbuffer = FG | V_SCALE; // scale patch by default
 
@@ -1280,7 +1287,11 @@ void HUD::ST_Drawer(int vp)
     // is either statusbar or overlay on?
     if (statusbar_on)
     {
-        if (rendermode == render_opengl)
+        bool at_bottom = cv_splitscreen.value && rendermode == render_opengl;
+        if (at_bottom)
+            oglrenderer->BeginHudAtBottom();
+
+        if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
 
         // The pickup flashes are drawn over the background: redraw it while one is shown and
@@ -1316,6 +1327,9 @@ void HUD::ST_Drawer(int vp)
         else if (automap.active)
             for (i = keybar.size() - 1; i >= 0; i--)
                 keybar[i]->Update(st_refresh);
+
+        if (at_bottom)
+            oglrenderer->EndHudAtBottom();
     }
     else if (overlay_on)
     {

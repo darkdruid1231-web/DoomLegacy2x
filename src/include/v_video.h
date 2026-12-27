@@ -46,6 +46,21 @@ enum texture_draw_e
     V_SCREENMASK = 0xF
 };
 
+/// Software renderer: shrink 2D drawing into one split-screen view (splitlayout.h) until reset.
+void V_SetSplitHud(int players, int view);
+void V_ResetSplitHud();
+/// Until V_EndTextBox, graphics drawn without flags are placed at (x, y) screen pixels plus
+/// scale times their own position, and are scale times their own size.  Used for text whose
+/// size depends on the room it has rather than on the screen's.
+void V_BeginTextBox(float scale, float x, float y);
+void V_EndTextBox(int view);
+/// Give one split-screen view the colours of PLAYPAL palette number \p palette.
+void V_TintView(int players, int view, int palette);
+/// Fill a box given in screen pixels with one colour.
+void V_FillScreenBox(int x, int y, int w, int h, unsigned char r, unsigned char g, unsigned char b);
+/// Separate the split-screen views with lines.
+void V_DrawSplitFrame(int players);
+
 /// \brief ABC for fonts
 class font_t
 {
@@ -98,6 +113,13 @@ class font_t
     /// Menu text: the TrueType font, or hud_font if that could not be loaded.  Heretic and Hexen
     /// keep hud_font: the TrueType glyphs are coloured by Doom palette numbers.
     static font_t *GetMenuFont();
+
+    /// The TrueType font at the size of the game's large lettering (level names, "Finished"),
+    /// edged as the menu text is and placed by the top of its capitals.  NULL where
+    /// GetMenuFont() is not the TrueType font.
+    static font_t *GetTitleFont();
+    /// The digits that go with it.
+    static font_t *GetNumberFont();
 };
 
 extern font_t *hud_font;

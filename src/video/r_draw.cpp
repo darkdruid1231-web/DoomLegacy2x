@@ -37,6 +37,7 @@
 
 #include "r_data.h"
 #include "r_draw.h"
+#include "cvars.h"
 #include "v_video.h"
 
 #include "w_wad.h"
@@ -57,7 +58,6 @@ int viewwindowx, viewwindowy; ///< x,y coords of first viewport in pixels
 // these tables convert viewport coords into LFB offsets
 byte **ylookup;
 byte *ylookup1[MAXVIDHEIGHT]; // for view1 (splitscreen)
-byte *ylookup2[MAXVIDHEIGHT]; // for view2 (splitscreen)
 
 // x byte offset for columns inside the viewwindow
 // so the first column starts at (SCRWIDTH-VIEWWIDTH)/2
@@ -296,7 +296,6 @@ void R_InitViewBuffer(int width, int height)
     for (i = 0; i < height; i++)
     {
         ylookup1[i] = vid.screens[0] + (i + viewwindowy) * vid.width * bytesperpixel;
-        ylookup2[i] = ylookup1[i] + (vid.height / 2) * vid.width * bytesperpixel; // for splitscreen
     }
 }
 
@@ -355,6 +354,10 @@ void R_FillBackScreen()
 {
     // HW draws everything directly
     if (rendermode != render_soft)
+        return;
+
+    // split-screen views fill their cells: there is no border to draw
+    if (cv_splitscreen.value)
         return;
 
     int x, y;
@@ -434,7 +437,7 @@ void R_DrawViewBorder()
         return;
     }
 
-    if (viewwidth == vid.width)
+    if (viewwidth == vid.width || cv_splitscreen.value)
         return;
 
     R_VideoErase(0, (vid.height - hud.stbarheight) * vid.width);

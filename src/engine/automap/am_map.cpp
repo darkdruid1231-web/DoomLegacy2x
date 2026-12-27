@@ -1003,7 +1003,7 @@ static void AM_drawFline_soft(fline_t *fl, int color)
     }
 #endif
 
-#define PUTDOT(xx, yy, cc) swpixel::Put(fb + size_t((yy) * f_w + (xx)) * swpixel::Bpp(), (cc))
+#define PUTDOT(xx, yy, cc) swpixel::Put(fb + size_t((yy) * vid.width + (xx)) * swpixel::Bpp(), (cc))
 
     dx = fl->b.x - fl->a.x;
     ax = 2 * (dx < 0 ? -dx : dx);
@@ -1333,6 +1333,61 @@ void AM_drawCrosshair(int color)
         *((short *)fb + (f_w * (f_h + 1)) / 2) = color8to16[color & 255];
 }
 
+void AutoMap::DrawView(const PlayerPawn *p, int x, int y, int w, int h)
+{
+    if (active || !p || !p->mp)
+        return;
+
+    mpawn = p;
+    mp = p->mp;
+    fb = vid.screens[0] + (size_t(y) * vid.width + x) * swpixel::Bpp();
+    f_x = f_y = 0;
+    f_w = w;
+    f_h = h;
+
+    fixed_t sw = f_w / (mp->root_bbox.box[BOXRIGHT] - mp->root_bbox.box[BOXLEFT]);
+    fixed_t sh = f_h / (mp->root_bbox.box[BOXTOP] - mp->root_bbox.box[BOXBOTTOM]);
+    min_scale_mtof = sw < sh ? sw : sh;
+    max_scale_mtof = fixed_t(f_h) / (2 * PLAYERRADIUS);
+    scale_mtof = min_scale_mtof / 0.7f;
+    if (scale_mtof > max_scale_mtof)
+        scale_mtof = min_scale_mtof;
+    scale_ftom = 1 / scale_mtof;
+    InitVariables(); // centred on the pawn
+
+    V_FillScreenBox(x, y, w, h, 0, 0, 0);
+    if (rendermode == render_opengl)
+    {
+        // the viewport is the player's whole cell: lines are placed as parts of that
+        oglrenderer->automap_width = w;
+        oglrenderer->automap_height = vid.height / 2;
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadIdentity();
+        glOrtho(0, 1, 0, 1, -1, 1);
+        glMatrixMode(GL_MODELVIEW);
+        glPushMatrix();
+        glLoadIdentity();
+    }
+
+    drawWalls();
+    drawPlayers();
+
+    if (rendermode == render_opengl)
+    {
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+        glMatrixMode(GL_MODELVIEW);
+        glPopMatrix();
+        oglrenderer->automap_width = oglrenderer->automap_height = 0;
+        oglrenderer->ClearDrawColorAndLights();
+    }
+
+    mp = NULL;
+    mpawn = NULL;
+    am_recalc = true; // the full screen map has to work out its own window again
+}
+
 // draws the Automap
 void AutoMap::Drawer()
 {
@@ -1361,7 +1416,8 @@ void AutoMap::Drawer()
     {
         const char *mapname = mp->info->nicename.c_str();
         int y = vid.height - hud.stbarheight - 30;
-        hud_font->DrawString(22 * vid.dupx, y - hud_font->Height(), mapname, V_SSIZE);
+        font_t *font = font_t::GetMenuFont();
+        font->DrawString(22 * vid.dupx, y - font->Height() * vid.dupy, mapname, V_SSIZE);
     }
 
     // CONS_Printf("AM::Drawer n\n");

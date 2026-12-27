@@ -1600,7 +1600,11 @@ static menuitem_t MultiPlayer_MI[] = {
 static menuitem_t LocalPlay_MI[] = {
     menuitem_t(IT_CALL | IT_WHITE, NULL, "2 Players", M_StartLocalGame, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "3 Players", M_StartLocalGame, 0),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "4 Players", M_StartLocalGame, 0)};
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "4 Players", M_StartLocalGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "5 Players", M_StartLocalGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "6 Players", M_StartLocalGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "7 Players", M_StartLocalGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "8 Players", M_StartLocalGame, 0)};
 
 Menu LocalPlayDef(NULL, "Local Play", &MultiPlayerDef, ITEMS(LocalPlay_MI), 85, 40);
 
@@ -1608,7 +1612,11 @@ static menuitem_t HostGame_MI[] = {
     menuitem_t(IT_CALL | IT_WHITE, NULL, "1 Player (Host Only)", M_StartHostGame, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "2 Players",            M_StartHostGame, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "3 Players",            M_StartHostGame, 0),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "4 Players",            M_StartHostGame, 0)};
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "4 Players",            M_StartHostGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "5 Players",            M_StartHostGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "6 Players",            M_StartHostGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "7 Players",            M_StartHostGame, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "8 Players",            M_StartHostGame, 0)};
 
 Menu HostGameDef(NULL, "Host Game", &OnlinePlayDef, ITEMS(HostGame_MI), 85, 40);
 
@@ -1622,7 +1630,11 @@ static menuitem_t PlayerSetup_MI[] = {
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 1", M_SetupPlayerDirect, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 2", M_SetupPlayerDirect, 0),
     menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 3", M_SetupPlayerDirect, 0),
-    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 4", M_SetupPlayerDirect, 0)};
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 4", M_SetupPlayerDirect, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 5", M_SetupPlayerDirect, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 6", M_SetupPlayerDirect, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 7", M_SetupPlayerDirect, 0),
+    menuitem_t(IT_CALL | IT_WHITE, NULL, "Setup Player 8", M_SetupPlayerDirect, 0)};
 
 Menu PlayerSetupDef(NULL, "Player Setup", &MultiPlayerDef, ITEMS(PlayerSetup_MI), 85, 40);
 

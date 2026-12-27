@@ -329,12 +329,17 @@ class FTTexture : public LumpTexture
     byte rim_index;    // and its outline's
     byte split;        // red channel from which a texel is letter, not outline
 
+    /// Column-major palette numbers for the software renderer, for a shaded letter; NULL for a
+    /// flat one, which needs only the two above.
+    byte *shaded;
+
     virtual void GLGetData() {}
 
   public:
-    FTTexture(const char *n, int w, int h, byte *rgba, byte index, byte rim, byte split_at)
+    FTTexture(const char *n, int w, int h, byte *rgba, byte index, byte rim, byte split_at,
+              byte *indices = NULL)
         : LumpTexture(n, -1, w, h), pixels_rgba(rgba), pal_index(index), rim_index(rim),
-          split(split_at)
+          split(split_at), shaded(indices)
     {
     }
 
@@ -342,6 +347,8 @@ class FTTexture : public LumpTexture
     {
         delete[] pixels_rgba;
         pixels_rgba = NULL;
+        delete[] shaded;
+        shaded = NULL;
     }
 
     virtual byte *GetData() { return pixels_rgba; }
@@ -436,7 +443,10 @@ void FTTexture::Draw(byte *dest_tl,
                 continue; // transparent
 
             // palette index, or its highcolor value
-            swpixel::Put(dest, source[(size_t)r * 4] >= split ? pal_index : rim_index); // palette index, or its highcolor value
+            if (shaded)
+                swpixel::Put(dest, shaded[(size_t)c * height + r]);
+            else
+                swpixel::Put(dest, source[(size_t)r * 4] >= split ? pal_index : rim_index);
         }
     }
 }
@@ -468,7 +478,10 @@ class ttfont_t : public font_t
         }
     };
 
-    static const int SPACING = 2; ///< texels between letters, for their outlines
+    const float scale; ///< texels to a 320x200 unit
+    const int edge;    ///< outline width in texels
+    const int spacing; ///< texels between letters, for their outlines
+    const bool bevel;  ///< shaded as the large menu pictures are
 
     glyph_t glyphcache[3][256]; ///< Prerendered Latin-1 glyphs: red, white, gray.
 
@@ -478,7 +491,10 @@ class ttfont_t : public font_t
     FT_Library ft_library;
     FT_Face    ft_face;
 
-    ttfont_t(int lump)
+    /// The usual text is 16 texels high at 2 to a unit, with a one unit edge.
+    ttfont_t(int lump, int texels = 16, float per_unit = SCALE, int edge_texels = 2,
+             int spacing_texels = 2, char top_of = 0, bool bevelled = false)
+        : scale(per_unit), edge(edge_texels), spacing(spacing_texels), bevel(bevelled)
     {
         data = static_cast<byte *>(fc.CacheLumpNum(lump, PU_DAVE));
 
@@ -507,13 +523,16 @@ class ttfont_t : public font_t
                             ft_face->charmaps[i]->encoding_id);
         }
 
-        FT_Set_Pixel_Sizes(ft_face, 0, 16); // render at 2x; SCALE=2 halves world size → 8px display
+        FT_Set_Pixel_Sizes(ft_face, 0, texels);
 
         ascent   = ft_face->size->metrics.ascender >> 6;
-        lineskip = (ft_face->size->metrics.height  >> 6) / SCALE;
+        // text is placed by the top of this letter's outline, as a picture would be
+        if (top_of && !FT_Load_Char(ft_face, top_of, FT_LOAD_RENDER))
+            ascent = ft_face->glyph->bitmap_top;
+        lineskip = (ft_face->size->metrics.height  >> 6) / scale;
 
         FT_Load_Char(ft_face, '0', FT_LOAD_DEFAULT);
-        advance = (ft_face->glyph->advance.x >> 6) / SCALE;
+        advance = (ft_face->glyph->advance.x >> 6) / scale;
 
     }
 
@@ -540,9 +559,9 @@ class ttfont_t : public font_t
             if (!skip) break;
             str += skip;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += (ft_face->glyph->advance.x >> 6) + SPACING;
+                total += (ft_face->glyph->advance.x >> 6) + spacing;
         }
-        return float(total) / SCALE; // as DrawCharacter advances
+        return float(total) / scale; // as DrawCharacter advances
     }
 
     virtual float StringWidth(const char *str, int n)
@@ -556,9 +575,9 @@ class ttfont_t : public font_t
             str += skip;
             n--;
             if (FT_Load_Char(ft_face, c, FT_LOAD_DEFAULT) == 0)
-                total += (ft_face->glyph->advance.x >> 6) + SPACING;
+                total += (ft_face->glyph->advance.x >> 6) + spacing;
         }
-        return float(total) / SCALE; // as DrawCharacter advances
+        return float(total) / scale; // as DrawCharacter advances
     }
 
     virtual float DrawCharacter(float x, float y, int c, int flags);
@@ -572,7 +591,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     FT_GlyphSlot slot = ft_face->glyph;
     FT_Bitmap   &bm   = slot->bitmap;
 
-    g.advance = (slot->advance.x >> 6) + SPACING;
+    g.advance = (slot->advance.x >> 6) + spacing;
     g.minx    = slot->bitmap_left;
     g.maxy    = slot->bitmap_top;
     g.miny    = g.maxy - (int)bm.rows;
@@ -580,9 +599,13 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
 
     // As the raster font's letters are: a one unit (SCALE texels) outline in a darker shade of
     // the letter's own colour, which is what lets them be read over any background.
-    const int edge = SCALE;
-    const int w = (int)bm.width + 2 * edge;
-    const int h = (int)bm.rows + 2 * edge;
+    // The large lettering is built from square blocks, one to a 320x200 pixel as the pictures
+    // were drawn: 'cell' texels across, with one block of outline around.
+    const int cell = bevel ? max(1, (int)scale) : 1;
+    const int cw = ((int)bm.width + cell - 1) / cell;
+    const int ch = ((int)bm.rows + cell - 1) / cell;
+    const int w = bevel ? cw * cell + 2 * edge : (int)bm.width + 2 * edge;
+    const int h = bevel ? ch * cell + 2 * edge : (int)bm.rows + 2 * edge;
     byte *rgba = new byte[w * h * 4](); // column-major: pixel(row, col) at [col * h + row]
 
     // letter and outline: red as the raster font's (palettes 179 and 191); white and gray (the
@@ -595,12 +618,14 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     const byte index = body_index[colour];
     const byte rim_index = rim_indices[colour];
 
+    byte *indices = bevel ? new byte[w * h]() : NULL;
+
     auto coverage = [&bm](int col, int row) -> int {
         if (col < 0 || row < 0 || col >= (int)bm.width || row >= (int)bm.rows)
             return 0;
         return bm.buffer[row * bm.pitch + col];
     };
-    for (int col = 0; col < w; col++)
+    for (int col = 0; col < w && !bevel; col++)
         for (int row = 0; row < h; row++)
         {
             const int a = coverage(col - edge, row - edge);
@@ -614,11 +639,95 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
             dst[3] = byte(around);
         }
 
+    if (bevel)
+    {
+        // six steps from dark to bright
+        static const byte shade[3][6] = {{127, 155, 179, 203, 227, 255},
+                                         {127, 147, 175, 199, 231, 255},
+                                         {127, 147, 167, 167, 183, 183}};
+        static const byte shade_index[3][6] = {{186, 184, 182, 180, 178, 176},
+                                               {96, 92, 89, 85, 81, 4},
+                                               {96, 92, 90, 90, 88, 88}};
+
+        // is this block of the letter filled?
+        auto block = [&](int x, int y) -> bool {
+            if (x < 0 || y < 0 || x >= cw || y >= ch)
+                return false;
+            int sum = 0;
+            for (int i = 0; i < cell; i++)
+                for (int j = 0; j < cell; j++)
+                    sum += coverage(x * cell + i, y * cell + j);
+            return sum >= 112 * cell * cell;
+        };
+
+        for (int x = -1; x <= cw; x++)
+            for (int y = -1; y <= ch; y++)
+            {
+                const bool filled = block(x, y);
+                bool outline = false;
+                for (int dx = -1; dx <= 1 && !filled; dx++)
+                    for (int dy = -1; dy <= 1; dy++)
+                        outline = outline || block(x + dx, y + dy);
+                if (!filled && !outline)
+                    continue;
+
+                int level = 0;
+                if (filled)
+                {
+                    // Where the block is across its stroke: a glint runs along the middle of
+                    // an upright stroke, and along the upper part of a level one.
+                    int left = 0, right = 0, up = 0, down = 0;
+                    while (block(x - left - 1, y))
+                        left++;
+                    while (block(x + right + 1, y))
+                        right++;
+                    while (block(x, y - up - 1))
+                        up++;
+                    while (block(x, y + down + 1))
+                        down++;
+                    if (left + right <= up + down) // upright
+                        level = min(left, right) > 0 ? 4 : right > 0 ? 3 : 2;
+                    else
+                        level = up == 1 || (up == 0 && down == 0) ? 4 : up == 0 ? 3 : down == 0 ? 1 : 2;
+
+                    // darker towards the top and bottom of the letter
+                    const float in = float(min(y, ch - 1 - y)) / max(1, ch / 2);
+                    level += in < 0.2f ? -1 : in > 0.6f ? 1 : 0;
+
+                    // speckle, the same every time for a given letter
+                    unsigned n = (c * 73856093u) ^ ((x + 2) * 19349663u) ^ ((y + 2) * 83492791u);
+                    n = (n ^ (n >> 13)) * 1274126177u;
+                    n >>= 28;
+                    level += n < 5 ? -1 : n < 13 ? 0 : 1;
+                    // one step down overall: the pictures are mostly the darker shades
+                    level = max(0, min(level - 1, 5));
+                }
+
+                const byte index_here = filled ? shade_index[colour][level] : rim_index;
+                byte rgb[3];
+                for (int c3 = 0; c3 < 3; c3++)
+                    rgb[c3] = !filled                ? rim[colour][c3]
+                              : (colour == 0 && c3) ? 0 // red is red alone
+                                                     : shade[colour][level];
+                for (int i = 0; i < cell; i++)
+                    for (int j = 0; j < cell; j++)
+                    {
+                        const int col = edge + x * cell + i, row = edge + y * cell + j;
+                        if (col < 0 || row < 0 || col >= w || row >= h)
+                            continue;
+                        const size_t at = (size_t)col * h + row;
+                        indices[at] = index_here;
+                        memcpy(rgba + at * 4, rgb, 3);
+                        rgba[at * 4 + 3] = 255;
+                    }
+            }
+    }
+
     string name("glyph ");
     name += (char)c;
 
     const byte split = byte((body[colour][0] + rim[colour][0]) / 2);
-    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index, rim_index, split);
+    Texture *t = new FTTexture(name.c_str(), w, h, rgba, index, rim_index, split, indices);
     // topoffs: pixels the glyph top sits ABOVE the draw origin.
     // For baseline alignment: glyph top is (ascent - bitmap_top) pixels BELOW cursor.
     // "Below" means a negative topoffs value (Draw2DGraphic subtracts topoffs from t,
@@ -626,9 +735,9 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
     t->topoffs  = (short)(slot->bitmap_top - ascent + edge);
     t->leftoffs = (short)(-slot->bitmap_left + edge);
 
-    g.mat = new Material(name.c_str(), t, SCALE, SCALE);
+    g.mat = new Material(name.c_str(), t, scale, scale);
     g.mat->tex[0].min_filter = GL_LINEAR;
-    g.mat->tex[0].mag_filter = GL_LINEAR;
+    g.mat->tex[0].mag_filter = bevel ? GL_NEAREST : GL_LINEAR; // keep the blocks square
     materials.RegisterMaterial(g.mat); // ensures ClearGLTextures() resets gl_id on context recreation
     return true;
 }
@@ -647,7 +756,7 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
         if (!g.mat && !BuildGlyph(g, c, colour))
             return 0;
         g.mat->Draw(x, y, flags);
-        return float(g.advance) / SCALE;
+        return float(g.advance) / scale;
     }
     else
     {
@@ -655,7 +764,7 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
         if (!BuildGlyph(temp, c, colour))
             return 0;
         temp.mat->Draw(x, y, flags);
-        return float(temp.advance) / SCALE;
+        return float(temp.advance) / scale;
     }
 }
 
@@ -664,6 +773,8 @@ float ttfont_t::DrawCharacter(float x, float y, int c, int flags)
 // Global pointer to TTF font for console use (separate from HUD font)
 #ifndef NO_TTF
 static ttfont_t *console_ttf = NULL;
+static ttfont_t *title_ttf = NULL;
+static ttfont_t *number_ttf = NULL;
 #endif
 
 // initialize the font system, load the fonts
@@ -714,6 +825,12 @@ void font_t::Init()
     CONS_Printf("FreeType: loaded %s %s\n",
                 console_ttf->ft_face->family_name,
                 console_ttf->ft_face->style_name);
+    // about as tall as the pictures of the results screen, and less heavy than the small text
+    // doubled: a 2/3 unit edge
+    // the menu text's look at a larger size: the same one unit edge (3 texels), the capitals
+    // at the top, and digits about as tall as the small capitals
+    title_ttf  = new ttfont_t(lump, 46, 3, 3, 2, 'H', true);
+    number_ttf = new ttfont_t(lump, 36, 3, 3, 2, '0', true);
 #endif
 
 }
@@ -723,6 +840,24 @@ font_t *font_t::GetMenuFont()
 {
     font_t *ttf = game.mode < gm_heretic ? GetConsoleFont() : NULL;
     return ttf ? ttf : hud_font;
+}
+
+font_t *font_t::GetTitleFont()
+{
+#ifdef NO_TTF
+    return NULL;
+#else
+    return game.mode < gm_heretic ? title_ttf : NULL;
+#endif
+}
+
+font_t *font_t::GetNumberFont()
+{
+#ifdef NO_TTF
+    return NULL;
+#else
+    return game.mode < gm_heretic ? number_ttf : NULL;
+#endif
 }
 
 font_t *font_t::GetConsoleFont()

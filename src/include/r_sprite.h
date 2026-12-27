@@ -99,6 +99,8 @@ class spritepres_t : public presentation_t
     virtual bool Update(int nowtic);
     virtual void Project(Actor *p);
     virtual bool Draw(const Actor *p);
+    /// The palette remap p is drawn with (skin or player colour), or NULL.
+    byte *Translation(const Actor *p) const;
     virtual spriteframe_t *GetFrame();
     virtual int GetFrameFlags() { return state ? state->frame : 0; }
     virtual int Marshal(LArchive &a);

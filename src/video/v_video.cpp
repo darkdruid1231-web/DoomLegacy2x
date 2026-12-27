@@ -32,6 +32,7 @@
 
 #include "screen.h"
 #include "v_video.h"
+#include "splitlayout.h"
 #include "w_wad.h"
 
 #include "i_video.h"
@@ -50,12 +51,166 @@ byte *current_colormap; // for applying colormaps to Drawn Textures
 //                    2D Drawing of Textures
 //=================================================================
 
-void Material::Draw(float x, float y, int scrn)
+static SplitCell split_cell;
+static int split_shrink = 1; // 1: drawing on the whole screen
+
+void V_SetSplitHud(int players, int view)
+{
+    split_cell = SplitViewCell(players, view, vid.width, vid.height);
+    split_shrink = SplitShrink(players);
+}
+
+void V_ResetSplitHud()
+{
+    split_shrink = 1;
+}
+
+static float box_scale = 0; // 0: no text box
+static float box_x, box_y;
+
+void V_BeginTextBox(float scale, float x, float y)
+{
+    box_scale = scale;
+    box_x = x;
+    box_y = y;
+    if (rendermode == render_opengl)
+    {
+        oglrenderer->SetFullScreenViewport();
+        oglrenderer->Setup2DMode_Full(); // screen pixels, no HUD pillarboxing
+    }
+}
+
+void V_EndTextBox(int view)
+{
+    box_scale = 0;
+    if (rendermode == render_opengl)
+    {
+        oglrenderer->SetViewport(view);
+        oglrenderer->Setup2DMode();
+    }
+}
+
+/// Fill a box given in screen pixels with one colour.
+void V_FillScreenBox(int x, int y, int w, int h, byte r, byte g, byte b)
 {
     if (rendermode == render_opengl)
     {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x, vid.height - y - h, w, h);
+        glClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glClearColor(0, 0, 0, 1.0f);
+        glDisable(GL_SCISSOR_TEST);
+        return;
+    }
+
+    byte colour = NearestColor(r, g, b);
+    byte *dest = swpixel::At(0, x, y);
+    for (; h > 0; h--, dest += swpixel::RowBytes())
+        swpixel::Fill(dest, w, colour);
+}
+
+void V_TintView(int players, int view, int palette)
+{
+    SplitCell c = SplitViewCell(players, view, vid.width, vid.height);
+    const RGB_t *tinted = &vid.palette[palette * 256];
+
+    if (rendermode == render_soft && swpixel::Bpp() == 1)
+    {
+        byte map[256];
+        for (int i = 0; i < 256; i++)
+            map[i] = NearestColor(tinted[i].r, tinted[i].g, tinted[i].b);
+
+        byte *row = swpixel::At(0, c.x, c.y);
+        for (int y = 0; y < c.h; y++, row += swpixel::RowBytes())
+            for (int x = 0; x < c.w; x++)
+                row[x] = map[row[x]];
+        return;
+    }
+
+    // Other modes blend a colour over the view.  The tinted palette is (1 - a) * colour + a * tint;
+    // black and white in it give a and the tint.
+    const RGB_t &black = tinted[NearestColor(0, 0, 0)];
+    const RGB_t &white = tinted[NearestColor(255, 255, 255)];
+    float a = 1.0f - ((white.r - black.r) + (white.g - black.g) + (white.b - black.b)) / 765.0f;
+    a = max(0.0f, min(a, 1.0f));
+    if (a <= 0)
+        return;
+    float tint[3] = {min(black.r / a, 255.0f), min(black.g / a, 255.0f), min(black.b / a, 255.0f)};
+
+    if (rendermode == render_opengl)
+    {
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+        glDisable(GL_TEXTURE_2D);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(tint[0] / 255, tint[1] / 255, tint[2] / 255, a);
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadIdentity();
+        glMatrixMode(GL_MODELVIEW);
+        glPushMatrix();
+        glLoadIdentity();
+        glRectf(-1, -1, 1, 1); // the whole viewport, which is this view
+        glPopMatrix();
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+        glMatrixMode(GL_MODELVIEW);
+        glPopAttrib();
+        return;
+    }
+
+    short *row = reinterpret_cast<short *>(swpixel::At(0, c.x, c.y));
+    for (int y = 0; y < c.h; y++, row += vid.width)
+        for (int x = 0; x < c.w; x++)
+        {
+            int out = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                int shift = 10 - 5 * k;
+                int v = ((row[x] >> shift) & 31) * (1 - a) + tint[k] / 8 * a;
+                out |= min(v, 31) << shift;
+            }
+            row[x] = short(out);
+        }
+}
+
+void V_DrawSplitFrame(int players)
+{
+    int cols, rows;
+    SplitGrid(players, cols, rows);
+    int cw = vid.width / cols, ch = vid.height / rows;
+
+    // a silver line between the views
+    int t = max(2, vid.height / 240);
+    for (int i = 1; i < cols; i++)
+        V_FillScreenBox(i * cw - t / 2, 0, t, vid.height, 168, 168, 176);
+    for (int i = 1; i < rows; i++)
+        V_FillScreenBox(0, i * ch - t / 2, vid.width, t, 168, 168, 176);
+}
+
+void Material::Draw(float x, float y, int scrn)
+{
+    if (box_scale > 0)
+    {
+        DrawStretched(box_x + (x - leftoffs) * box_scale, box_y + (y - topoffs) * box_scale,
+                      worldwidth * box_scale, worldheight * box_scale);
+        return;
+    }
+
+    if (rendermode == render_opengl)
+    {
         if (oglrenderer && oglrenderer->ReadyToDraw())
-            oglrenderer->Draw2DGraphic_Doom(x, y, this, scrn & V_FLAGMASK);
+        {
+            // OpenGL cannot remap while it draws: it needs the remapped picture
+            Material *m = (scrn & V_MAP) && current_colormap
+                              ? R_TranslatedMaterial(this, current_colormap)
+                              : this;
+            oglrenderer->Draw2DGraphic_Doom(x, y, m, scrn & V_FLAGMASK);
+        }
         return;
     }
 
@@ -81,23 +236,21 @@ void Material::Draw(float x, float y, int scrn)
     // clipping to LFB
     int x2, y2; // clipped past-the-end coords of the lower right corner in LFB
 
-    if (flags & V_SSIZE)
+    float scalex = flags & V_SSIZE ? vid.dupx : 1;
+    float scaley = flags & V_SSIZE ? vid.dupy : 1;
+    if (split_shrink > 1)
     {
-        x -= leftoffs * vid.dupx;
-        y -= topoffs * vid.dupy;
-        x2 = min(int(x + worldwidth * vid.dupx), vid.width);
-        y2 = masked ? int(y + worldheight * vid.dupy)
-                    : min(int(y + worldheight * vid.dupy), vid.height);
-        colfrac /= vid.dupx;
-        rowfrac /= vid.dupy;
+        SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, x, y);
+        scalex /= split_shrink;
+        scaley /= split_shrink;
     }
-    else
-    {
-        x -= leftoffs;
-        y -= topoffs;
-        x2 = min(int(x + worldwidth), vid.width);
-        y2 = masked ? int(y + worldheight) : min(int(y + worldheight), vid.height);
-    }
+
+    x -= leftoffs * scalex;
+    y -= topoffs * scaley;
+    x2 = min(int(x + worldwidth * scalex), vid.width);
+    y2 = masked ? int(y + worldheight * scaley) : min(int(y + worldheight * scaley), vid.height);
+    colfrac /= scalex;
+    rowfrac /= scaley;
 
     // clipped upper left corner
     int x1 = max(int(x), 0);
@@ -489,6 +642,10 @@ void V_CopyRect(float srcx,
                 float desty,
                 int destscrn)
 {
+    // Only used to restore the status bar from the background; a split-screen view redraws it whole.
+    if (split_shrink > 1)
+        return;
+
     // WARNING don't mix
     if ((srcscrn & V_SLOC) || (destscrn & V_SLOC))
     {
@@ -563,14 +720,30 @@ void V_DrawFill(int x, int y, int w, int h, int c)
 {
     if (rendermode != render_soft)
     {
-        OGLRenderer::DrawFill(x, y, w, h, c);
+        const RGB_t &rgb = vid.palette[c & 255];
+        float l = x / float(BASEVIDWIDTH), r = (x + w) / float(BASEVIDWIDTH);
+        float t = 1 - y / float(BASEVIDHEIGHT), b = 1 - (y + h) / float(BASEVIDHEIGHT);
+        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+        glDisable(GL_TEXTURE_2D);
+        glDisable(GL_ALPHA_TEST);
+        glDisable(GL_CULL_FACE);
+        glColor4ub(rgb.r, rgb.g, rgb.b, 255);
+        glRectf(l, b, r, t);
+        glPopAttrib();
         return;
     }
 
-    byte *dest = swpixel::At(0, x * vid.dupx, y * vid.dupy);
-
+    float px = x * vid.dupx, py = y * vid.dupy;
     w *= vid.dupx;
     h *= vid.dupy;
+    if (split_shrink > 1)
+    {
+        SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, px, py);
+        w /= split_shrink;
+        h /= split_shrink;
+    }
+
+    byte *dest = swpixel::At(0, px, py);
 
     for (int v = 0; v < h; v++, dest += swpixel::RowBytes())
         swpixel::Fill(dest, w, byte(c));

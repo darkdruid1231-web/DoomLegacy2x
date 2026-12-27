@@ -31,6 +31,7 @@
 
 #include "d_event.h"
 #include "hud.h"
+#include "splitlayout.h"
 
 #include "g_game.h"
 #include "g_input.h"
@@ -214,8 +215,126 @@ bool HUD::Responder(event_t *ev)
     return eatkey;
 }
 
+void HUD::AddViewMessage(int player, const string &text, int tics)
+{
+    // at most three lines of them per view: the oldest goes first
+    int count = 0;
+    for (const view_message_t &m : view_messages)
+        count += m.player == player;
+
+    for (list<view_message_t>::iterator i = view_messages.begin(); count >= 3 && i != view_messages.end();)
+        if (i->player == player)
+        {
+            i = view_messages.erase(i);
+            count--;
+        }
+        else
+            ++i;
+
+    view_messages.push_back({player, tics, text});
+}
+
+/// Whose view this is, and what has just been told to them.
+/// Size of split-screen text: it follows the screen, not the number of views.
+static float SplitTextScale()
+{
+    return max(1.0f, vid.height / 320.0f);
+}
+
+void HUD::DrawViewInfo(PlayerInfo *p, int vp)
+{
+    SplitCell c = SplitViewCell(1 + cv_splitscreen.value, vp, vid.width, vid.height);
+    float scale = SplitTextScale();
+
+    // a string that would not fit across the view is made smaller
+    auto line = [&](const char *str, bool centre, float y)
+    {
+        float w = max(1.0f, font_t::GetMenuFont()->StringWidth(str));
+        float s = min(scale, (c.w - 4 * scale) / w);
+        V_BeginTextBox(s, c.x + (centre ? (c.w - w * s) / 2 : 2 * scale), c.y + y * scale);
+        font_t::GetMenuFont()->DrawString(0, 0, str, 0);
+        V_EndTextBox(vp);
+    };
+
+    line(p->name.c_str(), true, 2);
+
+    float y = 12;
+    for (const view_message_t &m : view_messages)
+        if (m.player == p->number)
+        {
+            line(m.text.c_str(), false, y);
+            y += 10;
+        }
+}
+
+void HUD::DrawSplitScores(int cell)
+{
+    SplitCell c = SplitViewCell(1 + cv_splitscreen.value, cell, vid.width, vid.height);
+    bool dm = cv_deathmatch.value;
+    const char *score = dm ? "Frags" : "Kills";
+    int rows = game.Players.size();
+    float lh = font_t::GetMenuFont()->Height() + 2;
+
+    // one line per player: name, health and score in columns
+    float namew = font_t::GetMenuFont()->StringWidth("Player");
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+        namew = max(namew, font_t::GetMenuFont()->StringWidth(i->second->name.c_str()));
+    float healthx = namew + 12;
+    float scorex = healthx + font_t::GetMenuFont()->StringWidth("Health") + 12;
+    float wide_w = scorex + font_t::GetMenuFont()->StringWidth(score);
+    float wide_h = (rows + 1) * lh;
+
+    // two lines per player, for a narrow cell
+    float tall_w = max(namew, font_t::GetMenuFont()->StringWidth(va("100 HP   000 %s", score)));
+    float tall_h = rows * (2 * lh + 2);
+
+    // as large as the cell allows
+    float wide = min(0.9f * c.w / wide_w, 0.9f * c.h / wide_h);
+    float tall = min(0.9f * c.w / tall_w, 0.9f * c.h / tall_h);
+    bool two = tall > wide;
+    float s = min(two ? tall : wide, 2 * SplitTextScale());
+    float w = two ? tall_w : wide_w;
+    float h = two ? tall_h : wide_h;
+
+    V_BeginTextBox(s, c.x + (c.w - w * s) / 2, c.y + (c.h - h * s) / 2);
+    float y = 0;
+    if (!two)
+    {
+        font_t::GetMenuFont()->DrawString(0, y, "Player", V_WHITEMAP);
+        font_t::GetMenuFont()->DrawString(healthx, y, "Health", V_WHITEMAP);
+        font_t::GetMenuFont()->DrawString(scorex, y, score, V_WHITEMAP);
+        y += lh;
+    }
+    for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+    {
+        PlayerInfo *p = i->second;
+        int health = p->pawn ? max(0, p->pawn->health) : 0;
+        int points = dm ? p->score : p->kills;
+        font_t::GetMenuFont()->DrawString(0, y, p->name.c_str(), 0);
+        if (two)
+        {
+            y += lh;
+            font_t::GetMenuFont()->DrawString(0, y, va("%d HP   %d %s", health, points, score), V_WHITEMAP);
+            y += lh + 2;
+        }
+        else
+        {
+            font_t::GetMenuFont()->DrawString(healthx, y, va("%d", health), 0);
+            font_t::GetMenuFont()->DrawString(scorex, y, va("%d", points), 0);
+            y += lh;
+        }
+    }
+    V_EndTextBox(cell);
+}
+
 void HUD::Ticker()
 {
+    for (list<view_message_t>::iterator i = view_messages.begin(); i != view_messages.end();)
+        if (--i->tics <= 0)
+            i = view_messages.erase(i);
+        else
+            ++i;
+
     hu_tick++;
     hu_tick &= 7; // currently only to blink chat input cursor
 
@@ -234,6 +353,16 @@ void HUD::Ticker()
         {
             PlayerInfo::message_t &m = pl->messages.front();
             // Message priority handled by replacement order in the message queue
+
+            // in split screen a message belongs to its player's view, not to the whole screen
+            if (cv_splitscreen.value && (m.type == PlayerInfo::M_CONSOLE || m.type == PlayerInfo::M_HUD))
+            {
+                int tics = m.type == PlayerInfo::M_HUD ? m.extradata : cons_msgtimeout.value * TICRATE;
+                printf("%s: %s\n", pl->name.c_str(), m.msg.c_str());
+                AddViewMessage(pl->number, m.msg, tics);
+                pl->messages.pop_front();
+                continue;
+            }
 
             switch (m.type)
             {
@@ -295,7 +424,7 @@ void HU_DrawRanking(
         colornum = 0x78;
 
     if (title)
-        hud_font->DrawString(x, y - 14, title, V_SCALE);
+        font_t::GetMenuFont()->DrawString(x, y - 14, title, V_SCALE);
 
     // draw rankings
     for (int i = 0; i < scorelines; i++)
@@ -307,10 +436,10 @@ void HU_DrawRanking(
         // draw frags count
         char num[12];
         sprintf(num, "%3i", fragtable[i].count);
-        hud_font->DrawString(x + (large ? 32 : 24) - hud_font->StringWidth(num), y, num, V_SCALE);
+        font_t::GetMenuFont()->DrawString(x + (large ? 32 : 24) - font_t::GetMenuFont()->StringWidth(num), y, num, V_SCALE);
 
         // draw name
-        hud_font->DrawString(x + (large ? 64 : 29),
+        font_t::GetMenuFont()->DrawString(x + (large ? 64 : 29),
                              y,
                              fragtable[i].name,
                              ((fragtable[i].num == white) ? V_WHITEMAP : 0) | V_SCALE);
@@ -364,10 +493,25 @@ void HUD::Draw(PlayerInfo *p, int vp)
     UpdateWidgets(p, vp);
 
     // Do red-/gold-shifts from damage/items
-    if (vp == 0)
-        PaletteFlash(p);
+    if (!cv_splitscreen.value)
+    {
+        if (vp == 0)
+            PaletteFlash(p);
+        ST_Drawer(vp);
+        return;
+    }
 
+    // Split screen: the screen keeps its normal palette, and each view is tinted by itself.
+    if (st_palette != 0)
+    {
+        vid.SetPalette(0);
+        st_palette = 0;
+    }
+    int palette = FlashPalette(p); // before ST_Drawer: it uses what UpdateWidgets just set
     ST_Drawer(vp);
+    DrawViewInfo(p, vp);
+    if (palette)
+        V_TintView(1 + cv_splitscreen.value, vp, palette);
 }
 
 //
@@ -382,9 +526,9 @@ void HUD::DrawCommon()
     if (chat_on)
     {
         float cx = HU_INPUTX;
-        cx += hud_font->DrawString(cx, HU_INPUTY, chat_msg.c_str(), V_SCALE | V_WHITEMAP);
+        cx += font_t::GetMenuFont()->DrawString(cx, HU_INPUTY, chat_msg.c_str(), V_SCALE | V_WHITEMAP);
         if (hu_tick < 4)
-            hud_font->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
+            font_t::GetMenuFont()->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
     }
 
     // draw deathmatch rankings
@@ -429,7 +573,7 @@ HudTip::HudTip(string &text, int tiptime)
             last_space = i;
 
         int clen = i - cline;
-        if (clen >= 128 || hud_font->StringWidth(&t[cline], clen) + 16 >= BASEVIDWIDTH)
+        if (clen >= 128 || font_t::GetMenuFont()->StringWidth(&t[cline], clen) + 16 >= BASEVIDWIDTH)
         {
             if (last_space == -1 || i - last_space > 32)
             {
@@ -449,7 +593,7 @@ HudTip::HudTip(string &text, int tiptime)
 void HudTip::Draw(int x, int y)
 {
     time--;
-    hud_font->DrawString(x, y, tip.c_str(), V_SCALE);
+    font_t::GetMenuFont()->DrawString(x, y, tip.c_str(), V_SCALE);
 }
 
 void HUD::DrawTips()

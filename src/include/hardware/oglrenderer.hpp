@@ -389,6 +389,11 @@ public:
   /// Draw a graphic stretched to the full screen, bypassing the HUD aspect-ratio transform.
   void DrawFullscreenGraphic(Material *mat, float worldwidth, float worldheight);
   void ClearAutomap();
+  /// Move the HUD area of a view narrower than 4:3 from the middle to the bottom, and back.
+  void BeginHudAtBottom();
+  void EndHudAtBottom();
+  /// Size in pixels of what the automap covers: 0 for the whole screen.
+  int automap_width = 0, automap_height = 0;
   void DrawAutomapLine(const fline_t *line, const int color);
 
   void Setup3DMode();

@@ -30,6 +30,7 @@
 
 #include "dstrings.h"
 #include "g_game.h"
+#include "splitlayout.h"
 #include "g_input.h"
 #include "g_map.h"
 #include "g_pawn.h"
@@ -583,6 +584,16 @@ void GameInfo::Display()
 
 void R_SetViewport(int i);
 
+/// Split screen: which views show their map instead of the world.
+static bool split_map[NUM_LOCALHUMANS];
+
+void Command_ViewMap_f()
+{
+    int n = COM.Argc() > 1 ? atoi(COM.Argv(1)) : 1;
+    if (n >= 1 && n <= NUM_LOCALHUMANS)
+        split_map[n - 1] = !split_map[n - 1];
+}
+
 /// Renders the game view
 void GameInfo::Drawer()
 {
@@ -603,6 +614,7 @@ void GameInfo::Drawer()
             R_SetViewport(i);
 
         PlayerInfo *p = ViewPlayers[i];
+        bool show_map = cv_splitscreen.value && i < NUM_LOCALHUMANS && split_map[i];
 
         // Skip rendering for players that haven't been added to a map yet
         // This can happen during split screen game startup when not all players
@@ -615,13 +627,23 @@ void GameInfo::Drawer()
             if (!paused)
                 p->CalcViewHeight(); // bob the view
 
-            if (rendermode == render_opengl)
+            if (show_map)
+            {
+                // above the status bar, like the view it replaces
+                SplitCell c = SplitViewCell(n, i, vid.width, vid.height);
+                int bar = cv_viewsize.value > 10 ? 0 : hud.stbarheight / SplitShrink(n);
+                automap.DrawView(p->pawn, c.x, c.y, c.w, c.h - bar);
+            }
+            else if (rendermode == render_opengl)
                 oglrenderer->RenderPlayerView(p);
             else
                 R.R_RenderPlayerView(p);
         }
 
+        if (rendermode == render_soft && n > 1)
+            V_SetSplitHud(n, i);
         hud.Draw(p, i); // draw hud on top anyway (uses Texture::Draw funcs)
+        V_ResetSplitHud();
         if (devparm && rendermode == render_opengl) {
             GLenum err;
             while ((err = glGetError()) != GL_NO_ERROR)
@@ -638,6 +660,25 @@ void GameInfo::Drawer()
             while ((err = glGetError()) != GL_NO_ERROR)
                 CONS_Printf("GL error after SetFullScreenViewport(): 0x%04x\n", err);
         }
+    }
+
+    if (cv_splitscreen.value && n > 0)
+    {
+        // a cell that nobody has (3, 5 or 7 players) shows the scores
+        int players = cv_splitscreen.value + 1;
+        int cols, rows;
+        SplitGrid(players, cols, rows);
+        for (int i = players; i < cols * rows; i++)
+        {
+            SplitCell c = SplitViewCell(players, i, vid.width, vid.height);
+            if (rendermode == render_opengl)
+                oglrenderer->SetViewport(i);
+            V_FillScreenBox(c.x, c.y, c.w, c.h, 0, 0, 0);
+            hud.DrawSplitScores(i);
+        }
+        if (rendermode == render_opengl)
+            oglrenderer->SetFullScreenViewport();
+        V_DrawSplitFrame(players);
     }
     else
         vid.scaledofs = 0;
@@ -677,6 +718,13 @@ bool GameInfo::Responder(event_t *ev)
                 return true;
             if (hud.Responder(ev))
                 return true; // HUD ate the event
+            // Split screen: Tab turns player 1's view into their map and back.  The others
+            // play on; "viewmap <player>" does the same for them.
+            if (cv_splitscreen.value && ev->type == ev_keydown && ev->data1 == KEY_TAB)
+            {
+                split_map[0] = !split_map[0];
+                return true;
+            }
             if (automap.Responder(ev))
                 return true; // automap ate it
             break;

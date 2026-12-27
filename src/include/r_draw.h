@@ -41,7 +41,6 @@ extern int fuzzpos;
 
 extern byte **ylookup;
 extern byte *ylookup1[MAXVIDHEIGHT];
-extern byte *ylookup2[MAXVIDHEIGHT];
 extern int columnofs[MAXVIDWIDTH];
 
 void R_InitViewBuffer(int width, int height);

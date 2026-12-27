@@ -34,14 +34,8 @@ struct vertex_t;
 // Structs moved to oglrenderer.hpp
 
 
-struct viewportdef_t
-{
-  float x, y; ///< lower left corner in fractional screen coords
-  float w, h; ///< dimensions in fractional screen coords
-};
 
-#define MAX_GLVIEWPORTS 4
-extern viewportdef_t gl_viewports[MAX_GLVIEWPORTS][MAX_GLVIEWPORTS];
+#define MAX_GLVIEWPORTS 8
 
 byte LightLevelToLum(int l, int extralight=0);
 void InitLumLut();

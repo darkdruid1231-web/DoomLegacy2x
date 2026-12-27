@@ -426,10 +426,61 @@ static void WI_drawAuthor(const char *author, float &y)
     y += 5 * hud_font->Height() / 4;
 }
 
+// The results screen's words and numbers in the menus' TrueType font.  NULL where there is none
+// (Heretic, Hexen): the screen then keeps its pictures.
+static font_t *WI_font()
+{
+    return font_t::GetTitleFont();
+}
+
+// Words are written as the menus write them, a capital and then small capitals; a string that
+// starts with a digit or a colon is a number, in the face whose digits match.
+static font_t *WI_fontFor(const char *str)
+{
+    return (*str == ':' || (*str >= '0' && *str <= '9')) ? font_t::GetNumberFont() : WI_font();
+}
+
+static float WI_textWidth(const char *str)
+{
+    return WI_fontFor(str)->StringWidth(str);
+}
+
+static void WI_text(float x, float y, const char *str, int flags = 0)
+{
+    font_t *f = WI_fontFor(str);
+    if (f != WI_font())
+        y += 2; // digits are shorter than the capitals: keep them on the same base line
+    f->DrawString(x, y, str, FB | flags);
+}
+
+// a level name across the middle, without the "E1M1: " or "level 1: " in front of it
+static float WI_levelName(const char *name, float y)
+{
+    const char *colon = strstr(name, ": ");
+    if (colon && (!strncasecmp(name, "level ", 6) || (toupper(name[0]) == 'E' && colon == name + 4)))
+        name = colon + 2;
+
+    WI_text((BASEVIDWIDTH - WI_textWidth(name)) / 2, y, name, V_WHITEMAP);
+    return y + 16;
+}
+
+static void WI_heading(const char *str, float y)
+{
+    WI_text((BASEVIDWIDTH - WI_textWidth(str)) / 2, y, str);
+}
+
 // Draws "<Levelname> Finished!"
 static void WI_drawLF(const char *name)
 {
     float y = WI_TITLEY;
+
+    if (WI_font())
+    {
+        y = WI_levelName(name, y);
+        WI_drawAuthor(last_author, y);
+        WI_heading("Finished", y);
+        return;
+    }
 
     // draw <LevelName>
     if (lastname_tex)
@@ -458,6 +509,14 @@ static void WI_drawLF(const char *name)
 static void WI_drawEL(const char *nextname)
 {
     float y = WI_TITLEY;
+
+    if (WI_font())
+    {
+        WI_heading("Entering", y);
+        y = WI_levelName(nextname, y + 16);
+        WI_drawAuthor(next_author, y);
+        return;
+    }
 
     // draw "Entering"
     if (entering_tex)
@@ -489,6 +548,16 @@ static void WI_drawTime(float x, float y, int t)
 {
     if (t < 0)
         return;
+
+    if (WI_font()) // x is the right-hand end
+    {
+        const char *str = t > 61 * 59 ? "Sucks"
+                          : t >= 3600 ? va("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
+                                      : t >= 60 ? va("%d:%02d", t / 60, t % 60)
+                                      : va(":%02d", t);
+        WI_text(x - WI_textWidth(str), y, str);
+        return;
+    }
 
     if (t <= 61 * 59)
     {
@@ -999,7 +1068,21 @@ void Intermission::DrawCoopStats()
         // line height
         float lh = (3 * (num[0]->worldheight)) / 2;
 
-        if (big_font)
+        if (WI_font())
+        {
+            const char *label[3] = {"Kills", "Items", "Secret"};
+            int count[3] = {cnt[0].kills, cnt[0].items, cnt[0].secrets};
+            for (int k = 0; k < 3; k++)
+            {
+                WI_text(SP_STATSX, SP_STATSY + k * lh, label[k]);
+                if (count[k] >= 0)
+                {
+                    const char *str = va("%d%%", count[k]);
+                    WI_text(BASEVIDWIDTH - SP_STATSX - WI_textWidth(str), SP_STATSY + k * lh, str);
+                }
+            }
+        }
+        else if (big_font)
         {
             // use FontB if any
             big_font->DrawString(SP_STATSX, SP_STATSY, "Kills", FB);
@@ -1012,85 +1095,50 @@ void Intermission::DrawCoopStats()
             items->Draw(SP_STATSX, SP_STATSY + lh, FB);
             sp_secret->Draw(SP_STATSX, SP_STATSY + 2 * lh, FB);
         }
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY, cnt[0].kills);
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + lh, cnt[0].items);
-        Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + 2 * lh, cnt[0].secrets);
+        if (!WI_font())
+        {
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY, cnt[0].kills);
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + lh, cnt[0].items);
+            Num.DrawPercent(BASEVIDWIDTH - SP_STATSX, SP_STATSY + 2 * lh, cnt[0].secrets);
+        }
     }
     else
     {
-        float x, y;
+        // one compact row per player, so that eight of them fit above the time
+        int n = plrs.size();
+        float spacing = min(14.0f, 96.0f / max(1, n));
+        float right[4] = {170, 215, 260, 305}; // right edges of the number columns
+        const char *title[4] = {"Kills", "Items", "Scrt", "Frags"};
+        int columns = dofrags ? 4 : 3;
 
-        // draw stat titles (top line)
-        if (big_font)
+        auto number = [](float x, float y, const char *str)
+        { font_t::GetMenuFont()->DrawString(x - font_t::GetMenuFont()->StringWidth(str), y, str, FB); };
+
+        for (int k = 0; k < columns; k++)
+            number(right[k], 52, title[k]);
+
+        float y = 64;
+        for (int i = 0; i < n; i++, y += spacing)
         {
-            // use FontB if any
-            big_font->DrawString(
-                NG_STATSX + NG_SPACINGX - big_font->StringWidth("Kills"), NG_STATSY, "Kills", FB);
-            big_font->DrawString(NG_STATSX + 2 * NG_SPACINGX - big_font->StringWidth("Items"),
-                                 NG_STATSY,
-                                 "Items",
-                                 FB);
-            big_font->DrawString(
-                NG_STATSX + 3 * NG_SPACINGX - big_font->StringWidth("Scrt"), NG_STATSY, "Scrt", FB);
+            // a square of the player's colour, then the name
+            V_DrawFill(20, int(y), 6, 6, translationtables[plrs[i]->options.color % MAXSKINCOLORS][116]);
+            font_t::GetMenuFont()->DrawString(30, y, plrs[i]->options.name.c_str(), FB);
+
+            number(right[0], y, va("%d%%", cnt[i].kills));
+            number(right[1], y, va("%d%%", cnt[i].items));
+            number(right[2], y, va("%d%%", cnt[i].secrets));
             if (dofrags)
-                big_font->DrawString(NG_STATSX + 4 * NG_SPACINGX - big_font->StringWidth("Frgs"),
-                                     NG_STATSY,
-                                     "Frgs",
-                                     FB);
-
-            y = NG_STATSY + big_font->Height();
-        }
-        else
-        {
-            kills->Draw(NG_STATSX + NG_SPACINGX - kills->worldwidth, NG_STATSY, FB);
-            items->Draw(NG_STATSX + 2 * NG_SPACINGX - items->worldwidth, NG_STATSY, FB);
-            secret->Draw(NG_STATSX + 3 * NG_SPACINGX - secret->worldwidth, NG_STATSY, FB);
-            if (dofrags)
-                frags->Draw(NG_STATSX + 4 * NG_SPACINGX - frags->worldwidth, NG_STATSY, FB);
-
-            y = NG_STATSY + kills->worldheight;
-        }
-        // draw stats
-        int i, n = plrs.size();
-        float pwidth = percent->worldwidth;
-        int you = ViewPlayers.size() ? ViewPlayers[0]->number : 0;
-
-        for (i = 0; i < n; i++)
-        {
-            // Draw player name above the face
-            font_t *namefont = big_font ? big_font : hud_font;
-            if (namefont && !plrs[i]->options.name.empty())
-                namefont->DrawString(x, y - 10, plrs[i]->options.name.c_str(), FB);
-            // draw face
-            int color = plrs[i]->options.color;
-
-            x = NG_STATSX - (i & 1) ? 10 : 0;
-            current_colormap = translationtables[color];
-
-            stpb->Draw(x - stpb->worldwidth, y, FB | V_MAP);
-
-            // TODO splitscreen
-            if (plrs[i]->number == you)
-                star->Draw(x - stpb->worldwidth, y, FB);
-
-            // draw stats
-            x = NG_STATSX + NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].kills);
-            x += NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].items);
-            x += NG_SPACINGX;
-            Num.DrawPercent(x - pwidth, y + 10, cnt[i].secrets);
-            x += NG_SPACINGX;
-
-            if (dofrags)
-                Num.Draw(x, y + 10, cnt[i].frags, -1);
-
-            y += WI_SPACINGY;
+                number(right[3], y, va("%d", cnt[i].frags));
         }
     }
 
     // draw time and par
-    if (big_font)
+    if (WI_font())
+    {
+        WI_text(SP_TIMEX, SP_TIMEY, "Time");
+        WI_text(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par");
+    }
+    else if (big_font)
     {
         big_font->DrawString(SP_TIMEX, SP_TIMEY, "Time", FB);
         big_font->DrawString(BASEVIDWIDTH / 2 + SP_TIMEX, SP_TIMEY, "Par", FB);

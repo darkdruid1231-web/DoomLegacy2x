@@ -68,6 +68,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 
 #include "frame_dump.h"
 #include "hardware/oglhelpers.hpp"
+#include "splitlayout.h"
 #include "hardware/oglrenderer.hpp"
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
@@ -2154,24 +2155,26 @@ void OGLRenderer::SetFullScreenViewport()
 void OGLRenderer::SetViewport(unsigned vp)
 {
     // Splitscreen.
-    unsigned n = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS) - 1;
+    unsigned players = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS);
+    int cols, rows;
+    SplitGrid(players, cols, rows);
 
-    if (vp > n)
+    if (vp >= unsigned(cols * rows)) // cells without a player can be drawn in too
         return;
 
-    viewportdef_t *v = &gl_viewports[n][vp];
-
 #ifdef SDL2
-    viewportw = GLint(SDL_GetWindowWidth(screen) * v->w);
-    viewporth = GLint(SDL_GetWindowHeight(screen) * v->h);
-    viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(GLint(SDL_GetWindowWidth(screen) * v->x), GLint(SDL_GetWindowHeight(screen) * v->y), viewportw, viewporth);
+    int width = SDL_GetWindowWidth(screen);
+    int height = SDL_GetWindowHeight(screen);
 #else
-    viewportw = GLint(screen->w * v->w);
-    viewporth = GLint(screen->h * v->h);
-    viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(GLint(screen->w * v->x), GLint(screen->h * v->y), viewportw, viewporth);
+    int width = screen->w;
+    int height = screen->h;
 #endif
+
+    SplitCell c = SplitViewCell(players, vp, width, height);
+    viewportw = c.w;
+    viewporth = c.h;
+    viewportar = GLfloat(viewportw) / viewporth;
+    glViewport(c.x, height - c.y - c.h, viewportw, viewporth); // GL counts y from the bottom
 }
 
 /// Set up the GL matrices so that we can draw 2D stuff like menus.
@@ -2541,6 +2544,24 @@ void OGLRenderer::DrawFullscreenGraphic(Material *mat, float worldwidth, float w
 }
 
 /// Currently a no-op. Possibly do something in the future.
+void OGLRenderer::BeginHudAtBottom()
+{
+    // Setup2DMode centres the 4:3 HUD area: the space below it is this much of the view
+    GLfloat offset = viewportar < hudar ? (hudar - viewportar) / (hudar * 2.0f) : 0.0f;
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    if (offset > 0)
+        glTranslatef(0.0f, -offset * hudar / viewportar, 0.0f); // in HUD area units
+    glMatrixMode(GL_MODELVIEW);
+}
+
+void OGLRenderer::EndHudAtBottom()
+{
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+}
+
 void OGLRenderer::ClearAutomap()
 {
 }
@@ -2558,8 +2579,11 @@ void OGLRenderer::DrawAutomapLine(const fline_t *line, const int color)
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glBegin(GL_LINES);
-    glVertex2f(line->a.x / GLfloat(BASEVIDWIDTH), 1.0 - line->a.y / GLfloat(BASEVIDHEIGHT));
-    glVertex2f(line->b.x / GLfloat(BASEVIDWIDTH), 1.0 - line->b.y / GLfloat(BASEVIDHEIGHT));
+    // the automap is drawn in the pixels of whatever it covers
+    GLfloat w = automap_width ? automap_width : vid.width;
+    GLfloat h = automap_height ? automap_height : vid.height;
+    glVertex2f(line->a.x / w, 1.0 - line->a.y / h);
+    glVertex2f(line->b.x / w, 1.0 - line->b.y / h);
     glEnd();
 }
 

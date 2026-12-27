@@ -82,7 +82,8 @@ struct savegame_header_t
 ///   3: PlayerPawn saves tired and drown.
 ///   4: exact simulation state, so that a machine which loads plays on exactly as one which saved.
 ///   5: things keep their args; Hexen's stored hub maps travel inside the save.
-#define SAVE_FORMAT 5
+///   6: eight local human players, so the bots' local slots moved.
+#define SAVE_FORMAT 6
 
 class LArchive
 {
