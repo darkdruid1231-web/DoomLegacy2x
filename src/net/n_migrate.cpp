@@ -15,6 +15,7 @@
 #include "m_argv.h"
 #include "cvars.h"
 #include "g_game.h"
+#include "g_map.h"
 #include "g_player.h"
 #include "b_bot.h"
 
@@ -31,6 +32,9 @@
 static const unsigned MIGRATE_WAIT = 40;
 /// seconds a client keeps trying to reach the new host
 static const unsigned REJOIN_FOR = 60;
+/// seconds one who may have been replaced tries the other first: longer than the 30 s by which
+/// machines can differ, short of the time the others keep trying
+static const unsigned HEIR_WAIT = 35;
 
 static CV_PossibleValue_t hostmigration_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
 /// Auto: a game hosted by a player goes on without them, a dedicated server's game ends with it.
@@ -174,6 +178,24 @@ void LNetInterface::SV_CheckSuccessor()
         SV_SendSuccessor(next);
 }
 
+LConnection *LNetInterface::SV_Find(int number)
+{
+    for (LConnection *c : client_con)
+        if (!c->player.empty() && c->player[0]->number == number)
+            return c;
+    return nullptr;
+}
+
+/*
+  Who is next changes in three steps, so that no two machines ever both think it is them, however
+  far one has fallen behind:
+
+  1. Everybody but the new one hears that a change is coming, and answers.  The one who was next
+     learns to call on the new one first and to host only if nobody is there; the others learn
+     both places.
+  2. Only then is the new one told, and answers.
+  3. Then everybody hears that it is the new one.
+*/
 void LNetInterface::SV_SendSuccessor(LConnection *next)
 {
     if (!MigrationOn())
@@ -185,33 +207,68 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
     if (next && number != successor_number && SV_Unreached(number))
         CONS_Printf("Warning: not everybody can reach %s, who would host if you left.\n",
                     next->player[0]->name.c_str());
+    for (LConnection *c : client_con)
+        c->plan_owed = 0;
+    plan_sent = 0;
+    successor_number = number;
     if (!next)
+        return;
+
+    // does anybody else think, or may think, that they are next?
+    LConnection *told = SV_Find(told_number);
+    if (!told || told == next)
     {
-        successor_number = -1;
-        plan_sent = 0;
+        SV_NameSuccessor(next);
         return;
     }
-    // a name already on its way keeps its time limit
-    if (number != successor_number || !plan_sent)
-        plan_sent = nowtime ? nowtime : 1;
-    successor_number = number;
+    LConnection *heir = SV_Find(heir_number);
+    if (heir == next)
+        heir = nullptr;
     plan_serial++;
-    SV_SendPlan(next, next);
-}
-
-void LNetInterface::SV_HeirHeard(LConnection *heir, uint8_t serial)
-{
-    heir->unheard = false; // however late
-    if (!plan_sent || serial != plan_serial || heir->player.empty() ||
-        heir->player[0]->number != successor_number)
-        return;
-    plan_sent = 0;
     for (LConnection *c : client_con)
-        if (c != heir)
-            SV_SendPlan(c, heir);
+        if (c != next)
+        {
+            c->plan_owed = plan_serial;
+            SV_SendPlan(c, heir ? heir : next, heir ? next : nullptr, c == heir);
+        }
 }
 
-void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next)
+void LNetInterface::SV_NameSuccessor(LConnection *next)
+{
+    told_number = next->player[0]->number;
+    plan_sent = nowtime ? nowtime : 1;
+    plan_serial++;
+    SV_SendPlan(next, next, nullptr, true);
+}
+
+void LNetInterface::SV_HeirHeard(LConnection *c, uint8_t serial)
+{
+    c->unheard = false; // however late
+    if (serial != plan_serial)
+        return;
+    LConnection *next = SV_Find(successor_number);
+    if (!next)
+        return;
+
+    if (c->plan_owed == serial)
+    {
+        c->plan_owed = 0;
+        for (LConnection *other : client_con)
+            if (other->plan_owed)
+                return;
+        SV_NameSuccessor(next);
+    }
+    else if (c == next && plan_sent)
+    {
+        plan_sent = 0;
+        heir_number = successor_number;
+        for (LConnection *other : client_con)
+            if (other != next)
+                SV_SendPlan(other, next);
+    }
+}
+
+void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next, LConnection *alt, bool hosts)
 {
     std::vector<uint8_t> mine; // the host's own players leave with it
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
@@ -222,16 +279,18 @@ void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next)
     uint8_t buf[2048];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_SUCCESSOR_S2C));
-    bs.write(U8(c == next));
+    bs.write(U8(hosts));
     bs.write(uint32_t(to.host));
     bs.write(uint16_t(next->listen_port));
+    bs.write(uint32_t(alt ? alt->getRemoteAddress().host : 0));
+    bs.write(uint16_t(alt ? alt->listen_port : 0));
     bs.write(uint32_t(c->resume_token));
     bs.write(U8(mine.size()));
     for (uint8_t n : mine)
         bs.write(U8(n));
-    if (c == next)
+    bs.write(U8(plan_serial));
+    if (hosts && !alt)
     {
-        bs.write(U8(plan_serial));
         bs.write(U8(client_con.size() - 1));
         for (LConnection *other : client_con)
         {
@@ -249,12 +308,16 @@ void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next)
 void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
 {
     MigrationPlan p;
-    if (s->getRemainingBits() < 8 * 12)
+    if (s->getRemainingBits() < 8 * 18)
         return;
     p.me = s->readUInt8() != 0;
     uint32_t host = s->readUInt32();
     uint16_t port = s->readUInt16();
     p.host = Address(host, port);
+    const uint32_t alt = s->readUInt32();
+    const uint16_t alt_port = s->readUInt16();
+    if (alt_port)
+        p.alt = Address(alt, alt_port);
     p.token = s->readUInt32();
     for (unsigned n = s->readUInt8(); n > 0; n--)
     {
@@ -262,12 +325,13 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
             return;
         p.old_host.push_back(s->readUInt8());
     }
-    uint8_t serial = 0;
-    if (p.me)
+    if (s->getRemainingBits() < 8)
+        return;
+    const uint8_t serial = s->readUInt8();
+    if (p.me && !p.alt.valid)
     {
-        if (s->getRemainingBits() < 16)
+        if (s->getRemainingBits() < 8)
             return;
-        serial = s->readUInt8();
         for (unsigned n = s->readUInt8(); n > 0; n--)
         {
             if (s->getRemainingBits() < 40)
@@ -282,11 +346,22 @@ void LNetInterface::CL_HandleSuccessor(lnet::BitStream *s)
             }
         }
     }
-    if (p.me && M_CheckParm("-deafplan"))
+    else if (p.me)
+        p.others = plan.others; // as we were told when we were named
+    // tests: a player that has fallen behind, and hears no more of who is next from that tic on
+    if (plan.valid && M_CheckParm("-planfrozen") && M_IsNextParm())
+    {
+        const int from = atoi(M_GetNextParm());
+        for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
+            if (i->second && IsLocal(i->second) && i->second->mp &&
+                int(i->second->mp->maptic) >= from)
+                return;
+    }
+    if (p.me && !p.alt.valid && M_CheckParm("-deafplan"))
         return; // tests: a player whom the word that it is next never reaches
     p.valid = true;
     plan = p;
-    if (p.me && server_con)
+    if (server_con)
     {
         const uint8_t got[2] = {PKT_HEIR_C2S, serial};
         server_con->sendPacket(got, sizeof(got));
@@ -313,18 +388,31 @@ void LNetInterface::CL_Migrate()
     const MigrationPlan p = plan;
     plan = MigrationPlan(); // one go
 
-    if (!p.me)
+    if (!p.me || p.alt.valid)
     {
         CONS_Printf("The host has left. Looking for the new one...\n");
         NetWait_EndJoiner(); // we may have been waiting for the game to start
-        CL_Connect(p.host);
+        const Address first = p.me ? p.alt : p.host;
+        CL_Connect(first);
         last_server_tic = 0; // the old host's numbering ends here
         resume_token = p.token;
-        rejoin_address = p.host;
-        rejoin_deadline = I_GetTics() + REJOIN_FOR * TICRATE;
+        rejoin_address = first;
+        rejoin_deadline = I_GetTics() + (p.me ? HEIR_WAIT : REJOIN_FOR) * TICRATE;
+        if (p.me)
+        {
+            fallback = p;
+            fallback.alt = Address();
+        }
+        else
+            rejoin_other = p.alt;
         return;
     }
 
+    CL_BecomeHost(p);
+}
+
+void LNetInterface::CL_BecomeHost(const MigrationPlan &p)
+{
     game.server = true;
     SV_Open(false);
     if (!adapter)
@@ -335,7 +423,7 @@ void LNetInterface::CL_Migrate()
     }
     client_con.clear();
     tic_stream = ticstream::Sender();
-    successor_number = -1;
+    successor_number = heir_number = told_number = -1;
     plan_sent = 0;
     server_con_established = false;
 

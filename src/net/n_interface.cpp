@@ -452,6 +452,8 @@ void LNetInterface::CL_Connect(const Address &addr)
     game.netgame = true;
     game.multiplayer = true;
     plan = MigrationPlan(); // this server will give its own
+    fallback = MigrationPlan();
+    rejoin_other = Address();
     resume_token = 0;
     migrate_deadline = 0;
     expected.clear();
@@ -514,6 +516,8 @@ MasterClient &Master()
 
 void LNetInterface::SV_Open(bool wait)
 {
+    successor_number = heir_number = told_number = -1;
+    plan_sent = 0;
     // Close client adapter and create server
     if (adapter)
     {
@@ -678,10 +682,26 @@ void LNetInterface::Update()
                 if (nowtime - connect_started > 6 * TICRATE)
                 {
                     const uint32_t token = resume_token;
+                    const MigrationPlan back = fallback;
+                    Address other = rejoin_other;
+                    if (other.valid)
+                        std::swap(other, rejoin_address);
                     CL_Connect(rejoin_address);
                     resume_token = token;
+                    fallback = back;
+                    rejoin_other = other;
                     return;
                 }
+            }
+            // nobody took our place after all
+            else if (fallback.valid)
+            {
+                const MigrationPlan p = fallback;
+                fallback = MigrationPlan();
+                resume_token = 0;
+                CL_Reset();
+                CL_BecomeHost(p);
+                return;
             }
             else if (nowtime - connect_started > 20 * TICRATE)
             {
