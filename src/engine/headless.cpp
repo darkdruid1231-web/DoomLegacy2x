@@ -538,8 +538,13 @@ void OnTic(Map *m)
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)
-            fprintf(out, "M poly %u %d %d %u\n", m->polyobjs[i].id, int(m->polyobjs[i].origin.x.value()),
-                    int(m->polyobjs[i].origin.y.value()), unsigned(m->polyobjs[i].angle));
+        {
+            // and a corner of each: its walls are what things run into
+            const polyobj_t &p = m->polyobjs[i];
+            const vertex_t *v = p.num_points ? p.current_points[0] : NULL;
+            fprintf(out, "M poly %u %d %d %u %d %d\n", p.id, int(p.origin.x.value()), int(p.origin.y.value()),
+                    unsigned(p.angle), v ? int(v->x.value()) : 0, v ? int(v->y.value()) : 0);
+        }
     // Flush every tic so a parity bisect can stop the process at the first mismatch
     // instead of waiting for the whole demo to exit.
     fflush(out);
