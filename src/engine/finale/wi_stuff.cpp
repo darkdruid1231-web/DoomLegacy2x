@@ -1026,7 +1026,7 @@ void Intermission::DrawCoopStats()
         int columns = dofrags ? 4 : 3;
 
         auto number = [](float x, float y, const char *str)
-        { hud_font->DrawString(x - hud_font->StringWidth(str), y, str, FB); };
+        { font_t::GetMenuFont()->DrawString(x - font_t::GetMenuFont()->StringWidth(str), y, str, FB); };
 
         for (int k = 0; k < columns; k++)
             number(right[k], 52, title[k]);
@@ -1036,7 +1036,7 @@ void Intermission::DrawCoopStats()
         {
             // a square of the player's colour, then the name
             V_DrawFill(20, int(y), 6, 6, translationtables[plrs[i]->options.color % MAXSKINCOLORS][116]);
-            hud_font->DrawString(30, y, plrs[i]->options.name.c_str(), FB);
+            font_t::GetMenuFont()->DrawString(30, y, plrs[i]->options.name.c_str(), FB);
 
             number(right[0], y, va("%d%%", cnt[i].kills));
             number(right[1], y, va("%d%%", cnt[i].items));

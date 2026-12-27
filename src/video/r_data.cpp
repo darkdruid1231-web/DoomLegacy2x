@@ -650,6 +650,77 @@ byte *PatchTexture::GetData()
     return pixels;
 }
 
+void PatchTexture::CopyData(byte *dest)
+{
+    bool had = pixels != NULL;
+    memcpy(dest, GetData(), width * height);
+    if (!had)
+        Z_Free(pixels);
+}
+
+/// A patch with its palette indices remapped.  Only for OpenGL.
+class TranslatedTexture : public Texture
+{
+    PatchTexture *source;
+    const byte *table;
+
+  public:
+    TranslatedTexture(const char *name, PatchTexture *src, const byte *map)
+        : Texture(name, src->lump), source(src), table(map)
+    {
+        width = src->width;
+        height = src->height;
+        leftoffs = src->leftoffs;
+        topoffs = src->topoffs;
+        InitializeTexture();
+    }
+
+    virtual bool Masked()
+    {
+        return true; // clamped at the edges, as the patch is
+    }
+
+    virtual byte *GetData()
+    {
+        if (!pixels)
+        {
+            Z_Malloc(width * height, PU_TEXTURE, (void **)&pixels);
+            source->CopyData(pixels);
+            for (int i = 0; i < width * height; i++)
+                if (pixels[i] != TRANSPARENTPIXEL)
+                    pixels[i] = table[pixels[i]];
+        }
+        return pixels;
+    }
+};
+
+Material *R_TranslatedMaterial(Material *src, const byte *table)
+{
+    static map<pair<Material *, const byte *>, Material *> made;
+
+    pair<Material *, const byte *> key(src, table);
+    auto found = made.find(key);
+    if (found != made.end())
+        return found->second;
+
+    Material *result = src;
+    if (PatchTexture *patch = dynamic_cast<PatchTexture *>(src->tex[0].t))
+    {
+        TranslatedTexture *t = new TranslatedTexture(src->GetName(), patch, table);
+        result = new Material(src->GetName(), t, src->tex[0].xscale, src->tex[0].yscale, src->mode);
+        result->tex[0].mag_filter = src->tex[0].mag_filter;
+        result->tex[0].min_filter = src->tex[0].min_filter;
+        result->leftoffs = src->leftoffs;
+        result->topoffs = src->topoffs;
+        result->shader = src->shader;
+        result->glossiness = src->glossiness;
+        result->specularlevel = src->specularlevel;
+        materials.RegisterMaterial(result); // so that a new GL context uploads it again
+    }
+    made[key] = result;
+    return result;
+}
+
 column_t *PatchTexture::GetMaskedColumn(fixed_t fcol)
 {
     int col = fcol.floor() % width;

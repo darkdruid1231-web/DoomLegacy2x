@@ -201,18 +201,40 @@ void R_ClearSprites()
 // sprite rendering hacks
 fixed_t proj_tz, proj_tx;
 
-/// this does the actual work of drawing the sprite in the SW renderer
-void spritepres_t::Project(Actor *p)
+byte *spritepres_t::Translation(const Actor *p) const
 {
-    sprite_t *usespr = spr;
-    skin_t *sk = NULL;
     int drawcolor = color;
-    if (PlayerPawn *pp = dynamic_cast<PlayerPawn *>(p))
+    skin_t *sk = NULL;
+    if (const PlayerPawn *pp = dynamic_cast<const PlayerPawn *>(p))
     {
         if (pp->player)
         {
             if (pp->player->options.color > 0 && pp->player->options.color < MAXSKINCOLORS)
                 drawcolor = pp->player->options.color;
+            sk = R_SkinByIndex(pp->player->options.skin);
+        }
+        if (!sk)
+            sk = pp->skin;
+    }
+
+    // Skin translation wins over the player colour ramp. Otherwise the green
+    // player sprites are remapped with the usual colour tables.
+    if (sk && sk->translation)
+        return sk->translation;
+    if (drawcolor > 0 && drawcolor < MAXSKINCOLORS)
+        return translationtables[drawcolor];
+    return NULL;
+}
+
+/// this does the actual work of drawing the sprite in the SW renderer
+void spritepres_t::Project(Actor *p)
+{
+    sprite_t *usespr = spr;
+    skin_t *sk = NULL;
+    if (PlayerPawn *pp = dynamic_cast<PlayerPawn *>(p))
+    {
+        if (pp->player)
+        {
             sk = R_SkinByIndex(pp->player->options.skin);
         }
         if (!sk)
@@ -420,14 +442,7 @@ void spritepres_t::Project(Actor *p)
         }
     }
 
-    // Skin translation wins over the player colour ramp. Otherwise the green
-    // player sprites are remapped with the usual colour tables.
-    if (sk && sk->translation)
-        vis->translationmap = sk->translation;
-    else if (drawcolor > 0 && drawcolor < MAXSKINCOLORS)
-        vis->translationmap = translationtables[drawcolor];
-    else
-        vis->translationmap = NULL;
+    vis->translationmap = Translation(p);
 
     // split the vissprite into several if necessary
     for (int i = 1; i < sec->numlights; i++)

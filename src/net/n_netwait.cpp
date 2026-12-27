@@ -168,9 +168,9 @@ void NetWait_Drawer()
 
     netwait::Text t = netwait::Message(wait_state, game.server, TICRATE);
     M_DrawTextBox(8, 16, t.length * 8 + 8, t.lines * 8 + 8);
-    hud_font->DrawString(12, 28, t.line1.c_str(), V_SCALE | V_WHITEMAP);
+    font_t::GetMenuFont()->DrawString(12, 28, t.line1.c_str(), V_SCALE | V_WHITEMAP);
     if (!t.line2.empty())
-        hud_font->DrawString(12, 36, t.line2.c_str(), V_SCALE | V_WHITEMAP);
+        font_t::GetMenuFont()->DrawString(12, 36, t.line2.c_str(), V_SCALE | V_WHITEMAP);
 }
 
 bool NetWait_Responder(event_t *ev)

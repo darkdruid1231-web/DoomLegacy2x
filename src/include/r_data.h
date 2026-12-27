@@ -320,6 +320,9 @@ class PatchTexture : public Texture
     };
     virtual column_t *GetMaskedColumn(fixed_t col);
     virtual byte *GetData();
+    /// Copy the indexed column-major picture, leaving the texture as it was: OpenGL must not
+    /// find indexed data where it expects to make its own.
+    void CopyData(byte *dest);
 
     virtual void Draw(byte *dest_tl,
                       byte *dest_tr,
@@ -710,5 +713,10 @@ const char *R_ColormapNameForNum(const fadetable_t *p);
 /// Rebuilds the palette index -> 5:5:5 colour table used by the highcolor drawers.
 struct RGB_t;
 void R_Set8to16(const RGB_t *palette);
+
+/// src with its texels remapped by the 256-entry table, for OpenGL to draw a player's colour
+/// (the software renderer remaps while it draws).  Made once for each pair; src itself is
+/// returned for a picture that is not made of palette indices.
+Material *R_TranslatedMaterial(Material *src, const unsigned char *table);
 
 #endif

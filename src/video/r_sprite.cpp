@@ -1036,7 +1036,10 @@ bool spritepres_t::Draw(const Actor *p)
         flip = sprframe->flip[0];
     }
 
-    // TODO color translation maps, TFF_FULLBRIGHT
+    if (const byte *table = Translation(p))
+        mat = R_TranslatedMaterial(mat, table);
+
+    // TODO TFF_FULLBRIGHT
     int flags = OGLRenderer::BLEND_CONST;
     float alpha = 1.0;
     if (state->frame & TFF_TRANSMASK)

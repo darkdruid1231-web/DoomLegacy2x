@@ -204,7 +204,13 @@ void Material::Draw(float x, float y, int scrn)
     if (rendermode == render_opengl)
     {
         if (oglrenderer && oglrenderer->ReadyToDraw())
-            oglrenderer->Draw2DGraphic_Doom(x, y, this, scrn & V_FLAGMASK);
+        {
+            // OpenGL cannot remap while it draws: it needs the remapped picture
+            Material *m = (scrn & V_MAP) && current_colormap
+                              ? R_TranslatedMaterial(this, current_colormap)
+                              : this;
+            oglrenderer->Draw2DGraphic_Doom(x, y, m, scrn & V_FLAGMASK);
+        }
         return;
     }
 
