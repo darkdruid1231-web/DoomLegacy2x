@@ -94,7 +94,7 @@ void SplitScreen_OnChange()
         CONS_Printf("Splitscreen demo: %d viewports\n", n);
 }
 
-static CV_PossibleValue_t CV_Splitscreen[] = {{0, "MIN"}, {3, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t CV_Splitscreen[] = {{0, "MIN"}, {NUM_LOCALHUMANS - 1, "MAX"}, {0, NULL}};
 consvar_t cv_splitscreen = {"splitscreen", "0", CV_CALL, CV_Splitscreen, SplitScreen_OnChange};
 
 //=========================================================================

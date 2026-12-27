@@ -621,7 +621,10 @@ void GameInfo::Drawer()
                 R.R_RenderPlayerView(p);
         }
 
+        if (rendermode == render_soft && n > 1)
+            V_SetSplitHud(n, i);
         hud.Draw(p, i); // draw hud on top anyway (uses Texture::Draw funcs)
+        V_ResetSplitHud();
         if (devparm && rendermode == render_opengl) {
             GLenum err;
             while ((err = glGetError()) != GL_NO_ERROR)

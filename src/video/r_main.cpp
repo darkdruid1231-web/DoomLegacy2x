@@ -43,6 +43,7 @@
 #include "r_bsp.h"
 #include "r_data.h"
 #include "r_draw.h"
+#include "splitlayout.h"
 #include "r_plane.h"
 #include "r_render.h"
 #include "r_segs.h"
@@ -369,18 +370,14 @@ void R_ExecuteSetViewSize()
     if (rendermode != render_soft)
         return;
 
-    // Compute per-player viewport dimensions for split-screen.
-    // 2-player (top/bottom): full width, half height each.
-    // 3-4 player (quadrants): half width, half height each.
-    int hhh = vid.height;
-    int www = vid.width;
-    if (cv_splitscreen.value >= 1)
-        hhh /= 2;  // 2+ players: each viewport is half the screen height
-    if (cv_splitscreen.value >= 2)
-        www /= 2;  // 3-4 players: each viewport is half the screen width
+    // every split-screen view is one cell of the layout
+    int cols, rows;
+    SplitGrid(1 + cv_splitscreen.value, cols, rows);
+    int www = vid.width / cols;
+    int hhh = vid.height / rows;
 
     // added 01-01-98: full screen view, without statusbar
-    if (cv_viewsize.value > 10) // no statusbar
+    if (cv_viewsize.value > 10 || cv_splitscreen.value) // no statusbar
     {
         viewwidth  = www;
         viewheight = hhh;
@@ -402,10 +399,10 @@ void R_ExecuteSetViewSize()
     // added:01-02-98:aspect ratio is now correct, added an 'projectiony'
     //       since the scale is not always the same between horiz. & vert.
     projection = centerxfrac;
-    // projectiony: vertical projection scale. Use www (per-viewport width) so that the
-    // aspect ratio is computed relative to the actual viewport, not the full screen.
-    if (www > 0 && BASEVIDHEIGHT > 0)
-        projectiony = ((vid.height * centerx * BASEVIDWIDTH) / BASEVIDHEIGHT) / www;
+    // projectiony: vertical projection scale. The pixel aspect ratio belongs to the whole
+    // screen, however small the view is.
+    if (vid.width > 0)
+        projectiony = ((vid.height * centerx * BASEVIDWIDTH) / BASEVIDHEIGHT) / vid.width;
     else
         projectiony = 0;
 
@@ -435,8 +432,17 @@ void R_ExecuteSetViewSize()
     pspritescale = fixed_t(viewwidth) / BASEVIDWIDTH;
     pspriteiscale = fixed_t(BASEVIDWIDTH) / viewwidth; // x axis scale
     // added:02-02-98:now aspect ratio correct for psprites
-    // Use www (per-viewport width) to get correct aspect ratio in split-screen.
-    pspriteyscale = fixed_t((vid.height * viewwidth) / www) / BASEVIDHEIGHT;
+    pspriteyscale = fixed_t((vid.height * viewwidth) / vid.width) / BASEVIDHEIGHT;
+
+    // In split screen the weapon is the full-screen one shrunk, standing on the bottom of the view.
+    if (cv_splitscreen.value)
+    {
+        int shrink = SplitShrink(1 + cv_splitscreen.value);
+        pspritescale = fixed_t(vid.width / shrink) / BASEVIDWIDTH;
+        pspriteiscale = fixed_t(BASEVIDWIDTH) / (vid.width / shrink);
+        pspriteyscale = fixed_t(vid.height / shrink) / BASEVIDHEIGHT;
+        centerypsp = viewheight - vid.height / shrink / 2;
+    }
 
     int i;
 
@@ -731,10 +737,13 @@ void Rend::R_SetupFrame(PlayerInfo *player)
         // WARNING : a should be unsigned but to add with 2048, it isn't !
 #define AIMINGTODY(a) (finetangent[(2048 + (int(a) >> ANGLETOFINESHIFT)) & FINEMASK] * 160).floor()
 
-        if (!cv_splitscreen.value)
-            dy = AIMINGTODY(aimingangle) * viewheight / BASEVIDHEIGHT;
-        else
-            dy = AIMINGTODY(aimingangle) * viewheight * 2 / BASEVIDHEIGHT;
+        dy = AIMINGTODY(aimingangle) * viewheight / BASEVIDHEIGHT;
+        if (cv_splitscreen.value)
+        {
+            int cols, rows;
+            SplitGrid(1 + cv_splitscreen.value, cols, rows);
+            dy *= rows; // look up and down as far as a full-height view does
+        }
 
         yslope = &yslopetab[(3 * viewheight / 2) - dy];
     }
@@ -747,74 +756,24 @@ void Rend::R_SetupFrame(PlayerInfo *player)
 
 void R_SetViewport(int viewport)
 {
-    // Support up to 4 viewports for split-screen
+    ylookup = ylookup1;
+    vid.scaledofs = 0;
+
     if (cv_splitscreen.value == 0) // Single player
     {
         viewwindowx = (vid.width - viewwidth) >> 1;
         viewwindowy = (vid.height - viewheight) >> 1;
-        ylookup = ylookup1;
-        vid.scaledofs = 0;
-    }
-    else if (cv_splitscreen.value == 1) // 2 players (top/bottom)
-    {
-        if (viewport == 0) // Player 1 (top)
-        {
-            viewwindowx = (vid.width - viewwidth) >> 1;
-            viewwindowy = 0;
-            ylookup = ylookup1;
-            vid.scaledofs = -vid.width * vid.height / 2;
-        }
-        else // Player 2 (bottom)
-        {
-            viewwindowx = (vid.width - viewwidth) >> 1;
-            viewwindowy = vid.height / 2;
-            ylookup = ylookup2;
-            vid.scaledofs = 0;
-        }
-    }
-    else if (cv_splitscreen.value >= 2) // 3-4 players (quadrants)
-    {
-        int quadrant_width = vid.width / 2;
-        int quadrant_height = vid.height / 2;
-
-        if (viewport == 0) // Player 1 (top-left)
-        {
-            viewwindowx = (quadrant_width - viewwidth) >> 1;
-            viewwindowy = 0;
-            ylookup = ylookup1;
-            vid.scaledofs = -quadrant_width * quadrant_height / 2;
-        }
-        else if (viewport == 1) // Player 2 (top-right)
-        {
-            viewwindowx = quadrant_width + ((quadrant_width - viewwidth) >> 1);
-            viewwindowy = 0;
-            ylookup = ylookup1;
-            vid.scaledofs = quadrant_width * quadrant_height / 2;
-        }
-        else if (viewport == 2) // Player 3 (bottom-left)
-        {
-            viewwindowx = (quadrant_width - viewwidth) >> 1;
-            viewwindowy = quadrant_height;
-            ylookup = ylookup2;
-            vid.scaledofs = -quadrant_width * quadrant_height / 2;
-        }
-        else // Player 4 (bottom-right)
-        {
-            viewwindowx = quadrant_width + ((quadrant_width - viewwidth) >> 1);
-            viewwindowy = quadrant_height;
-            ylookup = ylookup2;
-            vid.scaledofs = quadrant_width * quadrant_height / 2;
-        }
+        return;
     }
 
-    // For split-screen, viewwindowx/viewwindowy change each player.
-    // Rebuild columnofs[] and ylookup[] for the current viewport position,
-    // and rebuild the angle-to-x tables (xtoviewangle/viewangletox/clipangle).
-    if (cv_splitscreen.value > 0)
-    {
-        R_InitViewBuffer(viewwidth, viewheight);
-        R_InitTextureMapping();
-    }
+    SplitCell c = SplitViewCell(1 + cv_splitscreen.value, viewport, vid.width, vid.height);
+    viewwindowx = c.x + ((c.w - viewwidth) >> 1);
+    viewwindowy = c.y + ((c.h - viewheight) >> 1);
+
+    // Each view starts at another place on the screen: rebuild columnofs[] and ylookup[] for it,
+    // and the angle-to-x tables (xtoviewangle/viewangletox/clipangle).
+    R_InitViewBuffer(viewwidth, viewheight);
+    R_InitTextureMapping();
 }
 
 // ================
@@ -943,7 +902,7 @@ void Rend::R_RenderPlayerView(PlayerInfo *player)
     if (true) // && !LocalPlayers[i].chasecam)
     {
         int c = 1; // LocalPlayers[i].crosshair & 3;
-        crosshair[c - 1]->Draw(vid.width >> 1, viewwindowy + (viewheight >> 1), V_TL | V_SSIZE);
+        crosshair[c - 1]->Draw(viewwindowx + (viewwidth >> 1), viewwindowy + (viewheight >> 1), V_TL | V_SSIZE);
     }
     vid.scaledofs = temp;
 }

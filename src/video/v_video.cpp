@@ -32,6 +32,7 @@
 
 #include "screen.h"
 #include "v_video.h"
+#include "splitlayout.h"
 #include "w_wad.h"
 
 #include "i_video.h"
@@ -49,6 +50,20 @@ byte *current_colormap; // for applying colormaps to Drawn Textures
 //=================================================================
 //                    2D Drawing of Textures
 //=================================================================
+
+static SplitCell split_cell;
+static int split_shrink = 1; // 1: drawing on the whole screen
+
+void V_SetSplitHud(int players, int view)
+{
+    split_cell = SplitViewCell(players, view, vid.width, vid.height);
+    split_shrink = SplitShrink(players);
+}
+
+void V_ResetSplitHud()
+{
+    split_shrink = 1;
+}
 
 void Material::Draw(float x, float y, int scrn)
 {
@@ -81,23 +96,21 @@ void Material::Draw(float x, float y, int scrn)
     // clipping to LFB
     int x2, y2; // clipped past-the-end coords of the lower right corner in LFB
 
-    if (flags & V_SSIZE)
+    float scalex = flags & V_SSIZE ? vid.dupx : 1;
+    float scaley = flags & V_SSIZE ? vid.dupy : 1;
+    if (split_shrink > 1)
     {
-        x -= leftoffs * vid.dupx;
-        y -= topoffs * vid.dupy;
-        x2 = min(int(x + worldwidth * vid.dupx), vid.width);
-        y2 = masked ? int(y + worldheight * vid.dupy)
-                    : min(int(y + worldheight * vid.dupy), vid.height);
-        colfrac /= vid.dupx;
-        rowfrac /= vid.dupy;
+        SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, x, y);
+        scalex /= split_shrink;
+        scaley /= split_shrink;
     }
-    else
-    {
-        x -= leftoffs;
-        y -= topoffs;
-        x2 = min(int(x + worldwidth), vid.width);
-        y2 = masked ? int(y + worldheight) : min(int(y + worldheight), vid.height);
-    }
+
+    x -= leftoffs * scalex;
+    y -= topoffs * scaley;
+    x2 = min(int(x + worldwidth * scalex), vid.width);
+    y2 = masked ? int(y + worldheight * scaley) : min(int(y + worldheight * scaley), vid.height);
+    colfrac /= scalex;
+    rowfrac /= scaley;
 
     // clipped upper left corner
     int x1 = max(int(x), 0);
@@ -567,10 +580,17 @@ void V_DrawFill(int x, int y, int w, int h, int c)
         return;
     }
 
-    byte *dest = swpixel::At(0, x * vid.dupx, y * vid.dupy);
-
+    float px = x * vid.dupx, py = y * vid.dupy;
     w *= vid.dupx;
     h *= vid.dupy;
+    if (split_shrink > 1)
+    {
+        SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, px, py);
+        w /= split_shrink;
+        h /= split_shrink;
+    }
+
+    byte *dest = swpixel::At(0, px, py);
 
     for (int v = 0; v < h; v++, dest += swpixel::RowBytes())
         swpixel::Fill(dest, w, byte(c));

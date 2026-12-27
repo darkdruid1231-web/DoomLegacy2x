@@ -367,6 +367,12 @@ target_include_directories(test_successor_gtest PRIVATE ${CMAKE_SOURCE_DIR}/incl
 target_link_libraries(test_successor_gtest PRIVATE gtest gtest_main)
 add_test(NAME successor_gtest COMMAND test_successor_gtest)
 
+# test_splitlayout_gtest — where each player's view goes on a split screen.
+add_executable(test_splitlayout_gtest unit/test_splitlayout_gtest.cpp)
+target_include_directories(test_splitlayout_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_splitlayout_gtest PRIVATE gtest gtest_main)
+add_test(NAME splitlayout_gtest COMMAND test_splitlayout_gtest)
+
 # test_netprobe_gtest — asking whether a player can be reached, over loopback.
 add_executable(test_netprobe_gtest unit/test_netprobe_gtest.cpp ../net/n_probe.cpp)
 target_include_directories(test_netprobe_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include ${ENET_INCLUDE_DIRS})
@@ -1082,6 +1088,11 @@ add_test(NAME fsconstants_gtest COMMAND test_fsconstants_gtest)
 add_test(NAME fsflags_system
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_fsflags_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(fsflags_system PROPERTIES SKIP_RETURN_CODE 77)
+
+# splitscreen_views — 2 to 8 local players each get a drawn view (software renderer).
+add_test(NAME splitscreen_views
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_splitscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(splitscreen_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
 # fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
 add_test(NAME fsfuncs_system

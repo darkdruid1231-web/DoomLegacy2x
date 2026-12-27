@@ -660,11 +660,12 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
     const int largeammo = 1994; // means "n/a"
     int i;
 
-    statusbar_on = (cv_viewsize.value < 11) || automap.active;
+    // a split-screen view is too small for the status bar: it gets the overlay
+    statusbar_on = (cv_viewsize.value < 11 && !cv_splitscreen.value) || automap.active;
 
     // status bar overlay at viewsize 11
     // 1x r_main.c: no overlay status bar in Chex Quest
-    overlay_on = (cv_viewsize.value == 11) && !D_IsChexQuest();
+    overlay_on = (cv_viewsize.value == 11 || cv_splitscreen.value) && !D_IsChexQuest();
     if (overlay_on)
         fgbuffer |= V_TL;
     else
@@ -930,7 +931,7 @@ void HUD::ST_Recalc()
             break;
     }
 
-    if (cv_scalestatusbar.value || cv_viewsize.value > 10)
+    if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
     {
         fgbuffer = FG | V_SCALE; // scale patch by default
 

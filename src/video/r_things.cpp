@@ -815,10 +815,7 @@ void Rend::R_DrawPSprite(pspdef_t *psp)
     // store information in a vissprite
     vissprite_t avis;
     vissprite_t *vis = &avis;
-    if (cv_splitscreen.value)
-        vis->sprite_top = 120;
-    else
-        vis->sprite_top = BASEYCENTER;
+    vis->sprite_top = BASEYCENTER;
 
     vis->sprite_top += -psp->sy + mat->topoffs + 0.5f;
     vis->floorclip = 0;

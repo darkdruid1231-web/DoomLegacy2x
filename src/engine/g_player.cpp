@@ -59,7 +59,11 @@ LocalPlayerInfo LocalPlayers[NUM_LOCALPLAYERS] = {
     LocalPlayerInfo("Bruce", 0),
     LocalPlayerInfo("Dick", 1),
     LocalPlayerInfo("Alfred", 2),
-    LocalPlayerInfo("Barbara", 3)};
+    LocalPlayerInfo("Barbara", 3),
+    LocalPlayerInfo("Selina", 4),
+    LocalPlayerInfo("Harvey", 5),
+    LocalPlayerInfo("Lucius", 6),
+    LocalPlayerInfo("Helena", 7)};
 
 /// Locally observed players (multiple viewports...)
 vector<PlayerInfo *> ViewPlayers;

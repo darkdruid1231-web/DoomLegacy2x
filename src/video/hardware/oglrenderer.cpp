@@ -68,6 +68,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 
 #include "frame_dump.h"
 #include "hardware/oglhelpers.hpp"
+#include "splitlayout.h"
 #include "hardware/oglrenderer.hpp"
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
@@ -2154,24 +2155,24 @@ void OGLRenderer::SetFullScreenViewport()
 void OGLRenderer::SetViewport(unsigned vp)
 {
     // Splitscreen.
-    unsigned n = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS) - 1;
+    unsigned players = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS);
 
-    if (vp > n)
+    if (vp >= players)
         return;
 
-    viewportdef_t *v = &gl_viewports[n][vp];
-
 #ifdef SDL2
-    viewportw = GLint(SDL_GetWindowWidth(screen) * v->w);
-    viewporth = GLint(SDL_GetWindowHeight(screen) * v->h);
-    viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(GLint(SDL_GetWindowWidth(screen) * v->x), GLint(SDL_GetWindowHeight(screen) * v->y), viewportw, viewporth);
+    int width = SDL_GetWindowWidth(screen);
+    int height = SDL_GetWindowHeight(screen);
 #else
-    viewportw = GLint(screen->w * v->w);
-    viewporth = GLint(screen->h * v->h);
-    viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(GLint(screen->w * v->x), GLint(screen->h * v->y), viewportw, viewporth);
+    int width = screen->w;
+    int height = screen->h;
 #endif
+
+    SplitCell c = SplitViewCell(players, vp, width, height);
+    viewportw = c.w;
+    viewporth = c.h;
+    viewportar = GLfloat(viewportw) / viewporth;
+    glViewport(c.x, height - c.y - c.h, viewportw, viewporth); // GL counts y from the bottom
 }
 
 /// Set up the GL matrices so that we can draw 2D stuff like menus.

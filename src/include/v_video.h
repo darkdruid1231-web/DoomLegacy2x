@@ -46,6 +46,10 @@ enum texture_draw_e
     V_SCREENMASK = 0xF
 };
 
+/// Software renderer: shrink 2D drawing into one split-screen view (splitlayout.h) until reset.
+void V_SetSplitHud(int players, int view);
+void V_ResetSplitHud();
+
 /// \brief ABC for fonts
 class font_t
 {
