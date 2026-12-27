@@ -137,3 +137,19 @@ TEST(PadSticks, RightTurnsRightAndUpLooksUp)
     PadMove half = PadSticks(0, 0, 19660, 0, 100, 80); // 0.6 of the way: 0.5 past the middle
     EXPECT_NEAR(half.yaw, right.yaw / 4, 4);
 }
+
+TEST(PadSticks, TheDeadzoneIsThePlayersChoice)
+{
+    // a stick a tenth over
+    EXPECT_EQ(PadSticks(3277, 0, 0, 0, 0x32, 0x28).side, 0);
+    EXPECT_GT(PadSticks(3277, 0, 0, 0, 0x32, 0x28, 5).side, 0);
+    EXPECT_EQ(PadSticks(11000, 0, 0, 0, 0x32, 0x28, 40).side, 0);
+}
+
+TEST(PadSticks, SoIsHowFastTheyTurn)
+{
+    PadMove normal = PadSticks(0, 0, 32767, -32767, 0x32, 0x28);
+    PadMove fast = PadSticks(0, 0, 32767, -32767, 0x32, 0x28, 20, 150);
+    EXPECT_EQ(fast.yaw, normal.yaw * 3 / 2);
+    EXPECT_EQ(fast.pitch, normal.pitch * 3 / 2);
+}

@@ -107,6 +107,14 @@ class LocalPlayerInfo : public PlayerOptions
     bool autorun;
     int crosshair; // TODO problem
 
+    /// @name This player's controller
+    //@{
+    bool pad_rumble = true;
+    bool pad_gyro = false;
+    int pad_turning = 100; ///< percent
+    int pad_deadzone = 20; ///< percent
+    //@}
+
     int pnumber;            ///< player number the server sent during joining
     class PlayerInfo *info; ///< Pointer to the corresponding (ghosted) PlayerInfo object.
     class BotAI *ai;        ///< possible bot AI controlling the player
@@ -228,6 +236,7 @@ class PlayerInfo : public NetConnection
 
     // HUD flashes
     int palette;
+    int shots = 0; ///< shots fired so far, for the rumble of their controller
     int damagecount;
     int bonuscount;
     /// 1x d_player.h:216: status bar pickup flash timers (cvar pickupflash), counted down in Ticker.

@@ -28,6 +28,10 @@ struct Profile
     int pclass = 0; ///< index into the game's player classes
     int crosshair = 0;
     bool autoaim = true;
+    bool rumble = true;
+    int turning = 100; ///< how fast the right stick turns, percent
+    int deadzone = 20; ///< middle of a stick that does nothing, percent
+    bool gyro = false;
 };
 
 class Panel
@@ -50,12 +54,16 @@ class Panel
         CLASS,
         CROSSHAIR,
         AUTOAIM,
+        RUMBLE,
+        TURNING,
+        DEADZONE,
+        GYRO,
         DONE
     };
 
     Panel() : Panel(Profile(), 1, 1) {}
 
-    Panel(const Profile &p, int skins, int classes) : now(p), num_skins(skins), num_classes(classes)
+    Panel(const Profile &p, int skins, int classes, bool has_gyro = false) : now(p), num_skins(skins), num_classes(classes)
     {
         rows = {NAME, COLOUR};
         if (skins > 1)
@@ -64,6 +72,11 @@ class Panel
             rows.push_back(CLASS);
         rows.push_back(CROSSHAIR);
         rows.push_back(AUTOAIM);
+        rows.push_back(RUMBLE);
+        rows.push_back(TURNING);
+        rows.push_back(DEADZONE);
+        if (has_gyro)
+            rows.push_back(GYRO);
         rows.push_back(DONE);
 
         names = {"Doomguy", "Ranger", "Sarge", "Phobos", "Deimos", "Reaper", "Slayer", "Daisy"};
@@ -157,6 +170,11 @@ class Panel
         return (v + d + n) % n;
     }
 
+    static int Clamp(int v, int low, int high)
+    {
+        return v < low ? low : v > high ? high : v;
+    }
+
     void Change(int d)
     {
         switch (Row())
@@ -188,6 +206,18 @@ class Panel
             break;
         case AUTOAIM:
             now.autoaim = !now.autoaim;
+            break;
+        case RUMBLE:
+            now.rumble = !now.rumble;
+            break;
+        case TURNING:
+            now.turning = Clamp(now.turning + 25 * d, 25, 200);
+            break;
+        case DEADZONE:
+            now.deadzone = Clamp(now.deadzone + 5 * d, 5, 40);
+            break;
+        case GYRO:
+            now.gyro = !now.gyro;
             break;
         default:
             break;

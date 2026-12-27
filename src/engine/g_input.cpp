@@ -860,6 +860,15 @@ void G_SavePlayerPrefs(FILE *f)
             fprintf(f, "player %d skin \"%s\"\n", i, R_SkinName(p->skin));
         if (p->ptype >= 0)
             fprintf(f, "player %d species %d\n", i, p->ptype);
+        // controller settings, when they are not the usual ones
+        if (!p->pad_rumble)
+            fprintf(f, "player %d rumble 0\n", i);
+        if (p->pad_turning != 100)
+            fprintf(f, "player %d turnspeed %d\n", i, p->pad_turning);
+        if (p->pad_deadzone != 20)
+            fprintf(f, "player %d deadzone %d\n", i, p->pad_deadzone);
+        if (p->pad_gyro)
+            fprintf(f, "player %d gyro 1\n", i);
         fprintf(f, "player %d autoaim %d\n", i, p->autoaim);
         fprintf(f, "player %d messages %d\n", i, p->messagefilter);
         fprintf(f, "player %d autorun %d\n", i, p->autorun);
