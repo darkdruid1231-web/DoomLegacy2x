@@ -27,6 +27,9 @@
 #endif
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
 #define GLEW_NO_GDL
+#include "crosshair.h"
+#include "sprite_geom.h"
+#include "sprite_halo.h"
 #include "palettecopy.h"
 #include <GL/glew.h>
 #endif
@@ -265,9 +268,8 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                         sm = sf->tex[r];
                     if (sm)
                     {
-                        float top = sm->topoffs, bot = top - sm->worldheight;
-                        float hgt = bot < 0 ? sm->worldheight : top; // the sprite is lifted onto the floor
-                        fl.coronaz = da->pos.z.Float() + 0.5f * hgt;
+                        const float top = SpriteTop(sm->topoffs, sm->worldheight);
+                        fl.coronaz = da->pos.z.Float() + top - 0.5f * sm->worldheight;
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
@@ -322,6 +324,9 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     fl.b = spriteLightTable[j].b;
                     fl.radius = spriteLightTable[j].radius;
                     fl.isProjectile = true;
+                    const statenum_t st = statenum_t(da->state - states);
+                    fl.corona = SpriteHasHalo(spr, (st >= S_EXPLODE1 && st <= S_EXPLODE3) ||
+                                                   (st >= S_FATSHOTX1 && st <= S_FATSHOTX3));
                     framelights.push_back(fl);
                     break;
                 }
@@ -2541,21 +2546,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     glPopMatrix();
     Setup2DMode();
 
-    // Find the LocalPlayerInfo that owns this PlayerInfo so we use the correct
-    // crosshair setting for each viewport rather than hardcoding LocalPlayers[0].
-    LocalPlayerInfo *lpi = nullptr;
-    for (int k = 0; k < NUM_LOCALPLAYERS; k++)
-    {
-        if (LocalPlayers[k].info == player)
-        {
-            lpi = &LocalPlayers[k];
-            break;
-        }
-    }
-    if (player->pawn && lpi && lpi->crosshair)
+    if (int c = R_CrosshairStyle(player))
     {
         extern Material *crosshair[];
-        int c = lpi->crosshair & 3;
         Material *mat = crosshair[c - 1];
 
         GLfloat top, left, bottom, right;
@@ -4484,8 +4477,8 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     {
         float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
         float left = mat->leftoffs, right = left - mat->worldwidth;
-        float top = mat->topoffs, bottom = top - mat->worldheight;
-        if (bottom < 0) { top += -bottom; bottom = 0.0f; } else bottom = 0.0f;
+        const float top = SpriteTop(mat->topoffs, mat->worldheight);
+        const float bottom = top - mat->worldheight;
         const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);
         const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
         const float tl = (flags & FLIP_X) ? 1.0f : 0.0f, tr = (flags & FLIP_X) ? 0.0f : 1.0f;
@@ -4556,14 +4549,8 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     left = mat->leftoffs;
     right = left - mat->worldwidth;
 
-    top = mat->topoffs;
+    top = SpriteTop(mat->topoffs, mat->worldheight);
     bottom = top - mat->worldheight;
-
-    // If the sprite extends below the actor's origin (floor level), lift it up
-    // so its bottom edge sits exactly on the floor instead of clipping through it.
-    float zoffset = (bottom < 0) ? -bottom : 0.0f;
-    top += zoffset;
-    bottom = 0.0f;
 
     GLfloat saved_mv[16];
     memcpy(saved_mv, cached_mv, 64);
