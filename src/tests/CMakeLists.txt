@@ -1160,6 +1160,11 @@ add_test(NAME splitscreen_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_splitscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(splitscreen_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
+# crosshair_views - drawn when switched on, and never over a demo.
+add_test(NAME crosshair_views
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(crosshair_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
 add_test(NAME fsfuncs_system
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

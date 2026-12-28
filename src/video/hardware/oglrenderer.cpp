@@ -27,6 +27,7 @@
 #endif
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
 #define GLEW_NO_GDL
+#include "crosshair.h"
 #include "sprite_geom.h"
 #include "sprite_halo.h"
 #include "palettecopy.h"
@@ -2545,21 +2546,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     glPopMatrix();
     Setup2DMode();
 
-    // Find the LocalPlayerInfo that owns this PlayerInfo so we use the correct
-    // crosshair setting for each viewport rather than hardcoding LocalPlayers[0].
-    LocalPlayerInfo *lpi = nullptr;
-    for (int k = 0; k < NUM_LOCALPLAYERS; k++)
-    {
-        if (LocalPlayers[k].info == player)
-        {
-            lpi = &LocalPlayers[k];
-            break;
-        }
-    }
-    if (player->pawn && lpi && lpi->crosshair)
+    if (int c = R_CrosshairStyle(player))
     {
         extern Material *crosshair[];
-        int c = lpi->crosshair & 3;
         Material *mat = crosshair[c - 1];
 
         GLfloat top, left, bottom, right;

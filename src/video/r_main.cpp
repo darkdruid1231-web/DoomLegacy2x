@@ -21,6 +21,7 @@
 /// \file
 /// \brief Rendering main loop and setup, utility functions (BSP, geometry, trigonometry).
 
+#include "crosshair.h"
 #include "tiredrun.h"
 #include "doomdef.h"
 
@@ -791,6 +792,18 @@ void R_SetViewport(int viewport)
 // but I suspect network may have problems with the video buffer being locked
 // for all duration of rendering, and being released only once at the end..
 // I mean, there is a win16lock() or something that lasts all the rendering,
+int R_CrosshairStyle(const PlayerInfo *player)
+{
+    if (demoplayback || !player->pawn || player->pov != player->pawn)
+        return 0;
+
+    for (int k = 0; k < NUM_LOCALPLAYERS; k++)
+        if (LocalPlayers[k].info == player)
+            return LocalPlayers[k].crosshair & 3;
+
+    return 0;
+}
+
 // so maybe we should release screen lock before each netupdate below..?
 
 void Rend::R_RenderPlayerView(PlayerInfo *player)
@@ -903,13 +916,11 @@ void Rend::R_RenderPlayerView(PlayerInfo *player)
     // NetUpdate ();
     player->pawn->flags &= ~MF_NOSECTOR; // don't show self (uninit) clientprediction code
 
-    // draw the crosshair, not with chasecam
-    int temp = vid.scaledofs; // ugly HACK
-    vid.scaledofs = 0;
-    if (true) // && !LocalPlayers[i].chasecam)
+    if (int c = R_CrosshairStyle(player))
     {
-        int c = 1; // LocalPlayers[i].crosshair & 3;
+        int temp = vid.scaledofs; // ugly HACK
+        vid.scaledofs = 0;
         crosshair[c - 1]->Draw(viewwindowx + (viewwidth >> 1), viewwindowy + (viewheight >> 1), V_TL | V_SSIZE);
+        vid.scaledofs = temp;
     }
-    vid.scaledofs = temp;
 }
