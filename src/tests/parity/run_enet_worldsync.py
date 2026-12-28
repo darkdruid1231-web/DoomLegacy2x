@@ -101,7 +101,7 @@ elif SCENARIO == "kick":
     # the second client is kicked at tic 250; only the first stays to the end
     s.update(TICS=500, SERVER_ARGS="-warp 15 -skill 4", CLIENT_ARGS=MOVE)
 elif SCENARIO == "maps":
-    s.update(TICS=500, SERVER_ARGS="-warp 11 -skill 4 -debug game",
+    s.update(TICS=500, LIMIT=180, SERVER_ARGS="-warp 11 -skill 4 -debug game",  # two such breaks
              # time to join between two levels, also for a slow machine on a bad line; the
              # game goes on by itself after intermissiontime (15 s)
              CLIENT_ARGS=MOVE_DEBUG + " -interwait 12000",
