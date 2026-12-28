@@ -622,13 +622,16 @@ void SoundSystem::RestartMusic()
     if (!mus_playing || nomusic || game.dedicated)
         return;
 
-    string name = mus_playing->name;
+    string name = mus_asked;
     StopMusic();
     StartMusic(name.c_str(), true);
 }
 
-bool SoundSystem::StartMusic(const char *name, bool loop)
+bool SoundSystem::StartMusic(const char *asked_name, bool loop)
 {
+    const string asked = asked_name;
+    const char *name = S_MusicLumpName(asked.c_str());
+
     if (mus_playing && mus_playing->name == name)
         return true;
 
@@ -670,6 +673,7 @@ bool SoundSystem::StartMusic(const char *name, bool loop)
     m->length = fc.LumpLength(musiclump);
 
     mus_playing = m;
+    mus_asked = asked;
 
     if (game.dedicated || nomusic)
         return true;

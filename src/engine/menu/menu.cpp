@@ -37,6 +37,7 @@
 #include "doomdef.h"
 
 #include "m_menu.h"
+#include "m_misc.h"
 #include "menu_scroll.h"
 #include "widget.h"
 #include "backends/SoftwareRenderBackend.h"
@@ -1446,7 +1447,6 @@ void Menu::DrawLoad()
 //  and put it in savegamestrings global variable
 void M_ReadSaveStrings()
 {
-    extern char savegamename[200];
     char name[256];
 
     for (int i = 0; i < 6; i++)

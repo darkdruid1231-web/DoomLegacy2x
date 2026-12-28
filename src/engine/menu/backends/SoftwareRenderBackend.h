@@ -27,12 +27,12 @@ class font_t;
 //  SoftwareRenderBackend
 //===========================================================================
 
-/// Production IRenderBackend implementation for software rendering.
+/// Production IMenuRenderBackend implementation for software rendering.
 ///
 /// Wraps the existing font_t and Material APIs.  The draw call sequence
 /// is identical to what widgets currently produce, so this is a drop-in
 /// replacement that preserves existing behavior while enabling testability.
-class SoftwareRenderBackend : public IRenderBackend
+class SoftwareRenderBackend : public IMenuRenderBackend
 {
     font_t *font_ = nullptr;
 

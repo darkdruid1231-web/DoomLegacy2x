@@ -181,6 +181,7 @@ class SoundSystem
     int musicvolume;
     bool mus_paused;          ///< whether music is paused
     musicinfo_t *mus_playing; ///< music currently being played
+    string mus_asked;         ///< the name it was asked for by (DeHackEd may map it to another lump)
 
     unsigned nextcleanup; ///< gametic when to do cleanup
 

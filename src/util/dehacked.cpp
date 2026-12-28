@@ -1332,15 +1332,10 @@ void dehacked_t::Read_Text(int len1, int len2)
             }
     }
 
-    // music table
-    extern char *MusicNames[NUMMUSIC];
-    for (i = 1; i < NUMMUSIC; i++)
-        if (MusicNames[i] && !strncmp(MusicNames[i], s, len1))
-        {
-            strncpy(MusicNames[i], &(s[len1]), len2);
-            MusicNames[i][len2] = '\0';
-            return;
-        }
+    // music table: short names of at most 6 characters, as in 1x (dehacked.c read_text)
+    if (len1 <= 6 && len2 <= 6 &&
+        S_RenameMusic(string(s, len1).c_str(), string(s + len1, len2).c_str()))
+        return;
 
     // text table
     for (i = 0; i < NUMTEXT; i++)

@@ -13,7 +13,7 @@
 /// \brief Unit tests for menu widget draw calls using FakeRenderBackend.
 ///
 /// Verifies that widget Draw() methods produce the expected draw call
-/// sequences via IRenderBackend, without any actual rendering.
+/// sequences via IMenuRenderBackend, without any actual rendering.
 
 #include "menu/widget.h"
 #include "menu/backends/FakeRenderBackend.h"
