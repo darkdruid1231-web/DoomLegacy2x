@@ -379,6 +379,18 @@ target_include_directories(test_padcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inc
 target_link_libraries(test_padcontrol_gtest PRIVATE gtest gtest_main)
 add_test(NAME padcontrol_gtest COMMAND test_padcontrol_gtest)
 
+# test_sprite_geom_gtest - where OpenGL stands a sprite on its thing.
+add_executable(test_sprite_geom_gtest unit/test_sprite_geom_gtest.cpp)
+target_include_directories(test_sprite_geom_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_sprite_geom_gtest PRIVATE gtest gtest_main)
+add_test(NAME sprite_geom_gtest COMMAND test_sprite_geom_gtest)
+
+# test_sprite_halo_gtest - which flying sprites draw a corona.
+add_executable(test_sprite_halo_gtest unit/test_sprite_halo_gtest.cpp)
+target_include_directories(test_sprite_halo_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_sprite_halo_gtest PRIVATE gtest gtest_main)
+add_test(NAME sprite_halo_gtest COMMAND test_sprite_halo_gtest)
+
 # test_silence_gtest — noticing on time that a server has gone quiet.
 add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
 target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)

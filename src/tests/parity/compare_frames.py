@@ -53,8 +53,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
-        "gl_mae": 13.5,
-        "gl_pct": 82.0,
+        "gl_mae": 6.8,
+        "gl_pct": 55.0,
         "view_only": False,
     },
     "colortst": {
