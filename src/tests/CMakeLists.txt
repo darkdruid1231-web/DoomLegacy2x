@@ -709,13 +709,13 @@ target_compile_definitions(test_qmus2mid PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME qmus2mid COMMAND test_qmus2mid ${CMAKE_BINARY_DIR}/DOOM1.WAD)
 set_tests_properties(qmus2mid PROPERTIES SKIP_RETURN_CODE 77)
 
-# MIDI through the soundfont the game falls back to (gm.dls on Windows)
+# MIDI through the soundfont the game ships (get_soundfont.sh fetches it)
 add_executable(test_midi_soundfont unit/test_midi_soundfont.cpp)
 target_include_directories(test_midi_soundfont PRIVATE ${SDL3_INCLUDE_DIRS} ${SDL3MIXER_INCLUDE_DIRS})
 target_link_libraries(test_midi_soundfont PRIVATE ${SDL3MIXER_LIBRARIES} ${SDL3_LIBRARIES})
 target_link_directories(test_midi_soundfont PRIVATE ${SDL3_LIBRARY_DIRS} ${SDL3MIXER_LIBRARY_DIRS})
 target_compile_definitions(test_midi_soundfont PRIVATE SDL_MAIN_HANDLED)
-add_test(NAME midi_soundfont COMMAND test_midi_soundfont)
+add_test(NAME midi_soundfont COMMAND test_midi_soundfont ${CMAKE_BINARY_DIR}/TimGM6mb.sf2)
 set_tests_properties(midi_soundfont PROPERTIES SKIP_RETURN_CODE 77)
 
 # ---------------------------------------------------------------------------

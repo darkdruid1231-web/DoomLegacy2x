@@ -116,6 +116,7 @@ jobs:
         python3 -m zipfile -e freedoom.zip freedoom
         cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-windows/DOOM1.WAD
         cp src/resources/legacy.wad src/build-windows/legacy.wad
+        sh src/get_soundfont.sh src/build-windows
 
     - name: Run tests
       shell: msys2 {0}
@@ -142,6 +143,7 @@ jobs:
       run: |
         mkdir -p src/release
         cp src/build-windows/doomlegacy.exe src/release/
+        cp src/build-windows/TimGM6mb.sf2 src/resources/TimGM6mb-license.txt src/release/
         ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
         # SDL_mixer loads its music decoders while running, so ldd does not list them
         for dll in /ucrt64/bin/{libfluidsynth,libvorbisfile,libFLAC,libmpg123,libopusfile,libwavpack,libxmp,libgme}*.dll; do
@@ -250,6 +252,7 @@ jobs:
         python3 -m zipfile -e freedoom.zip freedoom
         cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-linux/DOOM1.WAD
         cp src/resources/legacy.wad src/build-linux/legacy.wad
+        sh src/get_soundfont.sh src/build-linux
 
     - name: Run tests
       run: |
@@ -292,6 +295,7 @@ jobs:
       run: |
         mkdir -p src/release-linux
         cp src/build-linux/doomlegacy src/release-linux/
+        cp src/build-linux/TimGM6mb.sf2 src/resources/TimGM6mb-license.txt src/release-linux/
 
     - name: Create portable Linux bundle
       if: matrix.shard == 1
@@ -306,6 +310,7 @@ jobs:
 
         # Copy legacy.wad
         cp src/release-linux/legacy.wad src/portable/usr/bin/
+        cp src/release-linux/TimGM6mb.sf2 src/release-linux/TimGM6mb-license.txt src/portable/usr/bin/
 
         # Copy all required libraries
         ldd src/build-linux/doomlegacy | grep "=>" | awk '{print $3}' | grep -v "^$" | while read lib; do

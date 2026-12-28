@@ -1120,9 +1120,10 @@ static std::string I_FindSoundFont()
     asked += ";/usr/share/sounds/sf2/FluidR3_GM.sf2"
              ";/usr/share/soundfonts/FluidR3_GM.sf2"
              ";/usr/share/soundfonts/default.sf2";
-#ifdef _WIN32
-    asked += ";C:\\Windows\\System32\\drivers\\gm.dls";
-#endif
+    // the one that comes with the game, next to the program
+    const char *base = SDL_GetBasePath();
+    if (base)
+        asked += std::string(";") + base + "TimGM6mb.sf2";
 
     size_t start = 0;
     while (start < asked.size())

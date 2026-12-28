@@ -1,8 +1,8 @@
-// Can SDL_mixer play MIDI with the soundfont the game falls back to?
+// Can SDL_mixer play MIDI with the soundfont the game ships?
 //
-// On Windows that is gm.dls, the instrument file the system comes with: without
-// another soundfont it is all the game has for MIDI and MUS music.  Elsewhere the
-// test uses an installed General MIDI soundfont, and skips (77) if there is none.
+// Without one, a Windows system has no MIDI or MUS music.  The test takes the file
+// named (get_soundfont.sh fetches it), or else an installed General MIDI soundfont,
+// and skips (77) if there is neither.
 //
 // A melodic note and a drum hit are rendered to memory, no audio device needed.
 // Usage: test_midi_soundfont [soundfont]
@@ -71,11 +71,7 @@ static int PlayNote(const char *font, unsigned char channel, unsigned char note)
 
 int main(int argc, char **argv)
 {
-    const char *font = argc > 1 ? argv[1] : NULL;
-#ifdef _WIN32
-    if (!font)
-        font = "C:\\Windows\\System32\\drivers\\gm.dls";
-#else
+    const char *font = argc > 1 && SDL_GetPathInfo(argv[1], NULL) ? argv[1] : NULL;
     static const char *const usual[] = {"/usr/share/sounds/sf2/FluidR3_GM.sf2",
                                         "/usr/share/soundfonts/FluidR3_GM.sf2",
                                         "/usr/share/sounds/sf2/default-GM.sf2",
@@ -88,13 +84,7 @@ int main(int argc, char **argv)
         printf("skip: no soundfont installed\n");
         return 77;
     }
-#endif
 
-    if (!SDL_GetPathInfo(font, NULL))
-    {
-        printf("FAIL: %s does not exist\n", font);
-        return 1;
-    }
     if (!MIX_Init())
     {
         printf("FAIL: MIX_Init: %s\n", SDL_GetError());

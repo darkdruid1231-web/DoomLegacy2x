@@ -28,6 +28,18 @@ libraries into a folder of your own and point the build at it:
 | [libjpeg](http://www.ijg.org/) | 6b | libjpeg-dev | The unofficial JPEG reference library. |
 | [GLEW](https://glew.sourceforge.io/) | 2.1+ | libglew-dev | OpenGL Extension Wrangler Library. |
 
+## Music
+
+MIDI and MUS music needs a soundfont. The downloads come with TimGM6mb; for a build of your own,
+fetch it next to the program:
+
+```
+> sh src/get_soundfont.sh src/build
+```
+
+The game uses, in this order: the one named in the `soundfont` setting or in `SDL_SOUNDFONTS`, an
+installed FluidR3 (Linux), then the one next to the program.
+
 ## Required programs
 
 - [GCC](http://gcc.gnu.org/) 4+, the Gnu Compiler Collection which, among other things, is a free C/C++ compiler.
