@@ -20,6 +20,7 @@
 /// \file
 /// \brief SDL video interface
 
+#include "present.h"
 #include "headless.h"
 #include "m_argv.h"
 #include <stdlib.h>
@@ -552,7 +553,8 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h)
 // Makes the software mode window and what draws into it, at vid.width x vid.height.
 static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
 {
-    sdlWindow = SDL_CreateWindow("Doom Legacy", vid.width, vid.height, windowFlags);
+    sdlWindow = SDL_CreateWindow("Doom Legacy", vid.width, vid.height,
+        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (sdlWindow == NULL)
         return false;
     SDL_SetWindowPosition(sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -567,7 +569,8 @@ static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
         SDL_TEXTUREACCESS_STREAMING, vid.width, vid.height);
     if (sdlTexture == NULL)
         return false;
-    SDL_SetTextureScaleMode(sdlTexture, SDL_SCALEMODE_NEAREST);
+    if (!PresentSetup(sdlRenderer, sdlTexture, vid.width, vid.height))
+        return false;
 
     // Surface for direct pixel access: paletted 8-bit for classic mode, 5:5:5 (what the
     // highcolor drawers write) for highcolor. I_FinishUpdate converts it.

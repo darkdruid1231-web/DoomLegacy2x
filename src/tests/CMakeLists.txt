@@ -391,6 +391,12 @@ target_include_directories(test_sprite_halo_gtest PRIVATE ${CMAKE_SOURCE_DIR}/in
 target_link_libraries(test_sprite_halo_gtest PRIVATE gtest gtest_main)
 add_test(NAME sprite_halo_gtest COMMAND test_sprite_halo_gtest)
 
+# test_present_gtest - the software picture keeps its shape in any window.
+add_executable(test_present_gtest unit/test_present_gtest.cpp)
+target_include_directories(test_present_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_present_gtest PRIVATE gtest gtest_main ${SDL3_LIBRARIES})
+add_test(NAME present_gtest COMMAND test_present_gtest)
+
 # test_silence_gtest — noticing on time that a server has gone quiet.
 add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
 target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)

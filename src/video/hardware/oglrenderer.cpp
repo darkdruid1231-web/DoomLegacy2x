@@ -1798,7 +1798,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         screen = NULL;
     }
 
-    surfaceflags = SDL_WINDOW_OPENGL;
+    surfaceflags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (displaymode == 0)
         surfaceflags |= SDL_WINDOW_RESIZABLE;
 
@@ -2018,8 +2018,8 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 // Set up viewport projection matrix, and 2D mode using the new aspect ratio.
 void OGLRenderer::SetFullScreenViewport()
 {
-    viewportw = SDL_GetWindowWidth(screen);
-    viewporth = SDL_GetWindowHeight(screen);
+    // pixels, which on a high-density screen are more than the window's size
+    SDL_GetWindowSizeInPixels(screen, &viewportw, &viewporth);
     viewportar = GLfloat(viewportw) / viewporth;
     glViewport(0, 0, viewportw, viewporth);
     Setup2DMode();
@@ -2035,8 +2035,8 @@ void OGLRenderer::SetViewport(unsigned vp)
     if (vp >= unsigned(cols * rows)) // cells without a player can be drawn in too
         return;
 
-    int width = SDL_GetWindowWidth(screen);
-    int height = SDL_GetWindowHeight(screen);
+    int width = 0, height = 0;
+    SDL_GetWindowSizeInPixels(screen, &width, &height);
 
     SplitCell c = SplitViewCell(players, vp, width, height);
     viewportw = c.w;
