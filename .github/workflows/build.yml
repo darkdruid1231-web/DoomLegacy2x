@@ -149,7 +149,8 @@ jobs:
         for dll in /ucrt64/bin/{libfluidsynth,libvorbisfile,libFLAC,libmpg123,libopusfile,libwavpack,libxmp,libgme}*.dll; do
           [ -f "$dll" ] || continue
           cp "$dll" src/release/
-          ldd "$dll" | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
+          # awk, not grep: a DLL with no further dependencies must not fail the step
+          ldd "$dll" | awk '/\/ucrt64\//{print $3}' | xargs -I{} cp {} src/release/
         done
 
     - name: Package release
