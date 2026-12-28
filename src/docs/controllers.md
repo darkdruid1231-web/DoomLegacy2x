@@ -1,7 +1,8 @@
 # Controllers on a split screen
 
 Up to eight people can play on one screen. Player 1 has the keyboard and mouse;
-a controller can drive any of the eight.
+a controller can drive any of the eight, and others can bring keyboards and mice
+of their own (below).
 
 ## Joining and leaving
 
@@ -46,3 +47,25 @@ D-pad up and down pick a line, left and right change it, **B** or another tap of
 The choices are saved for each player number in `config.cfg` and come back on the
 next run. The same settings are in the menu under *Setup Player*, and on the
 console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|...> <value>`.
+
+# A keyboard and mouse of your own
+
+Controllers are not needed for a second or third player: plug in another keyboard,
+and a mouse if you like. Nothing changes unless somebody asks for it: until then
+every keyboard and mouse drives player 1, as always.
+
+| Do | What happens |
+| --- | --- |
+| Press **Enter** on another keyboard, during a level | That keyboard gets a player of its own |
+| Hold **Enter** and click a mouse | The mouse is that player's too |
+| Hold **Delete** 1.5 s | That player leaves |
+
+Player 1 should have pressed a key before the next keyboard presses Enter: the
+first keyboard used is taken to be player 1's. A keyboard of one's own uses
+player 1's key bindings and mouse settings. Menus, the console and chat stay
+shared.
+
+**Linux:** mice can be told apart, but SDL as usually built reports every
+keyboard as one, so a second keyboard cannot join yet. Windows can.
+
+Not yet tried with real keyboards and mice.

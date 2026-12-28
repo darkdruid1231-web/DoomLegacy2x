@@ -40,6 +40,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 
+#include "i_kbm.h"
 #include "i_pad.h"
 #include "i_system.h"
 #include "i_video.h"
@@ -173,14 +174,17 @@ void ticcmd_t::Clear()
     yaw = pitch = 0;
 }
 
+/// The keys of whoever's ticcmd is being built: the shared ones, or those of their own keyboard.
+static bool *held = gamekeydown;
+
 static inline bool ControlDown(const short *control)
 {
-    return gamekeydown[control[0]] || gamekeydown[control[1]];
+    return held[control[0]] || held[control[1]];
 }
 
 static inline void ReleaseControl(const short *control)
 {
-    gamekeydown[control[0]] = gamekeydown[control[1]] = false;
+    held[control[0]] = held[control[1]] = false;
 }
 
 //! Builds a ticcmd from all of the available inputs
@@ -190,12 +194,18 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
 #define SLOWTURNTICS 6
 
     int cks = pref->controlkeyset;
-    short(*gc)[2] = gamecontrol[cks];
+    const int seat = static_cast<int>(pref - LocalPlayers);
+    // a player with a keyboard of their own uses player 1's controls on it
+    bool *own = seat < NUM_LOCALHUMANS ? I_KbmKeys(seat) : NULL;
+    held = own ? own : gamekeydown;
+    short(*gc)[2] = gamecontrol[own ? 0 : cks];
+    // whose mouse settings count, and whether there is a mouse to speak of
+    const int mouse = own ? 0 : cks;
     PlayerPawn *pawn = pref->info ? pref->info->pawn : NULL;
 
     int speed = ControlDown(gc[gc_speed]) ^ pref->autorun;
     bool mouseaiming =
-        (cks < NUM_MICE) ? ControlDown(gc[gc_mouseaiming]) ^ cv_automlook[cks].value : false;
+        (mouse < NUM_MICE) ? ControlDown(gc[gc_mouseaiming]) ^ cv_automlook[mouse].value : false;
     bool strafe = ControlDown(gc[gc_strafe]);
 
     bool turnright = ControlDown(gc[gc_turnright]);
@@ -299,7 +309,7 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
         }
         else
             for (int i = gc_weapon1; i <= gc_weapon8; i++)
-                if (gamekeydown[gc[i][0]] || gamekeydown[gc[i][1]])
+                if (ControlDown(gc[i]))
                 {
                     buttons |= ((pawn->FindWeapon(i - gc_weapon1) + 1) << WEAPONSHIFT);
                     ReleaseControl(gc[i]);
@@ -331,32 +341,42 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
     }
 
     // Mice.
-    if (cks < NUM_MICE)
+    int mx = 0, my = 0;
+    if (own)
+    {
+        I_KbmMouse(seat, mx, my);
+        mx = int(mx * ((cv_mousesensx[0].value * cv_mousesensx[0].value) / 110.0f + 0.1));
+        my = int(my * ((cv_mousesensy[0].value * cv_mousesensy[0].value) / 110.0f + 0.1));
+    }
+    else if (cks < NUM_MICE)
+    {
+        mx = mousex[cks];
+        my = mousey[cks];
+        mousex[cks] = mousey[cks] = 0;
+    }
+    if (mouse < NUM_MICE)
     {
         if (mouseaiming)
         {
             keyboard_look[cks] = false;
 
             // looking up/down
-            if (cv_invertmouse[cks].value)
-                pitch -= mousey[cks] << 3;
+            if (cv_invertmouse[mouse].value)
+                pitch -= my * 8;
             else
-                pitch += mousey[cks] << 3;
+                pitch += my * 8;
         }
-        else if (cv_mousemove[cks].value)
-            fw += mousey[cks];
+        else if (cv_mousemove[mouse].value)
+            fw += my;
 
         if (strafe)
-            sd += mousex[cks] << 1;
+            sd += mx * 2;
         else
-            yaw -= mousex[cks] << 3;
-
-        mousex[cks] = mousey[cks] = 0;
+            yaw -= mx * 8;
     }
 
     // The controller that drives this player
     PadInput pad;
-    const int seat = static_cast<int>(pref - LocalPlayers);
     if (seat < NUM_LOCALHUMANS && I_PadBuild(seat, forwardspeed[1], sidespeed[1], pad))
     {
         fw += pad.move.forward;
@@ -489,7 +509,8 @@ bool G_MapEventsToControls(event_t *ev)
 {
     if (game.inventory)
         for (unsigned i = 0; i < NUM_LOCALHUMANS; i++)
-            if (LocalPlayers[i].info && LocalPlayers[i].info->InventoryResponder(
+            // (not for one with a keyboard of their own: these keys are not theirs)
+            if (LocalPlayers[i].info && !I_KbmKeys(i) && LocalPlayers[i].info->InventoryResponder(
                                             gamecontrol[LocalPlayers[i].controlkeyset], ev))
                 return true;
 

@@ -27,6 +27,7 @@
 
 #include "command.h"
 #include "d_event.h"
+#include "i_kbm.h"
 #include "i_pad.h"
 #include "keys.h"
 #include "m_menu.h"
@@ -357,7 +358,8 @@ void StampNetMove()
 
 /// -keys "esc down enter wait:70 type:hello look": one key press every few tics, posted like the
 /// keyboard's.  After each, a "KEY" line says which menu and item are showing; "look" only says.
-/// "pad:N:..." works a virtual controller (see I_PadScript) and "quit" ends the run.
+/// "pad:N:..." works a virtual controller (see I_PadScript), "kbd:N:..." and "mouse:N:..."
+/// pretend to be keyboards and mice (see I_KbmScript), and "quit" ends the run.
 void PostKeys()
 {
     static std::vector<std::string> script;
@@ -425,6 +427,11 @@ void PostKeys()
     {
         if (!I_PadScript(word.substr(4)))
             I_Error("-keys: bad controller command '%s'\n", word.c_str());
+    }
+    else if (word.compare(0, 4, "kbd:") == 0 || word.compare(0, 6, "mouse:") == 0)
+    {
+        if (!I_KbmScript(word))
+            I_Error("-keys: bad keyboard or mouse command '%s'\n", word.c_str());
     }
     else if (word == "bs")
         keys.push_back(KEY_BACKSPACE);

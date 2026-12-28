@@ -8,6 +8,7 @@
 
 #include <map>
 #include <math.h>
+#include <stddef.h>
 #include <string>
 
 enum
@@ -76,8 +77,9 @@ class PadSeats
     /// Normally it takes the first player without a controller (player 1 first), and failing
     /// that a new one.  With 'as_new' it wants a player of its own: a new one if there is room,
     /// else one without a controller other than player 1.
+    /// Seats 'taken' by a keyboard of their own are not handed over.
     /// Returns the seat, or -1 if there is none; a seat not yet playing is for the caller to add.
-    int Claim(int id, bool as_new, const bool playing[PAD_SEATS])
+    int Claim(int id, bool as_new, const bool playing[PAD_SEATS], const bool *taken = NULL)
     {
         auto i = pads.find(id);
         if (i == pads.end() || i->second.seat >= 0)
@@ -85,7 +87,7 @@ class PadSeats
 
         int orphan = -1, empty = -1;
         for (int k = as_new ? 1 : 0; k < PAD_SEATS && orphan < 0; k++)
-            if (playing[k] && PadOf(k) < 0)
+            if (playing[k] && PadOf(k) < 0 && !(taken && taken[k]))
                 orphan = k;
         for (int k = 1; k < PAD_SEATS && empty < 0; k++)
             if (!playing[k])

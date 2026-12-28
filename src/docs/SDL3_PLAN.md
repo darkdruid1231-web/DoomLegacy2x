@@ -1,6 +1,7 @@
 # Moving from SDL2 to SDL3
 
-A plan, not yet started. Facts about input are read from the SDL 3.4.2 source
+Steps 1 to 4 are done (2026-12-28), and step 5 is written but not yet tried with
+real devices; step 6 is not started. Facts about input are read from the SDL 3.4.2 source
 (Ubuntu's `libsdl3_3.4.2+ds` tarball); what is not checked is marked so.
 
 ## Why

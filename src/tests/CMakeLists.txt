@@ -379,6 +379,12 @@ target_include_directories(test_padcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inc
 target_link_libraries(test_padcontrol_gtest PRIVATE gtest gtest_main)
 add_test(NAME padcontrol_gtest COMMAND test_padcontrol_gtest)
 
+# test_kbmcontrol_gtest - whose each keyboard and mouse is.
+add_executable(test_kbmcontrol_gtest unit/test_kbmcontrol_gtest.cpp)
+target_include_directories(test_kbmcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_kbmcontrol_gtest PRIVATE gtest gtest_main)
+add_test(NAME kbmcontrol_gtest COMMAND test_kbmcontrol_gtest)
+
 # test_silence_gtest — noticing on time that a server has gone quiet.
 add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
 target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -607,7 +613,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # Game controllers on a split screen, with virtual ones.
-foreach(_s join solo maps setup extras eight)
+foreach(_s join solo maps setup extras eight keyboards)
   add_test(NAME pad_splitscreen_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

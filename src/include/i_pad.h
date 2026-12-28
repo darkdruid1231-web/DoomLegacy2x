@@ -34,6 +34,9 @@ void I_PadTicker(int tics);
 /// Fills in what the controller of a seat wants.  False if the seat has none.
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out);
 
+/// Whether a controller drives the player of this seat.
+bool I_PadHasSeat(int seat);
+
 /// For tests, "pad:N:..." of -keys: virtual controller N is plugged in ("on"), pulled ("off"),
 /// pressed ("a", "start"...), held down ("+back"), let go ("-back") or pushed ("ly:-32767").
 bool I_PadScript(const std::string &command);

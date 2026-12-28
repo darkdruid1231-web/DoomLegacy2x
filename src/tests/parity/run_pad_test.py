@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight|keyboards>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
@@ -13,6 +13,10 @@ extras the controller lights up in its player's colour and shakes when they shoo
        rumble is switched off in the panel, which the next run remembers too
 eight  eight players on a map with four starts, joining and then all changing map: nobody is
        put on top of anybody else
+keyboards
+       (pretend keyboards and mice, not controllers) a second keyboard presses Enter for a player
+       of its own, takes a mouse by clicking it with Enter held, walks with each, and leaves by
+       holding Delete; player 1 stands still throughout
 """
 
 import os
@@ -67,6 +71,11 @@ elif scenario == "eight":
             "".join("pad:%d:start wait:12 " % n for n in range(2, 9)) +
             "wait:60 " + "pad:2:a wait:20 " * 10 + "quit")
     EXTRA = ["-attic", "200", "exitlevel"]
+elif scenario == "keyboards":
+    KEYS = ("wait:20 kbd:1:fire wait:10 kbd:2:enter wait:20 "
+            "kbd:2:+up wait:30 kbd:2:-up wait:50 "
+            "kbd:2:+enter mouse:2:click kbd:2:-enter wait:10 " + "mouse:2:move:0:-100 " * 6 +
+            "wait:30 kbd:2:+delete wait:80 kbd:2:-delete wait:20 quit")
 else:
     dltest.fail("unknown scenario " + scenario)
 
@@ -199,6 +208,20 @@ elif scenario == "eight":
             for a, b in apart[k + 1:]:
                 if abs(x - a) < 32 and abs(y - b) < 32:
                     dltest.fail("two players on top of each other on the %s map: %s" % (what, apart))
+elif scenario == "keyboards":
+    expect("Keyboard is player 2.")
+    expect("Mouse is player 2.")
+    expect("Keyboard left player 2.")
+    if max(counts) != 2 or counts[-1] != 1:
+        dltest.fail("players on the map: at most %d, %d at the end" % (max(counts), counts[-1]))
+    if not all(start in p for p in players if p):
+        dltest.fail("player 1 moved")
+    # once on the keys, once on the mouse
+    moving = [tics[i] for i in range(1, len(players))
+              if len(players[i]) == 2 and len(players[i - 1]) == 2 and players[i] != players[i - 1]]
+    bouts = sum(1 for k, t in enumerate(moving) if k == 0 or t - moving[k - 1] > 20)
+    if bouts != 2:
+        dltest.fail("player 2 moved in %d bouts, not 2 (tics %s)" % (bouts, moving))
 else:
     expect("Controller is player 1.")
     if max(counts) != 1:

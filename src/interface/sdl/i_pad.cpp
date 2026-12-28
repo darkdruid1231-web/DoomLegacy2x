@@ -18,6 +18,7 @@
 #include "g_input.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "i_kbm.h"
 #include "i_pad.h"
 #include "hud.h"
 #include "info.h"
@@ -261,7 +262,10 @@ void Join(SDL_JoystickID id, bool as_new)
 {
     bool playing[PAD_SEATS];
     Playing(playing);
-    int seat = seats.Claim(id, as_new, playing);
+    bool taken[PAD_SEATS];
+    for (int k = 0; k < PAD_SEATS; k++)
+        taken[k] = I_KbmKeys(k) != NULL;
+    int seat = seats.Claim(id, as_new, playing, taken);
     if (seat < 0)
     {
         CONS_Printf("No room for another player.\n");
@@ -527,6 +531,11 @@ void I_PadTicker(int tics)
             CONS_Printf("Controller left player %d.\n", seat + 1);
         }
     }
+}
+
+bool I_PadHasSeat(int seat)
+{
+    return seats.PadOf(seat) >= 0;
 }
 
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)

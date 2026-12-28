@@ -153,3 +153,12 @@ TEST(PadSticks, SoIsHowFastTheyTurn)
     EXPECT_EQ(fast.yaw, normal.yaw * 3 / 2);
     EXPECT_EQ(fast.pitch, normal.pitch * 3 / 2);
 }
+
+TEST(PadSeats, APlayerWithAKeyboardOfTheirOwnIsNotTakenOver)
+{
+    PadSeats pads;
+    pads.Connect(1, "a");
+    const bool two[PAD_SEATS] = {true, true};
+    const bool keyboard[PAD_SEATS] = {true, true}; // both seats are spoken for
+    EXPECT_EQ(pads.Claim(1, false, two, keyboard), 2);
+}

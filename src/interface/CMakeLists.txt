@@ -6,6 +6,7 @@ sdl/i_net.cpp
 sdl/i_sound.cpp
 sdl/i_system.cpp
 sdl/i_pad.cpp
+sdl/i_kbm.cpp
 sdl/i_video.cpp
 )
 

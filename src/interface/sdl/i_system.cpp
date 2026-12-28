@@ -102,6 +102,7 @@ extern SDL_Window* GetSDLWindow();
 #include "d_ticcmd.h"
 #include "m_misc.h"
 
+#include "i_kbm.h"
 #include "i_pad.h"
 #include "i_sound.h"
 #include "i_system.h"
@@ -314,6 +315,10 @@ void I_GetEvent()
                 shiftdown = mod & SDL_KMOD_SHIFT;
                 altdown = mod & SDL_KMOD_ALT;
 
+                if (I_KbmKey(inputEvent.key.which, event.data1, true,
+                             inputEvent.key.repeat || (mod & SDL_KMOD_ALT)))
+                    break; // a player's own keyboard
+
                 // Corresponding ASCII char, if applicable (for console etc.), otherwise zero.
                 event.data2 = KeyUnicode(inputEvent.key.key, inputEvent.key.mod);
 
@@ -328,11 +333,33 @@ void I_GetEvent()
                 shiftdown =
                     inputEvent.key.mod & SDL_KMOD_SHIFT;     // SHIFT may just have been released
                 altdown = inputEvent.key.mod & SDL_KMOD_ALT; // same for ALT
-                D_PostEvent(&event);
+                if (!I_KbmKey(inputEvent.key.which, event.data1, false, false))
+                    D_PostEvent(&event);
+                break;
+
+            case SDL_EVENT_KEYBOARD_REMOVED:
+                I_KbmKeyboardRemoved(inputEvent.kdevice.which);
+                break;
+
+            case SDL_EVENT_MOUSE_REMOVED:
+                I_KbmMouseRemoved(inputEvent.mdevice.which);
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
-                if (cv_usemouse[0].value)
+                if (I_KbmMotion(inputEvent.motion.which, inputEvent.motion.xrel, inputEvent.motion.yrel))
+                    break;
+                if (cv_usemouse[0].value && GetSDLWindow() &&
+                    SDL_GetWindowRelativeMouseMode(GetSDLWindow()))
+                {
+                    // captured for a player with a mouse of their own: the pointer stands
+                    // still, so go by how far the mouse moved
+                    event.type = ev_mouse;
+                    event.data1 = 0;
+                    event.data2 = static_cast<int>(inputEvent.motion.xrel) * 4;
+                    event.data3 = static_cast<int>(inputEvent.motion.yrel) * -4;
+                    D_PostEvent(&event);
+                }
+                else if (cv_usemouse[0].value)
                 {
                     const int x = static_cast<int>(inputEvent.motion.x);
                     const int y = static_cast<int>(inputEvent.motion.y);
@@ -372,6 +399,9 @@ void I_GetEvent()
 
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
+                if (I_KbmButton(inputEvent.button.which, inputEvent.button.button,
+                                inputEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN))
+                    break;
                 if (cv_usemouse[0].value)
                 {
                     if (inputEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
@@ -702,6 +732,9 @@ void I_SysInit()
         setenv("SDL_AUDIO_DRIVER", "dummy", 1);
 #endif
     }
+
+    // Windows tells keyboards apart only when asked (split screen, a keyboard each)
+    SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
 
     // Initialize Audio as well, otherwise DirectX can not use audio
     if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
