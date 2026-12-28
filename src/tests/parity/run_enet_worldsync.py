@@ -176,6 +176,9 @@ STALL = 15 if SCENARIO == "migrate_slow" else 0
 SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
 if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
     HEIR, OTHERS, LEFT = 2, (1,), 2
+# migrate_slow: the host must leave after client 2 knows it is next and while client 1 is still
+# loading.  A fixed tic misses on a busy machine, so the host goes when it has heard from client 2.
+QUIT_ON_HEIR = SCENARIO == "migrate_slow"
 
 if SCENARIO in ("migrate_unreachable", "migrate_unheard"):
     HEIR, OTHERS = 2, (1, 3)
@@ -240,7 +243,9 @@ def server_args():
     if SCENARIO == "hosted_bots" or HOSTQUIT:
         players, hosted = CLIENTS + 1, MOVE.split()  # the host plays too
     if HOSTQUIT:
-        if SCENARIO != "migrate_crash":
+        if QUIT_ON_HEIR:
+            hosted += ["-quitonheir"]
+        elif SCENARIO != "migrate_crash":
             attic = ["-attic", str(HOSTQUIT), "quit"]
         if SCENARIO == "migrate_exit":
             attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
