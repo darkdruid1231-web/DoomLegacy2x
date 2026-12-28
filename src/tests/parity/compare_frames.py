@@ -40,8 +40,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.0,
         "pct": 6.0,
-        "gl_mae": 16.5,
-        "gl_pct": 48.0,
+        "gl_mae": 2.0,
+        "gl_pct": 9.0,
         "view_only": False,
     },
     "demo1_e1m5": {
@@ -53,8 +53,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
-        "gl_mae": 22.0,
-        "gl_pct": 86.0,
+        "gl_mae": 13.5,
+        "gl_pct": 82.0,
         "view_only": False,
     },
     "colortst": {
@@ -69,8 +69,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
-        "gl_mae": 14.0,
-        "gl_pct": 54.0,
+        "gl_mae": 2.8,
+        "gl_pct": 15.0,
         "view_only": True,
     },
     "e1m1_corona": {
@@ -84,8 +84,8 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
-        "gl_mae": 16.5,
-        "gl_pct": 48.0,
+        "gl_mae": 2.0,
+        "gl_pct": 9.0,
         "view_only": False,
     },
     "e1m1_skygen": {
@@ -99,8 +99,8 @@ SCENES = {
         "thr": 8,
         "mae": 3.0,
         "pct": 10.0,
-        "gl_mae": 12.0,
-        "gl_pct": 42.0,
+        "gl_mae": 2.0,
+        "gl_pct": 9.0,
         "view_only": True,
     },
 }
@@ -109,8 +109,8 @@ SCENES = {
 # 2.x value 1 is LN (linear mag, nearest mip), the closest of its four modes. Coronas
 # stay at each engine's default (1.x All, 2.x On). PostFX stays off. Shadows are a 2.x
 # addition, so the matched shot turns them off. vid_wait/vsync off so llvmpipe does not
-# wait for a retrace. gl_mae/gl_pct are the llvmpipe captures (E1M1 full MAE 14.3,
-# DEMO1 19.8, colortst view 11.2).
+# wait for a retrace. gl_mae/gl_pct are the llvmpipe captures at 640x480 (view MAE: E1M1 1.3,
+# colortst 1.9; DEMO1 12.0, still open: blood spray low on the screen and one extra corona).
 GL_CFG = (
     "gr_filtermode 1\n"
     "gr_anisotropy 1\n"
@@ -486,6 +486,10 @@ def gl_unavailable(logpath):
 
 def _run(args, sc, scene):
     w, h, tic = sc["w"], sc["h"], sc["tic"]
+    if args.renderer == "gl":
+        # 4:3, where the two agree on shape.  In a wider window 2.x widens the view (Hor+) and
+        # keeps the HUD 4:3 while 1.x stretches both, which swamped every other difference.
+        w, h = 640, 480
     for label, path in (("iwad", args.iwad), ("1x", args.bin1), ("2x", args.bin2),
                         ("legacy1", args.legacy1), ("legacy2", args.legacy2)):
         if not path or not os.path.isfile(path):
