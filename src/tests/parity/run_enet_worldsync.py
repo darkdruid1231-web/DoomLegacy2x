@@ -514,9 +514,10 @@ if HOSTQUIT:
             show_difference(n, 300)
             show_departures()
             dltest.fail("client %d differs from the new host" % n)
-    last = int(tic_lines("server.txt")[-1].split()[1])
-    if last < HOSTQUIT + 300:
-        dltest.fail("the game ended at tic %d" % last)
+    # counted, not read off the last one: the numbers start over with a new map
+    ran = len(tic_lines("server.txt"))
+    if ran < HOSTQUIT + 300:
+        dltest.fail("the game ended after %d tics" % ran)
     # the old host's own player is gone, everyone else is there
     if "goes on with %d players" % LEFT not in client_log(HEIR):
         dltest.fail("not %d players:\n%s" % (LEFT, "\n".join(grep(client_log(HEIR), "goes on with"))))
