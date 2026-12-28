@@ -58,7 +58,7 @@ CI (`.github/workflows/build.yml`) runs three jobs on every push: a Linux build 
 
 ### Linux
 
-Install a C++ compiler, CMake, Ninja, pkg-config, SDL2, SDL2_mixer, GLEW, OpenGL, libpng, libjpeg, zlib, freetype, OpenAL, ENet, flex and lemon (the package list used by CI is in the workflow file), then:
+Install a C++ compiler, CMake, Ninja, pkg-config, SDL3, SDL3_mixer (where the system has no packages for them, `src/build_sdl3.sh` builds both), GLEW, OpenGL, libpng, libjpeg, zlib, freetype, OpenAL, ENet, flex and lemon (the package list used by CI is in the workflow file), then:
 
 ```bash
 cd src
@@ -76,7 +76,7 @@ The build must be out of tree.
    ```bash
    pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake \
              mingw-w64-ucrt-x86_64-pkg-config mingw-w64-ucrt-x86_64-glew \
-             mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_mixer \
+             mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-sdl3-mixer \
              mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-libjpeg-turbo \
              mingw-w64-ucrt-x86_64-openal mingw-w64-ucrt-x86_64-libvorbis \
              mingw-w64-ucrt-x86_64-flac mingw-w64-ucrt-x86_64-mpg123 \

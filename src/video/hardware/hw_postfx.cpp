@@ -19,13 +19,8 @@
 #define GLEW_STATIC
 #include <GL/glew.h>
 #endif
-#ifdef SDL2
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_opengl.h>
-#else
-#include <SDL/SDL.h>
-#include <SDL/SDL_opengl.h>
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
 #include <GL/gl.h>
 #include <GL/glext.h>
 #include <GL/glu.h>
@@ -1417,4 +1412,76 @@ void PostFX::ApplyEffects()
     if (was_fog)    glEnable(GL_FOG);         else glDisable(GL_FOG);
     if (was_tex2d)  glEnable(GL_TEXTURE_2D);  else glDisable(GL_TEXTURE_2D);
     glViewport(saved_vp[0], saved_vp[1], saved_vp[2], saved_vp[3]);
+}
+
+void DrawGammaPass(const float gamma[3])
+{
+    static SDL_GLContext made_for = NULL;
+    static GLuint program = 0, texture = 0;
+    static GLint inverse = -1;
+
+    if (made_for != SDL_GL_GetCurrentContext())
+    {
+        // a new context, the old objects went with the old one
+        made_for = SDL_GL_GetCurrentContext();
+        const char *vertex = "#version 120\n"
+            "void main() { gl_TexCoord[0] = gl_MultiTexCoord0; gl_Position = gl_Vertex; }\n";
+        const char *fragment = "#version 120\n"
+            "uniform sampler2D frame; uniform vec3 inverse_gamma;\n"
+            "void main() { gl_FragColor = vec4(pow(texture2D(frame, gl_TexCoord[0].st).rgb,"
+            " inverse_gamma), 1.0); }\n";
+        program = glCreateProgram();
+        const GLenum types[2] = {GL_VERTEX_SHADER, GL_FRAGMENT_SHADER};
+        const char *sources[2] = {vertex, fragment};
+        for (int i = 0; i < 2; i++)
+        {
+            GLuint shader = glCreateShader(types[i]);
+            glShaderSource(shader, 1, &sources[i], NULL);
+            glCompileShader(shader);
+            glAttachShader(program, shader);
+            glDeleteShader(shader);
+        }
+        glLinkProgram(program);
+        inverse = glGetUniformLocation(program, "inverse_gamma");
+        glGenTextures(1, &texture);
+    }
+
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+
+    GLint old_program, old_unit, old_texture, viewport[4];
+    glGetIntegerv(GL_CURRENT_PROGRAM, &old_program);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &old_unit);
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &old_texture);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glViewport(0, 0, w, h);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, w, h, 0);
+
+    glUseProgram(program);
+    glUniform3f(inverse, 1.0f / gamma[0], 1.0f / gamma[1], 1.0f / gamma[2]);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 0); glVertex2f(-1, -1);
+    glTexCoord2f(1, 0); glVertex2f(1, -1);
+    glTexCoord2f(1, 1); glVertex2f(1, 1);
+    glTexCoord2f(0, 1); glVertex2f(-1, 1);
+    glEnd();
+
+    glUseProgram(old_program);
+    glBindTexture(GL_TEXTURE_2D, old_texture);
+    glActiveTexture(old_unit);
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    glPopAttrib();
 }

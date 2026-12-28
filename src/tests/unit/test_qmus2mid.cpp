@@ -9,7 +9,7 @@
 #include <cstring>
 #include <vector>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "doomtype.h"
 #include "doomdef.h"

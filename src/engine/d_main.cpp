@@ -33,9 +33,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#ifdef SDL2
-#include <SDL2/SDL.h>
-#endif
+#include <SDL3/SDL.h>
 
 #include "chex.h"
 #include "compat.h"
@@ -192,15 +190,9 @@ static char *D_ResolveAutoloadPath(const char *path)
         if (!strncmp(path, "$PROGDIR", 8))
         {
             // Get the directory where the executable is located
-#ifdef SDL2
-            char *basepath = SDL_GetBasePath();
+            const char *basepath = SDL_GetBasePath(); // SDL keeps it
             snprintf(resolved_path, sizeof(resolved_path), "%s%s",
                      basepath ? basepath : "", path + 8);
-            if (basepath)
-                SDL_free(basepath);
-#else
-            snprintf(resolved_path, sizeof(resolved_path), "%s", path + 8);
-#endif
             return resolved_path;
         }
         // Add other path variables here if needed
@@ -311,9 +303,7 @@ void D_DoomLoop()
                 game.Display();
             continue;
         }
-#ifdef SDL2
         Uint32 frame_start = SDL_GetTicks();
-#endif
 
         // How much time has elapsed?
         tic_t now = I_GetTics();
@@ -389,7 +379,6 @@ void D_DoomLoop()
         HW3S_EndFrameUpdate();
 #endif
 
-#ifdef SDL2
         // FPS limiter: sleep remainder of the frame budget if a cap is set
         if (cv_fpslimit.value > 0)
         {
@@ -398,7 +387,6 @@ void D_DoomLoop()
             if (elapsed_ms < target_ms)
                 SDL_Delay(target_ms - elapsed_ms);
         }
-#endif
     }
 }
 
@@ -515,8 +503,7 @@ static void D_IdentifyVersion()
         else
         {
             // If not found, try relative to the executable directory
-#ifdef SDL2
-            char *basepath = SDL_GetBasePath();
+            const char *basepath = SDL_GetBasePath(); // SDL keeps it
             if (basepath)
             {
                 static char exe_path[1024];
@@ -528,9 +515,7 @@ static void D_IdentifyVersion()
                 {
                     found_path = exe_path;
                 }
-                SDL_free(basepath);
             }
-#endif
         }
 
         if (!found_path)
