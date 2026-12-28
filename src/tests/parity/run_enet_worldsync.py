@@ -102,7 +102,9 @@ elif SCENARIO == "kick":
     s.update(TICS=500, SERVER_ARGS="-warp 15 -skill 4", CLIENT_ARGS=MOVE)
 elif SCENARIO == "maps":
     s.update(TICS=500, SERVER_ARGS="-warp 11 -skill 4 -debug game",
-             CLIENT_ARGS=MOVE_DEBUG + " -interwait 5000",  # time to join between two levels
+             # time to join between two levels, also for a slow machine on a bad line; the
+             # game goes on by itself after intermissiontime (15 s)
+             CLIENT_ARGS=MOVE_DEBUG + " -interwait 12000",
              ATTIC="150 exitlevel", JOIN_AT=(150,), JOIN_TICS=200)
 elif SCENARIO == "vote":
     s.update(TICS=250, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="150 intermissiontime 6; exitlevel")
