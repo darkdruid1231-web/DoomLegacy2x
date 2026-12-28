@@ -14,6 +14,13 @@
 #include <stdlib.h>
 #include <vector>
 
+// Ubuntu's FluidSynth sets up libinstpatch once and never takes it down, which the
+// sanitizer build reports as leaks.  Only allocations that pass through it are ignored.
+extern "C" const char *__lsan_default_suppressions()
+{
+    return "leak:libinstpatch\n";
+}
+
 // Peak level of a second of one note, or -1 if the song could not be played at all.
 static int PlayNote(const char *font, unsigned char channel, unsigned char note)
 {
