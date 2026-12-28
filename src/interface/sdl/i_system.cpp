@@ -835,7 +835,6 @@ void I_Quit()
 
     AsyncCache_Shutdown();
     I_ShutdownSound();
-    S_MarkSoundCacheDead();
     I_ShutdownCD();
     I_ShutdownJoystick();
     I_ShutdownGraphics();
