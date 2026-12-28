@@ -156,8 +156,10 @@ REPAIR = SCENARIO[len("repair_"):] if SCENARIO.startswith("repair_") else ""
 CLASSES = SCENARIO == "classes"
 # Over a bad line the one the host names may be late into the game, and the change to it takes a
 # few seconds: give it those, or the one named before rightly takes over (migrate_halfway).
-# (Not migrate_exit: the next map starts counting tics again, and the game must run past them.)
-HOSTQUIT = (360 if NETSIM and SCENARIO != "migrate_exit" else 250) if SCENARIO in MIGRATIONS else 0
+# (Not migrate_exit: the next map starts counting tics again, and the game must run past them.
+# Not migrate_slow: its host must leave while client 1 is still loading.)
+LATER = NETSIM and SCENARIO not in ("migrate_exit", "migrate_slow")
+HOSTQUIT = (360 if LATER else 250) if SCENARIO in MIGRATIONS else 0
 HEIR, OTHERS, LEFT = 1, (2, 3), 3
 if SCENARIO == "migrate_bots":  # five in all, on a map with four starts
     SERVER_ARGS += " +bots 1"
