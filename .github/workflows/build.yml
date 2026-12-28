@@ -57,8 +57,8 @@ jobs:
           mingw-w64-ucrt-x86_64-cmake
           mingw-w64-ucrt-x86_64-pkg-config
           mingw-w64-ucrt-x86_64-glew
-          mingw-w64-ucrt-x86_64-SDL2
-          mingw-w64-ucrt-x86_64-SDL2_mixer
+          mingw-w64-ucrt-x86_64-sdl3
+          mingw-w64-ucrt-x86_64-sdl3-mixer
           mingw-w64-ucrt-x86_64-libpng
           mingw-w64-ucrt-x86_64-libjpeg-turbo
           mingw-w64-ucrt-x86_64-openal
@@ -143,6 +143,12 @@ jobs:
         mkdir -p src/release
         cp src/build-windows/doomlegacy.exe src/release/
         ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
+        # SDL_mixer loads its music decoders while running, so ldd does not list them
+        for dll in /ucrt64/bin/{libfluidsynth,libvorbisfile,libFLAC,libmpg123,libopusfile,libwavpack,libxmp,libgme}*.dll; do
+          [ -f "$dll" ] || continue
+          cp "$dll" src/release/
+          ldd "$dll" | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
+        done
 
     - name: Package release
       if: matrix.shard == 1
@@ -187,7 +193,11 @@ jobs:
         sudo apt-get install -y \
           cmake ninja-build pkg-config sccache \
           gcc g++ \
-          libsdl2-dev libsdl2-mixer-dev \
+          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+          libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev libudev-dev \
+          libdbus-1-dev libibus-1.0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+          libfluidsynth-dev libxmp-dev \
           libglew-dev \
           libpng-dev libjpeg-dev \
           zlib1g-dev \
@@ -198,6 +208,23 @@ jobs:
           libwavpack-dev \
           flex bison lemon \
           patchelf
+
+    # Ubuntu 24.04 has no SDL3 packages.
+    - name: Cache SDL3
+      id: sdl3
+      uses: actions/cache@v5
+      with:
+        path: ~/sdl3
+        key: ${{ runner.os }}-sdl3-${{ hashFiles('src/build_sdl3.sh') }}
+
+    - name: Build SDL3
+      if: steps.sdl3.outputs.cache-hit != 'true'
+      run: sh src/build_sdl3.sh "$HOME/sdl3"
+
+    - name: Point the build at SDL3
+      run: |
+        echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"
 
     - name: Configure CMake
       run: |
@@ -289,14 +316,14 @@ jobs:
         done
 
         # Also copy key SDL/GL libraries by name
-        for libname in libSDL2-2.0.so.0 libSDL2_mixer-2.0.so.0 libGLEW.so.2.2 \
+        for libname in libSDL3.so.0 libSDL3_mixer.so.0 libGLEW.so.2.2 \
                        libpng16.so.16 libjpeg.so.62 libfreetype.so.6 \
                        libvorbis.so.0 libvorbisfile.so.3 libFLAC.so.8 \
                        libmpg123.so.0 libopus.so.0 libopenal.so.1 \
                        libz.so.1 libenet.so.7 libWavPack.so.1 \
                        libmad.so.0 libogg.so.0 libtheoraenc.so.0 \
                        libtheoradec.so.1 libtheora.so.0; do
-          find /usr/lib -name "$libname*" 2>/dev/null | head -1 | xargs -I{} cp -L {} src/portable/usr/lib/ 2>/dev/null || true
+          find "$HOME/sdl3/lib" /usr/lib -name "$libname*" 2>/dev/null | head -1 | xargs -I{} cp -L {} src/portable/usr/lib/ 2>/dev/null || true
         done
 
         # Copy additional GL libraries
@@ -363,7 +390,11 @@ jobs:
         sudo apt-get install -y \
           cmake ninja-build pkg-config \
           gcc g++ \
-          libsdl2-dev libsdl2-mixer-dev \
+          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+          libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev libudev-dev \
+          libdbus-1-dev libibus-1.0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+          libfluidsynth-dev libxmp-dev \
           libglew-dev \
           libpng-dev libjpeg-dev \
           zlib1g-dev \
@@ -373,6 +404,23 @@ jobs:
           libenet-dev \
           libwavpack-dev \
           flex bison lemon
+
+    # Ubuntu 24.04 has no SDL3 packages.
+    - name: Cache SDL3
+      id: sdl3
+      uses: actions/cache@v5
+      with:
+        path: ~/sdl3
+        key: ${{ runner.os }}-sdl3-${{ hashFiles('src/build_sdl3.sh') }}
+
+    - name: Build SDL3
+      if: steps.sdl3.outputs.cache-hit != 'true'
+      run: sh src/build_sdl3.sh "$HOME/sdl3"
+
+    - name: Point the build at SDL3
+      run: |
+        echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"
 
     - name: Configure CMake (ASan + UBSan)
       run: |

@@ -1,19 +1,27 @@
-# How to compile Doom Legacy (SDL2 version)
+# How to compile Doom Legacy (SDL3 version)
 
-In order to compile Doom Legacy with SDL2 you'll need to have several libraries installed on your system.
+In order to compile Doom Legacy with SDL3 you'll need to have several libraries installed on your system.
 Make sure you install the **developer** packages of the libraries, which include both the runtime libraries (DLLs) and the stuff required during compilation (header files and import libraries).
 
 > **NOTE:** Most Linux distributions offer these libraries in the form of precompiled packages. On Ubuntu/Debian, you can install most dependencies with:
 > ```
-> sudo apt install cmake g++ libsdl2-dev libsdl2-mixer-dev libglew-dev libpng-dev zlib1g-dev libjpeg-dev
+> sudo apt install cmake g++ libglew-dev libpng-dev zlib1g-dev libjpeg-dev
 > ```
 
 ## Required libraries
 
+Where the system has no SDL3 packages (Ubuntu 24.04 and older, for example), build the two
+libraries into a folder of your own and point the build at it:
+
+```
+> sh src/build_sdl3.sh ~/sdl3
+> PKG_CONFIG_PATH=~/sdl3/lib/pkgconfig cmake ...
+```
+
 | Library | Version | Ubuntu/Debian package | Description |
 |---|---|---|---|
-| [SDL2](https://www.libsdl.org/download-2.0.php) | 2.0.10+ | libsdl2-dev | Simple DirectMedia Layer. A multiplatform multimedia library. |
-| [SDL2_mixer](https://github.com/libsdl-org/SDL_mixer/releases) | 2.0.4+ | libsdl2-mixer-dev | A multichannel mixer library based on SDL2. |
+| [SDL3](https://github.com/libsdl-org/SDL/releases) | 3.2+ | libsdl3-dev | Simple DirectMedia Layer. A multiplatform multimedia library. |
+| [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer/releases) | 3.2+ | libsdl3-mixer-dev | Music playback on top of SDL3. |
 | OpenGL | 1.3+ | (several) | The standard cross-platform graphics library, usually comes with the OS. GLSL shaders require OpenGL 2.0+. |
 | [zlib](http://www.zlib.org/) | 1.1.4+ | [zlib1g-dev](http://packages.ubuntu.com/zlib1g-dev) | A free compression library. |
 | [libpng](http://www.libpng.org/pub/png/libpng.html) | 1.2.5+ | [libpng12-dev](http://packages.ubuntu.com/libpng12-dev) | The official PNG reference library. |
@@ -62,7 +70,7 @@ Doom Legacy can be built on Windows using MSYS2 with the UCRT64 environment. Thi
 - [MSYS2](https://www.msys2.org/) — install MSYS2 and open the **MSYS2 UCRT64** shell (not the plain MSYS shell).
 - Install the required development packages:
   ```
-  pacman -S mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-SDL2_mixer mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-zlib
+  pacman -S mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-sdl3-mixer mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-zlib
   ```
 - Ensure your Doom WAD file (`doom.wad`) is available.
 
@@ -106,8 +114,8 @@ Doom Legacy can also be built on Windows using Visual Studio 2022.
 
 - [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with C++ workload
 - [CMake](https://cmake.org/download/) 3.16 or later
-- [SDL2](https://www.libsdl.org/download-2.0.php) development libraries
-- [SDL2_mixer](https://github.com/libsdl-org/SDL_mixer/releases) development libraries
+- [SDL3](https://github.com/libsdl-org/SDL/releases) development libraries
+- [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer/releases) development libraries
 
 ### Build steps
 

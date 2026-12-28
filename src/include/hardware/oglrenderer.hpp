@@ -40,46 +40,11 @@
 # pragma GCC diagnostic ignored "-Wattributes"
 #endif
 
-// SDL2 headers - use SDL2/SDL.h on MSYS2/MinGW or SDL/SDL.h fallback
-// SDL1 code (USE_SDL2 not defined) falls back to same headers for compatibility
-#ifdef SDL2
-#  include <SDL2/SDL.h>
-#else
-#  include <SDL/SDL.h>
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
 
 #ifdef __MINGW32__
 # pragma GCC diagnostic pop
-#endif
-
-// SDL1 -> SDL2 compatibility shims for legacy renderer code
-// These map SDL1 constants to SDL2 equivalents when using SDL2
-#ifndef SDL_SWSURFACE
-#  define SDL_SWSURFACE 0
-#endif
-#ifdef USE_SDL2
-#ifndef SDL_OPENGL
-#  define SDL_OPENGL SDL_WINDOW_OPENGL
-#endif
-#ifndef SDL_FULLSCREEN
-#  define SDL_FULLSCREEN SDL_WINDOW_FULLSCREEN
-#endif
-#ifndef SDL_GL_DEPTH_SIZE
-#  define SDL_GL_DEPTH_SIZE SDL_GL_DEPTH_SIZE
-#endif
-#ifndef SDL_GL_SwapBuffers
-#  define SDL_GL_SwapBuffers SDL_GL_SwapWindow
-#endif
-#endif
-
-#ifdef SDL2
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_video.h>
-#include <SDL2/SDL_opengl.h>
-#else
-#include <SDL/SDL.h>
-#include <SDL/SDL_video.h>
-#include <SDL/SDL_opengl.h>
 #endif
 
 #include<GL/gl.h>
@@ -173,12 +138,8 @@ private:
   bool  workinggl;  ///< Do we have a working OpenGL context?
   GLfloat glversion;  ///< Current (runtime) OpenGL version (major.minor).
 
-#ifdef SDL2
   SDL_Window *screen;    ///< Main screen window (SDL2)
   SDL_GLContext glCtx;   ///< OpenGL context (SDL2)
-#else
-  SDL_Surface *screen;   ///< Main screen surface (SDL1)
-#endif
   GLint viewportw; ///< Width of current viewport in pixels.
   GLint viewporth; ///< Height of current viewport in pixels.
 
@@ -370,9 +331,7 @@ public:
 
   bool ReadyToDraw() const { return workinggl; } // Console tries to draw to screen before video is initialized.
 
-#ifdef SDL2
   SDL_Window *GetScreen() const { return screen; }
-#endif
 
   bool In2DMode() const {return consolemode;}
 

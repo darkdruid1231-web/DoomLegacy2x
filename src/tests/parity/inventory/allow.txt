@@ -3,6 +3,7 @@
 # A name on this list that 2x gains must be removed (the check says so).
 
 command t_dumpscript  # N/A: commented out in 1x t_script.c
+command cd  # N/A: CD audio, which SDL lost in 2.0
 
 # Map Variation (1x m_menu.c MapAdjustMenu). 2x has no such feature; needs a decision (task 121).
 cvar mapthingadjustmaster  # GAP: Map Variation

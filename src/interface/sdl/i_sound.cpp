@@ -22,18 +22,17 @@
 ///
 /// This module provides hardware-accelerated 3D audio using OpenAL.
 /// Replaces the SDL_mixer + software mixing approach.
-/// Uses SDL_sound for decoding various audio formats.
 
+#include <algorithm>
 #include <math.h>
+#include <string>
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
 
 // SDL and OpenAL
-#include "SDL.h"
-#ifndef NO_MIXER
-#include "SDL_mixer.h"
-#endif
+#include <SDL3/SDL.h>
+#include <SDL3_mixer/SDL_mixer.h>
 
 // OpenAL headers (only when available)
 #ifdef HAVE_OPENAL
@@ -53,10 +52,6 @@
 #endif
 #endif
 
-// SDL_sound for audio decoding
-#ifdef HAVE_SDL_SOUND
-#include <SDL_sound.h>
-#endif
 
 #include "command.h"
 #include "cvars.h"
@@ -167,19 +162,19 @@ static void openaldebug_f()
 // When HAVE_OPENAL is defined, these are the actual implementations
 // When not defined, these are stubs that do nothing
 
-// Legacy software mixing support
-#ifndef NO_MIXER
-static struct music_channel_t
-{
-    Mix_Music *mus;
-    SDL_RWops *rwop;
-    music_channel_t()
-    {
-        mus = NULL;
-        rwop = NULL;
-    }
-} music;
-#endif
+// SDL_mixer plays the music. There are two tracks so that a song can fade out
+// while the next one fades in.
+static MIX_Mixer *mixer = NULL;
+static MIX_Track *music_tracks[2] = {NULL, NULL};
+static int music_current = 0;
+static MIX_Audio *music_audio = NULL;
+static float music_gain = 1.0f;
+static std::string soundfont;
+
+// The software sound mixer feeds its own audio stream.
+static SDL_AudioStream *sfx_stream = NULL;
+
+static const int MUSIC_FADE_MS = 500;
 
 static void I_SetChannels()
 {
@@ -350,16 +345,6 @@ static int I_LoadSoundToOpenAL(const char *lumpname, const Uint8 *data, size_t s
     }
 
     // Try to decode with SDL_sound if available
-#ifdef HAVE_SDL_SOUND
-    Sound_AudioInfo info;
-    info.channels = 1;
-    info.format = AUDIO_S16SYS;
-    info.rate = SAMPLERATE;
-
-    // This is simplified - actual implementation would need more work
-    // to properly decode from lump data
-#endif
-
     // Parse WAV format (simplified)
     const char *riff = (const char *)data;
     if (size >= 12 && strncmp(riff, "RIFF", 4) == 0 && strncmp(riff + 8, "WAVE", 4) == 0)
@@ -799,9 +784,9 @@ int I_StartSound(soundchannel_t *c)
         return I_OpenALStartSound(c);
     }
 
-#ifdef NO_MIXER
-    SDL_LockAudio();
-#endif
+
+    if (sfx_stream)
+        SDL_LockAudioStream(sfx_stream); // the mixing callback reads the channel
 
     c->samplesize = c->si->depth;
     c->data = (Uint8 *)c->si->sdata;
@@ -809,9 +794,8 @@ int I_StartSound(soundchannel_t *c)
     c->stepremainder = 0;
     c->playing = true;
 
-#ifdef NO_MIXER
-    SDL_UnlockAudio();
-#endif
+    if (sfx_stream)
+        SDL_UnlockAudioStream(sfx_stream);
 
     return 1;
 }
@@ -827,7 +811,8 @@ void I_StopSound(soundchannel_t *c)
     c->playing = false;
 }
 
-static void I_UpdateSound_sdl(void *unused, Uint8 *stream, int len)
+// Mixes the channels into len bytes of silence, S16 stereo.
+static void I_UpdateSound_sdl(Uint8 *stream, int len)
 {
     if (nosound || sound_provider != SP_SOFTWARE)
         return;
@@ -905,57 +890,64 @@ static void I_UpdateSound_sdl(void *unused, Uint8 *stream, int len)
     }
 }
 
+static void SDLCALL I_SfxStreamCallback(void *, SDL_AudioStream *stream, int needed, int)
+{
+    static Sint16 buffer[SAMPLECOUNT * 2];
+    const int frame = 2 * sizeof(Sint16);
+    while (needed > 0)
+    {
+        int len = std::min<int>(needed + frame - 1, sizeof(buffer)) / frame * frame;
+        memset(buffer, 0, len);
+        I_UpdateSound_sdl(reinterpret_cast<Uint8 *>(buffer), len);
+        SDL_PutAudioStreamData(stream, buffer, len);
+        needed -= len;
+    }
+}
+
 void I_StartupSound()
 {
     if (nosound)
         return;
 
     // Initialize SDL audio first (needed for both OpenAL and SDL_mixer)
-    if (SDL_Init(SDL_INIT_AUDIO) < 0)
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
     {
         CONS_Printf("Couldn't initialize SDL Audio: %s\n", SDL_GetError());
         nosound = true;
         return;
     }
-    
+
     audio.freq = SAMPLERATE;
-    audio.format = AUDIO_S16SYS;
+    audio.format = SDL_AUDIO_S16;
     audio.channels = 2;
-    audio.samples = SAMPLECOUNT;
 
     // Try to initialize OpenAL first
     if (I_InitOpenAL())
     {
         sound_provider = SP_OPENAL;
         openal_initialized = true;
-        
-        // For OpenAL mode, we DON'T open SDL audio for sound effects
-        // But we DON'T call SDL_OpenAudio so SDL_mixer can use it for music
-        
         soundStarted = true;
         CONS_Printf("Sound: Using OpenAL audio provider (SDL_mixer for music)\n");
-        
+
         // Register OpenAL debug command
         COM.AddCommand("openaldebug", openaldebug_f);
-        
         return;
     }
 
     CONS_Printf("Sound: OpenAL not available, using software mixing\n");
 
-    // Fallback to SDL audio
-    audio.callback = I_UpdateSound_sdl;
-
     I_SetChannels();
-
-#ifdef NO_MIXER
-    SDL_OpenAudio(&audio, NULL);
-    CONS_Printf("Audio device initialized: %d Hz, %d samples/slice.\n", audio.freq, audio.samples);
-    SDL_PauseAudio(0);
-    soundStarted = true;
-#else
     sound_provider = SP_SOFTWARE;
-#endif
+    sfx_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &audio,
+                                           I_SfxStreamCallback, NULL);
+    if (!sfx_stream)
+    {
+        CONS_Printf("Couldn't open audio for sound effects: %s\n", SDL_GetError());
+        nosound = true;
+        return;
+    }
+    SDL_ResumeAudioStreamDevice(sfx_stream);
+    soundStarted = true;
 }
 
 void I_InitMusic()
@@ -966,51 +958,71 @@ void I_InitMusic()
         return;
     }
 
-    // In OpenAL mode, we can still use SDL_mixer for music
-    // by opening its own audio device
-    
-    // Software mode - use SDL_mixer for music
-#ifdef NO_MIXER
-    nomusic = true;
-#else
-    // Need to open SDL_mixer for music
-    if (Mix_OpenAudio(audio.freq, audio.format, audio.channels, audio.samples) < 0)
+    if (!MIX_Init())
     {
-        CONS_Printf("Unable to open audio for music: %s\n", Mix_GetError());
+        CONS_Printf("Unable to start SDL_mixer: %s\n", SDL_GetError());
         nomusic = true;
         return;
     }
 
-    int temp;
-    if (!Mix_QuerySpec(&audio.freq, &audio.format, &temp))
+    SDL_AudioSpec want = {SDL_AUDIO_S16, 2, SAMPLERATE};
+    mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want);
+    if (!mixer)
     {
-        CONS_Printf("Mix_QuerySpec: %s\n", Mix_GetError());
+        CONS_Printf("Unable to open audio for music: %s\n", SDL_GetError());
         nomusic = true;
         return;
     }
 
-    // Even for OpenAL sound effects, we need Mix_SetPostMix for music
-    // But don't let software mixing interfere with OpenAL
-    if (sound_provider == SP_SOFTWARE)
+    for (MIX_Track *&track : music_tracks)
     {
-        Mix_SetPostMix(audio.callback, NULL);
+        track = MIX_CreateTrack(mixer);
+        if (!track)
+        {
+            CONS_Printf("Unable to create a music track: %s\n", SDL_GetError());
+            nomusic = true;
+            return;
+        }
+        MIX_SetTrackGain(track, music_gain);
     }
-    
-    CONS_Printf("Audio device for music: %d Hz, %d channels.\n", audio.freq, audio.channels);
-    Mix_Resume(-1);
+
+    SDL_AudioSpec got;
+    if (MIX_GetMixerFormat(mixer, &got))
+        CONS_Printf("Audio device for music: %d Hz, %d channels.\n", got.freq, got.channels);
 
     if (nomusic)
         return;
 
-    Mix_ResumeMusic();
     mus2mid_buffer = (byte *)Z_Malloc(MIDBUFFERSIZE, PU_MUSIC, NULL);
     CONS_Printf("Music initialized.\n");
     musicStarted = true;
-#endif
+}
+
+static void I_ShutdownMixer()
+{
+    if (music_audio)
+    {
+        MIX_DestroyAudio(music_audio);
+        music_audio = NULL;
+    }
+    if (mixer)
+    {
+        MIX_DestroyMixer(mixer); // destroys the tracks too
+        mixer = NULL;
+        music_tracks[0] = music_tracks[1] = NULL;
+        MIX_Quit();
+    }
+    if (sfx_stream)
+    {
+        SDL_DestroyAudioStream(sfx_stream);
+        sfx_stream = NULL;
+    }
 }
 
 void I_ShutdownSound()
 {
+    I_ShutdownMixer();
+
     if (sound_provider == SP_OPENAL && openal_initialized)
     {
         I_ShutdownOpenAL();
@@ -1022,15 +1034,7 @@ void I_ShutdownSound()
     if (!soundStarted)
         return;
 
-    CONS_Printf("I_ShutdownSound: ");
-
-#ifdef NO_MIXER
-    SDL_CloseAudio();
-#else
-    Mix_CloseAudio();
-#endif
-
-    CONS_Printf("shut down\n");
+    CONS_Printf("I_ShutdownSound: shut down\n");
     soundStarted = false;
 
     if (!musicStarted)
@@ -1043,75 +1047,103 @@ void I_ShutdownSound()
 
 void I_PlaySong(int handle, int looping)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
-    if (nomusic)
+    if (nomusic || !music_audio || !music_tracks[0])
         return;
 
-    if (music.mus)
+    // leave a song that is fading out to finish on its own track
+    MIX_Track *track = music_tracks[music_current];
+    if (MIX_TrackPlaying(track) && MIX_GetTrackFadeFrames(track) < 0)
     {
-        Mix_FadeInMusic(music.mus, looping ? -1 : 0, 500);
+        music_current ^= 1;
+        track = music_tracks[music_current];
     }
-#endif
+
+    MIX_StopTrack(track, 0);
+    MIX_SetTrackAudio(track, music_audio);
+
+    SDL_PropertiesID options = SDL_CreateProperties();
+    SDL_SetNumberProperty(options, MIX_PROP_PLAY_LOOPS_NUMBER, looping ? -1 : 0);
+    SDL_SetNumberProperty(options, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, MUSIC_FADE_MS);
+    if (!MIX_PlayTrack(track, options))
+        CONS_Printf("Couldn't play music: %s\n", SDL_GetError());
+    SDL_DestroyProperties(options);
 }
 
 void I_PauseSong(int handle)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
     if (nomusic)
         return;
 
     I_StopSong(handle);
-#endif
 }
 
 void I_ResumeSong(int handle)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
     if (nomusic)
         return;
 
     I_PlaySong(handle, true);
-#endif
 }
 
 void I_StopSong(int handle)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
-    if (nomusic)
+    if (nomusic || !music_tracks[0])
         return;
 
-    Mix_FadeOutMusic(500);
-#endif
+    MIX_Track *track = music_tracks[music_current];
+    if (!MIX_TrackPlaying(track))
+        return;
+    const Sint64 fade = MIX_TrackMSToFrames(track, MUSIC_FADE_MS);
+    MIX_StopTrack(track, fade > 0 ? fade : 0);
 }
 
 void I_UnRegisterSong(int handle)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
-    if (nomusic)
+    if (nomusic || !music_audio)
         return;
 
-    if (music.mus)
+    // a track still playing it keeps its own reference
+    MIX_DestroyAudio(music_audio);
+    music_audio = NULL;
+}
+
+// The soundfont for MIDI music: the one asked for, or else the usual ones.
+static std::string I_FindSoundFont()
+{
+    std::string asked = soundfont;
+    if (asked.empty())
     {
-        Mix_FreeMusic(music.mus);
-        music.mus = NULL;
-        music.rwop = NULL;
+        const char *env = SDL_getenv("SDL_SOUNDFONTS");
+        if (env)
+            asked = env;
     }
+    asked += ";/usr/share/sounds/sf2/FluidR3_GM.sf2"
+             ";/usr/share/soundfonts/FluidR3_GM.sf2"
+             ";/usr/share/soundfonts/default.sf2";
+#ifdef _WIN32
+    asked += ";C:\\Windows\\System32\\drivers\\gm.dls";
 #endif
+
+    size_t start = 0;
+    while (start < asked.size())
+    {
+        size_t end = asked.find(';', start);
+        if (end == std::string::npos)
+            end = asked.size();
+        const std::string path = asked.substr(start, end - start);
+        if (!path.empty() && SDL_GetPathInfo(path.c_str(), NULL))
+            return path;
+        start = end + 1;
+    }
+    return "";
 }
 
 int I_RegisterSong(void *data, int len)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
-    if (nomusic)
+    if (nomusic || !mixer)
         return 0;
 
-    if (music.mus)
+    if (music_audio)
     {
         I_Error("Two registered pieces of music simultaneously!\n");
     }
@@ -1146,6 +1178,7 @@ int I_RegisterSong(void *data, int len)
         }
     }
 
+    SDL_IOStream *io;
     if (memcmp(data, MUSMAGIC, 4) == 0)
     {
         int err;
@@ -1156,48 +1189,47 @@ int I_RegisterSong(void *data, int len)
             return 0;
         }
 
-        music.rwop = SDL_RWFromConstMem(mus2mid_buffer, midlength);
+        io = SDL_IOFromConstMem(mus2mid_buffer, midlength);
     }
     else
     {
-        music.rwop = SDL_RWFromConstMem(data, len);
+        io = SDL_IOFromConstMem(data, len);
     }
 
-#ifdef SDL2
-    music.mus = Mix_LoadMUS_RW(music.rwop, 0);
-#else
-    music.mus = Mix_LoadMUS_RW(music.rwop);
-#endif
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, MIX_PROP_AUDIO_LOAD_IOSTREAM_POINTER, io);
+    SDL_SetBooleanProperty(props, MIX_PROP_AUDIO_LOAD_CLOSEIO_BOOLEAN, true);
+    SDL_SetPointerProperty(props, MIX_PROP_AUDIO_LOAD_PREFERRED_MIXER_POINTER, mixer);
+    const std::string font = I_FindSoundFont();
+    if (!font.empty())
+        SDL_SetStringProperty(props, "SDL_mixer.decoder.fluidsynth.soundfont_path", font.c_str()); // no public name in 3.2
+    music_audio = MIX_LoadAudioWithProperties(props);
+    SDL_DestroyProperties(props);
 
-    if (!music.mus)
-    {
-        CONS_Printf("Couldn't load music lump: %s\n", Mix_GetError());
-        music.rwop = NULL;
-    }
-
-#endif
+    if (!music_audio)
+        CONS_Printf("Couldn't load music lump: %s\n", SDL_GetError());
 
     return 0;
 }
 
 void I_SetSoundFont(const char *paths)
 {
-#ifndef NO_MIXER
-    // SDL_mixer reads the soundfont when it loads MIDI music, an empty string is its default
-    if (!Mix_SetSoundFonts(paths && paths[0] ? paths : NULL))
-        CONS_Printf("Soundfont not set: %s\n", Mix_GetError());
-#endif
+    // used when the next MIDI music is loaded, an empty string means the usual ones
+    soundfont = paths ? paths : "";
+    if (!soundfont.empty())
+    {
+        const std::string found = I_FindSoundFont();
+        if (soundfont.find(found) == std::string::npos || found.empty())
+            CONS_Printf("Soundfont not found: %s\n", paths);
+    }
 }
 
 void I_SetMusicVolume(int volume)
 {
-    // In OpenAL mode, still use SDL_mixer for music
-#ifndef NO_MIXER
-    if (nomusic)
-        return;
-
-    Mix_VolumeMusic(volume * 2);
-#endif
+    music_gain = volume * 2 / 128.0f;
+    for (MIX_Track *track : music_tracks)
+        if (track)
+            MIX_SetTrackGain(track, music_gain);
 }
 
 // Console variables for OpenAL

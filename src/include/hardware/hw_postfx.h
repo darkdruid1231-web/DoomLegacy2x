@@ -27,6 +27,9 @@
 
 class ShaderProg;
 
+/// Corrects the gamma of the finished frame, just before it is shown.
+void DrawGammaPass(const float gamma[3]);
+
 /// Post-processing pipeline: bloom and SSAO.
 /// Renders the scene to an FBO, then composites effects before swap.
 class PostFX

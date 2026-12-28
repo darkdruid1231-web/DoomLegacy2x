@@ -52,35 +52,24 @@
 #include <termios.h>
 #endif
 
-#include "SDL.h"
+#include <SDL3/SDL.h>
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
-#ifdef SDL2
-// SDL2 compatibility macros for SDL1 code
-#include <SDL2/SDL_video.h>
-#define SDLKey SDL_Keycode
-#define SDL_Keysym SDL_Keysym
-#define SDL_WarpMouse(x, y) SDL_WarpMouseInWindow(NULL, x, y)
-#define SDL_WM_SetCaption(t, i) SDL_SetWindowTitle(NULL, t)
-#define SDL_EnableUNICODE(x) // no-op in SDL2
-
-// SDL2 removed the unicode field in keysym. Translate keycode + modifiers to a
+// SDL has no unicode field in a key event. Translate keycode + modifiers to a
 // Unicode code point for printable ASCII characters (US QWERTY layout).
-// Covers all console input needs without requiring SDL_TEXTINPUT events.
-static int SDL_Keysym_unicode(SDL_Keysym keysym)
+// Covers all console input needs without requiring SDL_EVENT_TEXT_INPUT events.
+static int KeyUnicode(SDL_Keycode sym, SDL_Keymod mod)
 {
-    SDL_Keycode sym = keysym.sym;
-    int mod = keysym.mod;
 
-    // SDL2 printable ASCII keycodes match their ASCII values (32-126)
+    // SDL printable ASCII keycodes match their ASCII values (32-126)
     if (sym < 32 || sym > 126)
         return 0;
 
-    bool shift = (mod & KMOD_SHIFT) != 0;
-    bool caps  = (mod & KMOD_CAPS)  != 0;
+    bool shift = (mod & SDL_KMOD_SHIFT) != 0;
+    bool caps  = (mod & SDL_KMOD_CAPS)  != 0;
 
     if (sym >= 'a' && sym <= 'z')
         return (shift ^ caps) ? sym - 32 : sym;
@@ -102,13 +91,8 @@ static int SDL_Keysym_unicode(SDL_Keysym keysym)
     }
 }
 
-// SDL2 mouse grab - use GetSDLWindow from i_video.cpp
+// defined in i_video.cpp
 extern SDL_Window* GetSDLWindow();
-#define SDL_WM_GrabInput(mode) SDL_SetWindowGrab(GetSDLWindow(), mode)
-#define SDL_GRAB_QUERY SDL_FALSE
-#define SDL_GRAB_OFF SDL_FALSE
-#define SDL_GRAB_ON SDL_TRUE
-#endif
 
 #include "command.h"
 #include "cvars.h"
@@ -191,7 +175,7 @@ static char qwerty_shiftmap[128] = {
 //
 //  Translates the SDL key into Doom key.
 //
-static int xlatekey(SDLKey sym)
+static int xlatekey(SDL_Keycode sym)
 {
     // leave ASCII codes unchanged
     if (sym >= ' ' && sym <= '~')
@@ -279,8 +263,18 @@ static int xlatekey(SDLKey sym)
     return KEY_NULL;
 }
 
+// SDL numbers joysticks from 1 as they are connected, the key codes count from the
+// first one in the list.
+static int JoystickIndex(SDL_JoystickID id)
+{
+    for (size_t i = 0; i < joysticks.size(); i++)
+        if (joysticks[i] && SDL_GetJoystickID(joysticks[i]) == id)
+            return static_cast<int>(i);
+    return static_cast<int>(id) - 1; // plugged in later
+}
+
 //! Translates a SDL joystick button to a doom key_input_e number.
-static int TranslateJoybutton(Uint8 which, Uint8 button)
+static int TranslateJoybutton(int which, Uint8 button)
 {
     if (which >= MAXJOYSTICKS)
         which = MAXJOYSTICKS - 1;
@@ -308,59 +302,55 @@ void I_GetEvent()
 
         switch (inputEvent.type)
         {
-            case SDL_KEYDOWN:
+            case SDL_EVENT_KEY_DOWN:
             {
                 event.type = ev_keydown;
-                SDLKey sym = inputEvent.key.keysym.sym;
+                SDL_Keycode sym = inputEvent.key.key;
                 event.data1 = xlatekey(sym); // key symbol
 
-                int mod = inputEvent.key.keysym.mod; // modifier key states
+                int mod = inputEvent.key.mod; // modifier key states
                 // TODO actually this belongs in D_PostEvent, but not until we have another
                 // interface...
-                shiftdown = mod & KMOD_SHIFT;
-                altdown = mod & KMOD_ALT;
+                shiftdown = mod & SDL_KMOD_SHIFT;
+                altdown = mod & SDL_KMOD_ALT;
 
                 // Corresponding ASCII char, if applicable (for console etc.), otherwise zero.
-#ifdef SDL2
-                event.data2 = SDL_Keysym_unicode(inputEvent.key.keysym);
-#else
-                event.data2 =
-                    inputEvent.key.keysym
-                        .unicode; // SDL uses UCS-2 encoding (or maybe UTF-16???), we use UCS-4
-#endif
+                event.data2 = KeyUnicode(inputEvent.key.key, inputEvent.key.mod);
 
                 D_PostEvent(&event);
             }
             break;
 
-            case SDL_KEYUP:
+            case SDL_EVENT_KEY_UP:
                 event.type = ev_keyup;
-                event.data1 = xlatekey(inputEvent.key.keysym.sym);
+                event.data1 = xlatekey(inputEvent.key.key);
 
                 shiftdown =
-                    inputEvent.key.keysym.mod & KMOD_SHIFT;     // SHIFT may just have been released
-                altdown = inputEvent.key.keysym.mod & KMOD_ALT; // same for ALT
+                    inputEvent.key.mod & SDL_KMOD_SHIFT;     // SHIFT may just have been released
+                altdown = inputEvent.key.mod & SDL_KMOD_ALT; // same for ALT
                 D_PostEvent(&event);
                 break;
 
-            case SDL_MOUSEMOTION:
+            case SDL_EVENT_MOUSE_MOTION:
                 if (cv_usemouse[0].value)
                 {
+                    const int x = static_cast<int>(inputEvent.motion.x);
+                    const int y = static_cast<int>(inputEvent.motion.y);
                     // If the event is from warping the pointer back to middle
                     // of the screen then ignore it.
-                    if ((inputEvent.motion.x == vid.width / 2) &&
-                        (inputEvent.motion.y == vid.height / 2))
+                    if ((x == vid.width / 2) &&
+                        (y == vid.height / 2))
                     {
-                        lastmousex = inputEvent.motion.x;
-                        lastmousey = inputEvent.motion.y;
+                        lastmousex = x;
+                        lastmousey = y;
                         break;
                     }
                     else
                     {
-                        event.data2 = (inputEvent.motion.x - lastmousex) << 2;
-                        lastmousex = inputEvent.motion.x;
-                        event.data3 = (lastmousey - inputEvent.motion.y) << 2;
-                        lastmousey = inputEvent.motion.y;
+                        event.data2 = (x - lastmousex) << 2;
+                        lastmousex = x;
+                        event.data3 = (lastmousey - y) << 2;
+                        lastmousey = y;
                     }
                     event.type = ev_mouse;
                     event.data1 = 0;
@@ -369,22 +359,22 @@ void I_GetEvent()
 
                     // Warp the pointer back to the middle of the window
                     //  or we cannot move any further if it's at a border.
-                    if ((inputEvent.motion.x < (vid.width / 2) - (vid.width / 4)) ||
-                        (inputEvent.motion.y < (vid.height / 2) - (vid.height / 4)) ||
-                        (inputEvent.motion.x > (vid.width / 2) + (vid.width / 4)) ||
-                        (inputEvent.motion.y > (vid.height / 2) + (vid.height / 4)))
+                    if ((x < (vid.width / 2) - (vid.width / 4)) ||
+                        (y < (vid.height / 2) - (vid.height / 4)) ||
+                        (x > (vid.width / 2) + (vid.width / 4)) ||
+                        (y > (vid.height / 2) + (vid.height / 4)))
                     {
                         if (warp_mouse)
-                            SDL_WarpMouse(vid.width / 2, vid.height / 2);
+                            SDL_WarpMouseInWindow(NULL, vid.width / 2, vid.height / 2);
                     }
                 }
                 break;
 
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_MOUSEBUTTONUP:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (cv_usemouse[0].value)
                 {
-                    if (inputEvent.type == SDL_MOUSEBUTTONDOWN)
+                    if (inputEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                         event.type = ev_keydown;
                     else
                         event.type = ev_keyup;
@@ -393,21 +383,21 @@ void I_GetEvent()
                 }
                 break;
 
-            case SDL_JOYBUTTONDOWN:
+            case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
                 event.type = ev_keydown;
                 event.data1 =
-                    TranslateJoybutton(inputEvent.jbutton.which, inputEvent.jbutton.button);
+                    TranslateJoybutton(JoystickIndex(inputEvent.jbutton.which), inputEvent.jbutton.button);
                 D_PostEvent(&event);
                 break;
 
-            case SDL_JOYBUTTONUP:
+            case SDL_EVENT_JOYSTICK_BUTTON_UP:
                 event.type = ev_keyup;
                 event.data1 =
-                    TranslateJoybutton(inputEvent.jbutton.which, inputEvent.jbutton.button);
+                    TranslateJoybutton(JoystickIndex(inputEvent.jbutton.which), inputEvent.jbutton.button);
                 D_PostEvent(&event);
                 break;
 
-            case SDL_QUIT:
+            case SDL_EVENT_QUIT:
                 I_Quit();
                 break;
 
@@ -432,31 +422,21 @@ void I_GrabMouse()
     if (devparm)
         return; // we don't want to hog input when debugging
 
-#ifdef SDL2
     SDL_Window* win = GetSDLWindow();
-    if (cv_grabinput.value && win && SDL_GetWindowGrab(win) == SDL_FALSE)
-        SDL_SetWindowGrab(win, SDL_TRUE);
-#else
-    if (cv_grabinput.value && SDL_WM_GrabInput(SDL_GRAB_QUERY) == SDL_GRAB_OFF)
-        SDL_WM_GrabInput(SDL_GRAB_ON);
-#endif
+    if (cv_grabinput.value && win && !SDL_GetWindowMouseGrab(win))
+        SDL_SetWindowMouseGrab(win, true);
 
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     warp_mouse = true;
 }
 
 void I_UngrabMouse()
 {
-#ifdef SDL2
     SDL_Window* win = GetSDLWindow();
-    if (win && SDL_GetWindowGrab(win) == SDL_TRUE)
-        SDL_SetWindowGrab(win, SDL_FALSE);
-#else
-    if (SDL_WM_GrabInput(SDL_GRAB_QUERY) == SDL_GRAB_ON)
-        SDL_WM_GrabInput(SDL_GRAB_OFF);
-#endif
+    if (win && SDL_GetWindowMouseGrab(win))
+        SDL_SetWindowMouseGrab(win, false);
 
-    SDL_ShowCursor(SDL_ENABLE);
+    SDL_ShowCursor();
     warp_mouse = false;
 }
 
@@ -465,7 +445,7 @@ void I_StartupMouse()
     SDL_Event inputEvent;
 
     // warp to center
-    SDL_WarpMouse(vid.width / 2, vid.height / 2);
+    SDL_WarpMouseInWindow(NULL, vid.width / 2, vid.height / 2);
     lastmousex = vid.width / 2;
     lastmousey = vid.height / 2;
     // remove the mouse event by reading the queue
@@ -715,28 +695,21 @@ void I_SysInit()
     if (headless::Active())
     {
 #ifdef _WIN32
-        _putenv_s("SDL_VIDEODRIVER", "dummy");
-        _putenv_s("SDL_AUDIODRIVER", "dummy");
+        _putenv_s("SDL_VIDEO_DRIVER", "dummy");
+        _putenv_s("SDL_AUDIO_DRIVER", "dummy");
 #else
-        setenv("SDL_VIDEODRIVER", "dummy", 1);
-        setenv("SDL_AUDIODRIVER", "dummy", 1);
+        setenv("SDL_VIDEO_DRIVER", "dummy", 1);
+        setenv("SDL_AUDIO_DRIVER", "dummy", 1);
 #endif
     }
 
     // Initialize Audio as well, otherwise DirectX can not use audio
-    if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK |
-                 SDL_INIT_GAMECONTROLLER) < 0)
+    if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
     {
         // the console is not up yet, so CONS_Printf would print nothing
         fprintf(stderr, "Couldn't initialize SDL: %s\n", SDL_GetError());
         I_Quit();
     }
-
-    // Window title
-    SDL_WM_SetCaption(LEGACY_VERSION_BANNER, "Doom Legacy");
-
-    // Enable unicode key conversion
-    SDL_EnableUNICODE(1);
 
     // Initialize the joystick subsystem.
     I_JoystickInit();
@@ -754,26 +727,28 @@ void I_JoystickInit()
         return;
     }
 
-    int numjoysticks = SDL_NumJoysticks();
+    int numjoysticks = 0;
+    SDL_JoystickID *ids = SDL_GetJoysticks(&numjoysticks);
     CONS_Printf(" %d joystick(s) found.\n", numjoysticks);
 
     // Start receiving joystick events.
-    SDL_JoystickEventState(SDL_ENABLE);
+    SDL_SetJoystickEventsEnabled(true);
 
     for (int i = 0; i < numjoysticks; i++)
     {
-        SDL_Joystick *joy = SDL_JoystickOpen(i);
+        SDL_Joystick *joy = SDL_OpenJoystick(ids[i]);
         joysticks.push_back(joy);
         if (devparm)
         {
             CONS_Printf(" Properties of joystick %d:\n", i);
-            CONS_Printf("    %s.\n", SDL_JoystickName(joy));
-            CONS_Printf("    %d axes.\n", SDL_JoystickNumAxes(joy));
-            CONS_Printf("    %d buttons.\n", SDL_JoystickNumButtons(joy));
-            CONS_Printf("    %d hats.\n", SDL_JoystickNumHats(joy));
-            CONS_Printf("    %d trackballs.\n", SDL_JoystickNumBalls(joy));
+            CONS_Printf("    %s.\n", SDL_GetJoystickName(joy));
+            CONS_Printf("    %d axes.\n", SDL_GetNumJoystickAxes(joy));
+            CONS_Printf("    %d buttons.\n", SDL_GetNumJoystickButtons(joy));
+            CONS_Printf("    %d hats.\n", SDL_GetNumJoystickHats(joy));
+            CONS_Printf("    %d trackballs.\n", SDL_GetNumJoystickBalls(joy));
         }
     }
+    SDL_free(ids);
 }
 
 /// Close all joysticks.
@@ -784,8 +759,8 @@ void I_ShutdownJoystick()
     CONS_Printf("Shutting down joysticks.\n");
     for (i = 0; i < (int)joysticks.size(); i++)
     {
-        CONS_Printf("Closing joystick %s.\n", SDL_JoystickName(joysticks[i]));
-        SDL_JoystickClose(joysticks[i]);
+        CONS_Printf("Closing joystick %s.\n", SDL_GetJoystickName(joysticks[i]));
+        SDL_CloseJoystick(joysticks[i]);
     }
     joysticks.clear();
     CONS_Printf("Joystick subsystem closed cleanly.\n");

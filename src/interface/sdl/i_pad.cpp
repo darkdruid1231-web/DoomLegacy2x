@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <vector>
 
-#include "SDL.h"
+#include <SDL3/SDL.h>
 
 #include "doomdef.h"
 #include "cl_splitscreen.h"
@@ -39,7 +39,7 @@ const int LEAVE_TICS = 52;
 
 struct Device
 {
-    SDL_GameController *handle;
+    SDL_Gamepad *handle;
     int weapon_step; ///< pressed and not yet in a ticcmd
     bool center;
     int back_held;   ///< tics the back button has been down, -1 up
@@ -60,7 +60,7 @@ bool BoundByHand(SDL_JoystickID id)
 {
     for (const joybinding_t &b : joybindings)
         if (b.joynum >= 0 && b.joynum < static_cast<int>(joysticks.size()) && joysticks[b.joynum] &&
-            SDL_JoystickInstanceID(joysticks[b.joynum]) == id)
+            SDL_GetJoystickID(joysticks[b.joynum]) == id)
             return true;
     return false;
 }
@@ -81,26 +81,26 @@ void PostKey(int key)
 
 using padsetup::Panel;
 
-padextras::Kind KindOf(SDL_GameController *c)
+padextras::Kind KindOf(SDL_Gamepad *c)
 {
-    switch (SDL_GameControllerGetType(c))
+    switch (SDL_GetGamepadType(c))
     {
-        case SDL_CONTROLLER_TYPE_PS3:
-        case SDL_CONTROLLER_TYPE_PS4:
-        case SDL_CONTROLLER_TYPE_PS5: return padextras::PLAYSTATION;
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: return padextras::SWITCH;
+        case SDL_GAMEPAD_TYPE_PS3:
+        case SDL_GAMEPAD_TYPE_PS4:
+        case SDL_GAMEPAD_TYPE_PS5: return padextras::PLAYSTATION;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: return padextras::SWITCH;
         default: return padextras::XBOX;
     }
 }
 
-const char *Named(SDL_GameController *c, padextras::Button b)
+const char *Named(SDL_Gamepad *c, padextras::Button b)
 {
     return padextras::ButtonName(KindOf(c), b);
 }
 
-bool HasGyro(SDL_GameController *c)
+bool HasGyro(SDL_Gamepad *c)
 {
-    return SDL_GameControllerHasSensor(c, SDL_SENSOR_GYRO) == SDL_TRUE;
+    return SDL_GamepadHasSensor(c, SDL_SENSOR_GYRO);
 }
 
 /// Light, rumble and gyroscope follow the player whose controller it is.
@@ -117,7 +117,7 @@ void Extras(Device &d, int seat)
     if (colour != d.light)
     {
         const padextras::Rgb l = padextras::Light(colour);
-        SDL_GameControllerSetLED(d.handle, l.r, l.g, l.b); // no light, no matter
+        SDL_SetGamepadLED(d.handle, l.r, l.g, l.b); // no light, no matter
         d.light = colour;
     }
 
@@ -128,12 +128,12 @@ void Extras(Device &d, int seat)
     }
     const padextras::Rumble r = d.shake.Next(p->shots, p->damagecount);
     if (r.strength && LocalPlayers[seat].pad_rumble && !demoplayback)
-        SDL_GameControllerRumble(d.handle, r.strength, r.strength, r.ms);
+        SDL_RumbleGamepad(d.handle, r.strength, r.strength, r.ms);
 
     const bool wanted = LocalPlayers[seat].pad_gyro && HasGyro(d.handle);
     if (wanted != d.sensing)
     {
-        SDL_GameControllerSetSensorEnabled(d.handle, SDL_SENSOR_GYRO, wanted ? SDL_TRUE : SDL_FALSE);
+        SDL_SetGamepadSensorEnabled(d.handle, SDL_SENSOR_GYRO, wanted);
         d.sensing = wanted;
     }
 }
@@ -201,12 +201,12 @@ void PanelButton(Device &d, int seat, int button)
     Panel::Key k;
     switch (button)
     {
-        case SDL_CONTROLLER_BUTTON_DPAD_UP: k = Panel::UP; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: k = Panel::DOWN; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: k = Panel::LEFT; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: k = Panel::RIGHT; break;
-        case SDL_CONTROLLER_BUTTON_A: k = Panel::ACCEPT; break;
-        case SDL_CONTROLLER_BUTTON_B: k = Panel::BACK; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: k = Panel::UP; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: k = Panel::DOWN; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: k = Panel::LEFT; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: k = Panel::RIGHT; break;
+        case SDL_GAMEPAD_BUTTON_SOUTH: k = Panel::ACCEPT; break;
+        case SDL_GAMEPAD_BUTTON_EAST: k = Panel::BACK; break;
         default: return;
     }
     d.panel.Press(k);
@@ -217,30 +217,30 @@ void PanelButton(Device &d, int seat, int button)
         ApplyPanel(d, seat);
 }
 
-void Open(int index)
+void Open(SDL_JoystickID which)
 {
-    if (!SDL_IsGameController(index))
+    if (!SDL_IsGamepad(which))
         return; // no known layout: it remains a plain joystick
-    SDL_GameController *c = SDL_GameControllerOpen(index);
+    SDL_Gamepad *c = SDL_OpenGamepad(which);
     if (!c)
         return;
-    SDL_Joystick *joy = SDL_GameControllerGetJoystick(c);
-    SDL_JoystickID id = SDL_JoystickInstanceID(joy);
+    SDL_Joystick *joy = SDL_GetGamepadJoystick(c);
+    SDL_JoystickID id = SDL_GetJoystickID(joy);
     if (devices.count(id))
     {
-        SDL_GameControllerClose(c); // already open
+        SDL_CloseGamepad(c); // already open
         return;
     }
     devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false};
 
     char guid[40];
-    SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joy), guid, sizeof(guid));
+    SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
     int seat = seats.Connect(id, guid);
     if (seat >= 0)
         CONS_Printf("Controller of player %d is back.\n", seat + 1);
     else
         CONS_Printf("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
-                    SDL_GameControllerName(c), Named(c, padextras::A), Named(c, padextras::START));
+                    SDL_GetGamepadName(c), Named(c, padextras::A), Named(c, padextras::START));
 }
 
 void Close(SDL_JoystickID id)
@@ -252,7 +252,7 @@ void Close(SDL_JoystickID id)
     if (seat >= 0)
         CONS_Printf("Controller of player %d unplugged.\n", seat + 1);
     seats.Disconnect(id);
-    SDL_GameControllerClose(i->second.handle);
+    SDL_CloseGamepad(i->second.handle);
     devices.erase(i);
 }
 
@@ -289,29 +289,52 @@ void Inventory(int seat, int control)
     p->InventoryResponder(gc, &ev);
 }
 
+/// Nintendo controllers have A and B, and X and Y, the other way round. The game goes by
+/// what is written on the button, SDL by where it is.
+int ByLabel(SDL_Gamepad *c, int button)
+{
+    switch (SDL_GetGamepadType(c))
+    {
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+            break;
+        default:
+            return button;
+    }
+    switch (button)
+    {
+        case SDL_GAMEPAD_BUTTON_SOUTH: return SDL_GAMEPAD_BUTTON_EAST;
+        case SDL_GAMEPAD_BUTTON_EAST: return SDL_GAMEPAD_BUTTON_SOUTH;
+        case SDL_GAMEPAD_BUTTON_WEST: return SDL_GAMEPAD_BUTTON_NORTH;
+        case SDL_GAMEPAD_BUTTON_NORTH: return SDL_GAMEPAD_BUTTON_WEST;
+        default: return button;
+    }
+}
+
 void ButtonDown(SDL_JoystickID id, int button)
 {
     auto i = devices.find(id);
     if (i == devices.end())
         return;
+    button = ByLabel(i->second.handle, button);
 
     if (Menu::active)
     {
         switch (button)
         {
-            case SDL_CONTROLLER_BUTTON_DPAD_UP: PostKey(KEY_UPARROW); break;
-            case SDL_CONTROLLER_BUTTON_DPAD_DOWN: PostKey(KEY_DOWNARROW); break;
-            case SDL_CONTROLLER_BUTTON_DPAD_LEFT: PostKey(KEY_LEFTARROW); break;
-            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: PostKey(KEY_RIGHTARROW); break;
-            case SDL_CONTROLLER_BUTTON_A: PostKey(KEY_ENTER); break;
-            case SDL_CONTROLLER_BUTTON_B: PostKey(KEY_ESCAPE); break; // back one menu
-            case SDL_CONTROLLER_BUTTON_START: Menu::Close(true); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: PostKey(KEY_UPARROW); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: PostKey(KEY_DOWNARROW); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: PostKey(KEY_LEFTARROW); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: PostKey(KEY_RIGHTARROW); break;
+            case SDL_GAMEPAD_BUTTON_SOUTH: PostKey(KEY_ENTER); break;
+            case SDL_GAMEPAD_BUTTON_EAST: PostKey(KEY_ESCAPE); break; // back one menu
+            case SDL_GAMEPAD_BUTTON_START: Menu::Close(true); break;
         }
         return;
     }
 
-    const bool start = button == SDL_CONTROLLER_BUTTON_START;
-    const bool a = button == SDL_CONTROLLER_BUTTON_A;
+    const bool start = button == SDL_GAMEPAD_BUTTON_START;
+    const bool a = button == SDL_GAMEPAD_BUTTON_SOUTH;
 
     // no game to join: open the menu
     if (demoplayback || game.state == GameInfo::GS_INTRO || game.state == GameInfo::GS_NULL)
@@ -341,9 +364,9 @@ void ButtonDown(SDL_JoystickID id, int button)
 
     if (i->second.panel_open)
     {
-        if (button == SDL_CONTROLLER_BUTTON_BACK)
+        if (button == SDL_GAMEPAD_BUTTON_BACK)
             i->second.back_held = 0; // a tap closes it, holding still leaves
-        else if (button == SDL_CONTROLLER_BUTTON_START)
+        else if (button == SDL_GAMEPAD_BUTTON_START)
         {
             ClosePanel(i->second, seat);
             PostKey(KEY_ESCAPE);
@@ -355,15 +378,15 @@ void ButtonDown(SDL_JoystickID id, int button)
 
     switch (button)
     {
-        case SDL_CONTROLLER_BUTTON_START: PostKey(KEY_ESCAPE); break;
-        case SDL_CONTROLLER_BUTTON_Y: G_ToggleMapOfPlayer(seat); break;
-        case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: i->second.weapon_step = -1; break;
-        case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: i->second.weapon_step = 1; break;
-        case SDL_CONTROLLER_BUTTON_RIGHTSTICK: i->second.center = true; break;
-        case SDL_CONTROLLER_BUTTON_BACK: i->second.back_held = 0; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: Inventory(seat, gc_invprev); break;
-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: Inventory(seat, gc_invnext); break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: Inventory(seat, gc_invuse); break;
+        case SDL_GAMEPAD_BUTTON_START: PostKey(KEY_ESCAPE); break;
+        case SDL_GAMEPAD_BUTTON_NORTH: G_ToggleMapOfPlayer(seat); break;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: i->second.weapon_step = -1; break;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: i->second.weapon_step = 1; break;
+        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: i->second.center = true; break;
+        case SDL_GAMEPAD_BUTTON_BACK: i->second.back_held = 0; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: Inventory(seat, gc_invprev); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: Inventory(seat, gc_invnext); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: Inventory(seat, gc_invuse); break;
     }
 }
 
@@ -373,23 +396,23 @@ bool I_PadEvent(const SDL_Event &e)
 {
     switch (e.type)
     {
-        case SDL_CONTROLLERDEVICEADDED:
-            Open(e.cdevice.which);
+        case SDL_EVENT_GAMEPAD_ADDED:
+            Open(e.gdevice.which);
             return true;
-        case SDL_CONTROLLERDEVICEREMOVED:
-            Close(e.cdevice.which);
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            Close(e.gdevice.which);
             return true;
-        case SDL_CONTROLLERBUTTONDOWN:
-            if (!BoundByHand(e.cbutton.which))
-                ButtonDown(e.cbutton.which, e.cbutton.button);
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            if (!BoundByHand(e.gbutton.which))
+                ButtonDown(e.gbutton.which, e.gbutton.button);
             return true;
-        case SDL_CONTROLLERBUTTONUP:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
         {
-            auto i = devices.find(e.cbutton.which);
-            if (i != devices.end() && e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK)
+            auto i = devices.find(e.gbutton.which);
+            if (i != devices.end() && e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
             {
                 // let go soon enough it was a tap: the player's own set-up panel
-                const int seat = seats.SeatOf(e.cbutton.which);
+                const int seat = seats.SeatOf(e.gbutton.which);
                 Device &d = i->second;
                 if (d.back_held >= 0 && seat >= 0 && !Menu::active && game.state == GameInfo::GS_LEVEL)
                 {
@@ -402,8 +425,8 @@ bool I_PadEvent(const SDL_Event &e)
             }
             return true;
         }
-        case SDL_JOYBUTTONDOWN:
-        case SDL_JOYBUTTONUP:
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
             // a controller's buttons are not also joystick keys
             return devices.count(e.jbutton.which) && !BoundByHand(e.jbutton.which);
         default:
@@ -513,8 +536,10 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     if (i == devices.end() || BoundByHand(id))
         return false;
     Device &d = i->second;
-    auto axis = [&d](SDL_GameControllerAxis a) { return SDL_GameControllerGetAxis(d.handle, a); };
-    auto held = [&d](SDL_GameControllerButton b) { return SDL_GameControllerGetButton(d.handle, b) != 0; };
+    auto axis = [&d](SDL_GamepadAxis a) { return SDL_GetGamepadAxis(d.handle, a); };
+    auto held = [&d](SDL_GamepadButton b) {
+        return SDL_GetGamepadButton(d.handle, static_cast<SDL_GamepadButton>(ByLabel(d.handle, b)));
+    };
 
     // while the menu or their set-up panel is open the controller works that, not the player
     if (Menu::active || d.panel_open)
@@ -525,21 +550,21 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         return true;
     }
 
-    out.move = PadSticks(axis(SDL_CONTROLLER_AXIS_LEFTX), axis(SDL_CONTROLLER_AXIS_LEFTY),
-                         axis(SDL_CONTROLLER_AXIS_RIGHTX), axis(SDL_CONTROLLER_AXIS_RIGHTY),
+    out.move = PadSticks(axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY),
+                         axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY),
                          forward_speed, side_speed, LocalPlayers[seat].pad_deadzone,
                          LocalPlayers[seat].pad_turning);
     float rates[3];
-    if (d.sensing && SDL_GameControllerGetSensorData(d.handle, SDL_SENSOR_GYRO, rates, 3) == 0)
+    if (d.sensing && SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_GYRO, rates, 3))
     {
         const padextras::Turn t = padextras::Gyro(rates[0], rates[1]);
         out.move.yaw += t.yaw;
         out.move.pitch += t.pitch;
     }
-    out.fire = axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 8000;
-    out.use = held(SDL_CONTROLLER_BUTTON_A);
-    out.jump = held(SDL_CONTROLLER_BUTTON_B) || axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 8000;
-    out.flydown = held(SDL_CONTROLLER_BUTTON_X);
+    out.fire = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+    out.use = held(SDL_GAMEPAD_BUTTON_SOUTH);
+    out.jump = held(SDL_GAMEPAD_BUTTON_EAST) || axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
+    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST);
     out.center = d.center;
     out.weapon_step = d.weapon_step;
     d.center = false;
@@ -549,39 +574,31 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
 
 namespace
 {
-#if SDL_VERSION_ATLEAST(2, 24, 0)
-int SDLCALL VirtualRumble(void *n, Uint16 low, Uint16)
+bool SDLCALL VirtualRumble(void *n, Uint16 low, Uint16)
 {
     if (low)
         CONS_Printf("pad %d rumbles\n", int(reinterpret_cast<intptr_t>(n)));
-    return 0;
+    return true;
 }
 
-int SDLCALL VirtualLight(void *n, Uint8 r, Uint8 g, Uint8 b)
+bool SDLCALL VirtualLight(void *n, Uint8 r, Uint8 g, Uint8 b)
 {
     CONS_Printf("pad %d light %d %d %d\n", int(reinterpret_cast<intptr_t>(n)), r, g, b);
-    return 0;
+    return true;
 }
-#endif
 
-/// A virtual controller for the tests; returns its device index.
-int AttachVirtual(int n)
+/// A virtual controller for the tests; returns its joystick id, 0 if it failed.
+SDL_JoystickID AttachVirtual(int n)
 {
-#if SDL_VERSION_ATLEAST(2, 24, 0)
     SDL_VirtualJoystickDesc desc;
-    SDL_zero(desc);
-    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
-    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
-    desc.naxes = SDL_CONTROLLER_AXIS_MAX;
-    desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     desc.userdata = reinterpret_cast<void *>(static_cast<intptr_t>(n));
     desc.Rumble = VirtualRumble;
     desc.SetLED = VirtualLight;
-    return SDL_JoystickAttachVirtualEx(&desc);
-#else
-    return SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
-                                     SDL_CONTROLLER_BUTTON_MAX, 0);
-#endif
+    return SDL_AttachVirtualJoystick(&desc);
 }
 } // namespace
 
@@ -604,18 +621,18 @@ bool I_PadScript(const std::string &command)
     {
         // a test run has no focused window
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-        if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER) && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0)
+        if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             return false;
-        int index = AttachVirtual(n);
-        if (index < 0)
+        SDL_JoystickID id = AttachVirtual(n);
+        if (!id)
             return false;
-        SDL_Joystick *joy = SDL_JoystickOpen(index);
+        SDL_Joystick *joy = SDL_OpenJoystick(id);
         if (!joy)
             return false;
-        pads[n] = Virtual{SDL_JoystickInstanceID(joy), joy};
+        pads[n] = Virtual{SDL_GetJoystickID(joy), joy};
         // triggers rest at the bottom of the raw axis
-        SDL_JoystickSetVirtualAxis(joy, SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_JOYSTICK_AXIS_MIN);
-        SDL_JoystickSetVirtualAxis(joy, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, SDL_JOYSTICK_AXIS_MIN);
+        SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+        SDL_SetJoystickVirtualAxis(joy, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
         return true;
     }
 
@@ -626,21 +643,16 @@ bool I_PadScript(const std::string &command)
 
     if (what == "off")
     {
-        for (int i = 0; i < SDL_NumJoysticks(); i++)
-            if (SDL_JoystickGetDeviceInstanceID(i) == p->second.id)
-            {
-                SDL_JoystickClose(joy);
-                SDL_JoystickDetachVirtual(i);
-                pads.erase(p);
-                return true;
-            }
-        return false;
+        const SDL_JoystickID id = p->second.id;
+        SDL_CloseJoystick(joy);
+        pads.erase(p);
+        return SDL_DetachVirtualJoystick(id);
     }
 
     size_t value = what.find(':');
     if (value != std::string::npos)
     {
-        SDL_GameControllerAxis a = SDL_GameControllerGetAxisFromString(
+        SDL_GamepadAxis a = SDL_GetGamepadAxisFromString(
             what.substr(0, value) == "lx"   ? "leftx"
             : what.substr(0, value) == "ly" ? "lefty"
             : what.substr(0, value) == "rx" ? "rightx"
@@ -648,25 +660,25 @@ bool I_PadScript(const std::string &command)
             : what.substr(0, value) == "lt" ? "lefttrigger"
             : what.substr(0, value) == "rt" ? "righttrigger"
                                             : "");
-        if (a == SDL_CONTROLLER_AXIS_INVALID)
+        if (a == SDL_GAMEPAD_AXIS_INVALID)
             return false;
-        return SDL_JoystickSetVirtualAxis(joy, a, atoi(what.substr(value + 1).c_str())) == 0;
+        return SDL_SetJoystickVirtualAxis(joy, a, atoi(what.substr(value + 1).c_str()));
     }
 
     const char mode = what[0] == '+' || what[0] == '-' ? what[0] : 0;
     if (mode)
         what.erase(0, 1);
-    SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(what.c_str());
-    if (b == SDL_CONTROLLER_BUTTON_INVALID)
+    SDL_GamepadButton b = SDL_GetGamepadButtonFromString(what.c_str());
+    if (b == SDL_GAMEPAD_BUTTON_INVALID)
         return false;
     if (mode != '-')
-        SDL_JoystickSetVirtualButton(joy, b, 1);
+        SDL_SetJoystickVirtualButton(joy, b, 1);
     if (!mode)
     {
-        SDL_JoystickUpdate(); // so the press is seen before the release
-        SDL_JoystickSetVirtualButton(joy, b, 0);
+        SDL_UpdateJoysticks(); // so the press is seen before the release
+        SDL_SetJoystickVirtualButton(joy, b, 0);
     }
     else if (mode == '-')
-        SDL_JoystickSetVirtualButton(joy, b, 0);
+        SDL_SetJoystickVirtualButton(joy, b, 0);
     return true;
 }

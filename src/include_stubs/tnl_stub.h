@@ -13,17 +13,7 @@ typedef unsigned char byte;
 #include <string>
 #include <vector>
 #include "lnet.h"
-#ifdef SDL2
-#include <SDL2/SDL.h>
-#ifdef HAVE_SDL2_MIXER
-#include <SDL2/SDL_mixer.h>
-#endif
-#else
-#include <SDL/SDL.h>
-#ifdef HAVE_SDL2_MIXER
-#include <SDL/SDL_mixer.h>
-#endif
-#endif
+#include <SDL3/SDL.h>
 #include <map>
 
 // Type aliases
