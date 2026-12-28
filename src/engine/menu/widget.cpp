@@ -44,7 +44,7 @@ static const int W_MAXSTRINGLENGTH = 32;
 //  Internal drawing helpers (equivalents of M_DrawSlider / M_DrawTextBox)
 //===========================================================================
 
-static void Widget_DrawSlider(IRenderBackend *backend, int x, int y, int range)
+static void Widget_DrawSlider(IMenuRenderBackend *backend, int x, int y, int range)
 {
     if (range < 0)   range = 0;
     if (range > 100) range = 100;
@@ -62,7 +62,7 @@ static void Widget_DrawSlider(IRenderBackend *backend, int x, int y, int range)
 
 // Exact replica of M_DrawTextBox from menu.cpp.
 // width = number of character cells, height = number of text rows.
-static void Widget_DrawTextBox(IRenderBackend *backend, int x, int y, int width, int height)
+static void Widget_DrawTextBox(IMenuRenderBackend *backend, int x, int y, int width, int height)
 {
     int step, boff;
     if (game.mode >= gm_heretic)

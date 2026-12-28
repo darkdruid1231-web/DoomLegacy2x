@@ -42,7 +42,7 @@ struct consvar_t;
 struct MenuDrawCtx
 {
     // --- resources ----------------------------------------------------------
-    IRenderBackend *backend;  ///< all menu drawing is routed through this backend
+    IMenuRenderBackend *backend;  ///< all menu drawing is routed through this backend
     font_t   *font;         ///< console font (may fall back to hud_font)
     Material *mat_panel;    ///< panel background material
     Material *mat_header;   ///< section-header background material

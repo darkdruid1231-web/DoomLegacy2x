@@ -12,6 +12,7 @@
 #include "dehacked.h"
 #include "dstrings.h"
 #include "info.h"
+#include "sounds.h"
 #include "z_zone.h"
 
 extern byte cheat_noclip_seq[];
@@ -109,4 +110,27 @@ TEST(DehackedFreedoom, StoryNamesObituariesAndQuietList)
     // STARTUP5, TAG_FIST, QUITMSG9, OB_STEALTHZOMBIE. One real unknown key.
     EXPECT_EQ(4, DEH.QuietCount());
     EXPECT_EQ(1, DEH.ErrorCount());
+}
+
+// A Text block renames a music lump by its short name ("e1m1", without the "D_"),
+// as in 1x (dehacked.c read_text: len1 and len2 at most 6, exact match against the
+// original names).  2x compared against "D_E1M1", and wrote into the literal.
+TEST(DehackedMusic, TextRenamesAMusicLumpByItsShortName)
+{
+    const char *lump = "Text 4 4\ne1m1e2m7\n"
+                       "Text 4 4\ne1m2e1m3\n" // swap two: the old name is the original one
+                       "Text 4 4\ne1m3e1m2\n"
+                       "Text 6 6\nD_E1M4D_E1M5\n"; // not a short name: ignored, no crash
+    ASSERT_TRUE(DEH.LoadDehackedText(lump, (int)strlen(lump)));
+
+    EXPECT_STREQ("D_E2M7", MusicNames[mus_e1m1]);
+    EXPECT_STREQ("D_E1M3", MusicNames[mus_e1m2]);
+    EXPECT_STREQ("D_E1M2", MusicNames[mus_e1m3]);
+    EXPECT_STREQ("D_E1M4", MusicNames[mus_e1m4]);
+
+    // Level music is asked for by lump name (MapInfo), so that is renamed too, once
+    EXPECT_STREQ("D_E2M7", S_MusicLumpName("D_E1M1"));
+    EXPECT_STREQ("D_E1M3", S_MusicLumpName("D_E1M2"));
+    EXPECT_STREQ("D_E1M2", S_MusicLumpName("d_e1m3"));
+    EXPECT_STREQ("D_RUNNIN", S_MusicLumpName("D_RUNNIN"));
 }

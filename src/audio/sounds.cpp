@@ -1127,11 +1127,49 @@ int S_Read_SNDINFO(int lump)
 // wrappers
 //=========================================================
 
+// What DeHackEd renamed, by musicenum_t: the name the lump had before
+static const char *OriginalMusic[NUMMUSIC];
+
+bool S_RenameMusic(const char *oldname, const char *newname)
+{
+    for (int i = mus_None + 1; i < NUMMUSIC; i++)
+    {
+        const char *orig = OriginalMusic[i] ? OriginalMusic[i] : MusicNames[i];
+        if (!orig || strncmp(orig, "D_", 2))
+            continue;
+
+        string shortname = orig + 2;
+        for (char &c : shortname)
+            c = tolower((unsigned char)c);
+        if (shortname != oldname)
+            continue;
+
+        string lump = string("D_") + newname;
+        for (char &c : lump)
+            c = toupper((unsigned char)c);
+        if (OriginalMusic[i])
+            free(const_cast<char *>(MusicNames[i])); // renamed before
+        OriginalMusic[i] = orig;
+        MusicNames[i] = strdup(lump.c_str());
+        return true;
+    }
+    return false;
+}
+
+const char *S_MusicLumpName(const char *lumpname)
+{
+    // Level music is asked for by name (MapInfo), so the renaming happens here
+    for (int i = mus_None + 1; i < NUMMUSIC; i++)
+        if (OriginalMusic[i] && !strcasecmp(lumpname, OriginalMusic[i]))
+            return MusicNames[i];
+    return lumpname;
+}
+
 // Starts some music with the music id found in sounds.h.
 bool S_StartMusic(int m_id, bool loop)
 {
     if (m_id > mus_None && m_id < NUMMUSIC)
-        return S.StartMusic(MusicNames[m_id], loop);
+        return S.StartMusic(OriginalMusic[m_id] ? OriginalMusic[m_id] : MusicNames[m_id], loop);
     else
         I_Error("Bad music id: %d\n", m_id);
 

@@ -44,6 +44,16 @@ int S_StartSound(class Actor *origin, int sfx_id, float volume = 1.0);
 bool S_PlayingSound(Actor *origin, int sfx_id);
 bool S_StartMusic(int music_id, bool looping = false);
 
+/// Music lump names by musicenum_t. DeHackEd may rename them.
+extern const char *MusicNames[];
+
+/// DeHackEd "Text": rename the music lump "D_<oldname>" to "D_<newname>".  oldname is
+/// matched against the original names, in lower case.  False if no music has that name.
+bool S_RenameMusic(const char *oldname, const char *newname);
+
+/// The lump to play when the music called lumpname is asked for.
+const char *S_MusicLumpName(const char *lumpname);
+
 // maybe we will need these some day
 #define S_StartScreamSound(actor, sfx_id) S_StartSound(actor, sfx_id)
 #define S_StartAttackSound(actor, sfx_id) S_StartSound(actor, sfx_id)

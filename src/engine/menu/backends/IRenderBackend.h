@@ -22,7 +22,7 @@
 class Material;
 
 //===========================================================================
-//  IRenderBackend interface
+//  IMenuRenderBackend interface
 //===========================================================================
 
 /// Abstract interface for menu rendering.
@@ -31,10 +31,10 @@ class Material;
 /// drawing through this interface.  Two implementations are provided:
 ///   - SoftwareRenderBackend  — production path, delegates to font_t/Material
 ///   - FakeRenderBackend       — test double, records draw calls for verification
-class IRenderBackend
+class IMenuRenderBackend
 {
 public:
-    virtual ~IRenderBackend() = default;
+    virtual ~IMenuRenderBackend() = default;
 
     /// Draw a null-terminated string.
     virtual void DrawString(int x, int y, const char *str, int flags) = 0;

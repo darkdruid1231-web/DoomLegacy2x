@@ -67,7 +67,7 @@ struct DrawCall
 ///   auto& calls = backend.GetCalls();
 ///   // verify calls...
 ///   backend.Clear();
-class FakeRenderBackend : public IRenderBackend
+class FakeRenderBackend : public IMenuRenderBackend
 {
     std::vector<DrawCall> calls_;
 
