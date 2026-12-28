@@ -951,7 +951,8 @@ void HUD::ST_Recalc()
         else
         {
             st_x = (vid.width - ST_WIDTH * vid.dupx) / (2 * vid.dupx);
-            st_y = (vid.height - stbarheight * vid.dupy) / vid.dupy;
+            // Not a whole number at, say, 1440 rows; the half keeps rounding from losing a row.
+            st_y = (vid.height - stbarheight * vid.dupy + 0.5f) / vid.dupy;
 
             stbarheight *= vid.dupy; // real height
         }

@@ -282,7 +282,7 @@ These variables control many visual aspects of the game.
 | `screenlink <0\|1\|2>` | int | Change the screen link between 0=none, 1=normal melting, 2=color melt. |
 | `playersprites` | bool | Choose whether to draw the player weapon sprites. |
 | `splats` | bool | Enable/disable bloodsplats and bullet holes on walls. |
-| `scalestatusbar` | bool | Should the status bar graphics be scaled? |
+| `scalestatusbar` | bool | Should the status bar graphics be scaled? On by default (off in Doom Legacy 1.x). |
 | `hud_overlay` | string | Choose what information to show in the HUD when in full screen mode. Each letter represents a piece of information: `f`=frags (deathmatch only), `h`=health, `m`=armor, `a`=current weapon ammo, `k`=keys, `e`=monsters killed, `s`=secrets found. |
 | `framerate` | bool | When true, shows the current framerate (frames/s) in the game window. |
 | `fuzzymode` | bool | |

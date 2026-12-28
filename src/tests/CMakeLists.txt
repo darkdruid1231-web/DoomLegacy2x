@@ -391,6 +391,12 @@ target_include_directories(test_sprite_halo_gtest PRIVATE ${CMAKE_SOURCE_DIR}/in
 target_link_libraries(test_sprite_halo_gtest PRIVATE gtest gtest_main)
 add_test(NAME sprite_halo_gtest COMMAND test_sprite_halo_gtest)
 
+# test_present_gtest - the software picture keeps its shape in any window.
+add_executable(test_present_gtest unit/test_present_gtest.cpp)
+target_include_directories(test_present_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_present_gtest PRIVATE gtest gtest_main ${SDL3_LIBRARIES})
+add_test(NAME present_gtest COMMAND test_present_gtest)
+
 # test_silence_gtest — noticing on time that a server has gone quiet.
 add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
 target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -1164,6 +1170,11 @@ set_tests_properties(splitscreen_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 40
 add_test(NAME crosshair_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(crosshair_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+# bigscreen_software - up to 4K, with the status bar enlarged to match.
+add_test(NAME bigscreen_software
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(bigscreen_software PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
 add_test(NAME fsfuncs_system

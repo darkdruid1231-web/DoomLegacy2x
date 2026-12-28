@@ -544,7 +544,7 @@ def _run(args, sc, scene):
         cmd1 += ["+gamma", "0", "+viewsize", "10", "+fullscreen", "0"]
         cmd2 = [args.bin2] + base + ["-nomouse", "-home", os.path.join(work, "h2"), "-file"] + files2 + extra2
         cmd2 += ["-framedump", ppm2, "-frametic", str(sc.get("tic2", tic)),
-                 "+gamma", "0", "+viewsize", "10"]
+                 "+gamma", "0", "+viewsize", "10", "+scalestatusbar", "0"]  # 1.x's default
         hook = ensure_hook()
         env1 = os.environ.copy()
         env1["LD_PRELOAD"] = hook
