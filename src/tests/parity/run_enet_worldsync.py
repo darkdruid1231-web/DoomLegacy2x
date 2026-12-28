@@ -299,8 +299,10 @@ def client(number, tics, extra=()):
     # the first one in will be the next host: it listens here, and stays to the end
     if HOSTQUIT:
         args = ["-port", str(PORT + 2 + number)] + args
+        # It must outlast the others, however far behind they fall: whoever it left would
+        # rightly carry on alone, and differ.  It is stopped when they are done.
         if number == HEIR:
-            tics += 300
+            tics += 100000
         if SCENARIO == "migrate_twice" and number == 1:
             args = ["-attic", "500", "quit", "+sv_nexthost", "2"] + args
     if SCENARIO == "migrate_unreachable" and number == 1:
@@ -368,8 +370,10 @@ for at in JOIN_AT:
     players.append(client(number, JOIN_TICS))
 
 # a kicked client goes back to its title screen and stays there
+heir = players[HEIR - 1] if HOSTQUIT else None
 for game in (players[:1] if KICKED_AT else players):
-    game.wait()
+    if game is not heir:
+        game.wait()
 for game in players:
     game.stop()
 server.stop()  # it has nobody left to play with
