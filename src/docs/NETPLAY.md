@@ -119,10 +119,14 @@ their game because the host left.
      comes first; else the lowest round
      trip to the host, where pings within 30 ms count as equal and go by player number.  Each
      client gets a private key to its own players, the successor all of them.
-     The successor is told first, and the others only once it has answered, so that nobody calls on
-     a player who does not know it is wanted (one that has fallen behind, say: the others could then
-     be waiting for it while it waits for them). One that does not answer within 2 s is passed over
-     until it does.
+     A change of successor takes three steps, so that no two machines can both think it is them,
+     however far one has fallen behind.  First everybody but the new one hears that a change is
+     coming, and answers: the old successor learns to call on the new one first and to host only if
+     nobody is there after 35 s, the others learn both places.  Then the new one is told, and
+     answers.  Then everybody hears that it is the new one.  A player that stops answering holds the
+     change back (the old successor stays) until it answers or is dropped.  A new successor that
+     does not answer within 2 s is passed over until it does; one that has answered before is not
+     timed again.
    - Before that the others try to reach each possible successor on the port it would host on
      (`netprobe.h`, small datagrams, 4 s). Whoever the fewest cannot reach is considered first, ahead
      of the preference and the ping; the host is warned if even they cannot be reached by all.
@@ -134,7 +138,8 @@ their game because the host left.
    - The successor's copy of the game wins.  This replaces the earlier plan to resume from the last
      tic all had run: resending the game needs no agreement about tics.
    - Checks: ctest `enet_worldsync_migrate`, `_crash` (the host is killed), `_bots`, `_twice`,
-     `_exit` (between levels), `_unheard` (the word never reaches the successor), and the same as
+     `_exit` (between levels), `_unheard` (the word never reaches the successor), `_handover` and
+     `_halfway` (a player misses a change of successor), and the same as
      `enet_netsim_*`.
 
 ## Hosting and joining from the menus

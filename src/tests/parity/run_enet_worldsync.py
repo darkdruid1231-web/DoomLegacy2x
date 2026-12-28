@@ -31,6 +31,10 @@ migrate_prefer the host names client 2 with sv_nexthost, so it takes over.
 migrate_unreachable  the host names client 1, but the others cannot reach it: client 2 takes over.
 migrate_unheard the host names client 1, which never gets the word that it is next: client 2
                 takes over, and nobody is left calling a player who is not expecting them.
+migrate_handover the host names client 2, then client 1, but client 2 has fallen behind and
+                does not hear of it: it must stay next in line, not end up hosting on its own.
+migrate_halfway the same change, but it is client 3 that does not hear: client 2 has been told to
+                expect client 1, which has not been told anything, so client 2 takes over.
 hosted_bots    a player hosts, two clients join, and there is a bot.
 crowd   more players than the map has starts (three clients and three bots), and a late joiner.
 long    three clients for 3000 tics, leaving the level at tic 600 of every map.
@@ -57,7 +61,8 @@ iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
 MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
-              "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable", "migrate_unheard")
+              "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable", "migrate_unheard",
+              "migrate_handover", "migrate_halfway")
 
 # ctest gives each test its own 20 ports (tests/CMakeLists.txt): +0 the server, +1 the proxy,
 # +2+n the port client n hosts on if it takes over
@@ -149,7 +154,12 @@ SERVER_ARGS, CLIENT_ARGS, ATTIC = s["SERVER_ARGS"], s["CLIENT_ARGS"].split(), s[
 KICKED_AT = 250 if SCENARIO == "kick" else 0
 REPAIR = SCENARIO[len("repair_"):] if SCENARIO.startswith("repair_") else ""
 CLASSES = SCENARIO == "classes"
-HOSTQUIT = 250 if SCENARIO in MIGRATIONS else 0
+# Over a bad line the one the host names may be late into the game, and the change to it takes a
+# few seconds: give it those, or the one named before rightly takes over (migrate_halfway).
+# (Not migrate_exit: the next map starts counting tics again, and the game must run past them.
+# Not migrate_slow: its host must leave while client 1 is still loading.)
+LATER = NETSIM and SCENARIO not in ("migrate_exit", "migrate_slow")
+HOSTQUIT = (360 if LATER else 250) if SCENARIO in MIGRATIONS else 0
 HEIR, OTHERS, LEFT = 1, (2, 3), 3
 if SCENARIO == "migrate_bots":  # five in all, on a map with four starts
     SERVER_ARGS += " +bots 1"
@@ -169,9 +179,17 @@ if SCENARIO in ("migrate_unreachable", "migrate_unheard"):
     HEIR, OTHERS = 2, (1, 3)
     HOSTQUIT = 500  # it takes some seconds to find out that nobody answers
 
+# A change of the next host, then the host leaves; DEAF is the client that hears nothing of it
+HANDOVER = SCENARIO in ("migrate_handover", "migrate_halfway")
+DEAF = {"migrate_handover": 2, "migrate_halfway": 3}.get(SCENARIO, 0)
+if HANDOVER:
+    HEIR, OTHERS = 2, (1, 3)
+    HOSTQUIT = 360  # early enough that the last 300 tics all follow the takeover
+    s["LIMIT"] = LIMIT = 150  # in halfway, client 2 first calls on client 1 for a while
+
 # Whom a host is to name (sv_nexthost), so that the pings of a busy machine do not decide the
 # test.  migrate_ping leaves it to the pings; in migrate_slow the one named is not ready.
-NEXT_HOST = {"migrate_ping": None, "migrate_prefer": 2}.get(SCENARIO, 1)
+NEXT_HOST = {"migrate_ping": None, "migrate_prefer": 2}.get(SCENARIO, 2 if HANDOVER else 1)
 LAG_PORT = PORT + 10  # migrate_ping: client 1 goes through a slow line of its own
 
 # the scenarios name Doom's maps (Heretic has the same); Hexen's are MAP01, MAP02...
@@ -224,6 +242,9 @@ def server_args():
             attic = ["-attic", str(HOSTQUIT), "quit"]
         if SCENARIO == "migrate_exit":
             attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
+        if HANDOVER:
+            # both at a map tic: "wait" counts turns of the loop, which a slow machine skips
+            attic = ["-attic", "200", "sv_nexthost 1", "-attic", str(HOSTQUIT), "quit"]
         if NEXT_HOST:
             hosted += ["+sv_nexthost", str(NEXT_HOST)]
     return (["-statedump", path("server.txt")] + hosted
@@ -309,7 +330,7 @@ elif HOSTQUIT:
         if STALL and n == 1:
             players.append(client(n, TICS - SHORT, ["-joinstall", str(STALL)]))
         else:
-            players.append(client(n, TICS))
+            players.append(client(n, TICS, ["-planfrozen", "150"] if n == DEAF else []))
         for _ in range(120):
             if "(player %d)" % n in server_log() or not server.alive():
                 break

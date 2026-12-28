@@ -86,7 +86,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "8"
+#define NET_PROTOCOL "9"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet
@@ -224,6 +224,7 @@ class LConnection : public GhostConnection
     unsigned stream_heard = 0;     ///< server: when stream_ack last moved (I_GetTics)
     unsigned stream_sent = 0;      ///< server: when the client was last sent tics
     bool unheard = false;          ///< server: was named to host next and did not say so
+    uint8_t plan_owed = 0;         ///< server: the word of a change it has yet to answer
     bool probe_told = false;       ///< server: it has been asked to listen
     std::set<int> probe_asked;     ///< server: players it was asked to reach
     std::map<int, bool> reaches;   ///< server: whether it could, by player number
