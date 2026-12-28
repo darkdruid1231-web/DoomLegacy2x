@@ -172,7 +172,7 @@ if SCENARIO == "migrate_exit":
 if SCENARIO == "migrate_twice":
     HEIR, OTHERS, LEFT = 2, (3,), 2
 # client 1 loads for this long (s): longer than the host stays, shorter than it takes to be dropped
-STALL = 15 if SCENARIO == "migrate_slow" else 0
+STALL = 20 if SCENARIO == "migrate_slow" else 0
 SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
 if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
     HEIR, OTHERS, LEFT = 2, (1,), 2
