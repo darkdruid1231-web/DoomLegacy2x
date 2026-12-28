@@ -1862,7 +1862,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     }
     if (!screen)
     {
-        CONS_Printf(" Could not obtain requested resolution.\n");
+        CONS_Printf(" Could not obtain requested resolution: %s\n", SDL_GetError());
         return false;
     }
     SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -1886,6 +1886,12 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 
     // Initialize GLEW
     GLenum glewErr = glewInit();
+#ifdef GLEW_ERROR_NO_GLX_DISPLAY
+    // A GLX build of GLEW says this of an EGL context (SDL's choice on Wayland), after
+    // it has loaded the GL functions.
+    if (glewErr == GLEW_ERROR_NO_GLX_DISPLAY)
+        glewErr = GLEW_OK;
+#endif
     if (glewErr != GLEW_OK)
     {
         CONS_Printf(" GLEW initialization failed: %s\n", glewGetErrorString(glewErr));
