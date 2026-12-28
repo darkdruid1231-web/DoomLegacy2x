@@ -86,8 +86,11 @@ FileCache fc;
 // If not done on a Mac then open wad files
 // can prevent removable media they are on from
 // being ejected
+bool FileCache::closed = false;
+
 FileCache::~FileCache()
 {
+    closed = true;
     for (int i = vfiles.size() - 1; i >= 0; i--)
     {
         delete vfiles[i];

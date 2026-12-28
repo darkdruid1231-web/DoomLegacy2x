@@ -2,6 +2,7 @@
 // game (each test says which one).  They need no WAD: the objects are built by hand.
 #include <gtest/gtest.h>
 
+#include "w_wad.h"
 #include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
@@ -84,18 +85,18 @@ TEST(SoundItem, ANewItemHasNoData)
 }
 
 // At exit the FileCache is destroyed first and frees the lump cache; the static sound cache
-// then destroyed items whose data was already gone, a second free.  I_Quit calls
-// S_MarkSoundCacheDead() before exit().  This test must stay the last one that deletes sound items:
-// the flag is for the life of the process.
+// then destroyed items whose data was already gone, a second free.  Only I_Quit guarded against
+// it, so any other exit() still did that.  This test must stay the last one that deletes sound
+// items: the lump data counts as gone for the life of the process.
 TEST(SoundItem, DoesNotFreeDataTheFileCacheAlreadyFreedAtExit)
 {
     sounditem_t *t = new sounditem_t("DSEXIT");
     t->data = Z_Malloc(100, PU_SOUND, 0);
 
-    Z_Free(t->data); // the FileCache destructor
-    S_MarkSoundCacheDead();
+    Z_Free(t->data);      // what closing the files does with the lump cache
+    { FileCache closing; } // the FileCache destructor, as exit() runs it
 
-    delete t; // glibc aborts here on a double free without the flag
+    delete t; // glibc aborts here on a double free
     SUCCEED();
 }
 

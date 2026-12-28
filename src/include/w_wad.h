@@ -52,9 +52,14 @@ class FileCache
   private:
     string datapath;              ///< absolute path for searching files
     vector<class VFile *> vfiles; ///< open virtual files
+    static bool closed;           ///< a FileCache has been destroyed
 
   public:
     ~FileCache();
+
+    /// True once the files have been closed, which frees the lump cache.  That happens as the
+    /// program exits, before other static objects that point into it are destroyed.
+    static bool Closed() { return closed; }
 
     /// Set the default path.
     void SetPath(const char *path);
