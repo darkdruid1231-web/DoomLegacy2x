@@ -123,7 +123,8 @@ consvar_t cv_viewsize = {
 // CV_PossibleValue_t detaillevel_cons_t[]={{0,"High"},{1,"Low"},{0,NULL}};
 // consvar_t cv_detaillevel    =
 // {"detaillevel","0",CV_SAVE|CV_CALL,detaillevel_cons_t,R_SetViewSize}; // UNUSED
-consvar_t cv_scalestatusbar = {"scalestatusbar", "0", CV_SAVE | CV_CALL, CV_YesNo, R_SetViewSize};
+// On by default, unlike 1.x: unscaled, the bar is a thumbnail on a large screen.
+consvar_t cv_scalestatusbar = {"scalestatusbar", "1", CV_SAVE | CV_CALL, CV_YesNo, R_SetViewSize};
 
 CV_PossibleValue_t fov_cons_t[] = {{1, "MIN"}, {179, "MAX"}, {0, NULL}};
 consvar_t cv_fov = {"fov", "90", CV_SAVE | CV_CALL | CV_NOINIT, fov_cons_t, R_ExecuteSetViewSize};
@@ -215,8 +216,10 @@ fixed_t Rend::R_ScaleFromGlobalAngle(angle_t visangle)
 #else
     fixed_t scale;
 
-    int anglea = ANG90 + (visangle - viewangle);
-    int angleb = ANG90 + (visangle - rw_normalangle);
+    // unsigned: a wall seen edge on can round past 180 degrees, and as an int the index went
+    // below the start of the table
+    angle_t anglea = ANG90 + (visangle - viewangle);
+    angle_t angleb = ANG90 + (visangle - rw_normalangle);
 
     // both sines are allways positive
     fixed_t sinea = finesine[anglea >> ANGLETOFINESHIFT];

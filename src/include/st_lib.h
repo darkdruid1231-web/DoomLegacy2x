@@ -34,12 +34,12 @@
 class HudWidget
 {
   protected:
-    int x, y; ///< screen coordinates
+    float x, y; ///< screen coordinates (fractions: a scaled bar is exact at any height)
 
     virtual void Draw() = 0; ///< pure virtual drawing routine
 
   public:
-    HudWidget(int x, int y);
+    HudWidget(float x, float y);
     virtual ~HudWidget(){};
 
     /// force: update even if no change
@@ -66,7 +66,7 @@ class HudNumber : public HudWidget
     virtual void Draw();
 
   public:
-    HudNumber(int x, int y, int digits, const int *number, Material **tex);
+    HudNumber(float x, float y, int digits, const int *number, Material **tex);
 
     virtual void Update(bool force);
     void Set(const int *nnum)
@@ -82,7 +82,7 @@ class HudPercent : public HudNumber
     Material *pcent; ///< percent sign graphic
 
   public:
-    HudPercent(int x, int y, const int *number, Material **tex, Material *percent);
+    HudPercent(float x, float y, const int *number, Material **tex, Material *percent);
     virtual void Update(bool force);
 };
 
@@ -98,7 +98,7 @@ class HudMultIcon : public HudWidget
     virtual void Draw();
 
   public:
-    HudMultIcon(int x, int y, const int *inum, Material **tex);
+    HudMultIcon(float x, float y, const int *inum, Material **tex);
     virtual void Update(bool force);
 };
 
@@ -114,7 +114,7 @@ class HudBinIcon : public HudWidget
     virtual void Draw();
 
   public:
-    HudBinIcon(int x, int y, const bool *status, Material *p0, Material *p1);
+    HudBinIcon(float x, float y, const bool *status, Material *p0, Material *p1);
     virtual void Update(bool force);
 };
 
@@ -131,7 +131,7 @@ class HudFlash : public HudWidget
     virtual void Draw();
 
   public:
-    HudFlash(int x, int y, int w, int h, int color, const int *timer);
+    HudFlash(float x, float y, int w, int h, int color, const int *timer);
     virtual void Update(bool force);
 };
 
@@ -166,7 +166,7 @@ class HudFace : public HudWidget
     virtual void Draw();
 
   public:
-    HudFace(int x, int y);
+    HudFace(float x, float y);
     void updateFaceWidget(const class PlayerInfo *p);
     virtual void Update(bool force);
 };
@@ -183,7 +183,7 @@ class HudSlider : public HudWidget
     virtual void Draw();
 
   public:
-    HudSlider(int x, int y, const int *v, int mi, int ma, Material **t);
+    HudSlider(float x, float y, const int *v, int mi, int ma, Material **t);
     virtual void Update(bool force);
 };
 
@@ -194,7 +194,7 @@ class HexenHudSlider : public HudSlider
     virtual void Draw();
 
   public:
-    HexenHudSlider(int x, int y, const int *v, int mi, int ma, Material **t)
+    HexenHudSlider(float x, float y, const int *v, int mi, int ma, Material **t)
         : HudSlider(x, y, v, mi, ma, t){};
 };
 
@@ -216,8 +216,8 @@ class HudInventory : public HudWidget
     void DrawNumber(int x, int y, int val);
 
   public:
-    HudInventory(int x,
-                 int y,
+    HudInventory(float x,
+                 float y,
                  const bool *op,
                  const int *iu,
                  const inventory_t *vals,
@@ -237,8 +237,8 @@ class HexenHudInventory : public HudInventory
     virtual void Draw();
 
   public:
-    HexenHudInventory(int x,
-                      int y,
+    HexenHudInventory(float x,
+                      float y,
                       const bool *op,
                       const int *iu,
                       const inventory_t *vals,
@@ -262,7 +262,7 @@ class HudVial : public HudWidget
     Material *full;
     virtual void Draw();
   public:
-    HudVial(int x, int y, const int *cur, int maxv, Material *e, Material *f);
+    HudVial(float x, float y, const int *cur, int maxv, Material *e, Material *f);
     virtual void Update(bool force);
 };
 
@@ -275,6 +275,6 @@ class HudFadeIcon : public HudWidget
     Material *icons[3];
     virtual void Draw();
   public:
-    HudFadeIcon(int x, int y, const int *val, Material *fuzz, Material *alt, Material *norm);
+    HudFadeIcon(float x, float y, const int *val, Material *fuzz, Material *alt, Material *norm);
     virtual void Update(bool force);
 };

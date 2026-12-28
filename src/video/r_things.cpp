@@ -1271,7 +1271,7 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     int x;
 
     // Initialize ALL columns to defaults first
-    for (x = 0; x < MAXVIDWIDTH; x++)
+    for (x = 0; x < vid.width; x++)
         clipbot[x] = viewheight, cliptop[x] = con_clipviewtop;
 
     // Then set sprite-specific sentinel for columns in range

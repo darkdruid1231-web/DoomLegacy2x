@@ -1171,6 +1171,11 @@ add_test(NAME crosshair_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(crosshair_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# bigscreen_software - up to 4K, with the status bar enlarged to match.
+add_test(NAME bigscreen_software
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(bigscreen_software PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+
 # fsfuncs_system — playerarmor/playeraddfrag/skincolor in a real map (1x t_func.c), same skip rule.
 add_test(NAME fsfuncs_system
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_fsfuncs_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

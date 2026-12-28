@@ -51,7 +51,7 @@ class HUD
   protected:
     // statusbar data
     bool st_active;
-    int st_x, st_y;
+    float st_x, st_y;
 
     // what should we draw?
     bool statusbar_on;

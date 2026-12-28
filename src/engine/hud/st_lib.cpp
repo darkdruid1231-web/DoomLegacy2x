@@ -43,7 +43,7 @@
 #define BG 1
 extern int fgbuffer; // contains both the buffer and the drawing flags (updated elsewhere)
 
-HudWidget::HudWidget(int nx, int ny)
+HudWidget::HudWidget(float nx, float ny)
 {
     x = nx;
     y = ny;
@@ -51,7 +51,7 @@ HudWidget::HudWidget(int nx, int ny)
 
 //===================================================================================
 
-HudNumber::HudNumber(int nx, int ny, int dig, const int *number, Material **tex) : HudWidget(nx, ny)
+HudNumber::HudNumber(float nx, float ny, int dig, const int *number, Material **tex) : HudWidget(nx, ny)
 {
     digits = dig;
     oldn = 0;
@@ -122,7 +122,7 @@ void HudNumber::Draw()
 
 //===================================================================================
 
-HudPercent::HudPercent(int nx, int ny, const int *number, Material **tex, Material *percent)
+HudPercent::HudPercent(float nx, float ny, const int *number, Material **tex, Material *percent)
     : HudNumber(nx, ny, 3, number, tex)
 {
     pcent = percent;
@@ -140,7 +140,7 @@ void HudPercent::Update(bool force)
 
 //===================================================================================
 
-HudMultIcon::HudMultIcon(int nx, int ny, const int *inumber, Material **tex) : HudWidget(nx, ny)
+HudMultIcon::HudMultIcon(float nx, float ny, const int *inumber, Material **tex) : HudWidget(nx, ny)
 {
     oldinum = -1;
     inum = inumber;
@@ -178,7 +178,7 @@ void HudMultIcon::Draw()
 
 //===================================================================================
 
-HudBinIcon::HudBinIcon(int nx, int ny, const bool *st, Material *p0, Material *p1)
+HudBinIcon::HudBinIcon(float nx, float ny, const bool *st, Material *p0, Material *p1)
     : HudWidget(nx, ny)
 {
     oldstatus = false;
@@ -227,7 +227,7 @@ void HudBinIcon::Draw()
 
 //===================================================================================
 
-HudFlash::HudFlash(int nx, int ny, int nw, int nh, int c, const int *t) : HudWidget(nx, ny)
+HudFlash::HudFlash(float nx, float ny, int nw, int nh, int c, const int *t) : HudWidget(nx, ny)
 {
     w = nw;
     h = nh;
@@ -257,7 +257,7 @@ void HudFlash::Draw()
 // N/256*100% probability that the normal face state will change
 // #define ST_FACEPROBABILITY              96
 
-HudFace::HudFace(int nx, int ny) : HudWidget(nx, ny)
+HudFace::HudFace(float nx, float ny) : HudWidget(nx, ny)
 {
     priority = 0;
     count = 0;
@@ -451,7 +451,7 @@ void HudFace::Draw()
 
 //===================================================================================
 
-HudSlider::HudSlider(int nx, int ny, const int *v, int mi, int ma, Material **t) : HudWidget(nx, ny)
+HudSlider::HudSlider(float nx, float ny, const int *v, int mi, int ma, Material **t) : HudWidget(nx, ny)
 {
     val = v;
     minval = mi;
@@ -564,8 +564,8 @@ void HexenHudSlider::Draw()
 
 //===================================================================================
 
-HudInventory::HudInventory(int nx,
-                           int ny,
+HudInventory::HudInventory(float nx,
+                           float ny,
                            const bool *op,
                            const int *iu,
                            const inventory_t *vals,
@@ -732,7 +732,7 @@ void HudInventory::Update(bool force)
 // --------------------------------------------------------------------------
 // Mana vial
 // --------------------------------------------------------------------------
-HudVial::HudVial(int x, int y, const int *cur, int maxv, Material *e, Material *f)
+HudVial::HudVial(float x, float y, const int *cur, int maxv, Material *e, Material *f)
     : HudWidget(x, y), current(cur), maxval(maxv), empty(e), full(f)
 {
 }
@@ -763,7 +763,7 @@ void HudVial::Draw()
 // --------------------------------------------------------------------------
 // Fading armor icon
 // --------------------------------------------------------------------------
-HudFadeIcon::HudFadeIcon(int x, int y, const int *val, Material *fuzz, Material *alt, Material *norm)
+HudFadeIcon::HudFadeIcon(float x, float y, const int *val, Material *fuzz, Material *alt, Material *norm)
     : HudWidget(x, y), value(val)
 {
     icons[0] = fuzz;
