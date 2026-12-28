@@ -503,7 +503,7 @@ if HOSTQUIT:
         dltest.tail(path("client%d" % HEIR, "stdout.txt"), 40)  # what the game itself said
         sys.exit(1)
     died = int(tic_lines("server.txt")[-1].split()[1])
-    if died >= HOSTQUIT + 150:
+    if died >= HOSTQUIT + 150 and not QUIT_ON_HEIR:  # that host goes when client 2 is ready
         dltest.fail("the host was still there at tic %d" % died)
     faults = grep(server_log() + client_log(HEIR), "Consistency failure")
     if faults:
