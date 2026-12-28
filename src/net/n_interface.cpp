@@ -1043,6 +1043,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
 
     c->resume_token = NewResumeToken();
     c->onConnectionEstablished(); // adds it to client_con
+    adapter->setLoading(peer, true); // until it says it is in the game
     c->stream_ack = tic_stream.Head();
     c->stream_heard = I_GetTics();
     uint8_t start[5] = {PKT_STREAM_S2C, uint8_t(c->stream_ack), uint8_t(c->stream_ack >> 8),

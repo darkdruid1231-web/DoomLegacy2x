@@ -280,6 +280,13 @@ void LNetInterface::SV_HeirHeard(LConnection *c, uint8_t serial)
     }
 }
 
+void LNetInterface::SV_ClientPlaying(LConnection *c)
+{
+    if (adapter)
+        adapter->setLoading(c->peer, false);
+    SV_SendSuccessor(); // it can take over now
+}
+
 void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next, LConnection *alt, bool hosts)
 {
     std::vector<uint8_t> mine; // the host's own players leave with it

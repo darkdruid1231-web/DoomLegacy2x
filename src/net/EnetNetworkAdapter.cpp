@@ -244,6 +244,8 @@ void EnetNetworkAdapter::disconnect()
 void EnetNetworkAdapter::LingerAndDisconnect()
 {
     static const uint32_t LINGER_MS = 3000; // somebody who has crashed never answers
+    // but one loading a level answers only when it is done, and needs what was lost resent
+    static const uint32_t LINGER_LOADING_MS = 25000;
 
     if (!m_host)
         return;
@@ -252,14 +254,26 @@ void EnetNetworkAdapter::LingerAndDisconnect()
             enet_peer_disconnect_later(&m_host->peers[i], 0);
 
     const uint32_t start = enet_time_get();
+    bool said = false;
     for (;;)
     {
-        bool waiting = false;
+        bool waiting = false, loading = false;
         for (size_t i = 0; i < m_host->peerCount; i++)
-            waiting |= m_host->peers[i].state != ENET_PEER_STATE_DISCONNECTED &&
-                       m_host->peers[i].state != ENET_PEER_STATE_ZOMBIE;
-        if (!waiting || enet_time_get() - start >= LINGER_MS)
+        {
+            ENetPeer *p = &m_host->peers[i];
+            if (p->state == ENET_PEER_STATE_DISCONNECTED || p->state == ENET_PEER_STATE_ZOMBIE)
+                continue;
+            waiting = true;
+            loading |= m_loading.count(p) != 0;
+        }
+        const uint32_t waited = enet_time_get() - start;
+        if (!waiting || waited >= (loading ? LINGER_LOADING_MS : LINGER_MS))
             break;
+        if (loading && waited >= LINGER_MS && !said)
+        {
+            CONS_Printf("Waiting for a player who is still loading...\n");
+            said = true;
+        }
         ENetEvent event;
         if (enet_host_service(m_host, &event, 10) > 0 && event.type == ENET_EVENT_TYPE_RECEIVE)
             enet_packet_destroy(event.packet);
@@ -270,6 +284,28 @@ void EnetNetworkAdapter::LingerAndDisconnect()
     for (size_t i = 0; i < 32; i++)
         m_clientPeers[i] = nullptr;
     m_clientCount = 0;
+}
+
+// How long a peer may be silent before it is taken to be gone, in ms.  ENet's own limits give up
+// after five lost resends in a row, which a link with a few percent loss reaches within minutes
+// at 35 packets a second.  One loading a level says nothing at all meanwhile.
+static void SetSilenceLimit(ENetPeer *peer, bool loading)
+{
+    if (loading)
+        enet_peer_timeout(peer, 128, 30000, 60000);
+    else
+        enet_peer_timeout(peer, 128, 10000, 30000);
+}
+
+void EnetNetworkAdapter::setLoading(ENetPeer *peer, bool loading)
+{
+    if (!peer)
+        return;
+    SetSilenceLimit(peer, loading);
+    if (loading)
+        m_loading.insert(peer);
+    else
+        m_loading.erase(peer);
 }
 
 bool EnetNetworkAdapter::ServerSilent()
@@ -361,10 +397,8 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
     switch (event.type)
     {
         case ENET_EVENT_TYPE_CONNECT:
-            // ENet's own limits give up after five lost resends in a row, which a link with a
-            // few percent loss reaches within minutes at 35 packets a second.  Wait for at
-            // least 10 s of silence (30 s at most).
-            enet_peer_timeout(event.peer, 128, 10000, 30000);
+            SetSilenceLimit(event.peer, false);
+            m_loading.erase(event.peer); // ENet reuses them
             // ENet thins out unreliable packets when the delay rises, which is when the
             // repeats in them are wanted most.
             enet_peer_throttle_configure(event.peer, ENET_PEER_PACKET_THROTTLE_INTERVAL,

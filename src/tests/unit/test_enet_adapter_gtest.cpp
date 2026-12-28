@@ -18,7 +18,11 @@
 
 #include <stdarg.h>
 #include <string.h>
+
+#include <atomic>
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "net/EnetNetworkAdapter.h"
@@ -173,6 +177,76 @@ TEST_F(EnetPeers, StoredPeerSurvivesAnEarlierClientLeaving)
     std::vector<std::string> g = Drain(c2, all);
     ASSERT_EQ(1u, g.size());
     EXPECT_EQ("still-two", g[0]);
+}
+
+namespace
+{
+/// Milliseconds the server takes to leave while client 1 reads nothing for the first `busy` ms.
+/// `got` is what client 1 had been sent by the time it was done.
+unsigned LeaveWhileBusy(EnetPeers &t, unsigned busy, std::vector<std::string> &got)
+{
+    EnetNetworkAdapter::sendToPeer(t.peer1, "plan", 4);
+    std::atomic<bool> left(false);
+    std::thread clients([&] {
+        const auto start = std::chrono::steady_clock::now();
+        uint8_t b[1500];
+        size_t n;
+        for (int after = 0; after < 100;)
+        {
+            while (t.c2.receivePacket(b, sizeof(b)) > 0)
+                ;
+            if (std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(busy))
+                while ((n = t.c1.receivePacket(b, sizeof(b))) > 0)
+                    got.push_back(std::string((char *)b, n));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (left && std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(busy))
+                after++;
+        }
+    });
+    const auto start = std::chrono::steady_clock::now();
+    t.server.disconnect();
+    const auto took = std::chrono::steady_clock::now() - start;
+    left = true;
+    clients.join();
+    return unsigned(std::chrono::duration_cast<std::chrono::milliseconds>(took).count());
+}
+} // namespace
+
+// A client busy loading a level cannot say what it has got.  A host that is leaving must not
+// give up on it as soon as on one that has crashed: whatever was lost on the way has to be resent.
+TEST_F(EnetPeers, ALeavingServerWaitsForAClientThatIsLoading)
+{
+    server.setLoading(peer1, true);
+    std::vector<std::string> got;
+    EXPECT_GE(LeaveWhileBusy(*this, 5000, got), 5000u);
+    ASSERT_EQ(1u, got.size());
+    EXPECT_EQ("plan", got[0]);
+}
+
+TEST_F(EnetPeers, ALeavingServerDoesNotWaitLongForOneThatIsNotLoading)
+{
+    server.setLoading(peer1, true);
+    server.setLoading(peer1, false);
+    std::vector<std::string> got;
+    EXPECT_LT(LeaveWhileBusy(*this, 5000, got), 4500u);
+}
+
+// ENet drops a silent peer after 10 s, which loading a level on a slow machine can take.
+TEST_F(EnetPeers, AClientThatIsLoadingIsNotDroppedSoSoon)
+{
+    server.setLoading(peer1, true);
+    EnetNetworkAdapter::sendToPeer(peer1, "news", 4);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(14);
+    uint8_t b[1500];
+    while (std::chrono::steady_clock::now() < until)
+    {
+        while (server.receivePacket(b, sizeof(b)) > 0)
+            ;
+        while (c2.receivePacket(b, sizeof(b)) > 0)
+            ;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    EXPECT_EQ(2u, server.getConnectedPeersCount());
 }
 
 TEST(EnetSend, NullPeerAndEmptyPacketAreIgnored)
