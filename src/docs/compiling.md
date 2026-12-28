@@ -60,7 +60,7 @@ From now on, your local copy of this directory will be referred to as **TRUNK**.
 
 ## Compiling with CMake on Linux
 
-CMake is the primary build system for Doom Legacy. The build uses a TNL stub by default, so network multiplayer requires additional setup.
+CMake is the build system for Doom Legacy. Network play uses ENet and needs no extra setup.
 
 You'll get [CMake](https://www.cmake.org) from your Linux distribution.
 
