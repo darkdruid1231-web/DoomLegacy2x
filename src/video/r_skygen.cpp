@@ -14,6 +14,7 @@
 #include "command.h"
 #include "cvars.h"
 #include "console.h"
+#include "i_video.h"
 #include "r_data.h"
 #include "r_main.h"
 #include "r_sky.h"
@@ -623,12 +624,23 @@ static byte *skygen_pict = NULL;
 
 byte *R_Generate_Sky(Material *skytex)
 {
+    // the last sky's picture must not show through when this one is not generated
+    if (skygen_pict)
+        Z_Free(skygen_pict);
+    skygen_pict = NULL;
+
+    // OpenGL draws the texture itself. Reading its columns here would leave software data
+    // in it, which GLPrepare cannot upload: the sky came out white.
+    if (rendermode == render_opengl)
+        return NULL;
+
     if (!skytex || skytex->tex.empty() || !skytex->tex[0].t)
         return NULL;
     Texture *tex = skytex->tex[0].t;
     int th = tex->height;
     int tw = tex->width;
-    if (th <= 0 || tw <= 0)
+    // 1.x generates only for the old 128-row skies; taller ones are drawn as they are
+    if (th <= 0 || th > 128 || tw <= 0)
         return NULL;
     if (tw > SKY_WIDTH)
         tw = SKY_WIDTH;
@@ -644,8 +656,6 @@ byte *R_Generate_Sky(Material *skytex)
     Z_Free(cols);
     if (!pict)
         return NULL;
-    if (skygen_pict)
-        Z_Free(skygen_pict);
     skygen_pict = pict;
     CONS_Debug(dbg::CAT_TEXTURE, "skygen: mode %d, source %dx%d -> %dx%d\n", cv_skygen.value ? cv_skygen.value : 12,
                 tw, th, SKY_WIDTH, SKY_HEIGHT);
@@ -656,7 +666,7 @@ void R_SkyGen_Refresh()
 {
     extern class Map *current_map;
     if (current_map && current_map->skytexture)
-        R_Generate_Sky(current_map->skytexture);
+        R_SetupSkyDraw(current_map->skytexture);
 }
 
 int R_SkyGen_Height()

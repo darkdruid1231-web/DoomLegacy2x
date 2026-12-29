@@ -30,6 +30,7 @@
 #define ANGLETOSKYSHIFT 22
 
 extern int skytexturemid;
+extern float skyyscale; ///< texture scale for the sky, halved for a stretched one
 
 // call after skytexture is set to adapt for old/new skies
 void R_SetupSkyDraw(class Material *skytex);

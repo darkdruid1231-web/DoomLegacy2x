@@ -30,30 +30,33 @@
 */
 
 #include "r_sky.h"
+#include "command.h"
+#include "cvars.h"
 #include "doomdef.h"
 #include "r_data.h"
 
 int skytexturemid;
+float skyyscale = 1;
 
 //  Setup sky draw for old or new skies (new skies = freelook 256x240)
 //
-//  Call at loadlevel after skytexture is set
+//  Call at loadlevel after skytexture is set, and when skygen changes
 //
 void R_SetupSkyDraw(Material *skytex)
 {
     // Generate extended sky if skygen requests it
-    extern byte *R_Generate_Sky(Material *skytex);
-    R_Generate_Sky(skytex);
-
-    // parse the patches composing sky texture for the tallest one
-    // patches are usually RSKY1,RSKY2... and unique
+    const bool generated = R_Generate_Sky(skytex) != NULL;
 
     // note: the TEXTURES lump doesn't have the taller size of Legacy
     //       skies, but the patches it use will give the right size
 
-    if (skytex->tex[0].t->height > 128)
+    // The material itself is left alone: it outlives the level, so a scale changed here
+    // would add up from map to map.
+    skyyscale = skytex->tex[0].yscale;
+
+    if (generated || skytex->tex[0].t->height > 128)
     {
-        // horizon line on 256x240 freelook textures of Legacy or heretic
+        // horizon line on 256x240 generated skies and freelook textures of Legacy or heretic
         skytexturemid = 200;
         // normal aspect ratio corrected scale
     }
@@ -61,9 +64,8 @@ void R_SetupSkyDraw(Material *skytex)
     {
         // the horizon line in a 256x128 sky texture
         skytexturemid = 100;
-        // double the texture vertically, bleeergh!!
-        skytex->tex[0].yscale /= 2;
+        // 1.x r_sky.c R_Set_Sky_Scale: only "stretch" doubles the texture vertically
+        if (cv_skygen.value == 250)
+            skyyscale /= 2;
     }
-
-    // skytexturemid = (100*skytex->height) / 128;
 }

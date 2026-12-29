@@ -6,6 +6,10 @@
 
 #include <string.h>
 
+#include "command.h"
+#include "cvars.h"
+#include "i_video.h"
+#include "r_data.h"
 #include "r_draw.h"
 #include "r_fogwater.h"
 #include "r_main.h"
@@ -265,6 +269,99 @@ TEST(SkyGen, BlobExtendsASolidRunPastTheSource)
     EXPECT_EQ(17655, R_SkyGen_Random());
     EXPECT_EQ(45512, R_SkyGen_Random());
     EXPECT_EQ(64688, R_SkyGen_Random());
+}
+
+// A sky in memory. Counts the reads of its software data, which OpenGL must not see.
+class FakeSky : public Texture
+{
+  public:
+    byte *data;
+    int reads;
+    FakeSky(int h) : Texture("FAKESKY"), reads(0)
+    {
+        width = 256;
+        height = h;
+        InitializeTexture();
+        data = static_cast<byte *>(Z_Malloc(width * h, PU_STATIC, NULL));
+        for (int c = 0; c < width; c++)
+            for (int r = 0; r < h; r++)
+                data[c * h + r] = (byte)(r + 1);
+    }
+    byte *GetData() override
+    {
+        reads++;
+        return data;
+    }
+};
+
+class SkySetup : public ::testing::Test
+{
+  protected:
+    int saved_mode, saved_skygen;
+    void SetUp() override
+    {
+        saved_mode = rendermode;
+        saved_skygen = cv_skygen.value;
+        rendermode = render_soft;
+        cv_skygen.value = 0;
+    }
+    void TearDown() override
+    {
+        rendermode = static_cast<decltype(rendermode)>(saved_mode);
+        cv_skygen.value = saved_skygen;
+    }
+    // the materials live as long as the program, as the engine's do
+    static Material *Sky(FakeSky *t) { return new Material("FAKESKY", t, 1, 1, TEX_wall); }
+};
+
+TEST_F(SkySetup, GeneratedSkyShowsTheSourceAtTheHorizon)
+{
+    Material *m = Sky(new FakeSky(128));
+    R_SetupSkyDraw(m);
+    ASSERT_EQ(240, R_SkyGen_Height());
+    // Horizon row 100 of the source is row 200 of the picture. With 100 the view showed only
+    // the fill above the source: Doom II skies were one flat colour.
+    EXPECT_EQ(200, skytexturemid);
+    EXPECT_EQ(100 + 1, R_SkyGen_GetColumn(0)[skytexturemid]);
+    EXPECT_FLOAT_EQ(1, skyyscale);
+}
+
+TEST_F(SkySetup, OnlyStretchScalesAndItDoesNotAddUp)
+{
+    Material *m = Sky(new FakeSky(128));
+    cv_skygen.value = 250;
+    R_SetupSkyDraw(m);
+    R_SetupSkyDraw(m);
+    EXPECT_FLOAT_EQ(0.5f, skyyscale);
+    EXPECT_FLOAT_EQ(1, m->tex[0].yscale);
+    EXPECT_EQ(100, skytexturemid);
+    cv_skygen.value = 248;
+    R_SetupSkyDraw(m);
+    EXPECT_FLOAT_EQ(1, skyyscale);
+}
+
+TEST_F(SkySetup, NoPictureIsLeftFromTheSkyBefore)
+{
+    Material *m = Sky(new FakeSky(128));
+    R_SetupSkyDraw(m);
+    ASSERT_TRUE(R_SkyGen_GetColumn(0) != NULL);
+    cv_skygen.value = 248;
+    R_SetupSkyDraw(m);
+    EXPECT_TRUE(R_SkyGen_GetColumn(0) == NULL);
+
+    // a tall sky is drawn as it is
+    cv_skygen.value = 0;
+    R_SetupSkyDraw(Sky(new FakeSky(240)));
+    EXPECT_TRUE(R_SkyGen_GetColumn(0) == NULL);
+    EXPECT_EQ(200, skytexturemid);
+}
+
+TEST_F(SkySetup, OpenGLTextureIsLeftAlone)
+{
+    FakeSky *t = new FakeSky(128);
+    rendermode = render_opengl;
+    R_SetupSkyDraw(Sky(t));
+    EXPECT_EQ(0, t->reads);
 }
 
 TEST(OldWater, FlatModulatesTheCopiedPixel)
