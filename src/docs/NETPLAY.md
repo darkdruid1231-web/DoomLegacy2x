@@ -119,14 +119,19 @@ their game because the host left.
      comes first; else the lowest round
      trip to the host, where pings within 30 ms count as equal and go by player number.  Each
      client gets a private key to its own players, the successor all of them.
-     A change of successor takes three steps, so that no two machines can both think it is them,
-     however far one has fallen behind.  First everybody but the new one hears that a change is
-     coming, and answers: the old successor learns to call on the new one first and to host only if
-     nobody is there after 35 s, the others learn both places.  Then the new one is told, and
-     answers.  Then everybody hears that it is the new one.  A player that stops answering holds the
-     change back (the old successor stays) until it answers or is dropped.  A new successor that
-     does not answer within 2 s is passed over until it does; one that has answered before is not
-     timed again.
+     A player more than 2 s behind the host is passed over while anybody keeps up: taking over,
+     it would take everybody back in time.
+     A change of successor is made so that no two machines can both think it is them, however far
+     one has fallen behind, and so that one of them always does (`successor.h`, where the rules
+     are played against random delays in `successor_gtest`).  One successor holds the place: the
+     one everybody knows as next, or before there is one, the first told; it keeps it until
+     another is confirmed.  Anybody else who was ever told it was them first hears that it is not,
+     and answers.  Then everybody but the new one hears that a change is coming, and answers: the
+     holder learns to call on the new one first and to host only if nobody is there after 35 s,
+     the others learn both places.  Then the new one is told, and answers.  Then everybody hears
+     that it is the new one.  A player that stops answering holds the change back until it answers
+     or is dropped.  A new successor that does not answer within 2 s is passed over until it
+     does; one that has answered before is not timed again.
    - Before that the others try to reach each possible successor on the port it would host on
      (`netprobe.h`, small datagrams, 4 s). Whoever the fewest cannot reach is considered first, ahead
      of the preference and the ping; the host is warned if even they cannot be reached by all.

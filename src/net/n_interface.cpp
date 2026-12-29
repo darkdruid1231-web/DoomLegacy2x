@@ -516,7 +516,7 @@ MasterClient &Master()
 
 void LNetInterface::SV_Open(bool wait)
 {
-    successor_number = heir_number = told_number = -1;
+    handover = successor::Handover();
     plan_sent = 0;
     // Close client adapter and create server
     if (adapter)

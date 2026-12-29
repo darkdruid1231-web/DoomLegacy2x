@@ -65,6 +65,11 @@ uint32_t NewResumeToken()
     return t;
 }
 
+/// this far behind (tics), a player would take everybody back in time by taking over
+static const uint32_t FAR_BEHIND = 2 * TICRATE;
+/// the one already chosen, or asked for, is let off more: every change takes a while to get round
+static const uint32_t CHOSEN_FAR_BEHIND = 5 * TICRATE;
+
 static bool IsPreferred(const PlayerInfo *p)
 {
     const char *want = cv_sv_nexthost.str;
@@ -77,8 +82,14 @@ LConnection *LNetInterface::SV_ChooseSuccessor(int current)
     std::vector<successor::Candidate> who;
     for (LConnection *c : client_con)
         if (!c->player.empty() && c->listen_port && c->playing && c->peer && !c->unheard)
-            who.push_back({c->player[0]->number, c->peer->roundTripTime, IsPreferred(c->player[0]),
-                           SV_Unreached(c->player[0]->number)});
+        {
+            const int number = c->player[0]->number;
+            const bool preferred = IsPreferred(c->player[0]);
+            const uint32_t limit =
+                preferred || number == handover.named ? CHOSEN_FAR_BEHIND : FAR_BEHIND;
+            who.push_back({number, c->peer->roundTripTime, preferred, SV_Unreached(number),
+                           tic_stream.Head() - c->stream_ack > limit});
+        }
 
     const int number = successor::Choose(who, current);
     for (LConnection *c : client_con)
@@ -161,22 +172,21 @@ void LNetInterface::SV_CheckSuccessor()
     // pings and the preference change while the game runs
     // one who does not answer would be no use as a host: name somebody else.  Not one that
     // everybody already knows as next, and is only slow with a later telling (loading a map, say).
-    if (plan_sent && successor_number != heir_number && nowtime - plan_sent > 2 * TICRATE &&
+    if (plan_sent && handover.named != handover.heir && nowtime - plan_sent > 2 * TICRATE &&
         MigrationOn())
     {
-        for (LConnection *c : client_con)
-            if (!c->player.empty() && c->player[0]->number == successor_number)
-                c->unheard = true;
+        if (LConnection *c = SV_Find(handover.named))
+            c->unheard = true;
         plan_sent = 0;
-        successor_number = -1;
+        handover.Unheard();
         SV_SendSuccessor();
     }
     if (nowtime - successor_checked < 2 * TICRATE || !MigrationOn())
         return;
     successor_checked = nowtime;
     SV_AskProbes();
-    LConnection *next = SV_ChooseSuccessor(successor_number);
-    if (next && next->player[0]->number != successor_number)
+    LConnection *next = SV_ChooseSuccessor(handover.named);
+    if (next && next->player[0]->number != handover.named)
         SV_SendSuccessor(next);
 }
 
@@ -188,16 +198,16 @@ LConnection *LNetInterface::SV_Find(int number)
     return nullptr;
 }
 
-/*
-  Who is next changes in three steps, so that no two machines ever both think it is them, however
-  far one has fallen behind:
+std::vector<int> LNetInterface::SV_Players()
+{
+    std::vector<int> present;
+    for (LConnection *c : client_con)
+        if (!c->player.empty())
+            present.push_back(c->player[0]->number);
+    return present;
+}
 
-  1. Everybody but the new one hears that a change is coming, and answers.  The one who was next
-     learns to call on the new one first and to host only if nobody is there; the others learn
-     both places.
-  2. Only then is the new one told, and answers.
-  3. Then everybody hears that it is the new one.
-*/
+// Who is told what, and in which order, is successor::Handover's business.
 void LNetInterface::SV_SendSuccessor(LConnection *next)
 {
     if (!MigrationOn())
@@ -206,77 +216,45 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
     if (!next)
         next = SV_ChooseSuccessor(-1); // who is here has changed
     const int number = next ? next->player[0]->number : -1;
-    if (next && number != successor_number && SV_Unreached(number))
+    if (next && number != handover.named && SV_Unreached(number))
         CONS_Printf("Warning: not everybody can reach %s, who would host if you left.\n",
                     next->player[0]->name.c_str());
-    for (LConnection *c : client_con)
-        c->plan_owed = 0;
     plan_sent = 0;
-    successor_number = number;
-    if (!next)
-        return;
-
-    // does anybody else think, or may think, that they are next?
-    LConnection *told = SV_Find(told_number);
-    if (!told || told == next)
-    {
-        SV_NameSuccessor(next);
-        return;
-    }
-    LConnection *heir = SV_Find(heir_number);
-    if (heir == next)
-        heir = nullptr;
-    plan_serial++;
-    CONS_Debug(dbg::CAT_NET, "A change of next host to player %d is coming (%u).\n", successor_number,
-               unsigned(plan_serial));
-    for (LConnection *c : client_con)
-        if (c != next)
-        {
-            c->plan_owed = plan_serial;
-            SV_SendPlan(c, heir ? heir : next, heir ? next : nullptr, c == heir);
-        }
+    SV_Say(handover.Name(number, SV_Players()));
 }
 
-void LNetInterface::SV_NameSuccessor(LConnection *next)
+void LNetInterface::SV_Say(const successor::Handover::Words &words)
 {
-    told_number = next->player[0]->number;
-    plan_sent = nowtime ? nowtime : 1;
-    plan_serial++;
-    CONS_Debug(dbg::CAT_NET, "Telling player %d that it is next (%u).\n", told_number, unsigned(plan_serial));
-    SV_SendPlan(next, next, nullptr, true);
+    for (const successor::Handover::Word &w : words)
+    {
+        LConnection *c = SV_Find(w.to), *first = SV_Find(w.first);
+        if (!c || !first)
+            continue;
+        if (w.hosts && w.alt < 0)
+        {
+            plan_sent = nowtime ? nowtime : 1;
+            CONS_Debug(dbg::CAT_NET, "Telling player %d that it is next (%u).\n", w.to,
+                       unsigned(handover.serial));
+        }
+        else
+            CONS_Debug(dbg::CAT_NET, "Telling player %d to call on %d, then %d (%u).\n", w.to, w.first,
+                       w.alt, unsigned(handover.serial));
+        SV_SendPlan(c, first, w.alt < 0 ? nullptr : SV_Find(w.alt), w.hosts);
+    }
 }
 
 void LNetInterface::SV_HeirHeard(LConnection *c, uint8_t serial)
 {
     c->unheard = false; // however late
-    if (serial != plan_serial)
+    if (c->player.empty())
         return;
-    LConnection *next = SV_Find(successor_number);
-    if (!next)
-        return;
-
-    if (c->plan_owed == serial)
-    {
-        c->plan_owed = 0;
-        for (LConnection *other : client_con)
-            if (other->plan_owed)
-                return;
-        SV_NameSuccessor(next);
-    }
-    else if (c == next && plan_sent)
+    const bool waiting = handover.waiting;
+    const int number = c->player[0]->number;
+    SV_Say(handover.Heard(number, serial, SV_Players()));
+    if (waiting && !handover.waiting && handover.heir == number)
     {
         plan_sent = 0;
-        heir_number = successor_number;
-        for (LConnection *other : client_con)
-            if (other != next)
-                SV_SendPlan(other, next);
-        // tests: a host that leaves once somebody is ready to take over, however long that took
-        static bool leaving = false;
-        if (!leaving && M_CheckParm("-quitonheir"))
-        {
-            leaving = true;
-            COM.AppendText("wait 70; quit\n");
-        }
+        CONS_Debug(dbg::CAT_NET, "Player %d is confirmed as next host.\n", number);
     }
 }
 
@@ -307,7 +285,7 @@ void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next, LConnection *
     bs.write(U8(mine.size()));
     for (uint8_t n : mine)
         bs.write(U8(n));
-    bs.write(U8(plan_serial));
+    bs.write(U8(handover.serial));
     if (hosts && !alt)
     {
         bs.write(U8(client_con.size() - 1));
@@ -444,7 +422,7 @@ void LNetInterface::CL_BecomeHost(const MigrationPlan &p)
     }
     client_con.clear();
     tic_stream = ticstream::Sender();
-    successor_number = heir_number = told_number = -1;
+    handover = successor::Handover();
     plan_sent = 0;
     server_con_established = false;
 
