@@ -656,7 +656,7 @@ void Rend::R_DrawPlanes()
             {
                 extern fixed_t pspriteyscale;
                 // added:12-02-98: use correct aspect ratio scale
-                dc_iscale = (1 / pspriteyscale) * skytex->tex[0].yscale;
+                dc_iscale = (1 / pspriteyscale) * skyyscale;
 
                 // Kik test non-moving sky .. weird
                 // cy = centery;
