@@ -812,6 +812,8 @@ void G_Controldefault()
     gc[gc_turnright][0] = KEY_RIGHTARROW;
     gc[gc_fire][0] = KEY_RCTRL;
     gc[gc_fire][1] = KEY_MOUSE1;
+    gc[gc_prevweapon][1] = KEY_MOUSEWHEELUP;
+    gc[gc_nextweapon][1] = KEY_MOUSEWHEELDOWN;
     gc[gc_use][0] = KEY_SPACE;
     gc[gc_lookup][0] = KEY_PGUP;
     gc[gc_lookdown][0] = KEY_PGDN;

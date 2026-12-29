@@ -111,6 +111,8 @@ extern SDL_Window* GetSDLWindow();
 
 #include "g_game.h"
 #include "keys.h"
+#include "m_menu.h"
+#include "mouseinput.h"
 #include "screen.h"
 
 void ShowEndTxt();
@@ -134,9 +136,8 @@ CV_PossibleValue_t mouse2port_cons_t[] = {
 consvar_t cv_mouse2port = {"mouse2port", "COM2", CV_SAVE, mouse2port_cons_t};
 #endif
 
-static int lastmousex = 0;
-static int lastmousey = 0;
-static bool warp_mouse = false;
+/// set while a game waits because another window is in front
+static bool paused_for_focus = false;
 
 static char qwerty_shiftmap[128] = {
     0,    1,   2,   3,   4,   5,   6,   7,   8,   9,   10,  11,  12,  13,  14,  15,
@@ -334,52 +335,69 @@ void I_GetEvent()
             case SDL_EVENT_MOUSE_MOTION:
                 if (cv_usemouse[0].value)
                 {
-                    const int x = static_cast<int>(inputEvent.motion.x);
-                    const int y = static_cast<int>(inputEvent.motion.y);
-                    // If the event is from warping the pointer back to middle
-                    // of the screen then ignore it.
-                    if ((x == vid.width / 2) &&
-                        (y == vid.height / 2))
-                    {
-                        lastmousex = x;
-                        lastmousey = y;
+                    // how far it moved, not where the pointer is: that stops at the window's edge
+                    static MouseSteps across, down;
+                    const int dx = across.Take(inputEvent.motion.xrel);
+                    const int dy = down.Take(inputEvent.motion.yrel);
+                    if (!dx && !dy)
                         break;
-                    }
-                    else
-                    {
-                        event.data2 = (x - lastmousex) << 2;
-                        lastmousex = x;
-                        event.data3 = (lastmousey - y) << 2;
-                        lastmousey = y;
-                    }
+
                     event.type = ev_mouse;
                     event.data1 = 0;
-
+                    event.data2 = dx * 4;
+                    event.data3 = -dy * 4;
                     D_PostEvent(&event);
-
-                    // Warp the pointer back to the middle of the window
-                    //  or we cannot move any further if it's at a border.
-                    if ((x < (vid.width / 2) - (vid.width / 4)) ||
-                        (y < (vid.height / 2) - (vid.height / 4)) ||
-                        (x > (vid.width / 2) + (vid.width / 4)) ||
-                        (y > (vid.height / 2) + (vid.height / 4)))
-                    {
-                        if (warp_mouse)
-                            SDL_WarpMouseInWindow(NULL, vid.width / 2, vid.height / 2);
-                    }
                 }
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (cv_usemouse[0].value)
+            {
+                const int offset = MouseButtonOffset(inputEvent.button.button);
+                if (cv_usemouse[0].value && offset >= 0)
                 {
                     if (inputEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                         event.type = ev_keydown;
                     else
                         event.type = ev_keyup;
-                    event.data1 = KEY_MOUSE1 + inputEvent.button.button - SDL_BUTTON_LEFT;
+                    event.data1 = KEY_MOUSE1 + offset;
                     D_PostEvent(&event);
+                }
+                break;
+            }
+
+            case SDL_EVENT_MOUSE_WHEEL:
+                if (cv_usemouse[0].value)
+                {
+                    // a notch is a key pressed and let go
+                    static MouseSteps wheel;
+                    const int steps = wheel.Take(inputEvent.wheel.y);
+                    if (!steps)
+                        break;
+                    event.data1 = steps > 0 ? KEY_MOUSEWHEELUP : KEY_MOUSEWHEELDOWN;
+                    event.type = ev_keydown;
+                    D_PostEvent(&event);
+                    event.type = ev_keyup;
+                    D_PostEvent(&event);
+                }
+                break;
+
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                // a game one is playing alone waits while another window is in front
+                if (!game.netgame && game.state == GameInfo::GS_LEVEL && !game.paused &&
+                    !demoplayback && !Menu::active)
+                {
+                    game.Pause(true);
+                    paused_for_focus = true;
+                }
+                break;
+
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                if (paused_for_focus)
+                {
+                    paused_for_focus = false;
+                    if (game.paused && !Menu::active)
+                        game.Pause(false);
                 }
                 break;
 
@@ -422,36 +440,31 @@ void I_GrabMouse()
     if (devparm)
         return; // we don't want to hog input when debugging
 
+    // Relative mode holds the pointer and reports the mouse's own movement.
     SDL_Window* win = GetSDLWindow();
-    if (cv_grabinput.value && win && !SDL_GetWindowMouseGrab(win))
+    if (cv_grabinput.value && win)
+    {
         SDL_SetWindowMouseGrab(win, true);
+        SDL_SetWindowRelativeMouseMode(win, true);
+    }
 
     SDL_HideCursor();
-    warp_mouse = true;
 }
 
 void I_UngrabMouse()
 {
     SDL_Window* win = GetSDLWindow();
-    if (win && SDL_GetWindowMouseGrab(win))
+    if (win)
+    {
+        SDL_SetWindowRelativeMouseMode(win, false);
         SDL_SetWindowMouseGrab(win, false);
+    }
 
     SDL_ShowCursor();
-    warp_mouse = false;
 }
 
 void I_StartupMouse()
 {
-    SDL_Event inputEvent;
-
-    // warp to center
-    SDL_WarpMouseInWindow(NULL, vid.width / 2, vid.height / 2);
-    lastmousex = vid.width / 2;
-    lastmousey = vid.height / 2;
-    // remove the mouse event by reading the queue
-    SDL_PollEvent(&inputEvent);
-
-    return;
 }
 
 void I_OutputMsg(const char *fmt, ...)

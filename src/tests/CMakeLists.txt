@@ -379,6 +379,12 @@ target_include_directories(test_padcontrol_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inc
 target_link_libraries(test_padcontrol_gtest PRIVATE gtest gtest_main)
 add_test(NAME padcontrol_gtest COMMAND test_padcontrol_gtest)
 
+# test_mouseinput_gtest - mouse buttons, the wheel, and fractional movement.
+add_executable(test_mouseinput_gtest unit/test_mouseinput_gtest.cpp)
+target_include_directories(test_mouseinput_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_mouseinput_gtest PRIVATE gtest gtest_main)
+add_test(NAME mouseinput_gtest COMMAND test_mouseinput_gtest)
+
 # test_sprite_geom_gtest - where OpenGL stands a sprite on its thing.
 add_executable(test_sprite_geom_gtest unit/test_sprite_geom_gtest.cpp)
 target_include_directories(test_sprite_geom_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
