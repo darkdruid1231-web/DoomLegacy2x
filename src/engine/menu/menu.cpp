@@ -29,6 +29,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include "interp.h"
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
@@ -2446,6 +2447,7 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "Aspect Ratio", &cv_aspectratio, 0),
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "VSync", &cv_vsync, 0),
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "FPS Limit", &cv_fpslimit, 0),
+    menuitem_t(IT_CVAR_DROPDOWN, NULL, "Smooth Motion", &cv_interpolate, 0),
     menuitem_t(IT_HEADER, NULL, "IMAGE"),
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Brightness", &cv_video_gamma, 0),
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Screen size", &cv_viewsize, 0),

@@ -29,6 +29,7 @@
 #include "doomdef.h"
 
 #include "dstrings.h"
+#include "interp.h"
 #include "g_game.h"
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
@@ -480,7 +481,9 @@ void GameInfo::Display()
                         hud.HU_Erase();
                 }
 
+                Interp_Begin();
                 Drawer(); // render 3D view
+                Interp_End();
             }
             if (devparm && rendermode == render_opengl) {
                 GLenum err;
@@ -652,8 +655,9 @@ void GameInfo::Drawer()
 
         if (p->pov)
         {
-            if (!paused)
-                p->CalcViewHeight(); // bob the view
+            // the tic does this; a view not looked at since the player appeared still needs it
+            if (!paused && p->viewz == fixed_t(1))
+                p->CalcViewHeight();
 
             if (show_map)
             {

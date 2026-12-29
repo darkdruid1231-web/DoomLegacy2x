@@ -201,7 +201,6 @@ void OGL_AddCommands()
     cv_grnormalmapstrength.Reg();
 
     cv_glquality.Reg();
-    cv_fpslimit.Reg();
 
     cv_grbloom.Reg();
     cv_grbloomthreshold.Reg();

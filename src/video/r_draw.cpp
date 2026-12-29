@@ -393,6 +393,11 @@ void R_FillBackScreen()
         boff = 8;
     }
 
+    // A view only a few pixels narrower than the screen (1366 is not a multiple of 8) has no
+    // room for the frame: drawing it would write outside the picture.
+    if (viewwindowx < boff || viewwindowy < boff)
+        return;
+
     for (x = 0; x < viewwidth; x += step)
         window_border[BRDR_T]->Draw(viewwindowx + x, viewwindowy - boff, 1);
 

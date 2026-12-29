@@ -1,0 +1,23 @@
+/// \file
+/// \brief Drawing between tics, for more than 35 pictures a second.
+///
+/// The game still runs at 35 tics a second.  Before each tic the positions of what is drawn are
+/// noted; while a frame is being drawn they are set part of the way from there to where they are
+/// now, and put back straight after.  The picture is up to one tic behind.
+
+#ifndef interp_h
+#define interp_h
+
+#include "command.h"
+
+extern consvar_t cv_interpolate; ///< "smoothmotion"
+
+/// Is the game being drawn between tics?
+bool Interp_Active();
+/// Note where everything is.  Call before a level tic.
+void Interp_BeforeTic();
+/// Put everything part of the way, to draw it.  Interp_End() must follow.
+void Interp_Begin();
+void Interp_End();
+
+#endif
