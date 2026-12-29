@@ -13,12 +13,16 @@ As of version 2.0, the Legacy game engine has been rewritten in C++. A host of f
 - *Almost finished* — A brand new OpenGL graphics engine.
 - Support for v2 and v5 GL nodes and glVIS.
 - Hi-res sprites/textures/flats, PNG and JPEG/JFIF support.
+- Software renderer up to 3840x2160.
+- Smooth motion: more than 35 frames a second (off unless turned on).
+- Resizable window that keeps the picture's shape, sharp on high-density screens.
 - Generic graphic presentations for game objects. Support for sprites, *MD2s and MD3s* (partly implemented).
 
 ## Sound and Music
 
-The preferred multimedia interface is now SDL, the Simple DirectMedia Layer. This makes Legacy easily portable and offers great multimedia capabilities. Music is produced using the SDL_mixer library. Highlights:
+The multimedia interface is SDL3, the Simple DirectMedia Layer. This makes Legacy easily portable and offers great multimedia capabilities. Music is produced using the SDL3_mixer library. Highlights:
 
+- MIDI and MUS music through a soundfont (TimGM6mb comes with the downloads).
 - Supports MUS, MIDI, MP3 and Ogg Vorbis music, as well as various module formats.
 - Original Doom and WAV/RIFF sounds.
 - Software 3D sound renderer.
@@ -27,7 +31,8 @@ The preferred multimedia interface is now SDL, the Simple DirectMedia Layer. Thi
 
 Doom Legacy 2.0 supports Doom, Heretic and Hexen. Gameplay is nearly the same as in original games. However, it can be enhanced with the following features:
 
-- *Partly implemented* — New netcode (LNet over ENet): connection handshake, netvars and roster, mid-level join with savegame transfer, pawn replication, download of missing WADs and savegames, `netrepair`, `kick`, `wait_players`, master server client and LAN discovery. The original OpenTNL code is built as a stub.
+- *Partly implemented* — Network play over ENet. As in 1x, only the players' input is sent and every machine runs the game itself. Hosting and joining from the menus, dedicated servers, joining a game in progress, download of missing WADs and savegames, repair of a game that has fallen out of step, `kick`, `wait_players`, master server list and LAN discovery. See `NETPLAY.md`.
+- When a player hosting leaves or crashes, another player takes over and the game goes on.
 - Advanced teamplay. Deathmatch, co-operative, *capture the flag, domination, assault* (planning stage).
 - Bots: a port of the 1x bot AI (node graph, path finding, item and target selection, combat, missile avoidance, doors, switches and respawn), usable on the server and as client-side bots. Loading bots as DLLs is still in the planning stage.
 - Boom, MBF and MBF21 compatibility, detected per WAD: friendly monsters and helper dogs, MBF/MBF21 actions and flags, torque, and the 1x gameplay options (`instadeath`, `voodoo_mode`, `drown`, `tiredrun`, `allowjump`, `doordelay`, `slow_react`, ...).
@@ -36,7 +41,7 @@ Doom Legacy 2.0 supports Doom, Heretic and Hexen. Gameplay is nearly the same as
 - Level hubs (it's possible to return to a previously visited map).
 - All weapons from Doom/Heretic/Hexen usable in any game type if you supply the required graphics and sounds! Weapon groups à la Half-Life.
 - Customizable translucent HUD.
-- Up to four-way splitscreen enabling several local players.
+- Up to eight-way splitscreen. Extra players use controllers, with rumble, gyro aim and their own settings (`controllers.md`).
 
 ## Editing
 

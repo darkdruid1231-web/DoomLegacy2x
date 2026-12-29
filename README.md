@@ -17,15 +17,18 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - glb model support (future) ❌
 - Hi-res PNG/JPEG texture and sprite support (tested with DoomHDTextures.pk3 & marcelus_hd_sprites.pk3) ✅
   <img width="586" height="333" alt="Screenshot 2026-03-18 234342" src="https://github.com/user-attachments/assets/cfd0bf7c-9ec5-4467-bba9-2ba73f8fd5ff" />
-- Software renderer fallback ✅
+- Software renderer, up to 3840x2160 ✅
+- Smooth motion: more than 35 frames a second (`Smooth Motion` in Video Options, off unless turned on) ✅
+- Resizable window that keeps the picture's shape, and sharp on high-density screens ✅
 
 ### Gameplay
 - Doom, Heretic, and Hexen support 🚧
-- Up to 4-player splitscreen 🚧
+- Up to 8 players on one screen, each extra player on a controller 🚧 ([`docs/controllers.md`](src/docs/controllers.md))
+- Controller support: rumble, gyro aim, per-player settings ✅
 <img width="586" height="333" alt="Screenshot 2026-03-19 000707" src="https://github.com/user-attachments/assets/1334a695-84d0-4c8c-9645-d57717f4554b" />
 
 - Deathmatch, co-op, teamplay (CTF, domination, assault in future)
-- Level hubs in future (return to visited maps)
+- Level hubs (return to visited maps) ✅
 - Chex Quest support (`chex.wad`): Chex-specific monsters, green blood splats, lighting and HUD ✅
 - Boom / MBF / MBF21 compatibility, selected per WAD (see below) ✅
 - Bots: a port of the 1x bot AI (node graph, path finding, item and target selection, combat, doors and switches) ✅
@@ -38,9 +41,14 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - Deviations from 1x are deliberate and documented in the tests that cite the 1x source
 
 ### Networking
-- Dedicated server and client join flow over ENet: connection handshake, netvars, roster, mid-level join with savegame transfer, pawn state replication
-- Download of missing WADs and savegames from the server, `netrepair`, `wait_players`, `kick`
-- Master server client (`sv_public`, server list), LAN discovery, server-side and client-side bots
+- Host a game from the menus or run a dedicated server, over ENet. As in 1x, only the players' input is sent and every machine runs the game itself
+- Join a game that is already running
+- If a player hosting leaves or crashes, another player takes over (Doom co-op, and tested with Heretic and Hexen). Over the internet that player's port must be reachable
+- LAN games are found automatically; a master server list for public games
+- Download of missing WADs and savegames from the server, repair of a game that has fallen out of step, `wait_players`, `kick`
+- Server-side and client-side bots
+
+Design and known limits: [`docs/NETPLAY.md`](src/docs/NETPLAY.md). Netplay has only been tested on one computer and with simulated bad connections, not yet between two real ones.
 
 ### Editing / Modding
 - WAD, PK3/ZIP, PAK, and directory resource files ✅
@@ -118,7 +126,20 @@ Incremental builds: just run `ninja` again from the `build/` directory.
 ./doomlegacy -headless -maxtics 300 -statedump out.txt -iwad doom1.wad -warp 1 1
 ```
 
-A Doom IWAD is required (`doom.wad`, `doom2.wad`, `doom1.wad`, etc.).
+You need two data files:
+
+- A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad` or `chex.wad`. Not included.
+- `legacy.wad`, Doom Legacy's own data, next to the program. The downloads include it; for your own build, copy `src/resources/legacy.wad` into the build directory.
+
+Music in MIDI or MUS form also needs a soundfont, see [`docs/compiling.md`](src/docs/compiling.md).
+
+### Playing together
+
+- **One screen:** Multiplayer > Local Play, or press **Start** on another controller during a local game.
+- **Host:** Multiplayer > Online Play > Host Game.
+- **Join:** Multiplayer > Online Play > Join Game. Games on your network are listed; otherwise type the address.
+
+The game uses UDP port 5029 (`-port` changes it). A firewall on the host may need to let it through, and over the internet the host's router has to forward it.
 
 ### In-game console
 
@@ -140,14 +161,14 @@ Useful OpenGL cvars:
 ```
 src/
   engine/       Game logic: AI, actors, physics, map loading
-  audio/        SDL_mixer sound and music
+  audio/        SDL3_mixer sound and music
   video/        Rendering: OpenGL renderer, software renderer, hardware/
     hardware/   GL-specific: oglrenderer, shaders, G-buffer, shadow maps, post-FX
   net/          Networking (LNet over ENet: connections, master server client, file transfer)
   lnet/         Network layer backends
   engine/bots/  Bot AI (ported from 1x)
   engine/scripting/  FraggleScript
-  interface/    SDL input/video abstraction
+  interface/    SDL3 input/video abstraction
   util/         Static utility library
   include/      All public headers
   resources/    legacy.wad assets (textures, LIGHTDEFS, lumps)
@@ -172,26 +193,18 @@ ctest              # run all registered tests
 ./test_actor       # actor/mobj system
 ./test_console     # console output
 ./test_mapinfo     # MAPINFO parsing
-./test_serialization  # save/load serialization
+./test_ticstream_gtest # network tic stream
 ```
 
 Some tests require a WAD file in the build directory — copy or symlink `doom.wad` or `doom2.wad` there first.
 
-About a hundred tests are registered (unit tests with GoogleTest, engine-level tests that link the real engine, and system tests). Tests that need a WAD that is missing report as skipped, not failed.
+About 500 tests are registered (unit tests with GoogleTest, engine-level tests that link the real engine, and system tests). Tests that need a WAD that is missing report as skipped, not failed.
 
 ### 1x parity tests
 
 Much of the compatibility work is checked against Doom Legacy 1.48.18 ("1x"). A patched reference build of 1x and the 2x engine are run headless on the same scenario PWADs (patrol, combat, MBF monsters, bots with pickups, doors and missiles) and their per-tic state dumps are compared: RNG index, actor positions, bot node graphs, found paths and the ticcmds a bot builds. Set `DL_1X_DIR` to the 1x reference build to enable them; without it they skip. Setup and the list of scenarios are in [`src/tests/parity/README.md`](src/tests/parity/README.md).
 
 These tests are driven by Python scripts, so they run on Windows as well as Linux (the few that need a 1x reference build and an X server skip without them). The Windows build leaves out the tests that need POSIX sockets.
-
-### Smoke test
-
-```bash
-./scripts/smoke_test.sh
-```
-
-Validates the binary exists and responds to `--help`.
 
 ## Documentation
 
@@ -202,6 +215,8 @@ All docs are in [`src/docs/`](src/docs/):
 | `features.md` | Full feature list and implementation status |
 | `compiling.md` | Detailed build instructions for all platforms |
 | `console.md` | All console commands and cvars |
+| `controllers.md` | Controllers and split screen |
+| `NETPLAY.md` | How network play works, and its limits |
 | `editing.md` | WAD/mod editing reference |
 | `legacy.md` | General gameplay manual |
 | `TODO.md` | Known issues and planned work |
@@ -218,4 +233,4 @@ Based on the Doom Legacy engine. Licensed under the GNU General Public License v
 
 - Original Doom engine: id Software
 - Doom Legacy development team
-- See [`docs/legacy.html`](src/docs/legacy.html) for full credits
+- See [`docs/legacy.md`](src/docs/legacy.md) for the manual
