@@ -23,6 +23,8 @@
 //-----------------------------------------------------------------------------
 
 #include "net/EnetNetworkAdapter.h"
+
+#include <enet/time.h>
 #include "i_system.h"
 #include "doomdef.h"
 #include <algorithm>
@@ -238,6 +240,23 @@ void EnetNetworkAdapter::disconnect()
     flush(); // we may be quitting: without this the other side waits for a timeout
 }
 
+/// ENet waits twice as long before each new resend, after a silence of 15 s another 16 s or so.
+/// Keep that wait to `ms` for what is on its way to this peer.
+static void ResendWithin(ENetPeer *peer, uint32_t ms)
+{
+    for (ENetListIterator i = enet_list_begin(&peer->sentReliableCommands);
+         i != enet_list_end(&peer->sentReliableCommands); i = enet_list_next(i))
+    {
+        ENetOutgoingCommand *c = reinterpret_cast<ENetOutgoingCommand *>(i);
+        if (c->roundTripTimeout <= ms)
+            continue;
+        c->roundTripTimeout = ms;
+        // ENet looks for what to resend no sooner than this
+        if (ENET_TIME_GREATER(peer->nextTimeout, c->sentTime + ms))
+            peer->nextTimeout = c->sentTime + ms;
+    }
+}
+
 /// A plain disconnect throws away what has not been acknowledged yet, such as a late word about
 /// who is to host next.  So a server that is leaving first sees it all delivered, for a little
 /// while.
@@ -264,7 +283,11 @@ void EnetNetworkAdapter::LingerAndDisconnect()
             if (p->state == ENET_PEER_STATE_DISCONNECTED || p->state == ENET_PEER_STATE_ZOMBIE)
                 continue;
             waiting = true;
-            loading |= m_loading.count(p) != 0;
+            if (m_loading.count(p))
+            {
+                loading = true;
+                ResendWithin(p, 1000); // it reads again at any moment, with little time left
+            }
         }
         const uint32_t waited = enet_time_get() - start;
         if (!waiting || waited >= (loading ? LINGER_LOADING_MS : LINGER_MS))

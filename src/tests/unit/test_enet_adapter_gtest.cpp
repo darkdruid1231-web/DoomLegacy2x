@@ -181,9 +181,17 @@ TEST_F(EnetPeers, StoredPeerSurvivesAnEarlierClientLeaving)
 
 namespace
 {
+/// loses every datagram
+int ENET_CALLBACK LoseAll(ENetHost *, ENetEvent *)
+{
+    return 1;
+}
+
 /// Milliseconds the server takes to leave while client 1 reads nothing for the first `busy` ms.
-/// `got` is what client 1 had been sent by the time it was done.
-unsigned LeaveWhileBusy(EnetPeers &t, unsigned busy, std::vector<std::string> &got)
+/// `got` is what client 1 had been sent by the time it was done.  With `lost`, whatever was sent
+/// to it meanwhile is lost, as when its socket buffer is full.
+unsigned LeaveWhileBusy(EnetPeers &t, unsigned busy, std::vector<std::string> &got,
+                        bool lost = false)
 {
     EnetNetworkAdapter::sendToPeer(t.peer1, "plan", 4);
     std::atomic<bool> left(false);
@@ -191,8 +199,18 @@ unsigned LeaveWhileBusy(EnetPeers &t, unsigned busy, std::vector<std::string> &g
         const auto start = std::chrono::steady_clock::now();
         uint8_t b[1500];
         size_t n;
+        if (lost)
+        {
+            t.c1.host()->intercept = LoseAll;
+            t.c1.setLoading(t.c1.serverPeer(), true); // it must not give up on the server
+        }
         for (int after = 0; after < 100;)
         {
+            if (lost && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(busy))
+                while (t.c1.receivePacket(b, sizeof(b)) > 0)
+                    ;
+            else
+                t.c1.host()->intercept = nullptr;
             while (t.c2.receivePacket(b, sizeof(b)) > 0)
                 ;
             if (std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(busy))
@@ -219,6 +237,17 @@ TEST_F(EnetPeers, ALeavingServerWaitsForAClientThatIsLoading)
     server.setLoading(peer1, true);
     std::vector<std::string> got;
     EXPECT_GE(LeaveWhileBusy(*this, 5000, got), 5000u);
+    ASSERT_EQ(1u, got.size());
+    EXPECT_EQ("plan", got[0]);
+}
+
+// ENet doubles the time between resends, so after a long silence the next one can be further off
+// than the server is prepared to wait.  It must try again soon after the client is back.
+TEST_F(EnetPeers, ALeavingServerResendsSoonToAClientThatHasFinishedLoading)
+{
+    server.setLoading(peer1, true);
+    std::vector<std::string> got;
+    EXPECT_LT(LeaveWhileBusy(*this, 18000, got, true), 20000u);
     ASSERT_EQ(1u, got.size());
     EXPECT_EQ("plan", got[0]);
 }
