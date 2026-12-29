@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <set>
 #include <string>
 
 /**
@@ -61,6 +62,9 @@ class EnetNetworkAdapter : public INetworkAdapter
     void flush();
     /// server: disconnect everybody once what was sent to them has arrived
     void LingerAndDisconnect();
+    /// server: this client is still loading.  It may be silent for longer before it is taken to
+    /// be gone, and a server that is leaving waits longer for it.
+    void setLoading(ENetPeer *peer, bool loading);
     /// client: the server has not answered for too long
     bool ServerSilent();
 
@@ -142,6 +146,7 @@ class EnetNetworkAdapter : public INetworkAdapter
     };
     std::deque<InfoPacket> m_info;
     std::deque<ENetPeer *> m_gone;
+    std::set<ENetPeer *> m_loading; ///< server: see setLoading()
 
     static int InterceptCallback(ENetHost *host, ENetEvent *event);
     friend struct InfoRegistry;

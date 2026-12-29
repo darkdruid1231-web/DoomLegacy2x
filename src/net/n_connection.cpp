@@ -961,7 +961,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 if (stream->getRemainingBits() >= 8 && stream->readUInt8() && !playing)
                 {
                     playing = true;
-                    netInterface->SV_SendSuccessor(); // it can take over now
+                    netInterface->SV_ClientPlaying(this);
                 }
             }
             break;

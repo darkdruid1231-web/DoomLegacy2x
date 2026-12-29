@@ -270,7 +270,21 @@ void LNetInterface::SV_HeirHeard(LConnection *c, uint8_t serial)
         for (LConnection *other : client_con)
             if (other != next)
                 SV_SendPlan(other, next);
+        // tests: a host that leaves once somebody is ready to take over, however long that took
+        static bool leaving = false;
+        if (!leaving && M_CheckParm("-quitonheir"))
+        {
+            leaving = true;
+            COM.AppendText("wait 70; quit\n");
+        }
     }
+}
+
+void LNetInterface::SV_ClientPlaying(LConnection *c)
+{
+    if (adapter)
+        adapter->setLoading(c->peer, false);
+    SV_SendSuccessor(); // it can take over now
 }
 
 void LNetInterface::SV_SendPlan(LConnection *c, LConnection *next, LConnection *alt, bool hosts)

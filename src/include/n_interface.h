@@ -305,6 +305,7 @@ class LNetInterface
     /// the others only once it has answered: they must never call on one who does not know.
     void SV_SendSuccessor(LConnection *next = nullptr);
     /// server: tell one of the players; 'alt' while a change is under way
+    void SV_ClientPlaying(LConnection *c); ///< it has the level: no longer loading
     void SV_SendPlan(LConnection *to, LConnection *next, LConnection *alt = nullptr,
                      bool hosts = false);
     void SV_NameSuccessor(LConnection *next); ///< server: tell the one who is to host next

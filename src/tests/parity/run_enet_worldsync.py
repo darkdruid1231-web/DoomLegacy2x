@@ -172,10 +172,13 @@ if SCENARIO == "migrate_exit":
 if SCENARIO == "migrate_twice":
     HEIR, OTHERS, LEFT = 2, (3,), 2
 # client 1 loads for this long (s): longer than the host stays, shorter than it takes to be dropped
-STALL = 15 if SCENARIO == "migrate_slow" else 0
+STALL = 20 if SCENARIO == "migrate_slow" else 0
 SHORT = 350 if STALL else 0  # a late one gets fewer tics, so as to end before the new host does
 if SCENARIO in ("migrate_slow", "migrate_ping", "migrate_prefer"):
     HEIR, OTHERS, LEFT = 2, (1,), 2
+# migrate_slow: the host must leave after client 2 knows it is next and while client 1 is still
+# loading.  A fixed tic misses on a busy machine, so the host goes when it has heard from client 2.
+QUIT_ON_HEIR = SCENARIO == "migrate_slow"
 
 if SCENARIO in ("migrate_unreachable", "migrate_unheard"):
     HEIR, OTHERS = 2, (1, 3)
@@ -240,7 +243,9 @@ def server_args():
     if SCENARIO == "hosted_bots" or HOSTQUIT:
         players, hosted = CLIENTS + 1, MOVE.split()  # the host plays too
     if HOSTQUIT:
-        if SCENARIO != "migrate_crash":
+        if QUIT_ON_HEIR:
+            hosted += ["-quitonheir"]
+        elif SCENARIO != "migrate_crash":
             attic = ["-attic", str(HOSTQUIT), "quit"]
         if SCENARIO == "migrate_exit":
             attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
@@ -498,7 +503,7 @@ if HOSTQUIT:
         dltest.tail(path("client%d" % HEIR, "stdout.txt"), 40)  # what the game itself said
         sys.exit(1)
     died = int(tic_lines("server.txt")[-1].split()[1])
-    if died >= HOSTQUIT + 150:
+    if died >= HOSTQUIT + 150 and not QUIT_ON_HEIR:  # that host goes when client 2 is ready
         dltest.fail("the host was still there at tic %d" % died)
     faults = grep(server_log() + client_log(HEIR), "Consistency failure")
     if faults:

@@ -135,6 +135,9 @@ their game because the host left.
      The others reconnect, reclaim their players by key, and get the game from the successor the way
      a joiner does.  Then the host's players leave and play goes on.  Machines can notice the loss
      30 s apart (ENet's timeout), hence the wait; a survivor retries for 60 s.
+   - A client that is not in the game yet is most likely loading and cannot answer. It may be
+     silent for 30 s (up to 60) before it is dropped, and a host that leaves waits up to 25 s for it,
+     so that it still learns who is next. The host's program stands still meanwhile.
    - The successor's copy of the game wins.  This replaces the earlier plan to resume from the last
      tic all had run: resending the game needs no agreement about tics.
    - Checks: ctest `enet_worldsync_migrate`, `_crash` (the host is killed), `_bots`, `_twice`,
