@@ -224,7 +224,6 @@ class LConnection : public GhostConnection
     unsigned stream_heard = 0;     ///< server: when stream_ack last moved (I_GetTics)
     unsigned stream_sent = 0;      ///< server: when the client was last sent tics
     bool unheard = false;          ///< server: was named to host next and did not say so
-    uint8_t plan_owed = 0;         ///< server: the word of a change it has yet to answer
     bool probe_told = false;       ///< server: it has been asked to listen
     std::set<int> probe_asked;     ///< server: players it was asked to reach
     std::map<int, bool> reaches;   ///< server: whether it could, by player number

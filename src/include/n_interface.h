@@ -25,6 +25,7 @@
 #ifndef n_interface_h
 #define n_interface_h 1
 
+#include "successor.h"
 #include "netprobe.h"
 #include "ticstream.h"
 #include "tnl_stub.h"
@@ -308,7 +309,8 @@ class LNetInterface
     void SV_ClientPlaying(LConnection *c); ///< it has the level: no longer loading
     void SV_SendPlan(LConnection *to, LConnection *next, LConnection *alt = nullptr,
                      bool hosts = false);
-    void SV_NameSuccessor(LConnection *next); ///< server: tell the one who is to host next
+    std::vector<int> SV_Players();            ///< server: the players of the clients, one each
+    void SV_Say(const successor::Handover::Words &words); ///< server: send those messages
     LConnection *SV_Find(int number);         ///< server: the client with that player
     void SV_HeirHeard(LConnection *c, uint8_t serial);    ///< server: it answered
     LConnection *SV_ChooseSuccessor(int current);
@@ -318,13 +320,10 @@ class LNetInterface
     void CL_HandleProbe(BitStream *stream);
     void CL_TickProbe();
     NetProbe probe; ///< client: whether we and the others can be reached
-    int successor_number = -1;        ///< server: the player named
-    int heir_number = -1;             ///< server: the one everybody knows as next
-    int told_number = -1;             ///< server: the last one told that it is next
+    successor::Handover handover;     ///< server: who is next, and who knows it
     MigrationPlan fallback;           ///< client: host after all if the one we try does not
     Address rejoin_other;             ///< client: the other place to look
     unsigned successor_checked = 0;   ///< server: when that was last looked at, in tics
-    uint8_t plan_serial = 0;          ///< server: which telling of the player named this is
     unsigned plan_sent = 0;           ///< server: waiting for that player's answer since (0: not)
     void CL_HandleSuccessor(BitStream *stream);
     bool CL_HostLost(bool awaiting_game); ///< client: can the game go on without the host?
@@ -332,6 +331,11 @@ class LNetInterface
     void CL_Migrate();  ///< then go on: become the host, or find the new one
     void CL_BecomeHost(const MigrationPlan &p);
     bool MigrationWaiting(); ///< new host: true while the game waits for the others
+    /// server: who is next, once everybody knows it (-1: nobody, or a change is under way)
+    int SettledSuccessor() const
+    {
+        return handover.Settled();
+    }
 
     /// Server: called at the start of a level tic.  Takes the inputs that have arrived and
     /// sends the set this tic will use to all clients.

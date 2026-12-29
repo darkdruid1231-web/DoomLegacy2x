@@ -243,12 +243,18 @@ def server_args():
     if SCENARIO == "hosted_bots" or HOSTQUIT:
         players, hosted = CLIENTS + 1, MOVE.split()  # the host plays too
     if HOSTQUIT:
+        # The host leaves at HOSTQUIT, or later if the one who is to be tested as its successor
+        # is not yet known to everybody as next (a busy machine, a bad line)
+        leave = "exitlevel; wait 70; quit" if SCENARIO == "migrate_exit" else "quit"
         if QUIT_ON_HEIR:
-            hosted += ["-quitonheir"]
+            hosted += ["-atheir", str(HEIR), "0", "wait 70; quit"]
         elif SCENARIO != "migrate_crash":
-            attic = ["-attic", str(HOSTQUIT), "quit"]
-        if SCENARIO == "migrate_exit":
-            attic = ["-attic", str(HOSTQUIT), "exitlevel; wait 70; quit"]
+            if NEXT_HOST:
+                # in migrate_twice the host named takes over first, and HEIR after that one
+                first = NEXT_HOST if SCENARIO == "migrate_twice" else HEIR
+                attic = ["-atheir", str(first), str(HOSTQUIT), leave]
+            else:
+                attic = ["-attic", str(HOSTQUIT), leave]
         if HANDOVER:
             # both at a map tic: "wait" counts turns of the loop, which a slow machine skips
             attic = ["-attic", "200", "sv_nexthost 1", "-attic", str(HOSTQUIT), "quit"]
@@ -352,8 +358,12 @@ elif HOSTQUIT:
         def playing():
             return all(dltest.blocks(path("client%d.txt" % n)) for n in range(1, CLIENTS + 1))
 
+        def settled():  # the last word on who is next is that everybody knows it
+            said = [x for x in server_log().splitlines() if "Telling player" in x or "confirmed as next host" in x]
+            return bool(said) and "Player %d is confirmed" % NEXT_HOST in said[-1]
+
         for _ in range(240):
-            if reached(HOSTQUIT) and playing():
+            if reached(HOSTQUIT) and playing() and settled():
                 break
             time.sleep(0.25)
         server.stop(hard=True)
@@ -494,6 +504,14 @@ if REPAIR:
     print("PASS: client 2 was repaired")
     sys.exit(0)
 
+def since_takeover(number, tics):
+    """Whether the last tics this client ran since it last took a game up are the host's."""
+    mine = dltest.blocks(path("client%d.txt" % number))
+    at = [int(block.split()[1]) for block in mine]
+    joined = max([i for i in range(1, len(at)) if at[i] != at[i - 1] + 1], default=0)
+    return len(mine) - joined >= 100 and same_at_end(number, min(tics, len(mine) - joined - 1))
+
+
 if HOSTQUIT:
     if STALL and "You are the host now" in client_log(1):
         dltest.fail("client 1 was made host although it was not in the game yet")
@@ -517,7 +535,7 @@ if HOSTQUIT:
             dltest.tail(path("client%d.log" % n), 8)
             dltest.tail(path("client%d" % n, "stdout.txt"), 30)
             sys.exit(1)
-        if not same_at_end(n, 300):
+        if not since_takeover(n, 300):
             show_difference(n, 300)
             show_departures()
             dltest.fail("client %d differs from the new host" % n)

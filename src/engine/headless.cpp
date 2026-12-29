@@ -14,6 +14,7 @@
 //   -mapinfodump FILE    write what MAPINFO and UMAPINFO say about the first map and the episodes
 //   -rndindex N          start the play RNG at index N when the game starts
 #include "headless.h"
+#include "n_interface.h"
 
 #include <algorithm>
 #include <chrono>
@@ -279,6 +280,22 @@ static void CommandAtTic(Map *m)
 
 static int Arg(const char *name);
 
+// -atheir P N CMD: the command once, at map tic N or later, when everybody knows that player P is
+// the next host.  A host that leaves before that leaves the game to whoever was next until then.
+static void CommandWhenNext(Map *m)
+{
+    static bool done = false;
+    if (done || !game.server || !game.net)
+        return;
+    for (int i = 1; i + 3 < myargc; i++)
+        if (!strcasecmp(myargv[i], "-atheir") && int(m->maptic) >= atoi(myargv[i + 2]) &&
+            game.net->SettledSuccessor() == atoi(myargv[i + 1]))
+        {
+            done = true;
+            COM.AppendText(va("%s\n", myargv[i + 3]));
+        }
+}
+
 // -desync N nudge|massacre: at map tic N spoil this machine's game, to try out the repair
 static void DesyncAtTic(Map *m)
 {
@@ -511,6 +528,7 @@ void OnTic(Map *m)
 
     AddBotAtTic(m);
     CommandAtTic(m);
+    CommandWhenNext(m);
     DesyncAtTic(m);
     MovePolys(m);
     HubTravel(m);
