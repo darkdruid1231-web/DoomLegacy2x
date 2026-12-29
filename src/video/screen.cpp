@@ -229,7 +229,11 @@ void Video::Startup()
     I_StartupGraphics();
 
     modenum = 0;       // not exactly true, but doesn't matter here.
-    setmodeneeded = 8; // 320x200, windowed
+    // The size of the desktop until the config file is read. The mode list is that of the
+    // screen, so no fixed number means a certain size.
+    int dw = 0, dh = 0;
+    I_GetDesktopResolution(dw, dh);
+    setmodeneeded = I_GetVideoModeForSize(dw, dh) + 1;
     resetpaletteneeded = false;
 
     LoadPalette("PLAYPAL");
@@ -248,7 +252,13 @@ void Video::Startup()
     buffer = NULL;
 
     // Recalc();
+    // A windowed mode stores its size as the player's choice. This one is not: left there,
+    // CheckDefaultMode would take it for a size from the config file.
+    const int chosen_width = cv_scr_width.value;
+    const int chosen_height = cv_scr_height.value;
     SetMode();
+    cv_scr_width.Set(chosen_width);
+    cv_scr_height.Set(chosen_height);
     CONS_Debug(dbg::CAT_VIDEO, "Video::Startup: SetMode done\n");
 }
 
