@@ -103,6 +103,10 @@ their game because the host left.
      repeating every tic the client has not acknowledged, and a client's inputs repeat the last
      six. Events that change the game stay reliable, stamped with the tic they follow, so they
      still land between the same two tics everywhere.
+   - **A lost event holds back only what comes after it.** Tics, inputs and acknowledgements go on
+     a channel of their own, because ENet delays everything behind a lost reliable packet on the
+     same channel until it has been resent. A tic can therefore overtake an event, so each tic says
+     how many events come before it, and waits until they have arrived.
    - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
      Doom only, with every machine running the same Linux build.
    - **Your own view turns at once** (`LocalView`): a client's screen is drawn at the angle it has

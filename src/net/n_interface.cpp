@@ -1540,7 +1540,8 @@ void LNetInterface::SV_SendTic()
             const bool quiet = now - c->stream_heard > TICRATE;
             if (quiet && now - c->stream_sent < TICRATE)
                 continue;
-            if (!tic_stream.Packet(c->stream_ack, quiet ? TIC_PACKET_QUIET : TIC_PACKET_MAX, body))
+            if (!tic_stream.Packet(c->stream_ack, c->stream_events,
+                                   quiet ? TIC_PACKET_QUIET : TIC_PACKET_MAX, body))
                 continue;
             c->stream_sent = now;
             body.insert(body.begin(), uint8_t(PKT_TIC_S2C));

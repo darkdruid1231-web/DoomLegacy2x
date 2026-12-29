@@ -72,8 +72,13 @@ class EnetNetworkAdapter : public INetworkAdapter
     void broadcast(const void *data, size_t size);
     /// Reliable send to one peer only.
     static void sendToPeer(ENetPeer *peer, const void *data, size_t size);
-    /// not resent if lost, never delivered before what was sent reliably ahead of it
+    /// not resent if lost, and not held back by a reliable packet that was: it may overtake one
     static void sendUnreliable(ENetPeer *peer, const void *data, size_t size);
+    /// the ENet host, for tests that lose datagrams on purpose
+    ENetHost *host() const
+    {
+        return m_host;
+    }
     ENetPeer *serverPeer() const
     {
         return m_serverPeer;
