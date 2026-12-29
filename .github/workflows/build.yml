@@ -13,13 +13,20 @@ on:
       - 'src/**'
       - '!src/**/*.md'
       - '.github/workflows/build.yml'
+  # Everything, once a day: the slow netplay tests and the sanitizers are left out of pull requests.
+  schedule:
+    - cron: '37 7 * * *'
+  workflow_dispatch:
 
 # Cancel in-flight runs when a newer commit lands on the same ref.
 # Saves the bulk of wasted minutes during rapid pushes; scheduled/queue
 # runs are never cancelled because they use a distinct group below.
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
+# A pull request runs the quick tests (ctest -LE nightly), a push to main only builds the release
+# files (the pull request has tested it), and the daily run does everything.
 
 # Least privilege: these jobs only checkout, build, test and upload artifacts.
 permissions:
@@ -29,11 +36,12 @@ jobs:
   windows-build:
     runs-on: windows-latest
     # The tests are shared out over three machines: most are netplay tests, which play in real
-    # time, so more machines is what shortens them.  Release files are made by the first one.
+    # time, so more machines is what shortens them.  Release files are made by the first one,
+    # which is all a push needs.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3]') }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -121,10 +129,22 @@ jobs:
         sh src/get_soundfont.sh src/build-windows
 
     - name: Run tests
+      if: github.event_name != 'push'
       shell: msys2 {0}
+      env:
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3 ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+
+    - name: Keep the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-windows-${{ matrix.shard }}
+        path: test-logs
+        retention-days: 14
+        if-no-files-found: ignore
 
     - name: sccache stats
       if: success()
@@ -174,11 +194,12 @@ jobs:
   linux-build:
     runs-on: ubuntu-latest
     # The tests are shared out over three machines: most are netplay tests, which play in real
-    # time, so more machines is what shortens them.  Release files are made by the first one.
+    # time, so more machines is what shortens them.  Release files are made by the first one,
+    # which is all a push needs.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3]') }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -258,9 +279,21 @@ jobs:
         sh src/get_soundfont.sh src/build-linux
 
     - name: Run tests
+      if: github.event_name != 'push'
+      env:
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-linux
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3 ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+
+    - name: Keep the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-linux-${{ matrix.shard }}
+        path: test-logs
+        retention-days: 14
+        if-no-files-found: ignore
 
     - name: sccache stats
       if: always()
@@ -387,6 +420,7 @@ jobs:
 
   sanitizer-check:
     name: ASan + UBSan (Linux)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
