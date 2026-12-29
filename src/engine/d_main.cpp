@@ -576,7 +576,8 @@ static void D_IdentifyVersion()
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
                     "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad, chex.wad,\n"
-                    "freedoom1.wad or freedoom2.wad.\n");
+                    "freedoom1.wad or freedoom2.wad.\n"
+                    "Put it in the same folder as the game.\n");
         }
     }
 
@@ -813,6 +814,7 @@ bool D_DoomMain()
         // FIXME: these files should be placed in ~/Library/Logs/ as Legacy_%s.log
 #ifndef __APPLE_CC__
         // Enable log files for debugging
+        I_KeepConsole(); // for I_Error
         if (freopen("stdout.txt", "w", stdout) == NULL)
             CONS_Printf("freopen didnt work\n");
         if (freopen("stderr.txt", "w", stderr) == NULL)

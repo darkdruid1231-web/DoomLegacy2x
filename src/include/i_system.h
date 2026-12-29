@@ -38,6 +38,9 @@ unsigned int I_GetTime();
 /// sleeps for a given amount of ms (accurate to about 10 ms)
 void I_Sleep(unsigned int ms);
 
+/// Keeps the stderr the game was started with, so that I_Error still reaches it once stderr is a log file.
+void I_KeepConsole();
+
 /// quits the game
 void I_Quit();
 

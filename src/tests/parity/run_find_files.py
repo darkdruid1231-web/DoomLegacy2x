@@ -6,6 +6,7 @@ usage: run_find_files.py DOOM1.WAD BUILD_DIR
 The program and legacy.wad are put in one directory, the game is started in another.
   beside   legacy.wad is taken from beside the program
   appimage the IWAD is taken from beside the AppImage ($APPIMAGE names it)
+  no iwad  the error is printed where the game was started, not only in stderr.txt
 """
 
 import os
@@ -55,3 +56,9 @@ play("beside", beside, [])
 apps = folder("apps")
 shutil.copy(iwad, os.path.join(apps, "doom1.wad"))
 play("appimage", folder("elsewhere"), [], APPIMAGE=os.path.join(apps, "DoomLegacy.AppImage"))
+
+code, said = dltest.output([dltest.exe(program), "-headless", "-nosound"], cwd=folder("noiwad"), limit=60,
+                           env=dltest.environment(folder("home")))
+if code in (0, 124) or "Main IWAD file not found" not in said:
+    dltest.fail("no iwad: exit %d, said: %s" % (code, said[-2000:]))
+print("ok: no iwad")

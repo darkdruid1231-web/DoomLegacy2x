@@ -30,6 +30,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <string>
 
 #ifdef LINUX
 #ifndef FREEBSD
@@ -864,6 +865,31 @@ void I_Quit()
     _exit(0);
 }
 
+// A copy of the stderr the game was started with, -1 when there is none.
+static int console_fd = -1;
+
+void I_KeepConsole()
+{
+    // a Windows program without a console has no valid descriptor here
+    const int fd = fileno(stderr);
+    if (console_fd < 0 && fd >= 0)
+        console_fd = dup(fd);
+}
+
+/// Whether to put up a message box for a fatal error: someone is there to close it, and has
+/// no terminal to read the message in.
+static bool WantErrorBox()
+{
+    if (M_CheckParm("-dedicated") || M_CheckParm("-headless") || FrameDump_Active())
+        return false;
+    if (console_fd >= 0 && isatty(console_fd))
+        return false;
+    const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    if (driver && (!strcmp(driver, "dummy") || !strcmp(driver, "offscreen")))
+        return false;
+    return SDL_IsMainThread();
+}
+
 void I_Error(const char *error, ...)
 {
     static bool recursive = false;
@@ -877,13 +903,21 @@ void I_Error(const char *error, ...)
     recursive = true;
 
     // Message first.
+    char message[2048];
     va_list argptr;
     va_start(argptr, error);
-    fprintf(stderr, "Error: ");
-    vfprintf(stderr, error, argptr);
-    fprintf(stderr, "\n");
+    vsnprintf(message, sizeof(message), error, argptr);
     va_end(argptr);
+    fprintf(stderr, "Error: %s\n", message);
     fflush(stderr);
+
+    // stderr is a log file by now, which nobody is told about
+    if (console_fd >= 0)
+    {
+        const std::string line = std::string("Error: ") + message + "\n";
+        if (write(console_fd, line.data(), line.size()) < 0)
+            fprintf(stderr, "Could not write to the console.\n");
+    }
 
     // Shutdown. Here might be other errors.
     // game.net->QuitNetGame();
@@ -894,6 +928,13 @@ void I_Error(const char *error, ...)
     I_ShutdownGraphics();
     // shutdown everything else which was registered
     I_ShutdownSystem();
+
+    // Last, when no fullscreen window or grabbed mouse is in its way.
+    if (WantErrorBox() && !SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Doom Legacy", message, NULL))
+    {
+        fprintf(stderr, "Could not show the error: %s\n", SDL_GetError());
+        fflush(stderr);
+    }
 
     exit(-1);
 }
