@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Doom Legacy
+Comment=Classic Doom source port
+Exec=doomlegacy
+Icon=doomlegacy
+Terminal=false
+Type=Application
+Categories=Game;ActionGame;

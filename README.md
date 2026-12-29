@@ -106,6 +106,19 @@ Incremental builds: just run `ninja` again from the `build/` directory.
 
 ## Running
 
+### The Linux download
+
+`DoomLegacy-x86_64.AppImage` is the whole game in one file. Make it executable, put your IWAD in the same folder and start it:
+
+```bash
+chmod +x DoomLegacy-x86_64.AppImage
+./DoomLegacy-x86_64.AppImage -opengl
+```
+
+It is built on Ubuntu 24.04, so it needs a distribution at least as new (glibc 2.38).
+
+### From a build
+
 ```bash
 # OpenGL mode (recommended)
 ./doomlegacy -opengl -iwad doom.wad
@@ -129,7 +142,7 @@ Incremental builds: just run `ninja` again from the `build/` directory.
 You need two data files:
 
 - A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad` or `chex.wad`. Not included.
-- `legacy.wad`, Doom Legacy's own data, next to the program. The downloads include it; for your own build, copy `src/resources/legacy.wad` into the build directory.
+- `legacy.wad`, Doom Legacy's own data, next to the program or in the folder you start it from. The downloads include it; for your own build, copy `src/resources/legacy.wad` into the build directory.
 
 Music in MIDI or MUS form also needs a soundfont, see [`docs/compiling.md`](src/docs/compiling.md).
 

@@ -51,6 +51,7 @@ class FileCache
 {
   private:
     string datapath;              ///< absolute path for searching files
+    vector<string> morepaths;     ///< searched after it, in order
     vector<class VFile *> vfiles; ///< open virtual files
     static bool closed;           ///< a FileCache has been destroyed
 
@@ -63,6 +64,8 @@ class FileCache
 
     /// Set the default path.
     void SetPath(const char *path);
+    /// Look here too for a file the path has not got.
+    void AddSearchPath(const char *path);
     /// Try to find the given file, return path where found.
     const char *Access(const char *filename);
     /// Open a new VFile, return -1 on error.
