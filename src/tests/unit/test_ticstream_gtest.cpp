@@ -24,10 +24,11 @@ static std::string Drained(Receiver &r)
     return out;
 }
 
-static Bytes Send(const Sender &s, uint32_t ack, size_t max = 8192)
+static Bytes Send(const Sender &s, uint32_t ack, size_t max = 8192,
+                  const Barriers &events = Barriers())
 {
     Bytes out;
-    EXPECT_TRUE(s.Packet(ack, max, out));
+    EXPECT_TRUE(s.Packet(ack, events, max, out));
     return out;
 }
 
@@ -76,7 +77,7 @@ TEST(TicStream, WhatIsAcknowledgedIsNotSentAgain)
     Add(r, Send(s, 1));
     EXPECT_EQ("t:b ", Drained(r));
     Bytes out;
-    EXPECT_FALSE(s.Packet(2, 8192, out)) << "nothing left";
+    EXPECT_FALSE(s.Packet(2, Barriers(), 8192, out)) << "nothing left";
 }
 
 TEST(TicStream, ABigBacklogGoesOldestFirst)
@@ -165,6 +166,109 @@ TEST(TicStream, ADamagedPacketIsRefused)
     for (size_t n = 0; n < p.size(); n++)
         EXPECT_FALSE(r.Add(p.data(), n)) << n;
     EXPECT_EQ("", Drained(r));
+}
+
+/// the server sends an event now, between the last tic and the next
+static void Event(const Sender &s, Barriers &sent)
+{
+    sent.Add(s.Head());
+}
+
+/// an event arrives
+static void Arrive(Receiver &r, uint32_t after, const std::string &what)
+{
+    r.Arrived();
+    if (!r.Hold(after, 7, B(what)))
+        ADD_FAILURE() << what << " was not held";
+}
+
+// tics travel on their own and can overtake an event that had to be resent
+TEST(TicStream, ATicWaitsForAnEventStillOnItsWay)
+{
+    Sender s;
+    Barriers sent;
+    Receiver r;
+    r.Start(0);
+    s.Push(B("a"));
+    Event(s, sent); // lost for now
+    s.Push(B("b"));
+    s.Push(B("c"));
+    Add(r, Send(s, 0, 8192, sent));
+    EXPECT_EQ("t:a ", Drained(r)) << "tic b comes after the event";
+    EXPECT_EQ(3u, r.Received()) << "had, so not to be sent again";
+    Arrive(r, 1, "join");
+    EXPECT_EQ("e:join t:b t:c ", Drained(r));
+}
+
+TEST(TicStream, EveryEventOnTheWayIsWaitedFor)
+{
+    Sender s;
+    Barriers sent;
+    Receiver r;
+    r.Start(0);
+    s.Push(B("a"));
+    Event(s, sent);
+    s.Push(B("b"));
+    Event(s, sent);
+    s.Push(B("c"));
+    Add(r, Send(s, 0, 8192, sent));
+    Arrive(r, 1, "x");
+    EXPECT_EQ("t:a e:x t:b ", Drained(r));
+    Arrive(r, 2, "y");
+    EXPECT_EQ("e:y t:c ", Drained(r));
+}
+
+TEST(TicStream, AnEventAlreadyAppliedHoldsNothingBack)
+{
+    Sender s;
+    Barriers sent;
+    Receiver r;
+    r.Start(0);
+    Event(s, sent);
+    r.Arrived(); // due at once, so not held
+    EXPECT_FALSE(r.Hold(0, 7, B("x")));
+    s.Push(B("a"));
+    Add(r, Send(s, 0, 8192, sent));
+    EXPECT_EQ("t:a ", Drained(r));
+}
+
+// far more events than the byte per tic can count: those tics wait for more than they need
+TEST(TicStream, HundredsOfEventsAreStillWaitedFor)
+{
+    Sender s;
+    Barriers sent;
+    Receiver r;
+    r.Start(0);
+    s.Push(B("a"));
+    for (int i = 0; i < 600; i++)
+        Event(s, sent);
+    s.Push(B("b"));
+    Add(r, Send(s, 0, 8192, sent));
+    for (int i = 0; i < 599; i++)
+        r.Arrived();
+    EXPECT_EQ("t:a ", Drained(r));
+    r.Arrived();
+    EXPECT_EQ("t:b ", Drained(r));
+}
+
+// a repair: the savegame's marker restarts the stream, and tics sent after it may be here already
+TEST(TicStream, TicsThatOvertookARestartAreKept)
+{
+    Sender s;
+    Barriers sent;
+    Receiver r;
+    r.Start(0);
+    s.Push(B("a"));
+    Add(r, Send(s, 0, 8192, sent));
+    EXPECT_EQ("t:a ", Drained(r));
+    Event(s, sent); // the marker
+    s.Push(B("b"));
+    Add(r, Send(s, 1, 8192, sent));
+    EXPECT_EQ("", Drained(r));
+    EXPECT_EQ(2u, r.Received());
+    r.Arrived();
+    r.Start(1);
+    EXPECT_EQ("t:b ", Drained(r)) << "it was acknowledged: it will not come again";
 }
 
 TEST(TicStream, TooFarBehindToCatchUp)

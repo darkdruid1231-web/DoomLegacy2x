@@ -249,6 +249,71 @@ TEST_F(EnetPeers, AClientThatIsLoadingIsNotDroppedSoSoon)
     EXPECT_EQ(2u, server.getConnectedPeersCount());
 }
 
+namespace
+{
+bool losing = false;
+
+/// Loses every datagram that carries the word "vital", as a bad line would.
+int ENET_CALLBACK LoseVital(ENetHost *h, ENetEvent *)
+{
+    const std::string d((const char *)h->receivedData, h->receivedDataLength);
+    return losing && d.find("vital") != std::string::npos ? 1 : 0;
+}
+} // namespace
+
+// Game events are sent reliably, tics and acknowledgements not.  While a lost event is waiting to
+// be resent, those must keep coming: the player would otherwise see the game stop.
+TEST_F(EnetPeers, ALostReliableMessageDoesNotHoldBackUnreliableOnes)
+{
+    c1.host()->intercept = LoseVital;
+    server.host()->intercept = LoseVital;
+    losing = true;
+    EnetNetworkAdapter::sendToPeer(peer1, "vital", 5);
+    c2.sendPacket("vital", 5);
+    Service(all, 5); // they leave, and are lost
+    EnetNetworkAdapter::sendUnreliable(peer1, "tic", 3);
+    EnetNetworkAdapter::sendUnreliable(c2.serverPeer(), "ack", 3);
+    std::vector<std::string> down, up;
+    for (int i = 0; i < 80; i++)
+        for (size_t k = 0; k < all.size(); k++)
+        {
+            uint8_t b[1500];
+            size_t n;
+            while ((n = all[k]->receivePacket(b, sizeof(b))) > 0)
+                (all[k] == &server ? up : down).push_back(std::string((char *)b, n));
+        }
+    losing = false;
+    EXPECT_EQ(std::vector<std::string>(1, "tic"), down);
+    EXPECT_EQ(std::vector<std::string>(1, "ack"), up);
+}
+
+// ENet numbers unreliable packets in 16 bits: at 35 tics a second that is half an hour's play.
+TEST_F(EnetPeers, UnreliablePacketsKeepArrivingPast65536)
+{
+    uint8_t b[1500];
+    unsigned got = 0, last = 0;
+    for (unsigned i = 0; i < 70000; i++)
+    {
+        EnetNetworkAdapter::sendUnreliable(peer1, &i, sizeof(i));
+        if (i % 16)
+            continue;
+        for (size_t k = 0; k < all.size(); k++)
+            while (all[k]->receivePacket(b, sizeof(b)) > 0)
+                if (all[k] == &c1)
+                {
+                    memcpy(&last, b, sizeof(last));
+                    got++;
+                }
+    }
+    for (int i = 0; i < 40; i++)
+        while (c1.receivePacket(b, sizeof(b)) > 0)
+        {
+            memcpy(&last, b, sizeof(last));
+            got++;
+        }
+    EXPECT_GT(last, 69000u) << got << " arrived";
+}
+
 TEST(EnetSend, NullPeerAndEmptyPacketAreIgnored)
 {
     EnetNetworkAdapter::sendToPeer(nullptr, "x", 1);

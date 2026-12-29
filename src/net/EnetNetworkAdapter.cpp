@@ -365,10 +365,12 @@ void EnetNetworkAdapter::sendToPeer(ENetPeer *peer, const void *data, size_t siz
 
 void EnetNetworkAdapter::sendUnreliable(ENetPeer *peer, const void *data, size_t size)
 {
+    // Channel 1: ENet holds back whatever follows a lost reliable packet on the same channel
+    // until it has been resent, and the reliable ones are on channel 0.
     if (!peer || !data || size == 0)
         return;
     ENetPacket *packet = enet_packet_create(data, size, ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT);
-    if (packet && enet_peer_send(peer, 0, packet) < 0)
+    if (packet && enet_peer_send(peer, 1, packet) < 0)
         enet_packet_destroy(packet);
 }
 

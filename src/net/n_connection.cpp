@@ -101,7 +101,8 @@ void LConnection::sendPacket(const void *data, size_t size)
         return;
 
     // What changes the game reaches a client between the same two tics as on the server: it
-    // carries the number of the last tic sent (the tics themselves travel unreliably).
+    // carries the number of the last tic sent (the tics themselves travel unreliably), and the
+    // tics that follow wait for it (ticstream.h).
     if (peer)
         switch (static_cast<const uint8_t *>(data)[0])
         {
@@ -117,6 +118,7 @@ void LConnection::sendPacket(const void *data, size_t size)
             {
                 std::vector<uint8_t> out(1, uint8_t(PKT_AFTER_S2C));
                 const uint32_t after = netInterface->tic_stream.Head();
+                stream_events.Add(after);
                 for (int i = 0; i < 4; i++)
                     out.push_back(uint8_t(after >> (8 * i)));
                 out.insert(out.end(), static_cast<const uint8_t *>(data),
@@ -124,6 +126,11 @@ void LConnection::sendPacket(const void *data, size_t size)
                 netInterface->sendPacketTo(this, out.data(), out.size());
                 return;
             }
+            // these say themselves where in the stream they belong
+            case PKT_STREAM_S2C:
+            case PKT_SNAPSHOT_S2C:
+                stream_events.Add(netInterface->tic_stream.Head());
+                break;
             default:
                 break;
         }
@@ -930,7 +937,11 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
 
         case PKT_STREAM_S2C:
             if (isConnectionToServer() && stream->getRemainingBits() >= 32)
+            {
+                stream_in.Arrived();
                 stream_in.Start(stream->readUInt32());
+                Drain();
+            }
             break;
 
         case PKT_AFTER_S2C:
@@ -941,6 +952,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 const uint8_t *from = stream->getBuffer() + stream->getBitPosition() / 8;
                 if (inner == PKT_AFTER_S2C)
                     break; // never nested
+                stream_in.Arrived();
                 if (!stream_in.Hold(after, inner,
                                     ticstream::Bytes(from, from + stream->getRemainingBits() / 8)))
                     handlePacket(PacketType(inner), stream);
@@ -1038,10 +1050,16 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
             break;
 
         case PKT_SNAPSHOT_S2C:
-            if (isConnectionToServer() && awaiting_savegame && stream->getRemainingBits() >= 32)
+            if (isConnectionToServer() && stream->getRemainingBits() >= 32)
             {
-                stream_in.Start(stream->readUInt32());
-                stream_in.Pause(true);
+                stream_in.Arrived(); // counted by the server whether awaited or not
+                if (awaiting_savegame)
+                {
+                    stream_in.Start(stream->readUInt32());
+                    stream_in.Pause(true);
+                }
+                else
+                    Drain();
             }
             break;
 
