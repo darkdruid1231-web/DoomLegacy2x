@@ -43,6 +43,7 @@
 
 #include "d_event.h"
 #include "doomdef.h"
+#include "interp.h"
 #include "g_game.h"
 #include "g_input.h"
 
@@ -310,8 +311,11 @@ void D_DoomLoop()
         tic_t elapsed = now - oldtics;
         oldtics = now;
 
+        // With smooth motion a level is drawn between tics as well, as often as the frame limit lets it
+        const bool between = Interp_Active() && game.state == GameInfo::GS_LEVEL;
+
         // give time to the OS
-        if (elapsed == 0)
+        if (elapsed == 0 && !between)
         {
             I_Sleep(1);
             continue;
@@ -326,7 +330,10 @@ void D_DoomLoop()
             I_Sleep(1000 / TICRATE);
 
         // run tickers, advance game state
-        game.TryRunTics(elapsed);
+        if (elapsed)
+            game.TryRunTics(elapsed);
+        else
+            I_Sleep(1); // do not take a whole core when nothing limits the frame rate
 
         if (!game.dedicated && !headless::Active())
         {
@@ -360,6 +367,8 @@ void D_DoomLoop()
                 // Update display, next frame, with current state.
                 game.Display();
             }
+            else if (between)
+                game.Display();
             else if (rendertimeout < now)
             {
                 // otherwise render if enough real time has elapsed since last rendering

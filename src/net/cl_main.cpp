@@ -22,6 +22,7 @@
 ///
 /// Uses OpenTNL
 
+#include "interp.h"
 #include "r_sprite.h"
 #include "cl_splitscreen.h"
 #include "command.h"
@@ -358,6 +359,8 @@ void CL_Init()
     cv_video_gamma.Reg();
     cv_darkback.Reg();
     cv_vsync.Reg();
+    cv_fpslimit.Reg();
+    cv_interpolate.Reg();
     cv_msaa.Reg();
 
     cv_viewsize.Reg();

@@ -158,6 +158,7 @@ class HudFace : public HudWidget
 
     int faceindex;    ///< icon to draw
     int oldfaceindex; ///< previous icon number
+    unsigned last_tic = ~0u; ///< game tic of the last update
 
     Material **faces;   ///< array of icons
     Material *faceback; ///< face background

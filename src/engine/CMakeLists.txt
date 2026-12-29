@@ -18,6 +18,7 @@ g_decorate.cpp
 p_tick.cpp
 headless.cpp
 frame_dump.cpp
+interp.cpp
 p_setup.cpp
 p_xlat.cpp
 g_umapinfo.cpp

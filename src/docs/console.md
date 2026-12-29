@@ -282,6 +282,8 @@ These variables control many visual aspects of the game.
 | `screenlink <0\|1\|2>` | int | Change the screen link between 0=none, 1=normal melting, 2=color melt. |
 | `playersprites` | bool | Choose whether to draw the player weapon sprites. |
 | `splats` | bool | Enable/disable bloodsplats and bullet holes on walls. |
+| `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. On by default; the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
+| `fpslimit <0\|35\|60\|120\|144\|240>` | int | Most frames drawn in a second; 0 is no limit. |
 | `scalestatusbar` | bool | Should the status bar graphics be scaled? On by default (off in Doom Legacy 1.x). |
 | `hud_overlay` | string | Choose what information to show in the HUD when in full screen mode. Each letter represents a piece of information: `f`=frags (deathmatch only), `h`=health, `m`=armor, `a`=current weapon ammo, `k`=keys, `e`=monsters killed, `s`=secrets found. |
 | `framerate` | bool | When true, shows the current framerate (frames/s) in the game window. |

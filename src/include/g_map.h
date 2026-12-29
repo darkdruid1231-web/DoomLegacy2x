@@ -279,6 +279,13 @@ class Map
     void DetachThinker(Thinker *thinker);
     void RemoveThinker(Thinker *thinker);
     void RunThinkers();
+    /// every Actor that thinks here
+    template <typename F> void ForEachActor(F f)
+    {
+        for (Thinker *t = thinkercap.next; t != &thinkercap; t = t->next)
+            if (class Actor *a = t->Inherits<class Actor>())
+                f(a);
+    }
     void PointerCleanup();
 
     // in g_map.cpp

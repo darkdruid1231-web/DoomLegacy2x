@@ -21,6 +21,9 @@
 /// \brief Part of GameInfo class implementation.
 /// Methods related to game state changes.
 
+#include "frame_dump.h"
+#include "headless.h"
+#include "interp.h"
 #include "g_game.h"
 #include "screen.h"
 #include "v_video.h"
@@ -273,6 +276,17 @@ int GameInfo::GetFrags(fragsort_t **fragtab, int type)
 }
 
 // ticks the game forward in time
+/// The eye height and the weapon in hand follow the player's movement, once a tic (1.48.18
+/// P_CalcHeight, from P_PlayerThink).  Only where there is a screen.
+static void BobViews()
+{
+    if (game.dedicated || (headless::Active() && !FrameDump_Active()))
+        return;
+    for (PlayerInfo *p : ViewPlayers)
+        if (p && p->mp && p->pov)
+            p->CalcViewHeight();
+}
+
 void GameInfo::Ticker()
 {
     tic++;
@@ -300,7 +314,9 @@ void GameInfo::Ticker()
             {
                 if (RunDemoTic())
                 {
+                    Interp_BeforeTic();
                     currentcluster->Ticker();
+                    BobViews();
                 }
             }
 

@@ -8,7 +8,8 @@ import os
 
 import dltest
 
-SIZES = [(1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160)]
+# 1366 is not a multiple of 8: the view is narrower than the screen, with no room for a frame round it
+SIZES = [(1366, 768), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160)]
 
 
 def pixels(path):

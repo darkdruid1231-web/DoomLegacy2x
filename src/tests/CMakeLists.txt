@@ -397,6 +397,12 @@ target_include_directories(test_present_gtest PRIVATE ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(test_present_gtest PRIVATE gtest gtest_main ${SDL3_LIBRARIES})
 add_test(NAME present_gtest COMMAND test_present_gtest)
 
+# test_interp_gtest - drawing between two tics.
+add_executable(test_interp_gtest unit/test_interp_gtest.cpp)
+target_include_directories(test_interp_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_interp_gtest PRIVATE gtest gtest_main)
+add_test(NAME interp_gtest COMMAND test_interp_gtest)
+
 # test_silence_gtest — noticing on time that a server has gone quiet.
 add_executable(test_silence_gtest unit/test_silence_gtest.cpp)
 target_include_directories(test_silence_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -1170,6 +1176,11 @@ set_tests_properties(splitscreen_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 40
 add_test(NAME crosshair_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(crosshair_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+# interp_views - frames between tics differ from both, and leave the game alone.
+add_test(NAME interp_views
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_interp.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(interp_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # bigscreen_software - up to 4K, with the status bar enlarged to match.
 add_test(NAME bigscreen_software

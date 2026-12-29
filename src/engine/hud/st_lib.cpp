@@ -289,6 +289,11 @@ int HudFace::calcPainOffset(int health)
 // The precedence of expressions is: dead > evil grin > turned head > straight ahead
 void HudFace::updateFaceWidget(const PlayerInfo *p)
 {
+    // its timers count tics, and there can be several frames to a tic
+    if (game.tic == last_tic)
+        return;
+    last_tic = game.tic;
+
     PlayerPawn *pawn = p->pawn;
     int h = pawn->health;
 
