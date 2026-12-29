@@ -131,6 +131,19 @@ def script(name, *args):
     return [sys.executable, os.path.join(HERE, name)] + [str(a) for a in args]
 
 
+def keep_logs(path, root):
+    """Copy what the programs printed (not the big state dumps) to a directory of this test's own
+    under <root>, for CI to save when tests fail."""
+    name = "_".join([os.path.splitext(os.path.basename(sys.argv[0]))[0],
+                     os.path.basename(sys.argv[-1]), os.environ.get("DL_TEST_PORT", "")])
+
+    def big(folder, files):
+        return [f for f in files if not os.path.isdir(os.path.join(folder, f))
+                and not (f.endswith(".log") or f in ("stdout.txt", "stderr.txt"))]
+
+    shutil.copytree(path, os.path.join(root, name), ignore=big, dirs_exist_ok=True)
+
+
 def workdir(keep=None):
     """A temporary directory that goes away with the test.
 
@@ -145,6 +158,8 @@ def workdir(keep=None):
         stop_all()
         if os.environ.get("DL_TEST_LOGS"):
             shutil.copytree(path, os.environ["DL_TEST_LOGS"], dirs_exist_ok=True)
+        if os.environ.get("DL_TEST_LOG_DIR"):
+            keep_logs(path, os.environ["DL_TEST_LOG_DIR"])
         shutil.rmtree(path, ignore_errors=True)
 
     atexit.register(clean)

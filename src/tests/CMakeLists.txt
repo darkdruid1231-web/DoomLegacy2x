@@ -1557,6 +1557,19 @@ foreach(_t ${_all})
   endif()
 endforeach()
 
+# Netgames are played in real time and are most of the run.  A pull request runs one of each main
+# kind; the rest are labelled "nightly" and left out with "ctest -LE nightly".
+set(_pr_netgames enet_worldsync_combat enet_worldsync_join enet_worldsync_maps
+    enet_worldsync_migrate enet_multiclient menu_netplay_lan)
+foreach(_t ${_all})
+  if(_t MATCHES "^(enet_|menu_netplay_|wait_players)")
+    list(FIND _pr_netgames ${_t} _i)
+    if(_i EQUAL -1)
+      set_property(TEST ${_t} APPEND PROPERTY LABELS nightly)
+    endif()
+  endif()
+endforeach()
+
 # Some netgames over a bad connection depend on who arrives when, which a busy machine upsets: the
 # third player of "maps" must arrive between two levels, and in the migrations the next host must be
 # in the game before the old one leaves.  Each failed now and then under "ctest -j4", never alone.

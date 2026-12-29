@@ -44,12 +44,15 @@ cd src/build
 ctest --output-on-failure
 ```
 
-While working, leave out the slow netplay tests over a bad connection unless the change touches networking. Run the full set before each pull request.
+Run only the tests near the change, then open the pull request; CI is the gate. Do not run the full set first.
 
 ```bash
-ctest -j4 -LE netsim    # quick set
-ctest -j4               # full set
+ctest -j4 -R ticstream  # tests near the change
+ctest -j4 -LE nightly   # what a pull request runs
+ctest -j4               # everything, as the daily run does
 ```
+
+A pull request runs one netgame of each main kind; the other netgames (label `nightly`, the bad-connection ones among them) and the sanitizers run daily on `main`. After a change to netplay, run the netgames for that feature locally. A push to `main` only builds the release files. If the daily run fails, fix it before other work.
 
 WAD and 1.48.18 tests exit **77** when their inputs are missing (`SKIP_RETURN_CODE 77`). That is a skip, not a failure. CTest passes `${CMAKE_BINARY_DIR}/DOOM1.WAD` and the build directory. To run them instead of skipping:
 
