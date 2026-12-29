@@ -65,6 +65,19 @@ void V_ResetSplitHud()
     split_shrink = 1;
 }
 
+static bool wide_bar = false; // see V_BeginWideBar
+static float wide_left = 0;
+
+static float ScaledX(float x)
+{
+    return wide_bar ? (x - wide_left) * vid.fdupx : x * vid.dupx;
+}
+
+static float ScaledWidth(float w)
+{
+    return w * (wide_bar ? vid.fdupx : vid.dupx);
+}
+
 static float box_scale = 0; // 0: no text box
 static float box_x, box_y;
 
@@ -225,7 +238,7 @@ void Material::Draw(float x, float y, int scrn)
     // location scaling
     if (flags & V_SLOC)
     {
-        x *= vid.dupx;
+        x = ScaledX(x);
         y *= vid.dupy;
     }
 
@@ -236,7 +249,7 @@ void Material::Draw(float x, float y, int scrn)
     // clipping to LFB
     int x2, y2; // clipped past-the-end coords of the lower right corner in LFB
 
-    float scalex = flags & V_SSIZE ? vid.dupx : 1;
+    float scalex = flags & V_SSIZE ? ScaledWidth(1) : 1;
     float scaley = flags & V_SSIZE ? vid.dupy : 1;
     if (split_shrink > 1)
     {
@@ -649,11 +662,11 @@ void V_CopyRect(float srcx,
     // WARNING don't mix
     if ((srcscrn & V_SLOC) || (destscrn & V_SLOC))
     {
-        srcx *= vid.dupx;
+        srcx = ScaledX(srcx);
         srcy *= vid.dupy;
-        width *= vid.dupx;
+        width = ScaledWidth(width);
         height *= vid.dupy;
-        destx *= vid.dupx;
+        destx = ScaledX(destx);
         desty *= vid.dupy;
     }
     srcscrn &= 0xffff;
@@ -678,7 +691,7 @@ void V_CopyRect(float srcx,
     int sy = int(srcy);
     int dx = int(destx);
     int dy = int(desty);
-    int w = int(width);
+    int w = wide_bar ? min(int(srcx + width), vid.width) - sx : int(width); // to the last column drawn
     int h = int(height);
 
     byte *src = swpixel::At(srcscrn, sx, sy);
@@ -733,8 +746,8 @@ void V_DrawFill(int x, int y, int w, int h, int c)
         return;
     }
 
-    float px = x * vid.dupx, py = y * vid.dupy;
-    w *= vid.dupx;
+    float px = ScaledX(x), py = y * vid.dupy;
+    w = ScaledWidth(w);
     h *= vid.dupy;
     if (split_shrink > 1)
     {
@@ -877,6 +890,19 @@ void V_RestoreHUDDraw()
 {
     if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
         oglrenderer->Setup2DMode();
+}
+
+void V_BeginWideBar(float left)
+{
+    wide_bar = true;
+    wide_left = left;
+    V_SetupConsoleDraw(); // OpenGL: the whole width
+}
+
+void V_EndWideBar()
+{
+    wide_bar = false;
+    V_RestoreHUDDraw();
 }
 
 /// Simple translucence with one color, coords are true LFB coords

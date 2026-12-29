@@ -187,6 +187,7 @@ extern consvar_t cv_video_gamma;
 extern consvar_t cv_viewsize;
 extern consvar_t cv_detaillevel;
 extern consvar_t cv_scalestatusbar;
+extern consvar_t cv_stretchstatusbar;
 extern consvar_t cv_fov;
 extern consvar_t cv_gr_fov; ///< doc-specified alias for cv_fov
 

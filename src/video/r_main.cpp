@@ -125,6 +125,8 @@ consvar_t cv_viewsize = {
 // {"detaillevel","0",CV_SAVE|CV_CALL,detaillevel_cons_t,R_SetViewSize}; // UNUSED
 // On by default, unlike 1.x: unscaled, the bar is a thumbnail on a large screen.
 consvar_t cv_scalestatusbar = {"scalestatusbar", "1", CV_SAVE | CV_CALL, CV_YesNo, R_SetViewSize};
+// Off: the bar keeps its 4:3 shape in the middle of a wide screen.
+consvar_t cv_stretchstatusbar = {"stretchstatusbar", "1", CV_SAVE | CV_CALL, CV_YesNo, R_SetViewSize};
 
 CV_PossibleValue_t fov_cons_t[] = {{1, "MIN"}, {179, "MAX"}, {0, NULL}};
 consvar_t cv_fov = {"fov", "90", CV_SAVE | CV_CALL | CV_NOINIT, fov_cons_t, R_ExecuteSetViewSize};

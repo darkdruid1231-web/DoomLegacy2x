@@ -865,6 +865,8 @@ void Console::DrawHudlines()
     float lh = console_font->Height() * vid.fdupy;
     float y = hud.chat_on ? lh : 0; // leave place for chat input in the first row of text
 
+    V_SetupConsoleDraw(); // the lines are wrapped to the whole width of the screen
+
     for (int i = con_cy - CON_HUDLINES + 1; i <= con_cy; i++)
     {
         if (i < 0)
@@ -877,6 +879,8 @@ void Console::DrawHudlines()
         console_font->DrawString(0, y, con_buffer[i % CON_LINES], V_SSIZE);
         y += lh;
     }
+
+    V_RestoreHUDDraw();
 
     // top screen lines that might need clearing when view is reduced
     con_clearlines = int(y) + 1; // this is handled by HU_Erase ();

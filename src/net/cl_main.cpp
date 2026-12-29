@@ -365,6 +365,7 @@ void CL_Init()
 
     cv_viewsize.Reg();
     cv_scalestatusbar.Reg();
+    cv_stretchstatusbar.Reg();
     cv_fov.Reg();
     cv_gr_fov.Reg();
     cv_splitscreen.Reg();

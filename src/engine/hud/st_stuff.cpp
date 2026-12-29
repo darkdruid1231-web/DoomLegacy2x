@@ -1292,6 +1292,12 @@ void HUD::ST_Drawer(int vp)
         if (at_bottom)
             oglrenderer->BeginHudAtBottom();
 
+        // a split screen's bars keep their shape: their views are too wide or too narrow
+        const bool wide =
+            cv_stretchstatusbar.value && cv_scalestatusbar.value && !cv_splitscreen.value;
+        if (wide)
+            V_BeginWideBar(st_x);
+
         if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
 
@@ -1329,6 +1335,8 @@ void HUD::ST_Drawer(int vp)
             for (i = keybar.size() - 1; i >= 0; i--)
                 keybar[i]->Update(st_refresh);
 
+        if (wide)
+            V_EndWideBar();
         if (at_bottom)
             oglrenderer->EndHudAtBottom();
     }

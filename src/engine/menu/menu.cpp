@@ -2452,6 +2452,7 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Brightness", &cv_video_gamma, 0),
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Screen size", &cv_viewsize, 0),
     menuitem_t(IT_CVAR, NULL, "Scale status bar", &cv_scalestatusbar, 0),
+    menuitem_t(IT_CVAR, NULL, "Stretch status bar", &cv_stretchstatusbar, 0),
     menuitem_t(IT_HEADER, NULL, "EFFECTS"),
     menuitem_t(IT_CVAR, NULL, "Translucency", &cv_translucency, 0),
     menuitem_t(IT_CVAR, NULL, "Splats", &cv_splats, 0),

@@ -163,6 +163,11 @@ void V_DrawFadeConsBack(float x1, float y1, float x2, float y2);
 
 // Switch to/from full-screen 2D OGL mode (no HUD aspect-ratio pillarboxing) for console.
 void V_SetupConsoleDraw();
+
+/// Until V_EndWideBar, scaled graphics fill the width of the screen: \p left, in 320-wide
+/// coordinates, is drawn at its left edge and left + 320 at its right one.
+void V_BeginWideBar(float left);
+void V_EndWideBar();
 void V_RestoreHUDDraw();
 
 // added:12-02-98:
