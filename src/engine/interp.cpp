@@ -22,7 +22,7 @@
 #include "interp_math.h"
 #include "m_argv.h"
 
-consvar_t cv_interpolate = {"smoothmotion", "On", CV_SAVE, CV_OnOff};
+consvar_t cv_interpolate = {"smoothmotion", "Off", CV_SAVE, CV_OnOff};
 
 extern bool singletics; // d_main.cpp: -timedemo
 

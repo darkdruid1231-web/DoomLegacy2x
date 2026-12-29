@@ -11,7 +11,7 @@ import os
 
 import dltest
 
-TIC = 200  # demo1: the player is running and turning
+TIC = 139  # demo1: the player is running, in Freedoom (which CI has) as well as in the Doom shareware
 
 
 def main():
@@ -39,7 +39,7 @@ def main():
                              "-warp", "1", "1", "-maxtics", "5", "+exec", script],
                             cwd=work, limit=60, env=dltest.environment(home=os.path.join(work, "ask")))
     said = dltest.read(os.path.join(work, "stdout.txt"))
-    for name, value in (("smoothmotion", "On"), ("fpslimit", "Uncapped")):
+    for name, value in (("smoothmotion", "Off"), ("fpslimit", "Uncapped")):
         if '"%s" is "%s"' % (name, value) not in said:
             dltest.fail("%s is not a setting here" % name)
 
