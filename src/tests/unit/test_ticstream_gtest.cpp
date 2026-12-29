@@ -271,6 +271,116 @@ TEST(TicStream, TicsThatOvertookARestartAreKept)
     EXPECT_EQ("t:b ", Drained(r)) << "it was acknowledged: it will not come again";
 }
 
+/// a tic as netticcmd::EncodeTic writes it: number, count, then 12 bytes for each player, of
+/// which `turning` players have changed their view since the tic before
+static Bytes Players(uint32_t tic, int players, int turning)
+{
+    Bytes b;
+    for (int i = 0; i < 4; i++)
+        b.push_back(uint8_t(tic >> (8 * i)));
+    b.push_back(uint8_t(players));
+    for (int p = 0; p < players; p++)
+    {
+        const uint16_t yaw = uint16_t(p * 1777 + (p < turning ? tic * 313 : 0));
+        const uint8_t e[12] = {uint8_t(p + 1), 0, 50, 0, uint8_t(yaw), uint8_t(yaw >> 8),
+                               0, 0, 0, 0, 0, 0};
+        b.insert(b.end(), e, e + 12);
+    }
+    return b;
+}
+
+// every packet repeats the tics not yet acknowledged: the repeats must cost little
+TEST(TicStream, ATicLikeTheOneBeforeCostsAFewBytes)
+{
+    Sender s;
+    for (uint32_t t = 1; t <= 10; t++)
+        s.Push(Players(t, 32, 0));
+    const size_t whole = Players(1, 32, 0).size();
+    EXPECT_LT(Send(s, 0).size(), whole + 9 * 16);
+    Receiver r;
+    r.Start(0);
+    Add(r, Send(s, 0));
+    for (uint32_t t = 1; t <= 10; t++)
+    {
+        Item i;
+        ASSERT_TRUE(r.Next(i));
+        EXPECT_EQ(Players(t, 32, 0), i.data) << t;
+    }
+}
+
+TEST(TicStream, PlayersWhoTurnAreSentAsTheyAre)
+{
+    Sender s;
+    for (uint32_t t = 1; t <= 10; t++)
+        s.Push(Players(t, 32, 8));
+    const Bytes p = Send(s, 0);
+    EXPECT_LT(p.size(), Players(1, 32, 8).size() + 9 * 60);
+    Receiver r;
+    r.Start(0);
+    Add(r, p);
+    for (uint32_t t = 1; t <= 10; t++)
+    {
+        Item i;
+        ASSERT_TRUE(r.Next(i));
+        EXPECT_EQ(Players(t, 32, 8), i.data) << t;
+    }
+}
+
+// whatever the bytes, and however the length changes, they come out as they went in
+TEST(TicStream, AnyTicSurvivesThePacking)
+{
+    unsigned seed = 1;
+    const auto random = [&seed](unsigned n) {
+        seed = seed * 1103515245 + 12345;
+        return (seed >> 16) % n;
+    };
+    for (int round = 0; round < 2000; round++)
+    {
+        Sender s;
+        std::vector<Bytes> sent;
+        Bytes last;
+        for (int t = 0; t < 8; t++)
+        {
+            Bytes b = last;
+            b.resize(random(4) ? b.size() : random(700));
+            for (unsigned n = random(3) ? random(8) : random(700); n && !b.empty(); n--)
+                b[random(unsigned(b.size()))] = uint8_t(random(5) ? random(256) : 0);
+            s.Push(b);
+            sent.push_back(b);
+            last = b;
+        }
+        Receiver r;
+        r.Start(0);
+        ASSERT_TRUE(Add(r, Send(s, 0, 100000)));
+        for (size_t t = 0; t < sent.size(); t++)
+        {
+            Item i;
+            ASSERT_TRUE(r.Next(i)) << round;
+            ASSERT_EQ(sent[t], i.data) << round << " " << t;
+        }
+    }
+}
+
+// a packet full of nonsense is refused or taken, never read past its end
+TEST(TicStream, ASpoiltPacketDoesNoHarm)
+{
+    Sender s;
+    for (uint32_t t = 1; t <= 4; t++)
+        s.Push(Players(t, 8, 3));
+    const Bytes good = Send(s, 0);
+    for (size_t at = 0; at < good.size(); at++)
+        for (int v = 0; v < 256; v += 17)
+        {
+            Bytes b = good;
+            b[at] = uint8_t(v);
+            b.shrink_to_fit();
+            Receiver r;
+            r.Start(0);
+            Add(r, b);
+            Drained(r);
+        }
+}
+
 TEST(TicStream, TooFarBehindToCatchUp)
 {
     Sender s;

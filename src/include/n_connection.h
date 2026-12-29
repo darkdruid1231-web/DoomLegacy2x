@@ -86,7 +86,7 @@ enum { ROSTER_BOT = 0x01 };
 /// What both ends of a connection must agree on besides the game version.  Raise the number with
 /// every change to the packets: builds that differ refuse each other instead of misbehaving.
 /// An older build sends the bare version string, so it is refused too.
-#define NET_PROTOCOL "10"
+#define NET_PROTOCOL "11"
 std::string NetVersionString(); ///< game version and network format
 
 /// \brief Connection between a server and a client using ENet

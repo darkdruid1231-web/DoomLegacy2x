@@ -107,6 +107,9 @@ their game because the host left.
      a channel of their own, because ENet delays everything behind a lost reliable packet on the
      same channel until it has been resent. A tic can therefore overtake an event, so each tic says
      how many events come before it, and waits until they have arrived.
+   - **Repeats cost little.** Within a packet each tic is sent as what differs from the one before,
+     as most players press the same from one tic to the next. Measured with 32 players (29 of them
+     bots, about 150 ms ping): 4175 bytes a packet before, 787 after.
    - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
      Doom only, with every machine running the same Linux build.
    - **Your own view turns at once** (`LocalView`): a client's screen is drawn at the angle it has
