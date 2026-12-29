@@ -35,13 +35,13 @@ permissions:
 jobs:
   windows-build:
     runs-on: windows-latest
-    # The tests are shared out over three machines: most are netplay tests, which play in real
-    # time, so more machines is what shortens them.  Release files are made by the first one,
-    # which is all a push needs.
+    # The daily run shares the tests out over three machines: most of the time goes on netplay
+    # tests, which play in real time.  One is enough for a pull request's quick set, and for the
+    # release files after a merge (made by the first machine).
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '[1]' || '[1, 2, 3]') }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -135,7 +135,7 @@ jobs:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3 ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }} ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
 
     - name: Keep the logs of failed tests
       if: failure()
@@ -193,13 +193,13 @@ jobs:
 
   linux-build:
     runs-on: ubuntu-latest
-    # The tests are shared out over three machines: most are netplay tests, which play in real
-    # time, so more machines is what shortens them.  Release files are made by the first one,
-    # which is all a push needs.
+    # The daily run shares the tests out over three machines: most of the time goes on netplay
+    # tests, which play in real time.  One is enough for a pull request's quick set, and for the
+    # release files after a merge (made by the first machine).
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '[1]' || '[1, 2, 3]') }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -284,7 +284,7 @@ jobs:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-linux
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,3 ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }} ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
 
     - name: Keep the logs of failed tests
       if: failure()
