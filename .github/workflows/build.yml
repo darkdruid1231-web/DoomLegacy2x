@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - '!src/**/*.md'
       - '.github/workflows/build.yml'
   pull_request:
     branches: [main]
     paths:
       - 'src/**'
+      - '!src/**/*.md'
       - '.github/workflows/build.yml'
 
 # Cancel in-flight runs when a newer commit lands on the same ref.
