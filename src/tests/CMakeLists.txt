@@ -695,6 +695,12 @@ add_test(NAME wait_players_cmdline
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(wait_players_cmdline PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
+# The game is started away from its files.
+add_test(NAME find_files
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_find_files.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(find_files PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+
 add_test(NAME save_exact
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_save_exact.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

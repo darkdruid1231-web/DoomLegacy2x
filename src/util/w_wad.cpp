@@ -108,6 +108,11 @@ void FileCache::SetPath(const char *p)
     datapath = p;
 }
 
+void FileCache::AddSearchPath(const char *p)
+{
+    morepaths.push_back(p);
+}
+
 // Not like libc access(). If file exists, returns the path+filename where it was found, otherwise
 // NULL.
 const char *FileCache::Access(const char *f)
@@ -122,6 +127,13 @@ const char *FileCache::Access(const char *f)
 
     if (!access(n.c_str(), F_OK))
         return n.c_str();
+
+    for (size_t i = 0; i < morepaths.size(); i++)
+    {
+        n = morepaths[i] + "/" + f;
+        if (!access(n.c_str(), F_OK))
+            return n.c_str();
+    }
 
     return NULL;
 }

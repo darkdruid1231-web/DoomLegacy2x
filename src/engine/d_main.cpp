@@ -834,6 +834,18 @@ bool D_DoomMain()
     // set up correct paths to wads, configfiles and saves
     D_SetPaths();
 
+    // Started from somewhere else (a menu entry, Steam), the files are still found beside the
+    // AppImage, which holds the program, and beside the program itself.
+    if (const char *appimage = getenv("APPIMAGE"))
+    {
+        const std::string whole(appimage);
+        const size_t slash = whole.find_last_of('/');
+        if (slash != std::string::npos)
+            fc.AddSearchPath(whole.substr(0, slash).c_str());
+    }
+    if (const char *base = SDL_GetBasePath())
+        fc.AddSearchPath(base);
+
     // external Legacy data file (load it before iwad!)
     // Make it optional - if it doesn't exist, continue without it
     if (fc.Access("legacy.wad"))
