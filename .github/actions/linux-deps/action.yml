@@ -1,0 +1,46 @@
+name: Install the libraries the game needs, SDL3 among them
+description: Install the libraries the game needs, SDL3 among them
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          cmake ninja-build pkg-config sccache \
+          gcc g++ \
+          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+          libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev libudev-dev \
+          libdbus-1-dev libibus-1.0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
+          libfluidsynth-dev libxmp-dev \
+          libglew-dev \
+          libpng-dev libjpeg-dev \
+          zlib1g-dev \
+          libopenal-dev \
+          libvorbis-dev libflac-dev libmpg123-dev libopus-dev libopusfile-dev \
+          libfreetype-dev \
+          libenet-dev \
+          libwavpack-dev \
+          flex bison lemon \
+          patchelf
+
+    # Ubuntu 24.04 has no SDL3 packages.
+    - name: Cache SDL3
+      id: sdl3
+      uses: actions/cache@v5
+      with:
+        path: ~/sdl3
+        key: ${{ runner.os }}-sdl3-${{ hashFiles('src/build_sdl3.sh') }}
+
+    - name: Build SDL3
+      if: steps.sdl3.outputs.cache-hit != 'true'
+      shell: bash
+      run: sh src/build_sdl3.sh "$HOME/sdl3"
+
+    - name: Point the build at SDL3
+      shell: bash
+      run: |
+        echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"

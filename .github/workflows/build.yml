@@ -7,12 +7,14 @@ on:
       - 'src/**'
       - '!src/**/*.md'
       - '.github/workflows/build.yml'
+      - '.github/actions/**'
   pull_request:
     branches: [main]
     paths:
       - 'src/**'
       - '!src/**/*.md'
       - '.github/workflows/build.yml'
+      - '.github/actions/**'
   # Everything, once a day: the slow netplay tests and the sanitizers are left out of pull requests.
   schedule:
     - cron: '37 7 * * *'
@@ -35,13 +37,6 @@ permissions:
 jobs:
   windows-build:
     runs-on: windows-latest
-    # The daily run shares the tests out over three machines: most of the time goes on netplay
-    # tests, which play in real time.  One is enough for a pull request's quick set, and for the
-    # release files after a merge (made by the first machine).
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '[1]' || '[1, 2, 3]') }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -55,49 +50,8 @@ jobs:
         key: ${{ runner.os }}-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
         restore-keys: ${{ runner.os }}-sccache-
 
-    - name: Set up MSYS2 UCRT64
-      uses: msys2/setup-msys2@v2
-      with:
-        msystem: UCRT64
-        update: true
-        install: >-
-          mingw-w64-ucrt-x86_64-gcc
-          mingw-w64-ucrt-x86_64-python
-          mingw-w64-ucrt-x86_64-ninja
-          mingw-w64-ucrt-x86_64-cmake
-          mingw-w64-ucrt-x86_64-pkg-config
-          mingw-w64-ucrt-x86_64-glew
-          mingw-w64-ucrt-x86_64-sdl3
-          mingw-w64-ucrt-x86_64-sdl3-mixer
-          mingw-w64-ucrt-x86_64-libpng
-          mingw-w64-ucrt-x86_64-libjpeg-turbo
-          mingw-w64-ucrt-x86_64-openal
-          mingw-w64-ucrt-x86_64-libvorbis
-          mingw-w64-ucrt-x86_64-flac
-          mingw-w64-ucrt-x86_64-mpg123
-          mingw-w64-ucrt-x86_64-opus
-          mingw-w64-ucrt-x86_64-wavpack
-          mingw-w64-ucrt-x86_64-zlib
-          mingw-w64-ucrt-x86_64-freetype
-          flex
-          lemon
-          bison
-          zip
-
-    # setup-msys2 upgrades the MSYS db then installs in one shot; the ucrt64 indexes
-    # can be stale right after upgrade, so sccache/enet fail with "target not found".
-    - name: Sync UCRT64 pacman and install sccache/enet
-      shell: msys2 {0}
-      run: |
-        pacman -Syy --noconfirm
-        pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-sccache mingw-w64-ucrt-x86_64-enet
-
-    - name: Cache MSYS2 packages
-      uses: actions/cache@v5
-      with:
-        path: C:\msys64\var\cache\pacman\pkg
-        key: ${{ runner.os }}-msys2-pkg-${{ hashFiles('.github/workflows/build.yml') }}
-        restore-keys: ${{ runner.os }}-msys2-pkg-
+    - name: Libraries
+      uses: ./.github/actions/windows-deps
 
     - name: Configure CMake
       shell: msys2 {0}
@@ -128,20 +82,37 @@ jobs:
         cp src/resources/legacy.wad src/build-windows/legacy.wad
         sh src/get_soundfont.sh src/build-windows
 
-    - name: Run tests
-      if: github.event_name != 'push'
+    # The daily run tests this build on other machines, at the same path.  Object files are
+    # only needed for linking, so they stay behind.
+    - name: Pack the build for the test machines
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      shell: msys2 {0}
+      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' -C src build-windows
+
+    - name: Hand the build to the test machines
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-build-windows
+        path: test-build.tar.gz
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Run the quick tests
+      if: github.event_name == 'pull_request'
       shell: msys2 {0}
       env:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }} ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+        ctest --output-on-failure -j4 -LE nightly
 
     - name: Keep the logs of failed tests
       if: failure()
       uses: actions/upload-artifact@v5
       with:
-        name: test-logs-windows-${{ matrix.shard }}
+        name: test-logs-windows
         path: test-logs
         retention-days: 14
         if-no-files-found: ignore
@@ -152,7 +123,6 @@ jobs:
       run: sccache --show-stats
 
     - name: Build legacy.wad
-      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         mkdir -p src/release
@@ -160,7 +130,6 @@ jobs:
         test -f src/release/legacy.wad
 
     - name: Gather release files
-      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         mkdir -p src/release
@@ -176,14 +145,12 @@ jobs:
         done
 
     - name: Package release
-      if: matrix.shard == 1
       shell: msys2 {0}
       run: |
         cd src/release
         zip -r ../doomlegacy-windows.zip .
 
     - name: Upload Windows release
-      if: matrix.shard == 1
       uses: actions/upload-artifact@v5
       with:
         name: doomlegacy-windows
@@ -191,15 +158,50 @@ jobs:
         retention-days: 30
         if-no-files-found: error
 
-  linux-build:
-    runs-on: ubuntu-latest
-    # The daily run shares the tests out over three machines: most of the time goes on netplay
-    # tests, which play in real time.  One is enough for a pull request's quick set, and for the
-    # release files after a merge (made by the first machine).
+  windows-test:
+    needs: windows-build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    # Most of the time goes on netplay tests, which play in real time, so they are shared out.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '[1]' || '[1, 2, 3]') }}
+        shard: [1, 2, 3]
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Libraries
+      uses: ./.github/actions/windows-deps
+
+    - name: Fetch the build
+      uses: actions/download-artifact@v5
+      with:
+        name: test-build-windows
+
+    - name: Unpack the build
+      shell: msys2 {0}
+      run: tar -xzf test-build.tar.gz -C src
+
+    - name: Run tests
+      shell: msys2 {0}
+      env:
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
+      run: |
+        cd src/build-windows
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }}
+
+    - name: Keep the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-windows-${{ matrix.shard }}
+        path: test-logs
+        retention-days: 14
+        if-no-files-found: ignore
+
+  linux-build:
+    runs-on: ubuntu-latest
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -213,44 +215,8 @@ jobs:
         key: ${{ runner.os }}-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
         restore-keys: ${{ runner.os }}-sccache-
 
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          cmake ninja-build pkg-config sccache \
-          gcc g++ \
-          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
-          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
-          libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev libudev-dev \
-          libdbus-1-dev libibus-1.0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
-          libfluidsynth-dev libxmp-dev \
-          libglew-dev \
-          libpng-dev libjpeg-dev \
-          zlib1g-dev \
-          libopenal-dev \
-          libvorbis-dev libflac-dev libmpg123-dev libopus-dev libopusfile-dev \
-          libfreetype-dev \
-          libenet-dev \
-          libwavpack-dev \
-          flex bison lemon \
-          patchelf
-
-    # Ubuntu 24.04 has no SDL3 packages.
-    - name: Cache SDL3
-      id: sdl3
-      uses: actions/cache@v5
-      with:
-        path: ~/sdl3
-        key: ${{ runner.os }}-sdl3-${{ hashFiles('src/build_sdl3.sh') }}
-
-    - name: Build SDL3
-      if: steps.sdl3.outputs.cache-hit != 'true'
-      run: sh src/build_sdl3.sh "$HOME/sdl3"
-
-    - name: Point the build at SDL3
-      run: |
-        echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
-        echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"
+    - name: Libraries
+      uses: ./.github/actions/linux-deps
 
     - name: Configure CMake
       run: |
@@ -278,19 +244,35 @@ jobs:
         cp src/resources/legacy.wad src/build-linux/legacy.wad
         sh src/get_soundfont.sh src/build-linux
 
-    - name: Run tests
-      if: github.event_name != 'push'
+    # The daily run tests this build on other machines, at the same path.  Object files are
+    # only needed for linking, so they stay behind.
+    - name: Pack the build for the test machines
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' -C src build-linux
+
+    - name: Hand the build to the test machines
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-build-linux
+        path: test-build.tar.gz
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Run the quick tests
+      if: github.event_name == 'pull_request'
       env:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-linux
-        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }} ${{ github.event_name == 'pull_request' && '-LE nightly' || '' }}
+        ctest --output-on-failure -j4 -LE nightly
 
     - name: Keep the logs of failed tests
       if: failure()
       uses: actions/upload-artifact@v5
       with:
-        name: test-logs-linux-${{ matrix.shard }}
+        name: test-logs-linux
         path: test-logs
         retention-days: 14
         if-no-files-found: ignore
@@ -300,7 +282,6 @@ jobs:
       run: sccache --show-stats
 
     - name: Audit binary hardening (checksec)
-      if: matrix.shard == 1
       run: |
         sudo apt-get install -y checksec
         checksec --file=src/build-linux/doomlegacy --format=json | tee checksec_result.json
@@ -321,20 +302,17 @@ jobs:
         "
 
     - name: Build legacy.wad
-      if: matrix.shard == 1
       run: |
         mkdir -p src/release-linux
         bash src/build_wad.sh src/release-linux/legacy.wad
 
     - name: Gather release files
-      if: matrix.shard == 1
       run: |
         mkdir -p src/release-linux
         cp src/build-linux/doomlegacy src/release-linux/
         cp src/build-linux/TimGM6mb.sf2 src/resources/TimGM6mb-license.txt src/release-linux/
 
     - name: Create portable Linux bundle
-      if: matrix.shard == 1
       run: |
         # Create directory structure
         mkdir -p src/portable/usr/bin
@@ -399,7 +377,6 @@ jobs:
         patchelf --set-rpath '$ORIGIN/../lib' src/portable/usr/bin/doomlegacy 2>/dev/null || true
 
     - name: Package release
-      if: matrix.shard == 1
       run: |
         cd src
         # Create tar.gz for portable distribution
@@ -408,7 +385,6 @@ jobs:
         tar -czf doomlegacy-linux.tar.gz -C release-linux .
 
     - name: Upload Linux release
-      if: matrix.shard == 1
       uses: actions/upload-artifact@v5
       with:
         name: doomlegacy-linux
@@ -418,6 +394,46 @@ jobs:
         retention-days: 30
         if-no-files-found: error
 
+  linux-test:
+    needs: linux-build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Most of the time goes on netplay tests, which play in real time, so they are shared out.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Libraries
+      uses: ./.github/actions/linux-deps
+
+    - name: Fetch the build
+      uses: actions/download-artifact@v5
+      with:
+        name: test-build-linux
+
+    - name: Unpack the build
+      run: tar -xzf test-build.tar.gz -C src
+
+    - name: Run tests
+      env:
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
+      run: |
+        cd src/build-linux
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }}
+
+    - name: Keep the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-linux-${{ matrix.shard }}
+        path: test-logs
+        retention-days: 14
+        if-no-files-found: ignore
+
   sanitizer-check:
     name: ASan + UBSan (Linux)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -426,43 +442,8 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v5
 
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          cmake ninja-build pkg-config \
-          gcc g++ \
-          libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
-          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
-          libdecor-0-dev libdrm-dev libgbm-dev libgl-dev libegl-dev libudev-dev \
-          libdbus-1-dev libibus-1.0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev \
-          libfluidsynth-dev libxmp-dev \
-          libglew-dev \
-          libpng-dev libjpeg-dev \
-          zlib1g-dev \
-          libopenal-dev \
-          libvorbis-dev libflac-dev libmpg123-dev libopus-dev libopusfile-dev \
-          libfreetype-dev \
-          libenet-dev \
-          libwavpack-dev \
-          flex bison lemon
-
-    # Ubuntu 24.04 has no SDL3 packages.
-    - name: Cache SDL3
-      id: sdl3
-      uses: actions/cache@v5
-      with:
-        path: ~/sdl3
-        key: ${{ runner.os }}-sdl3-${{ hashFiles('src/build_sdl3.sh') }}
-
-    - name: Build SDL3
-      if: steps.sdl3.outputs.cache-hit != 'true'
-      run: sh src/build_sdl3.sh "$HOME/sdl3"
-
-    - name: Point the build at SDL3
-      run: |
-        echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
-        echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"
+    - name: Libraries
+      uses: ./.github/actions/linux-deps
 
     - name: Configure CMake (ASan + UBSan)
       run: |
