@@ -45,7 +45,8 @@ enum Page
     DEFERRED, ///< ... and one part of it
     KIND,     ///< co-op or deathmatch?
     JOIN,     ///< the games of others
-    JOINING   ///< on the way there
+    JOINING,  ///< on the way there
+    RULES     ///< the less usual rules
 };
 
 enum OptionTab
@@ -148,8 +149,8 @@ std::string M_JoinAddress(); ///< the one typed last
 void M_SetJoinAddress(const std::string &s);
 /// Goes there, with all of this screen.  False if there is no such place; the player is told.
 bool M_JoinGameAt(const std::string &address);
-/// Opens a game for the players of this screen, and for others as sv_public and the rest say.
-void M_StartOnThisScreen(int players, int map, int skill);
+/// Opens a game for the players of this screen.  \p others: and for others, as sv_public and the rest say.
+void M_StartOnThisScreen(int players, int map, int skill, bool others);
 /// The pages of the classic menus that are used as they are.
 enum ClassicPage
 {

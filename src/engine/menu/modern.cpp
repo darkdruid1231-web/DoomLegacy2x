@@ -1372,7 +1372,57 @@ static std::vector<Item> MatchItems(int tab)
         r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
                            match.hurt, OFF_ON, 0, [](int v) { match.hurt = v != 0; }));
     r.push_back(Number("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; }));
-    r.push_back(Classic("More rules", "Respawning, exits, autoaim and more, and how well the bots play.", CP_NETWORK));
+    r.push_back(Link("More rules", "Exits, what comes back, what players may do, and how well the bots play.", [] { Go(RULES); }));
+    return r;
+}
+
+/// The console's words for a value in plain ones.
+static Item InWords(Item i, const std::vector<std::pair<const char *, const char *>> &words)
+{
+    for (std::string *s : {&i.value, &i.standard})
+        for (auto &w : words)
+            if (*s == w.first)
+            {
+                *s = w.second;
+                break;
+            }
+    return i;
+}
+
+/// They stay as they are for the next game.
+static std::vector<Item> RuleItems()
+{
+    std::vector<Item> r;
+    if (match.bots)
+    {
+        r.push_back(InWords(Var("Bot skill", cv_bot_skill, "How well computer players aim and think."),
+                            {{"crippled", "Harmless"}, {"baby", "Very easy"}, {"easy", "Easy"}, {"medium", "Medium"},
+                             {"hard", "Hard"}, {"nightmare", "Nightmare"}, {"randmed", "Mixed, easier"},
+                             {"randgame", "Mixed"}, {"gamemed", "Easier than the game"},
+                             {"gameskill", "Like the game"}}));
+        r.push_back(InWords(Var("Bot speed", cv_bot_speed, "How fast they run."),
+                            {{"walk", "Walking"}, {"trainer", "Very slow"}, {"slow", "Slow"}, {"medium", "Medium"},
+                             {"fast", "Fast"}, {"run", "Running"}, {"manic", "Manic"},
+                             {"gamemed", "Easier than the game"}, {"gameskill", "Like the game"},
+                             {"botskill", "By their skill"}}));
+    }
+    r.push_back(InWords(Var("Who ends the level", cv_exitmode,
+                            "Whether the first one at an exit takes everybody along, or each goes on alone, or all have to "
+                            "get there."),
+                        {{"no", "Nobody"}, {"any", "The first"}, {"personal", "Each alone"}, {"all", "All together"}}));
+    if (match.kind > 1)
+        r.push_back(Var("Things come back after", cv_itemrespawntime, "Seconds until what was taken is there again.", 5));
+    if (match.kind)
+        r.push_back(Var("Drop the weapon", cv_fragsweaponfalling, "Whoever is fragged leaves the weapon behind."));
+    r.push_back(Var("Autoaim allowed", cv_allowautoaim, "Players may have their shots find targets above and below."));
+    r.push_back(Var("Looking up and down", cv_allowmlook, "Players may look and aim up and down."));
+    r.push_back(Var("Jumping", cv_allowjump, "Doom's levels are made without it: it opens ways that were not meant."));
+    r.push_back(Var("Rocket jumps", cv_allowrocketjump, "An explosion throws the one who fired it, as in Quake."));
+    if (match.where != HERE)
+    {
+        r.push_back(Var("Pausing", cv_allowpause, "Anybody may pause the game for all."));
+        r.push_back(Var("Hidden players", cv_hiddenplayers, "Nobody may look through the eyes of the others with F12."));
+    }
     return r;
 }
 
@@ -1537,12 +1587,14 @@ static void Launch()
     Change(cv_bots, match.bots);
     const bool alone = match.where == HERE;
     Change(cv_publicserver, match.where == ONLINE);
-    Change(cv_allownewplayers, !alone);
     if (!alone)
+    {
+        Change(cv_allownewplayers, 1);
         Change(cv_maxplayers, match.room);
+    }
     Change(cv_wait_players, alone || !match.wait ? 0 : lobby + match.wait);
     Change(cv_wait_timeout, 0);
-    M_StartOnThisScreen(lobby, m->mapnumber, match.kind && !match.monsters ? 2 : match.skill);
+    M_StartOnThisScreen(lobby, m->mapnumber, match.kind && !match.monsters ? 2 : match.skill, !alone);
     // starting a game clears these; the level is loaded in its first tic
     Change(cv_itemrespawn, cv_itemrespawn.value);
     Change(cv_deathmatch, match.kind);
@@ -1561,7 +1613,7 @@ static void LobbyStart()
     for (int k = lobby; k-- > 0;)
         if (!ready[k])
             waiting = k;
-    const bool alone = lobby < 2 && match.where == HERE && !target.there;
+    const bool alone = lobby < 2 && match.where == HERE && !target.there && !match.bots;
     if (waiting < 0 && !alone)
     {
         Launch();
@@ -1758,6 +1810,7 @@ static std::vector<Item> Items()
         case KIND: return KindItems();
         case MATCH: return MatchItems(t.tab);
         case JOIN: return JoinItems();
+        case RULES: return RuleItems();
         case JOINING: return {Link("Cancel", "", [] { Back(); })};
         case LOBBY: return LobbyItems();
         case EPISODE:
@@ -1897,7 +1950,7 @@ std::string Describe()
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
                                         "Play on this screen", "Who is playing?", "Change buttons",
-                                        "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining"};
+                                        "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining", "More rules"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
@@ -3216,6 +3269,11 @@ void Draw()
             case KIND: DrawKinds(items); break;
             case MATCH: DrawMatch(items); break;
             case JOIN: DrawJoin(items); break;
+            case RULES:
+                Title("More rules");
+                Rows(items);
+                SideBox(items);
+                break;
             case JOINING: DrawJoining(); break;
             case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;
