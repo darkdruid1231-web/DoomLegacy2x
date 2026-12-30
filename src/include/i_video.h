@@ -34,6 +34,8 @@ enum rendermode_t
 
 extern rendermode_t rendermode;
 
+/// Start with OpenGL?  -opengl and -software say so; without them only a Steam Deck does.
+bool I_WantOpenGL();
 bool I_StartupGraphics();
 void I_ShutdownGraphics();
 

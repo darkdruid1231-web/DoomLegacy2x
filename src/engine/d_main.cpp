@@ -50,6 +50,7 @@
 #include "i_sound.h"
 #include "i_system.h"
 #include "i_video.h"
+#include <fstream>
 #include "screen.h"
 
 #include "m_argv.h"
@@ -700,10 +701,17 @@ void D_SetPaths()
     {
         // little hack to allow a different config file for opengl
         // may be a problem if opengl cannot really be started
-        if (M_CheckParm("-opengl"))
-            sprintf(configfile, "%s/gl" CONFIGFILENAME, legacyhome.c_str());
-        else
-            sprintf(configfile, "%s/" CONFIGFILENAME, legacyhome.c_str());
+        const string soft = legacyhome + "/" CONFIGFILENAME, gl = legacyhome + "/gl" CONFIGFILENAME;
+        strcpy(configfile, (I_WantOpenGL() ? gl : soft).c_str());
+
+        // OpenGL without being asked for (Steam Deck): somebody who has played in software keeps
+        // their settings
+        if (I_WantOpenGL() && !M_CheckParm("-opengl") && !std::ifstream(gl))
+        {
+            std::ifstream from(soft, std::ios::binary);
+            if (from)
+                std::ofstream(gl, std::ios::binary) << from.rdbuf();
+        }
     }
 
     // savegame path prefixes (not format strings; use snprintf("%s%d.sav") at each site)

@@ -1195,6 +1195,11 @@ add_test(NAME crosshair_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(crosshair_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# deck_opengl - a Steam Deck starts with OpenGL, if it works.
+add_test(NAME deck_opengl
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_deck_opengl.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(deck_opengl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # interp_views - frames between tics differ from both, and leave the game alone.
 add_test(NAME interp_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_interp.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
