@@ -67,6 +67,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/hw_detail.h"
 #include "game/g_blockmap.h"
 #include "hardware/hw_cast.h"
+#include "hardware/hw_soft.h"
 #include "hardware/hw_solid.h"
 #include "hardware/hw_postfx.h"
 #include "i_handover.h"
@@ -534,9 +535,13 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     const BatchVert *p = b.v.data() + first;
     glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
     glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
-    const bool is_solid = UseSolid(b.m, p, count);
-    glTexCoordPointer(is_solid ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
+    if (b.soft)
+        soft::Use();
+    const bool is_solid = !b.soft && UseSolid(b.m, p, count);
+    glTexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
+    if (b.soft)
+        soft::Done();
     if (is_solid)
         ShaderProg::UsePlain();
 }
@@ -693,11 +698,12 @@ void OGLRenderer::BatchFlush(bool transparent) const
         for (; next_sprite < sprites.size() && sprites[next_sprite].first <= before; next_sprite++)
         {
             const SpriteQuad &q = *sprites[next_sprite].second;
-            if (s.m != q.m)
+            if (s.m != q.m || s.soft != q.soft)
             {
                 BatchDrawBucket(s);
                 s.v.clear();
                 s.m = q.m;
+                s.soft = q.soft;
                 for (int k = 0; k < 3; k++) s.fog[k] = saved_fog[k];
                 frame_sprite_batches++;
             }
@@ -1129,10 +1135,13 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
     if (thing->flags & (MF_MISSILE | MF_NOSECTOR))
         return;
 
-    // Only monsters and players cast shadows — items and decorations do not.
+    if (cv_grsoft.value && (thing->flags & (MF_NOBLOCKMAP | MF_SHADOW)))
+        return;
+    // Only monsters and players cast shadows — items and decorations only darken the floor they are on.
     bool isMonster = (thing->flags & MF_COUNTKILL) != 0;
     bool isPlayer  = (dynamic_cast<const PlayerPawn *>(thing) != NULL);
-    if (!isMonster && !isPlayer)
+    const bool isThing = !isMonster && !isPlayer;
+    if (isThing && !cv_grsoft.value)
         return;
 
     float floorZ      = thing->floorz.Float();
@@ -1146,6 +1155,16 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
 
     // Shadow radius matches the actor's collision footprint exactly (1:1).
     float shadowRadius = thing->radius.Float() * fade;
+    if (isThing)
+    {
+        bool flip;
+        float turn;
+        const spritepres_t *pres = dynamic_cast<const spritepres_t *>(thing->pres);
+        const Material *m = pres && heightAbove < 1 ? pres->SeenFrom(thing, x, y, flip, turn) : NULL;
+        if (!m)
+            return;
+        shadowRadius = min(32.0f, 0.6f * m->worldwidth);
+    }
     if (shadowRadius < 4.0f)
         return;
 
@@ -1195,7 +1214,7 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
     glDepthMask(GL_FALSE);      // read depth but don't write it
 
     float cx = ax + offsetX, cy = ay + offsetY;
-    if (cv_grshadows.value > 1) // the outline says where the light is; this only where the feet are
+    if (cv_grshadows.value != 1 || isThing) // the outline says where the light is; this only where the feet are
     {
         cx = ax;
         cy = ay;
@@ -2193,6 +2212,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     detail::ForgetGL();
     solid::ForgetGL();
     cast::ForgetGL();
+    soft::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
         glDeleteTextures(1, &skygen_tex);
@@ -3360,6 +3380,10 @@ void OGLRenderer::Render3DView(Actor *pov)
     }
     sprite_collect = false;
     SpriteFlush();
+    if (std::any_of(trans_quads.begin(), trans_quads.end(), [](const SpriteQuad &q) { return q.soft; }) &&
+        !soft::Begin(view_port))
+        for (SpriteQuad &q : trans_quads)
+            q.soft = false;
     }
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
@@ -3380,7 +3404,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
     // face it overlaps, so shadows cross subsector boundaries correctly.
-    if (cv_grshadows.value)
+    if (cv_grshadows.value || cv_grsoft.value)
     { DbgTimer _tb(dbg_t_blob); DrawAllBlobShadows(); }
 
     // Draw corona halos at dynamic light positions (additive glow over geometry).
@@ -5093,7 +5117,7 @@ void OGLRenderer::SpriteFlush()
         for (size_t i = 0; i < sprite_quads.size(); i++)
         {
             const SpriteQuad &q = sprite_quads[i];
-            if (q.alpha < 0.999f) { trans_quads.push_back(q); continue; }
+            if (q.alpha < 0.999f || q.soft) { trans_quads.push_back(q); continue; }
             auto it = idx.find(q.m);
             if (it == idx.end())
             {
@@ -5170,6 +5194,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         sprite_quads.emplace_back();
         SpriteQuad &q = sprite_quads.back();
         q.m = mat; q.alpha = alpha;
+        q.soft = flags & SOFT;
         const float *m = cached_mv;
         float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
         q.depth = -ez;
@@ -5182,7 +5207,23 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
             bv.z = pz + lz[i];
             bv.r = bv.g = bv.b = l; bv.a = alpha;
             bv.s = ts[i]; bv.t = tt[i];
-            bv.turn = lightlevel < 0 ? 9 : cv_grsolid.value > 1 ? turn : 0;
+            bv.turn = q.soft          ? min(16.0f, 0.4f * min(mat->worldwidth, mat->worldheight))
+                      : lightlevel < 0 ? 9
+                      : cv_grsolid.value > 1 ? turn : 0;
+        }
+        if (flags & STANDS)
+        {
+            // little light gets to the lowest part, right above the floor
+            const float part = min(14.0f, 0.25f * mat->worldheight) / mat->worldheight;
+            SpriteQuad feet = q;
+            for (int i = 0; i < 2; i++)
+            {
+                BatchVert &top = feet.v[3 - i], &low = q.v[i];
+                top.z = low.z += part * mat->worldheight;
+                top.t = low.t -= part;
+                feet.v[i].r = feet.v[i].g = feet.v[i].b = 0.45f * l;
+            }
+            sprite_quads.push_back(feet);
         }
         frame_sprite_draws++;
         return;

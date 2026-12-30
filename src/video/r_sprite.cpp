@@ -29,6 +29,8 @@
 
 #include "hardware/oglrenderer.hpp"
 #include "i_video.h"
+#include "command.h"
+#include "cvars.h"
 #include "r_data.h"
 #include "r_draw.h"
 #include "r_render.h"
@@ -1093,6 +1095,15 @@ bool spritepres_t::Draw(const Actor *p)
     int lightlevel = -1; // fullbright
     if (!(state->frame & TFF_FULLBRIGHT) && p->subsector && p->subsector->sector)
         lightlevel = p->subsector->sector->lightlevel;
+    if (cv_grsoft.value)
+    {
+        // fireballs and explosions shine; smoke and puffs are in no block and see-through
+        const bool effect = p->flags & (MF_MISSILE | MF_NOBLOCKMAP | MF_NOGRAVITY) && !(p->flags & MF_COUNTKILL);
+        if (effect && !(p->flags & (MF_SHADOW | MF_ALTSHADOW)) && (lightlevel < 0 || alpha < 1))
+            flags |= OGLRenderer::SOFT;
+        else if (lightlevel >= 0 && alpha == 1 && p->pos.z <= p->floorz)
+            flags |= OGLRenderer::STANDS;
+    }
     oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel, turn);
     return true;
 }

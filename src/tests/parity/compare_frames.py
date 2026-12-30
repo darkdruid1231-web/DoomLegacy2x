@@ -121,6 +121,7 @@ GL_CFG = (
     "gr_redraw 0\n"
     "gr_solid 0\n"
     "gr_grain 0\n"
+    "gr_soft 0\n"
     "gr_looks_upgraded 1\n"
     "gr_bloom 0\n"
     "gr_ssao 0\n"

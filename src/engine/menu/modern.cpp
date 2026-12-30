@@ -921,6 +921,9 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "things on floors, stairs and walls, away from the nearest torch or "
                                              "the sun."),
                                          {{"On", "Round spots"}, {"Outline", "Outlines"}})));
+            r.push_back(OpenGLOnly(Var("Soft contact", cv_grsoft,
+                                       "Smoke, fireballs and explosions fade where they touch a wall instead of "
+                                       "ending in a line, and feet are darker on the floor.")));
             r.push_back(OpenGLOnly(Var("Glow around lights", cv_grcoronas, "A soft halo around lamps and fireballs.")));
             r.push_back(Needs(OpenGLOnly(Percent("Glow size", cv_grcoronasize, "How large the halo is.", 300, 25)),
                               cv_grcoronas.value, "Switch on Glow around lights first."));
