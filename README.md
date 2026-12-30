@@ -115,6 +115,8 @@ chmod +x DoomLegacy-x86_64.AppImage
 ./DoomLegacy-x86_64.AppImage -opengl
 ```
 
+With several games in that folder, it asks which one to play, and starts at the last one the next time. `-iwad` skips the question.
+
 On a Steam Deck OpenGL is the default. Options, Video Options, Renderer chooses for the next start.
 
 It is built on Ubuntu 24.04, so it needs a distribution at least as new (glibc 2.38).

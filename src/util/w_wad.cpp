@@ -25,6 +25,8 @@
 #include <vector>
 
 #ifndef __WIN32__
+#include <dirent.h>
+#include <strings.h>
 #include <unistd.h>
 #endif
 
@@ -136,6 +138,27 @@ const char *FileCache::Access(const char *f)
     }
 
     return NULL;
+}
+
+string FileCache::FindAnyCase(const char *f)
+{
+    if (const char *found = Access(f))
+        return found;
+
+    std::vector<string> dirs(1, datapath);
+    dirs.insert(dirs.end(), morepaths.begin(), morepaths.end());
+    for (const string &dir : dirs)
+        if (DIR *d = opendir(dir.c_str()))
+        {
+            string found;
+            while (struct dirent *e = readdir(d))
+                if (!strcasecmp(e->d_name, f))
+                    found = dir + "/" + e->d_name;
+            closedir(d);
+            if (!found.empty())
+                return found;
+        }
+    return "";
 }
 
 // Pass a null terminated list of files to use.
