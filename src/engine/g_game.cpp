@@ -672,6 +672,8 @@ void GameInfo::Drawer()
                 R.R_RenderPlayerView(p);
         }
 
+        if (rendermode == render_soft && cv_splitscreen.value)
+            R_DrawSplitBarBack(SplitViewCell(1 + cv_splitscreen.value, i, vid.width, vid.height));
         if (rendermode == render_soft && n > 1)
             V_SetSplitHud(n, i);
         hud.Draw(p, i); // draw hud on top anyway (uses Texture::Draw funcs)

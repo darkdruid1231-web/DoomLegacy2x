@@ -130,6 +130,10 @@ void R_FillBackScreen();
 /// If the view size is not fullscreen, blits the border around it from screen 1.
 void R_DrawViewBorder();
 
+struct SplitCell;
+/// Split screen: draw the border pattern under one view, where its status bar goes.
+void R_DrawSplitBarBack(const SplitCell &c);
+
 // added:26-01-98: called by SCR_Recalc() when video mode changes
 void R_RecalcFuzzOffsets();
 
