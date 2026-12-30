@@ -192,6 +192,9 @@ class Menu
     /// "Title / item" of what is showing, "closed" without a menu (headless -keys)
     static std::string Describe();
 
+    /// a message is waiting for y or n
+    static bool AsksYesNo();
+
     /// constructor
     Menu(const char *tpic,
          const char *t,

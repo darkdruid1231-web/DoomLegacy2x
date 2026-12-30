@@ -62,6 +62,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 
+#include "i_pad.h"
 #include "i_system.h"
 #include "sounds.h"
 
@@ -230,7 +231,8 @@ void MsgBox::Set(const char *str, menufunc_t f, msgbox_t boxtype)
         func.routine = f;
     else
         I_Error("MsgBox: Wrong messagebox type\n");
-    SetText(str);
+    const std::string answers = type == YESNO ? I_PadYesNo() : "";
+    SetText(answers.empty() ? str : (std::string(str) + "\n" + answers).c_str());
 }
 
 void MsgBox::SetHandler(const char *str, eventhandler_t f)
@@ -3075,6 +3077,11 @@ std::string Menu::Describe()
     else
         s += item.text ? item.text : item.pic ? item.pic : "";
     return s;
+}
+
+bool Menu::AsksYesNo()
+{
+    return mbox.Active() && mbox.type == MsgBox::YESNO;
 }
 
 bool Menu::Responder(event_t *ev)

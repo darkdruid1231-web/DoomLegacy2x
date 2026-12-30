@@ -38,4 +38,7 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out);
 /// pressed ("a", "start"...), held down ("+back"), let go ("-back") or pushed ("ly:-32767").
 bool I_PadScript(const std::string &command);
 
+/// "A: yes, B: no" with the names on the controller that works the menu, "" if none does.
+std::string I_PadYesNo();
+
 #endif
