@@ -245,8 +245,10 @@ void Command_Player_f()
         p->pad_deadzone = max(5, min(ival, 40));
     else if (!strcasecmp(attr, "gyro"))
         p->pad_gyro = ival != 0;
-    else if (!strcasecmp(attr, "gyrospeed"))
-        p->pad_gyrospeed = max(25, min(ival, 400));
+    else if (!strcasecmp(attr, "gyroturn"))
+        p->pad_gyroturn = max(25, min(ival, 600));
+    else if (!strcasecmp(attr, "gyrolook"))
+        p->pad_gyrolook = max(25, min(ival, 600));
     else if (!strcasecmp(attr, "autoaim"))
         p->autoaim = ival;
     else if (!strcasecmp(attr, "messages"))

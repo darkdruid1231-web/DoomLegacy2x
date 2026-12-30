@@ -55,8 +55,9 @@ D-pad up and down pick a line, left and right change it, **B** or another tap of
   It works however you hold it. On a Steam Deck this needs the game to see the Deck's own
   controls: in Game Mode switch Steam Input off for the game, or leave it on and set the
   gyro to act as a mouse in Steam's controller settings instead.
-- **Gyro speed**: 25% to 400%. At 100% the view turns as far as the controller.
+- **Gyro left/right** and **Gyro up/down**: how far the view turns with the controller, 25% to
+  600%. At 100% it turns as far as the controller.
 
 The choices are saved for each player number in `config.cfg` and come back on the
 next run. The same settings are in the menu under *Setup Player*, and on the
-console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|gyrospeed|...> <value>`.
+console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|gyroturn|gyrolook|...> <value>`.

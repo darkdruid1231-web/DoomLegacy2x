@@ -111,7 +111,8 @@ class LocalPlayerInfo : public PlayerOptions
     //@{
     bool pad_rumble = true;
     bool pad_gyro = false;
-    int pad_gyrospeed = 100; ///< percent
+    int pad_gyroturn = 100; ///< left and right, percent
+    int pad_gyrolook = 100; ///< up and down, percent
     int pad_turning = 100; ///< percent
     int pad_deadzone = 20; ///< percent
     //@}

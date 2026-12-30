@@ -28,7 +28,7 @@ TEST(PadSetup, RowsThatOfferNoChoiceAreLeftOut)
     EXPECT_EQ(10u, all.Rows().size());
     Profile p;
     Panel gyro(p, 1, 1, true);
-    EXPECT_EQ(10u, gyro.Rows().size());
+    EXPECT_EQ(11u, gyro.Rows().size());
     EXPECT_FALSE(p.gyro); // only when asked for
 }
 
@@ -164,13 +164,18 @@ TEST(PadSetup, SticksAndRumble)
     Down(s, Panel::GYRO);
     s.Press(Panel::RIGHT);
     EXPECT_TRUE(s.Get().gyro);
-    Down(s, Panel::GYRO_SPEED);
+    Down(s, Panel::GYRO_TURN);
     s.Press(Panel::RIGHT);
-    EXPECT_EQ(125, s.Get().gyro_speed);
-    for (int i = 0; i < 20; i++)
+    EXPECT_EQ(125, s.Get().gyro_turn);
+    for (int i = 0; i < 30; i++)
         s.Press(Panel::RIGHT);
-    EXPECT_EQ(400, s.Get().gyro_speed);
-    for (int i = 0; i < 20; i++)
+    EXPECT_EQ(600, s.Get().gyro_turn);
+    for (int i = 0; i < 30; i++)
         s.Press(Panel::LEFT);
-    EXPECT_EQ(25, s.Get().gyro_speed);
+    EXPECT_EQ(25, s.Get().gyro_turn);
+    EXPECT_EQ(100, s.Get().gyro_look); // on its own
+    Down(s, Panel::GYRO_LOOK);
+    s.Press(Panel::RIGHT);
+    EXPECT_EQ(125, s.Get().gyro_look);
+    EXPECT_EQ(25, s.Get().gyro_turn);
 }

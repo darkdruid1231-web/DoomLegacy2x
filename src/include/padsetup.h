@@ -32,7 +32,8 @@ struct Profile
     int turning = 100; ///< how fast the right stick turns, percent
     int deadzone = 20; ///< middle of a stick that does nothing, percent
     bool gyro = false;
-    int gyro_speed = 100; ///< how far turning the controller turns the view, percent
+    int gyro_turn = 100; ///< how far the view turns with the controller, left and right, percent
+    int gyro_look = 100; ///< the same up and down
 };
 
 class Panel
@@ -59,7 +60,8 @@ class Panel
         TURNING,
         DEADZONE,
         GYRO,
-        GYRO_SPEED,
+        GYRO_TURN,
+        GYRO_LOOK,
         DONE
     };
 
@@ -80,7 +82,8 @@ class Panel
         if (has_gyro)
         {
             rows.push_back(GYRO);
-            rows.push_back(GYRO_SPEED);
+            rows.push_back(GYRO_TURN);
+            rows.push_back(GYRO_LOOK);
         }
         rows.push_back(DONE);
 
@@ -224,8 +227,11 @@ class Panel
         case GYRO:
             now.gyro = !now.gyro;
             break;
-        case GYRO_SPEED:
-            now.gyro_speed = Clamp(now.gyro_speed + 25 * d, 25, 400);
+        case GYRO_TURN:
+            now.gyro_turn = Clamp(now.gyro_turn + 25 * d, 25, 600);
+            break;
+        case GYRO_LOOK:
+            now.gyro_look = Clamp(now.gyro_look + 25 * d, 25, 600);
             break;
         default:
             break;

@@ -85,7 +85,7 @@ elif scenario == "gyro":
     WALK = "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:40 "
     TURN = "pad:1:accel:0:0:9800 pad:1:turn:0:0:785 wait:35 pad:1:turn:0:0:0 wait:5 "
     KEYS = ("wait:20 pad:1:motion wait:10 pad:1:a wait:10 " + WALK + TURN + WALK + "pad:1:back wait:10 " +
-            "pad:1:dpup wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 "
+            "pad:1:dpup wait:5 " * 3 + "pad:1:dpright wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 "
             "pad:1:back wait:10 " + TURN + WALK + "quit")
 elif scenario == "eight":
     KEYS = ("wait:20 " + " ".join("pad:%d:on" % n for n in range(1, 9)) + " wait:10 " +
@@ -249,7 +249,7 @@ elif scenario == "gyro":
     if not 50 <= on <= 80:
         dltest.fail("turning the controller left by about 50 degrees at 125%% turned the player by %.1f" % on)
     config = dltest.read(os.path.join(T, "home", "legacy", "config.cfg"))
-    if "player 0 gyro 1" not in config or "player 0 gyrospeed 125" not in config:
+    if "player 0 gyro 1" not in config or "player 0 gyroturn 125" not in config:
         dltest.fail("the gyro settings are not saved")
 elif scenario == "eight":
     if "telefrag" in said:
