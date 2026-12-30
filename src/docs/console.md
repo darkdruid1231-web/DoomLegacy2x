@@ -282,7 +282,7 @@ These variables control many visual aspects of the game.
 | `screenlink <0\|1\|2>` | int | Change the screen link between 0=none, 1=normal melting, 2=color melt. |
 | `playersprites` | bool | Choose whether to draw the player weapon sprites. |
 | `splats` | bool | Enable/disable bloodsplats and bullet holes on walls. |
-| `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. Off by default; with it on the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
+| `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. Off by default, except on a Steam Deck; with it on the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
 | `fpslimit <0\|35\|60\|120\|144\|240>` | int | Most frames drawn in a second; 0 is no limit. |
 | `scalestatusbar` | bool | Should the status bar graphics be scaled? On by default (off in Doom Legacy 1.x). |
 | `stretchstatusbar` | bool | Should the scaled status bar fill the width of the screen? On by default; off, it keeps its 4:3 shape. Split screens always keep the shape. |

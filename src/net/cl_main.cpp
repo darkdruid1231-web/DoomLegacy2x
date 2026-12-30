@@ -360,6 +360,8 @@ void CL_Init()
     cv_darkback.Reg();
     cv_vsync.Reg();
     cv_fpslimit.Reg();
+    if (I_OnSteamDeck())
+        cv_interpolate.defaultvalue = "On";
     cv_interpolate.Reg();
     cv_msaa.Reg();
 

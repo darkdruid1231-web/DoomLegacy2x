@@ -35,13 +35,23 @@ def main():
     # the software renderer has these settings too, not only OpenGL
     script = os.path.join(work, "ask.cfg")
     dltest.write(script, "smoothmotion\nfpslimit\n")
-    dltest.output([dltest.exe(build), "-headless", "-iwad", iwad, "-file", dltest.legacy_wad(build),
-                             "-warp", "1", "1", "-maxtics", "5", "+exec", script],
-                            cwd=work, limit=60, env=dltest.environment(home=os.path.join(work, "ask")))
-    said = dltest.read(os.path.join(work, "stdout.txt"))
-    for name, value in (("smoothmotion", "Off"), ("fpslimit", "Uncapped")):
-        if '"%s" is "%s"' % (name, value) not in said:
-            dltest.fail("%s is not a setting here" % name)
+
+    def ask(home, deck, values):
+        dltest.output([dltest.exe(build), "-headless", "-iwad", iwad, "-file", dltest.legacy_wad(build),
+                       "-warp", "1", "1", "-maxtics", "5", "+exec", script],
+                      cwd=work, limit=60, env=dltest.environment(home=os.path.join(work, home), SteamDeck=deck))
+        said = dltest.read(os.path.join(work, "stdout.txt"))
+        for name, value in values:
+            if '"%s" is "%s"' % (name, value) not in said:
+                dltest.fail("%s is not %s (SteamDeck=%s)" % (name, value, deck))
+
+    # smooth motion is on by default on a Steam Deck, but not for somebody who has it saved as off
+    ask("ask", 0, (("smoothmotion", "Off"), ("fpslimit", "Uncapped")))
+    ask("deck", 1, (("smoothmotion", "On"),))
+    os.makedirs(os.path.join(work, "saved", "legacy"))
+    for name in ("config.cfg", "glconfig.cfg"):
+        dltest.write(os.path.join(work, "saved", "legacy", name), 'smoothmotion "Off"\n')
+    ask("saved", 1, (("smoothmotion", "Off"),))
 
     before, _ = shot("before", TIC - 1)
     plain, plain_state = shot("plain", TIC)

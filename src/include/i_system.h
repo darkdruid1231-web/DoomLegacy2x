@@ -41,6 +41,9 @@ void I_Sleep(unsigned int ms);
 /// Keeps the stderr the game was started with, so that I_Error still reaches it once stderr is a log file.
 void I_KeepConsole();
 
+/// The game runs on a Steam Deck.
+bool I_OnSteamDeck();
+
 /// quits the game
 void I_Quit();
 
