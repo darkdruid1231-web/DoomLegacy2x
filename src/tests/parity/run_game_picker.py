@@ -7,6 +7,7 @@ Every game is a copy of the same IWAD: only the file names matter here.
 Usage: run_game_picker.py <DOOM1.WAD> <2x dir>
 """
 import os
+import re
 import shutil
 
 import dltest
@@ -37,7 +38,8 @@ def play(work, *args):
 
 def expect(what, work, game, *args):
     code, said = play(work, *args)
-    got = [g for g in GAMES if "/%s'" % g in said or "queuing '%s'" % g in said]
+    # Windows does not care about capitals, and says the name the game looked for
+    got = [g for g in GAMES if re.search(r"queuing '(.*[/\\])?%s'" % re.escape(g), said, re.IGNORECASE)]
     if code != 0 or got != ([game] if game else []):
         dltest.fail("%s: got %s, not %s (exit %d)\n%s" % (what, got, game, code, said[-2500:]))
     print("ok:", what)
