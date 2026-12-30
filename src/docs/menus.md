@@ -48,6 +48,8 @@ in the settings folder). `-iwad` still decides when it is given. Add-ons given w
 not taken along to another game. The first time, with more than one game, the question comes
 before the title menu.
 
+The classic menus cannot change the game. With them a plain list asks before each start.
+
 Each game has six saved games of its own, in `saves/<game>/` in the settings folder. Games saved
 by older versions stay where they are; the game they belong to takes over a copy the first time
 it starts. Doom and Freedoom cannot be told apart by a saved game, so the first of them to start

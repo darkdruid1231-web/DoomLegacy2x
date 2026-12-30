@@ -1214,6 +1214,11 @@ add_test(NAME steam_keyboard
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_steam_keyboard.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(steam_keyboard PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# game_picker - several games and no -iwad: the player chooses, and is remembered.
+add_test(NAME game_picker
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_game_picker.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(game_picker PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
 # menu_pointer - the menu by finger, mouse and stick, and the dark picture behind it.
 add_test(NAME menu_pointer
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_menu_pointer.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
