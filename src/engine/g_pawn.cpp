@@ -2081,7 +2081,7 @@ bool PlayerPawn::GiveArtifact(artitype_t arti, DActor *from)
             if (!game.multiplayer || cv_deathmatch.value)
                 p_remove = true;
         }
-        else
+        else if (from) // not from a cheat
             P_SetDormantArtifact(from);
     }
     else

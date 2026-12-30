@@ -42,6 +42,7 @@
 #include "m_argv.h"
 #include "m_menu.h"
 #include "m_misc.h"
+#include "padbind.h"
 #include "padextras.h"
 #include "r_data.h"
 #include "r_sprite.h"
@@ -396,6 +397,40 @@ static Item MessagesOf(int n)
                   });
 }
 
+/// What the buttons of player 1's controller do, a tab for each part of it.
+static std::vector<Item> ButtonItems(int tab)
+{
+    using namespace padbind;
+    static const int from[] = {A, L3, L4, NUM_INPUTS};
+    const Layout &now = LocalPlayers[0].pad_buttons;
+    std::vector<std::string> names;
+    for (int a = 0; a < NUM_ACTIONS; a++)
+        names.push_back(ActionName(a));
+
+    std::string missing;
+    for (int a : {FIRE, USE})
+        if (now.Find(a) < 0)
+            missing += a == FIRE ? "\nNo button fires now!" : "\nNo button opens doors now!";
+
+    std::vector<Item> r;
+    for (int k = from[tab]; k < from[tab + 1]; k++)
+    {
+        std::string help = "Left and right choose what it does in the game. Several buttons may do the same.";
+        if (k >= L4)
+            help = "Behind the controller. With Steam Input they do what Steam has them do.";
+        else if (k == X || k == L2 || k == R2 || k == R3)
+            help += " While the map is open it works the map.";
+        r.push_back(Choice("", (help + missing).c_str(), now.action[k], names, Layout::Usual(k),
+                           [k](int v) { LocalPlayers[0].pad_buttons.action[k] = byte(v); }));
+        r.back().name = I_PadInputName(k);
+    }
+    r.push_back(Link("Reset all buttons", ("Every button goes back to what it did at first." + missing).c_str(), [] {
+        LocalPlayers[0].pad_buttons = Layout();
+        settings_changed = true;
+    }));
+    return r;
+}
+
 static std::vector<Item> OptionItems(int tab)
 {
     const LocalPlayerInfo &p = LocalPlayers[0];
@@ -414,6 +449,21 @@ static std::vector<Item> OptionItems(int tab)
                                "Turning the controller itself turns the view, on top of the right stick. For "
                                "controllers that can feel it, the Steam Deck among them.",
                                p.pad_gyro, OFF_ON, 0, Setter(0, &LocalPlayerInfo::pad_gyro)));
+            if (!I_PadFeelsTurning())
+            {
+                r.back().off = true;
+                r.back().help = "This controller does not tell the game when it is turned. On a Steam Deck, switch Steam "
+                                "Input off for the game: Properties, Controller.";
+            }
+            else if (p.pad_gyro)
+            {
+                r.push_back(Number("Gyro, left and right", "At 100% the view turns as far as the controller.",
+                                   p.pad_gyroturn, 25, 600, 25, padsetup::GYRO_TURN_SPEED,
+                                   Setter(0, &LocalPlayerInfo::pad_gyroturn), "%"));
+                r.push_back(Number("Gyro, up and down", "At 100% the view tilts as far as the controller.",
+                                   p.pad_gyrolook, 25, 600, 25, padsetup::GYRO_LOOK_SPEED,
+                                   Setter(0, &LocalPlayerInfo::pad_gyrolook), "%"));
+            }
             r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1,
                                [](int v) {
                                    LocalPlayers[0].autoaim = v != 0;
@@ -421,6 +471,7 @@ static std::vector<Item> OptionItems(int tab)
                                }));
             r.push_back(Choice("Always run", "You move at running speed without holding a button.", p.autorun, OFF_ON,
                                0, Setter(0, &LocalPlayerInfo::autorun)));
+            r.push_back(Link("Change buttons", "Choose what each button does.", [] { Go(BUTTONS, 0); }));
             r.push_back(Link("Button layout", "What every button does in the game.", [] { Go(INFO, 0); }));
             break;
 
@@ -772,6 +823,9 @@ static void LobbyRemove(int seat)
         std::swap(a.autorun, b.autorun);
         std::swap(a.pad_rumble, b.pad_rumble);
         std::swap(a.pad_gyro, b.pad_gyro);
+        std::swap(a.pad_gyroturn, b.pad_gyroturn);
+        std::swap(a.pad_gyrolook, b.pad_gyrolook);
+        std::swap(a.pad_buttons, b.pad_buttons);
         std::swap(a.pad_turning, b.pad_turning);
         std::swap(a.pad_deadzone, b.pad_deadzone);
         ready[k] = ready[k + 1];
@@ -994,6 +1048,7 @@ static std::vector<Item> Items()
         case SAVE: return SaveItems(true);
         case GAMES: return GameItems();
         case OPTIONS: return OptionItems(t.tab);
+        case BUTTONS: return ButtonItems(t.tab);
         case PLAYER: return PlayerItems(t.tab);
         case MULTI: return MultiItems();
         case MATCH: return MatchItems();
@@ -1054,7 +1109,8 @@ static int NumTabs(Page p)
                 if (p.page == LOBBY)
                     return lobby;
             return InGame() ? cv_splitscreen.value + 1 : int(NUM_LOCALHUMANS);
-        case INFO: return 2;
+        case INFO:
+        case BUTTONS: return 3;
         default: return 1;
     }
 }
@@ -1114,13 +1170,13 @@ std::string Describe()
 {
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
-                                        "Play on this screen", "Who is playing?"};
+                                        "Play on this screen", "Who is playing?", "Change buttons"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
     if (t.page == OPTIONS)
         s += std::string(": ") + tabs[t.tab];
-    else if (t.page == PLAYER)
+    else if (t.page == PLAYER || t.page == BUTTONS)
         s += " " + std::to_string(t.tab + 1);
     const std::vector<Item> items = Items();
     if (t.page == LOBBY)
@@ -1878,26 +1934,34 @@ std::string KeyNames(short (&gc)[2])
 static void DrawInfo()
 {
     Title("Controls");
-    Tabs({"Controller", "Keyboard and mouse"});
+    Tabs({"Controller", "Keyboard and mouse", "On the map"});
     std::vector<std::pair<std::string, std::string>> r;
     if (Top().tab == 0)
     {
         using namespace padextras;
         auto b = [](Button k) { return I_PadButtonName(k); };
-        r = {{"Left stick", "Move"},
-             {"Right stick", "Turn and look"},
-             {"Right trigger", "Fire"},
-             {"Left trigger", "Jump"},
-             {b(A), "Use, open doors"},
-             {b(B), "Jump"},
-             {b(X), "Fly down"},
-             {b(Y), "Map"},
-             {b(L1), "Previous weapon"},
-             {b(R1), "Next weapon"},
-             {"Right stick click", "Look straight ahead"},
-             {"D-pad", "Inventory"},
-             {b(START), "This menu"},
-             {b(BACK), "Your name and color"}};
+        r = {{"Left stick", "Move"}, {"Right stick", "Turn and look"}};
+        for (int k = 0; k < padbind::NUM_INPUTS; k++)
+        {
+            const int a = LocalPlayers[0].pad_buttons.action[k];
+            // Doom has nothing to carry along
+            if (a != padbind::NOTHING && (a < padbind::ITEMPREV || game.inventory))
+                r.push_back({I_PadInputName(k), padbind::ActionName(a)});
+        }
+        r.push_back({b(START), "This menu"});
+        r.push_back({b(BACK), "Your name and color"});
+    }
+    else if (Top().tab == 2)
+    {
+        const int map = LocalPlayers[0].pad_buttons.Find(padbind::MAP);
+        r = {{I_PadInputName(padbind::R2), "Zoom in"},
+             {I_PadInputName(padbind::L2), "Zoom out"},
+             {"Right stick", "Move the map"},
+             {I_PadInputName(padbind::R3), "Back to you"},
+             {I_PadInputName(padbind::X), "Set or clear your mark"},
+             {"Left stick", "Walk"}};
+        if (map >= 0)
+            r.push_back({I_PadInputName(map), "Open and close the map"});
     }
     else
     {
@@ -1914,10 +1978,12 @@ static void DrawInfo()
         r.push_back({KeyNames(commoncontrols[gk_talk]), "Talk"});
         r.push_back({KeyNames(commoncontrols[gk_scores]), "Scores"});
     }
+    // closer together when there are many
+    const float pitch = min(66.0f, (canvas::Height() - 76 - 184) / ((r.size() + 1) / 2));
     for (int i = 0; i < int(r.size()); i++)
     {
-        const float x = AtX(56) + i % 2 * 594, y = 184 + i / 2 * 66;
-        canvas::Fill(x, y, 574, 58, Look().panel, 0.8f);
+        const float x = AtX(56) + i % 2 * 594, y = 184 + i / 2 * pitch;
+        canvas::Fill(x, y, 574, pitch - 8, Look().panel, 0.8f);
         Fit(BODY, 25, x + 20, y + 29, 230, Look().accent, r[i].first);
         Fit(BODY, 25, x + 260, y + 29, 300, PAPER, r[i].second);
     }
@@ -2142,6 +2208,12 @@ void Draw()
             case MATCH: DrawMatch(items); break;
             case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;
+            case BUTTONS:
+                Title("Change buttons");
+                Tabs({"Buttons", "Sticks and d-pad", "Back buttons"});
+                Rows(items);
+                SideBox(items);
+                break;
             default: break;
         }
     }

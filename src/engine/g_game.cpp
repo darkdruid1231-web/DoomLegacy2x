@@ -711,6 +711,12 @@ std::string G_DescribeMaps()
                 all += line;
             }
         }
+    // and what player 1 carries, a star for the one chosen
+    const PlayerInfo *p = game.inventory ? LocalPlayers[0].info : NULL;
+    if (p && p->pawn)
+        for (size_t i = 0; i < p->pawn->inventory.size(); i++)
+            all += " " + std::to_string(p->pawn->inventory[i].count) + (int(i) == p->invSlot ? "*" : "") + " of item " +
+                   std::to_string(p->pawn->inventory[i].type);
     return all;
 }
 

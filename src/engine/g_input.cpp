@@ -203,6 +203,11 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
 
     // initialization
     Clear();
+    if (pref->info)
+    {
+        item = pref->info->item_wanted;
+        pref->info->item_wanted = 0;
+    }
 
     if (pawn)
     {
@@ -219,7 +224,10 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
 
     // 1x g_game.c:1214: a locked player can not use the controls (FraggleScript playerproperty(2))
     if (cks == 0 && fsmove().locked)
+    {
+        item = 0;
         return;
+    }
 
     int fw = 0, sd = 0; // these must not wrap around, so we need bigger ranges than chars
 
@@ -875,6 +883,10 @@ void G_SavePlayerPrefs(FILE *f)
             fprintf(f, "player %d gyroturn %d\n", i, p->pad_gyroturn);
         if (p->pad_gyrolook != padsetup::GYRO_LOOK_SPEED)
             fprintf(f, "player %d gyrolook %d\n", i, p->pad_gyrolook);
+        for (int k = 0; k < padbind::NUM_INPUTS; k++)
+            if (p->pad_buttons.action[k] != padbind::Layout::Usual(k))
+                fprintf(f, "player %d button_%s %s\n", i, padbind::InputWord(k),
+                        padbind::ActionWord(p->pad_buttons.action[k]));
         fprintf(f, "player %d autoaim %d\n", i, p->autoaim);
         fprintf(f, "player %d messages %d\n", i, p->messagefilter);
         fprintf(f, "player %d autorun %d\n", i, p->autorun);

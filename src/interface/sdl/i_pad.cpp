@@ -28,6 +28,7 @@
 #include "m_menu.h"
 #include "m_misc.h"
 #include "modern.h"
+#include "padbind.h"
 #include "padextras.h"
 #include "padsetup.h"
 #include "r_sprite.h"
@@ -59,7 +60,8 @@ struct Device
     padextras::GyroAim gyro;
     bool woke_sensor;        ///< the Deck's motion sensor was off and is on for us
     int sensor_tics;         ///< since it was last looked after
-    bool zooming;            ///< a trigger pulled on the map has not been let go yet
+    unsigned on_map;         ///< buttons held for the map (padbind::Input bits), until they are let go
+    unsigned triggers;       ///< those that were pulled in the last tic, likewise
 };
 
 PadSeats seats;
@@ -289,7 +291,7 @@ void Open(SDL_JoystickID which)
     const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
                                              I_OnSteamDeck());
     devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick(),
-                         padextras::MenuStick(), padextras::GyroAim(), false, 0, false};
+                         padextras::MenuStick(), padextras::GyroAim(), false, 0, 0, 0};
 
     char guid[40];
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
@@ -438,6 +440,60 @@ int ByLabel(SDL_Gamepad *c, int button)
     }
 }
 
+/// The button SDL knows an input as, by what is written on it; -1 for the triggers.
+int ButtonOf(int input)
+{
+    static const int buttons[padbind::NUM_INPUTS] = {
+        SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH,
+        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, -1, -1,
+        SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+        SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2};
+    return buttons[input];
+}
+
+/// The buttons that are held, a bit for each.
+unsigned HeldButtons(SDL_Gamepad *c)
+{
+    unsigned held = 0;
+    for (int i = 0; i < padbind::NUM_INPUTS; i++)
+        if (i == padbind::L2   ? SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000
+            : i == padbind::R2 ? SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000
+                               : SDL_GetGamepadButton(c, static_cast<SDL_GamepadButton>(ByLabel(c, ButtonOf(i)))))
+            held |= 1u << i;
+    return held;
+}
+
+/// These work the map while it is open, see also I_PadBuild.
+const unsigned MAP_BUTTONS = 1u << padbind::X | 1u << padbind::R3 | 1u << padbind::L2 | 1u << padbind::R2;
+const unsigned TRIGGERS = 1u << padbind::L2 | 1u << padbind::R2;
+
+/// What a button does once when it is pressed in the game.
+void Pressed(Device &d, int seat, int input)
+{
+    const int action = LocalPlayers[seat].pad_buttons.action[input];
+    if (action != padbind::MAP && G_MapOfPlayer(seat) && (MAP_BUTTONS >> input & 1))
+    {
+        if (input == padbind::R3)
+            G_FollowOnMap(seat);
+        else if (input == padbind::X)
+            G_MarkMap(seat);
+        return;
+    }
+    switch (action)
+    {
+        case padbind::MAP: G_ToggleMapOfPlayer(seat); break;
+        case padbind::PREVWEAPON: d.weapon_step = -1; break;
+        case padbind::NEXTWEAPON: d.weapon_step = 1; break;
+        case padbind::CENTER: d.center = true; break;
+        case padbind::ITEMPREV: Inventory(seat, gc_invprev); break;
+        case padbind::ITEMNEXT: Inventory(seat, gc_invnext); break;
+        case padbind::ITEMUSE: Inventory(seat, gc_invuse); break;
+        default: break; // the others are asked for as long as they are held
+    }
+}
+
 void ButtonDown(SDL_JoystickID id, int button)
 {
     auto i = devices.find(id);
@@ -537,25 +593,14 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     }
 
-    if (G_MapOfPlayer(seat))
-        switch (button) // the triggers zoom while they are held, see I_PadBuild
-        {
-            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: G_FollowOnMap(seat); return;
-            case SDL_GAMEPAD_BUTTON_WEST: G_MarkMap(seat); return;
-        }
-
-    switch (button)
-    {
-        case SDL_GAMEPAD_BUTTON_START: PostKey(KEY_ESCAPE); break;
-        case SDL_GAMEPAD_BUTTON_NORTH: G_ToggleMapOfPlayer(seat); break;
-        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: i->second.weapon_step = -1; break;
-        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: i->second.weapon_step = 1; break;
-        case SDL_GAMEPAD_BUTTON_RIGHT_STICK: i->second.center = true; break;
-        case SDL_GAMEPAD_BUTTON_BACK: i->second.back_held = 0; break;
-        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: Inventory(seat, gc_invprev); break;
-        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: Inventory(seat, gc_invnext); break;
-        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: Inventory(seat, gc_invuse); break;
-    }
+    if (start)
+        PostKey(KEY_ESCAPE);
+    else if (button == SDL_GAMEPAD_BUTTON_BACK)
+        i->second.back_held = 0;
+    else
+        for (int k = 0; k < padbind::NUM_INPUTS; k++)
+            if (ButtonOf(k) == button)
+                Pressed(i->second, seat, k);
 }
 
 } // namespace
@@ -634,13 +679,25 @@ std::string I_PadOf(int seat)
     return name ? name : "Controller";
 }
 
+/// What is printed on a button, or where it is.
+static std::string InputName(padextras::Kind kind, int input)
+{
+    static const padextras::Button printed[] = {padextras::A,  padextras::B,  padextras::X,  padextras::Y,
+                                                padextras::L1, padextras::R1, padextras::L2, padextras::R2};
+    static const char *const others[] = {"Left stick click", "Right stick click", "D-pad up", "D-pad down", "D-pad left",
+                                         "D-pad right", "L4", "R4", "L5", "R5"};
+    return input <= padbind::R2 ? padextras::ButtonName(kind, printed[input]) : others[input - padbind::L3];
+}
+
 /// What the controller does while its player looks at the map.
 static std::vector<std::string> MapHelp(SDL_Gamepad *c, int seat)
 {
     using namespace padextras;
-    return {std::string(Named(c, L2)) + "/" + Named(c, R2) + ": zoom   Right stick: move",
-            std::string("R3: back to you   ") + Named(c, X) + (G_MapMarked(seat) ? ": clear mark   " : ": mark   ") +
-                Named(c, Y) + ": close"};
+    std::string second = std::string("R3: back to you   ") + Named(c, X) + (G_MapMarked(seat) ? ": clear mark" : ": mark");
+    const int map = LocalPlayers[seat].pad_buttons.Find(padbind::MAP);
+    if (map >= 0)
+        second += "   " + InputName(KindOf(c), map) + ": close";
+    return {std::string(Named(c, L2)) + "/" + Named(c, R2) + ": zoom   Right stick: move", second};
 }
 
 int I_PadMapHelpHeight()
@@ -807,9 +864,7 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         return false;
     Device &d = i->second;
     auto axis = [&d](SDL_GamepadAxis a) { return SDL_GetGamepadAxis(d.handle, a); };
-    auto held = [&d](SDL_GamepadButton b) {
-        return SDL_GetGamepadButton(d.handle, static_cast<SDL_GamepadButton>(ByLabel(d.handle, b)));
-    };
+    const unsigned held = HeldButtons(d.handle);
 
     // while the menu or their set-up panel is open the controller works that, not the player
     if (Menu::active || d.panel_open)
@@ -817,8 +872,15 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         out = PadInput();
         d.weapon_step = 0;
         d.center = false;
+        d.triggers = held & TRIGGERS;
         return true;
     }
+
+    // SDL tells of buttons when they are pressed, but not of the triggers
+    for (int k : {padbind::L2, padbind::R2})
+        if ((held & ~d.triggers) >> k & 1)
+            Pressed(d, seat, k);
+    d.triggers = held & TRIGGERS;
 
     // the right stick moves the map while that is open, and the player looks where they did
     const bool map = G_MapOfPlayer(seat);
@@ -832,9 +894,10 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         G_LookAtMap(seat, pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
                     x * width, -y * width);
     }
-    // the triggers zoom there; one still held when the map closes neither fires nor jumps
-    const bool pulled = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000, left_pulled = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
-    d.zooming = (map || d.zooming) && (pulled || left_pulled);
+    // what is held for the map does nothing else, not even when that closes, until it is let go
+    d.on_map = held & (map ? MAP_BUTTONS : d.on_map);
+    const unsigned free = held & ~d.on_map;
+    const padbind::Layout &buttons = LocalPlayers[seat].pad_buttons;
 
     out.move = PadSticks(axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY),
                          map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTX), map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTY),
@@ -850,10 +913,10 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         out.move.yaw += t.yaw;
         out.move.pitch += t.pitch;
     }
-    out.fire = pulled && !d.zooming;
-    out.use = held(SDL_GAMEPAD_BUTTON_SOUTH);
-    out.jump = held(SDL_GAMEPAD_BUTTON_EAST) || (left_pulled && !d.zooming);
-    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST) && !map; // it marks the map
+    out.fire = buttons.Held(padbind::FIRE, free);
+    out.use = buttons.Held(padbind::USE, free);
+    out.jump = buttons.Held(padbind::JUMP, free);
+    out.flydown = buttons.Held(padbind::FLYDOWN, free);
     out.center = d.center;
     out.weapon_step = d.weapon_step;
     d.center = false;
@@ -916,6 +979,26 @@ std::string I_PadYesNo()
         return "";
     SDL_Gamepad *c = i->second.handle;
     return std::string(Named(c, padextras::A)) + ": yes, " + Named(c, padextras::B) + ": no";
+}
+
+std::string I_PadInputName(int input)
+{
+    auto i = devices.find(menu_pad);
+    if (i == devices.end())
+        i = devices.begin();
+    return InputName(i != devices.end() ? KindOf(i->second.handle) : I_OnSteamDeck() ? padextras::DECK : padextras::XBOX,
+                     input);
+}
+
+bool I_PadFeelsTurning()
+{
+    auto i = devices.find(seats.PadOf(0));
+    if (i != devices.end())
+        return HasGyro(i->second.handle);
+    bool any = devices.empty();
+    for (auto &d : devices)
+        any = any || HasGyro(d.second.handle);
+    return any;
 }
 
 std::string I_PadButtonName(padextras::Button b)

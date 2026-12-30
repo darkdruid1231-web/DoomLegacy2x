@@ -10,9 +10,10 @@
   demo     the demos go on beside the title menu, and the player's own rules are back in Options
   look     "Your marine" is in the multiplayer page and in games with others only
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
+  buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|match|buttons
 """
 import glob
 import os
@@ -181,6 +182,43 @@ elif HOW == "match":
         play("wait:20 do:deathmatch=1 do:fraglimit=50 do:timelimit=1 wait:%d" % wait, args=["-warp", "1", "1"])
         if ("StartMusic: D_INTER" in log()) != ends:
             dltest.fail("a level of one minute " + ("goes on and on" if ends else "ended early"))
+elif HOW == "buttons":
+    options = "wait:20 esc down down down enter wait:3 "
+    config = os.path.join(T, "home", "legacy", "config.cfg")
+    # L1 fires, R2 opens the map, and so does the upper left one behind (nothing at first)
+    said = play(options + "up up enter wait:3 down down down down left left left left left wait:3 down down down "
+                "left left left left right right right right right right right right wait:3 look pgdn pgdn right right right right right look esc esc wait:3")
+    # a Steam Deck, if this is one, has other names for them
+    said = [x.replace("/ L1 =", "/ LB =").replace("/ R2 =", "/ RT =") for x in said]
+    expect(said, "up -> Options: Controller / Change buttons", "enter -> Change buttons 1 / A = Use, open doors",
+           "down -> Change buttons 1 / LB = Previous weapon", "left -> Change buttons 1 / LB = Fire",
+           "down -> Change buttons 1 / RT = Fire", "look -> Change buttons 1 / RT = Map",
+           "pgdn -> Change buttons 3 / L4 = Nothing", "look -> Change buttons 3 / L4 = Map",
+           "esc -> Options: Controller / Change buttons")
+    kept = dltest.read(config)
+    for line in "button_l1 fire", "button_r2 map", "button_l4 map":
+        if "player 0 " + line not in kept:
+            dltest.fail("'%s' is not kept: %s" % (line, [x for x in kept.splitlines() if "button" in x]))
+    # and in the game: L1 shoots, RT opens the map and closes it, and does not shoot
+    said = play("wait:20 pad:1:on wait:5 pad:1:a wait:10 pad:1:rt:32767 wait:9 look pad:1:rt:-32768 wait:9 look "
+                "pad:1:rt:32767 wait:9 look pad:1:rt:-32768 wait:9 pad:1:paddle2 wait:9 look pad:1:paddle2 wait:9 look "
+                "do:viewsize=10 pad:1:+leftshoulder wait:15 pad:1:-leftshoulder wait:9", args=["-warp", "1", "1"])
+    maps = [" map 0" in x for x in said if x.startswith("KEY look")]
+    if maps != [True, True, False, True, False]:
+        dltest.fail("the map is not where the buttons should put it: %s" % maps)
+    log = dltest.read(os.path.join(T, "stdout.txt"))
+    if "pad 1 rumbles" not in log:
+        dltest.fail("L1 does not fire")
+    if "rumbles" in log.split("viewsize", 1)[0]:
+        dltest.fail("a button that opens the map fires")
+    # all as it was; the speeds of the gyroscope show while gyro aim is on, if there is one
+    said = play(options + "up up enter wait:3 up enter esc wait:3 up up up right down look down look")
+    expect(said, "up -> Change buttons 1 / Reset all buttons", "right -> Options: Controller / Gyro aim = On",
+           "look -> Options: Controller / Gyro, left and right = 475%", "look -> Options: Controller / Gyro, up and down = 300%")
+    if "button_" in dltest.read(config):
+        dltest.fail("the buttons are not as usual again")
+    said = play("wait:20 pad:1:on wait:5 esc down down down enter wait:3 down down down right look down look")
+    expect(said, "look -> Options: Controller / Gyro aim = On", "look -> Options: Controller / Autoaim = On")
 else:
     dltest.fail("no such case")
 print("PASS")

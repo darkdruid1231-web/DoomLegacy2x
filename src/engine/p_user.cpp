@@ -1053,7 +1053,7 @@ bool PlayerInfo::InventoryResponder(short (*gc)[2], event_t *ev)
                 if (invTics)
                     invTics = 0;
                 else if (invSlot < n && pawn->inventory[invSlot].count > 0)
-                    cmd.item = pawn->inventory[invSlot].type + 1;
+                    item_wanted = pawn->inventory[invSlot].type + 1; // building the ticcmd clears it
 
                 return true;
             }

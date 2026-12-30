@@ -39,7 +39,8 @@ enum Page
     INFO,
     GAMES, ///< which game?
     MATCH, ///< the rules of a game on this screen
-    LOBBY  ///< who is playing?
+    LOBBY, ///< who is playing?
+    BUTTONS ///< what the buttons of the controller do
 };
 
 enum OptionTab
