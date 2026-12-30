@@ -16,19 +16,19 @@ More pairs: [glow, shadows and reflections](src/docs/screenshots/effects-1.jpg),
 
 ### Sharper textures, weapons and monsters
 
-**Redraw textures** draws the original art again at four times the size when it is loaded, so shapes up close have clear outlines instead of blocks. *Everything* includes monsters, weapons, the [status bar and the title screens](src/docs/screenshots/redrawn-screens.jpg). **Fine grain** adds detail to walls and floors right in front of you. Both are off by default.
+**Redraw textures** draws the original art again at four times the size when it is loaded, so shapes up close have clear outlines instead of blocks. *Everything* includes monsters, weapons, the [status bar and the title screens](src/docs/screenshots/redrawn-screens.jpg). **Fine grain** adds detail to walls and floors right in front of you. Both are on by default and can be switched off under Options > Video > Textures.
 
 ![Walls in Hexen and Doom II and a weapon, original and redrawn](src/docs/screenshots/readme-redrawn.jpg)
 
 ### Monsters that look solid
 
-**Solid monsters** gives the flat pictures of monsters, items and weapons light and shade, and torches light them from their side. With *Turning too*, monsters also [turn smoothly](src/docs/screenshots/turning-monsters.jpg) as you walk around them. Off by default.
+**Solid monsters** gives the flat pictures of monsters, items and weapons light and shade, and torches light them from their side. With *Turning too*, monsters also [turn smoothly](src/docs/screenshots/turning-monsters.jpg) as you walk around them. *Light and shade* is the default.
 
 ![Two monsters between torches, before and with Solid monsters](src/docs/screenshots/readme-solid-monsters.jpg)
 
 ### Shadows in the shape of the monster
 
-With **Shadows** set to *Outlines*, monsters, barrels and other things throw their own outline on floors, stairs and walls, away from the lamps near them or the sun. The default is a round spot under each.
+Monsters, barrels and other things throw their own outline on floors, stairs and walls, away from the lamps near them or the sun. This is the default. **Shadows** set to *Round spots* gives the monsters a round spot instead.
 
 ![Monsters and barrels, before and with outline shadows](src/docs/screenshots/outline-shadows.jpg)
 
@@ -57,13 +57,13 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - Dynamic lights: per-actor light definitions (LIGHTDEFS lump), projectile lights, weapon flash 🚧
 - Corona halos with distance fade and projectile flicker 🚧
 - Blob shadows (Doom64-style), bloom, SSAO, screen-space reflections, volumetric fog, sun rays 🚧
-- Original textures and sprites redrawn at four times the size, fine grain, light and shade on sprites (off unless turned on) 🚧
+- Original textures and sprites redrawn at four times the size, fine grain, light and shade on sprites (on by default) 🚧
 - MD2/MD3 model support ✅
 - glb model support (future) ❌
 - Hi-res PNG/JPEG texture and sprite support (tested with DoomHDTextures.pk3 & marcelus_hd_sprites.pk3) ✅
   <img width="586" height="333" alt="Screenshot 2026-03-18 234342" src="https://github.com/user-attachments/assets/cfd0bf7c-9ec5-4467-bba9-2ba73f8fd5ff" />
 - Software renderer, up to 3840x2160 ✅
-- Smooth motion: more than 35 frames a second (`Smooth Motion` in Video Options, off unless turned on) ✅
+- Smooth motion: more than 35 frames a second (`Smooth Motion` in Video Options, on by default) ✅
 - Resizable window that keeps the picture's shape, and sharp on high-density screens ✅
 
 ### Gameplay
@@ -215,16 +215,16 @@ Useful OpenGL cvars:
 | `gr_dynamiclighting` | On | Enable per-actor dynamic lights |
 | `gr_coronas` | On | Enable corona halos on light sources |
 | `gr_coronasize` | 1 | Corona scale (1–10) |
-| `gr_shadows` | On | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
+| `gr_shadows` | Outline | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
 | `gr_staticlighting` | On | Enable static light emitters |
 | `gr_deferred` | Off | Deferred G-buffer lighting pass |
 | `gr_godrays` | Off | Sun rays |
 | `gr_volfog` | Off | Thick fog |
 | `gr_bloom` | Off | Bloom |
 | `gr_ssao` | Off | Dark corners (ambient occlusion) |
-| `gr_redraw` | Off | Redraw textures at four times the size: `Walls` or `All` |
-| `gr_grain` | 0 | Fine grain on walls and floors up close (0–100) |
-| `gr_solid` | Off | Light and shade on sprites: `Light`, or `Turn` to turn them too |
+| `gr_redraw` | All | Redraw textures at four times the size: `Walls` or `All` |
+| `gr_grain` | 20 | Fine grain on walls and floors up close (0–100) |
+| `gr_solid` | Light | Light and shade on sprites: `Light`, or `Turn` to turn them too |
 
 `gr_measure` is a command: it measures what each effect costs in the current view.
 
