@@ -678,7 +678,18 @@ foreach(_s single split)
   set_tests_properties(pad_map_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endforeach()
 
-# ... and chooses and uses what the player carries; skipped without heretic.wad in the build directory.
+# Pictures of the other games; each skipped without its IWAD in the build directory.
+foreach(_c "floor chex" "ending chex" "door hexen" "bar heretic")
+  separate_arguments(_c)
+  list(GET _c 0 _s)
+  list(GET _c 1 _g)
+  add_test(NAME other_games_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_other_games.py
+          ${CMAKE_BINARY_DIR}/${_g}.wad ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(other_games_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+endforeach()
+
+# A controller chooses and uses what the player carries; skipped without heretic.wad in the build directory.
 add_test(NAME pad_items
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_items.py
         ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR})

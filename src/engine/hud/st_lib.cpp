@@ -26,6 +26,7 @@
 #include "cvars.h"
 #include "doomdef.h"
 
+#include "am_map.h"
 #include "g_game.h"
 #include "g_pawn.h"
 #include "g_player.h"
@@ -708,6 +709,8 @@ void HexenHudInventory::Draw()
     else
     {
         // closed inventory
+        if (automap.active)
+            return; // the keys are there
         if (*itemuse > 0)
         {
             // black square
@@ -754,15 +757,13 @@ void HudVial::Draw()
     int val = *current;
     if (val < 0) val = 0;
     if (val > maxval) val = maxval;
-    // Draw empty background
-    if (empty)
-        empty->Draw(x, y, V_SCALE);
-    // Draw full portion scaled by value
-    if (full && val > 0)
-    {
-        // Simple: draw full patch; real path would clip height by val/maxval
-        full->Draw(x, y, V_SCALE);
-    }
+    Material *vial = val > 0 ? full : empty;
+    if (vial)
+        vial->Draw(x, y, fgbuffer);
+    // black where it is used up, as sb_bar.c does
+    const int used = 22 - 22 * val / maxval;
+    if (used > 0)
+        V_DrawFill(x + 1, y + 1, 3, used, 0);
 }
 
 // --------------------------------------------------------------------------

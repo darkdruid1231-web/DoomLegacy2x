@@ -492,19 +492,14 @@ void LumpTexture::GLGetData()
                 rgba_out->red = rgb_in->r;
                 rgba_out->green = rgb_in->g;
                 rgba_out->blue = rgb_in->b;
-                if (curbyte == TRANSPARENTPIXEL)
-                    rgba_out->alpha = 0;
-                else
-                    rgba_out->alpha = 255;
+                // Nothing in a flat is a hole: TRANSPARENTPIXEL is a colour like any other here, and
+                // more than half of CEIL4_1.
+                rgba_out->alpha = 255;
 
                 rgba_out++;
             }
 
         Z_Free(palette);
-
-        // Spread edge colors into transparent pixels to prevent GL_LINEAR fringing.
-        DilateEdgeColors(reinterpret_cast<RGBA_t *>(pixels), width, height);
-
         Z_Free(temp); // free indexed data
         gl_format = GL_RGBA;
     }
