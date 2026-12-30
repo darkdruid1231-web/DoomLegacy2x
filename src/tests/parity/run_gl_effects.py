@@ -27,6 +27,8 @@ EFFECTS = {
     "grain": ["gr_grain 20"],
     "solid": ["gr_solid 2"],
     "solid, deferred": ["gr_solid 2", "gr_deferred 1"],
+    "soft": ["gr_soft 1"],
+    "soft, deferred": ["gr_soft 1", "gr_deferred 1"],
     "outline shadows": ["gr_shadows 2"],
     "outline shadows, deferred": ["gr_shadows 2", "gr_deferred 1"],
     "redrawn, grain, deferred": ["gr_redraw 2", "gr_grain 20", "gr_deferred 1"],

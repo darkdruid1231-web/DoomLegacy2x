@@ -162,6 +162,29 @@ void ForgetGL()
     depth_w = depth_h = 0;
 }
 
+unsigned CopyDepth(const int port[4])
+{
+    // The depth cannot be read while it is in use: take a copy.
+    glActiveTexture(GL_TEXTURE1);
+    if (!depth_tex)
+        glGenTextures(1, &depth_tex);
+    glBindTexture(GL_TEXTURE_2D, depth_tex);
+    if (depth_w != port[2] || depth_h != port[3])
+    {
+        depth_w = port[2];
+        depth_h = port[3];
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, depth_w, depth_h, 0, GL_DEPTH_COMPONENT,
+                     GL_UNSIGNED_INT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, port[0], port[1], depth_w, depth_h);
+    glActiveTexture(GL_TEXTURE0);
+    return depth_tex;
+}
+
 static bool Ready()
 {
     if (tried)
@@ -202,24 +225,7 @@ bool Begin(const view_t &view, bool albedo)
     if (!Ready())
         return false;
     glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT);
-    // The depth cannot be read while it is in use: take a copy.
-    glActiveTexture(GL_TEXTURE1);
-    if (!depth_tex)
-        glGenTextures(1, &depth_tex);
-    glBindTexture(GL_TEXTURE_2D, depth_tex);
-    if (depth_w != view.port[2] || depth_h != view.port[3])
-    {
-        depth_w = view.port[2];
-        depth_h = view.port[3];
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, depth_w, depth_h, 0, GL_DEPTH_COMPONENT,
-                     GL_UNSIGNED_INT, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view.port[0], view.port[1], depth_w, depth_h);
-    glActiveTexture(GL_TEXTURE0);
+    CopyDepth(view.port);
     glBindSampler(0, sampler);
 
     to_albedo = albedo;

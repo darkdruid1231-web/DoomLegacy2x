@@ -46,6 +46,10 @@ struct card_t
 /// Returns false if the light is where the picture is.
 bool Space(const card_t &c, float corner[8][3]);
 
+/// Copies the depth of what has been drawn to a texture and binds that to unit 1: it cannot be read while
+/// it is in use.  \p port is x, y, width and height of the view in the framebuffer.
+unsigned CopyDepth(const int port[4]);
+
 /// Begins the shadows of a view: only the level may have been drawn.  Returns false if the chip cannot.
 /// \param albedo there is a light pass, which must know about the shadows
 bool Begin(const view_t &view, bool albedo);

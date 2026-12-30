@@ -232,6 +232,7 @@ private:
   struct BatchBucket
   {
       Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
+      bool soft = false;  ///< sprites that fade where they touch something
       float fog[3] = {0, 0, 0};
       std::vector<BatchVert> v;
       std::vector<OvlVert> ov;
@@ -252,7 +253,7 @@ private:
   /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
   /// then draws opaque sprites per material and translucent ones far to near.
   //@{
-  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; };
+  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; bool soft; };
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
@@ -408,7 +409,9 @@ public:
     BLEND_CONST = 0x00,
     BLEND_ADD   = 0x01,
     BLEND_MASK  = 0x03,
-    FLIP_X      = 0x10,    
+    FLIP_X      = 0x10,
+    SOFT        = 0x20, ///< smoke or fire: fades where it touches something
+    STANDS      = 0x40, ///< on a floor, which makes its feet darker
   };
   // lightlevel: sector light 0-255, or -1 for full brightness
   GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)

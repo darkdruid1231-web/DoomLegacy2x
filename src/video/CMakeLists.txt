@@ -31,6 +31,7 @@ hardware/hw_gbuffer.cpp
 hardware/hw_postfx.cpp
 hardware/hw_detail.cpp
 hardware/hw_cast.cpp
+hardware/hw_soft.cpp
 hardware/hw_solid.cpp
 hardware/ogl_speed.cpp
 hardware/hw_lightdefs.cpp
