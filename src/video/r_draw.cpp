@@ -266,6 +266,40 @@ void R_InitTranslationTables()
                 translationtables[j][i] = i;
         }
     }
+
+    // the newer colours have no ramp in the palette: the closest colour there is for each shade
+    const int first = game.mode >= gm_heretic ? 225 : 112;
+    byte pal[768];
+    fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
+    for (j = 1; j < MAXSKINCOLORS; j++)
+    {
+        const SkinColor &c = GetSkinColor(j);
+        if (!c.from[0])
+            continue;
+        for (int shade = 0; shade < 16; shade++)
+        {
+            int want[3], best = 0, least = -1;
+            // Raven's ramps go from dark to light
+            const int s = game.mode >= gm_heretic ? 15 - shade : shade;
+            for (int k = 0; k < 3; k++)
+                want[k] = c.from[k] + (c.to[k] - c.from[k]) * s / 15;
+            for (i = 0; i < 256; i++)
+            {
+                // a wrong hue is worse than a wrong brightness
+                const int d[3] = {pal[i * 3] - want[0], pal[i * 3 + 1] - want[1], pal[i * 3 + 2] - want[2]};
+                const int mean = (d[0] + d[1] + d[2]) / 3;
+                int far = 0;
+                for (int k = 0; k < 3; k++)
+                    far += d[k] * d[k] + 2 * (d[k] - mean) * (d[k] - mean);
+                if (least < 0 || far < least)
+                {
+                    least = far;
+                    best = i;
+                }
+            }
+            translationtables[j][first + shade] = best;
+        }
+    }
 }
 
 // ==========================================================================

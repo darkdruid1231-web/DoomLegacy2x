@@ -35,10 +35,47 @@ Some pages exist only in the classic menus and open from the modern ones as they
 bindings, server, bot and network options, advanced rules, all video options, video modes,
 local play, hosting and joining. Going back from them leads to the modern menus.
 
+## Choosing the game
+
+**Change game** in the title menu shows the games on this computer with their own title
+pictures. Doom Legacy looks for the usual names (`doom2.wad`, `heretic.wad` and so on, in small
+or capital letters) in the folder it is started from or `DOOMWADDIR`, beside the program, in its
+settings folder, and in the Doom, Heretic, Hexen and Chex Quest folders of every Steam library.
+Freedoom is recognized under any of those names. Strife is shown but cannot be played.
+
+The game starts again with the one you choose, and with the same one the next time (`game.cfg`
+in the settings folder). `-iwad` still decides when it is given. Add-ons given with `-file` are
+not taken along to another game. The first time, with more than one game, the question comes
+before the title menu.
+
+Each game has six saved games of its own, in `saves/<game>/` in the settings folder. Games saved
+by older versions stay where they are; the game they belong to takes over a copy the first time
+it starts. Doom and Freedoom cannot be told apart by a saved game, so the first of them to start
+gets it.
+
+## Players
+
+How you look only matters where others see it, so **Your marine** (name, color, skin, species)
+is on the Multiplayer page, and in the menu during a game with others. The settings that also
+count when you play alone, crosshair and messages, are in Options too.
+
+There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbers; the others
+are made from the closest colors in the palette of the game (`include/skincolors.h`). In team
+play by color each is a team.
+
+## Pictures of the episodes
+
+An episode shows the map that the game draws between its levels. One without a map of its own
+(the fourth of Doom, those of Freedoom and of most add-ons) shows a view of where it starts.
+A second copy of the program makes that in the background, without a window, in under a second
+(`engine/scenery.cpp`, `-scenery`), and the picture is kept in `pictures/` in the settings folder.
+
 ## In the code
 
 `engine/menu/modern.cpp` has the pages, `video/v_canvas.cpp` draws (both renderers) and
-`engine/save_info.cpp` writes the pictures of the saved games. `Menu` (`engine/menu/menu.cpp`)
-decides which set is showing. `tests/parity/run_modern_menus.py` tests them.
+`engine/save_info.cpp` writes the pictures of the saved games and `engine/game_list.cpp` finds
+the games. `Menu` (`engine/menu/menu.cpp`)
+decides which set is showing. `tests/parity/run_modern_menus.py` tests them, and
+`run_choose_game.py` the choice of game.
 
 The small letters are Saira SemiCondensed (`resources/SairaSemiCondensed-OFL.license`).

@@ -25,6 +25,9 @@
 #include "s_sound.h"
 #include <fcntl.h>
 #include <signal.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1023,6 +1026,60 @@ bool I_OnSteamDeck()
 }
 
 /// quits the game.
+// A copy of the stderr the game was started with, -1 when there is none.
+static int console_fd = -1;
+
+static std::vector<std::string> start_again; ///< arguments for the program that comes after this one
+
+void I_Restart(const std::vector<std::string> &args)
+{
+    start_again = args;
+    I_Quit();
+}
+
+std::string I_ProgramName()
+{
+    std::string program;
+#ifdef _WIN32
+    char name[1024];
+    const DWORD n = GetModuleFileNameA(NULL, name, sizeof(name));
+    program.assign(name, n < sizeof(name) ? n : 0);
+#elif defined(__APPLE__)
+    char name[1024];
+    uint32_t n = sizeof(name);
+    if (!_NSGetExecutablePath(name, &n))
+        program = name;
+#else
+    program = "/proc/self/exe";
+    char name[1024];
+    const ssize_t n = readlink(program.c_str(), name, sizeof(name)); // so that ps shows its name
+    if (n > 0 && n < ssize_t(sizeof(name)))
+        program.assign(name, n);
+#endif
+    return program;
+}
+
+/// Everything is saved and closed: start the program again.  Returns if that did not work.
+static void StartAgain()
+{
+    const std::string program = I_ProgramName();
+    std::vector<const char *> argv(1, program.c_str());
+    for (const std::string &a : start_again)
+        argv.push_back(a.c_str());
+    argv.push_back(NULL);
+    fflush(NULL);
+#ifdef _WIN32
+    if (SDL_CreateProcess(argv.data(), false))
+        _exit(0);
+#else
+    // the same process goes on, so Steam does not think that the game has ended
+    if (console_fd >= 0)
+        dup2(console_fd, fileno(stderr));
+    execv(program.c_str(), const_cast<char *const *>(argv.data()));
+#endif
+    fprintf(stderr, "Could not start %s again.\n", program.c_str());
+}
+
 void I_Quit()
 {
     static bool quitting = false; // prevent recursive I_Quit()
@@ -1047,6 +1104,11 @@ void I_Quit()
     I_ShutdownGraphics();
     I_ShutdownSystem();
     printf("\r");
+    if (!start_again.empty())
+    {
+        StartAgain();
+        _exit(1);
+    }
 #ifndef __APPLE_CC__
     // on Mac OS X it's pointless
     ShowEndTxt();
@@ -1058,8 +1120,6 @@ void I_Quit()
     _exit(0);
 }
 
-// A copy of the stderr the game was started with, -1 when there is none.
-static int console_fd = -1;
 
 void I_KeepConsole()
 {

@@ -77,6 +77,7 @@
 
 #include "i_video.h" // rendermode! fix!
 #include "frame_dump.h"
+#include "scenery.h"
 
 #include "interfaces/i_game.h"
 
@@ -683,6 +684,12 @@ void GameInfo::Drawer()
             }
             else if (rendermode == render_opengl)
                 oglrenderer->RenderPlayerView(p);
+            else if (Scenery_Making())
+            {
+                Scenery_Look(p);
+                R.R_RenderPlayerView(p);
+                FrameDump_AfterFrame(state == GS_LEVEL); // before the messages and all that
+            }
             else
                 R.R_RenderPlayerView(p);
         }

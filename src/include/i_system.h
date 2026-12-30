@@ -24,6 +24,9 @@
 #ifndef i_system_h
 #define i_system_h 1
 
+#include <string>
+#include <vector>
+
 #include "doomtype.h"
 
 /// basic system initialization
@@ -57,6 +60,10 @@ bool I_PointerScript(const std::string &command);
 
 /// quits the game
 void I_Quit();
+/// The path of this program.
+std::string I_ProgramName();
+/// Quits and starts the program again with these arguments.
+void I_Restart(const std::vector<std::string> &args);
 
 /// writes a message to stdout
 void I_OutputMsg(const char *error, ...);

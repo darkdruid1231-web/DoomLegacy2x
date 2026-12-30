@@ -8,6 +8,8 @@
 #ifndef padsetup_h
 #define padsetup_h 1
 
+#include "skincolors.h"
+
 #include <string>
 #include <vector>
 
@@ -16,7 +18,7 @@ namespace padsetup
 
 enum
 {
-    COLOURS = 11, ///< player colours, see Color_cons_t
+    COLOURS = MAXSKINCOLORS,
     NAME_LIMIT = 16 ///< as long as a name spelled here gets
 };
 

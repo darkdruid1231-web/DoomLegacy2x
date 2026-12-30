@@ -38,12 +38,15 @@
 #include "info.h"
 #include "interp.h"
 #include "keys.h"
+#include "m_argv.h"
 #include "m_menu.h"
 #include "m_misc.h"
 #include "padextras.h"
 #include "r_data.h"
 #include "r_sprite.h"
+#include "game_list.h"
 #include "save_info.h"
+#include "scenery.h"
 #include "screen.h"
 #include "sounds.h"
 #include "v_canvas.h"
@@ -219,6 +222,17 @@ void Reset()
     ReadSaves();
     if (cv_menubehind.value)
         StillTitle();
+    // the first time, when there is a choice
+    static bool asked = false;
+    if (!asked && Attract() && !M_CheckParm("-iwad") && GameList_Chosen().empty())
+    {
+        int games = 0;
+        for (const GameFile &g : GameList_Find())
+            games += g.runs;
+        if (games > 1)
+            Go(GAMES);
+    }
+    asked = true;
 }
 
 static void SaveSettings()
@@ -380,6 +394,21 @@ template <class T> static std::function<void(int)> Setter(int player, T LocalPla
     };
 }
 
+static Item CrosshairOf(int n)
+{
+    return Choice("Crosshair", "Drawn in the middle of your own view.", LocalPlayers[n].crosshair,
+                  {"Off", "Cross", "Angle", "Point"}, 0, Setter(n, &LocalPlayerInfo::crosshair));
+}
+
+static Item MessagesOf(int n)
+{
+    return Choice("Messages", "Which lines appear in your view.", LocalPlayers[n].messagefilter,
+                  {"None", "Important", "All"}, 1, [n](int v) {
+                      LocalPlayers[n].messagefilter = v;
+                      LocalPlayers[n].UpdatePreferences();
+                  });
+}
+
 static std::vector<Item> OptionItems(int tab)
 {
     const LocalPlayerInfo &p = LocalPlayers[0];
@@ -453,6 +482,7 @@ static std::vector<Item> OptionItems(int tab)
             break;
 
         case TAB_GAME:
+            r.push_back(CrosshairOf(0));
             r.push_back(Var("Allow jumping", cv_allowjump, "There is a button for it."));
             r.push_back(Var("Allow rocket jump", cv_allowrocketjump, "Your own rockets can throw you upwards."));
             r.push_back(Var("Weapon recoil", cv_weapon_recoil, "Firing pushes you back."));
@@ -472,6 +502,7 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Var("Behind the menu", cv_menubehind,
                             "The title pictures and recorded demos of the game go on beside the main menu. Or the "
                             "title picture stands still."));
+            r.push_back(MessagesOf(0));
             r.push_back(Var("Button names", cv_menubuttons,
                             "Automatic follows what you touched last. The names in the bar at the bottom change "
                             "with it."));
@@ -496,9 +527,6 @@ static std::vector<Item> OptionItems(int tab)
     return r;
 }
 
-static const char *const COLOURS[] = {"Green", "Gray", "Brown", "Red", "Light gray", "Light brown", "Light red",
-                                      "Light blue", "Blue", "Yellow", "Beige"};
-static const int NUM_COLOURS = 11;
 
 static std::vector<Item> PlayerItems(int n)
 {
@@ -530,14 +558,17 @@ static std::vector<Item> PlayerItems(int n)
         name.value = spelled + "_";
     r.push_back(name);
 
-    std::vector<std::string> colours(COLOURS, COLOURS + NUM_COLOURS);
+    std::vector<std::string> colours;
+    for (int i = 0; i < MAXSKINCOLORS; i++)
+        colours.push_back(GetSkinColor(i).name);
     auto set = [n](int PlayerOptions::*field, int v) {
         LocalPlayers[n].*field = v;
         LocalPlayers[n].UpdatePreferences();
     };
-    Item colour = Choice("Colour", "What everyone sees, on you and in every score list.", p.color, colours, 0,
+    Item colour = Choice("Color", "What everyone sees, on you and in every score list.", p.color, colours, 0,
                          [=](int v) { set(&PlayerOptions::color, v); });
     colour.swatch = p.color;
+    colour.help = colour.value + ". " + colour.help;
     r.push_back(colour);
 
     if (R_NumSkins() > 1)
@@ -567,14 +598,12 @@ static std::vector<Item> PlayerItems(int n)
                            at, words, 0, [=](int v) { set(&PlayerOptions::ptype, types[v]); }));
     }
 
-    r.push_back(Choice("Crosshair", "Drawn in the middle of your own view.", p.crosshair,
-                       {"Off", "Cross", "Angle", "Point"}, 0, Setter(n, &LocalPlayerInfo::crosshair)));
+    r.push_back(CrosshairOf(n));
     r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1, [n](int v) {
         LocalPlayers[n].autoaim = v != 0;
         LocalPlayers[n].UpdatePreferences();
     }));
-    r.push_back(Choice("Messages", "Which lines appear in your view.", p.messagefilter, {"None", "Important", "All"},
-                       1, [=](int v) { set(&PlayerOptions::messagefilter, v); }));
+    r.push_back(MessagesOf(n));
     r.push_back(Classic("Keys and mouse", "Everything there is for this player, with their own key bindings.",
                         CP_PLAYER, n));
     return r;
@@ -589,6 +618,7 @@ static std::vector<Item> MultiItems()
                         CP_LOCALPLAY));
     r.push_back(Classic("Host a game", "Others join you over the network, next to the players on this screen.", CP_HOST));
     r.push_back(Classic("Join a game", "Find a game on your network or on the internet, or type an address.", CP_JOIN));
+    r.push_back(Link(Look().hero, "How the others see you: name, color and more, for each player.", [] { Go(PLAYER); }));
     r.push_back(Classic("Rules", "Co-op or deathmatch, teams, frag and time limits.", CP_NETWORK));
     r.push_back(Classic("Bots", "How well computer players play.", CP_BOTS));
     for (int i = 0; i < 3; i++)
@@ -600,10 +630,15 @@ static std::vector<Item> MultiItems()
     return r;
 }
 
+/// Co-op or deathmatch: how you look is for others to see.
+static bool WithOthers()
+{
+    return game.netgame || cv_splitscreen.value > 0 || cv_deathmatch.value;
+}
+
 static std::vector<Item> HomeItems()
 {
     std::vector<Item> r;
-    const Theme &t = Look();
     if (InGame())
     {
         r.push_back(Link("Resume", "", [] { Menu::Close(true); }));
@@ -612,7 +647,8 @@ static std::vector<Item> HomeItems()
         load.off = !game.server;
         r.push_back(save);
         r.push_back(load);
-        r.push_back(Link(t.hero, "", [] { Go(PLAYER); }));
+        if (WithOthers())
+            r.push_back(Link(Look().hero, "", [] { Go(PLAYER); }));
         r.push_back(Link("Options", "", [] { Go(OPTIONS); }));
         r.push_back(Link("Info", "", [] { Go(INFO); }));
         r.push_back(Link("End game", "", [] { M_EndGame(0); }));
@@ -635,8 +671,8 @@ static std::vector<Item> HomeItems()
                      }));
     r.push_back(Link("Load game", "Each with a picture of where you stopped.", [] { Go(LOAD); }));
     r.push_back(Link("Multiplayer", "Up to 8 on this screen, or join and host a network game.", [] { Go(MULTI); }));
-    r.push_back(Link(t.hero, "Name, colour and crosshair, for each player.", [] { Go(PLAYER); }));
     r.push_back(Link("Options", "Controller, mouse, video, sound and game.", [] { Go(OPTIONS); }));
+    r.push_back(Link("Change game", "The game starts again with the one you choose.", [] { Go(GAMES); }));
     r.push_back(Link("Quit game", I_OnSteamDeck() ? "Back to SteamOS." : "Back to the desktop.",
                      [] { M_QuitDOOM(0); }));
     return r;
@@ -685,6 +721,32 @@ static std::vector<Item> SaveItems(bool saving)
     return r;
 }
 
+static std::vector<Item> GameItems()
+{
+    std::vector<Item> r;
+    for (const GameFile &g : GameList_Find())
+    {
+        Item i(g.name, g.info);
+        i.off = !g.runs;
+        i.go = [g] {
+            if (g.id != GameList_RunningId())
+            {
+                SaveSettings();
+                GameList_Switch(g.file);
+                return;
+            }
+            GameList_Choose(g.file);
+            Go(HOME);
+        };
+        r.push_back(i);
+    }
+    r.push_back(Link("Add games", "Where to put them.", [] {
+        M_Say("Games from Steam are found by themselves.\nPut other IWAD files, doom2.wad for example, in the folder of "
+              "Doom Legacy. They show here the next time it starts.");
+    }));
+    return r;
+}
+
 static int NumTabs(Page p);
 
 static std::vector<Item> Items()
@@ -696,6 +758,7 @@ static std::vector<Item> Items()
         case HOME: return HomeItems();
         case LOAD: return SaveItems(false);
         case SAVE: return SaveItems(true);
+        case GAMES: return GameItems();
         case OPTIONS: return OptionItems(t.tab);
         case PLAYER: return PlayerItems(t.tab);
         case MULTI: return MultiItems();
@@ -733,6 +796,7 @@ static int Columns()
         case LOAD:
         case SAVE:
         case CLASS: return 3;
+        case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
         case EPISODE: return game.episodes.size() <= 5 ? max<int>(1, game.episodes.size()) : 5;
         default: return 1;
     }
@@ -803,7 +867,7 @@ static bool PadNames()
 std::string Describe()
 {
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
-                                        "Load game", "Save game", "Options", "Multiplayer", "Player", "Info"};
+                                        "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
@@ -1036,13 +1100,14 @@ static void Rows(const std::vector<Item> &items)
         const float middle = vx + vw / 2;
         if (it.swatch >= 0)
         {
-            for (int k = 0; k < NUM_COLOURS; k++)
+            const int in_row = (MAXSKINCOLORS + 1) / 2; // two rows
+            for (int k = 0; k < MAXSKINCOLORS; k++)
             {
                 const padextras::Rgb c = padextras::Light(k);
-                const float sx = middle - NUM_COLOURS * 10.5f + k * 21;
+                const float sx = middle - in_row * 11 + k % in_row * 22, sy = mid - 18 + k / in_row * 19;
                 if (k == it.swatch)
-                    canvas::Fill(sx - 3, mid - 20, 23, 40, WHITE);
-                canvas::Fill(sx, mid - 17, 17, 34, Rgb{c.r, c.g, c.b});
+                    canvas::Fill(sx - 3, sy - 3, 24, 23, WHITE);
+                canvas::Fill(sx, sy, 18, 17, Rgb{c.r, c.g, c.b});
             }
         }
         else if (it.part >= 0)
@@ -1125,6 +1190,75 @@ static void Card(float x, float y, float w, float h, bool on)
         Panel(x, y, w, h);
 }
 
+static std::vector<byte> LumpBytes(const char *name)
+{
+    const int lump = fc.FindNumForName(name);
+    std::vector<byte> r(lump < 0 ? 0 : fc.LumpLength(lump));
+    if (!r.empty())
+        fc.ReadLumpHeader(lump, r.data(), unsigned(r.size()));
+    return r;
+}
+
+/// The middle of a picture, in the shape of a box.
+static canvas::Bitmap Cut(const canvas::Bitmap &b, float shape)
+{
+    canvas::Bitmap r;
+    r.w = max(1, min(b.w, int(b.h * shape)));
+    r.h = max(1, min(b.h, int(b.w / shape)));
+    const int left = (b.w - r.w) / 2, top = (b.h - r.h) / 2;
+    for (int y = 0; y < r.h; y++)
+    {
+        const byte *s = &b.rgb[(size_t(top + y) * b.w + left) * 3];
+        r.rgb.insert(r.rgb.end(), s, s + r.w * 3);
+    }
+    return r;
+}
+
+/// The map that is shown between the levels of an episode, unless others have the same picture
+/// (Freedoom has a plain wall there): that says nothing about the episode.
+static bool OwnMap(int episode, canvas::Bitmap &b)
+{
+    const MapInfo *m = game.episodes[episode]->minfo;
+    if (!m || m->interpic.empty() || !strcasecmp(m->interpic.c_str(), "INTERPIC"))
+        return false;
+    const std::vector<byte> mine = LumpBytes(m->interpic.c_str());
+    for (int i = 0; i < int(game.episodes.size()); i++)
+        if (i != episode && game.episodes[i]->minfo && mine == LumpBytes(game.episodes[i]->minfo->interpic.c_str()))
+            return false;
+    return GameList_Decode(mine, LumpBytes("PLAYPAL"), b.w, b.h, b.rgb);
+}
+
+/// The picture on the card of an episode: that map, or else a view of where the episode starts.
+static void EpisodePicture(int episode, bool there, float x, float y, float w, float h)
+{
+    struct Card
+    {
+        bool looked = false;
+        canvas::Bitmap whole, cut;
+    };
+    static std::vector<Card> cards;
+    if (int(cards.size()) != int(game.episodes.size()))
+        cards.resize(game.episodes.size());
+    Card &c = cards[episode];
+    if (!c.looked)
+    {
+        c.looked = true;
+        OwnMap(episode, c.whole);
+    }
+    bool failed = !there;
+    if (!c.whole.w && there)
+        if (const canvas::Bitmap *view = Scenery_Picture(game.episodes[episode]->minfo, failed))
+            c.whole = *view;
+    if (c.whole.w && !c.cut.w)
+        c.cut = Cut(c.whole, w / h);
+    if (c.cut.w)
+        canvas::Picture(c.cut, x, y, w, h);
+    else if (failed)
+        canvas::Picture(Find(game.mode >= gm_heretic ? "TITLE" : "TITLEPIC"), x, y, w, h);
+    else
+        canvas::Fill(x, y, w, h, BLACK, 0.6f); // it is there in a moment
+}
+
 static void DrawEpisodes(const std::vector<Item> &items)
 {
     Title("Which episode?");
@@ -1136,17 +1270,12 @@ static void DrawEpisodes(const std::vector<Item> &items)
         const bool on = i == Top().row;
         const float cw = min(w, 380.0f), x = AtX(56) + i % cols * (cw + 20), y = 130 + i / cols * (h + 20);
         Card(x, y, cw, h, on);
-        // the picture of its places that is shown between levels
-        const Episode *e = game.episodes[i];
-        const MapInfo *m = e->minfo;
-        Material *pic = m && !m->interpic.empty() ? Find(m->interpic.c_str()) : NULL;
-        if (!pic)
-            pic = Find(game.mode >= gm_heretic ? "TITLE" : "TITLEPIC");
-        canvas::Picture(pic, x + 3, y + 3, cw - 6, ph);
+        const MapInfo *m = game.episodes[i]->minfo;
+        EpisodePicture(i, !items[i].off, x + 3, y + 3, cw - 6, ph);
         if (!on)
             canvas::Fill(x + 3, y + 3, cw - 6, ph, BLACK, 0.35f);
         float at = y + ph + 34;
-        for (const std::string &line : canvas::Wrap(HEAD, 25, cw - 32, e->name))
+        for (const std::string &line : canvas::Wrap(HEAD, 25, cw - 32, game.episodes[i]->name))
         {
             canvas::Text(HEAD, 25, x + 16, at, on ? WHITE : items[i].off ? DIM : Look().title, line);
             at += 30;
@@ -1155,6 +1284,61 @@ static void DrawEpisodes(const std::vector<Item> &items)
             Paragraph(21, x + 16, at + 6, cw - 32, on ? WHITE : PAPER,
                       items[i].off ? "Not in your copy of the game." : "Starts in " + MapTitle(m) + ".");
         AddSpot(x, y, cw, h, i, KEY_ENTER);
+    }
+}
+
+static void DrawGames(const std::vector<Item> &items)
+{
+    struct Cover
+    {
+        bool there = false;
+        canvas::Bitmap picture;
+    };
+    static std::vector<Cover> covers;
+    const std::vector<GameFile> &games = GameList_Find();
+    if (covers.empty())
+    {
+        covers.resize(games.size());
+        for (size_t i = 0; i < games.size(); i++)
+        {
+            canvas::Bitmap &b = covers[i].picture;
+            covers[i].there = GameList_TitlePicture(games[i].file, b.w, b.h, b.rgb);
+        }
+    }
+
+    Title("Which game?");
+    const int cols = Columns();
+    const float w = (1168 - 16 * (cols - 1)) / float(cols), ph = (w - 6) * 0.625f, h = 284;
+    for (int i = 0; i < int(items.size()); i++)
+    {
+        const bool on = i == Top().row, game_card = i < int(games.size());
+        const float x = AtX(56) + i % cols * (w + 16), y = 118 + i / cols * (h + 16);
+        Card(x, y, w, h, on);
+        if (game_card && covers[i].there)
+            canvas::Picture(covers[i].picture, x + 3, y + 3, w - 6, ph);
+        else
+            canvas::Fill(x + 3, y + 3, w - 6, ph, BLACK, 0.5f);
+        if (!game_card)
+        {
+            canvas::Fill(x + w / 2 - 30, y + ph / 2 - 2, 60, 10, Look().accent);
+            canvas::Fill(x + w / 2 - 5, y + ph / 2 - 27, 10, 60, Look().accent);
+        }
+        if (!on)
+            canvas::Fill(x + 3, y + 3, w - 6, ph, BLACK, items[i].off ? 0.7f : 0.25f);
+        float at = y + ph + 28;
+        for (const std::string &line : canvas::Wrap(HEAD, 23, w - 28, items[i].name))
+        {
+            canvas::Text(HEAD, 23, x + 14, at, on ? WHITE : items[i].off ? DIM : Look().title, line);
+            at += 27;
+        }
+        Paragraph(20, x + 14, at + 2, w - 28, on ? WHITE : PAPER, items[i].help);
+        if (game_card && games[i].id == GameList_RunningId())
+        {
+            const float tw = canvas::TextWidth(BODY, 20, "Playing") + 20;
+            canvas::Fill(x + w - tw - 8, y + 8, tw, 32, Look().hi);
+            Centred(BODY, 20, x + w - tw / 2 - 8, y + 24, WHITE, "Playing");
+        }
+        AddSpot(x, y, w, h, i, KEY_ENTER);
     }
 }
 
@@ -1317,7 +1501,7 @@ static void DrawInfo()
              {"Right stick click", "Look straight ahead"},
              {"D-pad", "Inventory"},
              {b(START), "This menu"},
-             {b(BACK), "Your name and colour"}};
+             {b(BACK), "Your name and color"}};
     }
     else
     {
@@ -1441,6 +1625,7 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
                      t.page == SAVE ? "Save"
                      : t.page == LOAD ? "Load"
                      : t.page == INFO ? "Original help"
+                     : t.page == GAMES ? "Play"
                      : it->step       ? "Type"
                                       : "Select",
                      KEY_ENTER});
@@ -1538,6 +1723,7 @@ void Draw()
             case HOME: DrawPause(items); break;
             case EPISODE: DrawEpisodes(items); break;
             case CLASS: DrawClasses(items); break;
+            case GAMES: DrawGames(items); break;
             case SKILL: DrawSkills(items); break;
             case LOAD: DrawSaves(items, false); break;
             case SAVE: DrawSaves(items, true); break;

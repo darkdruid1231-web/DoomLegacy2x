@@ -36,7 +36,8 @@ enum Page
     OPTIONS,
     MULTI,
     PLAYER, ///< name, colour, skin ...
-    INFO
+    INFO,
+    GAMES ///< which game?
 };
 
 enum OptionTab

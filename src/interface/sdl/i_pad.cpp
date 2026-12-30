@@ -504,8 +504,6 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
         if (!d.second.panel_open || seat < 0 || LocalPlayers[seat].info != p)
             continue;
 
-        static const char *colours[padsetup::COLOURS] = {"green", "gray", "brown", "red", "light gray",
-            "light brown", "light red", "light blue", "blue", "yellow", "beige"};
         static const char *crosshairs[4] = {"off", "cross", "angle", "point"};
         const Panel &panel = d.second.panel;
         const padsetup::Profile &now = panel.Get();
@@ -530,7 +528,7 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
                         lines.push_back("Name: " + now.name);
                     break;
                 case Panel::COLOUR:
-                    lines.push_back(std::string("Colour: ") + colours[now.colour % padsetup::COLOURS]);
+                    lines.push_back(std::string("Colour: ") + GetSkinColor(now.colour).name);
                     break;
                 case Panel::SKIN: lines.push_back(std::string("Skin: ") + R_SkinName(now.skin)); break;
                 case Panel::CLASS:

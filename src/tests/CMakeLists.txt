@@ -643,12 +643,18 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # The modern menus: keyboard, mouse, controller, the switch to the classic ones.
-foreach(_s keys mouse pad style small demo)
+foreach(_s keys mouse pad style small demo look episodes)
   add_test(NAME modern_menus_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(modern_menus_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
+
+# choose_game - several games on one computer, changing between them, saved games for each.
+add_test(NAME choose_game
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_choose_game.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(choose_game PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Game controllers on a split screen, with virtual ones.
 foreach(_s join solo maps setup extras eight deck dock quit)

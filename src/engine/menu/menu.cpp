@@ -2099,18 +2099,7 @@ static consvar_t cv_menu_setupplayer = {"setupplayer",
                                         SetupPlayer_OnChange}; // TODO always call func when Set
 static consvar_t cv_menu_playername = {"name", "gorak", 0, NULL};
 // static consvar_t cv_menu_pawntype    = {"pawntype", "0",  CV_HIDDEN, CV_Unsigned};
-CV_PossibleValue_t Color_cons_t[] = {{0, "green"},
-                                     {1, "gray"},
-                                     {2, "brown"},
-                                     {3, "red"},
-                                     {4, "light gray"},
-                                     {5, "light brown"},
-                                     {6, "light red"},
-                                     {7, "light blue"},
-                                     {8, "blue"},
-                                     {9, "yellow"},
-                                     {10, "beige"},
-                                     {0, NULL}};
+static CV_PossibleValue_t Color_cons_t[MAXSKINCOLORS + 1]; // filled in by Menu::Startup
 static consvar_t cv_menu_playercolor = {"color", "0", 0, Color_cons_t};
 // the skins there are, filled in by Menu::Startup
 static CV_PossibleValue_t skin_menu_cons_t[64];
@@ -4176,6 +4165,11 @@ void Menu::SetupNextMenu(Menu *m)
 
 void Menu::Startup()
 {
+    for (int i = 0; i < MAXSKINCOLORS; i++)
+    {
+        Color_cons_t[i].value = i;
+        Color_cons_t[i].strvalue = GetSkinColor(i).name;
+    }
     if (devparm)
         CONS_Printf("Starting up the menu system.\n");
 

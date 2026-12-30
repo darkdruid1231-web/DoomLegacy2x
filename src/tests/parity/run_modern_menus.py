@@ -8,9 +8,12 @@
   style    Modern and Classic switch both ways, from the title and in a game
   small    a screen too small for them has the classic menus
   demo     the demos go on beside the title menu, and the player's own rules are back in Options
+  look     "Your marine" is in the multiplayer page and in games with others only
+  episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes
 """
+import glob
 import os
 
 import dltest
@@ -22,13 +25,13 @@ PLAY = "wait:20 esc wait:3 enter wait:3 enter wait:3 enter wait:40 "  # first ep
 os.makedirs(os.path.join(T, "home"))
 
 
-def play(keys, size=(1024, 768)):
+def play(keys, size=(1024, 768), args=()):
     """What each key led to, in order."""
     log = os.path.join(T, "log.txt")
     code = dltest.run([dltest.exe(d2), "-headless", "-nosound", "-width", size[0], "-height", size[1],
                        "-iwad", iwad, "-file", dltest.legacy_wad(d2),
                        # -framedump: the frames are drawn, which is what tells the pointer where things are
-                       "-framedump", os.path.join(T, "f.ppm"), "-frametic", "100000", "-keys", keys + " quit"],
+                       "-framedump", os.path.join(T, "f.ppm"), "-frametic", "100000", "-keys", keys + " quit"] + list(args),
                       cwd=T, log=log, limit=100, env=dltest.environment(home=os.path.join(T, "home")))
     said = [x for x in dltest.lines(os.path.join(T, "stdout.txt"), log) if x.startswith("KEY ")]
     if code != 0:
@@ -61,7 +64,7 @@ if HOW == "keys":
         dltest.fail("a save and its picture are due, there is %s" % saves())
     # delete it: asked first
     said = play("wait:20 esc down down enter wait:3 type:y wait:3 esc type:y wait:3 enter wait:3 enter wait:3 esc "
-                "wait:3 look down down down enter pgup wait:3 down enter wait:3 esc")
+                "wait:3 look down down enter pgup wait:3 down enter wait:3 esc")
     if len([x for x in said if x.startswith("KEY type:y -> message: ")]) != 2 or saves():
         print("\n".join(said))
         dltest.fail("deleting: left %s" % saves())
@@ -70,9 +73,9 @@ if HOW == "keys":
            "enter -> OPTIONS / Public server", "esc -> Options: More / Server options")
 elif HOW == "mouse":
     for how in "click", "tap":  # places in thousandths of the window
-        said = play("wait:20 esc wait:3 {0}:156:479 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
+        said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
                     "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
-        expect(said, how + ":156:479 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
+        expect(said, how + ":156:408 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
                how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: (Press Y to exit the program.)",
                "look -> Main menu / Quit game")
         if "message" in said[-1]:
@@ -80,8 +83,10 @@ elif HOW == "mouse":
 elif HOW == "pad":
     steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
              ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),
-             ("dpdown", "Main menu / Your marine"), ("a", "Player 1 / Name = "),
-             ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Main menu / Your marine"),
+             ("a", "Multiplayer / Play on this screen"), ("dpdown", None), ("dpdown", None),
+             ("dpdown", "Multiplayer / Your marine"), ("a", "Player 1 / Name = "),
+             ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Multiplayer / Your marine"),
+             ("b", "Main menu / Multiplayer"),
              ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / Outpost Outbreak"), ("a", "Choose your skill / Bring on the pain."),
              ("a", "closed"), ("start", "Paused / Resume"), ("start", "closed")]
     said = play("wait:20 " + " ".join("pad:0:%s wait:%d look" % (what, 4 if what[0] == "l" else 9) for what, _ in steps))
@@ -91,7 +96,7 @@ elif HOW == "pad":
         if led and saw != "KEY look -> " + led and not (led.endswith("= ") and led in saw):
             dltest.fail("%s led to '%s', not to '%s'" % (what, saw[12:], led))
 elif HOW == "style":
-    there = "down down down down enter pgup pgup right wait:3 "
+    there = "down down down enter pgup pgup right wait:3 "
     back = "right wait:3 esc wait:3 esc"
     wanted = ("right -> OPTIONS / Menu style", "right -> Options: Menus / Menu style = Modern")
     expect(play("wait:20 esc " + there + back), *wanted + ("esc -> Main menu / Options",))
@@ -102,8 +107,30 @@ elif HOW == "style":
 elif HOW == "small":
     expect(play("wait:20 esc wait:3", (320, 200)), "esc -> Main menu / SINGLE PLAYER")
 elif HOW == "demo":
-    said = play("wait:20 esc wait:420 look down down down down enter pgup pgup pgup wait:3 look")
-    expect(said, "look -> Main menu / New game", "look -> Options: Game / Allow jumping = Yes")
+    said = play("wait:20 esc wait:420 look down down down enter pgup pgup pgup wait:3 look")
+    expect(said, "look -> Main menu / New game", "look -> Options: Game / Crosshair = Off")
+elif HOW == "look":
+    # how you look matters where others see it: not in a game alone, but in one with two players
+    said = play(PLAY + "esc down down down")
+    expect(said, "down -> Paused / Load game", "down -> Paused / Options")
+    said = play("wait:20 esc down down enter down down down enter down right right wait:3 esc esc up up enter wait:3 enter wait:3 enter wait:40 "
+                "esc down down down enter down left", args=["-splitscreen", "2"])
+    expect(said, "right -> Player 1 / Color = Gray",
+           "down -> Paused / Your marine", "down -> Player 1 / Color = Brown", "left -> Player 1 / Color = Gray")
+elif HOW == "episodes":
+    # Freedoom has no picture for its episodes: views of their first levels are made, once
+    def pictures():
+        return sorted(glob.glob(os.path.join(T, "home", "legacy", "pictures", "*.ppm")))
+    for _ in range(20):  # the clock of this mode runs too fast to say how long it takes
+        if len(pictures()) < 4:
+            play("wait:20 esc wait:3 enter wait:600")
+    made = pictures()
+    if len(made) != 4 or len(set(open(f, "rb").read() for f in made)) != 4:
+        dltest.fail("four different pictures are due, there are %s" % made)
+    times = [os.path.getmtime(f) for f in made]
+    play("wait:20 esc wait:3 enter wait:30")
+    if pictures() != made or [os.path.getmtime(f) for f in made] != times:
+        dltest.fail("the pictures were made again")
 else:
     dltest.fail("no such case")
 print("PASS")
