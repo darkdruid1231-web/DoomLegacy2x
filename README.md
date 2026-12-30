@@ -191,7 +191,7 @@ It is built on Ubuntu 24.04, so it needs a distribution at least as new (glibc 2
 
 You need two data files:
 
-- A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad` or `chex.wad`. Not included.
+- A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad`, `chex.wad` or `chex3.wad`. Not included.
 - `legacy.wad`, Doom Legacy's own data, next to the program or in the folder you start it from. The downloads include it; for your own build, copy `src/resources/legacy.wad` into the build directory.
 
 Music in MIDI or MUS form also needs a soundfont, see [`docs/compiling.md`](src/docs/compiling.md).

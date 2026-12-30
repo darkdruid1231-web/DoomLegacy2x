@@ -17,6 +17,7 @@ T = dltest.workdir()
 
 # in the picker's order.  One is spelled as in 1995.
 GAMES = ["doom.wad", "DOOM1.WAD", "freedoom1.wad"]
+CHEX = "chex3.wad"
 
 
 def folder(name, games):
@@ -39,7 +40,7 @@ def play(work, *args):
 def expect(what, work, game, *args):
     code, said = play(work, *args)
     # Windows does not care about capitals, and says the name the game looked for
-    got = [g for g in GAMES if re.search(r"queuing '(.*[/\\])?%s'" % re.escape(g), said, re.IGNORECASE)]
+    got = [g for g in GAMES + [CHEX] if re.search(r"queuing '(.*[/\\])?%s'" % re.escape(g), said, re.IGNORECASE)]
     if code != 0 or got != ([game] if game else []):
         dltest.fail("%s: got %s, not %s (exit %d)\n%s" % (what, got, game, code, said[-2500:]))
     print("ok:", what)
@@ -64,5 +65,6 @@ expect("touch", w, "freedoom1.wad", "-pickkeys", "tap:500:620")
 expect("quit", w, None, "-pickkeys", "down esc")
 expect("quit by controller", w, None, "-pickkeys", "pad:1:on pad:1:b")
 expect("-iwad asks nothing", w, "doom.wad", "-iwad", "doom.wad", "-pickkeys", "down enter")
+expect("Chex Quest 3", folder("chex", ["DOOM1.WAD", CHEX]), CHEX, "-pickkeys", "down enter")
 expect("one game", folder("one", ["DOOM1.WAD"]), "DOOM1.WAD", "-pickkeys", "esc")
 print("PASS")
