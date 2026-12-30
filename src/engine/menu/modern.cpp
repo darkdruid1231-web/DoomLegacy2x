@@ -902,7 +902,11 @@ static std::vector<Item> GraphicsItems(int tab)
         case GFX_LIGHTS:
             r.push_back(OpenGLOnly(Var("Dynamic lights", cv_grdynamiclighting,
                                        "Torches and shots light the walls around them.")));
-            r.push_back(OpenGLOnly(Var("Shadows", cv_grshadows, "Monsters and things throw shadows.")));
+            r.push_back(OpenGLOnly(Words(Var("Shadows", cv_grshadows,
+                                             "Round spots are under monsters only. Outlines fall from monsters and "
+                                             "things on floors, stairs and walls, away from the nearest torch or "
+                                             "the sun."),
+                                         {{"On", "Round spots"}, {"Outline", "Outlines"}})));
             r.push_back(OpenGLOnly(Var("Glow around lights", cv_grcoronas, "A soft halo around lamps and fireballs.")));
             r.push_back(Needs(OpenGLOnly(Percent("Glow size", cv_grcoronasize, "How large the halo is.", 300, 25)),
                               cv_grcoronas.value, "Switch on Glow around lights first."));
