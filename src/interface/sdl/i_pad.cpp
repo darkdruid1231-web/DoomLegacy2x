@@ -78,6 +78,7 @@ void Playing(bool playing[PAD_SEATS])
 
 void PostKey(int key)
 {
+    I_NoKeyboard();
     event_t ev = {ev_keydown, key, 0, KEY_FROM_PAD};
     D_PostEvent(&ev);
     ev.type = ev_keyup;

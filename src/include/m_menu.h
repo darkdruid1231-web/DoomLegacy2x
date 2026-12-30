@@ -153,6 +153,7 @@ struct menuitem_t
 class Menu
 {
     friend class MsgBox;
+    friend class TextBox;
     friend class ProductionMenuBackend;
 
   private:

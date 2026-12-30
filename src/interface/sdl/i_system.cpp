@@ -24,6 +24,7 @@
 #include "frame_dump.h"
 #include "s_sound.h"
 #include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -287,6 +288,54 @@ static int TranslateJoybutton(int which, Uint8 button)
     return KEY_JOY0BUT0 + JOYBUTTONS * which + button;
 }
 
+static bool real_keyboard = false; ///< letters were typed since a controller or finger was used
+static bool typing = false;        ///< Steam's keyboard was asked for
+
+void I_NoKeyboard()
+{
+    real_keyboard = false;
+}
+
+/// Steam is there to show its keyboard.  Asking when it is not would start it.
+static bool SteamRuns()
+{
+#ifdef __linux__
+    const char *home = getenv("HOME");
+    FILE *f = home ? fopen((std::string(home) + "/.steam/steam.pid").c_str(), "r") : NULL;
+    if (!f)
+        return false;
+    int pid = 0;
+    const bool read = fscanf(f, "%d", &pid) == 1;
+    fclose(f);
+    return read && pid > 0 && kill(pid, 0) == 0;
+#else
+    return false;
+#endif
+}
+
+void I_StartTyping(float x, float y, float w, float h)
+{
+    if (typing || real_keyboard || !I_OnSteamDeck() || !SteamRuns())
+        return;
+    // Steam keeps the keyboard off the text, so say where in the window that is
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(GetSDLWindow(), &ww, &wh);
+    float left = 0, top = 0, right = 1, bottom = 1;
+    I_WindowToMenu(left, top);
+    I_WindowToMenu(right, bottom);
+    const float sx = ww / (right - left), sy = wh / (bottom - top);
+    // mode 0: one line, Enter closes the keyboard
+    typing = SDL_OpenURL(va("steam://open/keyboard?XPosition=%d&YPosition=%d&Width=%d&Height=%d&Mode=0",
+                            int((x - left) * sx), int((y - top) * sy), int(w * sx), int(h * sy)));
+}
+
+void I_StopTyping()
+{
+    if (typing)
+        SDL_OpenURL("steam://close/keyboard");
+    typing = false;
+}
+
 /// The mouse in the menu, where its pointer shows.
 static void MousePointer(Menu::pointer_t what, float x, float y)
 {
@@ -303,6 +352,7 @@ static void Finger(const SDL_TouchFingerEvent &f)
     static SDL_FingerID first = 0;
     static bool in_menu = false;
 
+    I_NoKeyboard();
     if (f.type == SDL_EVENT_FINGER_DOWN && !first)
     {
         first = f.fingerID;
@@ -368,6 +418,8 @@ void I_GetEvent()
 
                 // Corresponding ASCII char, if applicable (for console etc.), otherwise zero.
                 event.data2 = KeyUnicode(inputEvent.key.key, inputEvent.key.mod);
+                if (sym >= 'a' && sym <= 'z' && !typing)
+                    real_keyboard = true;
 
                 D_PostEvent(&event);
             }

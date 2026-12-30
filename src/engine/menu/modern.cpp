@@ -159,6 +159,13 @@ static bool InGame()
 
 static bool settings_changed = false;
 static bool spelling = false;     ///< a name is being typed
+
+static void StopSpelling()
+{
+    if (spelling)
+        I_StopTyping();
+    spelling = false;
+}
 static std::string spelled;
 static std::vector<SaveInfo> saves; ///< as they were when the page was opened
 
@@ -208,7 +215,7 @@ void Reset()
 {
     path.clear();
     Top();
-    spelling = false;
+    StopSpelling();
     ReadSaves();
     if (cv_menubehind.value)
         StillTitle();
@@ -223,7 +230,7 @@ static void SaveSettings()
 
 void Go(Page p, int tab)
 {
-    spelling = false;
+    StopSpelling();
     if (p == HOME)
     {
         SaveSettings();
@@ -515,6 +522,8 @@ static std::vector<Item> PlayerItems(int n)
     name.reset = nullptr;
     name.go = [n] {
         spelling = true;
+        // the row of the name, in 320x200, for the keyboard of Steam
+        I_StartTyping(0, 176 * BASEVIDHEIGHT / canvas::Height(), BASEVIDWIDTH, 62 * BASEVIDHEIGHT / canvas::Height());
         spelled = LocalPlayers[n].name;
     };
     if (spelling)
@@ -1746,7 +1755,7 @@ static void SwitchTab(int to)
     S_StartLocalAmbSound(sfx_menu_move);
 }
 
-static void Spell(int key)
+static void Spell(int key, int typed)
 {
     if (key == KEY_ENTER)
     {
@@ -1756,23 +1765,23 @@ static void Spell(int key)
             LocalPlayers[Top().tab].UpdatePreferences();
             settings_changed = true;
         }
-        spelling = false;
+        StopSpelling();
         S_StartLocalAmbSound(sfx_menu_choose);
     }
     else if (key == KEY_ESCAPE)
-        spelling = false;
+        StopSpelling();
     else if (key == KEY_BACKSPACE)
     {
         if (!spelled.empty())
             spelled.resize(spelled.size() - 1);
     }
-    else if (key >= 32 && key < 127 && spelled.size() < 15)
-        spelled += char(shiftdown ? toupper(key) : key);
+    else if (spelled.size() < 15 && ((typed >= 32 && typed < 127) || (key >= 32 && key < 127)))
+        spelled += char(typed >= 32 && typed < 127 ? typed : key);
 }
 
 static int delete_slot = 0;
 
-void Key(int key)
+void Key(int key, int typed)
 {
     if (key == KEY_MOUSE1)
     {
@@ -1806,7 +1815,7 @@ void Key(int key)
 
     if (spelling)
     {
-        Spell(key);
+        Spell(key, typed);
         return;
     }
     if (key > 0 && key < 128)

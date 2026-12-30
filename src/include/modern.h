@@ -75,7 +75,8 @@ void DrawMessage(const char *text, int kind);
 /// The key a message takes for this one, -1 if none.
 int MessageKey(int key, int kind);
 
-void Key(int key);
+/// \p typed: the letter it stands for, with Shift, or 0.
+void Key(int key, int typed = 0);
 /// The mouse or a finger, at this pixel of the screen.  True when it was a click: Key(KEY_MOUSE1)
 /// or MessageKey(KEY_MOUSE1) then does what is there.
 bool Pointer(Menu::pointer_t what, float x, float y);
