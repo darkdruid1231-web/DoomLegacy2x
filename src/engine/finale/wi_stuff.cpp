@@ -109,7 +109,7 @@ enum animenum_t
     ANIM_LEVEL
 };
 
-struct point_t
+struct point_t ///< two ints, as match::EpisodeMap::spots
 {
     int x;
     int y;
@@ -1367,6 +1367,52 @@ void Intermission::UnloadData()
     }
 }
 
+// the end of a level with others, in the modern look
+void Intermission::DrawMatch()
+{
+    match::Tally t;
+    t.map = lastlevelname;
+    t.next = nextlevelname;
+    t.seconds = time;
+    t.par = partime;
+    t.kills = there.kills;
+    t.items = there.items;
+    t.secrets = there.secrets;
+    t.left = cv_deathmatch.value ? count / TICRATE + 1 : -1;
+    if (game.netgame && cv_intermissiontime.value)
+    {
+        const int vote = max(0, cv_intermissiontime.value * TICRATE - net_tics) / TICRATE + 1;
+        t.left = t.left < 0 ? vote : min(t.left, vote);
+    }
+    t.going = state != StatCount;
+    t.counted = t.going || cv_deathmatch.value || count_stage >= 12;
+    if (!cv_deathmatch.value)
+    {
+        for (size_t i = 0; i < plrs.size() && i < cnt.size(); i++)
+        {
+            match::Tally::Counted c = {plrs[i], cnt[i].kills, cnt[i].items, cnt[i].secrets};
+            t.players.push_back(c);
+        }
+        match::EpisodeMap &m = t.map_of;
+        m.picture = intermission_bg;
+        if ((game.mode == gm_doom1 || game.mode == gm_heretic) && episode >= 1 && episode <= 3 && last % 10 < NUMMAPS)
+        {
+            m.spots = reinterpret_cast<const int(*)[2]>((game.mode == gm_heretic ? HereticMapSpots : DoomMapSpots)[episode - 1]);
+            m.next_too = show_yah && next % 10 < NUMMAPS;
+            m.been = splat;
+            m.here = yah[0];
+            if (game.mode == gm_doom1)
+                for (int i = 0; i < NUMANIMS[episode - 1]; i++)
+                {
+                    const anim_t &a = anims[episode - 1][i];
+                    if (a.ctr >= 0)
+                        m.moving.push_back({a.p[a.ctr], float(a.loc.x), float(a.loc.y)});
+                }
+        }
+    }
+    match::DrawTally(t);
+}
+
 // draws intermission screen
 void Intermission::Drawer()
 {
@@ -1381,27 +1427,7 @@ void Intermission::Drawer()
         case StatCount:
             if (match::Active())
             {
-                match::Tally t;
-                t.map = lastlevelname;
-                t.next = nextlevelname;
-                t.seconds = time;
-                t.par = partime;
-                t.kills = total.kills;
-                t.items = total.items;
-                t.secrets = total.secrets;
-                t.left = cv_deathmatch.value ? count / TICRATE + 1 : -1;
-                if (game.netgame && cv_intermissiontime.value)
-                {
-                    const int vote = max(0, cv_intermissiontime.value * TICRATE - net_tics) / TICRATE + 1;
-                    t.left = t.left < 0 ? vote : min(t.left, vote);
-                }
-                t.counted = cv_deathmatch.value || count_stage >= 12;
-                for (size_t i = 0; !cv_deathmatch.value && i < plrs.size() && i < cnt.size(); i++)
-                {
-                    match::Tally::Counted c = {plrs[i], cnt[i].kills, cnt[i].items, cnt[i].secrets};
-                    t.players.push_back(c);
-                }
-                match::DrawTally(t);
+                DrawMatch();
                 break;
             }
             // draw "<level> finished"
@@ -1415,6 +1441,11 @@ void Intermission::Drawer()
 
         case ShowNextLoc:
         case Wait:
+            if (match::Active() && !cv_deathmatch.value)
+            {
+                DrawMatch();
+                return;
+            }
             if (count <= 0) // all removed no draw !!!
                 return;
 
@@ -1513,6 +1544,7 @@ void Intermission::Start(
 
     time = maptic / 35;
 
+    there = {kills, items, secrets, 0};
     total.kills = kills ? kills : 1;
     total.items = items ? items : 1;
     total.secrets = secrets ? secrets : 1;
@@ -1555,7 +1587,10 @@ void Intermission::Start(
     if (cv_deathmatch.value)
         InitDMStats();
     else
+    {
         InitCoopStats();
+        match::LevelDone(f, n, time, kills, secrets);
+    }
 
     if (game.mode == gm_doom1)
         InitAnimatedBack(episode);

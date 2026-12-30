@@ -20,11 +20,14 @@
 #include "cvars.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "g_mapinfo.h"
+#include "g_level.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
 #include "g_input.h"
 #include "hardware/oglrenderer.hpp"
+#include "i_system.h"
 #include "i_video.h"
 #include "keys.h"
 #include "i_pad.h"
@@ -32,6 +35,7 @@
 #include "modern.h"
 #include "modern_draw.h"
 #include "padextras.h"
+#include "r_data.h"
 #include "r_render.h"
 #include "screen.h"
 #include "skincolors.h"
@@ -44,6 +48,11 @@ using namespace modern;
 
 namespace match
 {
+
+static int Tics()
+{
+    return I_GetTics();
+}
 
 static const Rgb GOOD = {70, 160, 60}, LOW = {214, 60, 40};
 
@@ -621,6 +630,462 @@ static std::string Rivals(const std::vector<const PlayerInfo *> &v)
     return by ? by->name + " got " + of->name + " " + std::to_string(most) + " times." : "";
 }
 
+//===========================================================================
+//  The end of a level in co-op: the way so far, and what the team did
+//===========================================================================
+
+/// A level they finished.
+struct Leg
+{
+    int map, to; ///< MapInfo::mapnumber
+    int episode;
+    std::string name, next;
+    int seconds, kills, secrets, all_kills;
+    int cluster;
+    struct By
+    {
+        int kills = 0;
+        PlayerInfo::Feats feats;
+        void operator+=(const By &o)
+        {
+            kills += o.kills;
+            feats.fired += o.feats.fired;
+            feats.dealt += o.feats.dealt;
+            feats.taken += o.feats.taken;
+            feats.picked += o.feats.picked;
+            feats.died += o.feats.died;
+        }
+    };
+    std::map<int, By> by; ///< player number: what they did in this visit
+};
+static std::vector<Leg> legs;
+
+/// "E1M2: Nuclear Plant" and "level 2: underhalls" without what comes before the name.
+static std::string ShortName(const std::string &s)
+{
+    const size_t i = s.find(": ");
+    return i != std::string::npos && i < 10 ? s.substr(i + 2) : s;
+}
+
+void LevelDone(const MapInfo *done, const MapInfo *next, int seconds, int all_kills, int all_secrets)
+{
+    static tic_t noted = 0;
+    if (!legs.empty() && noted == game.tic && legs.back().map == done->mapnumber && legs.back().to == next->mapnumber)
+        return; // everybody leaves at once, and each of them tells it
+    noted = game.tic;
+    // another way led here: a new game, a loaded one, or somebody chose the level
+    if (!legs.empty() && legs.back().to != done->mapnumber)
+        legs.clear();
+    Leg l = {done->mapnumber, next->mapnumber, 0, ShortName(done->nicename), ShortName(next->nicename), seconds, 0, 0, all_kills,
+             done->cluster, {}};
+    const MapCluster *c = game.FindCluster(done->cluster);
+    l.episode = c ? c->episode : 0;
+    for (const PlayerInfo *p : Playing())
+    {
+        l.kills += p->kills;
+        l.secrets += p->secrets;
+        l.by[p->number].kills = p->kills;
+        l.by[p->number].feats = p->feats;
+    }
+    l.kills = min(l.kills, all_kills);
+    l.secrets = min(l.secrets, all_secrets);
+    legs.push_back(l);
+}
+
+/// The levels of the hub they leave, each once, with all visits together.  Empty where there are none.
+static std::vector<Leg> Hub()
+{
+    std::vector<Leg> v;
+    if (game.mode != gm_hexen || legs.empty())
+        return v;
+    size_t first = legs.size() - 1;
+    while (first > 0 && legs[first - 1].cluster == legs.back().cluster)
+        first--;
+    for (size_t i = first; i < legs.size(); i++)
+    {
+        const Leg &l = legs[i];
+        auto same = std::find_if(v.begin(), v.end(), [&](const Leg &o) { return o.map == l.map; });
+        if (same == v.end())
+        {
+            v.push_back(l);
+            continue;
+        }
+        // the level goes on where it was left: its clock and its monsters are those of the last visit
+        same->seconds = max(same->seconds, l.seconds);
+        same->all_kills = max(same->all_kills, l.all_kills);
+        for (auto &b : l.by)
+            same->by[b.first] += b.second;
+        same->kills = min(same->all_kills, same->kills + l.kills);
+    }
+    return v;
+}
+
+/// Dots from here to there; \p part of them, 0 to 1.
+static void Way(float x1, float y1, float x2, float y2, Rgb c, float part)
+{
+    const float dx = x2 - x1, dy = y2 - y1, len = sqrtf(dx * dx + dy * dy);
+    const int n = int(len / 15);
+    for (int i = 1; i < n && i <= n * part; i++)
+    {
+        const float x = x1 + dx * i / n, y = y1 + dy * i / n;
+        canvas::Pill(x - 5, y - 5, 10, 10, BLACK);
+        canvas::Pill(x - 3, y - 3, 6, 6, c);
+    }
+}
+
+/// A name near a place, inside the box.
+static void Label(float x, float y, float left, float right, Rgb c, const std::string &s)
+{
+    const float w = canvas::TextWidth(BODY, 20, s) + 16;
+    x = max(left + 4, min(right - w - 4, x - w / 2));
+    canvas::Fill(x, y - 14, w, 28, BLACK, 0.75f);
+    canvas::Text(BODY, 20, x + 8, y, c, s);
+}
+
+/// The original's map of the episode, with the way they went.
+static void DrawEpisodeMap(const EpisodeMap &m, float x, float y, float w, float h, float part)
+{
+    const float kx = w / 320, ky = h / 200;
+    auto piece = [&](Material *p, float px, float py) {
+        if (p)
+            canvas::Picture(p, x + (px - p->leftoffs) * kx, y + (py - p->topoffs) * ky, p->worldwidth * kx,
+                            p->worldheight * ky);
+    };
+    canvas::Picture(m.picture, x, y, w, h);
+    for (const EpisodeMap::Piece &p : m.moving)
+        piece(p.m, p.x, p.y);
+
+    auto spot = [&](int map) { return m.spots[(map - 1) % 10]; };
+    const Leg &last = legs.back();
+    size_t first = legs.size() - 1;
+    while (first > 0 && legs[first - 1].episode == last.episode)
+        first--;
+    // a game that was loaded: they came by the levels before, as in the original
+    const int from = (legs[first].map - 1) % 10;
+    for (int i = 0; from < 8 && i < from; i++)
+        piece(m.been, m.spots[i][0], m.spots[i][1]);
+    for (size_t i = first; i < legs.size(); i++)
+        piece(m.been, spot(legs[i].map)[0], spot(legs[i].map)[1]);
+    for (size_t i = first; i < legs.size(); i++)
+    {
+        const bool now = i + 1 == legs.size();
+        if (now && !m.next_too)
+            break;
+        const int *a = spot(legs[i].map), *b = spot(legs[i].to);
+        Way(x + a[0] * kx, y + a[1] * ky, x + b[0] * kx, y + b[1] * ky, now ? Look().accent : PAPER, now ? part : 1);
+    }
+    const int *here = spot(last.map);
+    // names go under their places, or over them at the bottom and where the other one is; the arrow
+    // of Doom stands above its place
+    auto label = [&](const int *at, bool over, Rgb c, const std::string &s) {
+        const float dy = over || at[1] > 172 ? -26 : 32;
+        Label(x + at[0] * kx, y + at[1] * ky + dy, x, x + w, c, s);
+    };
+    if (m.next_too)
+    {
+        const int *next = spot(last.to);
+        if (part >= 1 && Tics() % 32 < 20)
+            piece(m.here, next[0], next[1]);
+        label(here, here[1] < next[1] && next[1] <= 172, PAPER, last.name);
+        label(next, game.mode == gm_heretic && next[1] <= here[1] && next[1] > 20, Look().accent, last.next);
+    }
+    else
+        label(here, false, PAPER, last.name);
+}
+
+/// Games without such a map get the way as a road with a stop for each level.
+static void DrawRoad(const std::vector<Leg> &legs, Material *back, float x, float y, float w, float h, float part)
+{
+    if (back)
+        canvas::Picture(back, x, y, w, h);
+    canvas::Fill(x, y, w, h, BLACK, 0.62f);
+    const int PAST = 6, past = min(PAST, int(legs.size())), stops = past + 2; // the next, and what nobody knows yet
+    const size_t first = legs.size() - past;
+    const float step = w / max(4, stops);
+    const float start = x + (w - step * (stops - 1)) / 2;
+    auto at = [&](int i, float &px, float &py) {
+        px = start + i * step;
+        py = y + h * (i % 2 ? 0.36f : 0.62f);
+    };
+    float px, py, qx, qy;
+    if (first > 0)
+    {
+        at(0, px, py);
+        Way(x, py - 40, px, py, DIM, 1);
+    }
+    for (int i = 0; i + 1 < stops; i++)
+    {
+        at(i, px, py);
+        at(i + 1, qx, qy);
+        Way(px, py, qx, qy, i + 1 < past ? PAPER : i + 1 == past ? Look().accent : DIM, i + 1 == past ? part : i < past ? 1 : 0.6f);
+    }
+    for (int i = 0; i < stops; i++)
+    {
+        at(i, px, py);
+        const bool next = i == past, been = i < past;
+        const float r = next || i + 1 == past ? 27 : been ? 23 : 14;
+        const bool lit = !next || part < 1 || Tics() % 32 < 20;
+        canvas::Pill(px - r - 3, py - r - 3, 2 * r + 6, 2 * r + 6, BLACK);
+        canvas::Pill(px - r, py - r, 2 * r, 2 * r, been ? Look().a : next && lit ? Look().accent : Rgb{70, 66, 62});
+        if (i > past)
+            continue;
+        const int map = been ? legs[first + i].map : legs.back().to;
+        Centred(HEAD, 24, px, py, been ? WHITE : BLACK, std::to_string(map % 100));
+        const std::string &name = been ? legs[first + i].name : legs.back().next;
+        float ly = i % 2 ? py - r - 18 : py + r + 20;
+        std::vector<std::string> lines = canvas::Wrap(BODY, 20, step * 1.5f, name);
+        if (i % 2)
+            ly -= 22 * (lines.size() - 1.0f);
+        for (const std::string &l : lines)
+        {
+            const float half = canvas::TextWidth(BODY, 20, l) / 2 + 8; // stays inside
+            Centred(BODY, 20, max(x + half, min(x + w - half, px)), ly, next ? Look().accent : PAPER, l);
+            ly += 22;
+        }
+    }
+}
+
+/// One of the three counts: the team's, made of what each of them did.
+static void TeamBar(float x, float y, float w, const std::string &what, const std::vector<std::pair<Rgb, float>> &parts, int all)
+{
+    float sum = 0;
+    for (auto &p : parts)
+        sum += p.second;
+    const int count = min(all, int(sum + 0.5f));
+    canvas::Text(BODY, 23, x, y, PAPER, what);
+    const std::string s = all > 0 ? std::to_string(count) + " of " + std::to_string(all) : "none here";
+    canvas::Text(BODY, 23, x + w - canvas::TextWidth(BODY, 23, s), y, all > 0 && count >= all ? Look().accent : WHITE, s);
+    canvas::Fill(x, y + 18, w, 20, BLACK, 0.8f);
+    if (all <= 0)
+        return;
+    const float each = (w - 4) / max(float(all), sum);
+    float px = x + 2;
+    for (auto &p : parts)
+    {
+        const float pw = p.second * each;
+        if (pw >= 1)
+        {
+            canvas::Fill(px, y + 20, max(1.0f, pw - 1), 16, p.first);
+            canvas::Shade(px, y + 20, max(1.0f, pw - 1), 16, BLACK, 0, 0.35f, true);
+        }
+        px += pw;
+    }
+}
+
+/// Which one is alone at the top, or -1.
+template <class T, class F> static int Best(const std::vector<T> &v, F what)
+{
+    int best = -1;
+    bool alone = false;
+    for (size_t i = 0; i < v.size(); i++)
+        if (best < 0 || what(v[i]) > what(v[best]))
+        {
+            best = int(i);
+            alone = true;
+        }
+        else if (what(v[i]) == what(v[best]))
+            alone = false;
+    return alone && what(v[best]) > 0 ? best : -1;
+}
+
+struct Did
+{
+    int n[3]; ///< kills, items, secrets; in a hub of Hexen kills, pickups, deaths
+};
+
+/// What each of them is known for: a title goes to whoever is alone at the top.
+static std::vector<std::string> Titles(const std::vector<const PlayerInfo *> &order, const std::vector<Did> &did,
+                                       std::map<int, Leg::By> &all_of, bool hub)
+{
+    struct Known
+    {
+        int kills, dealt, secrets, picked, fired, died, taken;
+    };
+    std::vector<Known> v;
+    int deaths = 0;
+    for (size_t i = 0; i < order.size(); i++)
+    {
+        const PlayerInfo::Feats &f = all_of[order[i]->number].feats;
+        v.push_back({did[i].n[0], f.dealt, hub ? 0 : did[i].n[2], f.picked, f.fired, f.died, f.taken});
+        deaths += f.died;
+    }
+    static const struct
+    {
+        int Known::*what;
+        const char *title;
+    } TITLES[] = {{&Known::kills, "kills"},          {&Known::dealt, "damage done"}, {&Known::secrets, "secrets"},
+                  {&Known::picked, "things picked up"}, {&Known::fired, "shots"},       {&Known::died, "deaths"},
+                  {&Known::taken, "damage taken"}};
+    std::vector<std::string> notes(order.size());
+    for (auto &t : TITLES)
+    {
+        const int i = Best(v, [&](const Known &k) { return k.*t.what; });
+        if (i >= 0 && std::count(notes[i].begin(), notes[i].end(), ',') < 2) // three each at most
+            notes[i] += (notes[i].empty() ? "Most " : ", most ") + std::string(t.title);
+    }
+    for (size_t i = 0; i < order.size(); i++)
+        if (notes[i].empty() && deaths > 0 && v[i].died == 0)
+            notes[i] = "Never died";
+    return notes;
+}
+
+static void DrawTogether(const Tally &t, std::vector<const PlayerInfo *> order, float X)
+{
+    static int since = 0;
+    if (!t.counted)
+        since = Tics();
+    const float part = min(1.0f, (Tics() - since) / 45.0f); // the way to the next level is drawn when all is counted
+
+    const std::vector<Leg> hub = Hub();
+    std::map<int, Leg::By> all_of; ///< by player number: this level, or the hub
+    if (hub.empty() && !legs.empty())
+        all_of = legs.back().by;
+    for (const Leg &l : hub)
+        for (auto &b : l.by)
+            all_of[b.first] += b.second;
+    if (!hub.empty())
+        std::stable_sort(order.begin(), order.end(), [&](const PlayerInfo *a, const PlayerInfo *b) {
+            return all_of[a->number].kills > all_of[b->number].kills;
+        });
+
+    // where they have been, and where they go
+    const float mx = X + 46, my = 116, mw = 640, mh = 480;
+    canvas::Fill(mx - 4, my - 4, mw + 8, mh + 8, BLACK, 0.9f);
+    if (!legs.empty())
+    {
+        if (t.map_of.spots)
+            DrawEpisodeMap(t.map_of, mx, my, mw, mh, part);
+        else
+            DrawRoad(hub.empty() ? legs : hub, t.map_of.picture, mx, my, mw, mh, part);
+    }
+    canvas::Frame(mx - 4, my - 4, mw + 8, mh + 8, 3, Look().accent, DIM);
+
+    int hub_time = 0;
+    for (const Leg &l : hub)
+        hub_time += l.seconds;
+    std::string line = "Time " + modern::Clock(hub.empty() ? t.seconds : hub_time) + (t.par > 0 ? ", par " + modern::Clock(t.par) : "");
+    Fit(BODY, 23, mx, my + mh + 28, mw, PAPER, line);
+    int levels = 0, seconds = 0, kills = 0, secrets = 0;
+    for (const Leg &l : legs)
+        if (l.episode == legs.back().episode)
+        {
+            levels++;
+            seconds += l.seconds;
+            kills += l.kills;
+            secrets += l.secrets;
+        }
+    if (levels > 1 && t.counted && hub.empty())
+        Fit(BODY, 23, mx, my + mh + 58, mw, Look().accent,
+            "Together so far: " + std::to_string(levels) + " levels in " + modern::Clock(seconds) + ", " + std::to_string(kills) +
+                (kills == 1 ? " kill, " : " kills, ") + std::to_string(secrets) + (secrets == 1 ? " secret" : " secrets"));
+
+    // what the team did
+    const float x = X + 716, w = 520;
+    Panel(x, my - 4, w, 236, 0.9f);
+    Fit(HEAD, 27, x + 20, my + 26, w - 40, Look().accent, "As a team");
+    std::vector<Did> did;
+    const int COUNTS = 3;
+    // Hexen marks none of its things as counted items and has no counted secrets
+    const char *const WHAT[3] = {"Kills", hub.empty() ? "Items" : "Pickups", hub.empty() ? "Secrets" : "Deaths"};
+    for (const PlayerInfo *p : order)
+    {
+        Did d = {{p->kills, p->items, p->secrets}};
+        if (!hub.empty())
+        {
+            const Leg::By &b = all_of[p->number];
+            d = {{b.kills, b.feats.picked, b.feats.died}};
+        }
+        did.push_back(d);
+    }
+    if (hub.empty())
+    {
+        const int all[3] = {t.kills, t.items, t.secrets};
+        for (int i = 0; i < 3; i++)
+        {
+            std::vector<std::pair<Rgb, float>> parts;
+            for (size_t k = 0; k < order.size(); k++)
+                for (const Tally::Counted &c : t.players)
+                    if (c.player == order[k])
+                    {
+                        const int shown[3] = {c.kills, c.items, c.secrets};
+                        parts.push_back({ColorOf(order[k]), t.counted ? did[k].n[i] : min(float(did[k].n[i]), shown[i] * all[i] / 100.0f)});
+                    }
+            TeamBar(x + 20, my + 64 + i * 56, w - 40, WHAT[i], parts, all[i]);
+        }
+    }
+    else
+    {
+        // all of the hub, and the levels where most was done
+        Leg total = hub[0];
+        total.name = hub.size() > 1 ? "Kills in all " + std::to_string(hub.size()) + " levels" : "Kills";
+        for (size_t i = 1; i < hub.size(); i++)
+        {
+            total.all_kills += hub[i].all_kills;
+            for (auto &b : hub[i].by)
+                total.by[b.first] += b.second;
+        }
+        std::vector<Leg> bars = hub;
+        std::stable_sort(bars.begin(), bars.end(), [](const Leg &a, const Leg &b) { return a.kills > b.kills; });
+        if (bars.size() == 1)
+            bars.clear();
+        bars.insert(bars.begin(), total);
+        for (size_t i = 0; i < bars.size() && i < 3; i++)
+        {
+            std::vector<std::pair<Rgb, float>> parts;
+            for (const PlayerInfo *p : order)
+                parts.push_back({ColorOf(p), t.counted ? float(bars[i].by[p->number].kills) : 0.0f});
+            TeamBar(x + 20, my + 64 + i * 56, w - 40, bars[i].name, parts, bars[i].all_kills);
+        }
+    }
+
+    // and who did how much of it
+    int sum = 0;
+    for (const Did &d : did)
+        sum += d.n[0];
+    const std::vector<std::string> notes = Titles(order, did, all_of, !hub.empty());
+    const float top = my + 244, room = 332;
+    const float pitch = min(74.0f, (room - 34) / order.size());
+    const bool tall = pitch >= 56;
+    Panel(x, top, w, 34 + pitch * order.size() + 4, 0.9f);
+    auto cell = [&](int i, float y, float size, Rgb c, const std::string &s) {
+        canvas::Text(BODY, size, x + w - 20 - (2 - i) * 82 - canvas::TextWidth(BODY, size, s), y, c, s);
+    };
+    for (int i = 0; i < COUNTS; i++)
+        cell(i, top + 19, 19, DIM, WHAT[i]);
+    float y = top + 34;
+    for (int k = 0; k < int(order.size()); k++)
+    {
+        const PlayerInfo *p = order[k];
+        const int *done = did[k].n;
+        const float mid = y + pitch / 2, size = min(25.0f, pitch * 0.62f);
+        if (OnThisScreen(p))
+            canvas::Fill(x + 8, y, w - 16, pitch - 2, Look().a, 0.45f);
+        canvas::Fill(x + 8, y, 6, pitch - 2, ColorOf(p));
+        if (pitch >= 40)
+            DrawMarine(p->options.ptype, p->options.color, x + 14, y - 2, 56, pitch);
+        std::string note = t.counted ? notes[k] : "";
+        if (t.counted && note.empty() && done[0] > 0)
+            note = std::to_string(done[0] * 100 / sum) + "% of the kills";
+        const bool two = tall && !note.empty();
+        const float nx = x + (pitch >= 40 ? 74 : 24), nw = x + w - 20 - COUNTS * 82 - nx, line = two ? mid - 13 : mid;
+        if (two)
+        {
+            Fit(BODY, size, nx, line, nw, WHITE, p->name);
+            Fit(BODY, 19, nx, mid + 15, x + w - 16 - nx, Look().accent, note);
+        }
+        else
+        {
+            // many players: the first title goes beside the name
+            const float name = note.empty() ? nw : nw * 0.5f;
+            Fit(BODY, size, nx, mid, name - 6, WHITE, p->name);
+            Fit(BODY, 17, nx + name, mid + 1, nw - name, Look().accent, note.substr(0, note.find(", ")));
+        }
+        for (int i = 0; i < COUNTS; i++)
+            cell(i, line, size, t.counted ? WHITE : DIM, t.counted ? std::to_string(done[i]) : "-");
+        y += pitch;
+    }
+}
+
 void DrawTally(const Tally &t)
 {
     const bool dm = cv_deathmatch.value;
@@ -629,9 +1094,9 @@ void DrawTally(const Tally &t)
         return;
     canvas::Begin();
     const float W = canvas::Width(), H = canvas::Height(), X = (W - 1280) / 2;
-    canvas::Fill(0, 0, W, H, Look().shade, 0.6f);
+    canvas::Fill(0, 0, W, H, Look().shade, dm ? 0.6f : 0.82f);
 
-    std::string title = t.map + " finished";
+    std::string title = t.going ? "Entering " + t.next : (!dm && Hub().size() > 1 ? "Hub" : t.map) + " finished";
     if (dm)
     {
         const bool even = order.size() > 1 && (cv_teamplay.value ? TeamScore(order[0]) == TeamScore(order[1]) && order[0]->team != order[1]->team
@@ -644,58 +1109,33 @@ void DrawTally(const Tally &t)
         size -= 2;
     Centred(HEAD, size, W / 2, 62, Look().title, title);
 
-    Podium(order, X + 50, 210, 500, 400);
-
-    const float x = X + 590, w = 640;
-    std::vector<std::string> heads;
-    std::vector<Row> rows;
-    std::string head = t.map, note;
     if (dm)
     {
-        rows = Rows(true, heads);
-        note = Rivals(order);
+        Podium(order, X + 50, 210, 500, 400);
+        std::vector<std::string> heads;
+        const std::vector<Row> rows = Rows(true, heads);
+        const float x = X + 590, w = 640, pitch = min(46.0f, 400.0f / (rows.size() + 1));
+        const float h = 66 + pitch * (rows.size() + 1) + 66;
+        const float y = 120 + max(0.0f, (520 - h) / 2);
+        Panel(x, y, w, h, 0.9f);
+        Fit(HEAD, 27, x + 22, y + 38, w - 44, Look().accent, t.map);
+        const float end = Table(x + 10, y + 66, w - 20, pitch, heads, rows);
+        Fit(BODY, 22, x + 22, end + 32, w - 44, DIM, Rivals(order));
     }
     else
-    {
-        heads = {"Kills", "Items", "Secrets"};
-        int kills = 0;
-        const PlayerInfo *finder = NULL;
-        for (const PlayerInfo *p : order)
-        {
-            kills += p->kills;
-            if (p->items > (finder ? finder->items : 0))
-                finder = p;
-            Row r = {p->name, ColorOf(p), OnThisScreen(p), {}};
-            for (const Tally::Counted &c : t.players)
-                if (c.player == p)
-                    r.cells = {std::to_string(c.kills) + "%", std::to_string(c.items) + "%", std::to_string(c.secrets) + "%"};
-            rows.push_back(r);
-        }
-        if (t.counted)
-        {
-            head = "Together: " + std::to_string(min(100, kills * 100 / max(1, t.kills))) + "% kills";
-            note = "Time " + modern::Clock(t.seconds) + (t.par > 0 ? ", par " + modern::Clock(t.par) : "") + ".";
-            if (finder)
-                note += " " + finder->name + " found the most items.";
-        }
-    }
-    const float pitch = min(46.0f, 400.0f / (rows.size() + 1));
-    const float h = 66 + pitch * (rows.size() + 1) + 66;
-    const float y = 120 + max(0.0f, (520 - h) / 2);
-    Panel(x, y, w, h, 0.9f);
-    Fit(HEAD, 27, x + 22, y + 38, w - 44, Look().accent, head);
-    const float end = Table(x + 10, y + 66, w - 20, pitch, heads, rows);
-    Fit(BODY, 22, x + 22, end + 32, w - 44, DIM, note);
+        DrawTogether(t, order, X);
 
     // what comes next
     canvas::Fill(0, H - 76, W, 76, BLACK, 0.75f);
     Fit(BODY, 25, X + 56, H - 38, 640, PAPER, "Next: " + t.next);
     std::string go;
-    if (game.netgame)
+    if (t.going)
+        go = "";
+    else if (game.netgame)
         go = std::to_string(game.skip_for) + " of " + std::to_string(game.skip_voters) + " want to go on";
     else if (!dm)
         go = t.counted ? PadNames() ? "Press any button" : "Press any key" : "";
-    if (t.left >= 0)
+    if (t.left >= 0 && !t.going)
         go += (go.empty() ? "In " : ", in ") + std::to_string(t.left) + (t.left == 1 ? " second" : " seconds");
     canvas::Text(BODY, 25, X + 1224 - canvas::TextWidth(BODY, 25, go), H - 38, WHITE, go);
     canvas::End();

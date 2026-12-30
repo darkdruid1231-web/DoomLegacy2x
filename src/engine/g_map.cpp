@@ -51,6 +51,7 @@
 #include "r_splats.h"
 
 #include "hud.h"
+#include "match_screens.h"
 #include "m_random.h"
 #include "wi_stuff.h"
 
@@ -1065,9 +1066,16 @@ int Map::HandlePlayers()
                         MapInfo *next =
                             game.FindMapInfo(p->requestmap); // do we need an intermission?
 
+                        // The maps of a Hexen hub are one place: the original walks straight through
+                        // its portals, and only leaving the hub is the end of something.
+                        const bool in_hub = next && game.mode == gm_hexen && info->hub &&
+                                            next->cluster == info->cluster && !cv_deathmatch.value;
+                        if (in_hub)
+                            match::LevelDone(info, next, maptic / TICRATE, kills, secrets);
+
                         // only use intermissions if mapchanges are synchronous.  Every machine of a
                         // netgame runs the same one, so it cannot be had while others play on.
-                        if (next && cv_intermission.value &&
+                        if (next && !in_hub && cv_intermission.value &&
                             !(game.netgame && cv_exitmode.value == 2))
                         {
                             wi.Start(info, next, maptic, kills, items, secrets); // once

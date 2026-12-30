@@ -375,8 +375,8 @@ class ceiling_t : public sectoreffect_t
     fixed_t speed;
 
     // ceiling changers
-    int modelsec; ///< model sector number
-    Material *texture;
+    int modelsec = 0; ///< model sector number
+    Material *texture = NULL;
 
     list<ceiling_t *>::iterator li;
 
@@ -462,8 +462,8 @@ class floor_t : public sectoreffect_t
     fixed_t speed; // sign denotes direction
 
     // floor changers
-    int modelsec; ///< model sector number
-    Material *texture;
+    int modelsec = 0; ///< model sector number
+    Material *texture = NULL;
 
   public:
     fixed_t destheight;

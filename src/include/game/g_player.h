@@ -209,6 +209,10 @@ class PlayerInfo : public NetConnection
     map<int, int> Frags; ///< mapping from player number to how many times you have fragged him
     int score;           ///< game-type dependent scoring based on frags, updated in real time
     int kills, items, secrets, time; ///< accomplishments in the current Map
+    struct Feats
+    {
+        int fired = 0, dealt = 0, taken = 0, picked = 0, died = 0;
+    } feats; ///< the same, for the titles at the end of a co-op level.  Not saved: they change nothing.
     //@}
 
     /// \name Message system
