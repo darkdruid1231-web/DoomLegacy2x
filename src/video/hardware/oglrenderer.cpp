@@ -438,6 +438,7 @@ void OGLRenderer::BatchBegin() const
         b.v.clear();
     ovl_batch.clear();
     masked_runs.clear();
+    masked_polys.clear();
 }
 
 void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked) const
@@ -454,6 +455,10 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
             for (int k = 0; k < 3; k++) masked_runs.back().fog[k] = fog_color[k];
         }
         std::vector<BatchVert> &mv = masked_runs.back().v;
+        bool flat = true;
+        for (int i = 1; i < n; i++)
+            flat = flat && pv[i].z == pv[0].z;
+        masked_polys.push_back({masked_runs.size() - 1, mv.size(), flat, pv[0].z});
         for (int i = 1; i + 1 < n; i++)
         {
             mv.push_back(pv[0]);
@@ -500,9 +505,10 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
     }
 }
 
-void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
+void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) const
 {
-    if (b.v.empty())
+    count = std::min(count, b.v.size() - first);
+    if (!count)
         return;
     b.m->GLUse();
     if (glIsEnabled(GL_FOG) == GL_TRUE)
@@ -511,11 +517,11 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
         glFogfv(GL_FOG_COLOR, fc);
     }
     glNormal3f(0.0f, 0.0f, 1.0f);
-    const BatchVert *p = b.v.data();
+    const BatchVert *p = b.v.data() + first;
     glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
     glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
     glTexCoordPointer(2, GL_FLOAT, sizeof(BatchVert), &p->s);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.v.size());
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
 }
 
 // transparent == false: opaque surfaces + their light overlays (before the actors are drawn).
@@ -524,7 +530,7 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b) const
 void OGLRenderer::BatchFlush(bool transparent) const
 {
     batching = false;
-    bool any = transparent ? !masked_runs.empty() : !ovl_batch.empty();
+    bool any = transparent ? !masked_runs.empty() || !trans_quads.empty() : !ovl_batch.empty();
     if (!transparent)
         for (auto &b : batch_list)
             if (!b.v.empty()) { any = true; break; }
@@ -593,13 +599,59 @@ void OGLRenderer::BatchFlush(bool transparent) const
         ovl_batch.clear();
     }
 
-    // 3. transparent surfaces (railings, grates, water) and their own overlays, in order
+    // 3. transparent surfaces (railings, grates, water) and their own overlays, in order,
+    // with the see-through sprites (smoke, blood, spectres) in their places among them
+    std::vector<std::pair<size_t, const SpriteQuad *>> sprites;
     if (transparent)
-    for (auto &b : masked_runs)
     {
+        for (const SpriteQuad &q : trans_quads)
+            sprites.emplace_back(SpritePlace(q), &q);
+        std::stable_sort(sprites.begin(), sprites.end(), [](const std::pair<size_t, const SpriteQuad *> &a,
+                                                            const std::pair<size_t, const SpriteQuad *> &b)
+                         { return a.first != b.first ? a.first < b.first : a.second->depth > b.second->depth; });
+    }
+    size_t next_sprite = 0;
+    // draw the sprites that belong before this masked poly
+    auto drawSprites = [&](size_t before)
+    {
+        if (next_sprite == sprites.size() || sprites[next_sprite].first > before)
+            return;
+        BatchBucket s;
+        glDisable(GL_CULL_FACE);
+        for (; next_sprite < sprites.size() && sprites[next_sprite].first <= before; next_sprite++)
+        {
+            const SpriteQuad &q = *sprites[next_sprite].second;
+            if (s.m != q.m)
+            {
+                BatchDrawBucket(s);
+                s.v.clear();
+                s.m = q.m;
+                for (int k = 0; k < 3; k++) s.fog[k] = saved_fog[k];
+                frame_sprite_batches++;
+            }
+            for (int k : {0, 1, 2, 0, 2, 3})
+                s.v.push_back(q.v[k]);
+        }
+        BatchDrawBucket(s);
+        glEnable(GL_CULL_FACE);
+    };
+
+    size_t poly = 0;
+    if (transparent)
+    for (size_t r = 0; r < masked_runs.size(); r++)
+    {
+        BatchBucket &b = masked_runs[r];
         if (b.m)
         {
-            BatchDrawBucket(b);
+            size_t done = 0;
+            for (; poly < masked_polys.size() && masked_polys[poly].run == r; poly++)
+                if (next_sprite < sprites.size() && sprites[next_sprite].first <= poly)
+                {
+                    BatchDrawBucket(b, done, masked_polys[poly].first - done);
+                    done = masked_polys[poly].first;
+                    drawSprites(poly);
+                }
+            BatchDrawBucket(b, done);
             continue;
         }
         if (b.ov.empty())
@@ -626,6 +678,7 @@ void OGLRenderer::BatchFlush(bool transparent) const
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_ALPHA_TEST);
     }
+    drawSprites(size_t(-1));
 
     if (fog_on)
         glFogfv(GL_FOG_COLOR, saved_fog);
@@ -2821,7 +2874,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) BatchBegin(); RenderBSPNode(mp->numnodes - 1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } RenderBSPNode(mp->numnodes - 1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
         cur_sub_order = -1;
     }
 
@@ -2844,7 +2897,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     sprite_collect = false;
     SpriteFlush();
     }
-    { DbgTimer _tf(dbg_t_flush); BatchFlush(true); }
+    { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
@@ -3423,6 +3476,13 @@ void OGLRenderer::OccTraverse(int nodenum)
 
 void OGLRenderer::RenderBSPNode(int nodenum)
 {
+    if (batching) // see SpritePlace
+    {
+        std::vector<int> &at = (nodenum & NF_SUBSECTOR) ? leaf_at : node_at;
+        const size_t n = nodenum & ~NF_SUBSECTOR;
+        if (n < at.size())
+            at[n] = int(masked_polys.size());
+    }
     if (occ_on)
     {
         if (nodenum & NF_SUBSECTOR)
@@ -3439,7 +3499,12 @@ void OGLRenderer::RenderBSPNode(int nodenum)
     {
         int nt = nodenum & ~NF_SUBSECTOR;
         if (curssec == NULL || CheckVis(curssec - mp->subsectors, nt))
-        { dbg_rb_drawn++; RenderGLSubsector(nt); }
+        {
+            dbg_rb_drawn++;
+            RenderGLSubsector(nt);
+            if (batching && nt < (int)leaf_end.size())
+                leaf_end[nt] = int(masked_polys.size());
+        }
         else dbg_rb_visrej++;
         return;
     }
@@ -3459,6 +3524,30 @@ void OGLRenderer::RenderBSPNode(int nodenum)
 
     // Now we draw the front side.
     RenderBSPNode(node->children[side]);
+}
+
+size_t OGLRenderer::SpritePlace(const SpriteQuad &q) const
+{
+    int at = 0; // what was collected before the walk came to the part of the map the sprite is in
+    int n = mp->numnodes - 1;
+    while (n >= 0 && !(n & NF_SUBSECTOR))
+    {
+        if (n >= (int)node_at.size() || node_at[n] < 0)
+            return at; // not looked at: out of sight
+        at = node_at[n];
+        const node_t *node = &mp->nodes[n];
+        n = node->children[node->PointOnSide(q.x, q.y)];
+    }
+    n &= ~NF_SUBSECTOR;
+    if (n >= (int)leaf_at.size() || leaf_at[n] < 0)
+        return at;
+    // The walls of its own subsector face the viewer, so they are behind it; so are water
+    // surfaces, unless the viewer is on the other side of them.
+    int p = leaf_at[n];
+    for (; p < leaf_end[n]; p++)
+        if (masked_polys[p].flat && (masked_polys[p].z > q.z) != (masked_polys[p].z > z))
+            break;
+    return p;
 }
 
 /// Draws one single GL subsector polygon that is either a floor or a ceiling.
@@ -4400,15 +4489,14 @@ void OGLRenderer::SpriteFlush()
 {
     if (sprite_quads.empty())
         return;
-    // Opaque sprites (alpha 1) per material in any order, then translucent ones far to near.
+    // Opaque sprites (alpha 1) per material in any order; see-through ones wait for BatchFlush(true).
     std::vector<BatchBucket> opaque;
-    std::vector<size_t> trans;
     {
         std::unordered_map<Material *, size_t> idx;
         for (size_t i = 0; i < sprite_quads.size(); i++)
         {
             const SpriteQuad &q = sprite_quads[i];
-            if (q.alpha < 0.999f) { trans.push_back(i); continue; }
+            if (q.alpha < 0.999f) { trans_quads.push_back(q); continue; }
             auto it = idx.find(q.m);
             if (it == idx.end())
             {
@@ -4421,21 +4509,6 @@ void OGLRenderer::SpriteFlush()
             v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
             v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
         }
-    }
-    std::stable_sort(trans.begin(), trans.end(), [&](size_t a, size_t b) { return sprite_quads[a].depth > sprite_quads[b].depth; });
-    std::vector<BatchBucket> runs;
-    for (size_t i : trans)
-    {
-        const SpriteQuad &q = sprite_quads[i];
-        if (runs.empty() || runs.back().m != q.m)
-        {
-            runs.emplace_back();
-            runs.back().m = q.m;
-            for (int k = 0; k < 3; k++) runs.back().fog[k] = fog_color[k];
-        }
-        std::vector<BatchVert> &v = runs.back().v;
-        v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
-        v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
     }
 
     glDisable(GL_CULL_FACE);
@@ -4453,7 +4526,6 @@ void OGLRenderer::SpriteFlush()
     glEnableClientState(GL_COLOR_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     for (auto &b : opaque) { BatchDrawBucket(b); frame_sprite_batches++; }
-    for (auto &b : runs) { BatchDrawBucket(b); frame_sprite_batches++; }
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -4504,6 +4576,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         const float *m = cached_mv;
         float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
         q.depth = -ez;
+        q.x = px; q.y = py; q.z = pz + (top + bottom) / 2;
         for (int i = 0; i < 4; i++)
         {
             BatchVert &bv = q.v[i];

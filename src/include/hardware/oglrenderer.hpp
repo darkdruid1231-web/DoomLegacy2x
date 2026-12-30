@@ -240,17 +240,25 @@ private:
   void BatchBegin() const;
   void BatchFlush(bool transparent = false) const;
   void BatchAddPoly(Material *m, const BatchVert *pv, int n, bool masked = false) const;
-  void BatchDrawBucket(BatchBucket &b) const;
+  void BatchDrawBucket(BatchBucket &b, size_t first = 0, size_t count = size_t(-1)) const;
   //@}
 
   /// \name Sprite batching
   /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
   /// then draws opaque sprites per material and translucent ones far to near.
   //@{
-  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; };
+  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; };
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
+
+  // See-through sprites have to be drawn among the see-through surfaces, far to near.
+  // The surfaces are collected in BSP order, so a sprite's place is where its subsector was.
+  struct MaskedPoly { size_t run, first; bool flat; float z; }; ///< its first vertex in masked_runs
+  mutable std::vector<MaskedPoly> masked_polys;                 ///< in draw order
+  std::vector<int> node_at, leaf_at, leaf_end; ///< masked_polys.size() when the BSP walk got there, -1 = not visited
+  std::vector<SpriteQuad> trans_quads;         ///< see-through sprites, waiting for BatchFlush(true)
+  size_t SpritePlace(const SpriteQuad &q) const; ///< the masked poly it has to be drawn before
   //@}
 
   void UploadMatrixUBO();
