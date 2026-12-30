@@ -105,6 +105,8 @@ static const char *deferred_frag_src =
     //   unit 0 = depth, unit 1 = normal (packed [0,1]), unit 2 = albedo (Phase 3.1b)
     "uniform sampler2D uDepth;\n"
     "uniform sampler2D uNormal;\n"
+    "uniform vec4 uRegion;\n"  // the view of this player in the buffers, 0..1
+    "vec4 T(sampler2D s) { return texture(s, uRegion.xy + v_uv * uRegion.zw); }\n"
     "uniform sampler2D uAlbedo;\n"  // pre-fog diffuse.rgb (RGBA8)
     // Perspective reconstruction parameters (from cached_proj):
     //   projA  = cached_proj[10]  ( (f+n)/(n-f) )
@@ -130,7 +132,7 @@ static const char *deferred_frag_src =
     "uniform float uSpecExp;\n"       // Phong exponent [4,128]
     "void main() {\n"
     // Discard background fragments (depth == 1.0 means sky / no geometry).
-    "    float depth = texture(uDepth, v_uv).r;\n"
+    "    float depth = T(uDepth).r;\n"
     "    if (depth >= 1.0) discard;\n"
     // Reconstruct eye-space position from window-space depth.
     //   z_ndc in [-1,1]: z_ndc = depth*2-1
@@ -142,7 +144,7 @@ static const char *deferred_frag_src =
     "    float y_eye  = xy_ndc.y * (-z_eye) / uProjSY;\n"
     "    vec3 fragPos = vec3(x_eye, y_eye, z_eye);\n"
     // Unpack view-space normal from [0,1] storage.
-    "    vec3 N = normalize(texture(uNormal, v_uv).rgb * 2.0 - 1.0);\n"
+    "    vec3 N = normalize(T(uNormal).rgb * 2.0 - 1.0);\n"
     // Point light: quadratic attenuation, cosine NdotL.
     "    vec3  Ldir  = uLightEye.xyz - fragPos;\n"
     "    float dist  = length(Ldir);\n"
@@ -150,7 +152,7 @@ static const char *deferred_frag_src =
     "    atten *= atten;\n"
     "    float NdotL = max(dot(N, normalize(Ldir)), 0.0);\n"
     // Phase 3.1b: multiply by pre-fog surface albedo for correct surface tinting.
-    "    vec3  albedo = texture(uAlbedo, v_uv).rgb;\n"
+    "    vec3  albedo = T(uAlbedo).rgb;\n"
     // Phase 3.2: omnidirectional cube shadow test.
     // eyeVecToFrag: eye-space vector from light to fragment.
     // worldVecToFrag: same direction in world space (for cube map face selection).
@@ -351,7 +353,7 @@ void DeferredRenderer::BindGBuffer()
     // Error check: any leftover GL errors from previous frame's rendering?
     GBufCheckErrors("BindGBuffer-entry");
 
-    // scene_fbo is already bound by PostFX::BindSceneFBO().
+    // scene_fbo is already bound by PostFX::BeginView().
     // Enable all three MRT attachments: color + normals + albedo (Phase 3.1b).
     GLenum bufs[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
     glDrawBuffers(3, bufs);
@@ -437,6 +439,7 @@ bool DeferredRenderer::InitDeferredLightPass()
     dloc.uShadowCubeActive = glGetUniformLocation(deferred_prog, "uShadowCubeActive");
     dloc.uInvView          = glGetUniformLocation(deferred_prog, "uInvView");
     dloc.uSpecStrength     = glGetUniformLocation(deferred_prog, "uSpecStrength");
+    dloc.uRegion           = glGetUniformLocation(deferred_prog, "uRegion");
     dloc.uSpecExp          = glGetUniformLocation(deferred_prog, "uSpecExp");
 
     // Bind samplers to fixed texture units (depth=0, normals=1, albedo=2, shadowCube=3)
@@ -479,7 +482,7 @@ void DeferredRenderer::DestroyDeferredLightPass()
 void DeferredRenderer::BeginLightingPass(GLuint depth_tex, GLuint normal_tex,
                                          GLfloat projA, GLfloat projB,
                                          GLfloat projSX, GLfloat projSY,
-                                         const GLfloat *invView)
+                                         const GLfloat *invView, const GLfloat *region)
 {
     if (!deferred_ready)
         return;
@@ -558,8 +561,10 @@ void DeferredRenderer::BeginLightingPass(GLuint depth_tex, GLuint normal_tex,
     if (invView && dloc.uInvView >= 0)
         glUniformMatrix3fv(dloc.uInvView, 1, GL_FALSE, invView);
 
+    if (dloc.uRegion >= 0) glUniform4fv(dloc.uRegion, 1, region);
+
     // Phase 5.1: Blinn-Phong specular parameters.
-    if (dloc.uSpecStrength >= 0) glUniform1f(dloc.uSpecStrength, cv_grspecular.value);
+    if (dloc.uSpecStrength >= 0) glUniform1f(dloc.uSpecStrength, cv_grspecular.Get().Float());
     if (dloc.uSpecExp      >= 0) glUniform1f(dloc.uSpecExp,      (float)cv_grspecularexp.value);
 
     // Start with shadow inactive; RenderLight() enables it per-light.

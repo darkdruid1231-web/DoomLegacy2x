@@ -1003,7 +1003,7 @@ int Material::GLUse()
         shader->SetPerMaterialUniforms(glossiness, specularlevel);
     }
     else
-        ShaderProg::DisableShaders();
+        ShaderProg::UsePlain();
 
     return n;
 }

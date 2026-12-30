@@ -134,18 +134,9 @@ consvar_t cv_grdeferred        = {"gr_deferred",        "Off", CV_SAVE, CV_OnOff
 CV_PossibleValue_t cubeshadows_cons_t[] = {{0, "MIN"}, {4, "MAX"}, {0, NULL}};
 consvar_t cv_grcubeshadows     = {"gr_cubeshadows",     "1",   CV_SAVE, cubeshadows_cons_t, NULL, 0};
 
-// Screen-space reflections (Phase 4.1).
-static void CV_GrSSR_OnChange(); // forward-declared so cv_grssr can reference it
-extern consvar_t cv_grssr;       // forward-declared so the callback can reference it
-static void CV_GrSSR_OnChange()
-{
-    if (cv_grssr.value && !cv_grdeferred.value)
-    {
-        cv_grssr.Set(0);
-        CONS_Printf("gr_ssr requires gr_deferred On\n");
-    }
-}
-consvar_t cv_grssr             = {"gr_ssr",             "Off", CV_SAVE | CV_CALL, CV_OnOff, CV_GrSSR_OnChange, 0};
+// Screen-space reflections (Phase 4.1).  Nothing happens without gr_deferred, but the setting is
+// kept: the config file may set it before gr_deferred.
+consvar_t cv_grssr             = {"gr_ssr",             "Off", CV_SAVE, CV_OnOff, NULL, 0};
 static CV_PossibleValue_t ssrstrength_cons_t[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
 consvar_t cv_grssrstrength     = {"gr_ssrstrength",     "30",  CV_SAVE, ssrstrength_cons_t, NULL, 0};
 
@@ -165,17 +156,7 @@ consvar_t cv_grsunazimuth      = {"gr_sunazimuth",      "225", CV_SAVE, sunazimu
 consvar_t cv_grsunaltitude     = {"gr_sunaltitude",     "45",  CV_SAVE, sunaltitude_cons_t, NULL, 0};
 
 // Deferred Blinn-Phong specular (Phase 5.1). Only visible when gr_deferred is on.
-static void CV_GrSpecular_OnChange(); // forward-declared so cv_grspecular can reference it
-extern consvar_t cv_grspecular;       // forward-declared so the callback can reference it
-static void CV_GrSpecular_OnChange()
-{
-    if (cv_grspecular.value && !cv_grdeferred.value)
-    {
-        cv_grspecular.Set(0);
-        CONS_Printf("gr_specular requires gr_deferred On\n");
-    }
-}
-consvar_t cv_grspecular        = {"gr_specular",        "0.3", CV_SAVE | CV_FLOAT | CV_CALL, NULL, CV_GrSpecular_OnChange, 0};
+consvar_t cv_grspecular        = {"gr_specular",        "0.3", CV_SAVE | CV_FLOAT, NULL, NULL, 0};
 static CV_PossibleValue_t specexp_cons_t[] = {{4, "MIN"}, {128, "MAX"}, {0, NULL}};
 consvar_t cv_grspecularexp     = {"gr_specularexp",     "32",  CV_SAVE, specexp_cons_t, NULL, 0};
 

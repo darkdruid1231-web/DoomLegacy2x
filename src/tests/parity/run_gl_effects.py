@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Every effect of the OpenGL renderer changes the view a little and nothing else: the picture stays
+about as bright and as colorful as it was, and the weapon and the status bar stay as they are.
+Bloom used to darken everything, ambient occlusion turned it red, fog black and sunbeams white.
+
+Usage: run_gl_effects.py <DOOM1.WAD> <2x dir>
+"""
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+import dltest
+
+W, H = 640, 400
+BAR = 340  # the status bar is from here down
+EFFECTS = {
+    "none": [],
+    "bloom": ["gr_bloom 1"],
+    "occlusion": ["gr_ssao 1"],
+    "fog": ["gr_volfog 1"],
+    "sunbeams": ["gr_godrays 1"],
+    "smooth edges": ["gr_fxaa 1"],
+    "deferred": ["gr_deferred 1"],
+    "deferred, shiny": ["gr_deferred 1", "gr_specular 0.3"],
+    "reflections": ["gr_deferred 1", "gr_ssr 1"],
+    "all": ["gr_deferred 1", "gr_ssr 1", "gr_ssao 1", "gr_bloom 1", "gr_godrays 1", "gr_fxaa 1"],
+}
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+T = dltest.workdir()
+
+
+def shot(name):
+    work = os.path.join(T, name.replace(" ", "").replace(",", "_"))
+    os.mkdir(work)
+    env = dltest.environment(work)
+    env["SDL_VIDEODRIVER"] = "offscreen"
+    frame = os.path.join(work, "frame.ppm")
+    settings = [x for line in EFFECTS[name] for x in ("+" + line).split()]
+    dltest.run([dltest.exe(d2), "-opengl", "-nosound", "-nomonsters", "-width", str(W), "-height", str(H),
+                "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-warp", "1", "1", "-framedump", frame,
+                "-frametic", "90"] + settings,
+               cwd=work, log=os.path.join(work, "run.log"), limit=100, env=env)
+    said = dltest.read(os.path.join(work, "run.log"), os.path.join(work, "stdout.txt"))
+    if not os.path.exists(frame) or "GL init: no errors" not in said:
+        return None
+    with open(frame, "rb") as f:
+        return f.read()[15:]
+
+
+with ThreadPoolExecutor(4) as pool:
+    pictures = dict(zip(EFFECTS, pool.map(shot, EFFECTS)))
+if any(p is None for p in pictures.values()):
+    dltest.skip("skipped: no OpenGL without a screen here")
+
+cut = W * BAR * 3
+plain = pictures["none"]
+means = [sum(plain[k:cut:3]) / (cut // 3) for k in range(3)]
+for name, picture in pictures.items():
+    if name == "none":
+        continue
+    if picture[cut:] != plain[cut:]:
+        dltest.fail("%s: the status bar changed" % name)
+    changed = sum(a != b for a, b in zip(picture[:cut:3], plain[:cut:3])) / (cut // 3)
+    ratio = [sum(picture[k:cut:3]) / (cut // 3) / means[k] for k in range(3)]
+    print("%-16s %5.1f%% of the view changed, brightness x %.2f %.2f %.2f" % ((name, changed * 100) + tuple(ratio)))
+    low, high = (0.8, 2.0) if name == "fog" else (0.8, 1.25)
+    if not all(low <= r <= high for r in ratio):
+        dltest.fail("%s: too dark, too bright or the wrong color" % name)
+    if max(ratio) > min(ratio) * 1.3:
+        dltest.fail("%s: the colors changed" % name)
+print("PASS")

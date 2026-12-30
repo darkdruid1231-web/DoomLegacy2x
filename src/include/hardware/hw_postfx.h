@@ -48,13 +48,23 @@ public:
     /// Reallocate FBOs when the window is resized.
     void Resize(int w, int h);
 
-    /// Bind the scene FBO so subsequent rendering goes into it.
-    /// Call at the start of each 3D frame when IsActive().
-    void BindSceneFBO();
+    /// The world of one player is drawn next, into the current viewport.  It goes to the scene
+    /// FBO if an effect is on.  Weapon, status bar and menus are drawn after EndView, over the
+    /// finished picture, so no effect touches them.
+    void BeginView();
 
-    /// Unbind the scene FBO and run all enabled effects, compositing to the
-    /// default framebuffer. Call just before SDL_GL_SwapWindow.
-    void ApplyEffects();
+    /// Run the effects on this view and put it on the screen.  The matrices of the 3D view must
+    /// still be set.
+    void EndView();
+
+    /// Between BeginView and EndView, with an effect on.
+    bool InView() const { return in_view; }
+
+    /// ... and the view also stores normals and colors, for the light pass and reflections.
+    bool GBufferBound() const;
+
+    /// Where the view is in the buffers, 0..1: x, y, width, height.
+    void Region(GLfloat r[4]) const;
 
     /// True when at least one effect is enabled and FBOs are ready.
     bool IsActive() const;
@@ -106,9 +116,6 @@ private:
     GLuint screenquad_vao;
     GLuint screenquad_vbo;
 
-    // Tone-mapping shader (Phase 2.1 HDR)
-    ShaderProg *prog_tonemapping;
-
     // Post-processing shaders
     ShaderProg *prog_brightpass;
     ShaderProg *prog_blur_h;
@@ -124,6 +131,8 @@ private:
     ShaderProg *prog_godrays;       ///< Volumetric light shafts radial blur (Phase 5.3)
 
     int width, height;
+    int view_x, view_y, view_w, view_h; ///< the viewport of this view, in pixels
+    bool in_view;
 
     float ssao_kernel[16][3]; ///< 16-sample hemisphere kernel (view-space tangent-space).
 
@@ -136,12 +145,20 @@ private:
     /// Draw a unit NDC quad covering [-1,1] in X and Y.
     void RenderFullscreenQuad();
 
-    void BloomPass();
+    /// Activate a program for this view.
+    void Start(ShaderProg *p);
+    /// Draw into the part of an FBO that is this view.  \p div: 2 for the half-size buffers.
+    void Target(GLuint fbo, int div = 1);
+    /// Clip space back to view space.
+    static void InverseProjection(const GLfloat proj[16], GLfloat inv[16]);
+
+    void ApplyEffects();
+    void BloomPass(GLuint src);
     void SSAOPass();
     void SSRPass();
     void VolFogPass();
     void FXAAPass();
-    void GodRaysPass();
+    bool GodRaysPass(); ///< false: the sun is behind us
     void CompileShaders();
     void DeleteShaders();
 };

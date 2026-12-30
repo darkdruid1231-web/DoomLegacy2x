@@ -1086,6 +1086,15 @@ void consvar_t::AddValue(int increment)
         return;
     }
 
+    if (flags & CV_FLOAT)
+    {
+        // value is fixed point here: count the steps of the number itself
+        char val[32];
+        snprintf(val, sizeof(val), "%.2f", max(0.0, Get().Float() + increment * 0.05));
+        Set(val);
+        return;
+    }
+
     int newvalue = value + increment;
 
     if (PossibleValue)

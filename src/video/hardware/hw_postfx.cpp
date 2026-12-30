@@ -29,11 +29,13 @@
 #include "hardware/hw_gbuffer.h"
 #include "hardware/oglshaders.h"
 #include "command.h"   // full consvar_t definition
+#include "m_fixed.h"
 #include "cvars.h"
 #include "console.h"
 #include "core/doomdef.h"  // devparm
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <cstdlib>
 
 PostFX postfx;
@@ -64,11 +66,13 @@ static const char *bloom_brightpass_frag_src =
     "uniform sampler2D uScene;\n"
     "uniform float uThreshold;\n"
     "uniform float uStrength;\n"
+    "uniform sampler2D uLightAccum;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "void main() {\n"
-    "    vec3 c = texture(uScene, vTexCoord).rgb;\n"
-    "    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));\n"
+    "    vec3 c = min(T(uScene, vTexCoord).rgb + T(uLightAccum, vTexCoord).rgb, 1.5);\n"
+    // the brightest channel: red and blue lights shine as well as white ones
+    "    float lum = max(c.r, max(c.g, c.b));\n"
     "    float knee = 0.1;\n"
     "    float w = smoothstep(uThreshold - knee, uThreshold + knee, lum);\n"
     "    fragColor = vec4(c * w * uStrength, 1.0);\n"
@@ -88,46 +92,14 @@ static const char *bloom_blur_frag_src =
     "    vec2 off1 = 1.411764706 * uDir;\n"
     "    vec2 off2 = 3.294117647 * uDir;\n"
     "    vec2 off3 = 5.176470588 * uDir;\n"
-    "    vec3 c = texture(uBloom, vTexCoord         ).rgb * 0.1964825502;\n"
-    "    c += texture(uBloom, vTexCoord + off1).rgb * 0.2969069646;\n"
-    "    c += texture(uBloom, vTexCoord - off1).rgb * 0.2969069646;\n"
-    "    c += texture(uBloom, vTexCoord + off2).rgb * 0.0944703983;\n"
-    "    c += texture(uBloom, vTexCoord - off2).rgb * 0.0944703983;\n"
-    "    c += texture(uBloom, vTexCoord + off3).rgb * 0.0103813938;\n"
-    "    c += texture(uBloom, vTexCoord - off3).rgb * 0.0103813938;\n"
+    "    vec3 c = T(uBloom, vTexCoord         ).rgb * 0.1964825502;\n"
+    "    c += T(uBloom, vTexCoord + off1).rgb * 0.2969069646;\n"
+    "    c += T(uBloom, vTexCoord - off1).rgb * 0.2969069646;\n"
+    "    c += T(uBloom, vTexCoord + off2).rgb * 0.0944703983;\n"
+    "    c += T(uBloom, vTexCoord - off2).rgb * 0.0944703983;\n"
+    "    c += T(uBloom, vTexCoord + off3).rgb * 0.0103813938;\n"
+    "    c += T(uBloom, vTexCoord - off3).rgb * 0.0103813938;\n"
     "    fragColor = vec4(c, 1.0);\n"
-    "}\n";
-
-// ---------------------------------------------------------------------------
-// Bloom: composite scene + bloom
-// ---------------------------------------------------------------------------
-static const char *bloom_composite_frag_src =
-    "#version 330 compatibility\n"
-    "uniform sampler2D uScene;\n"
-    "uniform sampler2D uBloom;\n"
-    "uniform sampler2D uLightAccum;\n"  // deferred accumulated lights (black when unused)
-    "uniform sampler2D uSSR;\n"         // screen-space reflections (Phase 4.1); black when unused
-    "uniform float uSSRStrength;\n"
-    "uniform sampler2D uVolFog;\n"      // volumetric fog (Phase 4.2); transparent when unused
-    "uniform sampler2D uGodRays;\n"     // god rays accumulation (Phase 5.3); black when unused
-    "uniform float uGodRaysStrength;\n" // 0 = disabled
-    "uniform float uBloomIntensity;\n"
-    "in vec2 vTexCoord;\n"
-    "layout(location=0) out vec4 fragColor;\n"
-    "void main() {\n"
-    // Add deferred light accumulation, SSR, and god rays to scene color.
-    "    vec3 scene = texture(uScene, vTexCoord).rgb + texture(uLightAccum, vTexCoord).rgb;\n"
-    "    vec4 ssr = texture(uSSR, vTexCoord);\n"
-    "    scene += ssr.rgb * ssr.a * uSSRStrength;\n"
-    "    scene += texture(uGodRays, vTexCoord).rgb * uGodRaysStrength;\n"
-    "    vec3 bloom = texture(uBloom, vTexCoord).rgb;\n"
-    "    vec3 result = scene + bloom * uBloomIntensity;\n"
-    // Reinhard to roll off bloom highlights without hard clipping.
-    "    result = result / (result + vec3(1.0));\n"
-    // Volumetric fog applied after tonemapping.
-    "    vec4 fog = texture(uVolFog, vTexCoord);\n"
-    "    result = result * (1.0 - fog.a) + fog.rgb;\n"
-    "    fragColor = vec4(result, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -145,13 +117,14 @@ static const char *ssao_frag_src =
     "layout(location=0) out vec4 fragColor;\n"
     "\n"
     "vec3 ReconstructPos(vec2 uv) {\n"
-    "    float d = texture(uDepth, uv).r;\n"
+    "    float d = T(uDepth, uv).r;\n"
     "    vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);\n"
     "    vec4 view = uProjInv * clip;\n"
     "    return view.xyz / view.w;\n"
     "}\n"
     "\n"
     "void main() {\n"
+    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0); return; }\n"
     "    vec3 fragPos = ReconstructPos(vTexCoord);\n"
     "    // Reconstruct view-space normal from position screen-space derivatives\n"
     "    vec3 n1 = dFdx(fragPos);\n"
@@ -184,23 +157,32 @@ static const char *ssao_frag_src =
     "}\n";
 
 // ---------------------------------------------------------------------------
-// SSAO blur: 3x3 box
+// SSAO blur: 7x7, within a surface
 // ---------------------------------------------------------------------------
 static const char *ssao_blur_frag_src =
     "#version 330 compatibility\n"
     "uniform sampler2D uSSAOTex;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform mat4 uProjInv;\n"
     "uniform vec2 uTexelSize;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
+    "float Far(vec2 uv) {\n"
+    "    vec4 v = uProjInv * vec4(0.0, 0.0, T(uDepth, uv).r * 2.0 - 1.0, 1.0);\n"
+    "    return -v.z / v.w;\n"
+    "}\n"
     "void main() {\n"
-    "    float result = 0.0;\n"
-    "    for (int x = -1; x <= 1; x++) {\n"
-    "        for (int y = -1; y <= 1; y++) {\n"
-    "            vec2 off = vec2(float(x), float(y)) * uTexelSize;\n"
-    "            result += texture(uSSAOTex, vTexCoord + off).r;\n"
+    "    float z = Far(vTexCoord), result = 0.0, sum = 0.0;\n"
+    "    for (int x = -3; x <= 3; x++) {\n"
+    "        for (int y = -3; y <= 3; y++) {\n"
+    "            vec2 uv = vTexCoord + vec2(float(x), float(y)) * uTexelSize;\n"
+    // not across the edge to something nearer or farther
+    "            float w = max(0.001, 1.0 - abs(Far(uv) - z) / 16.0);\n"
+    "            result += T(uSSAOTex, uv).r * w;\n"
+    "            sum += w;\n"
     "        }\n"
     "    }\n"
-    "    result /= 9.0;\n"
+    "    result /= sum;\n"
     "    fragColor = vec4(result, result, result, 1.0);\n"
     "}\n";
 
@@ -215,8 +197,8 @@ static const char *ssao_composite_frag_src =
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "void main() {\n"
-    "    vec3 scene = texture(uScene, vTexCoord).rgb;\n"
-    "    float ao = texture(uSSAOBlur, vTexCoord).r;\n"
+    "    vec3 scene = T(uScene, vTexCoord).rgb;\n"
+    "    float ao = T(uSSAOBlur, vTexCoord).r;\n"
     "    float factor = mix(1.0, ao, uSSAOStrength);\n"
     "    fragColor = vec4(scene * factor, 1.0);\n"
     "}\n";
@@ -225,7 +207,7 @@ static const char *ssao_composite_frag_src =
 // SSR (Phase 4.1): screen-space reflections via ray-march + binary refinement.
 // Requires G-buffer normals (gbuf_norm_tex) and scene depth.
 // Outputs: rgb = reflected scene color, a = per-pixel confidence [0,1].
-// The composite pass blends this additively: scene + ssr.rgb * ssr.a * strength.
+// The composite pass mixes the scene with it by that.
 // ---------------------------------------------------------------------------
 static const char *ssr_frag_src =
     "#version 330 compatibility\n"
@@ -236,26 +218,30 @@ static const char *ssr_frag_src =
     "uniform mat4 uProj;\n"
     "uniform float uMaxDist;\n"         // max ray length in view-space units
     "uniform float uThickness;\n"       // depth tolerance for hit detection
+    "uniform vec3 uUp;\n"              // up, in view space
+    "uniform float uStrength;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "\n"
     "vec3 ReconstructPos(vec2 uv) {\n"
-    "    float d = texture(uDepth, uv).r;\n"
+    "    float d = T(uDepth, uv).r;\n"
     "    vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);\n"
     "    vec4 view = uProjInv * clip;\n"
     "    return view.xyz / view.w;\n"
     "}\n"
     "\n"
     "void main() {\n"
-    "    float rawDepth = texture(uDepth, vTexCoord).r;\n"
+    "    float rawDepth = T(uDepth, vTexCoord).r;\n"
     "    if (rawDepth >= 0.9999) { fragColor = vec4(0.0); return; }\n"  // sky/background
     "\n"
     "    vec3 P = ReconstructPos(vTexCoord);\n"
-    "    vec3 N = normalize(texture(uNormal, vTexCoord).rgb * 2.0 - 1.0);\n"
+    "    vec3 N = normalize(T(uNormal, vTexCoord).rgb * 2.0 - 1.0);\n"
+    // floors and water are wet, walls are not
+    "    if (dot(N, uUp) < 0.7) { fragColor = vec4(0.0); return; }\n"
     "    vec3 V = normalize(-P);\n"
     "    vec3 R = reflect(-V, N);\n"    // view-space reflected direction
     "\n"
-    "    if (R.z > 0.0) { fragColor = vec4(0.0); return; }\n"  // reflected toward camera
+    "    if (R.z > 0.2) { fragColor = vec4(0.0); return; }\n"  // reflected toward camera
     "\n"
     "    float NdotV = clamp(dot(N, V), 0.0, 1.0);\n"
     "\n"
@@ -285,7 +271,7 @@ static const char *ssr_frag_src =
     "            vec4 cFinal = uProj * vec4(P + R * tLo, 1.0);\n"
     "            vec2 uvFinal = clamp((cFinal.xy / cFinal.w) * 0.5 + 0.5, 0.0, 1.0);\n"
     "\n"
-    "            vec3 hitColor = texture(uScene, uvFinal).rgb;\n"
+    "            vec3 hitColor = T(uScene, uvFinal).rgb;\n"
     "\n"
     "            // Edge fade: avoid hard cutoffs at screen border\n"
     "            vec2 edgeFade = smoothstep(0.0, 0.1, uvFinal)\n"
@@ -294,7 +280,7 @@ static const char *ssr_frag_src =
     "            // Schlick Fresnel: more reflective at grazing angles\n"
     "            conf *= 0.05 + 0.95 * pow(1.0 - NdotV, 3.0);\n"
     "\n"
-    "            fragColor = vec4(hitColor, conf);\n"
+    "            fragColor = vec4(hitColor, conf * uStrength);\n"
     "            return;\n"
     "        }\n"
     "    }\n"
@@ -322,13 +308,13 @@ static const char *vol_fog_frag_src =
     "layout(location=0) out vec4 fragColor;\n"
     "\n"
     "void main() {\n"
-    "    float d = texture(uDepth, vTexCoord).r;\n"
-    "    if (d >= 0.9999) { fragColor = vec4(0.0); return; }\n"  // sky - no fog
-    "\n"
+    "    float d = T(uDepth, vTexCoord).r;\n"
     // Reconstruct linear view-space depth (positive distance from camera).
     "    vec4 clip = vec4(vTexCoord * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);\n"
     "    vec4 view = uProjInv * clip;\n"
     "    float depth = abs(view.z / view.w);\n"
+    // the sky has no distance: some mist lies before it, or it would look cut out
+    "    if (d >= 0.9999) depth = 600.0;\n"
     "\n"
     // Analytical exponential integral along the view ray.
     "    float T       = exp(-uFogDensity * depth);\n"
@@ -355,16 +341,17 @@ static const char *ssao_gbuf_frag_src =
     "layout(location=0) out vec4 fragColor;\n"
     "\n"
     "vec3 ReconstructPos(vec2 uv) {\n"
-    "    float d = texture(uDepth, uv).r;\n"
+    "    float d = T(uDepth, uv).r;\n"
     "    vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);\n"
     "    vec4 view = uProjInv * clip;\n"
     "    return view.xyz / view.w;\n"
     "}\n"
     "\n"
     "void main() {\n"
+    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0); return; }\n"
     "    vec3 fragPos = ReconstructPos(vTexCoord);\n"
     "    // Read view-space normal from G-buffer (stored as N*0.5+0.5)\n"
-    "    vec3 normal = normalize(texture(uNormal, vTexCoord).rgb * 2.0 - 1.0);\n"
+    "    vec3 normal = normalize(T(uNormal, vTexCoord).rgb * 2.0 - 1.0);\n"
     "    if (dot(normal, -fragPos) < 0.0) normal = -normal;\n"
     "\n"
     "    // Per-pixel rotation using screen-space hash to reduce banding\n"
@@ -392,65 +379,60 @@ static const char *ssao_gbuf_frag_src =
     "}\n";
 
 // ---------------------------------------------------------------------------
-// Tone-mapping fragment shader (Phase 2.1 HDR)
+// The finished view: the scene and all that the passes made of it.
+// Whatever is off is bound to a black, transparent texture.
 // ---------------------------------------------------------------------------
-static const char *tonemapping_frag_src =
+static const char *composite_frag_src =
     "#version 330 compatibility\n"
-    "uniform sampler2D uHDR;\n"
-    "uniform sampler2D uLightAccum;\n"  // deferred accumulated lights (black when unused)
-    "uniform sampler2D uSSR;\n"         // screen-space reflections (Phase 4.1); black when unused
-    "uniform float uSSRStrength;\n"
-    "uniform sampler2D uVolFog;\n"      // volumetric fog (Phase 4.2); transparent when unused
-    "uniform sampler2D uGodRays;\n"     // god rays accumulation (Phase 5.3); black when unused
-    "uniform float uGodRaysStrength;\n" // 0 = disabled
+    "uniform sampler2D uScene;\n"
+    "uniform sampler2D uBloom;\n"
+    "uniform sampler2D uLightAccum;\n"  // what the lights of the light pass add
+    "uniform sampler2D uSSR;\n"         // rgb = reflected color, a = how much of it
+    "uniform sampler2D uVolFog;\n"      // rgb = color of the mist times its opacity, a = opacity
+    "uniform sampler2D uGodRays;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "void main() {\n"
-    // Combine scene color with deferred light accumulation, SSR, and god rays.
-    "    vec3 hdr = texture(uHDR, vTexCoord).rgb + texture(uLightAccum, vTexCoord).rgb;\n"
-    "    vec4 ssr = texture(uSSR, vTexCoord);\n"
-    "    hdr += ssr.rgb * ssr.a * uSSRStrength;\n"
-    "    hdr += texture(uGodRays, vTexCoord).rgb * uGodRaysStrength;\n"
-    // Volumetric fog: attenuate scene by transmittance, add fog inscatter.
-    "    vec4 fog = texture(uVolFog, vTexCoord);\n"
-    "    hdr = hdr * (1.0 - fog.a) + fog.rgb;\n"
-    "    fragColor = vec4(clamp(hdr, 0.0, 1.0), 1.0);\n"
+    "    vec3 c = T(uScene, vTexCoord).rgb + T(uLightAccum, vTexCoord).rgb;\n"
+    "    vec4 ssr = T(uSSR, vTexCoord);\n"
+    "    c = mix(c, ssr.rgb, ssr.a);\n"
+    "    vec4 fog = T(uVolFog, vTexCoord);\n"
+    "    c = c * (1.0 - fog.a) + fog.rgb;\n"
+    "    c += T(uGodRays, vTexCoord).rgb + T(uBloom, vTexCoord).rgb;\n"
+    // clamped, not tone mapped: Doom's colors are to stay as they are where nothing shines
+    "    fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
-// God rays (Phase 5.3): screen-space volumetric light shafts.
-// Radial blur technique from GPU Gems 3 Ch.13 (Shawn O'Neil).
-// Marches NUM_SAMPLES steps from the current pixel toward the projected sun
-// position, accumulating decaying scene-color samples.  The result is blended
-// additively over the final composite so it brightens areas along light paths.
+// God rays: the sky shines past the edges of walls and roofs.
+// Each pixel looks towards the sun and adds up the sky it passes; everything else is dark, so
+// there are no rays in a room without a view of the sky.
 // ---------------------------------------------------------------------------
 static const char *godrays_frag_src =
     "#version 330 compatibility\n"
-    "uniform sampler2D uScene;\n"   // HDR scene color (scene_color_tex)
-    "uniform vec2 uLightPos;\n"     // sun position in [0,1] screen space
-    "uniform float uDensity;\n"     // step scale along ray (0.9)
-    "uniform float uDecay;\n"       // per-step luminance decay (0.96)
-    "uniform float uWeight;\n"      // per-step sample weight (0.01)
-    "uniform float uExposure;\n"    // final exposure multiplier (strength)
+    "uniform sampler2D uScene;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform vec2 uLightPos;\n"     // where the sun is, 0..1 is on the screen
+    "uniform float uStrength;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
-    "\n"
-    "const int NUM_SAMPLES = 32;\n"
-    "\n"
+    "const int NUM_SAMPLES = 48;\n"
     "void main() {\n"
-    "    vec2 delta = (vTexCoord - uLightPos) * (uDensity / float(NUM_SAMPLES));\n"
-    "    vec2 uv    = vTexCoord;\n"
+    "    vec2 delta = uLightPos - vTexCoord;\n"
+    "    delta *= min(1.0, 0.8 / max(length(delta), 0.001)) / float(NUM_SAMPLES);\n"
+    // a different start for each pixel, or the steps show as bands
+    "    float start = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);\n"
+    "    vec2 uv = vTexCoord + delta * start;\n"
     "    float decay = 1.0;\n"
-    "    vec3  color = vec3(0.0);\n"
+    "    vec3 sum = vec3(0.0);\n"
     "    for (int i = 0; i < NUM_SAMPLES; i++) {\n"
-    "        uv -= delta;\n"               // step toward light source
-    "        vec3 s = texture(uScene, clamp(uv, 0.0, 1.0)).rgb;\n"
-    // Soft-clip bright HDR samples so very intense sources don't wash out
-    "        s = s / (s + vec3(1.0));\n"
-    "        color += s * (decay * uWeight);\n"
-    "        decay *= uDecay;\n"
+    "        uv += delta;\n"
+    "        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;\n"
+    "        if (T(uDepth, uv).r >= 0.9999) sum += T(uScene, uv).rgb * decay;\n"
+    "        decay *= 0.96;\n"
     "    }\n"
-    "    fragColor = vec4(color * uExposure, 1.0);\n"
+    "    if (T(uDepth, vTexCoord).r >= 0.9999) sum *= 0.3;\n" // the sky itself is bright enough
+    "    fragColor = vec4(sum * uStrength / 16.0, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -474,11 +456,11 @@ static const char *fxaa_frag_src =
     "    vec2 ts = uTexelSize;\n"
     "\n"
     // 5-tap cardinal samples for edge contrast.
-    "    vec3 rgbM = texture(uScene, uv).rgb;\n"
-    "    vec3 rgbN = texture(uScene, uv + vec2( 0.0,  ts.y)).rgb;\n"
-    "    vec3 rgbS = texture(uScene, uv + vec2( 0.0, -ts.y)).rgb;\n"
-    "    vec3 rgbE = texture(uScene, uv + vec2( ts.x,  0.0)).rgb;\n"
-    "    vec3 rgbW = texture(uScene, uv + vec2(-ts.x,  0.0)).rgb;\n"
+    "    vec3 rgbM = T(uScene, uv).rgb;\n"
+    "    vec3 rgbN = T(uScene, uv + vec2( 0.0,  ts.y)).rgb;\n"
+    "    vec3 rgbS = T(uScene, uv + vec2( 0.0, -ts.y)).rgb;\n"
+    "    vec3 rgbE = T(uScene, uv + vec2( ts.x,  0.0)).rgb;\n"
+    "    vec3 rgbW = T(uScene, uv + vec2(-ts.x,  0.0)).rgb;\n"
     "\n"
     "    float lumaM = LUMA(rgbM);\n"
     "    float lumaN = LUMA(rgbN);\n"
@@ -497,10 +479,10 @@ static const char *fxaa_frag_src =
     "    }\n"
     "\n"
     // Diagonal taps for Sobel-style H/V edge detection.
-    "    float lumaNW = LUMA(texture(uScene, uv + vec2(-ts.x,  ts.y)).rgb);\n"
-    "    float lumaNE = LUMA(texture(uScene, uv + vec2( ts.x,  ts.y)).rgb);\n"
-    "    float lumaSW = LUMA(texture(uScene, uv + vec2(-ts.x, -ts.y)).rgb);\n"
-    "    float lumaSE = LUMA(texture(uScene, uv + vec2( ts.x, -ts.y)).rgb);\n"
+    "    float lumaNW = LUMA(T(uScene, uv + vec2(-ts.x,  ts.y)).rgb);\n"
+    "    float lumaNE = LUMA(T(uScene, uv + vec2( ts.x,  ts.y)).rgb);\n"
+    "    float lumaSW = LUMA(T(uScene, uv + vec2(-ts.x, -ts.y)).rgb);\n"
+    "    float lumaSE = LUMA(T(uScene, uv + vec2( ts.x, -ts.y)).rgb);\n"
     "\n"
     "    float edgeH = abs(-2.0*lumaW + lumaNW + lumaSW)\n"
     "                + abs(-2.0*lumaM + lumaN  + lumaS ) * 2.0\n"
@@ -523,7 +505,7 @@ static const char *fxaa_frag_src =
     "    float blend   = clamp(abs(lumaAvg - lumaM) / lumaRange, 0.0, 1.0);\n"
     "    blend = blend * blend * 0.75;\n"
     "\n"
-    "    fragColor = vec4(mix(rgbM, texture(uScene, uv + stepDir * blend).rgb, blend), 1.0);\n"
+    "    fragColor = vec4(mix(rgbM, T(uScene, uv + stepDir * blend).rgb, blend), 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -533,8 +515,16 @@ static const char *fxaa_frag_src =
 /// Helper: compile a vertex+fragment pair and link.  Returns NULL on failure.
 static ShaderProg *MakePostFXProg(const char *name, const char *frag_src)
 {
+    // T() is texture() inside the view of one player: 0..1 is that view, wherever it is in the
+    // buffers, and nothing is read from the views next to it.
+    static const char version[] = "#version 330 compatibility\n";
+    const std::string src = std::string(version) +
+        "uniform vec4 uRegion;\n"
+        "vec4 T(sampler2D s, vec2 uv) {\n"
+        "    return texture(s, uRegion.xy + clamp(uv, 0.0005, 0.9995) * uRegion.zw);\n"
+        "}\n" + (frag_src + sizeof(version) - 1);
     Shader *vs = new Shader(name, postfx_vert_src, true);
-    Shader *fs = new Shader(name, frag_src,        false);
+    Shader *fs = new Shader(name, src.c_str(),     false);
     if (!vs->IsReady() || !fs->IsReady())
     {
         CONS_Printf("PostFX: shader '%s' failed to compile.\n", name);
@@ -567,12 +557,11 @@ PostFX::PostFX()
     , ldr_fbo(0), ldr_tex(0)
     , godrays_fbo(0), godrays_tex(0)
     , screenquad_vao(0), screenquad_vbo(0)
-    , prog_tonemapping(NULL)
     , prog_brightpass(NULL), prog_blur_h(NULL), prog_blur_v(NULL)
     , prog_composite(NULL), prog_ssao(NULL), prog_ssao_gbuf(NULL)
     , prog_ssao_blur(NULL), prog_ssao_composite(NULL)
     , prog_ssr(NULL), prog_vol_fog(NULL), prog_fxaa(NULL), prog_godrays(NULL)
-    , width(0), height(0)
+    , width(0), height(0), view_x(0), view_y(0), view_w(0), view_h(0), in_view(false)
 {
     bloom_fbo[0] = bloom_fbo[1] = 0;
     bloom_tex[0] = bloom_tex[1] = 0;
@@ -589,7 +578,7 @@ void PostFX::CompileShaders()
     prog_brightpass     = MakePostFXProg("postfx_brightpass",     bloom_brightpass_frag_src);
     prog_blur_h         = MakePostFXProg("postfx_blur_h",         bloom_blur_frag_src);
     prog_blur_v         = MakePostFXProg("postfx_blur_v",         bloom_blur_frag_src);
-    prog_composite      = MakePostFXProg("postfx_composite",      bloom_composite_frag_src);
+    prog_composite      = MakePostFXProg("postfx_composite",      composite_frag_src);
     prog_ssao           = MakePostFXProg("postfx_ssao",           ssao_frag_src);
     prog_ssao_gbuf      = MakePostFXProg("postfx_ssao_gbuf",      ssao_gbuf_frag_src);
     prog_ssao_blur      = MakePostFXProg("postfx_ssao_blur",      ssao_blur_frag_src);
@@ -598,7 +587,6 @@ void PostFX::CompileShaders()
     prog_vol_fog        = MakePostFXProg("postfx_vol_fog",        vol_fog_frag_src);
     prog_fxaa           = MakePostFXProg("postfx_fxaa",           fxaa_frag_src);
     prog_godrays        = MakePostFXProg("postfx_godrays",        godrays_frag_src);
-    prog_tonemapping    = MakePostFXProg("postfx_tonemapping",    tonemapping_frag_src);
 }
 
 void PostFX::DeleteShaders()
@@ -615,7 +603,6 @@ void PostFX::DeleteShaders()
     delete prog_vol_fog;        prog_vol_fog        = NULL;
     delete prog_fxaa;           prog_fxaa           = NULL;
     delete prog_godrays;        prog_godrays        = NULL;
-    delete prog_tonemapping;    prog_tonemapping    = NULL;
 }
 
 bool PostFX::CreateColorFBO(GLuint &fbo, GLuint &tex, int w, int h, GLenum fmt)
@@ -758,15 +745,10 @@ bool PostFX::Init(int w, int h)
         return false;
     }
 
-    // --- SSAO FBOs (full resolution, single channel) ---
-    // Use GL_RED / GL_R8 if available, fall back to GL_RGBA8
-    GLenum ssao_fmt = GL_R8;
-    if (!CreateColorFBO(ssao_fbo, ssao_tex, w, h, ssao_fmt))
-    {
-        ssao_fmt = GL_RGBA8;
-        CreateColorFBO(ssao_fbo, ssao_tex, w, h, ssao_fmt);
-    }
-    if (!CreateColorFBO(ssao_blur_fbo, ssao_blur_tex, w, h, ssao_fmt))
+    // --- SSAO FBOs (full resolution) ---
+    // ssao_tex takes the darkness first and then the scene with it, so it needs all the colors
+    if (!CreateColorFBO(ssao_fbo, ssao_tex, w, h, GL_RGBA16F) ||
+        !CreateColorFBO(ssao_blur_fbo, ssao_blur_tex, w, h, GL_RGBA8))
     {
         CONS_Printf("PostFX: SSAO FBOs failed, SSAO disabled.\n");
         ssao_fbo = ssao_tex = ssao_blur_fbo = ssao_blur_tex = 0;
@@ -893,525 +875,351 @@ void PostFX::Resize(int w, int h)
 bool PostFX::IsActive() const
 {
     if (!fbo_ready) return false;
-    if (cv_grbloom.value || cv_grssao.value || cv_grssr.value || cv_grvolfog.value
-        || cv_grfxaa.value || cv_grgodrays.value) return true;
-    // Deferred rendering requires the scene FBO for G-buffer MRT and the
-    // final composite pass that reads both scene_color_tex and light_accum_tex.
-    if (cv_grdeferred.value && g_deferredRenderer &&
-        g_deferredRenderer->IsDeferredLightReady())
-        return true;
-    return false;
+    // reflections and the light pass need deferred rendering (cv_grdeferred)
+    return cv_grbloom.value || cv_grssao.value || cv_grvolfog.value || cv_grfxaa.value ||
+           cv_grgodrays.value || (cv_grdeferred.value && g_deferredRenderer &&
+                                  g_deferredRenderer->IsGBufferReady());
 }
 
-void PostFX::BindSceneFBO()
+bool PostFX::GBufferBound() const
 {
-    if (fbo_ready && scene_fbo)
-        glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    return in_view && cv_grdeferred.value && g_deferredRenderer && g_deferredRenderer->IsDeferredPassSafe();
+}
+
+void PostFX::Region(GLfloat r[4]) const
+{
+    r[0] = GLfloat(view_x) / width;
+    r[1] = GLfloat(view_y) / height;
+    r[2] = GLfloat(view_w) / width;
+    r[3] = GLfloat(view_h) / height;
+}
+
+void PostFX::BeginView()
+{
+    in_view = false;
+    if (!IsActive())
+        return;
+
+    GLint vp[4];
+    glGetIntegerv(GL_VIEWPORT, vp);
+    view_x = vp[0];
+    view_y = vp[1];
+    view_w = vp[2];
+    view_h = vp[3];
+    if (view_w < 1 || view_h < 1 || view_x + view_w > width || view_y + view_h > height)
+        return; // the window has just grown; the next video mode makes new buffers
+
+    in_view = true;
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    glDepthMask(GL_TRUE);
+    glClearColor(0, 0, 0, 0);
+    if (GBufferBound())
+    {
+        g_deferredRenderer->BindGBuffer();
+        ShaderProg::SetPlain(true); // surfaces without a shader tell their normals too
+    }
+    // all of it: the views before this one are on the screen already
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+void PostFX::EndView()
+{
+    if (!in_view)
+        return;
+    ShaderProg::SetPlain(false);
+    ApplyEffects();
+    in_view = false;
 }
 
 void PostFX::RenderFullscreenQuad()
 {
-    if (screenquad_vao) {
-        glBindVertexArray(screenquad_vao);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
-        glBindVertexArray(0);
-    } else {
-        // Fallback: use gl_MultiTexCoord0-based immediate mode
-        glBegin(GL_QUADS);
-        glTexCoord2f(0.0f, 0.0f); glVertex2f(0.0f, 0.0f);
-        glTexCoord2f(1.0f, 0.0f); glVertex2f(1.0f, 0.0f);
-        glTexCoord2f(1.0f, 1.0f); glVertex2f(1.0f, 1.0f);
-        glTexCoord2f(0.0f, 1.0f); glVertex2f(0.0f, 1.0f);
-        glEnd();
-    }
+    glBindVertexArray(screenquad_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
+}
+
+void PostFX::Start(ShaderProg *p)
+{
+    p->Use();
+    GLfloat r[4];
+    Region(r);
+    const GLint l = U(p, "uRegion");
+    if (l >= 0) glUniform4fv(l, 1, r);
+}
+
+void PostFX::Target(GLuint fbo, int div)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(view_x / div, view_y / div, max(1, view_w / div), max(1, view_h / div));
+}
+
+void PostFX::InverseProjection(const GLfloat proj[16], GLfloat inv[16])
+{
+    memset(inv, 0, 16 * sizeof(GLfloat));
+    if (fabsf(proj[0])  > 1e-7f) inv[0]  = 1.0f / proj[0];
+    if (fabsf(proj[5])  > 1e-7f) inv[5]  = 1.0f / proj[5];
+    if (fabsf(proj[14]) > 1e-7f) inv[11] = 1.0f / proj[14];
+    inv[14] = proj[11]; // = -1
+    if (fabsf(proj[14]) > 1e-7f) inv[15] = proj[10] / proj[14];
+}
+
+static void Bind(ShaderProg *p, const char *sampler, int unit, GLuint tex)
+{
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    const GLint l = U(p, sampler);
+    if (l >= 0) glUniform1i(l, unit);
+}
+
+static void Set(ShaderProg *p, const char *name, float v)
+{
+    const GLint l = U(p, name);
+    if (l >= 0) glUniform1f(l, v);
+}
+
+static void Set(ShaderProg *p, const char *name, float a, float b)
+{
+    const GLint l = U(p, name);
+    if (l >= 0) glUniform2f(l, a, b);
+}
+
+static void SetMatrix(ShaderProg *p, const char *name, const GLfloat m[16])
+{
+    const GLint l = U(p, name);
+    if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, m);
 }
 
 void PostFX::SSAOPass()
 {
-    if (!ssao_fbo || !prog_ssao || !prog_ssao_blur || !prog_ssao_composite)
-        return;
-
-    // Compute inverse projection for depth → view-space reconstruction.
-    GLfloat proj[16];
+    GLfloat proj[16], inv[16];
     glGetFloatv(GL_PROJECTION_MATRIX, proj);
-    GLfloat pi[16];
-    memset(pi, 0, sizeof(pi));
-    // Standard GL perspective inverse (column-major).
-    if (fabsf(proj[0])  > 1e-7f) pi[0]  = 1.0f / proj[0];
-    if (fabsf(proj[5])  > 1e-7f) pi[5]  = 1.0f / proj[5];
-    if (fabsf(proj[14]) > 1e-7f) pi[11] = 1.0f / proj[14];
-    pi[14] = proj[11];                                           // = -1
-    if (fabsf(proj[14]) > 1e-7f) pi[15] = proj[10] / proj[14]; // A/B
+    InverseProjection(proj, inv);
 
-    // Use G-buffer normals when available (Phase 2.2) — higher quality than depth derivatives.
-    GLuint norm_tex = 0;
-    if (g_deferredRenderer && g_deferredRenderer->IsGBufferReady() && cv_grdeferred.value)
-        norm_tex = (GLuint)g_deferredRenderer->GetNormalTex();
-    ShaderProg *ssao_prog = (norm_tex && prog_ssao_gbuf) ? prog_ssao_gbuf : prog_ssao;
+    // The normals of the G-buffer are better than those guessed from the depth.
+    const bool normals = GBufferBound() && prog_ssao_gbuf;
+    ShaderProg *p = normals ? prog_ssao_gbuf : prog_ssao;
 
-    // --- SSAO pass → ssao_tex ---
-    glBindFramebuffer(GL_FRAMEBUFFER, ssao_fbo);
-    glViewport(0, 0, width, height);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    ssao_prog->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene_depth_tex);
-    GLint l = U(ssao_prog, "uDepth");   if (l >= 0) glUniform1i(l, 0);
-    if (norm_tex)
-    {
-        // Bind G-buffer normal texture to unit 1
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, norm_tex);
-        l = U(ssao_prog, "uNormal");    if (l >= 0) glUniform1i(l, 1);
-        glActiveTexture(GL_TEXTURE0);
-    }
-    l = U(ssao_prog, "uProjInv");       if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, pi);
-    l = U(ssao_prog, "uProj");          if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, proj);
-    l = U(ssao_prog, "uKernel");        if (l >= 0) glUniform3fv(l, 16, &ssao_kernel[0][0]);
-    l = U(ssao_prog, "uRadius");        if (l >= 0) glUniform1f(l, 64.0f);
-    l = U(ssao_prog, "uBias");          if (l >= 0) glUniform1f(l, 0.025f);
+    // how much is around each pixel -> ssao_tex
+    Target(ssao_fbo);
+    Start(p);
+    Bind(p, "uDepth", 0, scene_depth_tex);
+    if (normals)
+        Bind(p, "uNormal", 1, gbuf_norm_tex);
+    SetMatrix(p, "uProjInv", inv);
+    SetMatrix(p, "uProj", proj);
+    const GLint l = U(p, "uKernel");
+    if (l >= 0) glUniform3fv(l, 16, &ssao_kernel[0][0]);
+    Set(p, "uRadius", 40.0f);
+    Set(p, "uBias", 1.0f); // the depth of far walls is coarse
     RenderFullscreenQuad();
 
-    // --- Blur → ssao_blur_tex ---
-    glBindFramebuffer(GL_FRAMEBUFFER, ssao_blur_fbo);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_ssao_blur->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ssao_tex);
-    l = U(prog_ssao_blur, "uSSAOTex");    if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_ssao_blur, "uTexelSize");  if (l >= 0) glUniform2f(l, 1.0f / width, 1.0f / height);
+    // without its grain -> ssao_blur_tex
+    Target(ssao_blur_fbo);
+    p = prog_ssao_blur;
+    Start(p);
+    Bind(p, "uSSAOTex", 0, ssao_tex);
+    Bind(p, "uDepth", 1, scene_depth_tex);
+    SetMatrix(p, "uProjInv", inv);
+    Set(p, "uTexelSize", 1.0f / view_w, 1.0f / view_h);
     RenderFullscreenQuad();
 
-    // --- Composite SSAO into scene → bloom_fbo[0] (used as scratch full-res buffer) ---
-    // We borrow bloom_fbo[0] at full resolution temporarily.
-    // The bloom FBO is half-res but CreateColorFBO allocated it at bw x bh;
-    // we rebind its texture to a new full-res FBO if needed. Instead, we use
-    // a separate scratch: ssao_tex (which we just consumed) is now free.
-    // Render composite into ssao_tex (reusing ssao_fbo with ssao_tex already attached).
-    // Output replaces ssao_tex content. Bloom pass will pick the right source.
-    glBindFramebuffer(GL_FRAMEBUFFER, ssao_fbo);  // write back to ssao_tex
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_ssao_composite->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene_color_tex);
-    l = U(prog_ssao_composite, "uScene");       if (l >= 0) glUniform1i(l, 0);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, ssao_blur_tex);
-    l = U(prog_ssao_composite, "uSSAOBlur");    if (l >= 0) glUniform1i(l, 1);
-    l = U(prog_ssao_composite, "uSSAOStrength"); if (l >= 0) glUniform1f(l, cv_grssaostrength.value);
+    // the scene with it -> ssao_tex, which was read for the last time above
+    Target(ssao_fbo);
+    p = prog_ssao_composite;
+    Start(p);
+    Bind(p, "uScene", 0, scene_color_tex);
+    Bind(p, "uSSAOBlur", 1, ssao_blur_tex);
+    Set(p, "uSSAOStrength", cv_grssaostrength.Get().Float());
     RenderFullscreenQuad();
-
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
 }
 
 void PostFX::SSRPass()
 {
-    if (!ssr_fbo || !prog_ssr) return;
-    if (!g_deferredRenderer || !g_deferredRenderer->IsGBufferReady()) return;
-
-    // Fetch the projection matrix and compute its inverse (same as in SSAOPass).
-    GLfloat proj[16], pi[16];
+    GLfloat proj[16], inv[16], mv[16];
     glGetFloatv(GL_PROJECTION_MATRIX, proj);
-    memset(pi, 0, sizeof(pi));
-    if (fabsf(proj[0])  > 1e-7f) pi[0]  = 1.0f / proj[0];
-    if (fabsf(proj[5])  > 1e-7f) pi[5]  = 1.0f / proj[5];
-    if (fabsf(proj[14]) > 1e-7f) pi[11] = 1.0f / proj[14];
-    pi[14] = proj[11];
-    if (fabsf(proj[14]) > 1e-7f) pi[15] = proj[10] / proj[14];
+    glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+    InverseProjection(proj, inv);
 
-    GLuint norm_tex = (GLuint)g_deferredRenderer->GetNormalTex();
-
-    glBindFramebuffer(GL_FRAMEBUFFER, ssr_fbo);
-    glViewport(0, 0, width, height);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_ssr->Use();
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene_depth_tex);
-    GLint l = U(prog_ssr, "uDepth");    if (l >= 0) glUniform1i(l, 0);
-
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, norm_tex);
-    l = U(prog_ssr, "uNormal");         if (l >= 0) glUniform1i(l, 1);
-
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, scene_color_tex);
-    l = U(prog_ssr, "uScene");          if (l >= 0) glUniform1i(l, 2);
-
-    l = U(prog_ssr, "uProjInv");        if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, pi);
-    l = U(prog_ssr, "uProj");           if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, proj);
-    l = U(prog_ssr, "uMaxDist");        if (l >= 0) glUniform1f(l, 512.0f);
-    l = U(prog_ssr, "uThickness");      if (l >= 0) glUniform1f(l, 16.0f);
-
+    Target(ssr_fbo);
+    ShaderProg *p = prog_ssr;
+    Start(p);
+    Bind(p, "uDepth", 0, scene_depth_tex);
+    Bind(p, "uNormal", 1, gbuf_norm_tex);
+    Bind(p, "uScene", 2, scene_color_tex);
+    SetMatrix(p, "uProjInv", inv);
+    SetMatrix(p, "uProj", proj);
+    const GLint l = U(p, "uUp");
+    if (l >= 0) glUniform3f(l, mv[8], mv[9], mv[10]); // where the z axis of the map points
+    Set(p, "uMaxDist", 768.0f);
+    Set(p, "uThickness", 32.0f);
+    Set(p, "uStrength", cv_grssrstrength.value / 100.0f);
     RenderFullscreenQuad();
-
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
 }
 
 void PostFX::VolFogPass()
 {
-    if (!volfog_fbo || !prog_vol_fog) return;
-
-    // Parse fog color from cv_grfogcolor (hex string "rrggbb").
+    // The color of the fog, or a pale mist where that is black: black only makes things darker,
+    // which distance fog (gr_fog) does already.
     unsigned int hexcolor = 0;
     sscanf(cv_grfogcolor.str, "%x", &hexcolor);
-    float fr = ((hexcolor >> 16) & 0xFF) / 255.0f;
-    float fg = ((hexcolor >>  8) & 0xFF) / 255.0f;
-    float fb = ( hexcolor        & 0xFF) / 255.0f;
+    if (!(hexcolor & 0xffffff))
+        hexcolor = 0x4c5358;
 
-    // Map density [0,255] to extinction coefficient. At density=100, coeff ≈ 0.002/unit.
-    float density = cv_grfogdensity.value * 0.00002f;
-
-    // Compute projection inverse (same analytical inverse used in SSAO/SSR passes).
-    GLfloat proj[16], pi[16];
+    GLfloat proj[16], inv[16];
     glGetFloatv(GL_PROJECTION_MATRIX, proj);
-    memset(pi, 0, sizeof(pi));
-    if (fabsf(proj[0])  > 1e-7f) pi[0]  = 1.0f / proj[0];
-    if (fabsf(proj[5])  > 1e-7f) pi[5]  = 1.0f / proj[5];
-    if (fabsf(proj[14]) > 1e-7f) pi[11] = 1.0f / proj[14];
-    pi[14] = proj[11];
-    if (fabsf(proj[14]) > 1e-7f) pi[15] = proj[10] / proj[14];
+    InverseProjection(proj, inv);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, volfog_fbo);
-    glViewport(0, 0, width, height);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_vol_fog->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene_depth_tex);
-    GLint l = U(prog_vol_fog, "uDepth");    if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_vol_fog, "uProjInv");        if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, pi);
-    l = U(prog_vol_fog, "uFogColor");       if (l >= 0) glUniform3f(l, fr, fg, fb);
-    l = U(prog_vol_fog, "uFogDensity");     if (l >= 0) glUniform1f(l, density);
+    Target(volfog_fbo);
+    ShaderProg *p = prog_vol_fog;
+    Start(p);
+    Bind(p, "uDepth", 0, scene_depth_tex);
+    SetMatrix(p, "uProjInv", inv);
+    const GLint l = U(p, "uFogColor");
+    if (l >= 0)
+        glUniform3f(l, ((hexcolor >> 16) & 0xFF) / 255.0f, ((hexcolor >> 8) & 0xFF) / 255.0f, (hexcolor & 0xFF) / 255.0f);
+    // at the standard 100, half of what is 900 units away is mist
+    Set(p, "uFogDensity", cv_grfogdensity.value * 0.0000077f);
     RenderFullscreenQuad();
-
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE0);
 }
 
-void PostFX::GodRaysPass()
+bool PostFX::GodRaysPass()
 {
-    if (!godrays_fbo || !prog_godrays) return;
+    // The direction of the sun, by compass and height.  X is east, Y north, Z up.
+    const float az  = cv_grsunazimuth.value  * (3.14159265f / 180.0f);
+    const float alt = cv_grsunaltitude.value * (3.14159265f / 180.0f);
+    const float w[3] = {cosf(alt) * sinf(az), cosf(alt) * cosf(az), sinf(alt)};
 
-    // --- Project sun world-space direction to screen space ---
-    // World direction from azimuth (compass, degrees) and altitude (elevation, degrees).
-    // Doom uses Z-up, so: X=east, Y=north, Z=up.
-    float az  = cv_grsunazimuth.value  * (3.14159265f / 180.0f);
-    float alt = cv_grsunaltitude.value * (3.14159265f / 180.0f);
-    float wx = cosf(alt) * sinf(az);
-    float wy = cosf(alt) * cosf(az);
-    float wz = sinf(alt);
-
-    // Transform world direction to eye space (use modelview rotation only — no translation).
     GLfloat mv[16], proj[16];
     glGetFloatv(GL_MODELVIEW_MATRIX,  mv);
     glGetFloatv(GL_PROJECTION_MATRIX, proj);
+    const float ex = mv[0]*w[0] + mv[4]*w[1] + mv[8]*w[2];
+    const float ey = mv[1]*w[0] + mv[5]*w[1] + mv[9]*w[2];
+    const float ez = mv[2]*w[0] + mv[6]*w[1] + mv[10]*w[2];
+    const float ahead = -ez; // 1: straight ahead, below 0: behind us
+    if (ahead <= 0.02f)
+        return false;
 
-    float ex = mv[0]*wx + mv[4]*wy + mv[8]*wz;
-    float ey = mv[1]*wx + mv[5]*wy + mv[9]*wz;
-    float ez = mv[2]*wx + mv[6]*wy + mv[10]*wz;
+    Target(godrays_fbo);
+    ShaderProg *p = prog_godrays;
+    Start(p);
+    Bind(p, "uScene", 0, scene_color_tex);
+    Bind(p, "uDepth", 1, scene_depth_tex);
+    Set(p, "uLightPos", proj[0] * ex / ahead * 0.5f + 0.5f, proj[5] * ey / ahead * 0.5f + 0.5f);
+    // they fade while we turn away from the sun
+    Set(p, "uStrength", cv_grgodraysstrength.Get().Float() * min(1.0f, ahead * 3.0f));
+    RenderFullscreenQuad();
+    return true;
+}
 
-    // Project eye-space direction to clip space (standard GL perspective).
-    // clipw = proj[11]*ez (= -ez for standard perspective where proj[11]=-1).
-    float clipw = proj[3]*ex + proj[7]*ey + proj[11]*ez + proj[15];
-    if (clipw <= 0.001f)
-    {
-        // Sun is behind the camera — clear god rays buffer and bail.
-        glBindFramebuffer(GL_FRAMEBUFFER, godrays_fbo);
-        glClearColor(0, 0, 0, 0);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return;
-    }
-    float clipx = proj[0]*ex + proj[4]*ey + proj[8]*ez  + proj[12];
-    float clipy = proj[1]*ex + proj[5]*ey + proj[9]*ez  + proj[13];
-    float sx = (clipx / clipw) * 0.5f + 0.5f;
-    float sy = (clipy / clipw) * 0.5f + 0.5f;
-
-    // --- Render radial-blur god rays into godrays_fbo ---
-    glBindFramebuffer(GL_FRAMEBUFFER, godrays_fbo);
-    glViewport(0, 0, width, height);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_godrays->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, scene_color_tex);
-    GLint l = U(prog_godrays, "uScene");    if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_godrays, "uLightPos");       if (l >= 0) glUniform2f(l, sx, sy);
-    l = U(prog_godrays, "uDensity");        if (l >= 0) glUniform1f(l, 0.9f);
-    l = U(prog_godrays, "uDecay");          if (l >= 0) glUniform1f(l, 0.96f);
-    l = U(prog_godrays, "uWeight");         if (l >= 0) glUniform1f(l, 0.012f);
-    l = U(prog_godrays, "uExposure");       if (l >= 0) glUniform1f(l, 1.0f);
+void PostFX::BloomPass(GLuint src)
+{
+    // what is bright, at half size -> bloom_tex[0]
+    Target(bloom_fbo[0], 2);
+    ShaderProg *p = prog_brightpass;
+    Start(p);
+    Bind(p, "uScene", 0, src);
+    Bind(p, "uLightAccum", 1, GBufferBound() ? GLuint(g_deferredRenderer->GetLightAccumTex()) : s_null_fog_tex);
+    Set(p, "uThreshold", cv_grbloomthreshold.Get().Float());
+    Set(p, "uStrength", cv_grbloomstrength.Get().Float());
     RenderFullscreenQuad();
 
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE0);
+    // spread out, wider each time
+    for (int i = 0; i < 3; i++)
+    {
+        const float step = float(1 << i);
+        Target(bloom_fbo[1], 2);
+        Start(prog_blur_h);
+        Bind(prog_blur_h, "uBloom", 0, bloom_tex[0]);
+        Set(prog_blur_h, "uDir", 2 * step / view_w, 0.0f);
+        RenderFullscreenQuad();
+
+        Target(bloom_fbo[0], 2);
+        Start(prog_blur_v);
+        Bind(prog_blur_v, "uBloom", 0, bloom_tex[1]);
+        Set(prog_blur_v, "uDir", 0.0f, 2 * step / view_h);
+        RenderFullscreenQuad();
+    }
 }
 
 void PostFX::FXAAPass()
 {
-    if (!prog_fxaa || !ldr_tex) return;
-
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(0, 0, width, height);
-
-    prog_fxaa->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, ldr_tex);
-    GLint l = U(prog_fxaa, "uScene");     if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_fxaa, "uTexelSize");       if (l >= 0) glUniform2f(l, 1.0f / width, 1.0f / height);
+    Target(0);
+    Start(prog_fxaa);
+    Bind(prog_fxaa, "uScene", 0, ldr_tex);
+    Set(prog_fxaa, "uTexelSize", 1.0f / view_w, 1.0f / view_h);
     RenderFullscreenQuad();
-
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE0);
-}
-
-void PostFX::BloomPass()
-{
-    if (!prog_brightpass || !prog_blur_h || !prog_blur_v || !prog_composite)
-        return;
-
-    int bw = width / 2, bh = height / 2;
-    if (bw < 1) bw = 1;
-    if (bh < 1) bh = 1;
-
-    // Source: SSAO-composited scene if SSAO ran, otherwise raw scene.
-    GLuint src = (cv_grssao.value && ssao_fbo && ssao_tex) ? ssao_tex : scene_color_tex;
-
-    // --- Bright-pass → bloom_fbo[0] (half res) ---
-    glBindFramebuffer(GL_FRAMEBUFFER, bloom_fbo[0]);
-    glViewport(0, 0, bw, bh);
-    glClear(GL_COLOR_BUFFER_BIT);
-
-    prog_brightpass->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, src);
-    GLint l = U(prog_brightpass, "uScene");     if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_brightpass, "uThreshold");       if (l >= 0) glUniform1f(l, cv_grbloomthreshold.value);
-    l = U(prog_brightpass, "uStrength");        if (l >= 0) glUniform1f(l, cv_grbloomstrength.value);
-    RenderFullscreenQuad();
-
-    // --- Horizontal blur → bloom_fbo[1] ---
-    glBindFramebuffer(GL_FRAMEBUFFER, bloom_fbo[1]);
-    glClear(GL_COLOR_BUFFER_BIT);
-    prog_blur_h->Use();
-    glBindTexture(GL_TEXTURE_2D, bloom_tex[0]);
-    l = U(prog_blur_h, "uBloom"); if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_blur_h, "uDir");   if (l >= 0) glUniform2f(l, 1.0f / bw, 0.0f);
-    RenderFullscreenQuad();
-
-    // --- Vertical blur → bloom_fbo[0] ---
-    glBindFramebuffer(GL_FRAMEBUFFER, bloom_fbo[0]);
-    glClear(GL_COLOR_BUFFER_BIT);
-    prog_blur_v->Use();
-    glBindTexture(GL_TEXTURE_2D, bloom_tex[1]);
-    l = U(prog_blur_v, "uBloom"); if (l >= 0) glUniform1i(l, 0);
-    l = U(prog_blur_v, "uDir");   if (l >= 0) glUniform2f(l, 0.0f, 1.0f / bh);
-    RenderFullscreenQuad();
-
-    // --- Composite scene + bloom → default framebuffer (or LDR FBO if FXAA follows) ---
-    GLuint out_fbo = (cv_grfxaa.value && ldr_fbo) ? ldr_fbo : 0;
-    glBindFramebuffer(GL_FRAMEBUFFER, out_fbo);
-    glViewport(0, 0, width, height);
-
-    prog_composite->Use();
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, src);
-    l = U(prog_composite, "uScene");          if (l >= 0) glUniform1i(l, 0);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, bloom_tex[0]);
-    l = U(prog_composite, "uBloom");          if (l >= 0) glUniform1i(l, 1);
-    // Bind light accumulation texture to unit 2 (black when deferred is off).
-    GLuint lat = (g_deferredRenderer && cv_grdeferred.value)
-                 ? (GLuint)g_deferredRenderer->GetLightAccumTex() : 0;
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, lat);
-    l = U(prog_composite, "uLightAccum");     if (l >= 0) glUniform1i(l, 2);
-    // Bind SSR texture to unit 3 (Phase 4.1; black when SSR disabled).
-    GLuint ssrt = (cv_grssr.value && ssr_tex) ? ssr_tex : 0;
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, ssrt);
-    l = U(prog_composite, "uSSR");            if (l >= 0) glUniform1i(l, 3);
-    float ssrStr = (cv_grssr.value && ssr_tex) ? cv_grssrstrength.value / 100.0f : 0.0f;
-    l = U(prog_composite, "uSSRStrength");    if (l >= 0) glUniform1f(l, ssrStr);
-    // Bind volumetric fog texture to unit 4 (Phase 4.2; transparent when disabled).
-    GLuint vft = (cv_grvolfog.value && volfog_tex) ? volfog_tex : s_null_fog_tex;
-    glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, vft);
-    l = U(prog_composite, "uVolFog");         if (l >= 0) glUniform1i(l, 4);
-    // Bind god rays texture to unit 5 (Phase 5.3); additive blend is safe with tex 0.
-    GLuint grt = (cv_grgodrays.value && godrays_tex) ? godrays_tex : 0;
-    glActiveTexture(GL_TEXTURE5);
-    glBindTexture(GL_TEXTURE_2D, grt);
-    l = U(prog_composite, "uGodRays");           if (l >= 0) glUniform1i(l, 5);
-    float grStr = (cv_grgodrays.value && godrays_tex) ? cv_grgodraysstrength.value : 0.0f;
-    l = U(prog_composite, "uGodRaysStrength");   if (l >= 0) glUniform1f(l, grStr);
-    glActiveTexture(GL_TEXTURE0);
-    l = U(prog_composite, "uBloomIntensity"); if (l >= 0) glUniform1f(l, 1.0f);
-    RenderFullscreenQuad();
-
-    ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
 }
 
 void PostFX::ApplyEffects()
 {
-    if (!fbo_ready) return;
-
-    // Check for any GL errors that arrived before we start the PostFX composite.
-    // Gated under devparm: during the loading-screen phase certain GL operations
-    // (e.g. texture uploads triggered by the first DrawConsole call) can leave a
-    // spurious GL_INVALID_VALUE in the queue before the first real rendered frame.
-    // These are harmless init artifacts; only report them in developer mode.
-    if (devparm)
-    {
-        GLenum err;
-        while ((err = glGetError()) != GL_NO_ERROR)
-            CONS_Printf("PostFX::ApplyEffects entry GL error: 0x%04x\n", err);
-    }
-
-    // Verify the scene FBO is still intact before sampling it (devparm only).
-    if (devparm)
-    {
-        glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
-        GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        if (st != GL_FRAMEBUFFER_COMPLETE)
-            CONS_Printf("PostFX::ApplyEffects: scene_fbo (id=%u) INCOMPLETE: 0x%04x\n",
-                        scene_fbo, st);
-    }
-
-    // Unbind scene FBO — subsequent rendering goes to the default framebuffer.
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-    // Save relevant GL state explicitly (replaces glPushAttrib).
-    GLboolean was_depth, was_cull, was_alpha, was_blend, was_fog, was_tex2d;
-    GLint saved_vp[4];
-    glGetBooleanv(GL_DEPTH_TEST,  &was_depth);
-    glGetBooleanv(GL_CULL_FACE,   &was_cull);
-    glGetBooleanv(GL_ALPHA_TEST,  &was_alpha);
-    glGetBooleanv(GL_BLEND,       &was_blend);
-    glGetBooleanv(GL_FOG,         &was_fog);
-    glGetBooleanv(GL_TEXTURE_2D,  &was_tex2d);
-    glGetIntegerv(GL_VIEWPORT,    saved_vp);
+    // Save the GL state that the passes change.
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_ALPHA_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_FOG);
-    glEnable(GL_TEXTURE_2D);
 
-    // --- SSAO (must run before bloom so bloom picks up the AO-darkened scene) ---
-    if (cv_grssao.value && ssao_fbo)
+    GLuint src = scene_color_tex;
+    if (cv_grssao.value && ssao_fbo && prog_ssao && prog_ssao_blur && prog_ssao_composite)
+    {
         SSAOPass();
+        src = ssao_tex;
+    }
 
-    // --- SSR (Phase 4.1, runs after SSAO so it samples the AO-corrected scene) ---
-    if (cv_grssr.value && ssr_fbo)
+    const bool deferred = GBufferBound();
+    const bool reflect = deferred && cv_grssr.value && ssr_fbo && prog_ssr;
+    if (reflect)
         SSRPass();
 
-    // --- Volumetric fog (Phase 4.2) ---
-    if (cv_grvolfog.value && volfog_fbo)
+    const bool mist = cv_grvolfog.value && volfog_fbo && prog_vol_fog;
+    if (mist)
         VolFogPass();
 
-    // --- God rays (Phase 5.3): radial-blur light shafts from projected sun position ---
-    if (cv_grgodrays.value && godrays_fbo)
-        GodRaysPass();
+    const bool rays = cv_grgodrays.value && godrays_fbo && prog_godrays && GodRaysPass();
 
-    // --- Bloom ---
-    if (cv_grbloom.value)
+    const bool bloom = cv_grbloom.value && prog_brightpass && prog_blur_h && prog_blur_v;
+    if (bloom)
+        BloomPass(src);
+
+    // all of it together, on the screen or, if FXAA follows, in its buffer
+    const bool fxaa = cv_grfxaa.value && ldr_fbo && prog_fxaa;
+    if (prog_composite)
     {
-        BloomPass();
+        const GLuint none = s_null_fog_tex;
+        ShaderProg *p = prog_composite;
+        Target(fxaa ? ldr_fbo : 0);
+        Start(p);
+        Bind(p, "uScene", 0, src);
+        Bind(p, "uBloom", 1, bloom ? bloom_tex[0] : none);
+        Bind(p, "uLightAccum", 2, deferred ? GLuint(g_deferredRenderer->GetLightAccumTex()) : none);
+        Bind(p, "uSSR", 3, reflect ? ssr_tex : none);
+        Bind(p, "uVolFog", 4, mist ? volfog_tex : none);
+        Bind(p, "uGodRays", 5, rays ? godrays_tex : none);
+        RenderFullscreenQuad();
+        if (fxaa)
+            FXAAPass();
     }
     else
     {
-        // No bloom — tone-map the (possibly SSAO-composited) scene directly to screen
-        // (or to the LDR FBO when FXAA follows).
-        GLuint src = (cv_grssao.value && ssao_fbo && ssao_tex)
-                     ? ssao_tex : scene_color_tex;
-        GLuint out_fbo = (cv_grfxaa.value && ldr_fbo) ? ldr_fbo : 0;
-        glBindFramebuffer(GL_FRAMEBUFFER, out_fbo);
-        glViewport(0, 0, width, height);
-        if (prog_tonemapping) {
-            prog_tonemapping->Use();
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, src);
-            GLint l = U(prog_tonemapping, "uHDR"); if (l >= 0) glUniform1i(l, 0);
-            // Bind light accumulation texture to unit 1 (black when deferred is off).
-            GLuint lat = (g_deferredRenderer && cv_grdeferred.value)
-                         ? (GLuint)g_deferredRenderer->GetLightAccumTex() : 0;
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_2D, lat);
-            l = U(prog_tonemapping, "uLightAccum"); if (l >= 0) glUniform1i(l, 1);
-            // Bind SSR texture to unit 2 (Phase 4.1; black when SSR disabled).
-            GLuint ssrt = (cv_grssr.value && ssr_tex) ? ssr_tex : 0;
-            glActiveTexture(GL_TEXTURE2);
-            glBindTexture(GL_TEXTURE_2D, ssrt);
-            l = U(prog_tonemapping, "uSSR");        if (l >= 0) glUniform1i(l, 2);
-            float ssrStr = (cv_grssr.value && ssr_tex) ? cv_grssrstrength.value / 100.0f : 0.0f;
-            l = U(prog_tonemapping, "uSSRStrength"); if (l >= 0) glUniform1f(l, ssrStr);
-            // Bind volumetric fog texture to unit 3 (Phase 4.2; transparent when disabled).
-            GLuint vft = (cv_grvolfog.value && volfog_tex) ? volfog_tex : s_null_fog_tex;
-            glActiveTexture(GL_TEXTURE3);
-            glBindTexture(GL_TEXTURE_2D, vft);
-            l = U(prog_tonemapping, "uVolFog");          if (l >= 0) glUniform1i(l, 3);
-            // Bind god rays texture to unit 4 (Phase 5.3); additive, safe with tex 0.
-            GLuint grt = (cv_grgodrays.value && godrays_tex) ? godrays_tex : 0;
-            glActiveTexture(GL_TEXTURE4);
-            glBindTexture(GL_TEXTURE_2D, grt);
-            l = U(prog_tonemapping, "uGodRays");         if (l >= 0) glUniform1i(l, 4);
-            float grStr = (cv_grgodrays.value && godrays_tex) ? cv_grgodraysstrength.value : 0.0f;
-            l = U(prog_tonemapping, "uGodRaysStrength"); if (l >= 0) glUniform1f(l, grStr);
-            glActiveTexture(GL_TEXTURE0);
-            RenderFullscreenQuad();
-            ShaderProg::DisableShaders();
-        } else {
-            ShaderProg::DisableShaders();
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, src);
-            glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-            glBegin(GL_QUADS);
-            glTexCoord2f(0,0); glVertex2f(-1,-1);
-            glTexCoord2f(1,0); glVertex2f( 1,-1);
-            glTexCoord2f(1,1); glVertex2f( 1, 1);
-            glTexCoord2f(0,1); glVertex2f(-1, 1);
-            glEnd();
-        }
+        // no shaders: at least show the scene
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, scene_fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBlitFramebuffer(view_x, view_y, view_x + view_w, view_y + view_h, view_x, view_y, view_x + view_w,
+                          view_y + view_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
 
-    // --- FXAA (Phase 5.2): anti-alias the LDR output → default framebuffer ---
-    if (cv_grfxaa.value && ldr_fbo)
-        FXAAPass();
-
     ShaderProg::DisableShaders();
-    glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0);
-
-    // Restore GL state (replaces glPopAttrib).
-    if (was_depth)  glEnable(GL_DEPTH_TEST);  else glDisable(GL_DEPTH_TEST);
-    if (was_cull)   glEnable(GL_CULL_FACE);   else glDisable(GL_CULL_FACE);
-    if (was_alpha)  glEnable(GL_ALPHA_TEST);  else glDisable(GL_ALPHA_TEST);
-    if (was_blend)  glEnable(GL_BLEND);       else glDisable(GL_BLEND);
-    if (was_fog)    glEnable(GL_FOG);         else glDisable(GL_FOG);
-    if (was_tex2d)  glEnable(GL_TEXTURE_2D);  else glDisable(GL_TEXTURE_2D);
-    glViewport(saved_vp[0], saved_vp[1], saved_vp[2], saved_vp[3]);
+    for (int i = 5; i >= 0; i--)
+    {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPopAttrib();
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
 void DrawGammaPass(const float gamma[3])
