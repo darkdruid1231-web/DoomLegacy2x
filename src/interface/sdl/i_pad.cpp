@@ -21,6 +21,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "i_pad.h"
+#include "chat.h"
 #include "i_system.h"
 #include "hud.h"
 #include "info.h"
@@ -323,7 +324,14 @@ void Join(SDL_JoystickID id, bool as_new)
 {
     bool playing[PAD_SEATS];
     Playing(playing);
-    int seat = seats.Claim(id, as_new, playing);
+    int seat = -1;
+    // nobody new gets into a network game, but who sits here without a controller takes this one
+    if (game.netgame)
+        for (int k = 1; k < PAD_SEATS && seat < 0; k++)
+            if (playing[k] && seats.PadOf(k) < 0)
+                seats.Seat(id, seat = k);
+    if (seat < 0)
+        seat = seats.Claim(id, as_new, playing);
     if (seat < 0)
     {
         CONS_Message("No room for another player.\n");
@@ -490,6 +498,10 @@ void Pressed(Device &d, int seat, int input)
         case padbind::ITEMPREV: Inventory(seat, gc_invprev); break;
         case padbind::ITEMNEXT: Inventory(seat, gc_invnext); break;
         case padbind::ITEMUSE: Inventory(seat, gc_invuse); break;
+        case padbind::CHAT:
+            modern::UsedPad(true);
+            chat::Start(seat);
+            break;
         default: break; // the others are asked for as long as they are held
     }
 }
@@ -500,6 +512,21 @@ void ButtonDown(SDL_JoystickID id, int button)
     if (i == devices.end())
         return;
     button = ByLabel(i->second.handle, button);
+
+    if (!Menu::active && chat::Open())
+    {
+        switch (button)
+        {
+            case SDL_GAMEPAD_BUTTON_SOUTH: chat::Press(chat::SEND); break;
+            case SDL_GAMEPAD_BUTTON_START:
+            case SDL_GAMEPAD_BUTTON_EAST: chat::Press(chat::CLOSE); break;
+            case SDL_GAMEPAD_BUTTON_WEST: chat::Press(chat::ERASE); break;
+            case SDL_GAMEPAD_BUTTON_NORTH: chat::Press(chat::TEAM); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: PostKey(KEY_PGUP); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: PostKey(KEY_PGDN); break;
+        }
+        return;
+    }
 
     if (Menu::active)
     {
@@ -900,8 +927,8 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         G_LookAtMap(seat, pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
                     x * width, -y * width);
     }
-    // what is held for the map does nothing else, not even when that closes, until it is let go
-    d.on_map = held & (map ? MAP_BUTTONS : d.on_map);
+    // what is held for the map or the chat does nothing else, not even when that closes, until it is let go
+    d.on_map = held & (map ? MAP_BUTTONS : chat::Open() ? ~TRIGGERS : d.on_map);
     const unsigned free = held & ~d.on_map;
     const padbind::Layout &buttons = LocalPlayers[seat].pad_buttons;
 

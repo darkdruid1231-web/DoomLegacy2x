@@ -30,7 +30,9 @@
 #include "doomdef.h"
 
 #include "d_event.h"
+#include "chat.h"
 #include "match_screens.h"
+#include "modern.h"
 #include "hud.h"
 #include "splitlayout.h"
 
@@ -158,7 +160,7 @@ bool HUD::Responder(event_t *ev)
     if (!chat_on)
     {
         // enter chat mode
-        if (ev->data1 == gk_talk)
+        if (!modern::Wanted() && (ev->data1 == commoncontrols[gk_talk][0] || ev->data1 == commoncontrols[gk_talk][1]))
         {
             chat_on = true;
             return true;
@@ -412,7 +414,10 @@ void HUD::Ticker()
             switch (m.type)
             {
                 case PlayerInfo::M_CONSOLE:
-                    CONS_Message("%s\n", m.msg.c_str());
+                    if (match::AboutDeath(m.msg))
+                        CONS_Printf("%s\n", m.msg.c_str());
+                    else
+                        CONS_Message("%s\n", m.msg.c_str());
                     break;
                 case PlayerInfo::M_HUD:
                     tips.push_back(new HudTip(m.msg, m.extradata));
@@ -578,10 +583,13 @@ void HUD::DrawCommon()
             font_t::GetMenuFont()->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
     }
 
+    float top = 26;
     if (match::Active())
-        match::DrawInGame(drawscore);
+        top = match::DrawInGame(drawscore);
     else if (drawscore) // draw deathmatch rankings
         HU_drawDeathmatchRankings();
+
+    chat::Draw(top);
 
     DrawTips();
     DrawPics();

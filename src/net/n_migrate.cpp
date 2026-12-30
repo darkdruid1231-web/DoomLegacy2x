@@ -22,6 +22,7 @@
 #include "i_system.h"
 #include "lnet.h"
 #include "n_connection.h"
+#include "chat.h"
 #include "n_interface.h"
 #include "n_netwait.h"
 #include "successor.h"
@@ -389,7 +390,7 @@ void LNetInterface::CL_Migrate()
 
     if (!p.me || p.alt.valid)
     {
-        CONS_Message("The host has left. Looking for the new one...\n");
+        chat::Notice("The host has left. Looking for the new one...");
         NetWait_EndJoiner(); // we may have been waiting for the game to start
         const Address first = p.me ? p.alt : p.host;
         CL_Connect(first);
@@ -449,7 +450,7 @@ void LNetInterface::CL_BecomeHost(const MigrationPlan &p)
 
     expected = p.others;
     migrate_deadline = I_GetTics() + MIGRATE_WAIT * TICRATE;
-    CONS_Message("The host has left. You are the host now.\n");
+    chat::Notice("The host has left. You are the host now.");
 }
 
 bool LNetInterface::MigrationWaiting()

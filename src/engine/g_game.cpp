@@ -32,6 +32,7 @@
 #include "dstrings.h"
 #include "interp.h"
 #include "g_game.h"
+#include "chat.h"
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
 #include "i_pad.h"
@@ -519,6 +520,7 @@ void GameInfo::Display()
 
         case GS_INTERMISSION:
             wi.Drawer();
+            chat::Draw(26);
             break;
 
         case GS_FINALE:

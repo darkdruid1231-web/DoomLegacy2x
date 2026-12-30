@@ -43,6 +43,7 @@
 #include "s_sound.h"
 
 #include "g_game.h"
+#include "chat.h"
 #include "game_list.h"
 #include "modern.h"
 #include "g_level.h"
@@ -966,7 +967,8 @@ void LNetInterface::DeliverChat(int from, int to, const std::string &msg)
                                 TeamOf(LocalPlayers[j].info->number)))
         {
             std::string line = netchat::Format(f->second->name, target, text);
-            CONS_Message("%s", line.c_str());
+            if (!chat::Heard(f->second->name, f->second->options.color, target != 0, text))
+                CONS_Message("%s", line.c_str());
             if (chat_hook)
                 chat_hook(line);
             shown = true;
@@ -1344,7 +1346,7 @@ void LNetInterface::SV_DoMapChange(int mapnumber, int entrypoint)
 
 void LNetInterface::SV_Notice(const std::string &text, const LConnection *except)
 {
-    CONS_Message("%s\n", text.c_str());
+    chat::Notice(text);
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_NOTICE_S2C));

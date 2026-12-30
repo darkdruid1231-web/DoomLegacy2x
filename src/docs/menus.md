@@ -136,6 +136,18 @@ With the modern menus, a game with more than one player also shows:
 Equal scores share a place. The classic menus keep the classic screens. In a deathmatch without
 teams all can hurt each other; `teamdamage` is about teams and co-op only.
 
+## Talking to the others
+
+In a game with players elsewhere (`engine/hud/chat.cpp`), what they write is at the bottom left,
+with their names in their colors, and fades. `T`, or up on the d-pad, opens the window: there is
+what was said before (Page Up), and a line to write. Tab, or Y, changes between everyone and the
+team, where there are teams; Enter, or A, sends; Esc, or B, closes. On a Steam Deck its keyboard
+opens. The stick goes on moving you meanwhile. *Options, Menus, Chat* turns all of it off.
+
+What happens to the others is at the top right: who got whom, how somebody died, who came and
+left. What you pick up and find is at the top left, for you alone (*Messages*). The classic menus
+have everything at the top, as before.
+
 ## Pictures of the episodes
 
 An episode shows the map that the game draws between its levels. One without a map in a game

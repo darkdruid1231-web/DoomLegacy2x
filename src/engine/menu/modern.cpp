@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "doomdef.h"
+#include "chat.h"
 #include "chex.h"
 #include "command.h"
 #include "console.h"
@@ -91,6 +92,7 @@ void Register()
     cv_menustyle.Reg();
     cv_menubehind.Reg();
     cv_menubuttons.Reg();
+    chat::Register();
 }
 
 bool Wanted()
@@ -1051,6 +1053,8 @@ static std::vector<Item> OptionItems(int tab)
                             "The title pictures and recorded demos of the game go on beside the main menu. Or the "
                             "title picture stands still."));
             r.push_back(MessagesOf(0));
+            r.push_back(Var("Chat", chat::Setting(),
+                            "What the others write in a game on your network or online. Off: you see nothing of it."));
             r.push_back(Var("Button names", cv_menubuttons,
                             "Automatic follows what you touched last. The names in the bar at the bottom change "
                             "with it."));
@@ -1830,6 +1834,22 @@ std::string MapTitle(const MapInfo *m)
     if (!m)
         return "";
     std::string name = m->nicename, lump = m->lumpname;
+    // Doom II says "level 1: entryway"
+    const std::string level = "level ";
+    size_t at = 0;
+    while (at < level.size() && at < name.size() && tolower(byte(name[at])) == level[at])
+        at++;
+    const size_t number = at;
+    if (at == level.size())
+        while (at < name.size() && isdigit(byte(name[at])))
+            at++;
+    if (at > number && !name.compare(at, 2, ": "))
+    {
+        name.erase(0, at + 2);
+        for (size_t i = 0; i < name.size(); i++)
+            if (!i || name[i - 1] == ' ')
+                name[i] = char(toupper(byte(name[i])));
+    }
     for (char &c : lump)
         c = char(toupper(byte(c)));
     // many are called "E1M1: Hangar" already
@@ -2938,7 +2958,7 @@ static void DrawInfo()
         {
             const int a = LocalPlayers[0].pad_buttons.action[k];
             // Doom has nothing to carry along
-            if (a != padbind::NOTHING && (a < padbind::ITEMPREV || game.inventory))
+            if (a != padbind::NOTHING && (a < padbind::ITEMPREV || a == padbind::CHAT || game.inventory))
                 r.push_back({I_PadInputName(k), padbind::ActionName(a)});
         }
         r.push_back({b(START), "This menu"});
@@ -2968,7 +2988,7 @@ static void DrawInfo()
                     {gc_speed, "Run"},            {gc_prevweapon, "Previous weapon"}, {gc_nextweapon, "Next weapon"}};
         for (const auto &k : keys)
             r.push_back({KeyNames(gamecontrol[0][k.control]), k.what});
-        r.push_back({KeyNames(commoncontrols[gk_talk]), "Talk"});
+        r.push_back({KeyNames(commoncontrols[gk_talk]), "Chat"});
         r.push_back({KeyNames(commoncontrols[gk_scores]), "Scores"});
     }
     // closer together when there are many
@@ -3391,6 +3411,13 @@ bool Pointer(Menu::pointer_t what, float x, float y)
         pressed = false;
         return false;
     }
+    // a mouse that lies still does not take the row from the keys, whatever windows come and go
+    static float last_x = -1, last_y = -1;
+    const bool still = what == Menu::POINTER_MOVE && x == last_x && y == last_y;
+    last_x = x;
+    last_y = y;
+    if (still)
+        return false;
     Point(x, y);
     if (what == Menu::POINTER_DOWN)
     {
