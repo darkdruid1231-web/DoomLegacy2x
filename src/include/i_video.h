@@ -24,6 +24,7 @@
 #ifndef i_video_h
 #define i_video_h 1
 
+#include <vector>
 #include "doomtype.h"
 
 enum rendermode_t
@@ -58,6 +59,21 @@ void I_SetGLVSync(); ///< as cv_vsync says
 int I_NumVideoModes();
 const char *I_GetVideoModeName(unsigned modenum);
 int I_GetVideoModeForSize(int w, int h);
+
+/// The shape of a picture, as a value of the variable aspectratio: 4 for 4:3, 5 for 5:4, 3 for 3:2, 10 for
+/// 16:10, 16 for 16:9, 21 for 21:9, 32 for 32:9.  -1 for any other.
+int I_AspectRatioOf(int w, int h);
+
+struct videosize_t
+{
+    int w, h;
+};
+/// Every resolution this screen has in a display mode (a value of the variable fullscreen), of all shapes.
+std::vector<videosize_t> I_VideoSizes(int dispmode);
+/// The size of the picture in a borderless window, "1280x720" or anything else for that of the screen.
+extern struct consvar_t cv_borderless_size;
+/// Is the picture smaller than the screen it fills?
+bool I_PictureStretched();
 void I_GetDesktopResolution(int &w, int &h);
 void I_GetDisplayUsableBounds(int &w, int &h);
 

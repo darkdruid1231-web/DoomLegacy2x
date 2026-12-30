@@ -142,6 +142,7 @@ private:
   GLfloat glversion;  ///< Current (runtime) OpenGL version (major.minor).
 
   SDL_Window *screen;    ///< Main screen window (SDL2)
+  void PictureSize(int &w, int &h) const;
   SDL_GLContext glCtx;   ///< OpenGL context (SDL2)
   GLint viewportw; ///< Width of current viewport in pixels.
   GLint viewporth; ///< Height of current viewport in pixels.

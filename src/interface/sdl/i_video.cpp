@@ -146,34 +146,25 @@ static SDL_DisplayID GetActiveDisplayIndex()
     return SDL_GetPrimaryDisplay();
 }
 
+int I_AspectRatioOf(int w, int h)
+{
+    static const struct
+    {
+        int value;
+        float ratio;
+    } shapes[] = {{4, 4 / 3.0f},   {5, 5 / 4.0f},   {3, 3 / 2.0f},  {10, 16 / 10.0f},
+                  {16, 16 / 9.0f}, {21, 21 / 9.0f}, {32, 32 / 9.0f}};
+    if (h <= 0)
+        return -1;
+    for (const auto &s : shapes)
+        if (fabsf(float(w) / h - s.ratio) <= 0.03f * s.ratio) // 1366x768 and 3840x1600 have the shape nearly
+            return s.value;
+    return -1;
+}
+
 static bool AspectRatioMatches(int w, int h)
 {
-    if (h <= 0)
-        return false;
-
-    int mode = cv_aspectratio.value;
-    if (mode == 0)
-        return true;
-
-    float ratio = (float)w / (float)h;
-    float target = 0.0f;
-    switch (mode)
-    {
-        case 4: // 4:3
-            target = 4.0f / 3.0f;
-            break;
-        case 16: // 16:9
-            target = 16.0f / 9.0f;
-            break;
-        case 21: // 21:9
-            target = 21.0f / 9.0f;
-            break;
-        default:
-            return true;
-    }
-
-    const float tolerance = 0.02f; // allow common variants like 1366x768 and 2560x1080
-    return fabsf(ratio - target) / target <= tolerance;
+    return h > 0 && (cv_aspectratio.value == 0 || I_AspectRatioOf(w, h) == cv_aspectratio.value);
 }
 
 static void AddUniqueMode(std::vector<vidmode_t> &list, int w, int h)
@@ -275,8 +266,13 @@ static void BuildDisplayModeLists()
 
     // Add common windowed sizes so typical resolutions appear even if not in the mode list.
     const int common_modes[][2] = {
+        {640, 400},
         {640, 480},
         {800, 600},
+        {960, 540},
+        {960, 600},
+        {1024, 576},
+        {1024, 640},
         {1024, 768},
         {1152, 864},
         {1280, 720},
@@ -490,6 +486,31 @@ int I_NumVideoModes()
     return (int)windowedModes.size();
 }
 
+std::vector<videosize_t> I_VideoSizes(int dispmode)
+{
+    // the lists are of the shape that the classic menus have chosen
+    const int shape = cv_aspectratio.value;
+    cv_aspectratio.value = 0;
+    BuildDisplayModeLists();
+    std::vector<vidmode_t> list = dispmode == 1 ? fullscreenModes : windowedModes;
+    if (dispmode == 2)
+    {
+        // the picture is enlarged there: anything that is not larger than the screen
+        for (const vidmode_t &m : fullscreenModes)
+            AddUniqueMode(list, m.w, m.h);
+        int w, h;
+        I_GetDesktopResolution(w, h);
+        AddUniqueMode(list, w, h);
+        list.erase(std::remove_if(list.begin(), list.end(),
+                                  [=](const vidmode_t &m) { return m.w > w || m.h > h; }), list.end());
+    }
+    cv_aspectratio.value = shape;
+    std::vector<videosize_t> r;
+    for (const vidmode_t &m : list)
+        r.push_back({m.w, m.h});
+    return r;
+}
+
 const char *I_GetVideoModeName(unsigned n)
 {
     BuildDisplayModeLists();
@@ -578,7 +599,10 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h)
 // Makes the software mode window and what draws into it, at vid.width x vid.height.
 static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
 {
-    sdlWindow = SDL_CreateWindow("Doom Legacy", vid.width, vid.height,
+    int w = vid.width, h = vid.height;
+    if (dispmode == 2)
+        I_GetDesktopResolution(w, h);
+    sdlWindow = SDL_CreateWindow("Doom Legacy", w, h,
         windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY | (I_HandoverPending() ? SDL_WINDOW_HIDDEN : 0));
     if (sdlWindow == NULL)
         return false;
@@ -614,6 +638,11 @@ static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
     return true;
 }
 
+consvar_t cv_borderless_size = {"borderlesssize", "Screen", CV_SAVE, NULL};
+static bool stretched = false;
+
+bool I_PictureStretched() { return stretched; }
+
 int I_SetVideoMode(int modeNum)
 {
     vid.modenum = modeNum;
@@ -627,10 +656,19 @@ int I_SetVideoMode(int modeNum)
 
     int log_bpp = (rendermode == render_soft) ? vid.BitsPerPixel : cv_scr_depth.value;
 
+    stretched = false;
     if (dispmode == 2)
     {
-        // Borderless: always use desktop resolution
+        // Borderless: the window has the desktop resolution, a smaller picture is enlarged to it
+        int w = 0, h = 0;
         I_GetDesktopResolution(vid.width, vid.height);
+        if (sscanf(cv_borderless_size.str, "%dx%d", &w, &h) == 2 && w >= BASEVIDWIDTH && h >= BASEVIDHEIGHT &&
+            w <= vid.width && h <= vid.height)
+        {
+            stretched = w != vid.width || h != vid.height;
+            vid.width = w;
+            vid.height = h;
+        }
         CONS_Debug(dbg::CAT_VIDEO, "I_SetVideoMode: borderless %d x %d (%d bpp)\n",
                     vid.width, vid.height, log_bpp);
     }
@@ -741,6 +779,16 @@ void I_WindowToScreen(float &x, float &y)
 {
     if (rendermode == render_opengl)
     {
+        if (stretched)
+        {
+            // as DrawStretchPass() puts it
+            int w = 0, h = 0;
+            I_GetDesktopResolution(w, h);
+            const float scale = std::min(float(w) / vid.width, float(h) / vid.height);
+            const float across = vid.width * scale / w, down = vid.height * scale / h;
+            x = (x - (1 - across) / 2) / across;
+            y = (y - (1 - down) / 2) / down;
+        }
         x *= vid.width;
         y *= vid.height;
         return;
