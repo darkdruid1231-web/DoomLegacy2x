@@ -1195,6 +1195,11 @@ add_test(NAME split_bar
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_split_bar.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(split_bar PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# steam_keyboard - a text box brings up Steam's keyboard on a Steam Deck.
+add_test(NAME steam_keyboard
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_steam_keyboard.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(steam_keyboard PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # menu_pointer - the menu by finger, mouse and stick, and the dark picture behind it.
 add_test(NAME menu_pointer
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_menu_pointer.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

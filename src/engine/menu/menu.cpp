@@ -425,6 +425,8 @@ class TextBox
         return active;
     };
 
+    void Show(const menuitem_t *m); ///< the on-screen keyboard
+
     void Open(menuitem_t *m)
     {
         active = true;
@@ -433,6 +435,7 @@ class TextBox
         cv = item->GetCV();
         text = cv->str;
         callback = NULL;
+        Show(m);
     };
 
     // perhaps not as nice as it could be...
@@ -445,6 +448,7 @@ class TextBox
         text = str;
         callback = cb;
         parameter = param;
+        Show(m);
     }
 
     void Input(unsigned char ch);
@@ -493,6 +497,18 @@ void M_HandleFogColor(char key)
 }
 */
 
+void TextBox::Show(const menuitem_t *m)
+{
+    const int row = m - Menu::currentMenu->items;
+    for (const Spot &s : spots)
+        if (s.kind == Spot::ROW && s.value == row)
+        {
+            I_StartTyping(s.x, s.y, s.w, s.h);
+            return;
+        }
+    I_StartTyping(0, 0, BASEVIDWIDTH, STRINGHEIGHT); // not drawn yet
+}
+
 void TextBox::Input(unsigned char ch)
 {
     int n = text.length();
@@ -517,6 +533,7 @@ void TextBox::Input(unsigned char ch)
         case KEY_ESCAPE:
             text.clear();
             item->flags &= ~IT_TEXTBOX_IN_USE;
+            I_StopTyping();
             item = NULL;
             cv = NULL;
             active = false;
@@ -3516,7 +3533,8 @@ bool Menu::Responder(event_t *ev)
     // textbox...
     if (textbox.Active())
     {
-        textbox.Input(ch);
+        // what was typed, with Shift: a name has capitals and an address a colon
+        textbox.Input(ev->data2 >= 32 && ev->data2 < 127 ? ev->data2 : ch);
         return true;
     }
 
