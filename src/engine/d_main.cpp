@@ -1096,6 +1096,12 @@ bool D_DoomMain()
     // registered, so saved video/input/sound settings are properly applied.
     M_FirstLoadConfig(true);
     S.UpgradeSettings();
+    if (!game.dedicated)
+    {
+        extern void OGL_UpgradeSettings();
+        Interp_UpgradeSettings();
+        OGL_UpgradeSettings(); // in software mode too: the menus show them
+    }
     NetWait_ParseCommandLine(); // -server N wins over the saved wait_players
 
     // Convert old static game data structures into dynamic ones.

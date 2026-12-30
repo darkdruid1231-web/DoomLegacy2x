@@ -12,6 +12,9 @@
 
 extern consvar_t cv_interpolate; ///< "smoothmotion"
 
+void Interp_Register();
+/// Switch it on once for settings saved when it was off by default.  Call after the config is read.
+void Interp_UpgradeSettings();
 /// Is the game being drawn between tics?
 bool Interp_Active();
 /// Note where everything is.  Call before a level tic.
