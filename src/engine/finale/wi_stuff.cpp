@@ -32,6 +32,7 @@
 #include "hud.h"
 #include "match_screens.h"
 #include "wi_stuff.h"
+#include "chex.h"
 #include "g_umapinfo.h"
 
 #include "g_game.h"
@@ -1398,6 +1399,7 @@ void Intermission::DrawMatch()
         if ((game.mode == gm_doom1 || game.mode == gm_heretic) && episode >= 1 && episode <= 3 && last % 10 < NUMMAPS)
         {
             m.spots = reinterpret_cast<const int(*)[2]>((game.mode == gm_heretic ? HereticMapSpots : DoomMapSpots)[episode - 1]);
+            m.scene = D_IsChexQuest(); // the warrior, not a map
             m.next_too = show_yah && next % 10 < NUMMAPS;
             m.been = splat;
             m.here = yah[0];
