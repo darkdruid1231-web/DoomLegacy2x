@@ -19,15 +19,16 @@ void G_ToggleMapOfPlayer(int seat);
 /// Whether a seat's player is looking at their map.
 bool G_MapOfPlayer(int seat);
 
-/// Their controller works that map, once a tic: zoom in (1) or out (-1), and move it by a part of
-/// its width.
-void G_LookAtMap(int seat, int zoom, float x, float y);
+/// Their controller works that map, once a tic: zoom in (1) or out (-1) or slower, and move it
+/// by a part of its width.
+void G_LookAtMap(int seat, float zoom, float x, float y);
 
 /// The map goes back to the player and stays with them.
 void G_FollowOnMap(int seat);
 
-/// Leaves a number on the map.  Not in split screen, where the views share the numbers.
+/// Marks the middle of their map, or clears the mark they have: everybody has one of their own.
 void G_MarkMap(int seat);
+bool G_MapMarked(int seat);
 
 /// For tests: the maps that are open and what they show, "" if none is.
 std::string G_DescribeMaps();

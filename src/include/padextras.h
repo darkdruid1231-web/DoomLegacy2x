@@ -31,6 +31,8 @@ enum Button
     Y,
     L1,
     R1,
+    L2,
+    R2,
     NUM_BUTTONS
 };
 
@@ -38,10 +40,10 @@ enum Button
 inline const char *ButtonName(Kind k, Button b)
 {
     static const char *const names[4][NUM_BUTTONS] = {
-        {"A", "B", "Start", "Back", "X", "Y", "LB", "RB"},
-        {"Cross", "Circle", "Options", "Share", "Square", "Triangle", "L1", "R1"},
-        {"A", "B", "+", "-", "X", "Y", "L", "R"},
-        {"A", "B", "Start", "Back", "X", "Y", "L1", "R1"}};
+        {"A", "B", "Start", "Back", "X", "Y", "LB", "RB", "LT", "RT"},
+        {"Cross", "Circle", "Options", "Share", "Square", "Triangle", "L1", "R1", "L2", "R2"},
+        {"A", "B", "+", "-", "X", "Y", "L", "R", "ZL", "ZR"},
+        {"A", "B", "Start", "Back", "X", "Y", "L1", "R1", "L2", "R2"}};
     return names[k][b];
 }
 

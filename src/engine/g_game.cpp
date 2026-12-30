@@ -631,7 +631,7 @@ bool G_MapOfPlayer(int seat)
     return cv_splitscreen.value ? split_map[seat] : seat == 0 && automap.active;
 }
 
-void G_LookAtMap(int seat, int zoom, float x, float y)
+void G_LookAtMap(int seat, float zoom, float x, float y)
 {
     if (!G_MapOfPlayer(seat))
         return;
@@ -641,8 +641,7 @@ void G_LookAtMap(int seat, int zoom, float x, float y)
         return;
     }
     MapLook &l = split_look[seat];
-    if (zoom)
-        l.zoom *= zoom > 0 ? 1.04f : 1 / 1.04f;
+    l.zoom *= PadZoom(zoom);
     if (x || y)
     {
         l.follow = false;
@@ -663,8 +662,18 @@ void G_FollowOnMap(int seat)
 
 void G_MarkMap(int seat)
 {
-    if (G_MapOfPlayer(seat) && !cv_splitscreen.value)
+    if (!G_MapOfPlayer(seat))
+        return;
+    if (!cv_splitscreen.value)
         automap.Mark();
+    else if (LocalPlayers[seat].info && split_look[seat].width > 0) // else never seen yet
+        automap.Mark(seat, LocalPlayers[seat].info->mp, split_look[seat].centre);
+}
+
+bool G_MapMarked(int seat)
+{
+    const PlayerInfo *p = seat >= 0 && seat < NUM_LOCALHUMANS ? LocalPlayers[seat].info : NULL;
+    return p && automap.MarkOf(seat, p->mp);
 }
 
 std::string G_DescribeMaps()
@@ -678,6 +687,12 @@ std::string G_DescribeMaps()
             snprintf(line, sizeof(line), " map %d at %.0f %.0f, %.0f wide%s", k, l.centre.x.Float(),
                      l.centre.y.Float(), l.width.Float(), l.follow ? ", following" : "");
             all += line;
+            if (G_MapMarked(k))
+            {
+                const mpoint_t at = *automap.MarkOf(k, LocalPlayers[k].info->mp);
+                snprintf(line, sizeof(line), ", marked %.0f %.0f", at.x.Float(), at.y.Float());
+                all += line;
+            }
         }
     return all;
 }
@@ -729,7 +744,7 @@ void GameInfo::Drawer()
                 // above the status bar, like the view it replaces
                 SplitCell c = SplitViewCell(n, i, vid.width, vid.height);
                 int bar = cv_viewsize.value > 10 ? 0 : hud.stbarheight / SplitShrink(n);
-                automap.DrawView(p->pawn, split_look[seat], c.x, c.y, c.w, c.h - bar);
+                automap.DrawView(seat, p->pawn, split_look[seat], c.x, c.y, c.w, c.h - bar);
             }
             else if (rendermode == render_opengl)
                 oglrenderer->RenderPlayerView(p);

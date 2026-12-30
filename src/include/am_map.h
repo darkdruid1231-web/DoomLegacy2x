@@ -25,6 +25,9 @@
 #ifndef am_map_h
 #define am_map_h 1
 
+#include <math.h>
+
+#include "doomdef.h"
 #include "doomtype.h"
 #include "m_fixed.h"
 
@@ -42,6 +45,12 @@ struct mpoint_t
 {
     fixed_t x, y;
 };
+
+/// How much nearer a tic of a controller's zoom (-1 to 1) brings the map: five times a second.
+inline float PadZoom(float zoom)
+{
+    return powf(1.047f, zoom);
+}
 
 /// \brief Which part of the map a split-screen view shows.
 struct MapLook
@@ -71,11 +80,11 @@ class AutoMap
 
     class Material *mapback; ///< possible automap background
 
-    Material *marknums[10]; // numbers used for marking by the automap
-
-    static const int AM_NUMMARKPOINTS = 10;
-    mpoint_t markpoints[AM_NUMMARKPOINTS]; // where the points are
-    int markpointnum;                      // next point to be assigned
+    struct
+    {
+        const class Map *mp; ///< the map it is on, NULL for none
+        mpoint_t at;
+    } marks[NUM_LOCALHUMANS]; ///< one for each local player
 
   public:
     bool active;      ///< is the AutoMap currently open?
@@ -99,30 +108,36 @@ class AutoMap
     // called after a map change
     // void Reset(const PlayerPawn *p);
 
-    /// A controller works the open map: zoom in (1) or out (-1), and move by a part of its width.
-    void Look(int zoom, float x, float y);
+    /// A controller works the open map: zoom in (1) or out (-1) or slower, and move by a part of
+    /// its width.
+    void Look(float zoom, float x, float y);
     /// Centre on the player again and stay with them.
     void Follow();
-    /// Leave a number in the middle of the map, and say so.
+    /// Player 1 marks the middle of the open map, or clears the mark they have.
     void Mark();
+    /// The same for the player of a seat, at a place of their own.
+    void Mark(int seat, const class Map *m, const mpoint_t &at);
+    void ClearMark(int seat);
+    /// Where the player of a seat has their mark on this map, or NULL.
+    const mpoint_t *MarkOf(int seat, const class Map *m) const;
+    /// This map goes away, and the marks on it.
+    void Forget(const class Map *m);
     /// For tests: where the middle is, how much is seen, and whether it follows the player.
     MapLook Looking() const;
 
-    void addMark();
-    void clearMarks();
     void restoreScaleAndLoc();
     void changeWindowLoc();
 
     // drawing
     void Drawer();
     /// Split screen: draw p's map in the box (screen pixels) of p's view.
-    void DrawView(const PlayerPawn *p, MapLook &look, int x, int y, int w, int h);
+    void DrawView(int seat, const PlayerPawn *p, MapLook &look, int x, int y, int w, int h);
     void clearFB(int color);
     void drawGrid(int color);
     void drawWalls();
     void drawPlayers();
     void drawThings(int colors, int colorrange);
-    void drawMarks();
+    void drawMark(int seat);
 };
 
 extern AutoMap automap;

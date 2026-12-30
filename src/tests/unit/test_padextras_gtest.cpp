@@ -21,6 +21,9 @@ TEST(PadButtons, AreCalledWhatIsPrintedOnThem)
     EXPECT_STREQ("Circle", ButtonName(PLAYSTATION, B));
     EXPECT_STREQ("LB", ButtonName(XBOX, L1));
     EXPECT_STREQ("L1", ButtonName(DECK, L1));
+    EXPECT_STREQ("R2", ButtonName(DECK, R2));
+    EXPECT_STREQ("LT", ButtonName(XBOX, L2));
+    EXPECT_STREQ("ZR", ButtonName(SWITCH, R2));
     EXPECT_STREQ("R", ButtonName(SWITCH, R1));
     EXPECT_STREQ("Triangle", ButtonName(PLAYSTATION, Y));
 }
