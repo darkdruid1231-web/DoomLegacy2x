@@ -421,6 +421,12 @@ target_include_directories(test_padsetup_gtest PRIVATE ${CMAKE_SOURCE_DIR}/inclu
 target_link_libraries(test_padsetup_gtest PRIVATE gtest gtest_main)
 add_test(NAME padsetup_gtest COMMAND test_padsetup_gtest)
 
+# test_padbind_gtest - what each button of a controller does.
+add_executable(test_padbind_gtest unit/test_padbind_gtest.cpp)
+target_include_directories(test_padbind_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_padbind_gtest PRIVATE gtest gtest_main)
+add_test(NAME padbind_gtest COMMAND test_padbind_gtest)
+
 # test_padextras_gtest — button names, light colour, rumble and gyro of a controller.
 add_executable(test_padextras_gtest unit/test_padextras_gtest.cpp)
 target_include_directories(test_padextras_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -643,7 +649,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # The modern menus: keyboard, mouse, controller, the switch to the classic ones.
-foreach(_s keys mouse pad style small demo look episodes lobby match)
+foreach(_s keys mouse pad style small demo look episodes lobby match buttons)
   add_test(NAME modern_menus_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -671,6 +677,12 @@ foreach(_s single split)
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(pad_map_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endforeach()
+
+# ... and chooses and uses what the player carries; skipped without heretic.wad in the build directory.
+add_test(NAME pad_items
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_items.py
+        ${CMAKE_BINARY_DIR}/heretic.wad ${CMAKE_BINARY_DIR})
+set_tests_properties(pad_items PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
 # The same in Heretic; skipped without heretic.wad in the build directory.
 foreach(_s combat join kick maps warp dm bots)

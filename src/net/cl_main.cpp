@@ -250,6 +250,11 @@ void Command_Player_f()
         p->pad_gyroturn = max(25, min(ival, 600));
     else if (!strcasecmp(attr, "gyrolook"))
         p->pad_gyrolook = max(25, min(ival, 600));
+    else if (!strncasecmp(attr, "button_", 7))
+    {
+        if (!p->pad_buttons.Set(attr + 7, val))
+            CONS_Printf("No button '%s', or nothing called '%s' for it to do.\n", attr + 7, val);
+    }
     else if (!strcasecmp(attr, "autoaim"))
         p->autoaim = ival;
     else if (!strcasecmp(attr, "messages"))

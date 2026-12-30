@@ -324,6 +324,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
     Reset(false, true); // clear score, frags...
 
     cmd.Clear();
+    item_wanted = 0;
     invTics = invSlot = invPos = 0;
     pendingCmds.Clear();
     last_seq = 0;

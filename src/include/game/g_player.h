@@ -24,6 +24,7 @@
 #ifndef g_player_h
 #define g_player_h 1
 
+#include "padbind.h"
 #include "padsetup.h"
 #include "cmdqueue.h"
 #include "core/ISerializer.h"
@@ -116,6 +117,7 @@ class LocalPlayerInfo : public PlayerOptions
     int pad_gyrolook = padsetup::GYRO_LOOK_SPEED; ///< up and down, percent
     int pad_turning = 100; ///< percent
     int pad_deadzone = 20; ///< percent
+    padbind::Layout pad_buttons;
     //@}
 
     int pnumber;            ///< player number the server sent during joining
@@ -245,6 +247,7 @@ class PlayerInfo : public NetConnection
     /// 1x d_player.h:216: status bar pickup flash timers (cvar pickupflash), counted down in Ticker.
     Uint8 key_pickup, health_pickup, armor_pickup, ammo_pickup, weapon_pickup;
     int itemuse;
+    int item_wanted = 0; ///< artifact type + 1 to use in the next ticcmd, 0 none
     //@}
 
     PlayerOptions options; ///< Player preferences.

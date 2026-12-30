@@ -63,6 +63,12 @@ std::string I_PadYesNo();
 /// What is printed on a button of the controller that works the menu (or of any there is).
 std::string I_PadButtonName(padextras::Button b);
 
+/// ... and on one that can be given something else to do, \p input of padbind::Input.
+std::string I_PadInputName(int input);
+
+/// Whether player 1's controller can feel being turned.  True as long as there is none to ask.
+bool I_PadFeelsTurning();
+
 /// The game ends: leave the controllers as they were.
 void I_PadShutdown();
 

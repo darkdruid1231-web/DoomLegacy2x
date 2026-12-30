@@ -46,6 +46,22 @@ A controller with a light shows its player's colour. PlayStation and Switch
 controllers are told about with the names printed on their buttons (**Cross** for
 **A**, **Options** or **+** for **Start**, and so on); this page uses the Xbox names.
 
+## Changing what the buttons do
+
+**Options > Controller > Change buttons** lists every button of player 1's controller, the d-pad,
+the clicks of the sticks and the four buttons on the back that some controllers have. Left and right
+choose what it does in the game, **X** puts one back, and **Reset all buttons** all of them. Several
+buttons may do the same. **Start** and **Back** always do what they do, and so do the buttons in the
+menus and on the open map.
+
+*Button layout*, below it, shows what the buttons do now, and what they do on the map.
+
+With Steam Input on, the back buttons of a Steam Deck do what Steam has them do.
+
+The other players' buttons are changed on the console: `player 1 button_l4 map`. The buttons are `a b x y
+l1 r1 l2 r2 l3 r3 up down left right l4 r4 l5 r5`, and what they can do is `none fire use jump
+flydown map prevweapon nextweapon center itemprev itemnext itemuse`.
+
 ## Your own name, colour and skin
 
 Tap **Back**. A panel opens in your own view; the others play on.
