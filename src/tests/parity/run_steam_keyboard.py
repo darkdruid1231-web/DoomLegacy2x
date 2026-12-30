@@ -21,7 +21,7 @@ SAVE = "wait:10 pad:1:on wait:5 pad:1:a wait:5 pad:1:start wait:5 "
 OPEN = SAVE + "pad:1:a wait:5 " + "pad:1:dpdown wait:3 " * 2 + "look pad:1:a wait:8 pad:1:a wait:5 "
 
 
-def play(name, keys, deck=1, steam=True):
+def play(name, keys, deck=1, steam=True, style="Classic", args=()):
     work = os.path.join(T, name)
     home = os.path.join(work, "home")
     os.makedirs(os.path.join(home, ".steam"))
@@ -38,8 +38,8 @@ def play(name, keys, deck=1, steam=True):
     env["SDL_VIDEODRIVER"] = "dummy"
     log = os.path.join(work, "run.log")
     dltest.run([dltest.exe(d2), "-software", "-nosound", "-nomonsters", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
-                "-warp", "1", "1", "-width", "640", "-height", "400", "-framedump", os.path.join(work, "f.ppm"),
-                "-frametic", "2000", "-keys", keys + " wait:40 quit"], cwd=work, log=log, limit=60, env=env)
+                "-warp", "1", "1", "+menustyle", style, "-width", "640", "-height", "400", "-framedump", os.path.join(work, "f.ppm"),
+                "-frametic", "2000", "-keys", keys + " wait:40 quit"] + list(args), cwd=work, log=log, limit=60, env=env)
     said = dltest.read(log, os.path.join(work, "stdout.txt"))
     return dltest.read(asked).split() if os.path.exists(asked) else [], said, home
 
@@ -63,4 +63,9 @@ for name, keys, more in (("escape", OPEN + "pad:1:b", {}), ("other computer", OP
     if len(asked) != (2 if name == "escape" else 0):
         dltest.fail("%s: %s\n%s" % (name, asked, said[-2500:]))
     print("ok:", name)
+# the name of a player, in the modern menus
+asked, said, home = play("modern", "wait:10 pad:1:deck wait:5 pad:1:start wait:5 " + "pad:1:dpdown wait:3 " * 3 +
+                         "pad:1:a wait:5 pad:1:a wait:5 " + "bs " * 15 + "type:Max:2 wait:5 enter look", style="Modern", args=["-splitscreen", "2"])
+if "SINGLE PLAYER" not in said and (len(asked) != 2 or "Name = Max:2" not in said):
+    dltest.fail("modern: %s\n%s" % (asked, said[-2500:]))
 print("PASS")

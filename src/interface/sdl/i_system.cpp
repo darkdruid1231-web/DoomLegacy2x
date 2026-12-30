@@ -25,6 +25,9 @@
 #include "s_sound.h"
 #include <fcntl.h>
 #include <signal.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -343,10 +346,7 @@ static void MousePointer(Menu::pointer_t what, float x, float y)
     SDL_GetWindowSize(GetSDLWindow(), &w, &h);
     if (w <= 0 || h <= 0)
         return;
-    x /= w;
-    y /= h;
-    I_WindowToMenu(x, y);
-    Menu::Pointer(what, x, y);
+    Menu::Pointer(what, x / w, y / h);
 }
 
 /// The first finger on the screen works the menu, and opens it over the title and demos.
@@ -364,8 +364,7 @@ static void Finger(const SDL_TouchFingerEvent &f)
     else if (f.fingerID != first)
         return;
 
-    float x = f.x, y = f.y;
-    I_WindowToMenu(x, y);
+    const float x = f.x, y = f.y;
     const bool up = f.type == SDL_EVENT_FINGER_UP, gone = f.type == SDL_EVENT_FINGER_CANCELED;
     if (up || gone)
         first = 0;
@@ -393,7 +392,7 @@ static void Finger(const SDL_TouchFingerEvent &f)
 void I_GetEvent()
 {
     SDL_Event inputEvent;
-    event_t event;
+    event_t event = {};
 
 #ifdef LMOUSE2
     I_GetMouse2Event();
@@ -410,6 +409,7 @@ void I_GetEvent()
             case SDL_EVENT_KEY_DOWN:
             {
                 event.type = ev_keydown;
+                event.data3 = 0;
                 SDL_Keycode sym = inputEvent.key.key;
                 event.data1 = xlatekey(sym); // key symbol
 
@@ -483,6 +483,7 @@ void I_GetEvent()
                     else
                         event.type = ev_keyup;
                     event.data1 = KEY_MOUSE1 + offset;
+                    event.data3 = 0;
                     D_PostEvent(&event);
                 }
                 break;
@@ -496,6 +497,7 @@ void I_GetEvent()
                     const int steps = wheel.Take(inputEvent.wheel.y);
                     if (!steps)
                         break;
+                    event.data3 = 0;
                     event.data1 = steps > 0 ? KEY_MOUSEWHEELUP : KEY_MOUSEWHEELDOWN;
                     event.type = ev_keydown;
                     D_PostEvent(&event);
@@ -1025,6 +1027,60 @@ bool I_OnSteamDeck()
 }
 
 /// quits the game.
+// A copy of the stderr the game was started with, -1 when there is none.
+static int console_fd = -1;
+
+static std::vector<std::string> start_again; ///< arguments for the program that comes after this one
+
+void I_Restart(const std::vector<std::string> &args)
+{
+    start_again = args;
+    I_Quit();
+}
+
+std::string I_ProgramName()
+{
+    std::string program;
+#ifdef _WIN32
+    char name[1024];
+    const DWORD n = GetModuleFileNameA(NULL, name, sizeof(name));
+    program.assign(name, n < sizeof(name) ? n : 0);
+#elif defined(__APPLE__)
+    char name[1024];
+    uint32_t n = sizeof(name);
+    if (!_NSGetExecutablePath(name, &n))
+        program = name;
+#else
+    program = "/proc/self/exe";
+    char name[1024];
+    const ssize_t n = readlink(program.c_str(), name, sizeof(name)); // so that ps shows its name
+    if (n > 0 && n < ssize_t(sizeof(name)))
+        program.assign(name, n);
+#endif
+    return program;
+}
+
+/// Everything is saved and closed: start the program again.  Returns if that did not work.
+static void StartAgain()
+{
+    const std::string program = I_ProgramName();
+    std::vector<const char *> argv(1, program.c_str());
+    for (const std::string &a : start_again)
+        argv.push_back(a.c_str());
+    argv.push_back(NULL);
+    fflush(NULL);
+#ifdef _WIN32
+    if (SDL_CreateProcess(argv.data(), false))
+        _exit(0);
+#else
+    // the same process goes on, so Steam does not think that the game has ended
+    if (console_fd >= 0)
+        dup2(console_fd, fileno(stderr));
+    execv(program.c_str(), const_cast<char *const *>(argv.data()));
+#endif
+    fprintf(stderr, "Could not start %s again.\n", program.c_str());
+}
+
 void I_Quit()
 {
     static bool quitting = false; // prevent recursive I_Quit()
@@ -1049,6 +1105,11 @@ void I_Quit()
     I_ShutdownGraphics();
     I_ShutdownSystem();
     printf("\r");
+    if (!start_again.empty())
+    {
+        StartAgain();
+        _exit(1);
+    }
 #ifndef __APPLE_CC__
     // on Mac OS X it's pointless
     ShowEndTxt();
@@ -1060,8 +1121,6 @@ void I_Quit()
     _exit(0);
 }
 
-// A copy of the stderr the game was started with, -1 when there is none.
-static int console_fd = -1;
 
 void I_KeepConsole()
 {

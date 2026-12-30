@@ -32,7 +32,8 @@ def path(*parts):
 
 
 def game_args(args):
-    return [dltest.exe(d2), "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-port", str(PORT)] + args
+    return [dltest.exe(d2), "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-port", str(PORT),
+            "+menustyle", "Classic"] + args  # run_modern_menus.py has the new ones
 
 
 def start(name, args, limit=90):

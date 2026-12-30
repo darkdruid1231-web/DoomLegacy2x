@@ -23,6 +23,7 @@
 #ifndef g_team_h
 #define g_team_h 1
 
+#include "skincolors.h"
 #include <string>
 
 using namespace std;
@@ -62,7 +63,7 @@ class TeamInfo
     int resources; // number of men left etc.
 
     /// Number of player colors, the teams of teamplay 1 (1x NUM_SKINCOLORS).
-    static const int NUM_COLORS = 11;
+    static const int NUM_COLORS = MAXSKINCOLORS;
     /// 1x r_draw.c:250 Color_Names.
     static const char *ColorName(int color);
 

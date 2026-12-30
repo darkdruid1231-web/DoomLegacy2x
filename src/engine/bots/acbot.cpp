@@ -829,6 +829,21 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     mp = p->mp;
     cmd = &p->cmd;
 
+    if (!mp || (pawn && pawn->mp != mp))
+    {
+        // Between two levels, or not placed in the new one yet.  What the bot looked at went with
+        // the old map: these pointers must not even be followed to let go of an item.
+        cmd->Clear();
+        ClearPath();
+        held_item = NULL;
+        ClearTargets();
+        lastTarget = NULL;
+        was_dead = true; // ResetState when it is there
+        if (!pawn)
+            cmd->buttons |= ticcmd_t::BT_USE; // wants to come back, like anybody who is dead
+        return;
+    }
+
     // 1x builds the bot nodes at level setup (p_setup.c B_Init_Nodes); 2x builds them when the
     // first bot of the map thinks. Nothing else creates them.
     if (mp && !mp->botnodes)

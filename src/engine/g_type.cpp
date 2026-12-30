@@ -37,6 +37,7 @@
 #include "g_player.h"
 #include "g_team.h"
 #include "g_type.h"
+#include "match_screens.h"
 
 #include "w_wad.h"
 
@@ -168,6 +169,7 @@ void GameType::performScopeQuery(GhostConnection *c)
 void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
 {
     killer->Frags[victim->number]++;
+    match::Fragged(killer, victim);
 
     // scoring rule
     e.game->AssignTeams();

@@ -8,6 +8,8 @@
 #ifndef padextras_h
 #define padextras_h 1
 
+#include "skincolors.h"
+
 #include <math.h>
 
 namespace padextras
@@ -57,13 +59,11 @@ struct Rgb
     unsigned char r, g, b;
 };
 
-/// The controller's light for a player colour (Color_cons_t order).
+/// The controller's light for a player colour (see skincolors.h).
 inline Rgb Light(int colour)
 {
-    static const Rgb lights[11] = {{0, 255, 0},     {160, 160, 160}, {110, 60, 10},  {255, 0, 0},
-                                   {235, 235, 235}, {190, 130, 60},  {255, 90, 90},  {90, 180, 255},
-                                   {0, 0, 255},     {255, 220, 0},   {230, 210, 150}};
-    return lights[colour >= 0 && colour < 11 ? colour : 0];
+    const unsigned char *c = GetSkinColor(colour).light;
+    return {c[0], c[1], c[2]};
 }
 
 struct Rumble

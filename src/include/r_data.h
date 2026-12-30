@@ -524,7 +524,7 @@ class Material : public cacheitem_t
     void Draw(float x, float y, int scrn); // scrn may contain flags
 
     /// draw the Material stretched to fill exactly the given screen pixel rectangle.
-    void DrawStretched(float x, float y, float w, float h);
+    void DrawStretched(float x, float y, float w, float h, const byte *map = NULL);
 
     /// Draw only the top draw_h rows, as if the image were full_h pixels tall (curtain effect).
     void DrawStretchedTop(float x, float y, float w, float draw_h, float full_h);

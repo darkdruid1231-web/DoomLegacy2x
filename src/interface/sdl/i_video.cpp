@@ -722,6 +722,19 @@ int I_SetVideoMode(int modeNum)
     return 1;
 }
 
+void I_WindowToScreen(float &x, float &y)
+{
+    if (rendermode == render_opengl)
+    {
+        x *= vid.width;
+        y *= vid.height;
+        return;
+    }
+    int w = 1, h = 1;
+    SDL_GetWindowSize(sdlWindow, &w, &h);
+    SDL_RenderCoordinatesFromWindow(sdlRenderer, x * w, y * h, &x, &y);
+}
+
 void I_WindowToMenu(float &x, float &y)
 {
     if (rendermode == render_opengl)
@@ -729,9 +742,7 @@ void I_WindowToMenu(float &x, float &y)
         oglrenderer->WindowToMenu(x, y);
         return;
     }
-    int w = 1, h = 1;
-    SDL_GetWindowSize(sdlWindow, &w, &h);
-    SDL_RenderCoordinatesFromWindow(sdlRenderer, x * w, y * h, &x, &y); // to the game's own pixels
+    I_WindowToScreen(x, y);
     // where Menu::Drawer puts it: vid.centerofs
     x = (x - (vid.width % BASEVIDWIDTH) / 2) / vid.dupx;
     y = (y - (vid.height % BASEVIDHEIGHT) / 2) / vid.dupy;

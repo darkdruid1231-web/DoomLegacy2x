@@ -66,6 +66,13 @@ class FileCache
     void SetPath(const char *path);
     /// Look here too for a file the path has not got.
     void AddSearchPath(const char *path);
+    /// All the places where files are looked for, in order.
+    std::vector<std::string> Paths() const
+    {
+        std::vector<std::string> r = {".", datapath};
+        r.insert(r.end(), morepaths.begin(), morepaths.end());
+        return r;
+    }
     /// Try to find the given file, return path where found.
     const char *Access(const char *filename);
 

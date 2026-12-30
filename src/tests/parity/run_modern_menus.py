@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""The modern menus, by keyboard, mouse, finger and controller (-keys), and the way to the classic ones.
+
+  keys     title, new game, saving, loading and deleting, options; a page of the classic menus
+           opens from them and leads back
+  mouse    a click or a finger opens rows and tabs, and works the hint bar and the buttons of a question
+  pad      the same with a controller: d-pad, stick, shoulders, Start
+  style    Modern and Classic switch both ways, from the title and in a game
+  small    a screen too small for them has the classic menus
+  demo     the demos go on beside the title menu, and the player's own rules are back in Options
+  look     "Your marine" is in the multiplayer page and in games with others only
+  lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
+  episodes pictures for episodes that have none of their own
+
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby
+"""
+import glob
+import os
+
+import dltest
+
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+HOW = dltest.arg(3)
+T = dltest.workdir()
+PLAY = "wait:20 esc wait:3 enter wait:3 enter wait:3 enter wait:40 "  # first episode, usual skill
+os.makedirs(os.path.join(T, "home"))
+
+
+def play(keys, size=(1024, 768), args=()):
+    """What each key led to, in order."""
+    log = os.path.join(T, "log.txt")
+    code = dltest.run([dltest.exe(d2), "-headless", "-nosound", "-width", size[0], "-height", size[1],
+                       "-iwad", iwad, "-file", dltest.legacy_wad(d2),
+                       # -framedump: the frames are drawn, which is what tells the pointer where things are
+                       "-framedump", os.path.join(T, "f.ppm"), "-frametic", "100000", "-keys", keys + " quit"] + list(args),
+                      cwd=T, log=log, limit=100, env=dltest.environment(home=os.path.join(T, "home")))
+    said = [x for x in dltest.lines(os.path.join(T, "stdout.txt"), log) if x.startswith("KEY ")]
+    if code != 0:
+        print("\n".join(said[-5:]))
+        dltest.fail("the game ended with %d" % code)
+    # player 1 is called what the user of the computer is called
+    for x in said:
+        if " -> Who is playing? 1- / " in x:
+            name = x.split(" / ", 1)[1]
+            return [y[:-len(name)] + "Doomguy" if y.endswith(" / " + name) else y for y in said]
+    return said
+
+
+def expect(said, *wanted):
+    """These came in this order, others between them or not."""
+    left = iter(said)
+    for want in wanted:
+        if not any(x == "KEY " + want for x in left):
+            print("\n".join(said))
+            dltest.fail("no '%s' where it was due" % want)
+
+
+def saves():
+    return sorted(f for root, _, files in os.walk(T) for f in files if f.endswith((".sav", ".pic")))
+
+
+if any("SINGLE PLAYER" in x for x in play("wait:20 esc wait:3")):
+    dltest.skip("skipped: built without FreeType, so there are only the classic menus")
+if HOW == "keys":
+    said = play(PLAY + "esc down enter wait:3 enter wait:30 esc down down enter wait:3 enter wait:30 esc")
+    expect(said, "esc -> Main menu / New game", "enter -> closed", "esc -> Paused / Resume",
+           "enter -> Save game / Save here", "enter -> closed", "down -> Paused / Load game",
+           "enter -> closed", "esc -> Paused / Resume")
+    if len(saves()) != 2:
+        dltest.fail("a save and its picture are due, there is %s" % saves())
+    # delete it: asked first
+    said = play("wait:20 esc down down enter wait:3 type:y wait:3 esc type:y wait:3 enter wait:3 enter wait:3 esc "
+                "wait:3 look down down enter pgup wait:3 down enter wait:3 esc")
+    if len([x for x in said if x.startswith("KEY type:y -> message: ")]) != 2 or saves():
+        print("\n".join(said))
+        dltest.fail("deleting: left %s" % saves())
+    expect(said, "esc -> Main menu / Continue", "enter -> Load game / Empty slot", "look -> Main menu / Load game",
+           "pgup -> Options: More / Keyboard bindings",
+           "enter -> OPTIONS / Public server", "esc -> Options: More / Server options")
+elif HOW == "mouse":
+    for how in "click", "tap":  # places in thousandths of the window
+        said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
+                    "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
+        expect(said, how + ":156:408 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
+               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: (Press Y to exit the program.)",
+               "look -> Main menu / Quit game")
+        if "message" in said[-1]:
+            dltest.fail("a finger that slides chooses nothing: %s" % said[-1])
+elif HOW == "pad":
+    steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
+             ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),
+             ("a", "Multiplayer / Play on this screen"), ("dpdown", None), ("dpdown", None),
+             ("dpdown", "Multiplayer / Your marine"), ("a", "Player 1 / Name = "),
+             ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Multiplayer / Your marine"),
+             ("b", "Main menu / Multiplayer"),
+             ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / Outpost Outbreak"), ("a", "Choose your skill / Bring on the pain."),
+             ("a", "closed"), ("start", "Paused / Resume"), ("start", "closed")]
+    said = play("wait:20 " + " ".join("pad:0:%s wait:%d look" % (what, 4 if what[0] == "l" else 9) for what, _ in steps))
+    said = [x for x in said if x.startswith("KEY look")]
+    for (what, led), saw in zip(steps, said):
+        # player 1 is called what the user of the computer is called
+        if led and saw != "KEY look -> " + led and not (led.endswith("= ") and led in saw):
+            dltest.fail("%s led to '%s', not to '%s'" % (what, saw[12:], led))
+elif HOW == "style":
+    there = "down down down enter pgup pgup right wait:3 "
+    back = "right wait:3 esc wait:3 esc"
+    wanted = ("right -> OPTIONS / Menu style", "right -> Options: Menus / Menu style = Modern")
+    expect(play("wait:20 esc " + there + back), *wanted + ("esc -> Main menu / Options",))
+    expect(play(PLAY + "esc " + there + back), *wanted + ("esc -> Paused / Options", "esc -> closed"))
+    # and it is remembered
+    play("wait:20 esc " + there)
+    expect(play("wait:20 esc wait:3"), "esc -> Main menu / SINGLE PLAYER")
+elif HOW == "small":
+    expect(play("wait:20 esc wait:3", (320, 200)), "esc -> Main menu / SINGLE PLAYER")
+elif HOW == "demo":
+    said = play("wait:20 esc wait:420 look down down down enter pgup pgup pgup wait:3 look")
+    expect(said, "look -> Main menu / New game", "look -> Options: Game / Crosshair = Off")
+elif HOW == "look":
+    # how you look matters where others see it: not in a game alone, but in one with two players
+    said = play(PLAY + "esc down down down")
+    expect(said, "down -> Paused / Load game", "down -> Paused / Options")
+    said = play("wait:20 esc down down enter down down down enter down right right wait:3 esc esc up up enter wait:3 enter wait:3 enter wait:40 "
+                "esc down down down enter down left", args=["-splitscreen", "2"])
+    expect(said, "right -> Player 1 / Color = Gray",
+           "down -> Paused / Your marine", "down -> Player 1 / Color = Brown", "left -> Player 1 / Color = Gray")
+elif HOW == "episodes":
+    # Freedoom has no picture for its episodes: views of their first levels are made, once
+    def pictures():
+        return sorted(glob.glob(os.path.join(T, "home", "legacy", "pictures", "*.ppm")))
+    for _ in range(20):  # the clock of this mode runs too fast to say how long it takes
+        if len(pictures()) < 4:
+            play("wait:20 esc wait:3 enter wait:600")
+    made = pictures()
+    if len(made) != 4 or len(set(open(f, "rb").read() for f in made)) != 4:
+        dltest.fail("four different pictures are due, there are %s" % made)
+    times = [os.path.getmtime(f) for f in made]
+    play("wait:20 esc wait:3 enter wait:30")
+    if pictures() != made or [os.path.getmtime(f) for f in made] != times:
+        dltest.fail("the pictures were made again")
+elif HOW == "lobby":
+    # everybody joins with their own controller, chooses a color, and says when they are ready
+    to = "wait:20 esc down down enter wait:3 enter wait:3 "
+    three = "pad:2:on wait:5 pad:2:start wait:9 pad:3:on wait:5 pad:3:start wait:9 "
+    said = play(to + "down right down right up up enter wait:3 " + three + "pad:2:a wait:9 pad:2:a wait:9 enter "
+                "type:p wait:3 esc pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 down down down enter pgup look "
+                "down look", args=["-attic", "20", "deathmatch"])
+    expect(said, "right -> Play on this screen / Game = Deathmatch", "enter -> Who is playing? 1- / Doomguy",
+           "pad:2:start -> Who is playing? 1- 2- / Doomguy", "pad:3:start -> Who is playing? 1- 2- 3- / Doomguy",
+           "pad:2:a -> Who is playing? 1- 2+ 3- / Doomguy", "pad:2:a -> Who is playing? 1- 2- 3- / Doomguy",
+           "enter -> Who is playing? 1+ 2- 3- / Doomguy", "type:p -> message: Ranger is not ready.",
+           "esc -> Who is playing? 1+ 2- 3- / Doomguy", "pad:3:a -> Who is playing? 1+ 2+ 3+ / Doomguy",
+           "type:p -> closed", "esc -> Paused / Resume", "look -> Player 3 / Name = Sarge")
+    if '"deathmatch" is "1"' not in open(os.path.join(T, "stdout.txt"), errors="replace").read():
+        dltest.fail("it is no deathmatch")
+    # leaving: those behind move up, with their controllers; and up to eight
+    said = play(to + "enter wait:3 " + three + "pad:2:b wait:9 pad:3:a wait:9 pad:2:start wait:9 " + "type:+ " * 6 +
+                "right type:x pad:2:y wait:9 pad:2:dpdown wait:9 pad:2:dpright wait:9 pad:2:b wait:9 esc esc wait:3 enter")
+    expect(said, "pad:2:b -> Who is playing? 1- 2- / Doomguy", "pad:3:a -> Who is playing? 1- 2+ / Doomguy",
+           "pad:2:start -> Who is playing? 1- 2+ 3- / Doomguy", "type:+ -> Who is playing? 1- 2+ 3- 4- 5- 6- 7- 8- / Doomguy",
+           "type:x -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger", "pad:2:b -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger",
+           "esc -> Play on this screen / Who is playing?")
+    # a game alone after that is a game alone
+    said = play(to + "enter wait:3 " + three + "enter pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 up up enter "
+                "wait:3 type:y wait:30 esc wait:3 enter wait:3 enter wait:3 enter wait:60 esc wait:3 down down down")
+    expect(said, "type:p -> closed", "down -> Paused / Options")
+elif HOW == "match":
+    # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
+    def log():
+        return open(os.path.join(T, "stdout.txt"), errors="replace").read()
+    bots = "do:addbot wait:3 do:addbot wait:3 do:addbot wait:3 "
+    for dm in "0", "1":
+        play("wait:20 do:deathmatch=%s %swait:200 do:kill=me wait:40 do:exitlevel wait:90 " % (dm, bots) +
+             "enter wait:9 enter wait:60 enter wait:7000 do:exitlevel wait:90", args=["-warp", "1", "1"])
+        if log().count("StartMusic: D_INTER") != 2:
+            dltest.fail("two levels were to end")
+    # everybody is on their own without teams: bots get each other until the frag limit ends the level
+    play("wait:20 do:deathmatch=1 do:fraglimit=1 " + "do:addbot wait:3 " * 7 + "wait:9000", args=["-warp", "1", "1", "-nomonsters"])
+    if "StartMusic: D_INTER" not in log():
+        dltest.fail("no frags, or the frag limit does not end the level")
+    for wait, ends in (600, 0), (9000, 1):
+        play("wait:20 do:deathmatch=1 do:fraglimit=50 do:timelimit=1 wait:%d" % wait, args=["-warp", "1", "1"])
+        if ("StartMusic: D_INTER" in log()) != ends:
+            dltest.fail("a level of one minute " + ("goes on and on" if ends else "ended early"))
+else:
+    dltest.fail("no such case")
+print("PASS")

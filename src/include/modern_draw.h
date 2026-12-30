@@ -1,0 +1,55 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+// Copyright (C) 2026 by Doom Legacy Team.
+// GNU General Public License v2 or later.
+//-----------------------------------------------------------------------------
+/// \file
+/// \brief What the modern menus and the screens of a game with others are drawn with.
+
+#ifndef modern_draw_h
+#define modern_draw_h 1
+
+#include <string>
+
+#include "v_canvas.h"
+
+namespace modern
+{
+using canvas::Rgb;
+
+struct Theme
+{
+    Rgb a, b;    ///< the chosen row, left and right
+    Rgb hi, dk;  ///< its edges
+    Rgb title;   ///< headings
+    Rgb list;    ///< the large rows
+    Rgb accent;  ///< values
+    Rgb shade;   ///< over what is behind the menu
+    Rgb panel;   ///< boxes
+    int stone[3]; ///< the bar at the bottom, percent
+    const char *hero;
+};
+
+const Theme &Look();
+
+static const Rgb PAPER = {244, 230, 216}, DIM = {178, 158, 142}, WHITE = {255, 255, 255}, BLACK = {0, 0, 0},
+                 MARK = {255, 176, 46};
+static const canvas::Font BODY = canvas::BODY, HEAD = canvas::HEAD;
+
+void Panel(float x, float y, float w, float h, float alpha = 0.88f);
+/// The bar behind the current row.
+void Chosen(float x, float y, float w, float h, bool fade);
+/// Text cut off at a width.
+void Fit(canvas::Font f, float size, float x, float y, float w, Rgb c, std::string s);
+void Centred(canvas::Font f, float size, float mid, float y, Rgb c, const std::string &s);
+/// A player, running on the spot.
+void DrawMarine(int ptype, int color, float x, float y, float w, float h);
+/// The buttons of a controller are named, not keys.
+bool PadNames();
+std::string KeyNames(short (&gc)[2]);
+/// "2:05"
+std::string Clock(int seconds);
+
+} // namespace modern
+
+#endif

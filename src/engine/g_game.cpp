@@ -67,6 +67,8 @@
 #include "f_finale.h"
 #include "hud.h"
 #include "m_menu.h"
+#include "match_screens.h"
+#include "modern.h"
 #include "wi_stuff.h"
 #include "n_netwait.h"
 
@@ -76,6 +78,7 @@
 
 #include "i_video.h" // rendermode! fix!
 #include "frame_dump.h"
+#include "scenery.h"
 
 #include "interfaces/i_game.h"
 
@@ -254,7 +257,10 @@ void D_PageDrawer(const char *lumpname)
     // software mode which uses generally lower resolutions doesn't look
     // good when the pic is scaled, so it fills space around with a pattern,
     // and the pic is only scaled to integer multiples (x2, x3...)
-    if (rendermode == render_soft)
+    const bool whole_screen = rendermode == render_soft && modern::Wanted();
+    if (whole_screen)
+        memset(vid.screens[0], 0, size_t(vid.width) * vid.height * vid.BytesPerPixel); // black
+    else if (rendermode == render_soft)
     {
         if (window_background && ((vid.width > BASEVIDWIDTH) || (vid.height > BASEVIDHEIGHT)))
         {
@@ -293,6 +299,13 @@ void D_PageDrawer(const char *lumpname)
         // In SW mode: keep V_SCALE (integer-scaled, centered) as before.
         if (rendermode == render_opengl)
             t->DrawFullscreen();
+        else if (whole_screen)
+        {
+            // behind the modern menus as large as it goes, 8:5 or (on a narrower screen) all of it
+            const float w = min(float(vid.width), vid.height * 1.6f);
+            vid.scaledofs = 0;
+            t->DrawStretched((vid.width - w) / 2, 0, w, vid.height);
+        }
         else
             t->Draw(0, 0, V_SCALE);
     }
@@ -521,7 +534,11 @@ void GameInfo::Display()
 
     if (state == GS_LEVEL)
         V_DrawFSFade(); // FraggleScript setfade, under the menu
-    Menu::Drawer(); // menu (or console) is drawn on top of everything else
+    // The title pictures and demos are seen small beside the modern title menu, and melt there:
+    // then the melt is of the picture alone, and the menu goes on top of it.
+    const bool melts_beside_menu = screenwipe && Menu::ModernShowing() && modern::ShowsPicture();
+    if (!melts_beside_menu)
+        Menu::Drawer(); // menu (or console) is drawn on top of everything else
     if (devparm && rendermode == render_opengl) {
         GLenum err;
         while ((err = glGetError()) != GL_NO_ERROR)
@@ -733,8 +750,16 @@ void GameInfo::Drawer()
             }
             else if (rendermode == render_opengl)
                 oglrenderer->RenderPlayerView(p);
+            else if (Scenery_Making())
+            {
+                Scenery_Look(p);
+                R.R_RenderPlayerView(p);
+                FrameDump_AfterFrame(state == GS_LEVEL); // before the messages and all that
+            }
             else
                 R.R_RenderPlayerView(p);
+            if (!show_map)
+                match::LookForFriends(p);
         }
 
         if (rendermode == render_soft && cv_splitscreen.value)

@@ -132,6 +132,9 @@ struct FrameLight {
 */
 class OGLRenderer
 {
+  double seen_model[16], seen_proj[16]; ///< of the view drawn last
+  GLint seen_port[4];
+
   friend class spritepres_t;
   friend class ShaderProg;
 private:
@@ -366,6 +369,9 @@ public:
   void Setup3DMode();
 
   void RenderPlayerView(PlayerInfo *player);
+  /// The pixel, from the top of the window, where the view just drawn has this point.
+  bool WhereOnScreen(float wx, float wy, float wz, float &x, float &y) const;
+
   void Render3DView(Actor *pov);
   void DrawPSprites(class PlayerPawn *p);
 

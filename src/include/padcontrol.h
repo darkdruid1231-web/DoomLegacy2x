@@ -100,6 +100,28 @@ class PadSeats
         return seat;
     }
 
+    /// The controller is that player's from now on.
+    void Seat(int id, int seat)
+    {
+        auto i = pads.find(id);
+        if (i != pads.end())
+            i->second.seat = seat;
+        if (seat >= 0 && seat < PAD_SEATS)
+            held[seat].clear();
+    }
+
+    /// A player leaves before the game begins: those behind move up.
+    void Leave(int seat)
+    {
+        for (auto &p : pads)
+            if (p.second.seat == seat)
+                p.second.seat = -1;
+            else if (p.second.seat > seat)
+                p.second.seat--;
+        for (int k = seat; k < PAD_SEATS; k++)
+            held[k] = k + 1 < PAD_SEATS ? held[k + 1] : std::string();
+    }
+
     /// The controller gives up its player.
     void Release(int id)
     {

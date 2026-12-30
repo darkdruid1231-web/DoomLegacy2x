@@ -30,6 +30,7 @@
 #include "command.h"
 #include "doomdef.h"
 #include "g_game.h"
+#include "g_pawn.h"
 
 #include "hud.h"
 
@@ -65,6 +66,35 @@ byte *ylookup1[MAXVIDHEIGHT]; // for view1 (splitscreen)
 int columnofs[MAXVIDWIDTH];
 
 byte translationtables[MAXSKINCOLORS][256];
+/// Hexen: the fighter's golden parts, and the blue ones of the cleric and the mage
+static byte hexen_tables[2][MAXSKINCOLORS][256];
+
+const byte *R_PlayerTranslation(int color, int pclass, bool original)
+{
+    if (color < 0 || color >= MAXSKINCOLORS || (color == 0 && (original || game.mode != gm_hexen)))
+        return NULL;
+    return game.mode == gm_hexen ? hexen_tables[pclass != PCLASS_FIGHTER][color] : translationtables[color];
+}
+
+/// The color of the palette that is nearest.  A wrong hue is worse than a wrong brightness.
+static byte NearestShade(const byte *pal, const int *want)
+{
+    int best = 0, least = -1;
+    for (int i = 0; i < 256; i++)
+    {
+        const int d[3] = {pal[i * 3] - want[0], pal[i * 3 + 1] - want[1], pal[i * 3 + 2] - want[2]};
+        const int mean = (d[0] + d[1] + d[2]) / 3;
+        int away = 0;
+        for (int k = 0; k < 3; k++)
+            away += d[k] * d[k] + 2 * (d[k] - mean) * (d[k] - mean);
+        if (least < 0 || away < least)
+        {
+            least = away;
+            best = i;
+        }
+    }
+    return byte(best);
+}
 
 //=========================================================================
 //                      COLUMN DRAWING VARIABLES
@@ -266,6 +296,48 @@ void R_InitTranslationTables()
                 translationtables[j][i] = i;
         }
     }
+
+    // the newer colours have no ramp in the palette: the closest colour there is for each shade
+    const int first = game.mode >= gm_heretic ? 225 : 112;
+    byte pal[768];
+    fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
+    for (j = 1; j < MAXSKINCOLORS; j++)
+    {
+        const SkinColor &c = GetSkinColor(j);
+        if (!c.from[0])
+            continue;
+        for (int shade = 0; shade < 16; shade++)
+        {
+            int want[3];
+            // Raven's ramps go from dark to light
+            const int s = game.mode >= gm_heretic ? 15 - shade : shade;
+            for (int k = 0; k < 3; k++)
+                want[k] = c.from[k] + (c.to[k] - c.from[k]) * s / 15;
+            translationtables[j][first + shade] = NearestShade(pal, want);
+        }
+    }
+
+    if (game.mode != gm_hexen)
+        return;
+    static const int RAMP[2][2] = {{246, 254}, {146, 163}}; // dark to light, as in TRANTBL0 ...
+    for (int who = 0; who < 2; who++)
+        for (j = 0; j < MAXSKINCOLORS; j++)
+        {
+            const SkinColor &c = GetSkinColor(j);
+            for (i = 0; i < 256; i++)
+                hexen_tables[who][j][i] = i;
+            for (i = RAMP[who][0]; i <= RAMP[who][1]; i++)
+            {
+                const int span = RAMP[who][1] - RAMP[who][0], s = i - RAMP[who][0];
+                int want[3];
+                for (int k = 0; k < 3; k++)
+                {
+                    const int light = c.from[0] ? c.from[k] : c.light[k], dark = c.from[0] ? c.to[k] : c.light[k] / 5;
+                    want[k] = dark + (light - dark) * s / span;
+                }
+                hexen_tables[who][j][i] = NearestShade(pal, want);
+            }
+        }
 }
 
 // ==========================================================================

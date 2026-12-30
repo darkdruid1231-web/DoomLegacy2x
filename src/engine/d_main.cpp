@@ -54,6 +54,7 @@
 #include <fstream>
 #include "screen.h"
 
+#include "game_list.h"
 #include "m_argv.h"
 #include "m_menu.h"
 #include "menu/menudef.h"
@@ -471,6 +472,26 @@ static bool D_WadHasLumps(const char *path, const char *a, const char *b)
 
 static string D_LegacyHome();
 
+/// The classic menus cannot change the game, so with them it is asked for before each start.  The
+/// modern ones ask once, with the title pictures ("Which game?"), and have Change game.
+static bool D_AskFirst()
+{
+#ifdef HAVE_TTF
+    if (M_CheckParm("-pickkeys"))
+        return true;
+    for (int i = 1; i + 1 < myargc; i++)
+        if (!strcasecmp(myargv[i], "+menustyle"))
+            return !strcasecmp(myargv[i + 1], "Classic");
+    std::ifstream config(configfile);
+    for (string name, value; config >> name && std::getline(config, value);)
+        if (name == "menustyle")
+            return value.find("Classic") != string::npos;
+    return false;
+#else
+    return true;
+#endif
+}
+
 /// More than one game and nobody said which: ask.  Remembers the answer for the next time.
 /// Returns -1 to quit.
 static int D_ChooseGame(const std::vector<PickerGame> &games)
@@ -534,95 +555,52 @@ static bool D_IdentifyVersion()
     game.mode = gm_doom2;
     mission = gmi_doom2;
 
+    std::string found_path;
     if (M_CheckParm("-iwad"))
     {
         const char *s = M_GetNextParm();
-        const char *found_path = NULL;
 
         // First try the path as specified
-        if (fc.Access(s))
+        if (const char *there = fc.Access(s))
+            found_path = there;
+        else if (const char *basepath = SDL_GetBasePath()) // relative to the executable; SDL keeps it
         {
-            found_path = s;
-        }
-        else
-        {
-            // If not found, try relative to the executable directory
-            const char *basepath = SDL_GetBasePath(); // SDL keeps it
-            if (basepath)
-            {
-                static char exe_path[1024];
-                // Build path: basepath + "/" + filename
-                strcpy(exe_path, basepath);
-                strcat(exe_path, "/");
-                strcat(exe_path, s);
-                if (fc.Access(exe_path))
-                {
-                    found_path = exe_path;
-                }
-            }
+            const std::string beside = std::string(basepath) + "/" + s;
+            if (fc.Access(beside.c_str()))
+                found_path = beside;
         }
 
-        if (!found_path)
+        if (found_path.empty())
             I_Error("IWAD %s not found!\n", s);
-
-        // cppcheck-suppress nullPointer -- I_Error does not return
-        D_AddFile(found_path);
-
-        // point to start of filename only
-        s = FIL_StripPath(s);
-
-        // try to find implied gamemode
-        for (int i = 0; i < NUM_IWADS; i++)
-            if (!strcasecmp(s, iwads[i].wadname))
-            {
-                game.mode = iwads[i].mode;
-                mission = iwads[i].mission;
-                break;
-            }
-
-        // another file name, but it is Chex Quest
-        if (mission == gmi_doom2 && D_WadHasLumps(found_path, "W94_1", "POSSH0M0"))
-        {
-            game.mode = gm_doom1;
-            mission = gmi_chex1;
-        }
-
-        // Ultimate doom or not?
-        if (mission == gmi_doom1)
-            mission = D_GetDoomType(found_path);
     }
     // TODO perhaps we should not try to find a wadfile here, rather
     // start the game without any preloaded wadfiles other than legacy.wad
-    else // finally we'll try to find a wad file by ourselves
+    else
     {
+        if (!D_AskFirst())
+            found_path = GameList_Chosen();
         std::vector<PickerGame> games;
         std::vector<string> paths;
-        std::vector<int> which;
-        for (int i = 0; i < NUM_IWADS; i++)
+        for (int i = 0; i < NUM_IWADS && found_path.empty(); i++)
         {
             const string path = fc.FindAnyCase(iwads[i].wadname);
             if (path.empty())
                 continue;
-            if (iwads[i].mission == gmi_doom1 && D_GetDoomType(path.c_str()) == gmi_ultimate)
-            {
-                iwads[i].mission = gmi_ultimate;
-                iwads[i].name = "The Ultimate Doom";
-            }
-            games.push_back(PickerGame{iwads[i].name, iwads[i].wadname});
+            const bool ultimate = iwads[i].mission == gmi_doom1 && D_GetDoomType(path.c_str()) == gmi_ultimate;
+            games.push_back(PickerGame{ultimate ? "The Ultimate Doom" : iwads[i].name, iwads[i].wadname});
             paths.push_back(path);
-            which.push_back(i);
         }
-
         if (!games.empty())
         {
-            const int n = D_ChooseGame(games);
+            const int n = D_AskFirst() ? D_ChooseGame(games) : 0;
             if (n < 0)
                 return false;
-            D_AddFile(paths[n].c_str());
-            game.mode = iwads[which[n]].mode;
-            mission = iwads[which[n]].mission;
+            found_path = paths[n];
         }
-        else
+        if (found_path.empty())
+            found_path = GameList_First(); // in Steam, say
+
+        if (found_path.empty())
         {
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
@@ -631,6 +609,30 @@ static bool D_IdentifyVersion()
                     "Put it in the same folder as the game.\n");
         }
     }
+
+    D_AddFile(found_path.c_str());
+    GameList_Running(found_path);
+
+    // try to find implied gamemode from the start of the filename only
+    const char *s = FIL_StripPath(found_path.c_str());
+    for (int i = 0; i < NUM_IWADS; i++)
+        if (!strcasecmp(s, iwads[i].wadname))
+        {
+            game.mode = iwads[i].mode;
+            mission = iwads[i].mission;
+            break;
+        }
+
+    // another file name, but it is Chex Quest
+    if (mission == gmi_doom2 && D_WadHasLumps(found_path.c_str(), "W94_1", "POSSH0M0"))
+    {
+        game.mode = gm_doom1;
+        mission = gmi_chex1;
+    }
+
+    // Ultimate doom or not?
+    if (mission == gmi_doom1)
+        mission = D_GetDoomType(found_path.c_str());
 
     // should we enable inventory?
     game.inventory = (game.mode >= gm_heretic);
@@ -787,8 +789,8 @@ void D_SetPaths()
         }
     }
 
-    // savegame path prefixes (not format strings; use snprintf("%s%d.sav") at each site)
-    snprintf(savegamename, sizeof(savegamename), "%s/savegame_", legacyhome.c_str());
+    // where the saved games are is known with the game: GameList_Running
+    GameList_Init(legacyhome);
 }
 
 //
@@ -1223,6 +1225,8 @@ bool D_DoomMain()
     }
     else if (!demo_given)
         game.StartIntro(); // start up intro loop
+
+    GameList_AdoptSaves();
 
     // push all "+" parameter into the command buffer (they are not yet executed!)
     M_PushSpecialParameters();

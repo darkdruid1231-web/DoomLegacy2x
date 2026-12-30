@@ -3,6 +3,7 @@ png.cpp
 jpeg.cpp
 screen.cpp
 v_video.cpp
+v_canvas.cpp
 r_font.cpp
 r_render.cpp
 r_bsp.cpp

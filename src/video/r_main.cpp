@@ -767,6 +767,18 @@ void Rend::R_SetupFrame(PlayerInfo *player)
     validcount++;
 }
 
+bool Rend::WhereOnScreen(const vec_t<fixed_t> &at, float &x, float &y) const
+{
+    const float dx = (at.x - viewx).Float(), dy = (at.y - viewy).Float();
+    const float s = viewsin.Float(), c = viewcos.Float();
+    const float ahead = dx * c + dy * s;
+    if (ahead < 4)
+        return false;
+    x = viewwindowx + centerxfrac.Float() + (dx * s - dy * c) * projection.Float() / ahead;
+    y = viewwindowy + centeryfrac.Float() - (at.z - viewz).Float() * projectiony.Float() / ahead;
+    return true;
+}
+
 void R_SetViewport(int viewport)
 {
     ylookup = ylookup1;
