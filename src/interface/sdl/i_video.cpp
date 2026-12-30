@@ -57,9 +57,19 @@ static void CV_VSync_OnChange();
 consvar_t cv_vsync = {"vsync","On", CV_SAVE|CV_CALL, vsync_cons_t,
     CV_VSync_OnChange
 };
+static SDL_Renderer *sdlRenderer = NULL; ///< shows the picture of the software renderer
+
+/// The software renderer's picture waits for the screen too.
+static void SetRendererVSync()
+{
+    if (sdlRenderer && !SDL_SetRenderVSync(sdlRenderer, cv_vsync.value) && cv_vsync.value)
+        SDL_SetRenderVSync(sdlRenderer, 1); // no adaptive one here
+}
+
 static void CV_VSync_OnChange()
 {
     SDL_GL_SetSwapInterval(cv_vsync.value);
+    SetRendererVSync();
 }
 
 // MSAA CVar (applied before GL context creation; changing at runtime requires a vid restart)
@@ -78,7 +88,6 @@ static LegacyDLL OGL_renderer;
 
 // SDL vars
 static SDL_Window *sdlWindow = NULL;
-static SDL_Renderer *sdlRenderer = NULL;
 static SDL_Texture *sdlTexture = NULL;
 static SDL_Surface *vidSurface = NULL;
 static SDL_Color localPalette[256];
@@ -564,6 +573,8 @@ static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
         (headless::Active() || FrameDumpCapture()) ? SDL_SOFTWARE_RENDERER : NULL);
     if (sdlRenderer == NULL)
         return false;
+    if (!headless::Active() && !FrameDumpCapture())
+        SetRendererVSync();
 
     sdlTexture = SDL_CreateTexture(sdlRenderer, SDL_PIXELFORMAT_ARGB8888,
         SDL_TEXTUREACCESS_STREAMING, vid.width, vid.height);
