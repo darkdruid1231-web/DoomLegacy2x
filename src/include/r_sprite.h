@@ -102,6 +102,8 @@ class spritepres_t : public presentation_t
     /// The picture of p that is seen from a place on the map, or NULL.
     /// \param turn sine of the angle between that place and the one it was drawn from
     class Material *SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn) const;
+    /// Whether it looks different from behind.
+    bool HasSides() const;
     /// The palette remap p is drawn with (skin or player colour), or NULL.
     byte *Translation(const Actor *p) const;
     virtual spriteframe_t *GetFrame();

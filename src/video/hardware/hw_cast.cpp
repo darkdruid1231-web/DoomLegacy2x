@@ -18,6 +18,7 @@
 /// the finished level says where on the map each pixel is.  From there a ray goes to the light: where it
 /// hits the picture, the light is blocked.  So floors, stairs and walls all work without knowing them.
 
+#include <algorithm>
 #include <cmath>
 
 #include <GL/glew.h>
@@ -37,17 +38,23 @@ bool Space(const card_t &c, float p[8][3])
     dx /= d;
     dy /= d;
     const float blur = 1 + c.soft * c.length; // the edge is wider than the picture
+    const float nearer = c.round ? std::min(0.5f * c.width, 0.5f * d) : 0;
+    const float thick = c.round ? c.width : 0;
     for (int i = 0; i < 4; i++)
     {
-        const float side = i == 0 || i == 3 ? c.left + blur : c.left - c.width - blur;
-        const float up = i < 2 ? c.top - c.height - blur : c.top + blur;
+        const float side = i == 0 || i == 3 ? c.left + blur + 0.3f * thick : c.left - c.width - blur - 0.3f * thick;
+        const float up = i < 2 ? c.top - c.height - blur - thick : c.top + blur + thick;
         p[i][0] = c.foot[0] - dy * side;
         p[i][1] = c.foot[1] + dx * side;
         p[i][2] = c.foot[2] + up;
         // on from the light until it is at the end, measured along the floor
         const float past = 1 + c.length / d;
         for (int k = 0; k < 3; k++)
-            p[4 + i][k] = c.light[k] + (p[i][k] - c.light[k]) * past;
+        {
+            const float way = p[i][k] - c.light[k];
+            p[4 + i][k] = c.light[k] + way * past;
+            p[i][k] -= way * nearer / d;
+        }
     }
     return true;
 }
@@ -69,6 +76,7 @@ static const char *frag_src =
     "uniform vec4 uRect;\n"  // left, top, width, height
     "uniform vec4 uShade;\n" // strength, softness, length, end
     "uniform float uFlip;\n"
+    "uniform float uRound;\n"
     "const vec2 disc[16] = vec2[](\n"
     "    vec2(0.177, 0.000), vec2(-0.226, 0.207), vec2(0.035, -0.394), vec2(0.285, 0.371),\n"
     "    vec2(-0.522, -0.092), vec2(0.495, -0.315), vec2(-0.165, 0.616), vec2(-0.316, -0.608),\n"
@@ -83,22 +91,46 @@ static const char *frag_src =
     "    vec3 a = place(at + step) - p, b = p - place(at - step);\n"
     "    return dot(a, a) < dot(b, b) ? a : b;\n"
     "}\n"
+    "float picture(vec2 s) {\n"
+    "    if (any(lessThan(s, vec2(0.0))) || any(greaterThan(s, vec2(1.0)))) return 0.0;\n"
+    "    return textureLod(uTex, vec2(uFlip > 0.5 ? 1.0 - s.x : s.x, s.y), 0.0).a;\n"
+    "}\n"
     "void main() {\n"
     "    vec2 at = gl_FragCoord.xy - uPort.xy;\n"
     "    vec3 p = place(at);\n"
     "    vec2 away = normalize(uFoot.xy - uLight.xy);\n"
     "    float to = dot(uFoot.xy - uLight.xy, away), here = dot(p.xy - uLight.xy, away);\n"
-    "    if (here <= to || here > uShade.w || here - to > uShade.z) discard;\n"
+    "    float thick = uRound * 0.5 * uRect.z;\n"
+    "    if (here <= to - thick || here > uShade.w || here - to > uShade.z) discard;\n"
     "    vec3 q = uLight + (p - uLight) * (to / here) - uFoot;\n"
     "    vec2 uv = vec2(uRect.x - dot(q.xy, vec2(-away.y, away.x)), uRect.y - q.z) / uRect.zw;\n"
-    "    float behind = here - to;\n"
+    "    float behind = max(here - to, 0.0);\n"
     "    vec2 blur = (0.7 + uShade.y * behind) / uRect.zw;\n"
-    "    if (any(greaterThan(abs(uv - 0.5), 0.5 + blur))) discard;\n" // most pixels end here
+    "    if (any(greaterThan(abs(uv - 0.5), 0.5 + blur + vec2(0.3, 1.0) * uRound * vec2(1.0, max(1.0, uRect.z / uRect.w))))) discard;\n" // most pixels end here
     "    float a = 0.0;\n"
+    "    if (uRound > 0.5) {\n"
+    // The picture is turned around its middle.  Look for it all along the way of the light.
+    "        vec3 way = (uLight - p) / length(uLight.xy - p.xy), side = vec3(-away.y, away.x, 0.0);\n"
+    "        vec3 start = p - uFoot + way * (here - to);\n"
+    "        float wide = 0.5 * uRect.z;\n"
+    "        for (int i = 0; i < 16; i++) {\n"
+    "            vec3 o = start + (0.7 + uShade.y * behind) * (disc[i].x * side + vec3(0.0, 0.0, disc[i].y));\n"
+    "            float hit = 0.0;\n"
+    "            for (int k = 0; k < 7; k++) {\n"
+    "                vec3 r = o + way * wide * ((float(k) + fract(float(i) * 0.618)) / 3.5 - 1.0);\n"
+    "                if (r.z < 0.0) continue;\n" // under the floor
+    "                float x = length(r.xy) * sign(dot(r.xy, side.xy));\n"
+    "                hit = max(hit, picture(vec2((uRect.z * 0.5 - x) / uRect.z, (uRect.y - r.z) / uRect.w)));\n"
+    "            }\n"
+    "            a += hit;\n"
+    "        }\n"
+    "    } else\n"
     "    for (int i = 0; i < 16; i++) {\n"
     "        vec2 s = uv + blur * disc[i];\n"
-    "        if (all(greaterThan(s, vec2(0.0))) && all(lessThan(s, vec2(1.0))))\n"
-    "            a += textureLod(uTex, vec2(uFlip > 0.5 ? 1.0 - s.x : s.x, s.y), 0.0).a;\n"
+    "        float one = picture(s), up = uRect.y - s.y * uRect.w;\n"
+    // The feet are drawn at different heights, as one looks down on them.  All of them stand on the floor.
+    "        if (up < 8.0) one = max(one, picture(vec2(s.x, s.y - (8.0 - max(up, 0.0)) * 0.75 / uRect.w)));\n"
+    "        a += one;\n"
     "    }\n"
     "    if (a <= 0.0) discard;\n"
     "    vec3 n = cross(slope(p, at, vec2(1.0, 0.0)), slope(p, at, vec2(0.0, 1.0)));\n"
@@ -114,7 +146,7 @@ static int depth_w = 0, depth_h = 0;
 static bool to_albedo;
 static struct
 {
-    GLint port, eye, light, foot, rect, shade, flip;
+    GLint port, eye, light, foot, rect, shade, flip, round;
 } loc;
 
 void ForgetGL()
@@ -155,6 +187,7 @@ static bool Ready()
     loc.rect = glGetUniformLocation(id, "uRect");
     loc.shade = glGetUniformLocation(id, "uShade");
     loc.flip = glGetUniformLocation(id, "uFlip");
+    loc.round = glGetUniformLocation(id, "uRound");
     // smooth, whatever filter the player likes for the picture itself
     glGenSamplers(1, &sampler);
     glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -223,6 +256,7 @@ void Draw(const card_t &c)
     glUniform4f(loc.rect, c.left, c.top, c.width, c.height);
     glUniform4f(loc.shade, c.strength, c.soft, c.length, c.end);
     glUniform1f(loc.flip, c.flip);
+    glUniform1f(loc.round, c.round);
     // all counterclockwise from outside; the light is in front of 0 1 2 3
     static const int side[6][4] = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {4, 5, 1, 0}, {3, 2, 6, 7}};
     glBegin(GL_QUADS);

@@ -32,6 +32,7 @@ struct card_t
 {
     unsigned tex = 0;
     bool flip = false;
+    bool round = false; ///< it looks the same from all sides, like a barrel: so its shadow is round too
     float foot[3];                  ///< where its thing stands
     float left, top, width, height; ///< of the picture, as seen from the light, from there
     float light[3];

@@ -1050,6 +1050,11 @@ Material *spritepres_t::SeenFrom(const Actor *p, float x, float y, bool &flip, f
     return sprframe->tex[rot & 7];
 }
 
+bool spritepres_t::HasSides() const
+{
+    return spr && spr->spriteframes[min((state->frame & TFF_FRAMEMASK), spr->numframes - 1)].rotate;
+}
+
 bool spritepres_t::Draw(const Actor *p)
 {
     if (!spr)

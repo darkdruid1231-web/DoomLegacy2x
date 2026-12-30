@@ -1335,6 +1335,7 @@ void OGLRenderer::DrawOutlineShadows() const
                 c.top = SpriteTop(m->topoffs, m->worldheight);
                 c.width = m->worldwidth;
                 c.height = m->worldheight;
+                c.round = !pres->HasSides() && c.width < 1.3f * c.height; // what lies there is not
                 c.foot[0] = px;
                 c.foot[1] = py;
                 c.foot[2] = pz;
