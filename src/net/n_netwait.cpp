@@ -33,6 +33,8 @@
 #include "m_random.h"
 #include "n_connection.h"
 #include "n_interface.h"
+#include "m_menu.h"
+#include "modern.h"
 #include "netwait.h"
 #include "v_video.h"
 void M_DrawTextBox(int x, int y, int width, int height); // engine/menu/menu_helpers.h
@@ -73,6 +75,13 @@ void NetWait_ParseCommandLine()
 
     if (num >= 0)
         cv_wait_players.Set(num);
+}
+
+int NetWait_Players()
+{
+    // those of this screen take their places when the game begins
+    const bool coming = game.state == GameInfo::GS_WAIT && game.server && !game.dedicated;
+    return int(game.Players.size()) + (coming ? 1 + cv_splitscreen.value : 0);
 }
 
 static void CountNodes(int &nodes, int &players)
@@ -165,6 +174,12 @@ void NetWait_Ticker()
 void NetWait_Drawer()
 {
     D_PageDrawer("TITLEPIC"); // a background that is overwritten every frame (1x d_main.c:803)
+    if (modern::Wanted())
+    {
+        if (!Menu::active)
+            modern::DrawWaiting(wait_state.num_netplayer, wait_state.wait_netplayer, game.server);
+        return;
+    }
 
     netwait::Text t = netwait::Message(wait_state, game.server, TICRATE);
     M_DrawTextBox(8, 16, t.length * 8 + 8, t.lines * 8 + 8);

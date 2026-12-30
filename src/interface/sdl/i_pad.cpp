@@ -568,6 +568,12 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     }
 
+    if (game.state == GameInfo::GS_WAIT)
+    {
+        PostKey(a ? 's' : KEY_ESCAPE); // start it now, or the menu
+        return;
+    }
+
     if (game.state == GameInfo::GS_LEVEL)
         DeckJoins(id); // and the button does what it always does
 

@@ -657,7 +657,7 @@ foreach(_s repair_nudge repair_massacre dm bots split orders hosted_bots crowd
 endforeach()
 
 # Hosting and joining through the menus
-foreach(_s lan address noanswer screen)
+foreach(_s lan address noanswer screen modern modern_noanswer)
   add_test(NAME menu_netplay_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_menu_netplay.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -665,7 +665,7 @@ foreach(_s lan address noanswer screen)
 endforeach()
 
 # The modern menus: keyboard, mouse, controller, the switch to the classic ones.
-foreach(_s keys mouse pad style small demo look episodes lobby match buttons video)
+foreach(_s keys mouse pad style small demo look episodes lobby hosting match buttons video)
   add_test(NAME modern_menus_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -1689,7 +1689,7 @@ endforeach()
 # Netgames are played in real time and are most of the run.  A pull request runs one of each main
 # kind; the rest are labelled "nightly" and left out with "ctest -LE nightly".
 set(_pr_netgames enet_worldsync_combat enet_worldsync_join enet_worldsync_maps
-    enet_worldsync_migrate enet_multiclient menu_netplay_lan)
+    enet_worldsync_migrate enet_multiclient menu_netplay_lan menu_netplay_modern)
 foreach(_t ${_all})
   if(_t MATCHES "^(enet_|menu_netplay_|wait_players)")
     list(FIND _pr_netgames ${_t} _i)

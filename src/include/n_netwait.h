@@ -25,6 +25,9 @@ namespace lnet
 class BitStream;
 }
 
+/// Players in our game, with our own when they are still to come.
+int NetWait_Players();
+
 extern struct consvar_t cv_wait_players; ///< players to wait for (1x wait_players, 0..32)
 extern struct consvar_t cv_wait_timeout; ///< seconds before starting anyway (1x wait_timeout)
 
