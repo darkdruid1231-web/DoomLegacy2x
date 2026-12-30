@@ -30,6 +30,7 @@ hardware/oglhelpers.cpp
 hardware/hw_gbuffer.cpp
 hardware/hw_postfx.cpp
 hardware/hw_detail.cpp
+hardware/hw_bend.cpp
 hardware/hw_block.cpp
 hardware/hw_cast.cpp
 hardware/hw_soft.cpp

@@ -26,11 +26,14 @@
 
 #include "g_actor.h"
 #include "g_decorate.h"
+#include "g_game.h"
 
+#include "hardware/hw_bend.h"
 #include "hardware/hw_block.h"
 #include "hardware/oglrenderer.hpp"
 #include "i_video.h"
 #include "command.h"
+#include "interp.h"
 #include "cvars.h"
 #include "r_data.h"
 #include "r_draw.h"
@@ -897,6 +900,11 @@ spritepres_t::~spritepres_t()
         spr->Release();
 }
 
+static bool SamePicture(const state_t *a, const state_t *b)
+{
+    return a->sprite == b->sprite && !((a->frame ^ b->frame) & TFF_FRAMEMASK);
+}
+
 /// This function does all the necessary frame changes for DActors and other state machines
 /// (but what about 3d models, which have no frames???)
 void spritepres_t::SetFrame(const state_t *st)
@@ -926,8 +934,14 @@ void spritepres_t::SetFrame(const state_t *st)
         if (spr)
             spr->Release();
         spr = sprites.Get(name);
+        state = NULL;
     }
 
+    if (!state || !SamePicture(state, st))
+    {
+        last_picture = state;
+        picture_tic = game.tic;
+    }
     state = st;
     flags = st->frame & ~TFF_FRAMEMASK; // the low 15 bits are wasted, but so what
     lastupdate = -1; // hack, since it will be Updated on this same tic TODO lastupdate should be
@@ -1032,13 +1046,15 @@ spriteframe_t *spritepres_t::GetFrame()
     return &spr->spriteframes[frame];
 }
 
-Material *spritepres_t::SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn) const
+Material *spritepres_t::SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn, const state_t *st) const
 {
+    if (!st)
+        st = state;
     turn = 0;
     if (!spr)
         return NULL;
     // Thing may require more frames than the defaultsprite has...
-    const spriteframe_t *sprframe = &spr->spriteframes[min((state->frame & TFF_FRAMEMASK), spr->numframes - 1)];
+    const spriteframe_t *sprframe = &spr->spriteframes[min((st->frame & TFF_FRAMEMASK), spr->numframes - 1)];
     if (!sprframe->rotate)
     {
         flip = sprframe->flip[0];
@@ -1056,6 +1072,30 @@ Material *spritepres_t::SeenFrom(const Actor *p, float x, float y, bool &flip, f
 bool spritepres_t::HasSides() const
 {
     return spr && spr->spriteframes[min((state->frame & TFF_FRAMEMASK), spr->numframes - 1)].rotate;
+}
+
+const state_t *spritepres_t::Bends(const Actor *p, float &amount) const
+{
+    const DActor *d = dynamic_cast<const DActor *>(p);
+    int left = d ? d->tics : state->tics - std::max(lastupdate, 0);
+    const state_t *next = NULL;
+    if (state->tics >= 0)
+        for (const state_t *st = state; !next;)
+        {
+            const state_t *n = st->nextstate;
+            if (!n || n->sprite != state->sprite || n->tics < 0 && SamePicture(n, state) || left > 35)
+                break;
+            if (SamePicture(n, state))
+                left += n->tics;
+            else
+                next = n;
+            st = n;
+        }
+    const float behind = Interp_Behind();
+    amount = bend::Amount(int(game.tic - picture_tic) + behind, next ? std::max(left - 1 - behind, 0.0f) : -1);
+    const state_t *to = amount > 0 ? next : last_picture;
+    amount = fabsf(amount);
+    return amount > 0 ? to : NULL;
 }
 
 bool spritepres_t::Draw(const Actor *p)
@@ -1116,6 +1156,19 @@ bool spritepres_t::Draw(const Actor *p)
         else if (lightlevel >= 0 && alpha == 1 && p->pos.z <= p->floorz)
             flags |= OGLRenderer::STANDS;
     }
-    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel, turn);
+    const bend::field_t *field = NULL;
+    float amount = 0;
+    if (cv_grbetween.value && alpha == 1 && HasSides())
+        if (const state_t *to = Bends(p, amount))
+        {
+            bool other_flip;
+            float other_turn;
+            Material *other = SeenFrom(p, oglrenderer->x, oglrenderer->y, other_flip, other_turn, to);
+            if (const byte *table = Translation(p))
+                other = R_TranslatedMaterial(other, table);
+            if (other && other != mat && other_flip == flip)
+                field = oglrenderer->FieldBetween(mat, other, flip);
+        }
+    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel, turn, field, amount);
     return true;
 }

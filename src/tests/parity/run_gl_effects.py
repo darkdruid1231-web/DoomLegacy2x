@@ -32,6 +32,7 @@ EFFECTS = {
     "solid, deferred": ["gr_solid 2", "gr_deferred 1"],
     "soft": ["gr_soft 1"],
     "soft, deferred": ["gr_soft 1", "gr_deferred 1"],
+    "in-between frames": ["gr_between 1"],
     "blocks": ["gr_blocks 1"],
     "blocks, deferred": ["gr_blocks 1", "gr_deferred 1"],
     "outline shadows": ["gr_shadows 2"],

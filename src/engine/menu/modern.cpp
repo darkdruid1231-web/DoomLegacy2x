@@ -902,6 +902,9 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "their edge. With Turning, monsters also turn "
                                              "smoothly as you walk around them."),
                                          {{"Light", "Light and shade"}, {"Turn", "Turning too"}})));
+            r.push_back(OpenGLOnly(Var("In-between frames", cv_grbetween,
+                                       "Monsters bend from one picture to the next, so they walk and attack more "
+                                       "smoothly. Best with Smooth motion.")));
             r.push_back(OpenGLOnly(Var("Items made of blocks", cv_grblocks,
                                        "Barrels, keys, ammo and other items are models that you can walk around, "
                                        "built of small blocks from their pictures.")));
