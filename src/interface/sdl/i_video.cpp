@@ -725,7 +725,8 @@ bool I_WantOpenGL()
     if (M_CheckParm("-opengl"))
         return true;
     // frame dumps have always been of the software renderer unless told otherwise
-    if (M_CheckParm("-software") || M_CheckParm("-dedicated") || headless::Active() || FrameDumpCapture())
+    if (M_CheckParm("-software") || M_CheckParm("-dedicated") || M_CheckParm("-headless") ||
+        FrameDumpCapture())
         return false;
     return I_OnSteamDeck();
 }

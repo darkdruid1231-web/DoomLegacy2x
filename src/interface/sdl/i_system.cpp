@@ -831,8 +831,9 @@ void I_ShutdownSystem()
 
 bool I_OnSteamDeck()
 {
-    // Steam says so, one way or the other
-    if (const char *env = SDL_getenv("SteamDeck"))
+    // Steam says so, one way or the other.  (Not SDL_getenv: its first call copies the environment,
+    // and SDL would not see the drivers that -headless chooses later.)
+    if (const char *env = getenv("SteamDeck"))
         return !strcmp(env, "1");
 #ifdef __linux__
     char name[32] = "";

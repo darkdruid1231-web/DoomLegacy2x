@@ -45,6 +45,21 @@ def expect(renderer, name, *args, **more):
     return said
 
 
+# -headless needs no screen, and nobody to say so, on any computer
+for deck in ("0", "1", None):
+    work = os.path.join(T, "headless%s" % deck)
+    os.mkdir(work)
+    env = {k: v for k, v in dltest.environment(home=work, headless=False).items()
+           if k not in ("SteamDeck", "SDL_VIDEODRIVER", "SDL_AUDIODRIVER", "DISPLAY", "WAYLAND_DISPLAY")}
+    if deck:
+        env["SteamDeck"] = deck
+    dump = os.path.join(work, "dump.txt")
+    dltest.run([dltest.exe(d2), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
+                "-warp", "1", "1", "-maxtics", "5", "-statedump", dump],
+               cwd=work, log=os.path.join(work, "run.log"), limit=30, env=env)
+    if not os.path.exists(dump) or not dltest.blocks(dump):
+        dltest.fail("-headless does not run (SteamDeck=%s)" % deck)
+
 if start("asked", 0, "-opengl")[0] != "OpenGL":
     dltest.skip("skipped: no OpenGL without a screen here")
 expect("software", "pc", 0)
