@@ -83,7 +83,7 @@ Actor *FindOwner(Actor *a)
 
 void Actor::Killed(PlayerPawn *victim, Actor *inflictor)
 {
-    CONS_Printf("%s is killed by an inanimate carbon rod.\n", victim->player->name.c_str());
+    CONS_Message("%s is killed by an inanimate carbon rod.\n", victim->player->name.c_str());
 }
 
 void DActor::Killed(PlayerPawn *victim, Actor *inflictor)

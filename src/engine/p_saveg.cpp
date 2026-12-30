@@ -2628,7 +2628,7 @@ void GameInfo::LoadGame(int slot)
     int length = FIL_ReadFile(savename, &savebuffer);
     if (!length)
     {
-        CONS_Printf("Couldn't open save file %s\n", savename);
+        CONS_Message("Couldn't open save file %s\n", savename);
         return;
     }
 
@@ -2679,7 +2679,7 @@ void GameInfo::LoadGame(int slot)
                 // PST_LIVE: PST_INMAP keeps the slot (PST_REMOVE would delete it,
                 // PST_NEEDMAP would spawn them with no connection).
                 p->playerstate = PST_INMAP;
-                CONS_Printf("Player %d waiting to rejoin\n", p->number);
+                CONS_Message("Player %d waiting to rejoin\n", p->number);
             }
         }
     }
@@ -2766,7 +2766,7 @@ bool GameInfo::CL_LoadSavegame(const unsigned char *data, size_t length)
     G_ReleaseKeys();
     con.ClearHUD();
     automap.Close();
-    CONS_Printf("Joined the running game.\n");
+    CONS_Message("Joined the running game.\n");
     return true;
 }
 

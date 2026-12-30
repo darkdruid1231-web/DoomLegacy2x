@@ -214,14 +214,14 @@ void Command_AddBot_f()
 {
     if (!game.server)
     {
-        CONS_Printf("Only the server can add a bot\n");
+        CONS_Message("Only the server can add a bot\n");
         return;
     }
     // 1x only checks `server`.  A level must be running, but a demo plays one too, and the
     // server regulates the bots there just the same: game.Playing() is false for a demo.
     if (game.state <= GameInfo::GS_INTRO)
     {
-        CONS_Printf("There is no game to add a bot to.\n");
+        CONS_Message("There is no game to add a bot to.\n");
         return;
     }
 
@@ -233,7 +233,7 @@ void Command_AddBot_f()
             break;
     if (slot == NUM_LOCALBOTS)
     {
-        CONS_Printf("You can have only %d bots.\n", NUM_LOCALBOTS);
+        CONS_Message("You can have only %d bots.\n", NUM_LOCALBOTS);
         return;
     }
 
@@ -250,7 +250,7 @@ void Command_AddBot_f()
     if (!p)
     {
         delete np; // AddPlayer does not take a player it refuses
-        CONS_Printf("You can only have %d players.\n", game.maxplayers);
+        CONS_Message("You can only have %d players.\n", game.maxplayers);
         return;
     }
 
@@ -266,7 +266,7 @@ void Command_AddBot_f()
     // 1x B_SpawnBot (b_game.c:3094): the bot's skill is chosen when it is created
     int bot_skill = botcfg::SkillFor(cv_bot_skill.value, int(game.skill), unsigned(E_Random()));
     lp->ai = new ACBot(bot_skill);
-    CONS_Printf("%s joined the game (skill %d).\n", lp->name.c_str(), bot_skill);
+    CONS_Message("%s joined the game (skill %d).\n", lp->name.c_str(), bot_skill);
     if (game.server && game.net && game.netgame)
         game.net->SV_SendRoster(); // the clients learn about the bot
 }

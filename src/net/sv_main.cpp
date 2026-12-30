@@ -433,9 +433,9 @@ void FragLimit_OnChange()
 void TimeLimit_OnChange()
 {
     if (cv_timelimit.value)
-        CONS_Printf("Levels will end after %d minute(s).\n", cv_timelimit.value);
+        CONS_Message("Levels will end after %d minute(s).\n", cv_timelimit.value);
     else
-        CONS_Printf("Time limit disabled\n");
+        CONS_Message("Time limit disabled\n");
 }
 
 // 1x g_game.c:1476: turbo off in a netgame means turbo 100 again

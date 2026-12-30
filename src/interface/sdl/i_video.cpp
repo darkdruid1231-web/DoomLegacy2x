@@ -802,7 +802,7 @@ static void Renderer_OnChange()
         text += std::string(" will be used when the\ngame is started without ") + other + ".";
     else
         text += " will be used\nthe next time the game starts.";
-    CONS_Printf("%s\n", text.c_str());
+    CONS_Message("%s\n", text.c_str());
     if (Menu::active)
         M_StartMessage((text + "\n\nPress a key").c_str());
 }
@@ -855,7 +855,7 @@ bool I_StartupGraphics()
     bool opengl = I_WantOpenGL();
     if (opengl && !M_CheckParm("-opengl") && !OpenGLWorks())
     {
-        CONS_Printf("OpenGL does not work here (%s), using the software renderer.\n", SDL_GetError());
+        CONS_Message("OpenGL does not work here (%s), using the software renderer.\n", SDL_GetError());
         opengl = false;
     }
 

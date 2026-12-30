@@ -330,7 +330,7 @@ void GameInfo::BeginRecording()
     size_t n = demofmt::WriteHeader(demo_p, demoend - demo_p, h);
     if (!n)
     {
-        CONS_Printf("\2Demo buffer too small for the header.\n");
+        CONS_Message("\2Demo buffer too small for the header.\n");
         demorecording = false;
         Z_Free(demobuffer);
         demobuffer = NULL;
@@ -656,13 +656,13 @@ void GameInfo::PlayDemo(char *defdemoname)
     auto fail = [this]() { if (state == GS_INTRO) pagetic = 0; };
     if (Playing())
     {
-        CONS_Printf("First end the current game.\n");
+        CONS_Message("First end the current game.\n");
         fail();
         return;
     }
     if (mapinfo_lump.empty())
     {
-        CONS_Printf("\2ERROR: no game data (MAPINFO) loaded, cannot start the demo.\n");
+        CONS_Message("\2ERROR: no game data (MAPINFO) loaded, cannot start the demo.\n");
         fail();
         return;
     }
@@ -686,7 +686,7 @@ void GameInfo::PlayDemo(char *defdemoname)
         len = FIL_ReadFile(filename, &buf);
         if (len <= 0 || !buf)
         {
-            CONS_Printf("\2ERROR: couldn't open file '%s'.\n", filename);
+            CONS_Message("\2ERROR: couldn't open file '%s'.\n", filename);
             fail();
             return;
         }
@@ -716,7 +716,7 @@ void GameInfo::PlayDemo(char *defdemoname)
     }
     if (!hn)
     {
-        CONS_Printf("\2ERROR: '%s' is not a Doom Legacy or vanilla Doom demo (or it is truncated).\n",
+        CONS_Message("\2ERROR: '%s' is not a Doom Legacy or vanilla Doom demo (or it is truncated).\n",
                     defdemoname);
         Z_Free(buf);
         fail();
@@ -726,13 +726,13 @@ void GameInfo::PlayDemo(char *defdemoname)
     {
         if (h.demo_version < 120 || h.demo_version > LEGACY_VERSION)
         {
-            CONS_Printf("\2ERROR: demo version %d is not supported.\n", int(h.demo_version));
+            CONS_Message("\2ERROR: demo version %d is not supported.\n", int(h.demo_version));
             Z_Free(buf);
             fail();
             return;
         }
         if (h.demo_version < LEGACY_VERSION)
-            CONS_Printf("\2Demo is from an older game version\n");
+            CONS_Message("\2Demo is from an older game version\n");
     }
 
     // find the map: vanilla demos give a 1-based episode and map, Legacy ones the map number
@@ -747,7 +747,7 @@ void GameInfo::PlayDemo(char *defdemoname)
         // -playdemo on the command line runs before any game was started: no map list yet
         if (mapinfo.empty() && Read_MAPINFO() <= 0)
         {
-            CONS_Printf("\2ERROR: bad MAPINFO lump, cannot start the demo.\n");
+            CONS_Message("\2ERROR: bad MAPINFO lump, cannot start the demo.\n");
             Z_Free(buf);
             fail();
             return;
@@ -755,7 +755,7 @@ void GameInfo::PlayDemo(char *defdemoname)
         MapInfo *mi = FindMapInfo(mapname);
         if (!mi || !mi->found)
         {
-            CONS_Printf("\2ERROR: the demo needs map %s, which is not available.\n", mapname);
+            CONS_Message("\2ERROR: the demo needs map %s, which is not available.\n", mapname);
             Z_Free(buf);
             fail();
             return;
@@ -963,9 +963,9 @@ bool GameInfo::CheckDemoStatus()
         {
             *demo_p++ = demofmt::DEMOMARKER;
             if (FIL_WriteFile(demoname, demobuffer, demo_p - demobuffer))
-                CONS_Printf("\2Demo %s recorded\n", demoname);
+                CONS_Message("\2Demo %s recorded\n", demoname);
             else
-                CONS_Printf("\2Could not write demo %s\n", demoname);
+                CONS_Message("\2Could not write demo %s\n", demoname);
         }
         Z_Free(demobuffer);
         demobuffer = NULL;
