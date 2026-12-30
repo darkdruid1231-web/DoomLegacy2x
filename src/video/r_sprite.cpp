@@ -1029,42 +1029,40 @@ spriteframe_t *spritepres_t::GetFrame()
     return &spr->spriteframes[frame];
 }
 
+Material *spritepres_t::SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn) const
+{
+    turn = 0;
+    if (!spr)
+        return NULL;
+    // Thing may require more frames than the defaultsprite has...
+    const spriteframe_t *sprframe = &spr->spriteframes[min((state->frame & TFF_FRAMEMASK), spr->numframes - 1)];
+    if (!sprframe->rotate)
+    {
+        flip = sprframe->flip[0];
+        return sprframe->tex[0];
+    }
+    const angle_t ang =
+        (angle_t)((double)atan2(p->pos.y.Float() - y, p->pos.x.Float() - x) * (0x80000000UL / M_PI));
+    const angle_t side = ang - p->yaw + (unsigned int)(ANG45 / 2) * 9;
+    const unsigned int rot = side >> 29;
+    turn = sinf(float(0.5 - (side & (ANG45 - 1)) / double(ANG45)) * float(M_PI / 4));
+    flip = sprframe->flip[rot & 7];
+    return sprframe->tex[rot & 7];
+}
+
+bool spritepres_t::HasSides() const
+{
+    return spr && spr->spriteframes[min((state->frame & TFF_FRAMEMASK), spr->numframes - 1)].rotate;
+}
+
 bool spritepres_t::Draw(const Actor *p)
 {
     if (!spr)
         return false;
 
-    int frame = state->frame & TFF_FRAMEMASK;
-
-    if (frame >= spr->numframes)
-    {
-        frame = spr->numframes - 1; // Thing may require more frames than the defaultsprite has...
-    }
-
-    spriteframe_t *sprframe = &spr->spriteframes[frame];
-
-    Material *mat;
     bool flip;
-    float turn = 0; // sine of the angle between the side it shows and the nearest one that was drawn
-
-    // decide which patch to use for sprite relative to player
-    if (sprframe->rotate)
-    {
-        // Compute angle from camera to actor in Doom angle_t units.
-        float dx = p->pos.x.Float() - oglrenderer->x;
-        float dy = p->pos.y.Float() - oglrenderer->y;
-        angle_t ang = (angle_t)((double)atan2(dy, dx) * (0x80000000UL / M_PI));
-        const angle_t side = ang - p->yaw + (unsigned int)(ANG45 / 2) * 9;
-        const unsigned int rot = side >> 29;
-        turn = sinf(float(0.5 - (side & (ANG45 - 1)) / double(ANG45)) * float(M_PI / 4));
-        mat = sprframe->tex[rot & 7];
-        flip = sprframe->flip[rot & 7];
-    }
-    else
-    {
-        mat = sprframe->tex[0];
-        flip = sprframe->flip[0];
-    }
+    float turn;
+    Material *mat = SeenFrom(p, oglrenderer->x, oglrenderer->y, flip, turn);
 
     if (const byte *table = Translation(p))
         mat = R_TranslatedMaterial(mat, table);

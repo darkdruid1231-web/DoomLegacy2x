@@ -41,7 +41,7 @@ static float plain = 0, deferred = 0, shared = 0, current = 0; ///< current: mea
 static std::vector<Row> All()
 {
     return {{"Dynamic lights", &cv_grdynamiclighting, 1, false, -1},
-            {"Shadows", &cv_grshadows, 1, false, -1},
+            {"Shadows", &cv_grshadows, 2, false, -1},
             {"Glow around lights", &cv_grcoronas, 1, false, -1},
             {"Fog", &cv_grfog, 1, false, -1},
             {"Fine grain", &cv_grgrain, 20, false, -1},

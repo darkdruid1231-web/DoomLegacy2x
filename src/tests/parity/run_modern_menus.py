@@ -299,8 +299,8 @@ elif HOW == "video":
             raise SystemExit(0)
         return [x for x in said if x.startswith("KEY ")]
     LIGHTS = VIDEO + "pgdn pgdn pgdn "
-    said = gl(LIGHTS + "down right down down right down down look up right down right esc look esc esc")
-    expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
+    said = gl(LIGHTS + "down right right down down right down down look up right down right esc look esc esc")
+    expect(said, "right -> Video: Lights / Shadows = Outlines", "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
            "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
            "right -> Video: Lights / Bloom strength = 45%")
     said = gl(VIDEO + "pgdn pgdn down down right down right right down right right look esc esc")

@@ -272,6 +272,7 @@ private:
   void UploadMatrixUBO();
   void DrawBlobShadow(class Actor *thing) const;
   void DrawAllBlobShadows() const;
+  void DrawOutlineShadows() const;
   void DrawAllSplats() const;
   void DrawAllCoronas() const;  ///< Draw additive corona halos at dynamic light positions.
 

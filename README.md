@@ -209,7 +209,7 @@ Useful OpenGL cvars:
 | `gr_dynamiclighting` | On | Enable per-actor dynamic lights |
 | `gr_coronas` | On | Enable corona halos on light sources |
 | `gr_coronasize` | 1 | Corona scale (1–10) |
-| `gr_shadows` | On | Enable blob shadows |
+| `gr_shadows` | On | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
 | `gr_staticlighting` | On | Enable static light emitters |
 | `gr_deferred` | Off | Deferred G-buffer lighting pass |
 | `gr_godrays` | Off | Sun rays |
