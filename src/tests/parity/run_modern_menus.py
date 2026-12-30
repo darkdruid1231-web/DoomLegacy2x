@@ -167,6 +167,10 @@ elif HOW == "lobby":
            "type:p -> closed", "esc -> Paused / Resume", "look -> Player 3 / Name = Sarge")
     if '"deathmatch" is "1"' not in open(os.path.join(T, "stdout.txt"), errors="replace").read():
         dltest.fail("it is no deathmatch")
+    # somebody who comes late still gets in, as this is no network game
+    said = play(to + "enter wait:3 enter wait:3 " + "type:+ enter right enter type:p wait:60 pad:2:on wait:5 pad:2:start wait:9 pad:3:on "
+                "wait:5 pad:3:start wait:20 esc down down down enter pgup look")
+    expect(said, "type:p -> closed", "look -> Player 4 / Name = Phobos")
     # leaving: those behind move up, with their controllers; and up to eight
     said = play(to + "enter wait:3 enter wait:3 " + three + "pad:2:b wait:9 pad:3:a wait:9 pad:2:start wait:9 " + "type:+ " * 6 +
                 "right type:x pad:2:y wait:9 pad:2:dpdown wait:9 pad:2:dpright wait:9 pad:2:b wait:9 esc esc wait:3 enter")

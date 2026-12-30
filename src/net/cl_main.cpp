@@ -25,6 +25,7 @@
 #include "interp.h"
 #include "r_sprite.h"
 #include "cl_splitscreen.h"
+#include "chat.h"
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
@@ -171,7 +172,7 @@ bool CL_AddLocalPlayer(int seat)
     }
     LocalPlayers[seat].info = p;
     ShowActiveSeats();
-    CONS_Message("%s joined the game.\n", p->name.c_str());
+    chat::Notice(p->name + " joined the game.");
     return true;
 }
 
@@ -181,7 +182,7 @@ bool CL_RemoveLocalPlayer(int seat)
         game.netgame || demoplayback || !LocalPlayers[seat].info)
         return false;
 
-    CONS_Message("%s left the game.\n", LocalPlayers[seat].info->name.c_str());
+    chat::Notice(LocalPlayers[seat].info->name + " left the game.");
     // the game takes the player out on its next tic
     LocalPlayers[seat].info->playerstate = PST_REMOVE;
     automap.ClearMark(seat); // not for the next who sits here

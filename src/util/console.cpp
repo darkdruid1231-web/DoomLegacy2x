@@ -809,11 +809,13 @@ void Console::Print(const char *msg)
             {
                 con_cy--;
                 Linefeed();
+                width = 0;
             }
             else if (c == '\n')
             {
                 con_line[con_cx++] = '\n';
                 Linefeed();
+                width = 0;
             }
             else if (c == '\t')
             {
@@ -823,7 +825,10 @@ void Console::Print(const char *msg)
             }
 
             if (con_cx >= CON_MAXLINECHARS || width >= con_width)
+            {
                 Linefeed();
+                width = 0;
+            }
 
             msg++;
             continue;
@@ -848,7 +853,10 @@ void Console::Print(const char *msg)
 
         // word wrap
         if (con_cx + k >= CON_MAXLINECHARS || width + w > con_width)
+        {
             Linefeed();
+            width = 0;
+        }
 
         // a word at a time
         for (; k > 0; k--)

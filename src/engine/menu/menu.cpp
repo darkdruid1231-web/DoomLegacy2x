@@ -2332,11 +2332,13 @@ void M_StartLocalGame(int players)
     Menu::SetupNextMenu(&Serverdef);
 }
 
-void M_StartOnThisScreen(int players, int map, int skill)
+void M_StartOnThisScreen(int players, int map, int skill, bool others)
 {
     cv_splitscreen.Set(va("%d", players - 1));
     game.SV_SpawnServer(false);
-    game.SV_SetServerState(true);
+    game.SV_SetServerState(others);
+    // without others from elsewhere it is no network game: the menu stops it, and more can join
+    game.multiplayer = true;
     game.SV_StartGame(static_cast<skill_t>(skill), map, 0);
     Menu::Close(true);
 }

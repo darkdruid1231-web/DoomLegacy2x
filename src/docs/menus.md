@@ -86,6 +86,7 @@ count when you play alone, crosshair and messages, are in Options too.
 3. *The rules* of that kind: friendly fire and skill for co-op; items, monsters, limits and teams
    for deathmatch. Skill is there when there are monsters, friendly fire when there are teams. When
    others come from elsewhere, a second tab has the name, the room and how many to wait for.
+   *More rules* has exits, respawn times, bots and what players may do.
 4. *Who is playing?* Everybody on this screen, also when the others are elsewhere, and also when
    you join somebody else's game.
 

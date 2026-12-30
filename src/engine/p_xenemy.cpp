@@ -3243,7 +3243,7 @@ void A_MageAttack(DActor *actor)
 
 void A_ClassBossHealth(DActor *actor)
 {
-    if (game.netgame && !cv_deathmatch.value) // co-op only
+    if (game.multiplayer && !cv_deathmatch.value) // co-op only
     {
         if (!actor->special1)
         {
