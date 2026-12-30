@@ -881,6 +881,11 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "loaded. Up close the outlines are clear instead of blocks. "
                                              "Everything means monsters, items and your weapon too."),
                                          {{"Walls", "Walls and floors"}, {"All", "Everything"}})));
+            r.push_back(OpenGLOnly(Words(Var("Solid monsters", cv_grsolid,
+                                             "Light and shade show the shape of monsters, items and your weapon, and "
+                                             "torches light them from their side. With Turning, monsters also turn "
+                                             "smoothly as you walk around them."),
+                                         {{"Light", "Light and shade"}, {"Turn", "Turning too"}})));
             r.push_back(OpenGLOnly(Var("Fine grain", cv_grgrain, "Walls and floors get a fine grain when you stand right "
                                                                  "in front of them. 20% looks like stone.", 5, "%")));
             r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,

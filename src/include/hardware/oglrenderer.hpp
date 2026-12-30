@@ -227,7 +227,7 @@ private:
   /// material and issued as a few large draws afterwards, which is far cheaper for the
   /// driver than one immediate-mode draw per polygon.
   //@{
-  struct BatchVert { float x, y, z, r, g, b, a, s, t; };
+  struct BatchVert { float x, y, z, r, g, b, a, s, t, turn; }; ///< \a turn is for sprites, see solid::Use()
   struct OvlVert { float x, y, z, r, g, b, a, s, t; };
   struct BatchBucket
   {
@@ -256,6 +256,9 @@ private:
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
+  bool UseSolid(Material *m, const BatchVert *v, size_t count) const;
+  float view_mv[16] = {};    ///< the view that the sprites and lights are in, also while the weapon is drawn
+  bool draw2d_solid = false; ///< this is the weapon
 
   // See-through sprites have to be drawn among the see-through surfaces, far to near.
   // The surfaces are collected in BSP order, so a sprite's place is where its subsector was.
@@ -408,7 +411,7 @@ public:
   };
   // lightlevel: sector light 0-255, or -1 for full brightness
   GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)
-  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1);
+  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1, float turn = 0);
 
   bool CheckVis(int fromss, int toss);
 

@@ -45,6 +45,7 @@ static std::vector<Row> All()
             {"Glow around lights", &cv_grcoronas, 1, false, -1},
             {"Fog", &cv_grfog, 1, false, -1},
             {"Fine grain", &cv_grgrain, 20, false, -1},
+            {"Solid monsters", &cv_grsolid, 2, false, -1},
             {"Smooth edges (FXAA)", &cv_grfxaa, 1, false, -1},
             {"Bloom", &cv_grbloom, 1, false, -1},
             {"Dark corners", &cv_grssao, 1, false, -1},
@@ -241,9 +242,10 @@ void Choose(int fps)
     const float budget = 0.7f * 1000 / fps;
     float ms = plain;
     bool sharing = false;
-    // The two fogs and the grain change how a level looks: they stay as they are.
+    // The two fogs, the grain and solid monsters change how a level looks: they stay as they are.
     for (const Row &r : rows)
-        if ((r.cv == &cv_grfog || r.cv == &cv_grvolfog || r.cv == &cv_grgrain) && r.cv->value)
+        if ((r.cv == &cv_grfog || r.cv == &cv_grvolfog || r.cv == &cv_grgrain ||
+             r.cv == &cv_grsolid) && r.cv->value)
         {
             ms += r.ms;
             sharing |= Shares(r);
