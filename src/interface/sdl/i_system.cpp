@@ -1130,6 +1130,24 @@ void I_KeepConsole()
         console_fd = dup(fd);
 }
 
+void I_ConsoleStderr(bool on)
+{
+    static int log_fd = -1;
+    if (console_fd < 0)
+        return;
+    if (on)
+    {
+        log_fd = dup(fileno(stderr));
+        dup2(console_fd, fileno(stderr));
+    }
+    else if (log_fd >= 0)
+    {
+        dup2(log_fd, fileno(stderr));
+        close(log_fd);
+        log_fd = -1;
+    }
+}
+
 /// Whether to put up a message box for a fatal error: someone is there to close it, and has
 /// no terminal to read the message in.
 static bool WantErrorBox()

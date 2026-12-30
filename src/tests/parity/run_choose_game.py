@@ -6,6 +6,8 @@ Copies of one IWAD under other names stand for the games.
   first    the first time, with a choice, "Which game?" comes before the title menu
   steam    a game is found in a Steam library, also on a second drive and in capitals
   switch   the game starts again with the chosen one, and later starts take it too
+  window   the same with a window: this program waits until the other one is there, then for its end
+  broken   a game that does not load: back in the one before
   saves    each game has its own; games saved before that are taken over by the game they are of
   one      with one game nobody is asked
 
@@ -13,6 +15,7 @@ Usage: run_choose_game.py <DOOM1.WAD> <2x dir>
 """
 import os
 import shutil
+import time
 
 import dltest
 
@@ -116,6 +119,47 @@ keys, said = play("wait:20 esc wait:3 look quit")
 if "FREEDOOM1.WAD" not in said or "KEY look -> Main menu / New game" not in keys:
     dltest.fail("it was not remembered, or has the saves of the other one: %s" % keys)
 print("ok: switch, saves")
+
+def window(keys, who, where):
+    """With windows, though nobody sees them.  What the game that comes says, until the menu is there."""
+    env = dltest.environment(who, headless=False)
+    env.update(SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy")
+    log, out = os.path.join(T, "window.txt"), os.path.join(where, "stdout.txt")
+    first = dltest.Game([dltest.exe(program), "-software", "-nosound", "-window", "-width", "1024", "-height", "768",
+                            "-file", dltest.legacy_wad(program), "-keys", keys], cwd=where, log=log, env=env)
+    until = time.time() + 40
+    said = ""
+    while time.time() < until and "] = '-iwad'" not in said:
+        time.sleep(0.2)
+        said = "\n".join(dltest.lines(out))
+    time.sleep(4)
+    said = "\n".join(dltest.lines(out))
+    if not first.alive():
+        dltest.fail("the program that was started has ended, and Steam would think the game has\n" + said[-3000:])
+    first.stop()
+    left = [f for _, _, files in os.walk(who) for f in files if f.startswith("handover")]
+    if left:
+        dltest.fail("left %s\n%s" % (left, said[-3000:]))
+    return said
+
+
+who = folder("window")
+os.makedirs(os.path.join(who, ".steam"))
+shutil.copytree(os.path.join(home, ".steam", "steam"), os.path.join(who, ".steam", "steam"))
+said = window("wait:20 esc wait:3 right enter", who, here)
+if "-handover" not in said or "FREEDOOM1.WAD" not in said:
+    dltest.fail("the other game did not take over:\n" + said[-3000:])
+print("ok: window")
+
+there, who = folder("broken"), folder("unlucky")
+as_doom(os.path.join(there, "doom.wad"))
+with open(os.path.join(there, "heretic.wad"), "wb") as f:  # a game by its name, and nothing in it
+    f.write(b"IWAD" + (1).to_bytes(4, "little") + (12).to_bytes(4, "little") + (12).to_bytes(4, "little") +
+            (0).to_bytes(4, "little") + b"NOTHING\0")
+said = window("wait:20 esc wait:3 right enter", who, there)
+if "-handover" in said or "doom.wad" not in said or "heretic.wad" in said.split("argv", 1)[1]:
+    dltest.fail("not back in the game before:\n" + said[-3000:])
+print("ok: broken")
 
 alone, who = folder("alone"), folder("somebody")
 as_doom(os.path.join(alone, "doom.wad"))

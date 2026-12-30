@@ -36,6 +36,7 @@
 #include "doomdef.h"
 
 #include "i_system.h"
+#include "i_handover.h"
 #include "i_video.h"
 #include "m_menu.h"
 #include <string>
@@ -565,10 +566,11 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h)
 static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
 {
     sdlWindow = SDL_CreateWindow("Doom Legacy", vid.width, vid.height,
-        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY | (I_HandoverPending() ? SDL_WINDOW_HIDDEN : 0));
     if (sdlWindow == NULL)
         return false;
     SDL_SetWindowPosition(sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    I_HandoverPlace(sdlWindow);
     I_SetWindowFullscreen(sdlWindow, dispmode, vid.width, vid.height);
 
     sdlRenderer = SDL_CreateRenderer(sdlWindow,

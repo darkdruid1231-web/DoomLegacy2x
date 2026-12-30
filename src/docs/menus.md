@@ -43,7 +43,8 @@ or capital letters) in the folder it is started from or `DOOMWADDIR`, beside the
 settings folder, and in the Doom, Heretic, Hexen and Chex Quest folders of every Steam library.
 Freedoom is recognized under any of those names. Strife is shown but cannot be played.
 
-The game starts again with the one you choose, and with the same one the next time (`game.cfg`
+The window stays: it shows the title picture of the game you choose until that one has loaded, a
+second or two, and then its menu. The next start has the same game again (`game.cfg`
 in the settings folder). `-iwad` still decides when it is given. Add-ons given with `-file` are
 not taken along to another game. The first time, with more than one game, the question comes
 before the title menu.

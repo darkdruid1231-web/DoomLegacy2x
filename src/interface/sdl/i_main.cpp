@@ -26,6 +26,8 @@
 
 #include <stdio.h>
 
+#include "i_handover.h"
+
 // in m_argv.h
 extern int myargc;
 extern char **myargv;
@@ -35,6 +37,10 @@ bool D_DoomMain();
 
 int main(int argc, char **argv)
 {
+    const int waited = I_HandoverWait(argc, argv);
+    if (waited >= 0)
+        return waited;
+
     fprintf(stderr, "DEBUG: main() reached\n");
     fflush(stderr);
 

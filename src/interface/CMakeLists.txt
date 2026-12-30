@@ -7,6 +7,7 @@ sdl/i_sound.cpp
 sdl/i_system.cpp
 sdl/i_pad.cpp
 sdl/i_picker.cpp
+sdl/i_handover.cpp
 sdl/i_video.cpp
 )
 
