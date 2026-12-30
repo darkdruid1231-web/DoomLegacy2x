@@ -106,8 +106,10 @@ teams all can hurt each other; `teamdamage` is about teams and co-op only.
 
 ## Pictures of the episodes
 
-An episode shows the map that the game draws between its levels. One without a map of its own
-(the fourth of Doom, those of Freedoom and of most add-ons) shows a view of where it starts.
+An episode shows the map that the game draws between its levels. One without a map in a game
+where others have one (the fourth of Doom, the fourth and fifth of Heretic) gets a map drawn from
+its levels, seen from above, with a road from one to the next. Where no episode has a map
+(Freedoom and most add-ons), they show a view of where they start.
 A second copy of the program makes that in the background, without a window, in under a second
 (`engine/scenery.cpp`, `-scenery`), and the picture is kept in `pictures/` in the settings folder.
 

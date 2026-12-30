@@ -17,6 +17,7 @@ Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|
 """
 import glob
 import os
+import struct
 
 import dltest
 
@@ -138,6 +139,17 @@ elif HOW == "episodes":
     play("wait:20 esc wait:3 enter wait:30")
     if pictures() != made or [os.path.getmtime(f) for f in made] != times:
         dltest.fail("the pictures were made again")
+    # with a map for the second one the first has its map too, and the others are drawn: no views
+    data = open(iwad, "rb").read()
+    count, table = struct.unpack("<II", data[4:12])
+    title = next(data[at:at + size] for at, size, name in struct.iter_unpack("<II8s", data[table:table + count * 16])
+                 if name.rstrip(b"\0") == b"TITLEPIC")
+    dltest.wad(os.path.join(T, "map.wad"), [("WIMAP1", title)])
+    for f in made:
+        os.remove(f)
+    play("wait:20 esc wait:3 enter wait:600", args=["-file", os.path.join(T, "map.wad")])
+    if pictures():
+        dltest.fail("episodes with a map got a view: %s" % pictures())
 elif HOW == "lobby":
     # everybody joins with their own controller, chooses a color, and says when they are ready
     to = "wait:20 esc down down enter wait:3 enter wait:3 "
