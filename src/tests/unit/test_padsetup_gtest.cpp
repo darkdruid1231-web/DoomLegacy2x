@@ -166,16 +166,16 @@ TEST(PadSetup, SticksAndRumble)
     EXPECT_TRUE(s.Get().gyro);
     Down(s, Panel::GYRO_TURN);
     s.Press(Panel::RIGHT);
-    EXPECT_EQ(125, s.Get().gyro_turn);
+    EXPECT_EQ(500, s.Get().gyro_turn);
     for (int i = 0; i < 30; i++)
         s.Press(Panel::RIGHT);
     EXPECT_EQ(600, s.Get().gyro_turn);
     for (int i = 0; i < 30; i++)
         s.Press(Panel::LEFT);
     EXPECT_EQ(25, s.Get().gyro_turn);
-    EXPECT_EQ(100, s.Get().gyro_look); // on its own
+    EXPECT_EQ(300, s.Get().gyro_look); // on its own
     Down(s, Panel::GYRO_LOOK);
     s.Press(Panel::RIGHT);
-    EXPECT_EQ(125, s.Get().gyro_look);
+    EXPECT_EQ(325, s.Get().gyro_look);
     EXPECT_EQ(25, s.Get().gyro_turn);
 }

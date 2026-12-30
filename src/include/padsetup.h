@@ -17,7 +17,9 @@ namespace padsetup
 enum
 {
     COLOURS = 11, ///< player colours, see Color_cons_t
-    NAME_LIMIT = 16 ///< as long as a name spelled here gets
+    NAME_LIMIT = 16, ///< as long as a name spelled here gets
+    GYRO_TURN_SPEED = 475, ///< at first, percent: what felt right on a Steam Deck
+    GYRO_LOOK_SPEED = 300
 };
 
 struct Profile
@@ -32,8 +34,8 @@ struct Profile
     int turning = 100; ///< how fast the right stick turns, percent
     int deadzone = 20; ///< middle of a stick that does nothing, percent
     bool gyro = false;
-    int gyro_turn = 100; ///< how far the view turns with the controller, left and right, percent
-    int gyro_look = 100; ///< the same up and down
+    int gyro_turn = GYRO_TURN_SPEED; ///< how far the view turns with the controller, left and right, percent
+    int gyro_look = GYRO_LOOK_SPEED; ///< the same up and down
 };
 
 class Panel

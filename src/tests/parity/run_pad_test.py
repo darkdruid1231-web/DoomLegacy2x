@@ -81,9 +81,9 @@ elif scenario == "extras":
             "pad:1:back wait:10 " + "pad:1:dpup wait:5 " * 4 + "pad:1:dpright wait:5 pad:1:back wait:10 quit")
 elif scenario == "gyro":
     # Walk; turn the controller with gyro aim off, as it is at first, and walk; switch it on in the
-    # panel at 125%, turn left for a second, the controller held upright, and walk.
+    # panel at 500%, turn left for a second, the controller held upright, and walk.
     WALK = "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:40 "
-    TURN = "pad:1:accel:0:0:9800 pad:1:turn:0:0:785 wait:35 pad:1:turn:0:0:0 wait:5 "
+    TURN = "pad:1:accel:0:0:9800 pad:1:turn:0:0:157 wait:35 pad:1:turn:0:0:0 wait:5 "
     KEYS = ("wait:20 pad:1:motion wait:10 pad:1:a wait:10 " + WALK + TURN + WALK + "pad:1:back wait:10 " +
             "pad:1:dpup wait:5 " * 3 + "pad:1:dpright wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 "
             "pad:1:back wait:10 " + TURN + WALK + "quit")
@@ -246,10 +246,10 @@ elif scenario == "gyro":
     print("turned %.1f degrees with gyro aim off, %.1f with it on" % (off, on))
     if abs(off) > 1:
         dltest.fail("gyro aim is on without being asked for")
-    if not 50 <= on <= 80:
-        dltest.fail("turning the controller left by about 50 degrees at 125%% turned the player by %.1f" % on)
+    if not 40 <= on <= 60:
+        dltest.fail("turning the controller left by about 10 degrees at 500%% turned the player by %.1f" % on)
     config = dltest.read(os.path.join(T, "home", "legacy", "config.cfg"))
-    if "player 0 gyro 1" not in config or "player 0 gyroturn 125" not in config:
+    if "player 0 gyro 1" not in config or "player 0 gyroturn 500" not in config:
         dltest.fail("the gyro settings are not saved")
 elif scenario == "eight":
     if "telefrag" in said:

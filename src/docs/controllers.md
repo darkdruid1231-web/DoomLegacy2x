@@ -56,7 +56,7 @@ D-pad up and down pick a line, left and right change it, **B** or another tap of
   controls: in Game Mode switch Steam Input off for the game, or leave it on and set the
   gyro to act as a mouse in Steam's controller settings instead.
 - **Gyro left/right** and **Gyro up/down**: how far the view turns with the controller, 25% to
-  600%. At 100% it turns as far as the controller.
+  600%. At 100% it turns as far as the controller; it starts at 475% and 300%.
 
 The choices are saved for each player number in `config.cfg` and come back on the
 next run. The same settings are in the menu under *Setup Player*, and on the
