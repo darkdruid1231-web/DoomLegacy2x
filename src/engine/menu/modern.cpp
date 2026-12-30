@@ -279,6 +279,7 @@ struct Item
     float part = -1; ///< 0 ... 1: a bar
     int swatch = -1; ///< a player colour
     bool off = false;
+    const char *verb = NULL; ///< what A does, where it is not the usual
 
     Item(const std::string &n = "", const std::string &h = "") : name(n), help(h) {}
 };
@@ -432,6 +433,369 @@ static std::vector<Item> ButtonItems(int tab)
     return r;
 }
 
+//===========================================================================
+//  All about the picture
+//===========================================================================
+
+enum GraphicsTab
+{
+    GFX_SCREEN,
+    GFX_CLASSIC,
+    GFX_TEXTURES,
+    GFX_LIGHTS,
+    GFX_FOG,
+    NUM_GFX_TABS
+};
+
+static const char *const GFX_NAMES[NUM_GFX_TABS] = {"Screen", "Classic", "Textures", "Lights", "Fog and sun"};
+
+/// A row that needs something else first.
+static Item Needs(Item i, bool have, const char *why)
+{
+    if (!have && !i.off)
+    {
+        i.off = true;
+        i.help += std::string("\n") + why;
+    }
+    return i;
+}
+
+static Item OpenGLOnly(Item i)
+{
+    return Needs(i, rendermode == render_opengl, "The software renderer has no such effects.");
+}
+
+static Item SoftwareOnly(Item i)
+{
+    return Needs(i, rendermode != render_opengl, "The OpenGL renderer does not have this.");
+}
+
+/// Plainer words for the values of a console variable.
+static Item Words(Item i, const std::vector<std::pair<std::string, std::string>> &words)
+{
+    const std::string value = i.value, standard = i.standard;
+    for (const auto &w : words)
+    {
+        if (value == w.first)
+            i.value = w.second;
+        if (standard == w.first)
+            i.standard = w.second;
+    }
+    return i;
+}
+
+/// A row for a variable with a fraction, shown in percent.
+static Item Percent(const char *name, consvar_t &cv, const char *help, int hi = 100, int by = 5)
+{
+    consvar_t *v = &cv;
+    Item i = Number(name, help, int(floorf(cv.Get().Float() * 100 + 0.5f)), 0, hi, by,
+                    int(atof(cv.defaultvalue) * 100 + 0.5),
+                    [v](int to) {
+                        char s[16];
+                        snprintf(s, sizeof s, "%d.%02d", to / 100, to % 100);
+                        v->Set(s);
+                    },
+                    "%");
+    i.part = max(0.0f, min(1.0f, i.part));
+    i.console = cv.name;
+    return i;
+}
+
+/// What is chosen but not in use yet.  A new size or window comes only with A: it is a step
+/// that may leave the screen black.
+static int picked_mode = -1, picked_window = -1;
+
+static void ForgetPicks()
+{
+    picked_mode = picked_window = -1;
+}
+
+/// The picture before the change, which comes back when nobody says that the new one is good.
+static struct
+{
+    int width, height, window;
+    tic_t until;
+    int shown; ///< the seconds that are left
+} trial;
+
+static bool on_trial = false;
+
+static void UseMode(int width, int height, int window)
+{
+    if (cv_fullscreen.value != window)
+        cv_fullscreen.Set(window);
+    cv_scr_width.Set(width);
+    cv_scr_height.Set(height);
+    vid.setmodeneeded = I_GetVideoModeForSize(width, height) + 1;
+}
+
+static void TrialAnswer(int key)
+{
+    if (!on_trial)
+        return;
+    on_trial = false;
+    if (key == 'y')
+    {
+        settings_changed = true;
+        SaveSettings();
+    }
+    else
+        UseMode(trial.width, trial.height, trial.window);
+}
+
+static void AskTrial(int seconds)
+{
+    trial.shown = seconds;
+    M_Ask(("Keep this picture?\nThe old one comes back in " + std::to_string(seconds) + " seconds.").c_str(),
+          TrialAnswer);
+}
+
+static void TryMode(int width, int height, int window)
+{
+    trial.width = vid.width;
+    trial.height = vid.height;
+    trial.window = cv_fullscreen.value;
+    trial.until = I_GetTics() + 15 * TICRATE;
+    on_trial = true;
+    ForgetPicks();
+    UseMode(width, height, window);
+    AskTrial(15);
+}
+
+void Ticker()
+{
+    if (!on_trial)
+        return;
+    const int left = int(trial.until) - int(I_GetTics());
+    if (left <= 0)
+    {
+        M_StopMessage(0);
+        TrialAnswer(0);
+    }
+    else if ((left + TICRATE - 1) / TICRATE < trial.shown)
+        AskTrial((left + TICRATE - 1) / TICRATE);
+}
+
+static Item WindowItem()
+{
+    static const std::vector<std::string> words = {"In a window", "Full screen", "Borderless"};
+    const int now = max(0, min(2, cv_fullscreen.value)), at = picked_window < 0 ? now : picked_window;
+    Item i("Display", "Borderless fills the screen and lets you switch to other programs at once.");
+    i.console = cv_fullscreen.name;
+    i.standard = words[1];
+    i.value = words[at];
+    i.step = [at](int d) { picked_window = (at + d + 3) % 3; };
+    if (at != now)
+    {
+        i.verb = "Use it";
+        i.value += " ?";
+        i.help += "\nNot in use yet.";
+        i.go = [at] { TryMode(vid.width, vid.height, at); };
+    }
+    return i;
+}
+
+static Item SizeItem()
+{
+    const int n = I_NumVideoModes();
+    const std::string now = std::to_string(vid.width) + "x" + std::to_string(vid.height);
+    Item i("Resolution", "The size of the picture. Smaller ones run faster and look coarser.");
+    i.value = now;
+    int at = picked_mode;
+    if (at < 0 || at >= n)
+        at = n ? I_GetVideoModeForSize(vid.width, vid.height) : 0;
+    i.step = [at, n](int d) { picked_mode = max(0, min(n - 1, at + d)); };
+    const char *name = n ? I_GetVideoModeName(at) : NULL;
+    if (picked_mode >= 0 && name && now != name)
+    {
+        i.verb = "Use it";
+        i.value = std::string(name) + " ?";
+        i.help += "\nNot in use yet.";
+        const std::string size = name;
+        i.go = [size] {
+            int w = 0, h = 0;
+            if (sscanf(size.c_str(), "%dx%d", &w, &h) == 2)
+                TryMode(w, h, cv_fullscreen.value);
+        };
+    }
+    return Needs(i, cv_fullscreen.value != 2, "A borderless picture is always as large as the screen.");
+}
+
+static Item ViewItem()
+{
+    if (rendermode != render_opengl)
+        return Var("View", cv_viewsize, "At 11 the status bar gives way to a few numbers, at 12 there is nothing at "
+                                        "all. Less than 10 leaves a border, as it did in 1993.");
+    Item i = Choice("View", "What there is around your view of the level.",
+                    max(0, min(2, cv_viewsize.value - 10)), {"Status bar", "A few numbers", "Nothing"}, 0,
+                    [](int v) { cv_viewsize.Set(10 + v); });
+    i.console = cv_viewsize.name;
+    return i;
+}
+
+static Item FogColorItem()
+{
+    static const struct
+    {
+        const char *name;
+        unsigned rgb;
+    } colors[] = {{"Black", 0},          {"Gray", 0x606060},   {"White", 0xc0c0c0}, {"Brown", 0x403020},
+                  {"Green", 0x203818}, {"Blue", 0x202c48}, {"Red", 0x481010}};
+    unsigned now = 0;
+    sscanf(cv_grfogcolor.str, "%x", &now);
+    int at = -1;
+    std::vector<std::string> words;
+    for (const auto &c : colors)
+    {
+        if (c.rgb == now)
+            at = int(words.size());
+        words.push_back(c.name);
+    }
+    Item i = Choice("Fog color", "Both kinds of fog have it. The console takes any color, such as gr_fogcolor 203818.",
+                    at, words, 0, [](int v) {
+                        char s[8];
+                        snprintf(s, sizeof s, "%06x", colors[v].rgb);
+                        cv_grfogcolor.Set(s);
+                    });
+    if (at < 0)
+        i.value = cv_grfogcolor.str;
+    i.console = cv_grfogcolor.name;
+    return i;
+}
+
+static std::vector<Item> GraphicsItems(int tab)
+{
+    std::vector<Item> r;
+    const char *const deferred = "Switch on Deferred lighting first.";
+    switch (tab)
+    {
+        case GFX_SCREEN:
+        {
+            r.push_back(WindowItem());
+            r.push_back(SizeItem());
+            r.push_back(Var("Shape", cv_aspectratio, "Which resolutions are on offer in the row above: all, or those of "
+                                                     "one shape."));
+            r.push_back(Var("VSync", cv_vsync, "Without it the picture can tear. Adaptive waits only when the game is "
+                                               "fast enough."));
+            r.push_back(Var("Smooth motion", cv_interpolate, "Draws frames between the game's 35 steps a second."));
+            r.push_back(Var("Colors", cv_scr_depth, "8 bits are the 256 colors of 1993. 16 bits and more blend "
+                                                    "see-through things better."));
+            r.push_back(OpenGLOnly(Var("Smooth edges (MSAA)", cv_msaa,
+                                       "Smooths the edges of walls. It needs a fast graphics chip at 8x.")));
+            const bool effects = cv_grbloom.value || cv_grssao.value || cv_grvolfog.value || cv_grfxaa.value ||
+                                 cv_grgodrays.value || cv_grdeferred.value;
+            if (rendermode == render_opengl && effects)
+                r.back().help += "\nIt does nothing together with the effects you have on (FXAA, bloom, dark corners, "
+                                 "thick fog, sun rays or deferred lighting). FXAA goes with all of them.";
+            r.push_back(OpenGLOnly(Var("Smooth edges (FXAA)", cv_grfxaa,
+                                       "A light way to smooth every edge. The picture gets a little softer.")));
+            break;
+        }
+
+        case GFX_CLASSIC:
+            r.push_back(ViewItem());
+            r.push_back(Var("Large status bar", cv_scalestatusbar, "Off, it has the size in pixels that it had in 1993."));
+            r.push_back(Needs(Var("Wide status bar", cv_stretchstatusbar,
+                                  "On a wide screen the bar goes from edge to edge. Off, it keeps its shape."),
+                              cv_scalestatusbar.value, "Switch on Large status bar first."));
+            r.push_back(Var("See-through things", cv_translucency, "Plasma, fireballs and ghosts let the level shine "
+                                                                   "through."));
+            r.push_back(SoftwareOnly(Var("Bullet holes and blood", cv_splats, "Shots leave marks on the walls.")));
+            r.push_back(Number("Blood stays for", "How long blood lies on the floor.", cv_bloodtime.value, 5, 300, 5, 20,
+                               [](int v) { cv_bloodtime.Set(v); }, " s"));
+            r.back().part = min(1.0f, r.back().part);
+            r.push_back(Words(Var("Flash at a pickup", cv_pickupflash,
+                                  "The whole screen lights up when you take something, as in 1993, or half as much, "
+                                  "or only the status bar does."),
+                              {{"Status", "Status bar"}, {"Vanilla", "As in 1993"}}));
+            r.push_back(SoftwareOnly(Words(Var("Between levels", cv_screenslink, "How one screen gives way to the next."),
+                                           {{"none", "Nothing"}, {"color", "Fade"}, {"melt", "Melt"}})));
+            r.push_back(Words(Var("Sky when invulnerable", cv_invul_skymap,
+                                  "Vanilla leaves the sky as it is, Boom turns it white like everything else."),
+                              {{"Vanilla", "As in 1993"}}));
+            r.push_back(SoftwareOnly(Var("Colors under water", cv_boom_colormap,
+                                         "For levels made with Boom: where the colors of its deep water show.")));
+            break;
+
+        case GFX_TEXTURES:
+        {
+            r.push_back(OpenGLOnly(Words(Var("Texture filter", cv_grfiltermode,
+                                             "Sharp shows the pixels of 1993, smooth blurs them up close. The second "
+                                             "word is for walls far away."),
+                                         {{"NN", "Sharp, sharp"}, {"LN", "Smooth, sharp"}, {"NL", "Sharp, smooth"},
+                                          {"LL", "Smooth, smooth"}})));
+            r.push_back(OpenGLOnly(Var("Sharp floors", cv_granisotropy, "Keeps floors clear far away. Also known as "
+                                                                        "anisotropic filtering.", 1, "x")));
+            r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,
+                                       "How deep the bumps of textures look, where a texture pack has them.")));
+            r.push_back(Var("Red", cv_grgammared, "How bright the red in the picture is. Brightness sets all three."));
+            r.push_back(Var("Green", cv_grgammagreen, "How bright the green in the picture is."));
+            r.push_back(Var("Blue", cv_grgammablue, "How bright the blue in the picture is."));
+            if (rendermode != render_opengl)
+                r.resize(3); // it has Brightness alone
+            break;
+        }
+
+        case GFX_LIGHTS:
+            r.push_back(OpenGLOnly(Var("Dynamic lights", cv_grdynamiclighting,
+                                       "Torches and shots light the walls around them.")));
+            r.push_back(OpenGLOnly(Var("Shadows", cv_grshadows, "Monsters and things throw shadows.")));
+            r.push_back(OpenGLOnly(Var("Glow around lights", cv_grcoronas, "A soft halo around lamps and fireballs.")));
+            r.push_back(Needs(OpenGLOnly(Percent("Glow size", cv_grcoronasize, "How large the halo is.", 300, 25)),
+                              cv_grcoronas.value, "Switch on Glow around lights first."));
+            r.push_back(OpenGLOnly(Var("Bloom", cv_grbloom, "Bright spots shine over their edges.")));
+            r.push_back(Needs(OpenGLOnly(Percent("Bloom strength", cv_grbloomstrength, "How strongly bright spots shine.")),
+                              cv_grbloom.value, "Switch on Bloom first."));
+            r.push_back(Needs(OpenGLOnly(Percent("Bloom from", cv_grbloomthreshold,
+                                                 "How bright a spot must be to shine. Lower makes more of them.")),
+                              cv_grbloom.value, "Switch on Bloom first."));
+            r.push_back(OpenGLOnly(Var("Dark corners", cv_grssao, "Shade where walls and floors meet. Also known as "
+                                                                  "ambient occlusion.")));
+            r.push_back(Needs(OpenGLOnly(Percent("Corner strength", cv_grssaostrength, "How dark the corners are.")),
+                              cv_grssao.value, "Switch on Dark corners first."));
+            r.push_back(OpenGLOnly(Link("Deferred lighting", "Light that is worked out for every pixel, with shadows from "
+                                                             "lamps and with reflections. For fast graphics chips.",
+                                        [] { Go(DEFERRED); })));
+            break;
+
+        case GFX_FOG:
+            r.push_back(OpenGLOnly(Var("Fog", cv_grfog, "Dark rooms get darker with distance.")));
+            r.push_back(Needs(OpenGLOnly(Number("Fog density", "How soon you see it.", cv_grfogdensity.value, 0, 1000,
+                                                25, 100, [](int v) { cv_grfogdensity.Set(v); }, "%")),
+                              cv_grfog.value || cv_grvolfog.value, "Switch on a fog first."));
+            r.push_back(OpenGLOnly(FogColorItem()));
+            r.push_back(OpenGLOnly(Var("Thick fog", cv_grvolfog, "Fog that fills the air and catches the light.")));
+            r.push_back(OpenGLOnly(Var("Sun rays", cv_grgodrays, "Rays of light from the sky, when you look towards "
+                                                                 "the sun outdoors.")));
+            r.push_back(Needs(OpenGLOnly(Percent("Ray strength", cv_grgodraysstrength, "How bright the rays are.")),
+                              cv_grgodrays.value, "Switch on Sun rays first."));
+            r.push_back(OpenGLOnly(Var("Sun direction", cv_grsunazimuth, "Where the sun stands on the map: 0 is north, 90 is east.", 15,
+                                       "\xc2\xb0")));
+            r.push_back(OpenGLOnly(Var("Sun height", cv_grsunaltitude, "How high the sun stands: 0 at the horizon.", 5,
+                                       "\xc2\xb0")));
+            break;
+    }
+    if (tab == NUM_GFX_TABS) // a page of its own
+    {
+        const bool on = cv_grdeferred.value;
+        r.push_back(OpenGLOnly(Var("Deferred lighting", cv_grdeferred, "Light that is worked out for every pixel. The "
+                                                                       "rows below need it.")));
+        r.push_back(Needs(OpenGLOnly(Var("Lamps with shadows", cv_grcubeshadows,
+                                         "How many of the nearest lights throw shadows. Each one takes time.")),
+                          on, deferred));
+        r.push_back(Needs(OpenGLOnly(Var("Shine", cv_grspecularexp, "Small numbers give wide, soft highlights, large "
+                                                                    "ones small, sharp highlights.", 4)),
+                          on, deferred));
+        r.push_back(Needs(OpenGLOnly(Percent("Shine strength", cv_grspecular, "How much walls and floors shine.")), on,
+                          deferred));
+        r.push_back(Needs(OpenGLOnly(Var("Reflections", cv_grssr, "Floors mirror what stands on them.")), on,
+                          deferred));
+        r.push_back(Needs(OpenGLOnly(Var("Reflection strength", cv_grssrstrength, "How clear the mirror is.", 5, "%")),
+                          on && cv_grssr.value, on ? "Switch on Reflections first." : deferred));
+    }
+    return r;
+}
+
 static std::vector<Item> OptionItems(int tab)
 {
     const LocalPlayerInfo &p = LocalPlayers[0];
@@ -489,31 +853,30 @@ static std::vector<Item> OptionItems(int tab)
             break;
 
         case TAB_VIDEO:
-        {
             r.push_back(Var("Renderer", cv_renderer, "OpenGL has lights and smooth textures, software looks like 1993. "
                                                      "Takes effect at the next start."));
             r.back().reset = nullptr; // its default is what was chosen earlier
             r.back().standard.clear();
-            r.push_back(Var("FPS limit", cv_fpslimit, "Lower saves battery. 40 and 90 suit the screens of the Steam Deck."));
-            Item q = Var("Quality", cv_glquality, "Texture filtering, lights and shadows in one step.");
-            Item l = Var("Dynamic lights", cv_grdynamiclighting, "Torches and shots light the walls around them.");
-            Item f = Var("Field of view", cv_fov, "How much of the level you see at once. 90 is the classic view.", 5,
-                         "\xc2\xb0");
-            if (rendermode != render_opengl)
-                for (Item *i : {&q, &l})
-                {
-                    i->off = true;
-                    i->help += "\nThe software renderer has no such effects.";
-                }
-            r.push_back(q);
-            r.push_back(Var("Smooth motion", cv_interpolate, "Draws frames between the game's 35 steps a second."));
+            r.push_back(OpenGLOnly(Var("Quality", cv_glquality,
+                                       "Texture filtering, lights, shadows and fog in one step. The pages below "
+                                       "have them one by one.")));
+            if (rendermode == render_opengl && !OGL_QualityFits())
+                r.back().value += " (changed)";
             r.push_back(Var("Brightness", cv_video_gamma, "The picture behind this menu changes as you move it."));
-            r.push_back(f);
-            r.push_back(l);
-            r.push_back(Var("Screen size", cv_viewsize, "A smaller view leaves a border, as it did in 1993."));
-            r.push_back(Classic("Resolution", "The size of the picture.", CP_VIDMODE));
+            r.push_back(Var("Field of view", cv_fov, "How much of the level you see at once. 90 is the classic view.",
+                            5, "\xc2\xb0"));
+            r.push_back(Var("FPS limit", cv_fpslimit, "Lower saves battery. 40 and 90 suit the screens of the Steam Deck."));
+            r.push_back(Link("Screen and resolution", "Resolution, full screen, smooth edges and smooth motion.",
+                             [] { Go(GRAPHICS, GFX_SCREEN); }));
+            r.push_back(Link("Classic look", "The status bar, bullet holes, see-through things and the melt between levels.",
+                             [] { Go(GRAPHICS, GFX_CLASSIC); }));
+            r.push_back(Link("Textures and colors", "Sharp or smooth walls, and the colors of the picture.",
+                             [] { Go(GRAPHICS, GFX_TEXTURES); }));
+            r.push_back(Link("Lights and shadows", "Shadows, glow, reflections and dark corners.",
+                             [] { Go(GRAPHICS, GFX_LIGHTS); }));
+            r.push_back(Link("Fog and sun", "Haze in the distance and rays of light from the sky.",
+                             [] { Go(GRAPHICS, GFX_FOG); }));
             break;
-        }
 
         case TAB_SOUND:
             r.push_back(Var("Sound volume", cv_soundvolume, "You hear the new volume with each step."));
@@ -555,9 +918,6 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Classic("Network rules", "Deathmatch, teams, limits and what players may do.", CP_NETWORK));
             r.push_back(Classic("Advanced game rules", "Three pages of monster, friend and physics options.",
                                 CP_RULES));
-            r.push_back(Classic("All video options", "Status bar, translucency, splats and more.", CP_VIDEO));
-            r.push_back(Classic("Advanced graphics",
-                                "Bloom, ambient occlusion, fog, god rays and deferred rendering.", CP_OPENGL));
             r.push_back(Classic("Classic options", "The options as the classic menus have them, with the keys all "
                                                    "players share: console, talk and scores.",
                                 CP_OPTIONS));
@@ -1050,6 +1410,8 @@ static std::vector<Item> Items()
         case GAMES: return GameItems();
         case OPTIONS: return OptionItems(t.tab);
         case BUTTONS: return ButtonItems(t.tab);
+        case GRAPHICS: return GraphicsItems(t.tab);
+        case DEFERRED: return GraphicsItems(NUM_GFX_TABS);
         case PLAYER: return PlayerItems(t.tab);
         case MULTI: return MultiItems();
         case MATCH: return MatchItems();
@@ -1112,6 +1474,7 @@ static int NumTabs(Page p)
             return InGame() ? cv_splitscreen.value + 1 : int(NUM_LOCALHUMANS);
         case INFO:
         case BUTTONS: return 3;
+        case GRAPHICS: return NUM_GFX_TABS;
         default: return 1;
     }
 }
@@ -1171,12 +1534,15 @@ std::string Describe()
 {
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
-                                        "Play on this screen", "Who is playing?", "Change buttons"};
+                                        "Play on this screen", "Who is playing?", "Change buttons",
+                                        "Video", "Deferred lighting"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
     if (t.page == OPTIONS)
         s += std::string(": ") + tabs[t.tab];
+    else if (t.page == GRAPHICS)
+        s += std::string(": ") + GFX_NAMES[t.tab];
     else if (t.page == PLAYER || t.page == BUTTONS)
         s += " " + std::to_string(t.tab + 1);
     const std::vector<Item> items = Items();
@@ -2218,6 +2584,7 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
                      : t.page == LOAD ? "Load"
                      : t.page == INFO ? "Original help"
                      : t.page == GAMES ? "Play"
+                     : it->verb       ? it->verb
                      : it->step       ? "Type"
                                       : "Select",
                      KEY_ENTER});
@@ -2325,6 +2692,17 @@ void Draw()
             case MATCH: DrawMatch(items); break;
             case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;
+            case GRAPHICS:
+                Title("Video");
+                Tabs(std::vector<std::string>(GFX_NAMES, GFX_NAMES + NUM_GFX_TABS));
+                Rows(items);
+                HelpBox(items, 176, 340);
+                break;
+            case DEFERRED:
+                Title("Deferred lighting");
+                Rows(items);
+                HelpBox(items, 176, 340);
+                break;
             case BUTTONS:
                 Title("Change buttons");
                 Tabs({"Buttons", "Sticks and d-pad", "Back buttons"});
@@ -2490,6 +2868,7 @@ static void Point(float x, float y)
         const std::vector<Item> items = Items();
         if (s->row < int(items.size()) && (!items[s->row].off || items[s->row].step || Columns() > 1))
         {
+            ForgetPicks();
             Top().row = s->row;
             S_StartLocalAmbSound(sfx_menu_move);
         }
@@ -2521,6 +2900,7 @@ bool Pointer(Menu::pointer_t what, float x, float y)
 
 static void Back()
 {
+    ForgetPicks();
     if (path.size() > 1)
     {
         path.pop_back();
@@ -2565,6 +2945,7 @@ static void Step(int by)
     if (to == t.row)
         return;
     t.row = to;
+    ForgetPicks();
     S_StartLocalAmbSound(sfx_menu_move);
 }
 
@@ -2575,6 +2956,7 @@ static void SwitchTab(int to)
     if (n < 2)
         return;
     t.tab = (to + n) % n;
+    ForgetPicks();
     t.row = 0;
     S_StartLocalAmbSound(sfx_menu_move);
 }

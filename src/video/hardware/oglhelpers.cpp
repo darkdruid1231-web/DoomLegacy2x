@@ -40,10 +40,10 @@ static byte lightleveltonumlut[256];
 // and must be less or equal to the first one.
 // Only list mipmapping filter modes, since we always use them.
 CV_PossibleValue_t grfiltermode_cons_t[] = {{0, "NN"}, {1, "LN"}, {2, "NL"}, {3, "LL"}, {0, NULL}};
-consvar_t cv_grfiltermode = {"gr_filtermode", "NN", CV_SAVE, grfiltermode_cons_t, NULL};
+consvar_t cv_grfiltermode = {"gr_filtermode", "NL", CV_SAVE, grfiltermode_cons_t, NULL};
 
 CV_PossibleValue_t granisotropy_cons_t[] = {{1, "MIN"}, {16, "MAX"}, {0, NULL}};
-consvar_t cv_granisotropy = {"gr_anisotropy", "1", CV_SAVE, granisotropy_cons_t, NULL};
+consvar_t cv_granisotropy = {"gr_anisotropy", "4", CV_SAVE, granisotropy_cons_t, NULL};
 
 consvar_t cv_grnearclippingplane = {"gr_nearclippingplane", "0.9", CV_SAVE | CV_FLOAT, NULL};
 consvar_t cv_grfarclippingplane = {"gr_farclippingplane", "16384.0", CV_SAVE | CV_FLOAT, NULL};
@@ -73,46 +73,29 @@ consvar_t cv_grfogdensity = {"gr_fogdensity", "100", CV_SAVE, CV_Unsigned};
 static CV_PossibleValue_t normalmapstrength_cons_t[] = {{0, "MIN"}, {20, "MAX"}, {0, NULL}};
 consvar_t cv_grnormalmapstrength = {"gr_normalmapstrength", "10", CV_SAVE, normalmapstrength_cons_t};
 
-// Quality preset CVar — bundles several settings into one choice
+// Quality preset CVar: what each of Low, Medium, High and Ultra sets.
+static const struct
+{
+    consvar_t *cv;
+    int value[4];
+} quality[] = {{&cv_granisotropy, {1, 4, 8, 16}},     {&cv_grfiltermode, {0, 2, 3, 3}},
+               {&cv_grshadows, {0, 1, 1, 1}},         {&cv_grdynamiclighting, {0, 1, 1, 1}},
+               {&cv_grcoronas, {0, 1, 1, 1}},         {&cv_grfog, {0, 1, 1, 1}}};
+
 static void CV_GLQuality_OnChange()
 {
-    switch (cv_glquality.value)
-    {
-        case 0: // Low
-            cv_granisotropy.Set(1);
-            cv_grfiltermode.Set(0);
-            cv_grshadows.Set(0);
-            cv_grdynamiclighting.Set(0);
-            cv_grcoronas.Set(0);
-            cv_grfog.Set(0);
-            break;
-        case 1: // Medium
-            cv_granisotropy.Set(4);
-            cv_grfiltermode.Set(2);
-            cv_grshadows.Set(1);
-            cv_grdynamiclighting.Set(1); // legacy_one default: torch/lamp glow on
-            cv_grcoronas.Set(1);
-            cv_grfog.Set(1);
-            break;
-        case 2: // High
-            cv_granisotropy.Set(8);
-            cv_grfiltermode.Set(3);
-            cv_grshadows.Set(1);
-            cv_grdynamiclighting.Set(1);
-            cv_grcoronas.Set(1);
-            cv_grfog.Set(1);
-            break;
-        case 3: // Ultra
-            cv_granisotropy.Set(16);
-            cv_grfiltermode.Set(3);
-            cv_grshadows.Set(1);
-            cv_grdynamiclighting.Set(1);
-            cv_grcoronas.Set(1);
-            cv_grfog.Set(1);
-            break;
-        default:
-            break;
-    }
+    if (cv_glquality.value >= 0 && cv_glquality.value < 4)
+        for (const auto &q : quality)
+            q.cv->Set(q.value[cv_glquality.value]);
+}
+
+bool OGL_QualityFits()
+{
+    if (cv_glquality.value >= 0 && cv_glquality.value < 4)
+        for (const auto &q : quality)
+            if (q.cv->value != q.value[cv_glquality.value])
+                return false;
+    return true;
 }
 
 static CV_PossibleValue_t glquality_cons_t[] = {
@@ -162,9 +145,13 @@ consvar_t cv_grspecularexp     = {"gr_specularexp",     "32",  CV_SAVE, specexp_
 
 void OGL_AddCommands()
 {
-    cv_grgammared.Reg();
-    cv_grgammagreen.Reg();
-    cv_grgammablue.Reg();
+    // these work in both renderers, but Brightness sets them in OpenGL only
+    if (rendermode != render_soft)
+    {
+        cv_grgammared.Reg();
+        cv_grgammagreen.Reg();
+        cv_grgammablue.Reg();
+    }
 
     cv_grfiltermode.Reg();
     cv_granisotropy.Reg();
@@ -180,6 +167,11 @@ void OGL_AddCommands()
     cv_grfogdensity.Reg();
     cv_grfogcolor.Reg();
     cv_grnormalmapstrength.Reg();
+    cv_grshadows.Reg();
+    cv_grstaticlighting.Reg();
+
+    // After everything it sets: the config file has the newest variable first, and what was
+    // changed by hand must come after the preset there.
 
     cv_glquality.Reg();
 

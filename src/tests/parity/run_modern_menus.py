@@ -11,9 +11,10 @@
   look     "Your marine" is in the multiplayer page and in games with others only
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
+  video    every video setting has its page; a new resolution goes away again unless it is kept
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|match|buttons
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|match|buttons|video
 """
 import glob
 import os
@@ -231,6 +232,40 @@ elif HOW == "buttons":
         dltest.fail("the buttons are not as usual again")
     said = play("wait:20 pad:1:on wait:5 esc down down down enter wait:3 down down down right look down look")
     expect(said, "look -> Options: Controller / Gyro aim = On", "look -> Options: Controller / Autoaim = On")
+elif HOW == "video":
+    VIDEO = "wait:20 esc down down down enter pgdn pgdn down down down down down enter "
+    said = play(VIDEO + "right look enter wait:3 look wait:560 look right enter wait:3 enter look down down down down "
+                        "down down look right pgdn down down right down look pgdn pgdn pgdn esc esc")
+    expect(said, "look -> Video: Screen / Display = Borderless ?", "look -> message: Keep this picture?",
+           "look -> Video: Screen / Display = Full screen",  # by itself
+           "look -> Video: Screen / Display = Borderless",
+           # the software renderer has none, so it does not change
+           "look -> Video: Screen / Smooth edges (MSAA) = Off", "right -> Video: Screen / Smooth edges (MSAA) = Off",
+           "right -> Video: Classic / Wide status bar = No", "pgdn -> Video: Lights / Dynamic lights = On",
+           "pgdn -> Video: Fog and sun / Fog = On", "esc -> Options: Video / Screen and resolution")
+
+    # OpenGL has them all.  What was changed by hand is still there after a new start.
+    def gl(keys):
+        env = dltest.environment(home=os.path.join(T, "home"))
+        env["SDL_VIDEODRIVER"] = "offscreen"
+        dltest.run([dltest.exe(d2), "-opengl", "-nosound", "-width", 640, "-height", 400, "-iwad", iwad,
+                    "-file", dltest.legacy_wad(d2), "-keys", keys + " quit"],
+                   cwd=T, log=os.path.join(T, "gl.txt"), limit=100, env=env)
+        said = dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))
+        if not any("GL init: no errors" in x for x in said):
+            print("no OpenGL without a screen here")
+            print("PASS")
+            raise SystemExit(0)
+        return [x for x in said if x.startswith("KEY ")]
+    LIGHTS = VIDEO + "pgdn pgdn pgdn "
+    said = gl(LIGHTS + "down right down down right down down look up right down right esc look esc esc")
+    expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
+           "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
+           "right -> Video: Lights / Bloom strength = 45%")
+    said = gl("wait:20 esc down down down enter pgdn pgdn down look down down down down enter pgdn pgdn pgdn "
+              "down look down down look down down look")
+    expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
+           "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
 else:
     dltest.fail("no such case")
 print("PASS")

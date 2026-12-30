@@ -3197,6 +3197,8 @@ void Menu::Ticker()
         which_pointer ^= 1;
     }
 
+    modern::Ticker();
+
     // test mode for five seconds
     if (vidm_testingmode > 0)
     {

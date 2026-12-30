@@ -69,15 +69,28 @@ static void SetRendererVSync()
         SDL_SetRenderVSync(sdlRenderer, 1); // no adaptive one here
 }
 
+void I_SetGLVSync()
+{
+    if (!SDL_GL_SetSwapInterval(cv_vsync.value) && cv_vsync.value)
+        SDL_GL_SetSwapInterval(1); // no adaptive one here
+}
+
 static void CV_VSync_OnChange()
 {
-    SDL_GL_SetSwapInterval(cv_vsync.value);
+    I_SetGLVSync();
     SetRendererVSync();
 }
 
 // MSAA CVar (applied before GL context creation; changing at runtime requires a vid restart)
 static CV_PossibleValue_t msaa_cons_t[] = {{0,"Off"},{2,"2x"},{4,"4x"},{8,"8x"},{0,NULL}};
-consvar_t cv_msaa = {"msaa","0", CV_SAVE, msaa_cons_t, NULL};
+static void CV_MSAA_OnChange();
+consvar_t cv_msaa = {"msaa","0", CV_SAVE|CV_CALL|CV_NOINIT, msaa_cons_t, CV_MSAA_OnChange};
+static void CV_MSAA_OnChange()
+{
+    // the window has to be made anew
+    if (rendermode == render_opengl)
+        vid.setmodeneeded = I_GetVideoModeForSize(cv_scr_width.value, cv_scr_height.value) + 1;
+}
 
 // globals
 OGLRenderer *oglrenderer = NULL;

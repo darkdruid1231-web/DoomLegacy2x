@@ -32,8 +32,19 @@ The bar at the bottom shows what works on the page, with the names of the keys o
 buttons of the controller, whichever was used last. **Button names** in Options fixes one.
 
 Some pages exist only in the classic menus and open from the modern ones as they are: key
-bindings, server, bot and network options, advanced rules, all video options, video modes,
-hosting and joining. Going back from them leads to the modern menus.
+bindings, server, bot and network options, advanced rules, hosting and joining. Going back from them leads to the modern menus.
+
+## Video
+
+**Options, Video** has the renderer, the quality in one step, brightness, field of view and the FPS
+limit. Five pages have the rest: **Screen and resolution**, **Classic look** (status bar, bullet
+holes, see-through things), **Textures and colors**, **Lights and shadows** and **Fog and sun**.
+A setting that does nothing at the moment is gray, and the box beside it says why: the other
+renderer has it, or something else has to be on first. *Quality: Medium (changed)* means that one
+of the settings it stands for was changed since.
+
+A resolution or a kind of window is used when you press Enter or A on it. The game then asks
+whether to keep it, and goes back after 15 seconds without an answer.
 
 ## Choosing the game
 

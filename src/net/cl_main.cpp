@@ -396,8 +396,7 @@ void CL_Init()
 
     /// Register OpenGL-specific consvars and commands.
     extern void OGL_AddCommands();
-    if (rendermode != render_soft)
-        OGL_AddCommands();
+    OGL_AddCommands(); // in software mode too: the menus show them
 
     CONS_Printf("\n");
 }
