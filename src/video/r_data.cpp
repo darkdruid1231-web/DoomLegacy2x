@@ -59,6 +59,7 @@ typedef char GLchar;
 #include "z_zone.h"
 
 #include "hardware/hw_detail.h"
+#include "hardware/hw_solid.h"
 #include "hardware/oglshaders.h"
 
 const byte *R_BuildGammaTable();
@@ -456,9 +457,22 @@ void Texture::GLRedraw(bool redraw, bool tiles)
     gl_param_sig = 0;
 }
 
+GLuint Texture::GLShape(bool held, float &depth)
+{
+    if (!gl_shape)
+        gl_shape = solid::MakeTexture(GLPrepare(), held, gl_depth);
+    depth = gl_depth;
+    return gl_shape;
+}
+
 /// Returns true if texture existed and was deleted. False otherwise.
 bool Texture::ClearGLTexture()
 {
+    if (gl_shape)
+    {
+        glDeleteTextures(1, &gl_shape);
+        gl_shape = 0;
+    }
     if (gl_id != NOTEXTURE)
     {
         glDeleteTextures(1, &gl_id);

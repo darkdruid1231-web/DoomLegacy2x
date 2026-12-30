@@ -65,6 +65,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
 #include "hardware/hw_detail.h"
+#include "hardware/hw_solid.h"
 #include "hardware/hw_postfx.h"
 #include "i_handover.h"
 #include "interp.h"
@@ -530,8 +531,66 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     const BatchVert *p = b.v.data() + first;
     glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
     glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
-    glTexCoordPointer(2, GL_FLOAT, sizeof(BatchVert), &p->s);
+    const bool is_solid = UseSolid(b.m, p, count);
+    glTexCoordPointer(is_solid ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
+    if (is_solid)
+        ShaderProg::UsePlain();
+}
+
+/// Draws \p m, a sprite that is in use, with a shape and the lights around it: the quads in \p v, or the
+/// weapon in the player's hands if that is NULL.
+bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
+{
+    if (!cv_grsolid.value || m->mode != TEX_sprite || m->shader || m->tex.empty() || !m->tex[0].t)
+        return false;
+    float depth;
+    const GLuint shape = m->tex[0].t->GLShape(v == NULL, depth);
+    if (!shape)
+        return false;
+
+    solid::light_t light;
+    const float *mv = view_mv;
+    if (v)
+        for (int k = 0; k < 3; k++)
+            light.up[k] = mv[8 + k];
+    if (cv_grdynamiclighting.value)
+    {
+        static std::vector<std::pair<float, const FrameLight *>> found;
+        found.clear();
+        const float REACH = 1.6f, GAIN = 2.5f; // on the walls it is only a glow; here it has to show the shape
+        for (const FrameLight &fl : framelights)
+        {
+            float best = 1e9f;
+            if (!v)
+                best = sqrtf((fl.x - x) * (fl.x - x) + (fl.y - y) * (fl.y - y) + (fl.z - z) * (fl.z - z));
+            else
+                for (size_t i = 0; i < count; i += 6) // from the middle of each quad, less its size
+                {
+                    const BatchVert &a = v[i], &c = v[i + 2];
+                    const float dx = (a.x + c.x) / 2 - fl.x, dy = (a.y + c.y) / 2 - fl.y, dz = (a.z + c.z) / 2 - fl.z;
+                    best = std::min(best, sqrtf(dx * dx + dy * dy + dz * dz) - (c.z - a.z) / 2);
+                }
+            if (best < fl.radius * REACH)
+                found.push_back({best / fl.radius, &fl});
+        }
+        light.count = std::min(int(found.size()), int(solid::MAX_LIGHTS));
+        std::partial_sort(found.begin(), found.begin() + light.count, found.end(),
+                          [](const std::pair<float, const FrameLight *> &a,
+                             const std::pair<float, const FrameLight *> &b) { return a.first < b.first; });
+        for (int i = 0; i < light.count; i++)
+        {
+            const FrameLight &fl = *found[i].second;
+            for (int k = 0; k < 3; k++)
+                light.at[i][k] = mv[k] * fl.x + mv[4 + k] * fl.y + mv[8 + k] * fl.z + mv[12 + k];
+            light.at[i][3] = fl.radius * REACH;
+            light.color[i][0] = fl.r * GAIN;
+            light.color[i][1] = fl.g * GAIN;
+            light.color[i][2] = fl.b * GAIN;
+            light.color[i][3] = 1;
+        }
+    }
+    return solid::Use(shape, depth, light, !v);
 }
 
 // transparent == false: opaque surfaces + their light overlays (before the actors are drawn).
@@ -1969,6 +2028,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     materials.ClearGLTextures();
     canvas::ForgetGL();
     detail::ForgetGL();
+    solid::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
         glDeleteTextures(1, &skygen_tex);
@@ -2428,6 +2488,7 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     glColor4f(draw2d_tint, draw2d_tint, draw2d_tint, 1.0f);  // white (tint 1.0) for proper text rendering
 
     mat->GLUse();
+    const bool is_solid = draw2d_solid && UseSolid(mat, NULL, 0);
     glBegin(GL_QUADS);
     glTexCoord2f(texleft, texbottom);
     glVertex2f(left, bottom);
@@ -2438,6 +2499,8 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     glTexCoord2f(texleft, textop);
     glVertex2f(left, top);
     glEnd();
+    if (is_solid)
+        ShaderProg::UsePlain();
 
     glDisable(GL_ALPHA_TEST);
     glDisable(GL_BLEND);  // restore — other 2D callers may not want blend
@@ -3117,6 +3180,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     { DbgTimer _ta(dbg_t_actors);
     static const bool nospritebatch = getenv("DOOMLEGACY_NOSPRITEBATCH") != nullptr;
     sprite_collect = !nospritebatch;
+    memcpy(view_mv, cached_mv, sizeof(view_mv));
     sprite_quads.clear();
     for (Thinker *th = mp->thinkercap.Next(); th != &mp->thinkercap; th = th->Next())
     {
@@ -3333,7 +3397,9 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
             if (light > 1.0f) light = 1.0f;
             draw2d_tint = light;
         }
+        draw2d_solid = !fullbright;
         Draw2DGraphic_Doom(tx, ty, mat, V_SCALE);
+        draw2d_solid = false;
         draw2d_tint = 1.0f;
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
     }
@@ -4900,7 +4966,7 @@ void OGLRenderer::SpriteFlush()
     sprite_quads.clear();
 }
 
-void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel)
+void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel, float turn)
 {
     // You can't draw the invisible.
     if (!mat)
@@ -4949,6 +5015,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
             bv.z = pz + lz[i];
             bv.r = bv.g = bv.b = l; bv.a = alpha;
             bv.s = ts[i]; bv.t = tt[i];
+            bv.turn = lightlevel < 0 ? 9 : cv_grsolid.value > 1 ? turn : 0;
         }
         frame_sprite_draws++;
         return;
