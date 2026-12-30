@@ -10,7 +10,7 @@
 /// A gray disc in the middle of an empty picture.
 static std::vector<unsigned char> Disc(int size, float radius)
 {
-    std::vector<unsigned char> v(4 * size * size);
+    std::vector<unsigned char> v(size_t(4) * size * size);
     for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
             if (std::hypot(x - (size - 1) / 2.0f, y - (size - 1) / 2.0f) < radius)
@@ -23,7 +23,7 @@ TEST(Solid, DiscBecomesABall)
 {
     const int N = 41;
     const solid::shape_t s = solid::MakeShape(Disc(N, 16).data(), N, N, false);
-    ASSERT_EQ(s.rgba.size(), size_t(4 * N * N));
+    ASSERT_EQ(s.rgba.size(), size_t(4) * N * N);
     EXPECT_GT(s.depth, 9);
     EXPECT_LT(s.depth, 17);
     auto at = [&](int x, int y, int k) { return int(s.rgba[4 * (y * N + x) + k]); };
@@ -41,7 +41,7 @@ TEST(Solid, DiscBecomesABall)
 TEST(Solid, WeaponGoesOnBelowThePicture)
 {
     const int N = 24;
-    std::vector<unsigned char> v(4 * N * N, 255);
+    std::vector<unsigned char> v(size_t(4) * N * N, 255);
     const solid::shape_t item = solid::MakeShape(v.data(), N, N, false), held = solid::MakeShape(v.data(), N, N, true);
     const int below = 4 * ((N - 1) * N + N / 2) + 1;
     EXPECT_LT(item.rgba[below], 100);

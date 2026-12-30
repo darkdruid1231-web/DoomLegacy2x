@@ -114,7 +114,8 @@ static float Lightness(const unsigned char *p)
 shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held)
 {
     const int w = width + 2 * PAD, h = height + 2 * PAD;
-    field_t inside(w * h), light(w * h);
+    const size_t area = size_t(w) * h;
+    field_t inside(area), light(area);
     for (int y = 0; y < height + (held ? PAD : 0); y++)
         for (int x = 0; x < width; x++)
         {
@@ -138,7 +139,7 @@ shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held)
     // The thickness: a skin over the outline with air below it, whose height squared is a Poisson equation.
     // Of a strip it makes a tube, of a disc a ball.  Dark lines hold it down, so limbs part from the body.
     const field_t around = BlurInside(light, inside, w, h, 3);
-    field_t air(w * h), hold(w * h);
+    field_t air(area), hold(area);
     for (size_t i = 0; i < hold.size(); i++)
         hold[i] = 4 + 0.35f * std::min(std::max(4 * (around[i] - fine[i]) - 0.1f, 0.0f), 1.0f);
     const int rounds = 20 + std::max(w, h);
@@ -157,7 +158,7 @@ shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held)
     s.height = height;
     for (float &a : air)
         s.depth = std::max(s.depth, a = std::sqrt(2 * std::max(a, 0.0f)));
-    s.rgba.resize(4 * width * height);
+    s.rgba.resize(size_t(4) * width * height);
     for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)
         {
@@ -194,7 +195,7 @@ unsigned MakeTexture(unsigned tex, bool held, float &depth)
         if (std::max(w, h) <= 200)
             break;
     }
-    std::vector<unsigned char> v(4 * w * h);
+    std::vector<unsigned char> v(size_t(4) * w * h);
     GLint pack, unpack;
     glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
