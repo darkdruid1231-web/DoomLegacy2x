@@ -1103,6 +1103,18 @@ int GameInfo::Read_MAPINFO()
         }
         if (!info->secretmaplump.empty() && info->secretlevel < 0)
             info->secretlevel = info->nextlevel;
+
+        // the tally of a Doom game, unless the list says something else
+        if (!info->nextmaplump.empty() && game.mode <= gm_doom2)
+        {
+            const int e = NumberOfMap(info->lumpname.c_str()) / 10;
+            const bool of_episode = toupper((unsigned char)info->lumpname[0]) == 'E' && e >= 1;
+            const string pic = va("WIMAP%d", e - 1);
+            if (of_episode && info->interpic == "INTERPIC" && fc.FindNumForName(pic.c_str()) >= 0)
+                info->interpic = pic;
+            if (info->intermusic == "-")
+                info->intermusic = of_episode ? "D_INTER" : "D_DM2INT";
+        }
     }
 
     // time to unravel the warptrans numbering.

@@ -666,6 +666,7 @@ void Map::LoadLineDefs(int lump)
                     ld->special = 0;
                     break;
 
+                case 208: // ZDoom: TranslucentLine
                 case 215: // ZDoom: Teleport_Line
                 case 222: // ZDoom: Scroll_Texture_Model
                     ld->lineid = ld->args[0];
@@ -725,6 +726,19 @@ void Map::LoadLineDefs(int lump)
         if (ld->doomspecial >= 284 && ld->doomspecial <= 288)
             ld->transmap = ld->doomspecial - 284;
     }
+
+    // ZDoom TranslucentLine (id, how solid 0-255): this line, or all those with the id
+    if (hexen_format)
+        for (int i = 0; i < numlines; i++)
+        {
+            if (lines[i].special != 208)
+                continue;
+            const int solid = lines[i].args[1];
+            const int trans = solid >= 230 ? -1 : solid >= 90 ? 0 : solid >= 40 ? 1 : 2; // 50%, 20%, 10%
+            for (int j = 0; j < numlines; j++)
+                if (j == i || (lines[i].lineid && lines[j].lineid == lines[i].lineid))
+                    lines[j].transmap = trans;
+        }
 
     // 1x p_setup.c:1250-1397: some linedef types give the standard away
     unsigned detect = 0;

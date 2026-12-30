@@ -553,7 +553,44 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
         {0, 1}, {1, 0}, {0, -1}, {-1, 0}, {-d, d}, {d, d}, {d, -d}, {-d, -d}};
 
     int temp;
-    if (hexen_format)
+    if (hexen_format && game.mode <= gm_doom2)
+    {
+        // ZDoom: the types of Doom are at 64 and up, the flags of Boom three bits higher
+        temp = sp & SS_SPECIALMASK;
+        const int flags = (sp & 0x0700) >> 3;
+        if ((temp >= 65 && temp <= 81) || (temp == 0 && flags))
+        {
+            sp = (temp ? temp - 64 : 0) | flags; // goes on below as a Boom type
+        }
+        else if (temp >= 201 && temp <= 244)
+        {
+            // the floor scrolls (up to 224) and carries what stands on it
+            fixed_t dx, dy;
+            int what = scroll_t::sc_carry_floor;
+            if (temp <= 224)
+            {
+                static const float speeds[3] = {5 / 32.0, 10 / 32.0, 25 / 32.0};
+                dx = XScrollDirs[(temp - 201) / 3][0] * speeds[(temp - 201) % 3];
+                dy = XScrollDirs[(temp - 201) / 3][1] * speeds[(temp - 201) % 3];
+                what |= scroll_t::sc_floor;
+            }
+            else
+            {
+                dx = HScrollDirs[(temp - 225) / 5][0] * HScrollSpeeds[(temp - 225) % 5];
+                dy = HScrollDirs[(temp - 225) / 5][1] * HScrollSpeeds[(temp - 225) % 5];
+            }
+            AddThinker(new scroll_t(what, -dx, dy, NULL, sec - sectors, false));
+            sp = flags;
+            if (!sp)
+                return sec->special = 0;
+        }
+        else
+            temp = -1; // one of Hexen's
+    }
+    else
+        temp = -1;
+
+    if (hexen_format && temp == -1)
     {
         // Boom damage (and secret) bits cannot be interpreted 'cos they are used otherwise
 

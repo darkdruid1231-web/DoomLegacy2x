@@ -85,7 +85,7 @@ def check(number, *expected):
             sys.exit(1)
 
 
-check(11, "lumpname E1M1", "mapnumber 11", "namepic WILV01",
+check(11, "lumpname E1M1", "mapnumber 11", "namepic WILV01", "interpic WIMAP0",
       "exitnormal 12", "exitsecret 13", "episode 1 E1M2 |")
 check(12, "exitnormal -1", "exitsecret -1")
 check(13, "exitnormal 11", "exitsecret 11")

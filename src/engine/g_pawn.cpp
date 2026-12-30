@@ -1358,9 +1358,84 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     return (th->CheckMissileSpawn()) ? th : NULL;
 }
 
+// The locks of ZDoom, for the maps of Doom games that are in the Hexen format.
+static bool CheckZDoomLock(PlayerPawn *p, int lock)
+{
+    const unsigned red = it_redcard | it_redskull, blue = it_bluecard | it_blueskull,
+                   yellow = it_yellowcard | it_yellowskull, all = red | blue | yellow;
+    const unsigned have = p->keycards & all;
+    bool open = false;
+    int message = TXT_PD_ANY;
+    switch (lock)
+    {
+        case 1:
+            open = have & it_redcard;
+            message = TXT_PD_REDC;
+            break;
+        case 2:
+            open = have & it_bluecard;
+            message = TXT_PD_BLUEC;
+            break;
+        case 3:
+            open = have & it_yellowcard;
+            message = TXT_PD_YELLOWC;
+            break;
+        case 4:
+            open = have & it_redskull;
+            message = TXT_PD_REDS;
+            break;
+        case 5:
+            open = have & it_blueskull;
+            message = TXT_PD_BLUES;
+            break;
+        case 6:
+            open = have & it_yellowskull;
+            message = TXT_PD_YELLOWS;
+            break;
+        case 100: // any key
+            open = have;
+            break;
+        case 101: // all six
+            open = have == all;
+            message = TXT_PD_ALL6;
+            break;
+        case 129: // 128 + n: the card or the skull
+        case 132:
+            open = have & red;
+            message = TXT_PD_REDK;
+            break;
+        case 130:
+        case 133:
+            open = have & blue;
+            message = TXT_PD_BLUEK;
+            break;
+        case 131:
+        case 134:
+            open = have & yellow;
+            message = TXT_PD_YELLOWK;
+            break;
+        case 229: // one of each colour
+            open = (have & red) && (have & blue) && (have & yellow);
+            message = TXT_PD_ALL3;
+            break;
+        default:
+            return false;
+    }
+    if (!open)
+    {
+        if (p->player)
+            p->player->SetMessage(text[message]);
+        S_StartScreamSound(p, sfx_usefail);
+    }
+    return open;
+}
+
 // checks if the player has the correct key for 'lock'
 bool P_CheckKeys(Actor *mo, int lock)
 {
+    if (!mo)
+        return false;
+
     PlayerPawn *p = mo->Inherits<PlayerPawn>();
 
     if (!p)
@@ -1368,6 +1443,9 @@ bool P_CheckKeys(Actor *mo, int lock)
 
     if (!lock)
         return true;
+
+    if (p->mp->hexen_format && game.mode <= gm_doom2)
+        return CheckZDoomLock(p, lock);
 
     if (lock > NUMKEYS)
         return false;
