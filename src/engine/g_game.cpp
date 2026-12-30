@@ -38,6 +38,7 @@
 #include "g_map.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "p_hacks.h"
 #include "g_type.h"
 
 #include <algorithm>
@@ -1046,6 +1047,8 @@ bool GameInfo::RemovePlayer(int num)
         G_RemoveLocalPlayer(p);
     }
 
+    if (spechit_player == p)
+        spechit_player = NULL;
     delete p; // NOTE! because PI's are deleted, even local PI's must be dynamically allocated.
     Players.erase(i);
     return true;

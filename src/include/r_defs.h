@@ -346,6 +346,12 @@ struct sector_t
         return !ceilingpic;
     }
 
+    /// ZDoom's stacked sectors: through the ceiling one looks into another part of the map (Map::stacks), and
+    /// through the floor there back again.  Only for the renderers.
+    int stack;        ///< index of Map::stacks for the ceiling, or -1
+    bool stack_sky;   ///< the other part is under the sky
+    bool stack_floor; ///< seen through from below
+
     /// floor and ceiling texture offsets
     fixed_t floor_xoffs, floor_yoffs;
     fixed_t ceiling_xoffs, ceiling_yoffs;

@@ -144,19 +144,20 @@ ACTOR LastOne 9107 { Health 33 Monster States { Spawn: ZZZZ A -1 Stop } }
 LANGUAGE = '[enu default]\nGOT_IT = "You have 100% of the goggles";\n'
 
 
-def play(name, things, tics=100, extra=()):
+def play(name, things, tics=100, extra=(), mapinfo=""):
     """Things: (editor number, distance in front of the player). Returns the monsters tic by tic and what was said."""
     x, y, angle, _, _ = START
     turn = math.radians(angle)
     out = [START[:4] + (7,)]
     for number, far in things:
-        out.append((round(x + far * math.cos(turn)), round(y + far * math.sin(turn)), (angle + 180) % 360, number, 7))
+        thing = (round(x + far * math.cos(turn)), round(y + far * math.sin(turn)), (angle + 180) % 360, number, 7)
+        out.insert(0 if number == 1 else len(out), thing)  # the player gets the last start
     work = os.path.join(T, name)
     os.makedirs(work, exist_ok=True)
     pwad = os.path.join(work, "z.wad")
     new = dict(lumps, THINGS=b"".join(struct.pack("<5h", *t) for t in out))
     dltest.wad(pwad, [("E1M1", b"")] + [(n, new[n]) for n, _ in lumps] +
-               [("DECORATE", DECORATE.replace("\n", "\r\n")), ("LANGUAGE", LANGUAGE)])
+               [("DECORATE", DECORATE.replace("\n", "\r\n")), ("LANGUAGE", LANGUAGE)] + ([("MAPINFO", mapinfo)] if mapinfo else []))
     log, dump = os.path.join(work, "run.log"), os.path.join(work, "dump%d.txt" % len(extra))
     if dltest.run([dltest.exe(d2), "-headless", "-iwad", iwad, "-file", dltest.legacy_wad(d2), pwad, "-nosound",
                    "-warp", "11", "-skill", "3", "-statedump", dump, "-maxtics", str(tics), *extra], cwd=work, log=log,
@@ -201,10 +202,23 @@ expect("and what stands in its way", 3 <= 400 - health(b, 9104) <= 24 and health
 b, said = play("immune", [(9103, 260), (9105, 130)])
 expect("but not what its kind of damage cannot hurt", health(b, 9105) == 400 and health(b, 1) == 100, b, said)
 
+b, said = play("peace", [(9103, 260), (9104, 130)], mapinfo="map E1M1 lookup NONE\nnoinfighting\n")
+expect("nor one of its own side where MAPINFO says noinfighting", health(b, 9104) == 400 and health(b, 1) == 100, b, said)
+b, said = play("tally", [], 50, ("-attic", "30", "exitlevel"), "map E1M1 lookup NONE\nnext E1M2\ncluster 1\nnointermission\nmap E1M2 lookup NONE\ncluster 1\n")
+expect("nointermission goes straight to the next level", "D_INTER" not in said and "Loading map E1M2" in said, b, said)
+
 b, said = play("item", [(2045, 60)], 300, ("-keys", "wait:40 pad:1:on wait:5 pad:1:a wait:5 pad:1:ly:-32767 wait:60 pad:1:ly:0"))
 expect("an item has its own message", "You have 100% of the goggles" in said, b, said)
 
 saved, _ = play("save", [(9103, 260), (9101, 130)], 120, ("-netpace", "3", "-attic", "30", "save 1 test"))
 loaded, said = play("save", [(9103, 260), (9101, 130)], 80, ("-loadgame", "1"))
 expect("a loaded game goes on in the same states", len(loaded) >= 80 and loaded[:80] == saved[30:110], loaded, said)
+
+# Another start of player 1 leaves a doll there: what happens to it happens to the player, also after loading
+DOLL = [(1, 130), (9103, 260)]
+saved, said = play("doll", DOLL, 120, ("-netpace", "3", "-attic", "2", "save 1 test"))
+left = sorted(int(n) for n in re.findall(r"^M 1 .* (\d+)$", saved[-1], re.M))
+expect("a hit on the player's doll hurts the player", len(left) == 2 and 76 <= left[0] <= 97, saved, said)
+loaded, said = play("doll", DOLL, 110, ("-loadgame", "1"))
+expect("and in a loaded game too", len(loaded) >= 100 and loaded[:100] == saved[2:102], loaded, said)
 print("PASS")

@@ -32,6 +32,15 @@
 int voodoo_mode = voodoo::AUTO;
 PlayerInfo *spechit_player = NULL;
 
+// without a class of its own it came back from a saved game (and to a player who joined) as an empty player
+IMPLEMENT_CLASS_ID(VoodooDoll, PlayerPawn, 200);
+int VoodooDoll::loaded_trigger = 0;
+
+VoodooDoll::VoodooDoll()
+{
+    victim = NULL;
+}
+
 VoodooDoll::VoodooDoll(const PlayerPawn &p) : PlayerPawn(p)
 {
     flags = MF_SOLID | MF_SHOOTABLE | MF_DROPOFF | MF_PICKUP | MF_PLAYER;

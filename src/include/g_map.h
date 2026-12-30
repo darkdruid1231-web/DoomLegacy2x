@@ -173,6 +173,15 @@ class Map
     int nummapthings;
     struct mapthing_t *mapthings; ///< things
 
+    /// Things of ZDoom that are only seen: the game goes on as if they were not there.
+    struct stack_t
+    {
+        float dx, dy; ///< from the lower part of the map to the upper one
+    };
+    std::vector<stack_t> stacks;
+    std::vector<vec_t<fixed_t>> fountains; ///< white particles
+    void SetupStacks(const std::vector<const struct mapthing_t *> &uppers, const std::vector<const struct mapthing_t *> &lowers);
+
     Thinker
         thinkercap; ///< Linked list of Thinkers in the map. The head and tail of the thinker list.
     Thinker *runner_next = NULL; ///< successor of the Thinker that is running (see RunThinkers)

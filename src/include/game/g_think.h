@@ -98,7 +98,7 @@ class TypeInfo
     TypeInfo *parent;          ///< parent class TypeInfo (or NULL)
     // could contain even more info about the class
 
-    TypeInfo(const char *n, thinker_factory_t f, TypeInfo *par);
+    TypeInfo(const char *n, thinker_factory_t f, TypeInfo *par, unsigned id = 0);
     static TypeInfo *Find(unsigned code); ///< Searches the ID map for 'code'
 };
 
@@ -123,6 +123,8 @@ class LArchive;
 
 /// This macro implements the stuff declared in DECLARE_CLASS.
 #define IMPLEMENT_CLASS(c, par) TypeInfo c::_type(#c, c::Create, &par::_type);
+/// With a number of its own (from 200 on), which leaves those of the others in older saved games alone.
+#define IMPLEMENT_CLASS_ID(c, par, id) TypeInfo c::_type(#c, c::Create, &par::_type, id);
 
 //==========================================================
 // Thinker

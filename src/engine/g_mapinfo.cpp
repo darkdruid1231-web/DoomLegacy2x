@@ -74,7 +74,7 @@ MapInfo::MapInfo()
     warptrans = warpnext = nextlevel = secretlevel = -1;
     // nextmaplump[0] = secretmaplump[0] = '\0';
 
-    doublesky = lightning = false;
+    doublesky = lightning = noinfighting = nointermission = false;
     sky1 = "SKY1";
     sky1sp = sky2sp = 0;
 
@@ -428,9 +428,10 @@ static parsercmd_t MAPINFO_MAP_commands[] = {
     {P_ITEM_STR, "titlepatch", MI_offset(namepic)}, // ZDoom
 
     // ZDoom, without a counterpart here
-    {P_ITEM_IGNORE, "nointermission", 0},
+    {P_ITEM_BOOL, "nointermission", MI_offset(nointermission)},
+    {P_ITEM_BOOL, "noinfighting", MI_offset(noinfighting)},
+
     {P_ITEM_IGNORE, "nosoundclipping", 0},
-    {P_ITEM_IGNORE, "noinfighting", 0},
     {P_ITEM_IGNORE, "sucktime", 0},
     {P_ITEM_IGNORE, "specialaction_exitlevel", 0},
     {P_ITEM_IGNORE, "specialaction_lowerfloor", 0},

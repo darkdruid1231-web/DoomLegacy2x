@@ -621,6 +621,12 @@ byte *R_SkyGen_FromColumns(const byte *column_major, int tw_in, int th_in, int m
 }
 
 static byte *skygen_pict = NULL;
+static unsigned skygen_serial = 0;
+
+unsigned R_SkyGen_Serial()
+{
+    return skygen_serial;
+}
 
 byte *R_Generate_Sky(Material *skytex)
 {
@@ -628,15 +634,14 @@ byte *R_Generate_Sky(Material *skytex)
     if (skygen_pict)
         Z_Free(skygen_pict);
     skygen_pict = NULL;
-
-    // OpenGL draws the texture itself. Reading its columns here would leave software data
-    // in it, which GLPrepare cannot upload: the sky came out white.
-    if (rendermode == render_opengl)
-        return NULL;
+    skygen_serial++;
 
     if (!skytex || skytex->tex.empty() || !skytex->tex[0].t)
         return NULL;
     Texture *tex = skytex->tex[0].t;
+    // a PNG or JPEG would lose its colours
+    if (rendermode == render_opengl && dynamic_cast<LumpTexture *>(tex))
+        return NULL;
     int th = tex->height;
     int tw = tex->width;
     // 1.x generates only for the old 128-row skies; taller ones are drawn as they are
@@ -644,6 +649,10 @@ byte *R_Generate_Sky(Material *skytex)
         return NULL;
     if (tw > SKY_WIDTH)
         tw = SKY_WIDTH;
+    // Software and OpenGL data share one place. What the other one left is of no use here,
+    // and GLPrepare could not upload what is read here: the sky came out white.
+    if (rendermode == render_opengl)
+        tex->DropPixels();
     byte *cols = (byte *)Z_Malloc(tw * th, PU_STATIC, NULL);
     memset(cols, 0, tw * th);
     for (int c = 0; c < tw; c++)
@@ -652,6 +661,8 @@ byte *R_Generate_Sky(Material *skytex)
         if (col)
             memcpy(cols + c * th, col, th);
     }
+    if (rendermode == render_opengl)
+        tex->DropPixels();
     byte *pict = R_SkyGen_FromColumns(cols, tw, th, cv_skygen.value);
     Z_Free(cols);
     if (!pict)
