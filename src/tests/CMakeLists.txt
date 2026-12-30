@@ -1205,6 +1205,11 @@ add_test(NAME gl_puff_walls
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_puff_walls.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_puff_walls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# gl_weapon_height - the weapon is as high above the status bar in OpenGL as in software.
+add_test(NAME gl_weapon_height
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_weapon_height.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(gl_weapon_height PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # bigscreen_software - up to 4K, with the status bar enlarged to match.
 add_test(NAME bigscreen_software
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
