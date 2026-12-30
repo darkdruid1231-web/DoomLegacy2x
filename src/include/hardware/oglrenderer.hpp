@@ -73,6 +73,7 @@
 #include"vect.h"
 #include"r_defs.h"
 #include <vector>
+namespace solid { struct light_t; }
 
 class PlayerInfo;
 class Material;
@@ -257,6 +258,12 @@ private:
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
+  /// Items that are drawn as models of blocks, see hw_block.h.
+  struct BlockItem { Material *m; float x, y, z, yaw, bright; int kind; };
+  std::vector<BlockItem> block_items;
+  void DrawBlockItems();
+  typedef std::vector<std::pair<float, const FrameLight *>> near_t;
+  void TakeLamps(near_t &found, solid::light_t &light) const;
   bool UseSolid(Material *m, const BatchVert *v, size_t count) const;
   float view_mv[16] = {};    ///< the view that the sprites and lights are in, also while the weapon is drawn
   bool draw2d_solid = false; ///< this is the weapon
@@ -417,6 +424,7 @@ public:
   GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)
   void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1, float turn = 0);
 
+  void AddBlockItem(const vec_t<fixed_t> &pos, Material *m, angle_t yaw, int lightlevel, int kind);
   bool CheckVis(int fromss, int toss);
 
   /// Draw the border around viewport.

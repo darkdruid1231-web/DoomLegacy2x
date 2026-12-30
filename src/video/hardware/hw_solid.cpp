@@ -180,28 +180,40 @@ shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held)
     return s;
 }
 
-unsigned MakeTexture(unsigned tex, bool held, float &depth)
+std::vector<unsigned char> ReadTexture(unsigned tex, int &w, int &h, int largest)
 {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
     // The size of the original is enough, also for a texture that was redrawn or comes from a pack.
-    GLint w = 0, h = 0, level = 0;
+    GLint level = 0;
     for (;; level++)
     {
+        w = h = 0;
         glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_WIDTH, &w);
         glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_HEIGHT, &h);
         if (w <= 0 || h <= 0)
-            return 0;
-        if (std::max(w, h) <= 200)
+            return std::vector<unsigned char>();
+        if (std::max(w, h) <= largest)
             break;
     }
     std::vector<unsigned char> v(size_t(4) * w * h);
-    GLint pack, unpack;
+    GLint pack;
     glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
-    glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, v.data());
+    glPixelStorei(GL_PACK_ALIGNMENT, pack);
+    return v;
+}
+
+unsigned MakeTexture(unsigned tex, bool held, float &depth)
+{
+    int w, h;
+    const std::vector<unsigned char> v = ReadTexture(tex, w, h);
+    if (v.empty())
+        return 0;
+    GLint unpack;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     const shape_t s = MakeShape(v.data(), w, h, held);
     depth = s.depth;
 
@@ -214,7 +226,6 @@ unsigned MakeTexture(unsigned tex, bool held, float &depth)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glGenerateMipmap(GL_TEXTURE_2D);
-    glPixelStorei(GL_PACK_ALIGNMENT, pack);
     glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
     glBindTexture(GL_TEXTURE_2D, tex);
     return t;

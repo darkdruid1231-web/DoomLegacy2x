@@ -215,6 +215,7 @@ Useful OpenGL cvars:
 | `gr_dynamiclighting` | On | Enable per-actor dynamic lights |
 | `gr_coronas` | On | Enable corona halos on light sources |
 | `gr_coronasize` | 1 | Corona scale (1–10) |
+| `gr_blocks` | On | Barrels, keys, ammo and other items are models of small blocks, made from their pictures |
 | `gr_soft` | On | Smoke and fire fade where they touch a wall, feet and things darken the floor |
 | `gr_shadows` | Outline | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
 | `gr_staticlighting` | On | Enable static light emitters |

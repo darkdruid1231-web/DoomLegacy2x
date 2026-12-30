@@ -59,6 +59,7 @@ typedef char GLchar;
 #include "z_zone.h"
 
 #include "hardware/hw_detail.h"
+#include "hardware/hw_block.h"
 #include "hardware/hw_solid.h"
 #include "hardware/oglshaders.h"
 
@@ -475,6 +476,7 @@ bool Texture::ClearGLTexture()
     }
     if (gl_id != NOTEXTURE)
     {
+        block::Forget(gl_id);
         glDeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
         gl_param_sig = 0;

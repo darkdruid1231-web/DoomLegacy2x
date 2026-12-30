@@ -14,9 +14,9 @@ import dltest
 W, H = 640, 400
 BAR = 340  # the status bar is from here down
 # these are on by default
-PLAIN = ["gr_redraw 0", "gr_solid 0", "gr_grain 0", "gr_shadows 1", "gr_soft 0"]
+PLAIN = ["gr_redraw 0", "gr_solid 0", "gr_grain 0", "gr_shadows 1", "gr_soft 0", "gr_blocks 0"]
 EFFECTS = {
-    "as delivered": ["gr_redraw 2", "gr_solid 1", "gr_grain 20", "gr_shadows 2", "gr_soft 1"],
+    "as delivered": ["gr_redraw 2", "gr_solid 1", "gr_grain 20", "gr_shadows 2", "gr_soft 1", "gr_blocks 1"],
     "none": [],
     "bloom": ["gr_bloom 1"],
     "occlusion": ["gr_ssao 1"],
@@ -32,6 +32,8 @@ EFFECTS = {
     "solid, deferred": ["gr_solid 2", "gr_deferred 1"],
     "soft": ["gr_soft 1"],
     "soft, deferred": ["gr_soft 1", "gr_deferred 1"],
+    "blocks": ["gr_blocks 1"],
+    "blocks, deferred": ["gr_blocks 1", "gr_deferred 1"],
     "outline shadows": ["gr_shadows 2"],
     "outline shadows, deferred": ["gr_shadows 2", "gr_deferred 1"],
     "redrawn, grain, deferred": ["gr_redraw 2", "gr_grain 20", "gr_deferred 1"],

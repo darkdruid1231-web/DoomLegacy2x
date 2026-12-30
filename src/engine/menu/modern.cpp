@@ -902,6 +902,9 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "their edge. With Turning, monsters also turn "
                                              "smoothly as you walk around them."),
                                          {{"Light", "Light and shade"}, {"Turn", "Turning too"}})));
+            r.push_back(OpenGLOnly(Var("Items made of blocks", cv_grblocks,
+                                       "Barrels, keys, ammo and other items are models that you can walk around, "
+                                       "built of small blocks from their pictures.")));
             r.push_back(OpenGLOnly(Var("Fine grain", cv_grgrain, "Walls and floors get a fine grain when you stand right "
                                                                  "in front of them. 20% looks like stone.", 5, "%")));
             r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,

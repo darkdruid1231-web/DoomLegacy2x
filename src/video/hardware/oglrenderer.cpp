@@ -66,6 +66,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/oglshaders.h"
 #include "hardware/hw_detail.h"
 #include "game/g_blockmap.h"
+#include "hardware/hw_block.h"
 #include "hardware/hw_cast.h"
 #include "hardware/hw_soft.h"
 #include "hardware/hw_solid.h"
@@ -546,6 +547,29 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
         ShaderProg::UsePlain();
 }
 
+const float SPRITE_REACH = 1.6f; ///< how far a lamp lights sprites, times its radius on the walls
+
+/// The nearest of the lamps in \p found, as the eye sees them.  They get brighter than on the walls: there
+/// it is only a glow, here it has to show the shape.
+void OGLRenderer::TakeLamps(near_t &found, solid::light_t &light) const
+{
+    light.count = std::min(int(found.size()), int(solid::MAX_LIGHTS));
+    std::partial_sort(found.begin(), found.begin() + light.count, found.end(),
+                      [](const std::pair<float, const FrameLight *> &a,
+                         const std::pair<float, const FrameLight *> &b) { return a.first < b.first; });
+    for (int i = 0; i < light.count; i++)
+    {
+        const FrameLight &fl = *found[i].second;
+        for (int k = 0; k < 3; k++)
+            light.at[i][k] = view_mv[k] * fl.x + view_mv[4 + k] * fl.y + view_mv[8 + k] * fl.z + view_mv[12 + k];
+        light.at[i][3] = fl.radius * SPRITE_REACH;
+        light.color[i][0] = fl.r * 2.5f;
+        light.color[i][1] = fl.g * 2.5f;
+        light.color[i][2] = fl.b * 2.5f;
+        light.color[i][3] = 1;
+    }
+}
+
 /// Draws \p m, a sprite that is in use, with a shape and the lights around it: the quads in \p v, or the
 /// weapon in the player's hands if that is NULL.
 bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
@@ -564,9 +588,8 @@ bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
             light.up[k] = mv[8 + k];
     if (cv_grdynamiclighting.value)
     {
-        static std::vector<std::pair<float, const FrameLight *>> found;
+        static near_t found;
         found.clear();
-        const float REACH = 1.6f, GAIN = 2.5f; // on the walls it is only a glow; here it has to show the shape
         for (const FrameLight &fl : framelights)
         {
             float best = 1e9f;
@@ -579,24 +602,10 @@ bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
                     const float dx = (a.x + c.x) / 2 - fl.x, dy = (a.y + c.y) / 2 - fl.y, dz = (a.z + c.z) / 2 - fl.z;
                     best = std::min(best, sqrtf(dx * dx + dy * dy + dz * dz) - (c.z - a.z) / 2);
                 }
-            if (best < fl.radius * REACH)
+            if (best < fl.radius * SPRITE_REACH)
                 found.push_back({best / fl.radius, &fl});
         }
-        light.count = std::min(int(found.size()), int(solid::MAX_LIGHTS));
-        std::partial_sort(found.begin(), found.begin() + light.count, found.end(),
-                          [](const std::pair<float, const FrameLight *> &a,
-                             const std::pair<float, const FrameLight *> &b) { return a.first < b.first; });
-        for (int i = 0; i < light.count; i++)
-        {
-            const FrameLight &fl = *found[i].second;
-            for (int k = 0; k < 3; k++)
-                light.at[i][k] = mv[k] * fl.x + mv[4 + k] * fl.y + mv[8 + k] * fl.z + mv[12 + k];
-            light.at[i][3] = fl.radius * REACH;
-            light.color[i][0] = fl.r * GAIN;
-            light.color[i][1] = fl.g * GAIN;
-            light.color[i][2] = fl.b * GAIN;
-            light.color[i][3] = 1;
-        }
+        TakeLamps(found, light);
     }
     return solid::Use(shape, depth, light, !v);
 }
@@ -2213,6 +2222,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     solid::ForgetGL();
     cast::ForgetGL();
     soft::ForgetGL();
+    block::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
         glDeleteTextures(1, &skygen_tex);
@@ -3379,6 +3389,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         glEnable(GL_CULL_FACE);
     }
     sprite_collect = false;
+    DrawBlockItems();
     SpriteFlush();
     if (std::any_of(trans_quads.begin(), trans_quads.end(), [](const SpriteQuad &q) { return q.soft; }) &&
         !soft::Begin(view_port))
@@ -5105,6 +5116,59 @@ static void Command_GrDrawStats_f()
 // Draws the specified item (weapon, monster, flying rocket etc) in
 // the 3D view. Translations and rotations are done with OpenGL
 // matrices.
+
+void OGLRenderer::AddBlockItem(const vec_t<fixed_t> &pos, Material *m, angle_t yaw, int lightlevel, int kind)
+{
+    const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
+    const float ex = cached_mv[0] * px + cached_mv[4] * py + cached_mv[8] * pz + cached_mv[12];
+    const float ez = cached_mv[2] * px + cached_mv[6] * py + cached_mv[10] * pz + cached_mv[14];
+    const float size = m->worldwidth + m->worldheight;
+    if (ez > size || (fabsf(ex) - size) * cached_proj[0] > size - ez)
+        return; // out of view
+    block_items.push_back({m, px, py, pz, float(yaw * (360.0 / 4294967296.0)),
+                           lightlevel < 0 ? -1 : !cv_grstaticlighting.value ? 1 : LightLevelToFloat(lightlevel), kind});
+}
+
+void OGLRenderer::DrawBlockItems()
+{
+    if (block_items.empty())
+        return;
+    glMatrixMode(GL_MODELVIEW);
+    glDisable(GL_ALPHA_TEST);
+    for (const BlockItem &b : block_items)
+    {
+        const GLuint tex = b.m->tex[0].t->GLPrepare();
+        const float top = SpriteTop(b.m->topoffs, b.m->worldheight), mid[3] = {b.x, b.y, b.z + top - 0.5f * b.m->worldheight};
+        solid::light_t light;
+        for (int k = 0; k < 3; k++)
+            light.up[k] = view_mv[8 + k];
+        if (cv_grdynamiclighting.value)
+        {
+            static near_t found;
+            found.clear();
+            for (const FrameLight &fl : framelights)
+            {
+                const float dx = fl.x - mid[0], dy = fl.y - mid[1], dz = fl.z - mid[2];
+                const float d = sqrtf(dx * dx + dy * dy + dz * dz);
+                if (d < fl.radius * SPRITE_REACH)
+                    found.push_back({d / fl.radius, &fl});
+            }
+            TakeLamps(found, light);
+        }
+        glPushMatrix();
+        glTranslatef(b.x, b.y, b.z + top - b.m->worldheight);
+        // its front is where the thing looks, and its right is on the left then
+        glRotatef(b.yaw + 90, 0, 0, 1);
+        glScalef(1, -1, 1);
+        glTranslatef(0.5f * b.m->worldwidth - b.m->leftoffs, 0, 0);
+        block::Draw(tex, block::kind_t(b.kind), b.m->worldwidth, b.bright, light);
+        glPopMatrix();
+    }
+    block_items.clear();
+    glEnable(GL_ALPHA_TEST);
+    current_material = NULL;
+    ShaderProg::UsePlain();
+}
 
 void OGLRenderer::SpriteFlush()
 {
