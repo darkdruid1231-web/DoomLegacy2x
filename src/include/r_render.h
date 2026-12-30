@@ -128,6 +128,7 @@ class Rend
     void R_DrawPSprite(pspdef_t *psp);
     void R_DrawPlayerSprites();
     void R_CreateDrawNodes();
+    void R_AddSparks();
     void R_DrawMasked();
 
     sector_t *R_FakeFlat(

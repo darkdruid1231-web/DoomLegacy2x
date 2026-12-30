@@ -71,6 +71,8 @@ struct line_opening_t
 
     /// Shrinks the vertical opening for Actor a by Z-planes in sector s.
     void SubtractFromOpening(const class Actor *a, struct sector_t *s);
+    /// The same for an Actor that would be at x, y.
+    void SubtractFromOpening(const class Actor *a, struct sector_t *s, fixed_t x, fixed_t y);
 
     /// Returns the opening for an Actor across a line.
     static line_opening_t *Get(struct line_t *line, Actor *thing);
@@ -128,6 +130,7 @@ struct trace_t
     /// Checks if trace hits a Z-plane while traversing sector s from height lastz up to fraction
     /// frac.
     bool HitZPlane(struct sector_t *s);
+    bool HitSlope(struct sector_t *s, bool floor, float z);
 };
 
 extern trace_t trace;
@@ -149,6 +152,7 @@ struct position_check_t
     unsigned mode; ///< what are we checking? Uses Actor::poscheck_e values.
 
     line_opening_t op; ///< line opening that we are in
+    fixed_t x, y;      ///< the position
 
     Actor *block_thing; ///< thing that blocked position (or NULL)
     line_t *block_line; ///< line that blocked position (or NULL)

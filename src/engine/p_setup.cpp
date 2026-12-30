@@ -568,7 +568,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         {
             if (ednum == EN_ZDOOM_FOUNTAIN)
             {
-                fountains.push_back(vec_t<fixed_t>(fixed_t(t->x), fixed_t(t->y), GetSubsector(t->x, t->y)->sector->floorheight + fixed_t(t->height)));
+                fountains.push_back(vec_t<fixed_t>(fixed_t(t->x), fixed_t(t->y), GetSubsector(t->x, t->y)->sector->FloorAt(t->x, t->y) + fixed_t(t->height)));
                 continue;
             }
             if (ednum == EN_ZDOOM_UPPERSTACK || ednum == EN_ZDOOM_LOWERSTACK)
@@ -604,6 +604,51 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
     Z_Free(data);
     SetupStacks(uppers, lowers);
+}
+
+/// Lets the floor or ceiling of a sector lean so that it meets that of its neighbour at a line.
+void Map::AlignPlane(const line_t &line, sector_t *s, const sector_t *to, bool floor)
+{
+    const fixed_t rise = floor ? to->floorheight - s->floorheight : to->ceilingheight - s->ceilingheight;
+    if (rise == 0 || (floor ? s->floorslope : s->ceilingslope))
+        return;
+    // twice the area of the triangle that a corner makes with the line, which goes with its distance
+    const int64_t dx = line.dx.floor(), dy = line.dy.floor();
+    int64_t farthest = 0;
+    for (int i = 0; i < numlines; i++)
+        if (lines[i].frontsector == s || lines[i].backsector == s)
+            for (const vertex_t *v : {lines[i].v1, lines[i].v2})
+            {
+                const int64_t c = dx * (v->y - line.v1->y).floor() - dy * (v->x - line.v1->x).floor();
+                if (llabs(c) > llabs(farthest))
+                    farthest = c;
+            }
+    if (!farthest)
+        return;
+    const int64_t r = int64_t(rise.value()) * 256; // 24 bits of fraction
+    slopes.push_back({line.v1->x, line.v1->y, rise, r * dy / farthest, -r * dx / farthest});
+    (floor ? s->floorslope : s->ceilingslope) = &slopes.back();
+}
+
+/// Plane_Align of ZDoom, line special 181: args[0] is for the floor and args[1] for the ceiling, 1 lets the
+/// front sector lean and 2 the back one.
+void Map::SetupSlopes()
+{
+    const int PLANE_ALIGN = 181;
+    slopes.clear();
+    if (!hexen_format || game.mode == gm_hexen)
+        return;
+    for (int i = 0; i < numlines; i++)
+    {
+        const line_t &ld = lines[i];
+        if (ld.special != PLANE_ALIGN || !ld.frontsector || !ld.backsector)
+            continue;
+        for (int k = 0; k < 2; k++)
+            if ((ld.args[k] & 3) == 1)
+                AlignPlane(ld, ld.frontsector, ld.backsector, k == 0);
+            else if ((ld.args[k] & 3) == 2)
+                AlignPlane(ld, ld.backsector, ld.frontsector, k == 0);
+    }
 }
 
 /// Each pair of things with one number joins the ceiling of a sector to the floor of another.
@@ -2026,6 +2071,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
     }
 
     LoadSectors2(lumpnum + LUMP_SECTORS); // rest of secs, uses nothing!!!
+    SetupSlopes();
     rejectmatrix = static_cast<byte *>(fc.CacheLumpNum(lumpnum + LUMP_REJECT, PU_LEVEL));
     // The maps of ZDoom often have an empty one, as Chex Quest 3 does: what is missing rejects nothing.
     const int reject_have = fc.LumpLength(lumpnum + LUMP_REJECT);

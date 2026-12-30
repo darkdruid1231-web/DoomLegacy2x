@@ -78,6 +78,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "m_random.h"
 #include "r_data.h"
 #include "r_splats.h"
+#include "r_fountain.h"
 #include "r_bsp.h"
 #include "r_draw.h"
 #include "r_render.h"
@@ -3657,9 +3658,17 @@ void OGLRenderer::OccSubsector(int num)
                 solid = true;
             else
             {
+                const bool sky = fs->SkyCeiling() && bs->SkyCeiling();
                 openlo = std::max(fs->floorheight.Float(), bs->floorheight.Float());
-                if (!(fs->SkyCeiling() && bs->SkyCeiling()))
+                if (!sky)
                     openhi = std::min(fs->ceilingheight.Float(), bs->ceilingheight.Float());
+                if (fs->floorslope || bs->floorslope || fs->ceilingslope || bs->ceilingslope)
+                    for (const vertex_t *v : {sg->v1, sg->v2}) // as wide as it is anywhere
+                    {
+                        openlo = std::min(openlo, std::max(fs->FloorAt(v->x, v->y), bs->FloorAt(v->x, v->y)).Float());
+                        if (!sky)
+                            openhi = std::max(openhi, std::min(fs->CeilingAt(v->x, v->y), bs->CeilingAt(v->x, v->y)).Float());
+                    }
             }
         }
         float x1 = sg->v1->x.Float(), y1 = sg->v1->y.Float(), x2 = sg->v2->x.Float(), y2 = sg->v2->y.Float();
@@ -3783,7 +3792,8 @@ size_t OGLRenderer::SpritePlace(const SpriteQuad &q) const
 
 /// Draws one single GL subsector polygon that is either a floor or a ceiling.
 void OGLRenderer::RenderGlSsecPolygon(
-    subsector_t *ss, GLfloat height, Material *mat, bool isFloor, GLfloat xoff, GLfloat yoff, int lightlevel)
+    subsector_t *ss, GLfloat height, Material *mat, bool isFloor, GLfloat xoff, GLfloat yoff, int lightlevel,
+    const slope_t *slope)
 {
     int loopstart, loopend, loopinc;
 
@@ -3806,7 +3816,16 @@ void OGLRenderer::RenderGlSsecPolygon(
         loopinc = 1;
     }
 
-    glNormal3f(0.0, 0.0, -loopinc);
+    GLfloat normal[3] = {0, 0, GLfloat(-loopinc)};
+    if (slope)
+    {
+        const float gx = slope->gx / float(1 << 24), gy = slope->gy / float(1 << 24);
+        const float up = -loopinc / sqrtf(1 + gx * gx + gy * gy);
+        normal[0] = -gx * up;
+        normal[1] = -gy * up;
+        normal[2] = up;
+    }
+    glNormal3fv(normal);
     mat->GLUse();
     current_material = mat;  // maintain cache coherence with floor/ceiling draws
 
@@ -3845,7 +3864,7 @@ void OGLRenderer::RenderGlSsecPolygon(
 
         vertices[numverts * 3 + 0] = x;
         vertices[numverts * 3 + 1] = y;
-        vertices[numverts * 3 + 2] = height;
+        vertices[numverts * 3 + 2] = slope ? height + slope->At(v->x, v->y).Float() : height;
         texcoords[numverts * 2 + 0] = tx;
         texcoords[numverts * 2 + 1] = ty;
         numverts++;
@@ -3908,8 +3927,8 @@ void OGLRenderer::RenderGlSsecPolygon(
             pv[i] = {vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2], fr, fg, fb, 1.0f,
                      texcoords[i * 2 + 0], texcoords[i * 2 + 1]};
         BatchAddPoly(mat, pv.data(), numverts);
-        if (dynActive && (isFloor ? z > height : z < height))
-            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+        if (dynActive && (slope || (isFloor ? z > height : z < height)))
+            DrawDynLightOverlay(vertices, numverts, normal[0], normal[1], normal[2], false);
         return;
     }
 
@@ -3953,10 +3972,10 @@ void OGLRenderer::RenderGlSsecPolygon(
         glEnd();
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
         // 1.x only draws (and lights) a floor/ceiling seen from its visible side.
-        if (dynActive && !flatShaderActive && (isFloor ? z > height : z < height))
+        if (dynActive && !flatShaderActive && (slope || (isFloor ? z > height : z < height)))
         {
             // Floors face up, ceilings face down.
-            DrawDynLightOverlay(vertices, numverts, 0.0f, 0.0f, isFloor ? 1.0f : -1.0f, false);
+            DrawDynLightOverlay(vertices, numverts, normal[0], normal[1], normal[2], false);
         }
     }
 
@@ -4112,13 +4131,15 @@ void OGLRenderer::RenderGLSubsector(int num)
                             false,
                             s->ceiling_xoffs.Float(),
                             s->ceiling_yoffs.Float(),
-                            ceil_light);
+                            ceil_light,
+                            s->ceilingslope);
 
     // Then the floor.
     fmat = s->floorpic;
     if (fmat && !s->SkyFloor() && !(in_stack && s->stack_floor))
         RenderGlSsecPolygon(
-            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light);
+            ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light,
+            s->floorslope);
 
     delete _tf;
     // Draw the walls of this subsector.
@@ -4337,6 +4358,8 @@ void OGLRenderer::GetSegQuads(seg_t *s, sector_t *at, quad &u, quad &m, quad &l)
         ls_lightlevel = adjusted < 0 ? 0 : adjusted > 255 ? 255 : adjusted;
     }
 
+    u.lightlevel = m.lightlevel = l.lightlevel = ls_lightlevel;
+
     if (rsd)
     {
         rs = at ? at : rsd->sector;
@@ -4547,6 +4570,17 @@ void OGLRenderer::RenderGLSeg(seg_t *s, sector_t *at)
 
     GetSegQuads(s, at, u, m, l);
 
+    if (!at && s->linedef && s->frontsector &&
+        (s->frontsector->floorslope || s->frontsector->ceilingslope ||
+         (s->backsector && (s->backsector->floorslope || s->backsector->ceilingslope))))
+    {
+        SlopeSegQuads(s, u, m, l);
+        for (const quad *q : {&u, &m, &l})
+            if (q->m)
+                DrawSingleQuad(q);
+        return;
+    }
+
     // Split each quad along the sector's 3D floor light list (as 1.x does), so
     // the parts of a wall above/below/inside a 3D floor get that floor's light.
     sector_t *fs = at ? at : s->frontsector;
@@ -4604,8 +4638,67 @@ void OGLRenderer::RenderGLSeg(seg_t *s, sector_t *at)
         draw(l);
 }
 
+/// Fits the quads of a seg to sectors with slopes.  A wall gets heights of its own at each end; its texture stays
+/// where the heights of the sectors put it.  A see-through texture in the middle is left as it is.
+void OGLRenderer::SlopeSegQuads(const seg_t *s, quad &u, quad &m, quad &l) const
+{
+    const line_t *ld = s->linedef;
+    const side_t *side = ld->sideptr[s->side];
+    const sector_t *fs = s->frontsector, *bs = ld->sideptr[1] ? s->backsector : NULL;
+    if (!side)
+        return;
+    const vertex_t *end[2] = {s->v1, s->v2};
+    float ff[2], fc[2], bf[2], bc[2];
+    for (int i = 0; i < 2; i++)
+    {
+        ff[i] = fs->FloorAt(end[i]->x, end[i]->y).Float();
+        fc[i] = fs->CeilingAt(end[i]->x, end[i]->y).Float();
+        bf[i] = bs ? bs->FloorAt(end[i]->x, end[i]->y).Float() : 0;
+        bc[i] = bs ? bs->CeilingAt(end[i]->x, end[i]->y).Float() : 0;
+    }
+    const float yoff = side->rowoffset.Float(), left = side->textureoffset.Float() + s->offset.Float();
+    // zero: the height at which the texture begins
+    auto fit = [&](quad &q, Material *mat, const float *lo, const float *hi, float zero)
+    {
+        q.m = NULL;
+        if (!mat || (hi[0] <= lo[0] && hi[1] <= lo[1]))
+            return;
+        q.m = mat;
+        q.t.l = left / mat->worldwidth;
+        q.t.r = (left + s->length) / mat->worldwidth;
+        q.bottom = lo[0];
+        q.top = std::max(lo[0], hi[0]);
+        q.t.t = (zero - q.top) / mat->worldheight;
+        q.t.b = (zero - q.bottom) / mat->worldheight;
+        q.bottom2 = lo[1] - q.bottom;
+        q.top2 = std::max(lo[1], hi[1]) - q.top;
+    };
+    const float floor = fs->floorheight.Float(), ceiling = fs->ceilingheight.Float();
+    if (!bs)
+    {
+        fit(m, side->midtexture, ff, fc, yoff + (ld->flags & ML_DONTPEGBOTTOM ? floor : ceiling));
+        return;
+    }
+    if (fs->SkyCeiling() && bs->SkyCeiling())
+        u.m = NULL;
+    else
+        fit(u, side->toptexture || bs->ceilingheight < fs->ceilingheight ? side->toptexture : fs->ceilingpic, bc, fc, yoff + (ld->flags & ML_DONTPEGTOP ? ceiling : bs->ceilingheight.Float()));
+    // where two slopes do not quite meet there is no texture for the gap
+    Material *low = side->bottomtexture || bs->floorheight > fs->floorheight ? side->bottomtexture : fs->floorpic;
+    fit(l, low, ff, bf, yoff + (low && ld->flags & ML_DONTPEGBOTTOM ? ceiling - low->worldheight : bs->floorheight.Float()));
+}
+
 void OGLRenderer::DrawSingleQuad(const quad *q) const
 {
+    if (q->bottom2 || q->top2)
+    {
+        // the two ends differ: the texture goes with the height
+        const float per = q->top > q->bottom ? (q->t.b - q->t.t) / (q->top - q->bottom) : 1 / q->m->worldheight;
+        const float ends[4] = {q->bottom2, q->top2, -q->bottom2 * per, -q->top2 * per};
+        DrawSingleQuad(q->m, q->v1, q->v2, q->bottom, q->top, q->t.l, q->t.r, q->t.t, q->t.b, q->lightlevel,
+                       q->cmr, q->cmg, q->cmb, ends);
+        return;
+    }
     DrawSingleQuad(q->m, q->v1, q->v2, q->bottom, q->top, q->t.l, q->t.r, q->t.t, q->t.b, q->lightlevel,
                    q->cmr, q->cmg, q->cmb);
 }
@@ -4623,8 +4716,13 @@ void OGLRenderer::DrawSingleQuad(Material *m,
                                  int lightlevel,
                                  float cmr,
                                  float cmg,
-                                 float cmb) const
+                                 float cmb,
+                                 const float *ends) const
 {
+    // the second end, if it is not as the first
+    const GLfloat lower2 = ends ? lower + ends[0] : lower, upper2 = ends ? upper + ends[1] : upper;
+    const GLfloat texbottom2 = ends ? texbottom + ends[2] : texbottom, textop2 = ends ? textop + ends[3] : textop;
+
     // Track wall quad count for profiling.
     frame_wall_quads++;
 
@@ -4634,14 +4732,14 @@ void OGLRenderer::DrawSingleQuad(Material *m,
         float br = std::min(bs * cmr, 1.0f), bg = std::min(bs * cmg, 1.0f), bb = std::min(bs * cmb, 1.0f);
         float x1 = v1->x.Float(), y1 = v1->y.Float(), x2 = v2->x.Float(), y2 = v2->y.Float();
         const BatchVert q[4] = {{x1, y1, lower, br, bg, bb, 1.0f, texleft, texbottom},
-                                {x2, y2, lower, br, bg, bb, 1.0f, texright, texbottom},
-                                {x2, y2, upper, br, bg, bb, 1.0f, texright, textop},
+                                {x2, y2, lower2, br, bg, bb, 1.0f, texright, texbottom2},
+                                {x2, y2, upper2, br, bg, bb, 1.0f, texright, textop2},
                                 {x1, y1, upper, br, bg, bb, 1.0f, texleft, textop}};
         const bool mskd = SeeThroughWall(m);
         BatchAddPoly(m, q, 4, mskd);
         if (cv_grdynamiclighting.value && !framelights.empty() && !mskd)
         {
-            const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+            const float wv[12] = {x1, y1, lower, x2, y2, lower2, x2, y2, upper2, x1, y1, upper};
             DrawDynLightOverlay(wv, 4, y2 - y1, -(x2 - x1), 0.0f, true);
         }
         return;
@@ -4715,8 +4813,8 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 
     glBegin(GL_QUADS);
     VERT_COLOR(x1, y1, lower); glTexCoord2f(texleft,  texbottom); glVertex3f(x1, y1, lower);
-    VERT_COLOR(x2, y2, lower); glTexCoord2f(texright, texbottom); glVertex3f(x2, y2, lower);
-    VERT_COLOR(x2, y2, upper); glTexCoord2f(texright, textop);    glVertex3f(x2, y2, upper);
+    VERT_COLOR(x2, y2, lower2); glTexCoord2f(texright, texbottom2); glVertex3f(x2, y2, lower2);
+    VERT_COLOR(x2, y2, upper2); glTexCoord2f(texright, textop2);    glVertex3f(x2, y2, upper2);
     VERT_COLOR(x1, y1, upper); glTexCoord2f(texleft,  textop);    glVertex3f(x1, y1, upper);
     glEnd();
 
@@ -4724,7 +4822,7 @@ void OGLRenderer::DrawSingleQuad(Material *m,
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     if (dynActive && !shaderActive && !SeeThroughWall(m))
     {
-        const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
+        const float wv[12] = {x1, y1, lower, x2, y2, lower2, x2, y2, upper2, x1, y1, upper};
         DrawDynLightOverlay(wv, 4, sa.tangent[1], -sa.tangent[0], 0.0f, true);
     }
 }
@@ -4997,8 +5095,8 @@ bool OGLRenderer::StackOpen(const sector_t *s) const
 /// for 51 tics.  Where each one is follows from the time alone, so the game need not know them.
 void OGLRenderer::DrawFountains() const
 {
-    const float RADIUS = 16, GRAVITY = 1.0f / 11, LIFE = 51;
-    const float now = mp->maptic + Interp_Behind();
+    static std::vector<spark_t> sparks;
+    R_FountainSparks(mp, mp->maptic + Interp_Behind(), sparks);
     const GLfloat *mv = cached_mv; // rows of the rotation: right and up on the screen
 
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
@@ -5010,33 +5108,15 @@ void OGLRenderer::DrawFountains() const
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glBegin(GL_QUADS);
-    for (size_t i = 0; i < mp->fountains.size(); i++)
+    for (const spark_t &s : sparks)
     {
-        const vec_t<fixed_t> &at = mp->fountains[i];
-        for (unsigned born = max(0, int(now - LIFE) & ~1); born <= now; born += 2)
+        glColor4f(s.shade, s.shade, s.shade, s.alpha);
+        static const signed char corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+        for (const signed char *c : corner)
         {
-            const float age = now - born;
-            if (age >= LIFE)
-                continue;
-            unsigned h = (born + 1) * 2654435761u ^ unsigned(i + 1) * 40503u;
-            h = (h ^ h >> 15) * 2246822519u;
-            h ^= h >> 13;
-            const float angle = (h & 0xFF) * float(M_PI / 128), out = RADIUS * (h >> 8 & 0xFF) / 256;
-            const float drift = (int(h >> 16 & 0xFF) - 128) / 1024.0f;
-            const float rise = out < RADIUS / 8 ? 10.0f / 3 : 3;
-            const float px = at.x.Float() + (out + drift * age) * cosf(angle);
-            const float py = at.y.Float() + (out + drift * age) * sinf(angle);
-            const float pz = at.z.Float() + rise * age - GRAVITY * age * age / 2;
-            const bool dark = (h >> 24) < 30;
-            const float half = dark ? 1.0f : 1.5f, shade = dark ? 0.6f : 1.0f;
-            glColor4f(shade, shade, shade, 1 - age / LIFE);
-            static const signed char corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-            for (const signed char *c : corner)
-            {
-                // the projection stretches heights by 1.6
-                const float r = c[0] * half, u = c[1] * half / 1.6f;
-                glVertex3f(px + mv[0] * r + mv[1] * u, py + mv[4] * r + mv[5] * u, pz + mv[8] * r + mv[9] * u);
-            }
+            // the projection stretches heights by 1.6
+            const float r = c[0] * s.half, u = c[1] * s.half / 1.6f;
+            glVertex3f(s.x + mv[0] * r + mv[1] * u, s.y + mv[4] * r + mv[5] * u, s.z + mv[8] * r + mv[9] * u);
         }
     }
     glEnd();
