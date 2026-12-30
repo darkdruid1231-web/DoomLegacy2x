@@ -53,6 +53,7 @@ struct EpisodeMap
     Material *picture = NULL, *been = NULL, *here = NULL; ///< here: the arrow of the original
     std::vector<Piece> moving;                            ///< what lives on it
     const int (*spots)[2] = NULL;                         ///< of its nine levels, or NULL: it has none
+    bool scene = false;                                   ///< the picture is no map: nothing is put on it
     bool next_too = false;                                ///< the next level is on it
 };
 

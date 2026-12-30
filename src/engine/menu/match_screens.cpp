@@ -755,6 +755,8 @@ static void DrawEpisodeMap(const EpisodeMap &m, float x, float y, float w, float
     for (const EpisodeMap::Piece &p : m.moving)
         piece(p.m, p.x, p.y);
 
+    if (m.scene)
+        return;
     auto spot = [&](int map) { return m.spots[(map - 1) % 10]; };
     const Leg &last = legs.back();
     size_t first = legs.size() - 1;
@@ -953,7 +955,7 @@ static void DrawTogether(const Tally &t, std::vector<const PlayerInfo *> order, 
     canvas::Fill(mx - 4, my - 4, mw + 8, mh + 8, BLACK, 0.9f);
     if (!legs.empty())
     {
-        if (t.map_of.spots)
+        if (t.map_of.spots || t.map_of.scene)
             DrawEpisodeMap(t.map_of, mx, my, mw, mh, part);
         else
             DrawRoad(hub.empty() ? legs : hub, t.map_of.picture, mx, my, mw, mh, part);

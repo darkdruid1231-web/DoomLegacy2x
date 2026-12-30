@@ -4,7 +4,8 @@
 Usage: run_other_games.py <iwad> <2x dir> <floor|ending|door|bar>
 
 floor   chex.wad     OpenGL: the blue floor where E1M1 starts has no holes that show the sky
-ending  chex.wad     the warrior moves at the end of a level, alone and in co-op
+ending  chex.wad     the warrior moves at the end of a level, alone and in co-op, and nothing is written on
+                     its picture as if that were a map
 door    hexen.wad    OpenGL: the double door of MAP01 is there, and opens
 bar     heretic.wad  OpenGL: health and ammunition stay on the status bar while the map is open
 """
@@ -74,6 +75,14 @@ elif CASE == "ending":
             poses.add(b"".join(data[start + size * (H - 1 - y) + box[0] * 3:start + size * (H - 1 - y) + box[2] * 3]
                                for y in range(box[1], box[3])))
         print("%s: %d pictures, %d poses" % (name, len(pictures), len(poses)))
+        if name == "coop":
+            # where Doom's map has the names of its levels: here is the floor, brown and dark
+            ground = part(b"".join(data[start + size * (H - 1 - y):start + size * (H - 1 - y) + W * 3] for y in range(H)),
+                          (130, 235, 200, 280))
+            letters = sum(max(x) > 170 for x in ground)
+            print("%d bright dots on the ground" % letters)
+            if letters > 5:
+                dltest.fail("there is writing on the picture")
         if len(pictures) != 7 or len(poses) < 2:
             dltest.fail("%s: nothing moves at the end of the level" % name)
 elif CASE == "door":
