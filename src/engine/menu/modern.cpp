@@ -902,6 +902,10 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "their edge. With Turning, monsters also turn "
                                              "smoothly as you walk around them."),
                                          {{"Light", "Light and shade"}, {"Turn", "Turning too"}})));
+            r.push_back(Needs(OpenGLOnly(Var("Weapon turns", cv_grhands,
+                                             "Your weapon swings in your hands as you walk, and follows a little late when "
+                                             "you turn.")),
+                              cv_grsolid.value, "Switch on Solid monsters first."));
             r.push_back(OpenGLOnly(Var("In-between frames", cv_grbetween,
                                        "Monsters bend from one picture to the next, so they walk and attack more "
                                        "smoothly. Best with Smooth motion.")));

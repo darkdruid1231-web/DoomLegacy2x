@@ -51,6 +51,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "doomdef.h"
 
 #include "g_actor.h"
+#include "g_game.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
 #include "p_polyobj.h"
@@ -2686,14 +2687,17 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     mat->GLUse();
     const bool is_solid = draw2d_solid && UseSolid(mat, NULL, 0);
     glBegin(GL_QUADS);
-    glTexCoord2f(texleft, texbottom);
-    glVertex2f(left, bottom);
-    glTexCoord2f(texright, texbottom);
-    glVertex2f(right, bottom);
-    glTexCoord2f(texright, textop);
-    glVertex2f(right, top);
-    glTexCoord2f(texleft, textop);
-    glVertex2f(left, top);
+    const GLfloat turn = is_solid ? draw2d_turn : 0;
+    // the far end of a weapon, with its flash, goes to the other side than what is near
+    const GLfloat lean = -0.22f * draw2d_turn, hands = 0.16f;
+    glTexCoord3f(texleft, texbottom, turn);
+    glVertex2f(left + lean * (bottom - hands), bottom);
+    glTexCoord3f(texright, texbottom, turn);
+    glVertex2f(right + lean * (bottom - hands), bottom);
+    glTexCoord3f(texright, textop, turn);
+    glVertex2f(right + lean * (top - hands), top);
+    glTexCoord3f(texleft, textop, turn);
+    glVertex2f(left + lean * (top - hands), top);
     glEnd();
     if (is_solid)
         ShaderProg::UsePlain();
@@ -3540,8 +3544,26 @@ void OGLRenderer::Render3DView(Actor *pov)
     }
 }
 
+float OGLRenderer::LagOfHands(const PlayerPawn *p)
+{
+    const float now = game.tic + Interp_Behind(), yaw = p->yaw * float(360 / 4294967296.0);
+    HandLag &l = hand_lag[p];
+    float behind = remainderf(yaw - l.yaw, 360);
+    const float dt = now - l.time;
+    if (l.time < 0 || dt < 0 || dt > 20 || fabsf(behind) > 90) // just here, or a teleporter
+        behind = 0;
+    behind *= expf(-std::max(dt, 0.0f) / 4);
+    behind = std::min(std::max(behind, -30.0f), 30.0f);
+    l.yaw = yaw - behind;
+    l.time = now;
+    return behind;
+}
+
 void OGLRenderer::DrawPSprites(PlayerPawn *p)
 {
+    // to the left is more than 0
+    const bool swings = cv_grhands.value && cv_grsolid.value;
+    const float lag = swings ? LagOfHands(p) : 0;
     // The weapon belongs in the middle of what the status bar leaves free, as in the software
     // renderer.  This view goes on behind the bar, so move it up by half the bar.
     const GLfloat up = cv_viewsize.value > 10 ? 0 : GLfloat(BASEVIDHEIGHT / 2) * hud.stbarheight / vid.height;
@@ -3571,6 +3593,12 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
 
         // added:02-02-98:spriteoffset should be abs coords for psprites, based on 320x200
         GLfloat tx = psp->sx.Float(); // - t->leftoffs;
+        if (swings)
+        {
+            // it turns with the steps and shows its side; when the player turns it comes a little later
+            draw2d_turn = std::min(std::max(0.028f * (tx - 1) - 0.02f * lag, -0.5f), 0.5f);
+            tx += 0.4f * lag;
+        }
         GLfloat ty = psp->sy.Float() - up; // - t->topoffs;
 
         // lots of TODOs for psprites
@@ -3604,6 +3632,7 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
         draw2d_solid = !fullbright;
         Draw2DGraphic_Doom(tx, ty, mat, V_SCALE);
         draw2d_solid = false;
+        draw2d_turn = 0;
         draw2d_tint = 1.0f;
         glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
     }
