@@ -38,6 +38,8 @@
 #include "doomdef.h"
 
 #include "m_menu.h"
+#include "modern.h"
+#include "save_info.h"
 #include "m_misc.h"
 #include "menu_scroll.h"
 #include "widget.h"
@@ -159,6 +161,8 @@ struct MenuStyle
     int footer_gap;
 };
 
+extern consvar_t cv_menustyle; // modern.cpp
+
 static const MenuStyle menu_style = {
     18, // panel_margin
     10, // panel_padding
@@ -261,8 +265,10 @@ void MsgBox::Set(const char *str, menufunc_t f, msgbox_t boxtype)
         func.routine = f;
     else
         I_Error("MsgBox: Wrong messagebox type\n");
-    buttons = type == YESNO && pointer_used;
-    const std::string answers = buttons ? YESNO_BUTTONS : type == YESNO ? I_PadYesNo() : "";
+    buttons = type == YESNO && pointer_used && !modern::Wanted();
+    const std::string answers = buttons                                     ? YESNO_BUTTONS
+                                : type == YESNO && !modern::Wanted() ? I_PadYesNo()
+                                                                     : "";
     SetText(answers.empty() ? str : (std::string(str) + "\n" + answers).c_str());
 }
 
@@ -321,6 +327,11 @@ void MsgBox::SetText(const char *str)
 
 void MsgBox::Draw()
 {
+    if (modern::Wanted())
+    {
+        modern::DrawMessage(text, type == YESNO ? 1 : type == EVENTHANDLER ? 2 : 0);
+        return;
+    }
     char *p;
     char *s = text;
     int slength;
@@ -1618,6 +1629,13 @@ static void M_SaveCallback(int slot)
     M_DoSave(slot);
 }
 
+void M_SaveTo(int slot, const char *description)
+{
+    strncpy(savegamestrings[slot], description, SAVEGAME_DESC_SIZE - 1);
+    savegamestrings[slot][SAVEGAME_DESC_SIZE - 1] = '\0';
+    M_DoSave(slot);
+}
+
 static void M_SaveSelect(int choice);
 
 static menuitem_t Save_MI[] = {menuitem_t(IT_FUNC | IT_SPACE, NULL, "", M_SaveSelect, '1'),
@@ -1786,6 +1804,7 @@ static menuitem_t Options_MI[] = {
     menuitem_t(IT_LINK, NULL, "Sound Options...", &SoundDef, 0),
     menuitem_t(IT_LINK, NULL, "Video Options...", &VideoOptionsDef, 0),
     menuitem_t(IT_CVAR, NULL, "Dark back", &cv_darkback, 0),
+    menuitem_t(IT_CVAR, NULL, "Menu style", &cv_menustyle, 0),
 
     menuitem_t(IT_CVAR, NULL, "Controls per key", &cv_controlperkey, 0),
     menuitem_t(IT_NONE | IT_STRING | IT_DISABLED | IT_WHITE | IT_DY, NULL, "Shared controls:", 4),
@@ -1796,7 +1815,8 @@ static menuitem_t Options_MI[] = {
 
 enum mainmenu_e
 {
-    MI_options_setup_p1 = 0
+    MI_options_setup_p1 = 0,
+    MI_options_style = 7
 };
 
 Menu OptionsDef("M_OPTTTL", "OPTIONS", &MainMenuDef, ITEMS(Options_MI), 60, 30);
@@ -3118,6 +3138,8 @@ tic_t Menu::NowTic;
 Menu *Menu::currentMenu;
 short Menu::itemOn;
 bool Menu::active;
+bool Menu::modern_on;
+Menu *Menu::classic_root;
 IMenuBackend *Menu::s_menuBackend;
 
 /// Static production backend instance (lifetime: whole program).
@@ -3178,6 +3200,8 @@ std::string Menu::Describe()
     }
     if (!active || !currentMenu)
         return "closed";
+    if (modern_on)
+        return modern::Describe();
     if (menu_dropdown_open && currentMenu->items[itemOn].GetCV())
         return std::string("choose: ") +
                currentMenu->items[itemOn].GetCV()->PossibleValue[menu_dropdown_index].strvalue;
@@ -3223,6 +3247,30 @@ static void SetSlider(const Spot &s, consvar_t *cv, float x)
 
 void Menu::Pointer(pointer_t what, float px, float py)
 {
+    if (mbox.Active() ? modern::Wanted() && mbox.type != MsgBox::EVENTHANDLER : active && modern_on)
+    {
+        pointer_used = true;
+        modern::UsedPad(false);
+        I_WindowToScreen(px, py);
+        const bool chosen = modern::Pointer(what, px, py);
+        if (!chosen)
+            return;
+        event_t ev = {ev_keydown, KEY_MOUSE1, 0, 0};
+        if (!mbox.Active())
+            modern::Key(KEY_MOUSE1);
+        else
+        {
+            const bool question = mbox.type == MsgBox::YESNO;
+            ev.data1 = modern::MessageKey(KEY_MOUSE1, question ? 1 : 0);
+            if (ev.data1 >= 0)
+                mbox.Input(&ev);
+            else if (!question)
+                mbox.Close();
+        }
+        return;
+    }
+    I_WindowToMenu(px, py);
+
     static bool pressed = false, dragged = false;
     static Spot from = {Spot::KEY, 0, 0, 0, 0, 0}; ///< what was pressed
     static Spot *slider = NULL;
@@ -3401,9 +3449,22 @@ bool Menu::Responder(event_t *ev)
         return true;
     }
 
+    // the names of the buttons shown follow what is used
+    if (ev->type == ev_keydown && ch != KEY_F1)
+        modern::UsedPad(ev->data3 == KEY_FROM_PAD);
+
     // active message box swallows all input.
     if (mbox.Active())
     {
+        if (modern::Wanted() && ev->type == ev_keydown)
+        {
+            const int kind = mbox.type == MsgBox::YESNO ? 1 : mbox.type == MsgBox::EVENTHANDLER ? 2 : 0;
+            event_t e = *ev;
+            e.data1 = modern::MessageKey(ch, kind);
+            if (e.data1 >= 0)
+                mbox.Input(&e);
+            return true;
+        }
         mbox.Input(ev);
         return true;
     }
@@ -3415,9 +3476,7 @@ bool Menu::Responder(event_t *ev)
         {
             case KEY_F1: // Help key
                 Open();
-                currentMenu = &ReadDef1;
-
-                itemOn = 0;
+                OpenClassic(&ReadDef1);
                 break;
 
             case KEY_F2: // Save
@@ -3434,8 +3493,7 @@ bool Menu::Responder(event_t *ev)
 
             case KEY_F4: // Sound Volume
                 Open();
-                currentMenu = &SoundDef;
-                itemOn = MI_sfx_vol;
+                SetupNextMenu(&SoundDef);
                 break;
 
             case KEY_F5: // Video Menu
@@ -3482,7 +3540,12 @@ bool Menu::Responder(event_t *ev)
                 return true;
 
             default: // not a recognized keydown event
-                return false;
+                // the title and the demos wait for any key
+                if (ch < 0 || !modern::Wanted() || !modern::Attract() || con.IsOpen() ||
+                    (ch >= KEY_NUMLOCK && ch <= KEY_MODE) || ch == KEY_PRINT || ch == KEY_F12)
+                    return false;
+                Open();
+                break;
         }
 
         S_StartLocalAmbSound(sfx_menu_open);
@@ -3490,6 +3553,12 @@ bool Menu::Responder(event_t *ev)
     }
 
     // the menu is active!
+    if (modern_on)
+    {
+        if (ch != -1)
+            modern::Key(ch);
+        return true;
+    }
 
     // remap virtual keys (mouse & joystick buttons)
     switch (ch)
@@ -3554,7 +3623,7 @@ bool Menu::MenuResponder(int key)
                                  // menu)
             }
 
-            SetupNextMenu(parent);
+            GoUp();
             S_StartLocalAmbSound(sfx_menu_close); // it's a matter of taste which sound to choose
         }
         else
@@ -3802,7 +3871,7 @@ bool Menu::MenuResponder(int key)
             lastOn = itemOn;
             if (parent)
             {
-                SetupNextMenu(parent);
+                GoUp();
                 S_StartLocalAmbSound(sfx_menu_close);
             }
             return true;
@@ -3832,7 +3901,19 @@ bool Menu::MenuResponder(int key)
 void Menu::Drawer()
 {
     spots.clear();
-    if (active)
+    SaveInfo_Frame(active);
+
+    if (active && modern_on && !modern::Wanted())
+        StyleChanged(); // the screen has become too small for them
+
+    if (active && modern_on)
+    {
+        NowTic = I_GetTics();
+        modern::Draw();
+        if (con.IsOpen())
+            con.Drawer();
+    }
+    else if (active)
     {
         NowTic = I_GetTics();
 
@@ -3866,6 +3947,9 @@ void Menu::Drawer()
     }
     else
     {
+        if (modern::Attract() && modern::Wanted() && !con.IsOpen() && !mbox.Active())
+            modern::DrawAttract();
+
         con.Drawer(); // no menu open — draw console (or HUD notify lines)
 
         // draw pause pic
@@ -3890,18 +3974,24 @@ void Menu::Open()
     // demo must end here, or it would keep playing (and block New Game) under the menu.
     // StopDemo() leaves the intro loop to draw the title behind the menu (1x
     // M_StartControlPanel -> G_StopDemo).  CheckDemoStatus() would I_Quit() a -playdemo run.
-    if (demoplayback && !timingdemo && !singledemo)
+    // The modern menu has the demo go on beside it.
+    const bool demo_goes_on = modern::Wanted() && modern::Attract();
+    if (demoplayback && !timingdemo && !singledemo && !demo_goes_on)
         game.StopDemo();
 
     active = true;
     I_UngrabMouse();
 
     // pause the game if possible
-    if (!game.netgame && game.state != GameInfo::GS_DEMOPLAYBACK)
+    if (!game.netgame && game.state != GameInfo::GS_DEMOPLAYBACK && !demo_goes_on)
         game.paused = true;
 
     currentMenu = &MainMenuDef;
     itemOn = currentMenu->lastOn;
+    classic_root = NULL;
+    modern_on = modern::Wanted();
+    if (modern_on)
+        modern::Reset();
 
     con.Toggle(true); // dirty hack : move away console
 
@@ -3938,6 +4028,8 @@ void Menu::Close(bool callexitmenufunc)
 
     I_GrabMouse();
     active = false;
+    modern_on = false;
+    classic_root = NULL;
     // unpause the game if necessary
     if (!game.netgame)
         game.paused = false;
@@ -3946,9 +4038,104 @@ void Menu::Close(bool callexitmenufunc)
     game.refresh_viewborder = true;
 }
 
+/// Pages of the classic menus that the modern ones have their own of.
+static modern::Page ModernPage(const Menu *m, int &tab)
+{
+    tab = -1;
+    if (m == &MainMenuDef || m == &SinglePlayerDef)
+        return modern::HOME;
+    if (m == &EpiDef)
+        return modern::EPISODE;
+    if (m == &ClassDef)
+        return modern::CLASS;
+    if (m == &SkillDef)
+        return modern::SKILL;
+    if (m == &LoadDef)
+        return modern::LOAD;
+    if (m == &SaveDef)
+        return modern::SAVE;
+    if (m == &MultiPlayerDef)
+        return modern::MULTI;
+    if (m == &OptionsDef)
+        return modern::OPTIONS;
+    if (m == &SoundDef)
+    {
+        tab = modern::TAB_SOUND;
+        return modern::OPTIONS;
+    }
+    return modern::NONE;
+}
+
+bool Menu::ModernShowing()
+{
+    return active && modern_on;
+}
+
+void Menu::OpenClassic(Menu *m)
+{
+    classic_root = m;
+    SetupNextMenu(m);
+}
+
+void Menu::GoUp()
+{
+    // the key bindings belong to the player pages, which were not opened if they were not the root
+    const bool foreign = classic_root && classic_root != &SetupPlayerDef && parent == &SetupPlayerDef;
+    if ((this == classic_root || foreign) && modern::Wanted())
+    {
+        classic_root = NULL;
+        currentMenu = &MainMenuDef;
+        modern_on = true; // where we left
+        return;
+    }
+    SetupNextMenu(parent);
+}
+
+void Menu::StyleChanged()
+{
+    if (!active)
+        return;
+    if (modern_on == modern::Wanted())
+        return;
+    if (modern_on)
+    {
+        // no demo can go on behind the classic menus
+        if (demoplayback && !timingdemo && !singledemo)
+            game.StopDemo();
+        if (!game.netgame)
+            game.paused = true;
+        modern_on = false;
+        classic_root = NULL;
+        currentMenu = &OptionsDef;
+        itemOn = MI_options_style;
+        return;
+    }
+    if (currentMenu == &OptionsDef)
+    {
+        OptionsDef.lastOn = itemOn;
+        classic_root = NULL;
+        SetupNextMenu(&OptionsDef);
+        modern::Go(modern::OPTIONS, modern::TAB_MENUS);
+    }
+}
+
 void Menu::SetupNextMenu(Menu *m)
 {
     menu_dropdown_open = false;
+    if (m != classic_root && modern::Wanted())
+    {
+        int tab;
+        const modern::Page p = ModernPage(m, tab);
+        if (p != modern::NONE)
+        {
+            classic_root = NULL;
+            currentMenu = &MainMenuDef;
+            modern_on = true;
+            modern::Go(p, tab);
+            return;
+        }
+    }
+    modern_on = false;
     currentMenu = m;
     itemOn = currentMenu->lastOn;
 
@@ -3973,6 +4160,8 @@ void Menu::Startup()
 {
     if (devparm)
         CONS_Printf("Starting up the menu system.\n");
+
+    modern::Register();
 
     // "menu only"-consvars
     cv_menu_skill.Reg();
@@ -4342,3 +4531,65 @@ void Menu::OGL_DrawColor()
 V_SCALE);
 }
 */
+
+//======================================================================
+//  For the modern menus (modern.h)
+//======================================================================
+
+void M_Ask(const char *question, menufunc_t answer)
+{
+    mbox.Set(question, answer, MsgBox::YESNO);
+}
+
+void M_Say(const char *str)
+{
+    mbox.Set(str, NULL, MsgBox::NOTHING);
+}
+
+const char *M_SkillText(int skill)
+{
+    return (game.mode == gm_heretic ? HereticSkill_MI : Skill_MI)[skill].text;
+}
+
+void M_ClassicPage(ClassicPage p, int player)
+{
+    switch (p)
+    {
+        case CP_KEYS:
+            setup_gc = gamecontrol[player];
+            Menu::OpenClassic(&ControlDef);
+            break;
+        case CP_OPTIONS: Menu::OpenClassic(&OptionsDef); break;
+        case CP_SERVER: Menu::OpenClassic(&ServerOptionsDef); break;
+        case CP_BOTS: Menu::OpenClassic(&BotOptionDef); break;
+        case CP_NETWORK:
+        case CP_RULES:
+            if (!game.server)
+            {
+                M_Say("You are not the server\nYou can't change the options\n");
+                break;
+            }
+            Menu::OpenClassic(p == CP_RULES ? &AdvOption1Def : &NetOptionDef);
+            break;
+        case CP_VIDEO: Menu::OpenClassic(&VideoOptionsDef); break;
+        case CP_VIDMODE: Menu::OpenClassic(&VidModeDef); break;
+        case CP_OPENGL:
+            if (rendermode == render_soft)
+                M_Say("These are for the OpenGL renderer.\nThe game runs in software mode now.");
+            else
+                Menu::OpenClassic(&OpenGLOptionDef);
+            break;
+        case CP_LOCALPLAY: Menu::OpenClassic(&LocalPlayDef); break;
+        case CP_HOST: Menu::OpenClassic(&HostGameDef); break;
+        case CP_JOIN:
+            Menu::OpenClassic(&Connectdef);
+            M_Refresh(0);
+            break;
+        case CP_PLAYER:
+            cv_menu_setupplayer.Set(player);
+            current_setup = player;
+            Menu::OpenClassic(&SetupPlayerDef);
+            break;
+        case CP_HELP: Menu::OpenClassic(&ReadDef1); break;
+    }
+}

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "padcontrol.h"
+#include "padextras.h"
 
 union SDL_Event;
 
@@ -40,5 +41,8 @@ bool I_PadScript(const std::string &command);
 
 /// "A: yes, B: no" with the names on the controller that works the menu, "" if none does.
 std::string I_PadYesNo();
+
+/// What is printed on a button of the controller that works the menu (or of any there is).
+std::string I_PadButtonName(padextras::Button b);
 
 #endif

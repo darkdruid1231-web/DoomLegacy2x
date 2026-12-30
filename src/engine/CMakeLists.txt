@@ -76,6 +76,8 @@ scripting/t_script.cpp
 scripting/t_func.cpp
 automap/am_map.cpp
 menu/menu.cpp
+menu/modern.cpp
+save_info.cpp
 menu/widget.cpp
 menu/menudef.cpp
 menu/backends/SoftwareRenderBackend.cpp

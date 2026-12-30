@@ -41,6 +41,7 @@ Doom Legacy 2.0 supports Doom, Heretic and Hexen. Gameplay is nearly the same as
 - Level hubs (it's possible to return to a previously visited map).
 - All weapons from Doom/Heretic/Hexen usable in any game type if you supply the required graphics and sounds! Weapon groups à la Half-Life.
 - Customizable translucent HUD.
+- Modern menus for controller, keyboard, mouse and touch, or the classic ones (`menus.md`).
 - Up to eight-way splitscreen. Extra players use controllers, with rumble, gyro aim and their own settings (`controllers.md`).
 
 ## Editing

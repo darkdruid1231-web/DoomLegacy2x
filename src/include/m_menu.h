@@ -166,6 +166,9 @@ class Menu
     static tic_t NowTic;      ///< current time in tics
 
     static Menu *currentMenu; ///< currently active menu
+    static bool modern_on;    ///< a modern page is showing instead
+    static Menu *classic_root; ///< the classic page opened from a modern one
+    void GoUp();              ///< to the menu this one was opened from
     static short itemOn;      ///< currently highlighted menu item
 
     /// Rendering backend used by DrawMenu() ( injectable for testing ).
@@ -195,10 +198,17 @@ class Menu
     /// a message is waiting for y or n
     static bool AsksYesNo();
 
+    /// the modern menus (modern.h) are showing, not a page of the classic ones
+    static bool ModernShowing();
+    /// "menustyle" has changed, perhaps in an open menu
+    static void StyleChanged();
+    /// opens a page of the classic menus from a modern one, and comes back there
+    static void OpenClassic(Menu *m);
+
     /// Arrow keys move something: no message and no text box is in the way.
     static bool TakesArrows();
 
-    /// A finger or the mouse's pointer: where it is counts, in the 320x200 the menu is drawn in.
+    /// A finger or the mouse's pointer: where it is counts, 0 to 1 across and down the window.
     enum pointer_t
     {
         POINTER_MOVE, ///< the mouse, with or without its button
@@ -207,7 +217,7 @@ class Menu
         POINTER_UP,
         POINTER_GONE, ///< it did not mean it
     };
-    static void Pointer(pointer_t what, float px, float py);
+    static void Pointer(pointer_t what, float x, float y);
 
     /// Whether the menu wants that; not while it waits for a key or button to bind.
     static bool TakesPointer();

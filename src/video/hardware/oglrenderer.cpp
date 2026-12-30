@@ -83,6 +83,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hud.h"
 #include "screen.h"
 #include "tables.h"
+#include "v_canvas.h"
 #include "v_video.h"
 #include "w_wad.h" // Need file cache to get playpal.
 #include "z_zone.h"
@@ -1820,6 +1821,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     // Some platfroms silently destroy OpenGL textures when changing
     // resolution. Unload them all, just in case.
     materials.ClearGLTextures();
+    canvas::ForgetGL();
 
     // Destroy shader programs and GL resources while the old context is still current.
     for (int i = 0; i < CubeShadowMap::MAX_INSTANCES; i++)

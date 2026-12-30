@@ -27,6 +27,10 @@ game asks for yes or no, **A** is yes and **B** no.
 The menu also works by touch: tap an item to choose it, tap or drag a slider, swipe a long
 menu, and tap **BACK** at the top left to leave. A tap on the title screen opens it.
 
+In the modern menus (see `menus.md`) the left stick moves too, **LB**/**RB** change the tab,
+**X** puts a setting back to its default, **Y** deletes a saved game, and any button opens
+the menu from the title and the demos.
+
 ## Light and button names
 
 A controller with a light shows its player's colour. PlayStation and Switch

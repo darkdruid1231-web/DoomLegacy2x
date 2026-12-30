@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""The modern menus, by keyboard, mouse, finger and controller (-keys), and the way to the classic ones.
+
+  keys     title, new game, saving, loading and deleting, options; a page of the classic menus
+           opens from them and leads back
+  mouse    a click or a finger opens rows and tabs, and works the hint bar and the buttons of a question
+  pad      the same with a controller: d-pad, stick, shoulders, Start
+  style    Modern and Classic switch both ways, from the title and in a game
+  small    a screen too small for them has the classic menus
+  demo     the demos go on beside the title menu, and the player's own rules are back in Options
+
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo
+"""
+import os
+
+import dltest
+
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+HOW = dltest.arg(3)
+T = dltest.workdir()
+PLAY = "wait:20 esc wait:3 enter wait:3 enter wait:3 enter wait:40 "  # first episode, usual skill
+os.makedirs(os.path.join(T, "home"))
+
+
+def play(keys, size=(1024, 768)):
+    """What each key led to, in order."""
+    log = os.path.join(T, "log.txt")
+    code = dltest.run([dltest.exe(d2), "-headless", "-nosound", "-width", size[0], "-height", size[1],
+                       "-iwad", iwad, "-file", dltest.legacy_wad(d2),
+                       # -framedump: the frames are drawn, which is what tells the pointer where things are
+                       "-framedump", os.path.join(T, "f.ppm"), "-frametic", "100000", "-keys", keys + " quit"],
+                      cwd=T, log=log, limit=100, env=dltest.environment(home=os.path.join(T, "home")))
+    said = [x for x in dltest.lines(os.path.join(T, "stdout.txt"), log) if x.startswith("KEY ")]
+    if code != 0:
+        print("\n".join(said[-5:]))
+        dltest.fail("the game ended with %d" % code)
+    return said
+
+
+def expect(said, *wanted):
+    """These came in this order, others between them or not."""
+    left = iter(said)
+    for want in wanted:
+        if not any(x == "KEY " + want for x in left):
+            print("\n".join(said))
+            dltest.fail("no '%s' where it was due" % want)
+
+
+def saves():
+    return sorted(f for root, _, files in os.walk(T) for f in files if f.endswith((".sav", ".pic")))
+
+
+if any("SINGLE PLAYER" in x for x in play("wait:20 esc wait:3")):
+    dltest.skip("skipped: built without FreeType, so there are only the classic menus")
+if HOW == "keys":
+    said = play(PLAY + "esc down enter wait:3 enter wait:30 esc down down enter wait:3 enter wait:30 esc")
+    expect(said, "esc -> Main menu / New game", "enter -> closed", "esc -> Paused / Resume",
+           "enter -> Save game / Save here", "enter -> closed", "down -> Paused / Load game",
+           "enter -> closed", "esc -> Paused / Resume")
+    if len(saves()) != 2:
+        dltest.fail("a save and its picture are due, there is %s" % saves())
+    # delete it: asked first
+    said = play("wait:20 esc down down enter wait:3 type:y wait:3 esc type:y wait:3 enter wait:3 enter wait:3 esc "
+                "wait:3 look down down down enter pgup wait:3 down enter wait:3 esc")
+    if len([x for x in said if x.startswith("KEY type:y -> message: ")]) != 2 or saves():
+        print("\n".join(said))
+        dltest.fail("deleting: left %s" % saves())
+    expect(said, "esc -> Main menu / Continue", "enter -> Load game / Empty slot", "look -> Main menu / Load game",
+           "pgup -> Options: More / Keyboard bindings",
+           "enter -> OPTIONS / Public server", "esc -> Options: More / Server options")
+elif HOW == "mouse":
+    for how in "click", "tap":  # places in thousandths of the window
+        said = play("wait:20 esc wait:3 {0}:156:479 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
+                    "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
+        expect(said, how + ":156:479 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
+               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: (Press Y to exit the program.)",
+               "look -> Main menu / Quit game")
+        if "message" in said[-1]:
+            dltest.fail("a finger that slides chooses nothing: %s" % said[-1])
+elif HOW == "pad":
+    steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
+             ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),
+             ("dpdown", "Main menu / Your marine"), ("a", "Player 1 / Name = Doomguy"),
+             ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Main menu / Your marine"),
+             ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / Outpost Outbreak"), ("a", "Choose your skill / Bring on the pain."),
+             ("a", "closed"), ("start", "Paused / Resume"), ("start", "closed")]
+    said = play("wait:20 " + " ".join("pad:0:%s wait:%d look" % (what, 4 if what[0] == "l" else 9) for what, _ in steps))
+    said = [x for x in said if x.startswith("KEY look")]
+    for (what, led), saw in zip(steps, said):
+        if led and saw != "KEY look -> " + led:
+            dltest.fail("%s led to '%s', not to '%s'" % (what, saw[12:], led))
+elif HOW == "style":
+    there = "down down down down enter pgup pgup right wait:3 "
+    back = "right wait:3 esc wait:3 esc"
+    wanted = ("right -> OPTIONS / Menu style", "right -> Options: Menus / Menu style = Modern")
+    expect(play("wait:20 esc " + there + back), *wanted + ("esc -> Main menu / Options",))
+    expect(play(PLAY + "esc " + there + back), *wanted + ("esc -> Paused / Options", "esc -> closed"))
+    # and it is remembered
+    play("wait:20 esc " + there)
+    expect(play("wait:20 esc wait:3"), "esc -> Main menu / SINGLE PLAYER")
+elif HOW == "small":
+    expect(play("wait:20 esc wait:3", (320, 200)), "esc -> Main menu / SINGLE PLAYER")
+elif HOW == "demo":
+    said = play("wait:20 esc wait:420 look down down down down enter pgup pgup pgup wait:3 look")
+    expect(said, "look -> Main menu / New game", "look -> Options: Game / Allow jumping = Yes")
+else:
+    dltest.fail("no such case")
+print("PASS")

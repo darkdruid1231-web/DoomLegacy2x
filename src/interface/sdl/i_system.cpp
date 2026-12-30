@@ -294,10 +294,7 @@ static void MousePointer(Menu::pointer_t what, float x, float y)
     SDL_GetWindowSize(GetSDLWindow(), &w, &h);
     if (w <= 0 || h <= 0)
         return;
-    x /= w;
-    y /= h;
-    I_WindowToMenu(x, y);
-    Menu::Pointer(what, x, y);
+    Menu::Pointer(what, x / w, y / h);
 }
 
 /// The first finger on the screen works the menu, and opens it over the title and demos.
@@ -314,8 +311,7 @@ static void Finger(const SDL_TouchFingerEvent &f)
     else if (f.fingerID != first)
         return;
 
-    float x = f.x, y = f.y;
-    I_WindowToMenu(x, y);
+    const float x = f.x, y = f.y;
     const bool up = f.type == SDL_EVENT_FINGER_UP, gone = f.type == SDL_EVENT_FINGER_CANCELED;
     if (up || gone)
         first = 0;
@@ -343,7 +339,7 @@ static void Finger(const SDL_TouchFingerEvent &f)
 void I_GetEvent()
 {
     SDL_Event inputEvent;
-    event_t event;
+    event_t event = {};
 
 #ifdef LMOUSE2
     I_GetMouse2Event();
@@ -360,6 +356,7 @@ void I_GetEvent()
             case SDL_EVENT_KEY_DOWN:
             {
                 event.type = ev_keydown;
+                event.data3 = 0;
                 SDL_Keycode sym = inputEvent.key.key;
                 event.data1 = xlatekey(sym); // key symbol
 
@@ -431,6 +428,7 @@ void I_GetEvent()
                     else
                         event.type = ev_keyup;
                     event.data1 = KEY_MOUSE1 + offset;
+                    event.data3 = 0;
                     D_PostEvent(&event);
                 }
                 break;
@@ -444,6 +442,7 @@ void I_GetEvent()
                     const int steps = wheel.Take(inputEvent.wheel.y);
                     if (!steps)
                         break;
+                    event.data3 = 0;
                     event.data1 = steps > 0 ? KEY_MOUSEWHEELUP : KEY_MOUSEWHEELDOWN;
                     event.type = ev_keydown;
                     D_PostEvent(&event);

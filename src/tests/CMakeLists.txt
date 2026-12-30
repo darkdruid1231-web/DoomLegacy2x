@@ -642,6 +642,14 @@ foreach(_s lan address noanswer screen)
   set_tests_properties(menu_netplay_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endforeach()
 
+# The modern menus: keyboard, mouse, controller, the switch to the classic ones.
+foreach(_s keys mouse pad style small demo)
+  add_test(NAME modern_menus_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(modern_menus_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
 # Game controllers on a split screen, with virtual ones.
 foreach(_s join solo maps setup extras eight deck dock quit)
   add_test(NAME pad_splitscreen_${_s}

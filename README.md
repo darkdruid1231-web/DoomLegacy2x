@@ -24,6 +24,7 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 ### Gameplay
 - Doom, Heretic, and Hexen support 🚧
 - Up to 8 players on one screen, each extra player on a controller 🚧 ([`docs/controllers.md`](src/docs/controllers.md))
+- Modern menus for controller, keyboard, mouse and touch, sized for the Steam Deck; the classic ones are a switch away ([`docs/menus.md`](src/docs/menus.md)) ✅
 - Controller support: rumble, gyro aim, per-player settings ✅
 <img width="586" height="333" alt="Screenshot 2026-03-19 000707" src="https://github.com/user-attachments/assets/1334a695-84d0-4c8c-9645-d57717f4554b" />
 
@@ -231,6 +232,7 @@ All docs are in [`src/docs/`](src/docs/):
 | `compiling.md` | Detailed build instructions for all platforms |
 | `console.md` | All console commands and cvars |
 | `controllers.md` | Controllers and split screen |
+| `menus.md` | The modern and the classic menus |
 | `NETPLAY.md` | How network play works, and its limits |
 | `editing.md` | WAD/mod editing reference |
 | `legacy.md` | General gameplay manual |

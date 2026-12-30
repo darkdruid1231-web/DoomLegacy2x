@@ -93,3 +93,6 @@ WATER6.lmp  		WATER6
 WATER7.lmp  		WATER7
 # TrueType font for console (UTF-8 support)
 DooM.ttf	TTFCONSL
+# The text of the modern menus (SIL Open Font License, SairaSemiCondensed-OFL.license)
+SairaSemiCondensed-SemiBold.ttf	TTFMENU
+MENU_logo.png	MENULOGO

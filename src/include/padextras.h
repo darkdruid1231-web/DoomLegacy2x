@@ -25,15 +25,21 @@ enum Button
     A,
     B,
     START,
-    BACK
+    BACK,
+    X,
+    Y,
+    L1,
+    R1,
+    NUM_BUTTONS
 };
 
 /// What is printed on the button.  SDL already maps a Switch controller by its labels.
 inline const char *ButtonName(Kind k, Button b)
 {
-    static const char *const names[3][4] = {{"A", "B", "Start", "Back"},
-                                            {"Cross", "Circle", "Options", "Share"},
-                                            {"A", "B", "+", "-"}};
+    static const char *const names[3][NUM_BUTTONS] = {
+        {"A", "B", "Start", "Back", "X", "Y", "LB", "RB"},
+        {"Cross", "Circle", "Options", "Share", "Square", "Triangle", "L1", "R1"},
+        {"A", "B", "+", "-", "X", "Y", "L", "R"}};
     return names[k][b];
 }
 

@@ -444,6 +444,14 @@ void PostKeys()
         if (!I_PadScript(word.substr(4)))
             I_Error("-keys: bad controller command '%s'\n", word.c_str());
     }
+    else if (word == "pgup")
+        keys.push_back(KEY_PGUP);
+    else if (word == "pgdn")
+        keys.push_back(KEY_PGDN);
+    else if (word == "f5")
+        keys.push_back(KEY_F5);
+    else if (word == "f6")
+        keys.push_back(KEY_F6);
     else if (word.compare(0, 4, "tap:") == 0 || word.compare(0, 6, "click:") == 0 || word.compare(0, 6, "swipe:") == 0)
     {
         if (!I_PointerScript(word))
