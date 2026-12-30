@@ -227,7 +227,7 @@ int eventtail = 0;
 
 // FPS limiter CVar
 static CV_PossibleValue_t fpslimit_cons_t[] = {
-    {0,"Uncapped"},{35,"35"},{60,"60"},{120,"120"},{144,"144"},{240,"240"},{0,NULL}
+    {0,"Uncapped"},{35,"35"},{40,"40"},{45,"45"},{60,"60"},{90,"90"},{120,"120"},{144,"144"},{240,"240"},{0,NULL}
 };
 consvar_t cv_fpslimit = {"fpslimit","0", CV_SAVE, fpslimit_cons_t, NULL};
 
@@ -305,7 +305,6 @@ void D_DoomLoop()
                 game.Display();
             continue;
         }
-        Uint32 frame_start = SDL_GetTicks();
 
         // How much time has elapsed?
         tic_t now = I_GetTics();
@@ -392,10 +391,15 @@ void D_DoomLoop()
         // FPS limiter: sleep remainder of the frame budget if a cap is set
         if (cv_fpslimit.value > 0)
         {
-            Uint32 target_ms = 1000 / (Uint32)cv_fpslimit.value;
-            Uint32 elapsed_ms = SDL_GetTicks() - frame_start;
-            if (elapsed_ms < target_ms)
-                SDL_Delay(target_ms - elapsed_ms);
+            // Count from when this frame was due, not from when it came: 45 and 90 are not whole
+            // milliseconds, and a sleep that takes a little too long must not add up.
+            static Uint64 due = 0;
+            const Uint64 now_ns = SDL_GetTicksNS();
+            due += SDL_NS_PER_SECOND / cv_fpslimit.value;
+            if (due > now_ns + SDL_NS_PER_SECOND / cv_fpslimit.value || due < now_ns)
+                due = now_ns; // too late, or the limit has changed
+            else
+                SDL_DelayNS(due - now_ns);
         }
     }
 }
@@ -659,16 +663,9 @@ static void D_CheckWadVersion()
                 LEGACY_VERSION % 100);
 }
 
-// set up correct paths to wads, configfiles and saves
-void D_SetPaths()
+/// The user's own folder for config files, saves and logs.
+static string D_LegacyHome()
 {
-    const char *wadpath = getenv("DOOMWADDIR");
-    if (!wadpath)
-        wadpath = I_GetWadPath();
-
-    // store the wad path
-    fc.SetPath(wadpath);
-
     char *userhome;
 
     if (M_CheckParm("-home") && M_IsNextParm())
@@ -681,15 +678,41 @@ void D_SetPaths()
         I_Error("Please set $HOME to your home directory\n");
 #endif
 
-    string legacyhome = ".";
+    if (!userhome)
+        return ".";
 
-    if (userhome)
-    {
-        // use user specific config files and saves
-        legacyhome = string(userhome);
-        legacyhome += DEFAULTDIR; // config files, saves here
-        I_mkdir(legacyhome.c_str(), S_IRWXU);
-    }
+    // use user specific config files and saves
+    const string home = string(userhome) + DEFAULTDIR;
+    I_mkdir(home.c_str(), S_IRWXU);
+    return home;
+}
+
+/// Send what the game prints to a file in its own folder, or where it was started if that fails.
+/// The tests want it where they started the game: LEGACY_LOGDIR.
+static void D_LogTo(FILE *stream, const char *name)
+{
+    const char *dir = getenv("LEGACY_LOGDIR");
+    const string best = (dir ? string(dir) : D_LegacyHome()) + "/" + name;
+    const char *file = best.c_str();
+    if (FILE *f = fopen(file, "w"))
+        fclose(f);
+    else
+        file = name;
+    if (freopen(file, "w", stream) == NULL)
+        CONS_Printf("freopen didnt work\n");
+}
+
+// set up correct paths to wads, configfiles and saves
+void D_SetPaths()
+{
+    const char *wadpath = getenv("DOOMWADDIR");
+    if (!wadpath)
+        wadpath = I_GetWadPath();
+
+    // store the wad path
+    fc.SetPath(wadpath);
+
+    const string legacyhome = D_LegacyHome();
 
     I_LoadRendererChoice((legacyhome + "/renderer.cfg").c_str());
 
@@ -826,10 +849,8 @@ bool D_DoomMain()
 #ifndef __APPLE_CC__
         // Enable log files for debugging
         I_KeepConsole(); // for I_Error
-        if (freopen("stdout.txt", "w", stdout) == NULL)
-            CONS_Printf("freopen didnt work\n");
-        if (freopen("stderr.txt", "w", stderr) == NULL)
-            CONS_Printf("freopen didnt work\n");
+        D_LogTo(stdout, "stdout.txt");
+        D_LogTo(stderr, "stderr.txt");
 #endif
     }
 

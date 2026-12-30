@@ -284,7 +284,7 @@ These variables control many visual aspects of the game.
 | `splats` | bool | Enable/disable bloodsplats and bullet holes on walls. |
 | `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. Off by default, except on a Steam Deck; with it on the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
 | `renderer <Default\|Software\|OpenGL>` | int | What draws the game from the next start on. Default is OpenGL on a Steam Deck and software elsewhere. Kept in `renderer.cfg`; `-opengl` and `-software` go before it. |
-| `fpslimit <0\|35\|60\|120\|144\|240>` | int | Most frames drawn in a second; 0 is no limit. |
+| `fpslimit <0\|35\|40\|45\|60\|90\|120\|144\|240>` | int | Most frames drawn in a second; 0 is no limit. More than 35 needs `smoothmotion`. |
 | `scalestatusbar` | bool | Should the status bar graphics be scaled? On by default (off in Doom Legacy 1.x). |
 | `stretchstatusbar` | bool | Should the scaled status bar fill the width of the screen? On by default; off, it keeps its 4:3 shape. Split screens always keep the shape. |
 | `hud_overlay` | string | Choose what information to show in the HUD when in full screen mode. Each letter represents a piece of information: `f`=frags (deathmatch only), `h`=health, `m`=armor, `a`=current weapon ammo, `k`=keys, `e`=monsters killed, `s`=secrets found. |

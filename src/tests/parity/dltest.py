@@ -14,6 +14,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP = 77
 _running = []
+os.environ["LEGACY_LOGDIR"] = "."  # stdout.txt and stderr.txt where the test starts the game
 
 
 def skip(message="skipped"):

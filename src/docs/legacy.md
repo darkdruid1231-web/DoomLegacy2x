@@ -55,7 +55,7 @@ If you want, you can set the following environment variables to have additional 
 
 - The environment variable **DOOMWADDIR** defines the path where the wad files are located. This way you can easily share your wad files with different programs. By default, Legacy looks for wad files in the current directory.
 - The variable **USER**, containing your username, is used as the default value for your player name in multiplayer games.
-- Your home directory, defined by the variable **HOME**, will be the place where Legacy stores your config and savegame files. If this variable is not defined, they will be stored in the current directory.
+- Your home directory, defined by the variable **HOME**, will be the place where Legacy stores your config, savegame and log files (`stdout.txt`, `stderr.txt`). If this variable is not defined, they will be stored in the current directory.
 
 ### Launcher
 
