@@ -147,6 +147,9 @@ class Texture : public cacheitem_t
     byte *pixels;
 
   public:
+    /// Drops the data in main memory, so that either renderer can read it anew.
+    void DropPixels();
+
     int lump;                ///< lump where the texture data comes from
     short leftoffs, topoffs; ///< external image offsets in pixels (mostly unused)
     short width, height;     ///< bitmap dimensions in texels

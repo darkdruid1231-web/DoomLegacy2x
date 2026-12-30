@@ -290,6 +290,18 @@ private:
   void DrawSingleQuad(const quad *q) const;
 
   void DrawSimpleSky();
+  void DrawFountains() const;
+  // ZDoom's stacked sectors: what is above is drawn first, from a camera moved there, and shows where
+  // the ceiling is left out.  As with occlusion, the last frame tells if such a ceiling is in view.
+  int stack_drawn = -1;          ///< index of Map::stacks behind this view, or -1
+  bool in_stack = false;         ///< drawing the upper part
+  int stack_seen = -1;           ///< the nearest one met while drawing
+  float stack_seen_dist = 0;
+  std::map<int, int> stack_last; ///< stack_seen of the last frame, by player number
+  bool StackOpen(const sector_t *s) const;
+  bool UseGeneratedSky();
+  GLuint skygen_tex = 0;       ///< the picture of r_skygen.cpp
+  unsigned skygen_serial = 0;  ///< and which one it is
 
   void CalculateFrustum();
 

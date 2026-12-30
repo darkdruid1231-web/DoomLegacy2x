@@ -1078,7 +1078,7 @@ int Map::HandlePlayers()
 
                         // only use intermissions if mapchanges are synchronous.  Every machine of a
                         // netgame runs the same one, so it cannot be had while others play on.
-                        if (next && !in_hub && cv_intermission.value &&
+                        if (next && !in_hub && !info->nointermission && cv_intermission.value &&
                             !(game.multiplayer && cv_exitmode.value == 2))
                         {
                             wi.Start(info, next, maptic, kills, items, secrets); // once

@@ -135,6 +135,8 @@ class MapInfo
 
     bool doublesky;
     bool lightning;
+    bool noinfighting;   ///< ZDoom: monsters do not hurt each other, unless the player chose otherwise
+    bool nointermission; ///< ZDoom: no tally at the end
     string sky1;
     float sky1sp;
     string sky2;

@@ -37,11 +37,12 @@ map<unsigned, TypeInfo *> &TypeInfo::id_map()
     return *temp;
 }
 
-TypeInfo::TypeInfo(const char *n, thinker_factory_t f, TypeInfo *p)
+TypeInfo::TypeInfo(const char *n, thinker_factory_t f, TypeInfo *p, unsigned id)
 {
     static map<unsigned, TypeInfo *> &id_ref = TypeInfo::id_map();
 
-    type_id = id_ref.size() + 1; // get the next available id (zero is reserved for NULL)
+    static unsigned next_id = 1; // zero is reserved for NULL
+    type_id = id ? id : next_id++;
     id_ref[type_id] = this;      // store the mapping
     name = n;
     factory = f;

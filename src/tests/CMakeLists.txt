@@ -1291,6 +1291,11 @@ add_test(NAME gl_puff_walls
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_puff_walls.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_puff_walls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# gl_sky - the sky looks the same in both renderers (off screen).
+add_test(NAME gl_sky
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_sky.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(gl_sky PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # gl_smoke_railing - a railing is seen through a spectre in front of it (OpenGL, off screen).
 add_test(NAME gl_smoke_railing
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_smoke_railing.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

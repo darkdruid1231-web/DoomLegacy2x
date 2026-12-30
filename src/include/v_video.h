@@ -129,7 +129,12 @@ extern font_t *big_font;
 extern byte translationtables[MAXSKINCOLORS][256];
 /// How a player's sprite is recolored, or NULL.  Hexen's classes have their color in different
 /// shades, and none of them is green to begin with: \p original leaves the first color as it is.
-const byte *R_PlayerTranslation(int color, int pclass, bool original);
+/// \p sprite is what the player looks like, for those who are no human (R_SpeciesTranslation).
+const byte *R_PlayerTranslation(int color, int pclass, bool original, const char *sprite = NULL);
+/// Monsters have no green to recolor: another part of each takes the player's color.  NULL if
+/// \p sprite is none of them; the first color leaves a monster as it is.
+const byte *R_SpeciesTranslation(int color, const char *sprite);
+bool R_IsSpecies(const char *sprite);
 extern byte *current_colormap; // for applying colormaps to Drawn Textures
 
 void VID_BlitLinearScreen(

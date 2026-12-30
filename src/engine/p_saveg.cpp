@@ -23,6 +23,7 @@
 
 #include "doomdata.h"
 #include "doomdef.h"
+#include "p_hacks.h"
 
 #include "command.h"
 #include "console.h"
@@ -981,6 +982,28 @@ int PlayerPawn::Marshal(LArchive &a)
     return 0;
 }
 
+int VoodooDoll::Marshal(LArchive &a)
+{
+    PlayerPawn::Marshal(a);
+
+    // who gets hurt for it, which goes with the dolls
+    int trigger = spechit_player ? spechit_player->number : 0;
+    a << voodoo_mode << trigger;
+
+    if (a.IsStoring())
+        Thinker::Serialize(victim, a);
+    else
+    {
+        loaded_trigger = trigger;
+        Thinker *t = Thinker::Unserialize(a);
+        victim = t ? t->Inherits<PlayerPawn>() : NULL;
+        // it has the looks of its victim, not its own
+        delete pres;
+        pres = victim ? victim->pres : NULL;
+    }
+    return 0;
+}
+
 //==============================================
 //   Script serialization stuff
 //==============================================
@@ -1871,7 +1894,8 @@ int MapInfo::Serialize(LArchive &a)
     a << musiclump;
     // the warp* numbers are not used and hence need not be stored
     a << nextlevel << secretlevel;
-    a << doublesky << lightning;
+    byte flags = lightning | noinfighting << 1 | nointermission << 2;
+    a << doublesky << flags;
 
     a << sky1 << sky1sp << sky2 << sky2sp;
     a << cdtrack << fadetablelump;
@@ -1922,7 +1946,11 @@ int MapInfo::Unserialize(LArchive &a)
     a << musiclump;
 
     a << nextlevel << secretlevel;
-    a << doublesky << lightning;
+    byte flags = 0; // older saved games have only the first
+    a << doublesky << flags;
+    lightning = flags & 1;
+    noinfighting = flags & 2;
+    nointermission = flags & 4;
 
     a << sky1 << sky1sp << sky2 << sky2sp;
     a << cdtrack << fadetablelump;
@@ -2490,6 +2518,7 @@ int GameInfo::Serialize(LArchive &a)
 int GameInfo::Unserialize(LArchive &a)
 {
     int i, n = 0;
+    VoodooDoll::loaded_trigger = 0;
     // treat all enums as ints
     a << demoversion;
     a << n;
@@ -2575,6 +2604,7 @@ int GameInfo::Unserialize(LArchive &a)
             return -5;
         Players[p->number] = p;
     }
+    spechit_player = VoodooDoll::loaded_trigger ? FindPlayer(VoodooDoll::loaded_trigger) : NULL;
 
     if (!a.Marker(MARK_GROUP))
         return -1;

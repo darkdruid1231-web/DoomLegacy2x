@@ -1011,6 +1011,11 @@ bool spritepres_t::Update(int advance)
     return true;
 }
 
+const char *spritepres_t::SpriteName() const
+{
+    return spritenames[state->sprite];
+}
+
 spriteframe_t *spritepres_t::GetFrame()
 {
     if (!spr)

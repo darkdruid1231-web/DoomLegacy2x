@@ -251,6 +251,8 @@ void Map::LoadSectors2(int lump)
         ss->virtualCeiling = false;
         ss->sectorLines = NULL;
         ss->stackList = NULL;
+        ss->stack = -1;
+        ss->stack_sky = ss->stack_floor = false;
         ss->lineoutLength = -1.0;
         // ----- end special tricks -----
 
@@ -331,6 +333,11 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
     hex_mapthing_t *ht = reinterpret_cast<hex_mapthing_t *>(data);
 
     mapthing_t *t = mapthings;
+
+    // numbers of ZDoom
+    const int EN_ZDOOM_FOUNTAIN = 9033, EN_ZDOOM_UPPERSTACK = 9077, EN_ZDOOM_LOWERSTACK = 9078;
+    std::vector<const mapthing_t *> uppers, lowers;
+    fountains.clear();
 
     // flag checks
     int ffail = 0;
@@ -557,6 +564,19 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
         // find which type to spawn
         ActorInfo *ai = aid.FindDoomEdNum(ednum);
+        if (!ai && hexen_format)
+        {
+            if (ednum == EN_ZDOOM_FOUNTAIN)
+            {
+                fountains.push_back(vec_t<fixed_t>(fixed_t(t->x), fixed_t(t->y), GetSubsector(t->x, t->y)->sector->floorheight + fixed_t(t->height)));
+                continue;
+            }
+            if (ednum == EN_ZDOOM_UPPERSTACK || ednum == EN_ZDOOM_LOWERSTACK)
+            {
+                (ednum == EN_ZDOOM_UPPERSTACK ? uppers : lowers).push_back(t);
+                continue;
+            }
+        }
         if (ai && ai->spawn_always)
         {
             // cameras etc.
@@ -583,6 +603,29 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
     }
 
     Z_Free(data);
+    SetupStacks(uppers, lowers);
+}
+
+/// Each pair of things with one number joins the ceiling of a sector to the floor of another.
+void Map::SetupStacks(const std::vector<const mapthing_t *> &uppers, const std::vector<const mapthing_t *> &lowers)
+{
+    stacks.clear();
+    for (const mapthing_t *low : lowers)
+        for (const mapthing_t *up : uppers)
+        {
+            if (up->tid != low->tid)
+                continue;
+            // args[0]: how solid the ceiling itself is. One that hides half or more is just drawn.
+            if (low->args[0] < 128)
+            {
+                sector_t *below = GetSubsector(low->x, low->y)->sector, *above = GetSubsector(up->x, up->y)->sector;
+                below->stack = stacks.size();
+                below->stack_sky = above->SkyCeiling();
+                above->stack_floor = true;
+                stacks.push_back({float(up->x - low->x), float(up->y - low->y)});
+            }
+            break;
+        }
 }
 
 void line_t::SetDims()

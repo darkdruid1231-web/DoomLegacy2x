@@ -120,6 +120,11 @@ There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbe
 are made from the closest colors in the palette of the game (`include/skincolors.h`). In team
 play by color each is a team.
 
+Who plays as a monster has no green to recolor. Another part of each kind takes the color
+(`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the
+first color, green, a monster keeps its own. Artwork that has its colors elsewhere in the palette
+gets the color where its most common hue is.
+
 ## During co-op and deathmatch
 
 With the modern menus, a game with more than one player also shows:
