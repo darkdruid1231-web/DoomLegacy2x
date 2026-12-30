@@ -6,6 +6,7 @@ usage: run_find_files.py DOOM1.WAD BUILD_DIR
 The program and legacy.wad are put in one directory, the game is started in another.
   beside   legacy.wad is taken from beside the program
   appimage the IWAD is taken from beside the AppImage ($APPIMAGE names it)
+  logs     nothing is left where the game is started: stdout.txt and stderr.txt go to its own folder
   no iwad  the error is printed where the game was started, not only in stderr.txt
 """
 
@@ -56,6 +57,17 @@ play("beside", beside, [])
 apps = folder("apps")
 shutil.copy(iwad, os.path.join(apps, "doom1.wad"))
 play("appimage", folder("elsewhere"), [], APPIMAGE=os.path.join(apps, "DoomLegacy.AppImage"))
+
+# somebody playing, not a test
+env = dltest.environment(folder("player"))
+del env["LEGACY_LOGDIR"]
+start = folder("start")
+dltest.output([dltest.exe(program), "-headless", "-nosound", "-iwad", iwad, "-warp", "1", "1", "-maxtics", "5"],
+              cwd=start, limit=60, env=env)
+logs = {name: os.path.join(where, name) for where, _, names in os.walk(folder("player")) for name in names}
+if os.listdir(start) or not {"stdout.txt", "stderr.txt"} <= set(logs) or "E1M1" not in dltest.read(logs["stdout.txt"]):
+    dltest.fail("logs: %s where it was started, %s at home" % (os.listdir(start), sorted(logs)))
+print("ok: logs")
 
 code, said = dltest.output([dltest.exe(program), "-headless", "-nosound"], cwd=folder("noiwad"), limit=60,
                            env=dltest.environment(folder("home")))

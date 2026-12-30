@@ -920,6 +920,7 @@ bool BuildGLDataWithBspCompiler(Map* map)
 
     // Debug: write our generated GL data to a file for comparison
     // Write to current directory (will be in build folder when running from there)
+    if (devparm)
     {
         FILE* f = fopen("our_gl_dump.bin", "wb");
         if (f)

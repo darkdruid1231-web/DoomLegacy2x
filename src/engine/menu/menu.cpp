@@ -2444,6 +2444,7 @@ static void M_OpenGLOption(int choice)
 
 static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_HEADER, NULL, "DISPLAY"),
+    menuitem_t(IT_CVAR_DROPDOWN, NULL, "Renderer", &cv_renderer, 0),
     menuitem_t(IT_LINK, NULL, "Video modes...", &VidModeDef, 0),
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "Display Mode", &cv_fullscreen, 0),
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "Aspect Ratio", &cv_aspectratio, 0),

@@ -234,6 +234,8 @@ extern consvar_t cv_grfiltermode;
 // modern graphics quality controls
 extern consvar_t cv_vsync;
 extern consvar_t cv_fpslimit;
+extern consvar_t cv_renderer;
+void I_RegisterRendererVar(); ///< cv_renderer starts as what was chosen earlier
 extern consvar_t cv_glquality;
 extern consvar_t cv_msaa;
 

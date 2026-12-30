@@ -37,6 +37,8 @@
 
 #include "i_system.h"
 #include "i_video.h"
+#include "m_menu.h"
+#include <string>
 #include "swdepth.h"
 
 #include "m_argv.h"
@@ -720,6 +722,65 @@ int I_SetVideoMode(int modeNum)
     return 1;
 }
 
+static CV_PossibleValue_t renderer_cons_t[] = {{0, "Default"}, {1, "Software"}, {2, "OpenGL"}, {0, NULL}};
+static void Renderer_OnChange();
+consvar_t cv_renderer = {"renderer", "Default", CV_CALL | CV_NOINIT, renderer_cons_t, Renderer_OnChange};
+static std::string renderer_file;
+static int renderer_choice = 0; ///< as in renderer_cons_t
+
+void I_LoadRendererChoice(const char *filename)
+{
+    renderer_file = filename;
+    renderer_choice = 0;
+    char word[16] = "";
+    if (FILE *f = fopen(filename, "r"))
+    {
+        if (fscanf(f, "%15s", word) == 1)
+            for (int i = 1; i <= 2; i++)
+                if (!strcasecmp(word, renderer_cons_t[i].strvalue))
+                    renderer_choice = i;
+        fclose(f);
+    }
+}
+
+void I_RegisterRendererVar()
+{
+    cv_renderer.defaultvalue = renderer_cons_t[renderer_choice].strvalue; // what was chosen earlier
+    cv_renderer.Reg();
+}
+
+/// What the menu's choice comes to on this computer.
+static bool ChosenOpenGL()
+{
+    return renderer_choice ? renderer_choice == 2 : I_OnSteamDeck();
+}
+
+static void Renderer_OnChange()
+{
+    renderer_choice = cv_renderer.value;
+    FILE *f = fopen(renderer_file.c_str(), "w");
+    if (!f)
+    {
+        CONS_Printf("Could not save the renderer in %s.\n", renderer_file.c_str());
+        return;
+    }
+    fprintf(f, "%s\n", cv_renderer.str);
+    fclose(f);
+
+    const bool opengl = ChosenOpenGL();
+    if (opengl == (rendermode == render_opengl))
+        return; // it is what is running
+    const char *other = opengl ? "-software" : "-opengl"; // a switch goes before the choice
+    std::string text = opengl ? "OpenGL" : "The software renderer";
+    if (M_CheckParm(other))
+        text += std::string(" will be used when the\ngame is started without ") + other + ".";
+    else
+        text += " will be used\nthe next time the game starts.";
+    CONS_Printf("%s\n", text.c_str());
+    if (Menu::active)
+        M_StartMessage((text + "\n\nPress a key").c_str());
+}
+
 bool I_WantOpenGL()
 {
     if (M_CheckParm("-opengl"))
@@ -728,7 +789,7 @@ bool I_WantOpenGL()
     if (M_CheckParm("-software") || M_CheckParm("-dedicated") || M_CheckParm("-headless") ||
         FrameDumpCapture())
         return false;
-    return I_OnSteamDeck();
+    return ChosenOpenGL();
 }
 
 /// Can a window with OpenGL be opened at all?
