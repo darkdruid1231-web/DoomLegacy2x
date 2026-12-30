@@ -14,7 +14,7 @@ As of version 2.0, the Legacy game engine has been rewritten in C++. A host of f
 - Support for v2 and v5 GL nodes and glVIS.
 - Hi-res sprites/textures/flats, PNG and JPEG/JFIF support.
 - Software renderer up to 3840x2160.
-- Smooth motion: more than 35 frames a second (off unless turned on).
+- Smooth motion: more than 35 frames a second (on by default).
 - Resizable window that keeps the picture's shape, sharp on high-density screens.
 - Generic graphic presentations for game objects. Support for sprites, *MD2s and MD3s* (partly implemented).
 
