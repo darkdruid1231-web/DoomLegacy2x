@@ -383,6 +383,8 @@ public:
   bool CheckVis(int fromss, int toss);
 
   /// Draw the border around viewport.
+  /// From a place in the window (0 to 1, down and right) to the 320x200 the menu is drawn in.
+  void WindowToMenu(float &x, float &y) const;
   static void DrawViewBorder() {}
   static void DrawFill(int x, int y, int w, int h, int color) {}
   static void FadeScreenMenuBack(unsigned color, int height) {}

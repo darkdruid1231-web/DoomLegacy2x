@@ -108,6 +108,51 @@ inline Turn Gyro(float pitch_rate, float yaw_rate)
     return t;
 }
 
+/// A stick working the menu like the arrow keys: a push is one press, and repeats when held.
+struct MenuStick
+{
+    enum { NONE, UP, DOWN, LEFT, RIGHT };
+    int dir = NONE;     ///< the way it is pushed
+    int held = 0;       ///< tics since the last press
+    bool armed = false; ///< it has been let go since the menu opened
+
+    /// Call every frame with the stick (-1 to 1, down and right positive), the tics gone by and
+    /// whether there is a menu to work.  Returns the arrow to press.
+    int Tic(float x, float y, int tics, bool menu)
+    {
+        const float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+        const float limit = dir ? 0.35f : 0.5f; // a stick at the edge does not flutter
+        int now = NONE;
+        if (ax > limit || ay > limit)
+        {
+            const bool was_upright = dir == UP || dir == DOWN;
+            const float keep = dir ? 0.2f : 0; // nor does one that is pushed at an angle
+            const bool upright = ay + (was_upright ? keep : -keep) >= ax;
+            now = upright ? (y < 0 ? UP : DOWN) : (x < 0 ? LEFT : RIGHT);
+        }
+        if (!menu || !now)
+        {
+            armed = menu;
+            dir = now;
+            held = 0;
+            return NONE;
+        }
+        if (!armed)
+            return NONE;
+        if (now != dir)
+        {
+            dir = now;
+            held = 0;
+            return now;
+        }
+        held += tics;
+        if (held < 14) // 0.4 s, then nine a second
+            return NONE;
+        held = 10;
+        return now;
+    }
+};
+
 } // namespace padextras
 
 #endif

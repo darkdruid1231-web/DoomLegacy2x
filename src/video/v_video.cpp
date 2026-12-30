@@ -776,7 +776,11 @@ void V_DrawFadeScreen()
     {
         // 1x HWR_FadeScreenMenuBack: black, as opaque as what the software screen loses
         if (oglrenderer && oglrenderer->ReadyToDraw())
+        {
+            V_SetupConsoleDraw(); // the whole screen, not only the 4:3 part the menu is in
             oglrenderer->DrawTint(0, 0, 0, (255 - darkback::Alpha(setting)) / 255.0f);
+            V_RestoreHUDDraw();
+        }
         return;
     }
 

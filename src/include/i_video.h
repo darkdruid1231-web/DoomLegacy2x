@@ -45,6 +45,8 @@ void I_ShutdownGraphics();
 void I_SetPalette(RGB_t *palette);          // Takes full 8 bit values.
 void I_SetGamma(float r, float g, float b); // Set display gamma exponents.
 bool I_GetGamma(float rgb[3]); // the same, false while they are all 1.0
+/// From a place in the window (0 to 1, down and right) to the 320x200 the menu is drawn in.
+void I_WindowToMenu(float &x, float &y);
 struct SDL_Window;
 /// 0 windowed, 1 fullscreen at w x h, 2 borderless at the desktop resolution.
 void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h);

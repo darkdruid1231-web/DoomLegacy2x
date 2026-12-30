@@ -1195,6 +1195,11 @@ add_test(NAME split_bar
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_split_bar.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(split_bar PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# menu_pointer - the menu by finger, mouse and stick, and the dark picture behind it.
+add_test(NAME menu_pointer
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_menu_pointer.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(menu_pointer PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
+
 # crosshair_views - drawn when switched on, and never over a demo.
 add_test(NAME crosshair_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_crosshair.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

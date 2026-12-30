@@ -2099,6 +2099,14 @@ void OGLRenderer::SetViewport(unsigned vp)
     glViewport(c.x, height - c.y - c.h, viewportw, viewporth); // GL counts y from the bottom
 }
 
+void OGLRenderer::WindowToMenu(float &x, float &y) const
+{
+    // the other way round from Setup2DMode
+    const float w = viewportar > hudar ? hudar / viewportar : 1, h = viewportar < hudar ? viewportar / hudar : 1;
+    x = (x - (1 - w) / 2) / w * BASEVIDWIDTH;
+    y = (y - (1 - h) / 2) / h * BASEVIDHEIGHT;
+}
+
 /// Set up the GL matrices so that we can draw 2D stuff like menus.
 void OGLRenderer::Setup2DMode()
 {

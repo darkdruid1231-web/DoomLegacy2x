@@ -287,6 +287,59 @@ static int TranslateJoybutton(int which, Uint8 button)
     return KEY_JOY0BUT0 + JOYBUTTONS * which + button;
 }
 
+/// The mouse in the menu, where its pointer shows.
+static void MousePointer(Menu::pointer_t what, float x, float y)
+{
+    int w = 0, h = 0;
+    SDL_GetWindowSize(GetSDLWindow(), &w, &h);
+    if (w <= 0 || h <= 0)
+        return;
+    x /= w;
+    y /= h;
+    I_WindowToMenu(x, y);
+    Menu::Pointer(what, x, y);
+}
+
+/// The first finger on the screen works the menu, and opens it over the title and demos.
+static void Finger(const SDL_TouchFingerEvent &f)
+{
+    static SDL_FingerID first = 0;
+    static bool in_menu = false;
+
+    if (f.type == SDL_EVENT_FINGER_DOWN && !first)
+    {
+        first = f.fingerID;
+        in_menu = Menu::active || Menu::TakesPointer();
+    }
+    else if (f.fingerID != first)
+        return;
+
+    float x = f.x, y = f.y;
+    I_WindowToMenu(x, y);
+    const bool up = f.type == SDL_EVENT_FINGER_UP, gone = f.type == SDL_EVENT_FINGER_CANCELED;
+    if (up || gone)
+        first = 0;
+
+    if (in_menu)
+        Menu::Pointer(f.type == SDL_EVENT_FINGER_DOWN ? Menu::POINTER_DOWN
+                      : up                            ? Menu::POINTER_UP
+                      : gone                          ? Menu::POINTER_GONE
+                                                      : Menu::POINTER_DRAG, x, y);
+    else if (up && !Menu::active)
+    {
+        event_t ev = {ev_keydown, 0, 0, 0};
+        if (demoplayback || game.state == GameInfo::GS_INTRO || game.state == GameInfo::GS_NULL)
+            ev.data1 = KEY_ESCAPE;
+        else if (game.state == GameInfo::GS_INTERMISSION || game.state == GameInfo::GS_FINALE)
+            ev.data1 = KEY_SPACE;
+        else
+            return; // nothing to touch in the game itself
+        D_PostEvent(&ev);
+        ev.type = ev_keyup;
+        D_PostEvent(&ev);
+    }
+}
+
 void I_GetEvent()
 {
     SDL_Event inputEvent;
@@ -333,8 +386,17 @@ void I_GetEvent()
                 D_PostEvent(&event);
                 break;
 
+            case SDL_EVENT_FINGER_DOWN:
+            case SDL_EVENT_FINGER_MOTION:
+            case SDL_EVENT_FINGER_UP:
+            case SDL_EVENT_FINGER_CANCELED:
+                Finger(inputEvent.tfinger);
+                break;
+
             case SDL_EVENT_MOUSE_MOTION:
-                if (cv_usemouse[0].value)
+                if (Menu::TakesPointer())
+                    MousePointer(Menu::POINTER_MOVE, inputEvent.motion.x, inputEvent.motion.y);
+                else if (cv_usemouse[0].value)
                 {
                     // how far it moved, not where the pointer is: that stops at the window's edge
                     static MouseSteps across, down;
@@ -354,6 +416,13 @@ void I_GetEvent()
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
             {
+                const bool down = inputEvent.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                if (inputEvent.button.button == SDL_BUTTON_LEFT && Menu::TakesPointer())
+                {
+                    MousePointer(down ? Menu::POINTER_DOWN : Menu::POINTER_UP, inputEvent.button.x, inputEvent.button.y);
+                    if (down)
+                        break; // let go, it may have been pressed in the game
+                }
                 const int offset = MouseButtonOffset(inputEvent.button.button);
                 if (cv_usemouse[0].value && offset >= 0)
                 {
@@ -717,6 +786,9 @@ void I_SysInit()
 #endif
     }
 
+    // a finger is not a mouse: it would turn the player and shoot
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+
     // Initialize Audio as well, otherwise DirectX can not use audio
     if (!SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
     {
@@ -827,6 +899,55 @@ void I_ShutdownSystem()
     for (int c = MAX_QUIT_FUNCS - 1; c >= 0; c--)
         if (quit_funcs[c])
             (*quit_funcs[c])();
+}
+
+bool I_PointerScript(const std::string &command)
+{
+    float v[4];
+    const char *at = command.c_str();
+    const bool swipe = command.compare(0, 6, "swipe:") == 0, tap = command.compare(0, 4, "tap:") == 0;
+    const int wanted = swipe ? 4 : 2;
+    for (int i = 0; i < wanted; i++)
+    {
+        at = strchr(at, ':');
+        if (!at)
+            return false;
+        v[i] = atoi(++at) / 1000.0f;
+    }
+
+    SDL_Event e;
+    SDL_zero(e);
+    if (swipe || tap)
+    {
+        e.tfinger.fingerID = 1;
+        e.tfinger.x = v[0];
+        e.tfinger.y = v[1];
+        e.type = SDL_EVENT_FINGER_DOWN;
+        SDL_PushEvent(&e);
+        e.type = SDL_EVENT_FINGER_MOTION;
+        for (int i = 1; swipe && i <= 10; i++)
+        {
+            e.tfinger.x = v[0] + (v[2] - v[0]) * i / 10;
+            e.tfinger.y = v[1] + (v[3] - v[1]) * i / 10;
+            SDL_PushEvent(&e);
+        }
+        e.type = SDL_EVENT_FINGER_UP;
+        return SDL_PushEvent(&e);
+    }
+    int w = 0, h = 0;
+    SDL_GetWindowSize(GetSDLWindow(), &w, &h);
+    e.motion.x = v[0] * w;
+    e.motion.y = v[1] * h;
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    SDL_PushEvent(&e);
+    SDL_zero(e);
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.x = v[0] * w;
+    e.button.y = v[1] * h;
+    e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    SDL_PushEvent(&e);
+    e.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    return SDL_PushEvent(&e);
 }
 
 bool I_OnSteamDeck()

@@ -85,6 +85,7 @@
 #define FONTBHEIGHT 20
 #define SMALLLINEHEIGHT 8
 #define STRINGHEIGHT 10
+#define OPTIONHEIGHT 10 // one of the choices of an open setting
 #define TEXTBOXHEIGHT 34
 // the player preview on the player setup screen, in pixels
 #define PLBOXX 228
@@ -113,6 +114,24 @@ static bool menu_use_newui = true;
 static bool menu_dropdown_open = false;
 static int menu_dropdown_index = 0;
 static int menu_dropdown_item = -1;
+
+/// What a finger or the mouse can hit, as it was last drawn.  The last one is on top.
+struct Spot
+{
+    enum kind_t { ROW, SLIDER, OPTION, MODE, KEY, SCROLL, YESNO } kind;
+    float x, y, w, h;
+    int value; ///< row, choice or key
+};
+static std::vector<Spot> spots;
+static bool pointer_used = false; ///< by finger or mouse, so it needs a way back
+
+static const Spot *SpotAt(float x, float y)
+{
+    for (size_t i = spots.size(); i-- > 0;)
+        if (x >= spots[i].x && x < spots[i].x + spots[i].w && y >= spots[i].y && y < spots[i].y + spots[i].h)
+            return &spots[i];
+    return NULL;
+}
 
 static Material *menu_panel = NULL;
 static Material *menu_header = NULL;
@@ -165,6 +184,8 @@ static inline font_t *MenuText()
     return font_t::GetMenuFont();
 }
 
+#define YESNO_BUTTONS "\n[ YES ]          [ NO ]"
+
 /// \brief Message box used in the menu
 class MsgBox
 {
@@ -183,6 +204,7 @@ class MsgBox
     bool active;
     int x, y, width, height; // in screen coordinates (320x200)
     char *text;
+    bool buttons = false; ///< its last line is a yes and a no to touch
     msgbox_t type;
     union
     {
@@ -207,6 +229,14 @@ class MsgBox
     {
         return active;
     };
+    /// Yes and no to touch, for a question that came before the finger.
+    void AddButtons()
+    {
+        if (!active || type != YESNO || buttons)
+            return;
+        buttons = true;
+        SetText((std::string(text) + "\n" + YESNO_BUTTONS).c_str());
+    }
 };
 
 /// message box used by the menu
@@ -231,7 +261,8 @@ void MsgBox::Set(const char *str, menufunc_t f, msgbox_t boxtype)
         func.routine = f;
     else
         I_Error("MsgBox: Wrong messagebox type\n");
-    const std::string answers = type == YESNO ? I_PadYesNo() : "";
+    buttons = type == YESNO && pointer_used;
+    const std::string answers = buttons ? YESNO_BUTTONS : type == YESNO ? I_PadYesNo() : "";
     SetText(answers.empty() ? str : (std::string(str) + "\n" + answers).c_str());
 }
 
@@ -314,7 +345,13 @@ void MsgBox::Draw()
 
     // last line
     slength = p - s;
-    MenuText()->DrawString((BASEVIDWIDTH - MenuText()->StringWidth(s, slength)) / 2, ytemp, s, V_SCALE);
+    const float w = MenuText()->StringWidth(s, slength);
+    MenuText()->DrawString((BASEVIDWIDTH - w) / 2, ytemp, s, V_SCALE);
+    if (buttons)
+    {
+        spots.push_back({Spot::YESNO, BASEVIDWIDTH / 2 - w / 2 - 8, ytemp - 6, w / 2 + 8, 24, 'y'});
+        spots.push_back({Spot::YESNO, BASEVIDWIDTH / 2.0f, ytemp - 6, w / 2 + 8, 24, 'n'});
+    }
 }
 
 // Messagebox receives input (basically a keydown event)
@@ -824,6 +861,9 @@ void Menu::DrawMenu()
 
         const int h = ItemHeight(items[i], font != NULL); // delta dy
 
+        if (!disabled && (items[i].flags & IT_TYPE_MASK) != IT_NONE)
+            spots.push_back({Spot::ROW, 0, float(dy) - 1, BASEVIDWIDTH, float(h), i});
+
         switch (items[i].flags & IT_DISPLAY_MASK)
         {
                 // first the "tall menuitems":
@@ -870,6 +910,9 @@ void Menu::DrawMenu()
                                               dy,
                                               ((cv->value - cv->PossibleValue[0].value) * 100 /
                                                (cv->PossibleValue[1].value - cv->PossibleValue[0].value)));
+                    if (!disabled)
+                        spots.push_back({Spot::SLIDER, float(right - SLIDER_WIDTH - 8), float(dy) - 1,
+                                         SLIDER_WIDTH + 16, float(h), i});
                     break;
 
                 case IT_CV_TEXTBOX:
@@ -896,6 +939,8 @@ void Menu::DrawMenu()
 
                 case IT_CV_BIGSLIDER:
                     s_menuBackend->DrawThermo(x, dy + h - LINEHEIGHT, items[i].GetCV());
+                    if (!disabled)
+                        spots.push_back({Spot::SLIDER, float(x), float(dy + h - LINEHEIGHT), 17 * 8, LINEHEIGHT, i});
                     break;
 
                 default:
@@ -950,10 +995,73 @@ void Menu::DrawMenu()
 
     // there is more this way
     if (scroll > 0)
+    {
         s_menuBackend->DrawHudFontString(BASEVIDWIDTH - 12, y, "^", V_WHITEMAP | V_SCALE);
+        spots.push_back({Spot::SCROLL, BASEVIDWIDTH - 28, float(y) - 14, 48, 32, -view / 2});
+    }
     if (total - scroll > view)
+    {
         s_menuBackend->DrawHudFontString(
             BASEVIDWIDTH - 12, BASEVIDHEIGHT - STRINGHEIGHT, "v", V_WHITEMAP | V_SCALE);
+        spots.push_back({Spot::SCROLL, BASEVIDWIDTH - 28, BASEVIDHEIGHT - 28, 48, 28, view / 2});
+    }
+
+    // the choices of an open setting, over everything else
+    if (menu_dropdown_open && menu_dropdown_item == itemOn)
+    {
+        consvar_t *cv = items[itemOn].GetCV();
+        const int n = MenuPossibleValueCount(cv);
+        float widest = 0;
+        for (int i = 0; i < n; i++)
+            widest = max(widest, s_menuBackend->HudFontStringWidth(cv->PossibleValue[i].strvalue));
+        const int step = game.mode >= gm_heretic ? 16 : 8; // the box is made of tiles
+        const int bw = (static_cast<int>(widest) / step + 1) * step;
+        const int bh = (n * OPTIONHEIGHT + step - 1) / step * step;
+        const int bx = right - bw;
+        const int by = max(8, min(cursory + STRINGHEIGHT + 8, BASEVIDHEIGHT - 8 - bh));
+        s_menuBackend->DrawTextBox(bx, by, bw, bh);
+        for (int i = 0; i < n; i++)
+        {
+            const char *name = cv->PossibleValue[i].strvalue;
+            const int oy = by + i * OPTIONHEIGHT;
+            s_menuBackend->DrawHudFontString(right - static_cast<int>(s_menuBackend->HudFontStringWidth(name)), oy + 2,
+                                             name, (i == menu_dropdown_index ? V_WHITEMAP : 0) | V_SCALE);
+            spots.push_back({Spot::OPTION, float(bx - 8), float(oy), float(bw + 16), OPTIONHEIGHT, i});
+        }
+    }
+}
+
+void Menu::ScrollBy(int pixels)
+{
+    int total = 0;
+    std::vector<int> top(numitems);
+    for (int i = 0; i < numitems; i++)
+    {
+        if (items[i].flags & IT_DY)
+            total += items[i].alphaKey;
+        top[i] = total;
+        total += ItemHeight(items[i], font != NULL);
+    }
+    const int view = BASEVIDHEIGHT - y;
+    if (total <= view)
+        return;
+    scroll = max(0, min(scroll + pixels, total - view));
+
+    // DrawMenu keeps the cursor in sight: take it along, no further than needed
+    int best = itemOn, best_off = -1;
+    for (int i = 0; i < numitems; i++)
+    {
+        if ((items[i].flags & IT_TYPE_MASK) == IT_NONE || MenuItemDisabled(items[i]))
+            continue;
+        const int s = menuscroll::Follow(scroll, top[i], ItemHeight(items[i], font != NULL), total, view);
+        const int off = abs(s - scroll) * 1000 + abs(i - itemOn);
+        if (best_off < 0 || off < best_off)
+        {
+            best = i;
+            best_off = off;
+        }
+    }
+    itemOn = best;
 }
 
 /// Build a WidgetPanel from this menu's item array.
@@ -2554,6 +2662,7 @@ void Menu::DrawVideoMode()
     {
         hud_font->DrawString(
             row, col, modedescs[i].desc, (modedescs[i].iscur ? V_WHITEMAP : 0) | V_SCALE);
+        spots.push_back({Spot::MODE, float(row) - 10, float(col), 8 * 13, 8, i});
 
         col += 8;
         if ((i % vidm_column_size) == (vidm_column_size - 1))
@@ -3069,6 +3178,9 @@ std::string Menu::Describe()
     }
     if (!active || !currentMenu)
         return "closed";
+    if (menu_dropdown_open && currentMenu->items[itemOn].GetCV())
+        return std::string("choose: ") +
+               currentMenu->items[itemOn].GetCV()->PossibleValue[menu_dropdown_index].strvalue;
     std::string s = currentMenu->title ? currentMenu->title : "?";
     const menuitem_t &item = currentMenu->items[itemOn];
     s += " / ";
@@ -3085,20 +3197,202 @@ bool Menu::AsksYesNo()
     return mbox.Active() && mbox.type == MsgBox::YESNO;
 }
 
+bool Menu::TakesArrows()
+{
+    return active && !mbox.Active() && !textbox.Active();
+}
+
+bool Menu::TakesPointer()
+{
+    return mbox.Active() ? mbox.type != MsgBox::EVENTHANDLER : active;
+}
+
+/// Sets a slider to where it was touched.
+static void SetSlider(const Spot &s, consvar_t *cv, float x)
+{
+    // the knob goes from 8 pixels in to as many before the end (M_DrawSlider, M_DrawThermo)
+    float at = (x - (s.x + 12)) / (s.w - 30);
+    at = max(0.0f, min(at, 1.0f));
+    const float from = cv->PossibleValue[0].value, to = cv->PossibleValue[1].value;
+    const float value = from + at * (to - from);
+    if (cv->flags & CV_FLOAT)
+        cv->Set(va("%.4f", value / 65536));
+    else
+        cv->Set(int(floorf(value + 0.5f)));
+}
+
+void Menu::Pointer(pointer_t what, float px, float py)
+{
+    static bool pressed = false, dragged = false;
+    static Spot from = {Spot::KEY, 0, 0, 0, 0, 0}; ///< what was pressed
+    static Spot *slider = NULL;
+    static float last_y = 0;
+
+    pointer_used = true;
+
+    if (what == POINTER_GONE)
+    {
+        pressed = false;
+        slider = NULL;
+        return;
+    }
+
+    if (mbox.Active())
+    {
+        if (what == POINTER_DOWN)
+            pressed = true;
+        if (what != POINTER_UP || !pressed)
+            return;
+        pressed = false;
+        if (mbox.type == MsgBox::YESNO)
+        {
+            const Spot *s = SpotAt(px, py);
+            if (!mbox.buttons)
+                mbox.AddButtons();
+            else if (s && s->kind == Spot::YESNO)
+            {
+                event_t ev = {ev_keydown, s->value, 0, 0};
+                mbox.Input(&ev);
+            }
+        }
+        else if (mbox.type == MsgBox::EVENTHANDLER)
+        {
+            event_t ev = {ev_keydown, KEY_ESCAPE, 0, 0}; // a finger cannot be bound
+            mbox.Input(&ev);
+        }
+        else
+            mbox.Close();
+        return;
+    }
+    if (!active)
+        return;
+
+    if (textbox.Active())
+    {
+        if (what == POINTER_UP && pressed)
+            textbox.Input(KEY_ENTER); // done with it
+        pressed = what == POINTER_DOWN;
+        return;
+    }
+
+    Menu *m = currentMenu;
+    if (menu_use_newui && MenuIsSubMenu(m))
+    {
+        // those menus do not say where things are
+        if (what == POINTER_DOWN)
+            m->MenuResponder(KEY_ENTER);
+        return;
+    }
+
+    if (slider)
+    {
+        if (what == POINTER_UP)
+        {
+            slider = NULL;
+            pressed = false;
+        }
+        else if (from.value < m->numitems && m->items[from.value].GetCV())
+            SetSlider(from, m->items[from.value].GetCV(), px);
+        return;
+    }
+
+    const Spot *s = SpotAt(px, py);
+
+    // what is under it lights up
+    if (s && !dragged && what != POINTER_UP)
+    {
+        const short was = itemOn;
+        if (s->kind == Spot::OPTION)
+            menu_dropdown_index = s->value;
+        else if (s->kind == Spot::MODE)
+            vidm_current = s->value;
+        else if (!menu_dropdown_open && (s->kind == Spot::ROW || s->kind == Spot::SLIDER))
+            itemOn = s->value;
+        if (itemOn != was)
+            S_StartLocalAmbSound(sfx_menu_move);
+    }
+
+    switch (what)
+    {
+        case POINTER_DOWN:
+            pressed = true;
+            dragged = false;
+            last_y = py;
+            from.kind = Spot::KEY;
+            from.value = 0;
+            if (s)
+                from = *s;
+            if (s && s->kind == Spot::SLIDER && !menu_dropdown_open)
+            {
+                slider = &from;
+                S_StartLocalAmbSound(sfx_menu_adjust);
+                SetSlider(from, m->items[from.value].GetCV(), px);
+            }
+            return;
+
+        case POINTER_DRAG:
+            if (!pressed || menu_dropdown_open)
+                return;
+            if (!dragged && fabsf(py - last_y) < 6)
+                return; // a finger is never quite still
+            if (!dragged)
+                last_y = py; // no jump
+            dragged = true;
+            m->ScrollBy(int(last_y - py));
+            last_y -= int(last_y - py);
+            return;
+
+        case POINTER_UP:
+            break;
+
+        default:
+            return;
+    }
+
+    const bool tap = pressed && !dragged;
+    pressed = dragged = false;
+    if (!tap)
+        return;
+    if (menu_dropdown_open)
+    {
+        // beside the list: leave it as it was
+        m->MenuResponder(s && s->kind == Spot::OPTION ? KEY_ENTER : KEY_BACKSPACE);
+        return;
+    }
+    if (!s || s->kind != from.kind || s->value != from.value)
+        return;
+    switch (s->kind)
+    {
+        case Spot::ROW:
+            itemOn = s->value;
+            m->MenuResponder((m->items[itemOn].flags & IT_TYPE_MASK) == IT_KEYHANDLER ? KEY_RIGHTARROW : KEY_ENTER);
+            break;
+        case Spot::MODE:
+            m->MenuResponder(KEY_ENTER);
+            break;
+        case Spot::KEY:
+            m->MenuResponder(s->value);
+            break;
+        case Spot::SCROLL:
+            m->ScrollBy(s->value);
+            break;
+        default:
+            break;
+    }
+}
+
 bool Menu::Responder(event_t *ev)
 {
-    static tic_t mousewait = 0;
-    static int mousey = 0;
-    static int lasty = 0;
-    static int mousex = 0;
-    static int lastx = 0;
-
     NowTic = I_GetTics();
 
-    // Menu uses mostly only keydown events (exception: mouse/joystick navigation in an open menu)
+    // Menu uses only keydown events; the mouse and fingers come to Pointer()
     int ch = -1;
     if (ev->type == ev_keydown)
+    {
         ch = ev->data1;
+        if (ch < KEY_MOUSE1 || ch >= KEY_MOUSE1 + MOUSEBUTTONS)
+            pointer_used = false;
+    }
 
     // quick dev screenshot hack...
     if (devparm && ch == KEY_F1)
@@ -3208,46 +3502,16 @@ bool Menu::Responder(event_t *ev)
         case KEY_JOY0BUT1:
             ch = KEY_BACKSPACE;
             break;
-    }
-
-    // mouse navigation in the menu
-    if (ev->type == ev_mouse)
-    {
-        if (NowTic <= mousewait)
-            return true; // just eat the event. NOTE this disables the "mouselook while menu is on"
-                         // feature...
-
-        mousey += ev->data3;
-        if (mousey < lasty - 30)
-        {
-            ch = KEY_DOWNARROW;
-            mousewait = NowTic + TICRATE / 7;
-            mousey = lasty -= 30;
-        }
-        else if (mousey > lasty + 30)
-        {
+        case KEY_MOUSEWHEELUP:
             ch = KEY_UPARROW;
-            mousewait = NowTic + TICRATE / 7;
-            mousey = lasty += 30;
-        }
-
-        mousex += ev->data2;
-        if (mousex < lastx - 30)
-        {
-            ch = KEY_LEFTARROW;
-            mousewait = NowTic + TICRATE / 7;
-            mousex = lastx -= 30;
-        }
-        else if (mousex > lastx + 30)
-        {
-            ch = KEY_RIGHTARROW;
-            mousewait = NowTic + TICRATE / 7;
-            mousex = lastx += 30;
-        }
+            break;
+        case KEY_MOUSEWHEELDOWN:
+            ch = KEY_DOWNARROW;
+            break;
     }
 
     if (ch == -1)
-        return true; // Not a keydown event or remapped mouse motion, but eat it anyway.
+        return true; // Not a keydown event, but eat it anyway.
 
     // textbox...
     if (textbox.Active())
@@ -3265,6 +3529,13 @@ bool Menu::MenuResponder(int key)
     // esc exits menu
     if (key == KEY_ESCAPE)
     {
+        if (menu_dropdown_open)
+        {
+            // only the list of choices
+            menu_dropdown_open = false;
+            S_StartLocalAmbSound(sfx_menu_close);
+            return true;
+        }
         if (vidm_testingmode > 0)
         {
             // change back to the previous mode quickly
@@ -3560,6 +3831,7 @@ bool Menu::MenuResponder(int key)
 /// Called after the view has been rendered, but before it has been blitted.
 void Menu::Drawer()
 {
+    spots.clear();
     if (active)
     {
         NowTic = I_GetTics();
@@ -3576,6 +3848,15 @@ void Menu::Drawer()
             (currentMenu->*(currentMenu->drawroutine))(); // call current menu Draw routine
         else
             currentMenu->DrawMenu();
+
+        if (currentMenu == &ReadDef1 || currentMenu == &ReadDef2)
+            spots.push_back({Spot::KEY, 0, 0, BASEVIDWIDTH, BASEVIDHEIGHT, KEY_ENTER}); // turn the page
+        if (pointer_used)
+        {
+            // a finger has no Escape key
+            MenuText()->DrawString(4, 4, "< BACK", V_WHITEMAP | V_SCALE);
+            spots.push_back({Spot::KEY, -60, -20, 60 + 4 + MenuText()->StringWidth("< BACK") + 6, 20 + 20, KEY_ESCAPE});
+        }
 
         // added:18-02-98: it should always be 0 for non-menu scaled graphics.
         vid.scaledofs = 0;
