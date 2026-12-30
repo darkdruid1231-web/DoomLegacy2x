@@ -424,7 +424,14 @@ void PostKeys()
         keys.push_back(KEY_F1);
     else if (word.compare(0, 5, "type:") == 0)
         for (size_t i = 5; i < word.size(); i++)
-            keys.push_back(static_cast<unsigned char>(word[i]));
+        {
+            // like a keyboard: the key, and what it means with Shift
+            const int c = static_cast<unsigned char>(word[i]);
+            event_t ev = {ev_keydown, tolower(c), c, 0};
+            D_PostEvent(&ev);
+            ev.type = ev_keyup;
+            D_PostEvent(&ev);
+        }
     else if (word == "esc")
         keys.push_back(KEY_ESCAPE);
     else if (word == "enter")

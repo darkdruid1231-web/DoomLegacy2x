@@ -44,6 +44,14 @@ void I_KeepConsole();
 /// The game runs on a Steam Deck.
 bool I_OnSteamDeck();
 
+/// Text is being typed at this place of the 320x200 menu, or no more: on a Steam Deck that opens
+/// and closes Steam's keyboard, unless there is a real one in use.
+void I_StartTyping(float x, float y, float w, float h);
+void I_StopTyping();
+
+/// A controller or finger is in use, so nobody has their hands on a keyboard.
+void I_NoKeyboard();
+
 /// For tests, "tap:X:Y", "click:X:Y" and "swipe:X:Y:X:Y" of -keys.
 bool I_PointerScript(const std::string &command);
 

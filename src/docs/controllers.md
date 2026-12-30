@@ -27,6 +27,9 @@ game asks for yes or no, **A** is yes and **B** no.
 The menu also works by touch: tap an item to choose it, tap or drag a slider, swipe a long
 menu, and tap **BACK** at the top left to leave. A tap on the title screen opens it.
 
+On a Steam Deck, naming a save or typing an address brings up Steam's keyboard. It stays away
+while a real keyboard is in use. **Steam + X** opens it by hand.
+
 ## Light and button names
 
 A controller with a light shows its player's colour. PlayStation and Switch
