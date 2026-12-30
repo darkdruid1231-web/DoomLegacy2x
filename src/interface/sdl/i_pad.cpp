@@ -135,7 +135,7 @@ void DeckSensor(Device &d, bool on)
     const bool done = SDL_hid_send_feature_report(hid, report, sizeof(report)) == int(sizeof(report));
     SDL_hid_close(hid);
     if (on && done && !d.woke_sensor)
-        CONS_Printf("The Steam Deck's motion sensor is on.\n");
+        CONS_Message("The Steam Deck's motion sensor is on.\n");
     d.woke_sensor = on && done;
 }
 
@@ -297,11 +297,11 @@ void Open(SDL_JoystickID which)
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
     int seat = seats.Connect(id, guid);
     if (seat >= 0)
-        CONS_Printf("Controller of player %d is back.\n", seat + 1);
+        CONS_Message("Controller of player %d is back.\n", seat + 1);
     else if (deck)
-        CONS_Printf("Controller connected: %s.\n", SDL_GetGamepadName(c));
+        CONS_Message("Controller connected: %s.\n", SDL_GetGamepadName(c));
     else
-        CONS_Printf("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
+        CONS_Message("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
                     SDL_GetGamepadName(c), Named(c, padextras::A), Named(c, padextras::START));
 }
 
@@ -312,7 +312,7 @@ void Close(SDL_JoystickID id)
         return;
     int seat = seats.SeatOf(id);
     if (seat >= 0)
-        CONS_Printf("Controller of player %d unplugged.\n", seat + 1);
+        CONS_Message("Controller of player %d unplugged.\n", seat + 1);
     seats.Disconnect(id);
     SDL_CloseGamepad(i->second.handle);
     devices.erase(i);
@@ -326,7 +326,7 @@ void Join(SDL_JoystickID id, bool as_new)
     int seat = seats.Claim(id, as_new, playing);
     if (seat < 0)
     {
-        CONS_Printf("No room for another player.\n");
+        CONS_Message("No room for another player.\n");
         return;
     }
     if (!playing[seat] && !CL_AddLocalPlayer(seat))
@@ -334,7 +334,7 @@ void Join(SDL_JoystickID id, bool as_new)
         seats.Release(id);
         return;
     }
-    CONS_Printf("Controller is player %d.\n", seat + 1);
+    CONS_Message("Controller is player %d.\n", seat + 1);
 }
 
 /// Whoever holds a Steam Deck is player 1 and need not ask: its controls take that player at the
@@ -851,7 +851,7 @@ void I_PadTicker(int tics)
         if (seat == 0 || (seat > 0 && CL_RemoveLocalPlayer(seat)))
         {
             seats.Release(d.first);
-            CONS_Printf("Controller left player %d.\n", seat + 1);
+            CONS_Message("Controller left player %d.\n", seat + 1);
         }
     }
 }

@@ -7,7 +7,7 @@
 /// \brief The games on this computer: finding their IWADs, choosing one, and a folder for the
 /// saved games of each.
 ///
-/// The engine loads one game and keeps it.  To play another it starts again (I_Restart).
+/// The engine loads one game and keeps it.  To play another a new start takes over (I_HandOver).
 
 #ifndef game_list_h
 #define game_list_h 1
@@ -47,7 +47,8 @@ const std::string &GameList_Home();
 /// the files are open.
 void GameList_AdoptSaves();
 
-/// Quits and starts the program again with that IWAD.
+/// Starts the program again with that IWAD; this one shows its title picture until it is there.
+/// If it does not load, the game that was running starts again.
 void GameList_Switch(const std::string &file);
 
 /// The arguments for starting again with another IWAD: those that belong to one game are left out.

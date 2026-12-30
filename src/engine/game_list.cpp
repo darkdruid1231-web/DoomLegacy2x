@@ -21,7 +21,10 @@
 #include "game_list.h"
 
 #include "g_game.h"
+#include "headless.h"
+#include "i_handover.h"
 #include "i_system.h"
+#include "modern.h"
 #include "m_archive.h"
 #include "m_argv.h"
 #include "m_misc.h"
@@ -469,7 +472,8 @@ std::vector<std::string> GameList_Arguments(const std::vector<std::string> &args
 {
     // what belongs to one game, or starts something, and does not go on to another
     static const char *const drop[] = {"-iwad", "-file", "-deh", "-bex", "-warp", "-skill", "-episode", "-playdemo",
-                                       "-timedemo", "-record", "-loadgame", "-connect", "-server", "-keys"};
+                                       "-timedemo", "-record", "-loadgame", "-connect", "-server", "-keys",
+                                       "-handover"};
     std::vector<std::string> r;
     bool dropping = false;
     for (const std::string &a : args)
@@ -489,8 +493,18 @@ std::vector<std::string> GameList_Arguments(const std::vector<std::string> &args
 
 void GameList_Switch(const std::string &file)
 {
+    const std::vector<std::string> now(myargv + 1, myargv + myargc);
+    const std::string before = GameList_RunningFile();
     GameList_Choose(file);
-    I_Restart(GameList_Arguments(std::vector<std::string>(myargv + 1, myargv + myargc), file));
+    const std::vector<std::string> next = GameList_Arguments(now, file);
+    if (headless::Active())
+        I_Restart(next);
+    modern::StartLoading(file);
+    if (I_HandOver(next, modern::DrawLoading))
+        return;
+    // it cannot be played after all: back to the one that can
+    GameList_Choose(before);
+    I_Restart(GameList_Arguments(now, before));
 }
 
 //===========================================================================

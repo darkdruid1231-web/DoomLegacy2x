@@ -36,6 +36,7 @@
 #include "doomdef.h"
 
 #include "i_system.h"
+#include "i_handover.h"
 #include "i_video.h"
 #include "m_menu.h"
 #include <string>
@@ -565,10 +566,11 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h)
 static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
 {
     sdlWindow = SDL_CreateWindow("Doom Legacy", vid.width, vid.height,
-        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY | (I_HandoverPending() ? SDL_WINDOW_HIDDEN : 0));
     if (sdlWindow == NULL)
         return false;
     SDL_SetWindowPosition(sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    I_HandoverPlace(sdlWindow);
     I_SetWindowFullscreen(sdlWindow, dispmode, vid.width, vid.height);
 
     sdlRenderer = SDL_CreateRenderer(sdlWindow,
@@ -802,7 +804,7 @@ static void Renderer_OnChange()
         text += std::string(" will be used when the\ngame is started without ") + other + ".";
     else
         text += " will be used\nthe next time the game starts.";
-    CONS_Printf("%s\n", text.c_str());
+    CONS_Message("%s\n", text.c_str());
     if (Menu::active)
         M_StartMessage((text + "\n\nPress a key").c_str());
 }
@@ -855,7 +857,7 @@ bool I_StartupGraphics()
     bool opengl = I_WantOpenGL();
     if (opengl && !M_CheckParm("-opengl") && !OpenGLWorks())
     {
-        CONS_Printf("OpenGL does not work here (%s), using the software renderer.\n", SDL_GetError());
+        CONS_Message("OpenGL does not work here (%s), using the software renderer.\n", SDL_GetError());
         opengl = false;
     }
 

@@ -35,7 +35,7 @@ To open the console, press the **console key**. It is usually located just below
 
 The console displays all messages from the game. You can go back in the messages with key **PAGE UP**, and go down with the key **PAGE DOWN**. Press the key **HOME** to jump to the oldest message in the console text buffer, and key **END** to jump to the last output message (the most recent).
 
-The last lines of the console text buffer are displayed at the top of the screen, when the console is off. That is, you can see 5 lines of messages instead of only 1 in the original Doom. You can change the duration of display of the messages with the console variable [con_hudtime](#con_hudtime), see the commands section for more.
+When the console is off, messages for the players (pickups, chat, who joined, cheats) are displayed at the top of the screen, up to 5 lines instead of only 1 in the original Doom. What the game reports about its own work, such as loading a map, is only in the console and the log. You can change the duration of display of the messages with the console variable [con_hudtime](#con_hudtime), see the commands section for more.
 
 ### Console input
 

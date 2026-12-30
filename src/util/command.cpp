@@ -812,7 +812,7 @@ bool consvar_t::Setvalue(const char *s)
 
     if (flags & CV_ANNOUNCE_ONCE || flags & CV_ANNOUNCE)
     {
-        CONS_Printf("%s set to %s\n", name, str);
+        CONS_Message("%s set to %s\n", name, str);
         flags &= ~CV_ANNOUNCE_ONCE;
     }
 

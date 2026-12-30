@@ -54,7 +54,10 @@ extern bool devparm;
 
 /// commonly used routines - moved here for include convenience
 void I_Error(const char *error, ...);
+/// for the console and the log
 void CONS_Printf(const char *fmt, ...);
+/// for the players: also at the top of the screen for some seconds while the console is closed
+void CONS_Message(const char *fmt, ...);
 /// A message for developers: only shown on the screen while its debug category is on (see debug_cats.h),
 /// always written to stdout and the log file.
 void CONS_Debug(dbg::Cat cat, const char *fmt, ...);

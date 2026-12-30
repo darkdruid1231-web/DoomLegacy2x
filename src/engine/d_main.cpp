@@ -50,6 +50,7 @@
 #include "i_sound.h"
 #include "i_picker.h"
 #include "i_system.h"
+#include "i_handover.h"
 #include "i_video.h"
 #include <fstream>
 #include "screen.h"
@@ -377,6 +378,8 @@ void D_DoomLoop()
                 // in case the server hang or netsplit
                 game.Display();
             }
+            if (I_HandoverFrame() && game.state == GameInfo::GS_INTRO)
+                Menu::Open(); // where the player was
         }
 
         // Process async resource loading completions (single call per frame)

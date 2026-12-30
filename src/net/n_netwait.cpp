@@ -121,7 +121,7 @@ bool NetWait_Begin()
     if (wait_state.wait_netplayer == 0 && wait_state.wait_tics == 0)
         return false;
 
-    CONS_Printf("Waiting for players: %d, timeout %d s.\n", wait_state.wait_netplayer,
+    CONS_Message("Waiting for players: %d, timeout %d s.\n", wait_state.wait_netplayer,
                 cv_wait_timeout.value);
     game.SetState(GameInfo::GS_WAIT);
     return true;
@@ -150,7 +150,7 @@ void NetWait_Ticker()
             SendUpdate();
         if (r.start)
         {
-            CONS_Printf("Starting the game with %d players.\n", players);
+            CONS_Message("Starting the game with %d players.\n", players);
             game.SV_FinishStartGame();
         }
     }

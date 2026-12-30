@@ -65,6 +65,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
 #include "hardware/hw_postfx.h"
+#include "i_handover.h"
 #include "i_video.h"
 #include "hardware/hw_gbuffer.h"
 #include "hardware/hw_shadowmap.h"
@@ -1848,6 +1849,8 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     surfaceflags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (displaymode == 0)
         surfaceflags |= SDL_WINDOW_RESIZABLE;
+    if (I_HandoverPending())
+        surfaceflags |= SDL_WINDOW_HIDDEN;
 
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -1918,6 +1921,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         return false;
     }
     SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    I_HandoverPlace(screen);
     I_SetWindowFullscreen(screen, displaymode, w, h);
 
     // Create OpenGL context

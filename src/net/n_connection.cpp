@@ -350,7 +350,7 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
             p->connection = this;
             p->client_hash = remoteAddress.hash();
             player.push_back(p);
-            CONS_Printf("Player %d rejoined (%s)\n", p->number, p->name.c_str());
+            CONS_Message("Player %d rejoined (%s)\n", p->number, p->name.c_str());
             continue;
         }
         p = new PlayerInfo();
@@ -423,14 +423,14 @@ bool LConnection::readConnectAccept(lnet::BitStream *stream, const char **errorS
         return false;
     stream->read(&join_command);
     if (join_command == netfile::JOIN_WAIT_GAME_START)
-        CONS_Printf("The server is in a level and will not send it: joining without it.\n");
+        CONS_Message("The server is in a level and will not send it: joining without it.\n");
 
     return true;
 }
 
 void LConnection::onConnectTerminated(int reason, const char *reasonStr)
 {
-    CONS_Printf("Connect terminated (%d), %s\n", reason, reasonStr);
+    CONS_Message("Connect terminated (%d), %s\n", reason, reasonStr);
     // a player back at the title screen has to be told why (the console is not showing)
     if (isConnectionToServer() && !game.dedicated)
         M_StartMessage(reason == ReasonConnectionRejected
@@ -494,7 +494,7 @@ void LConnection::SendSavegameToClient()
     if (!game.CanSnapshot())
     {
         savegame_wanted = true; // between two levels: SV_SendTic sends it once the next one runs
-        CONS_Printf("The savegame follows when the next level has started.\n");
+        CONS_Message("The savegame follows when the next level has started.\n");
         return;
     }
     std::vector<uint8_t> data;
@@ -557,7 +557,7 @@ void LConnection::clientFilesReady()
         awaiting_savegame = true;
         uint8_t req = PKT_SAVEGAME_REQUEST_C2S;
         sendPacket(&req, 1);
-        CONS_Printf("Downloading savegame from the server...\n");
+        CONS_Message("Downloading savegame from the server...\n");
         return;
     }
 
@@ -1170,7 +1170,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                     last_decode_failed = true;
                     snprintf(msg, sizeof(msg), "connection rejected");
                 }
-                CONS_Printf("The server refused the connection: %s\n", msg);
+                CONS_Message("The server refused the connection: %s\n", msg);
                 onConnectTerminated(ReasonConnectionRejected, msg); // deletes this on the client
             }
             break;

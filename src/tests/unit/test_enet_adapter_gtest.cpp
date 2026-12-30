@@ -29,6 +29,7 @@
 
 // EnetNetworkAdapter.cpp prints through the console
 void CONS_Printf(const char *, ...) {}
+void CONS_Message(const char *, ...) {}
 
 namespace
 {

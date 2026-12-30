@@ -705,7 +705,7 @@ void LNetInterface::Update()
             }
             else if (nowtime - connect_started > 20 * TICRATE)
             {
-                CONS_Printf("The server does not answer.\n");
+                CONS_Message("The server does not answer.\n");
                 if (server_con)
                     server_con->onConnectTerminated(ReasonConnectionLost, "timeout");
                 return;
@@ -932,13 +932,13 @@ void LNetInterface::DeliverChat(int from, int to, const std::string &msg)
                                 TeamOf(LocalPlayers[j].info->number)))
         {
             std::string line = netchat::Format(f->second->name, target, text);
-            CONS_Printf("%s", line.c_str());
+            CONS_Message("%s", line.c_str());
             if (chat_hook)
                 chat_hook(line);
             shown = true;
         }
     if (!shown && game.dedicated && target == 0)
-        CONS_Printf("%s", netchat::Format(f->second->name, target, text).c_str());
+        CONS_Message("%s", netchat::Format(f->second->name, target, text).c_str());
 
     if (!isServerSide())
         return;
@@ -979,7 +979,7 @@ void LNetInterface::ApplyPause(int by, bool on)
     {
         GameInfo::player_iter_t i = game.Players.find(by);
         const char *name = (i != game.Players.end() && i->second) ? i->second->name.c_str() : "the server";
-        CONS_Printf("Game %s by %s\n", on ? "paused" : "unpaused", name);
+        CONS_Message("Game %s by %s\n", on ? "paused" : "unpaused", name);
     }
 
     if (isServerSide())
@@ -1023,7 +1023,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
     const char *err = "";
     if (!c->readConnectRequest(stream, &err))
     {
-        CONS_Printf("Refusing the connection from %s: %s\n", from.toString().c_str(), err);
+        CONS_Message("Refusing the connection from %s: %s\n", from.toString().c_str(), err);
         uint8_t buf[300];
         lnet::BitStream bs(buf, sizeof(buf));
         bs.write(U8(PKT_CONNECT_REJECT));
@@ -1114,7 +1114,7 @@ void LNetInterface::CL_HandleGameStart(BitStream *stream)
     game.initial_map = game.FindMapInfo(mapnumber);
     game.initial_ep = ep;
     game.currentcluster = game.initial_map ? game.FindCluster(game.initial_map->cluster) : NULL;
-    CONS_Printf("The server starts a game (skill %d, map %d)\n", skill, mapnumber);
+    CONS_Message("The server starts a game (skill %d, map %d)\n", skill, mapnumber);
 
     last_server_tic = 0;
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
@@ -1262,7 +1262,7 @@ void LNetInterface::SV_GotOptions(LConnection *c, int pnum, const PlayerOptions 
     p->name = o.name;
     p->ApplyLook();
     if (oldname != p->name)
-        CONS_Printf("%s renamed to %s\n", oldname.c_str(), p->name.c_str());
+        CONS_Message("%s renamed to %s\n", oldname.c_str(), p->name.c_str());
     SV_SendRoster(); // everybody learns the new name
 }
 
@@ -1310,7 +1310,7 @@ void LNetInterface::SV_DoMapChange(int mapnumber, int entrypoint)
 
 void LNetInterface::SV_Notice(const std::string &text, const LConnection *except)
 {
-    CONS_Printf("%s\n", text.c_str());
+    CONS_Message("%s\n", text.c_str());
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_NOTICE_S2C));
@@ -1430,7 +1430,7 @@ void LNetInterface::CL_GotKick(int pnum, const char *reason)
 {
     plan = MigrationPlan(); // being removed is not losing the host
     last_kick_reason = reason;
-    CONS_Printf("You have been kicked: %s\n", reason);
+    CONS_Message("You have been kicked: %s\n", reason);
     int left = 0;
     for (int j = 0; j < NUM_LOCALPLAYERS; j++)
     {
@@ -1525,7 +1525,7 @@ void LNetInterface::SV_SendTic()
         LConnection *c = client_con[k];
         if (tic_stream.Gone(c->stream_ack))
         {
-            CONS_Printf("Player %d is too far behind.\n",
+            CONS_Message("Player %d is too far behind.\n",
                         c->player.empty() ? -1 : c->player[0]->number);
             adapter->disconnectPeer(c->peer);
             c->stream_ack = tic_stream.Head(); // once

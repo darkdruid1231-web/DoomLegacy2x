@@ -1301,6 +1301,11 @@ add_test(NAME gl_effects
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_effects.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_effects PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# top_text - only what players are told is at the top of the screen, not what the game logs.
+add_test(NAME top_text
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_top_text.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(top_text PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
 # bigscreen_software - up to 4K, with the status bar enlarged to match.
 add_test(NAME bigscreen_software
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

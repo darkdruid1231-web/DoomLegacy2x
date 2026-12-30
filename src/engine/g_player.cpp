@@ -336,7 +336,7 @@ PlayerInfo::PlayerInfo(const LocalPlayerInfo *p)
 /// This is called on clients when a new player joins
 bool PlayerInfo::onGhostAdd(class GhostConnection *c)
 {
-    CONS_Printf("%s has joined the game (player %d)\n", name.c_str(), number);
+    CONS_Message("%s has joined the game (player %d)\n", name.c_str(), number);
     game.AddPlayer(this);
 
     if (!LConnection::joining_players.empty())
@@ -367,7 +367,7 @@ bool PlayerInfo::onGhostAdd(class GhostConnection *c)
 /// This is called on clients when a player leaves
 void PlayerInfo::onGhostRemove()
 {
-    CONS_Printf("%s has left the game.\n", name.c_str());
+    CONS_Message("%s has left the game.\n", name.c_str());
     // game.RemovePlayer(number);
     playerstate = PST_REMOVE;
 }
