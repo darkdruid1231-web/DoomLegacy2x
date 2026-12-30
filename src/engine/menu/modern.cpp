@@ -36,6 +36,7 @@
 #include "i_pad.h"
 #include "i_system.h"
 #include "i_video.h"
+#include "hardware/oglrenderer.hpp"
 #include "info.h"
 #include "interp.h"
 #include "keys.h"
@@ -2335,6 +2336,44 @@ void Draw()
     }
     HintBar(Hints(items));
     canvas::End();
+}
+
+static canvas::Bitmap loading_picture;
+static std::string loading_name;
+static bool loading_there = false;
+
+void StartLoading(const std::string &iwad)
+{
+    canvas::Bitmap &b = loading_picture;
+    loading_there = GameList_TitlePicture(iwad, b.w, b.h, b.rgb);
+    loading_name = "the game";
+    for (const GameFile &g : GameList_Find())
+        if (g.file == iwad)
+            loading_name = g.name;
+}
+
+void DrawLoading(unsigned ms)
+{
+    if (!canvas::Available())
+        return; // the last picture stays
+    if (rendermode == render_opengl)
+        oglrenderer->StartFrame();
+    canvas::Begin();
+    const float W = canvas::Width(), H = canvas::Height(), w = min(W, H * 4 / 3), k = min(1.0f, ms / 350.0f);
+    canvas::Fill(0, 0, W, H, BLACK);
+    if (loading_there)
+        canvas::Picture(loading_picture, (W - w) / 2, 0, w, H);
+    if (k < 1)
+        canvas::Fill(0, 0, W, H, BLACK, 1 - k); // it comes up out of the dark
+    canvas::Shade((W - w) / 2, H - 190, w, 190, BLACK, 0, 0.85f, true);
+    Centred(HEAD, 38, W / 2, H - 82, WHITE, "Loading " + loading_name);
+    // it cannot say how far it is, only that it goes on
+    const float bar = 360, piece = 90, x = (W - bar) / 2, y = H - 44;
+    const float at = (1 - cosf(ms / 500.0f)) / 2 * (bar - piece);
+    canvas::Fill(x, y, bar, 6, Rgb{50, 38, 34});
+    canvas::Fill(x + at, y, piece, 6, Look().hi);
+    canvas::End();
+    I_FinishUpdate();
 }
 
 void DrawAttract()

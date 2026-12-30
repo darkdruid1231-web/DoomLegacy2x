@@ -107,6 +107,10 @@ void LobbyPress(int seat, LobbyKey key);
 
 std::string Describe();
 
+/// What there is to see while another game loads: its title picture.
+void StartLoading(const std::string &iwad);
+void DrawLoading(unsigned ms);
+
 /// "E1M3: Toxin Refinery", or whatever the map is called.
 std::string MapTitle(const MapInfo *m);
 std::string SkillName(int skill);
