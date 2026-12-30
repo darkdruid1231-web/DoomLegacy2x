@@ -614,19 +614,19 @@ void Map::AlignPlane(const line_t &line, sector_t *s, const sector_t *to, bool f
         return;
     // twice the area of the triangle that a corner makes with the line, which goes with its distance
     const int64_t dx = line.dx.floor(), dy = line.dy.floor();
-    int64_t far = 0;
+    int64_t farthest = 0;
     for (int i = 0; i < numlines; i++)
         if (lines[i].frontsector == s || lines[i].backsector == s)
             for (const vertex_t *v : {lines[i].v1, lines[i].v2})
             {
                 const int64_t c = dx * (v->y - line.v1->y).floor() - dy * (v->x - line.v1->x).floor();
-                if (llabs(c) > llabs(far))
-                    far = c;
+                if (llabs(c) > llabs(farthest))
+                    farthest = c;
             }
-    if (!far)
+    if (!farthest)
         return;
     const int64_t r = int64_t(rise.value()) * 256; // 24 bits of fraction
-    slopes.push_back({line.v1->x, line.v1->y, rise, r * dy / far, -r * dx / far});
+    slopes.push_back({line.v1->x, line.v1->y, rise, r * dy / farthest, -r * dx / farthest});
     (floor ? s->floorslope : s->ceilingslope) = &slopes.back();
 }
 
