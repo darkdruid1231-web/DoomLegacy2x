@@ -1533,13 +1533,128 @@ static bool OwnMap(int episode, canvas::Bitmap &b)
     if (!m || m->interpic.empty() || !strcasecmp(m->interpic.c_str(), "INTERPIC"))
         return false;
     const std::vector<byte> mine = LumpBytes(m->interpic.c_str());
+    int same = 0;
     for (int i = 0; i < int(game.episodes.size()); i++)
         if (i != episode && game.episodes[i]->minfo && mine == LumpBytes(game.episodes[i]->minfo->interpic.c_str()))
-            return false;
+        {
+            same++;
+            if (i < episode)
+                return false; // The Ultimate Doom names the map of its first episode for the fourth too
+        }
+    if (same && same + 1 == int(game.episodes.size()))
+        return false;
     return GameList_Decode(mine, LumpBytes("PLAYPAL"), b.w, b.h, b.rgb);
 }
 
-/// The picture on the card of an episode: that map, or else a view of where the episode starts.
+/// An episode without a map in a game where others have one, such as the fourth of Doom: its levels
+/// from above, in the order they are played, with a road from one to the next.
+static bool DrawnMap(int episode, canvas::Bitmap &b)
+{
+    const MapInfo *first = game.episodes[episode]->minfo;
+    if (!first || first->lumpname.size() != 4 || first->lumpname[2] != 'M')
+        return false;
+    bool others = false;
+    for (int i = 0; i < int(game.episodes.size()) && !others; i++)
+    {
+        canvas::Bitmap map;
+        others = i != episode && OwnMap(i, map);
+    }
+    if (!others)
+        return false;
+
+    b.w = 400; // about the shape of a card
+    b.h = 400;
+    b.rgb.assign(size_t(b.w) * b.h * 3, 0);
+    const std::vector<byte> palette = LumpBytes("PLAYPAL");
+    std::vector<byte> ground;
+    for (const char *flat : {"FLOOR6_1", "FLAT516", "FLOOR04"}) // red rock of Doom, stone of Heretic
+        if (ground.size() < 64 * 64)
+            ground = LumpBytes(flat);
+    if (ground.size() >= 64 * 64 && palette.size() >= 768)
+        for (int y = 0; y < b.h; y++)
+            for (int x = 0; x < b.w; x++)
+                for (int k = 0; k < 3; k++)
+                    b.rgb[(size_t(y) * b.w + x) * 3 + k] =
+                        byte(palette[ground[(y / 2 & 63) * 64 + (x / 2 & 63)] * 3 + k] * 2 / 5);
+
+    auto line = [&b](float x0, float y0, float x1, float y1, int thick, int red, int green, int blue) {
+        const int n = int(max(fabsf(x1 - x0), fabsf(y1 - y0))) + 1;
+        for (int i = 0; i <= n; i++)
+            for (int dy = 0; dy < thick; dy++)
+                for (int dx = 0; dx < thick; dx++)
+                {
+                    const int x = int(x0 + (x1 - x0) * i / n) + dx, y = int(y0 + (y1 - y0) * i / n) + dy;
+                    if (x < 0 || y < 0 || x >= b.w || y >= b.h)
+                        continue;
+                    byte *p = &b.rgb[(size_t(y) * b.w + x) * 3];
+                    p[0] = byte(red);
+                    p[1] = byte(green);
+                    p[2] = byte(blue);
+                }
+    };
+
+    // the first eight on a road that winds from the bottom to the top, the secret one beside it
+    static const float place[9][2] = {{70, 332},  {198, 336}, {328, 328}, {332, 200}, {202, 204},
+                                      {72, 196},  {70, 68},   {200, 64},  {330, 70}};
+    std::string name = first->lumpname;
+    bool there[9];
+    for (int m = 0; m < 9; m++)
+    {
+        name[3] = char('1' + m);
+        there[m] = fc.FindNumForName(name.c_str()) >= 0;
+    }
+    for (int m = 0; m < 7; m++)
+        if (there[m] && there[m + 1])
+            line(place[m][0], place[m][1], place[m + 1][0], place[m + 1][1], 4, 90, 30, 20);
+    for (int m = 0; m < 9; m++)
+    {
+        if (!there[m])
+            continue;
+        name[3] = char('1' + m);
+        const int lump = fc.FindNumForName(name.c_str());
+        auto bytes = [lump](int k) {
+            std::vector<byte> r(fc.LumpLength(lump + k));
+            if (!r.empty())
+                fc.ReadLumpHeader(lump + k, r.data(), unsigned(r.size()));
+            return r;
+        };
+        const std::vector<byte> lines = bytes(2), points = bytes(4); // LINEDEFS, VERTEXES
+        auto number = [](const std::vector<byte> &v, size_t i) { return int16_t(v[i] | v[i + 1] << 8); };
+        const size_t np = points.size() / 4, nl = lines.size() / 14;
+        if (!np || !nl)
+            continue;
+        int lo[2] = {32767, 32767}, hi[2] = {-32768, -32768};
+        for (size_t i = 0; i < np; i++)
+            for (int k = 0; k < 2; k++)
+            {
+                lo[k] = min(lo[k], int(number(points, i * 4 + k * 2)));
+                hi[k] = max(hi[k], int(number(points, i * 4 + k * 2)));
+            }
+        const float scale = min(112.0f / max(1, hi[0] - lo[0]), 112.0f / max(1, hi[1] - lo[1]));
+        for (int walls = 0; walls < 2; walls++) // the outer walls over the steps
+            for (size_t i = 0; i < nl; i++)
+            {
+                const size_t from = uint16_t(number(lines, i * 14)), to = uint16_t(number(lines, i * 14 + 2));
+                if (from >= np || to >= np || walls == (number(lines, i * 14 + 4) >> 2 & 1))
+                    continue; // bit 2: there is something behind it
+                float at[4];
+                for (int e = 0; e < 2; e++)
+                {
+                    const size_t p = (e ? to : from) * 4;
+                    at[e * 2] = place[m][0] + (number(points, p) - (lo[0] + hi[0]) / 2) * scale;
+                    at[e * 2 + 1] = place[m][1] - (number(points, p + 2) - (lo[1] + hi[1]) / 2) * scale;
+                }
+                if (walls)
+                    line(at[0], at[1], at[2], at[3], 2, 235, 180, 110);
+                else
+                    line(at[0], at[1], at[2], at[3], 1, 130, 80, 50);
+            }
+    }
+    return true;
+}
+
+/// The picture on the card of an episode: that map, or one drawn from the levels, or else a view of
+/// where the episode starts.
 static void EpisodePicture(int episode, bool there, float x, float y, float w, float h)
 {
     struct Card
@@ -1554,7 +1669,8 @@ static void EpisodePicture(int episode, bool there, float x, float y, float w, f
     if (!c.looked)
     {
         c.looked = true;
-        OwnMap(episode, c.whole);
+        if (!OwnMap(episode, c.whole) && there)
+            DrawnMap(episode, c.whole);
     }
     bool failed = !there;
     if (!c.whole.w && there)
