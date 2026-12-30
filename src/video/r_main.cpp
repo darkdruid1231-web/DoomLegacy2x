@@ -910,6 +910,7 @@ void Rend::R_RenderPlayerView(PlayerInfo *player)
     // NetUpdate ();
 
     // R_DrawPortals();
+    R_AddSparks();
     R_DrawPlanes();
 
     // Check for new console commands.

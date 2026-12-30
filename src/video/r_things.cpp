@@ -28,6 +28,8 @@
 
 #include "g_actor.h"
 #include "g_game.h"
+#include "g_map.h"
+#include "interp.h"
 #include "g_pawn.h"
 #include "g_player.h"
 
@@ -38,6 +40,7 @@
 #include "r_plane.h"
 #include "r_render.h"
 #include "r_sprite.h"
+#include "r_fountain.h"
 #include "v_video.h"
 
 #include "p_pspr.h"
@@ -165,6 +168,9 @@ struct vissprite_t
     /// 0 for none, bit 1 for top, bit 2 for bottom
     int cut;
 
+    /// colour of the palette if this is a spark of a fountain, else -1
+    int spark = -1;
+
     /// Sprite number (SPR_*) for software coronas. 0 if this vissprite has none.
     int spritenum;
     /// Stable id so corona flicker stays attached to one thing.
@@ -188,6 +194,7 @@ static vissprite_t *R_NewVisSprite()
     vissprite_p++;
     vissprite_t *vis = vissprite_p - 1;
     vis->spritenum = 0;
+    vis->spark = -1;
     vis->coronaid = 0;
     return vis;
 }
@@ -196,6 +203,85 @@ static vissprite_t *R_NewVisSprite()
 void R_ClearSprites()
 {
     vissprite_p = vissprites;
+}
+
+/// The fountains of ZDoom (thing 9033): white sparks that rise from a ring and fall again.  All of it follows
+/// from the time, so nothing has to be kept or saved.
+void R_FountainSparks(const Map *m, float now, std::vector<spark_t> &out)
+{
+    const float RADIUS = 16, GRAVITY = 1.0f / 11, LIFE = 51;
+    out.clear();
+    for (size_t i = 0; i < m->fountains.size(); i++)
+    {
+        const vec_t<fixed_t> &at = m->fountains[i];
+        for (unsigned born = max(0, int(now - LIFE) & ~1); born <= now; born += 2)
+        {
+            const float age = now - born;
+            if (age >= LIFE)
+                continue;
+            unsigned h = (born + 1) * 2654435761u ^ unsigned(i + 1) * 40503u;
+            h = (h ^ h >> 15) * 2246822519u;
+            h ^= h >> 13;
+            const float angle = (h & 0xFF) * (3.14159265f / 128), away = RADIUS * (h >> 8 & 0xFF) / 256;
+            const float drift = (int(h >> 16 & 0xFF) - 128) / 1024.0f;
+            const float rise = away < RADIUS / 8 ? 10.0f / 3 : 3;
+            const bool dark = (h >> 24) < 30;
+            out.push_back({at.x.Float() + (away + drift * age) * cosf(angle),
+                           at.y.Float() + (away + drift * age) * sinf(angle),
+                           at.z.Float() + rise * age - GRAVITY * age * age / 2,
+                           dark ? 1.0f : 1.5f, dark ? 0.6f : 1.0f, 1 - age / LIFE});
+        }
+    }
+}
+
+/// Puts them among the sprites, so that walls hide them.
+void Rend::R_AddSparks()
+{
+    if (m->fountains.empty())
+        return;
+    static std::vector<spark_t> sparks;
+    R_FountainSparks(m, m->maptic + Interp_Behind(), sparks);
+    int colour[2] = {-1, -1};
+    for (size_t i = 0; i < sparks.size(); i++)
+    {
+        const spark_t &s = sparks[i];
+        // they fade: here by becoming fewer
+        if (s.alpha * 64 < (i * 37) % 64 || vissprite_p == &vissprites[MAXVISSPRITES])
+            continue;
+        const float dx = s.x - viewx.Float(), dy = s.y - viewy.Float();
+        const float ahead = dx * viewcos.Float() + dy * viewsin.Float();
+        const float aside = dx * viewsin.Float() - dy * viewcos.Float();
+        if (ahead < 4 || fabsf(aside) > 4 * ahead)
+            continue;
+        const float xs = projection.Float() / ahead, ys = projectiony.Float() / ahead;
+        const float cx = centerxfrac.Float() + aside * xs, cy = centeryfrac.Float() - (s.z - viewz.Float()) * ys;
+        const int left = int(floorf(cx - s.half * xs)), right = max(left, int(floorf(cx + s.half * xs)) - 1);
+        const int top = int(floorf(cy - s.half * xs)), bottom = max(top, int(floorf(cy + s.half * xs)) - 1);
+        if (right < 0 || left >= viewwidth || bottom < 0 || top >= viewheight)
+            continue;
+        int &c = colour[s.shade < 1];
+        if (c < 0)
+        {
+            const byte grey = byte(255 * s.shade);
+            c = fixedcolormap ? base_colormap[fixedcolormap + NearestColor(grey, grey, grey)] : NearestColor(grey, grey, grey);
+        }
+        vissprite_t *vis = R_NewVisSprite();
+        const int number = vis->spritenum;
+        memset(static_cast<void *>(vis), 0, sizeof(*vis));
+        vis->spritenum = number;
+        vis->heightsec = -1;
+        vis->spark = c;
+        vis->xscale = fixed_t(xs);
+        vis->yscale = fixed_t(ys);
+        vis->px = fixed_t(s.x);
+        vis->py = fixed_t(s.y);
+        vis->pz = vis->gz = fixed_t(s.z - s.half);
+        vis->pzt = vis->gzt = fixed_t(s.z + s.half);
+        vis->x1 = max(left, 0);
+        vis->x2 = min(right, viewwidth - 1);
+        vis->yt = max(top, 0);
+        vis->yb = min(bottom, viewheight - 1);
+    }
 }
 
 // sprite rendering hacks
@@ -310,10 +396,11 @@ void spritepres_t::Project(Actor *p)
         return;
 
     // SoM: 3/17/2000: Disregard sprites that are out of view..
-    fixed_t gzt = p->pos.z + mat->topoffs; // top edge of sprite, world units
-    int light = 0;
-
     sector_t *sec = p->subsector->sector;
+    // this renderer has no slopes: a thing goes as far up or down as the floor below it
+    const fixed_t lean = sec->floorheight - sec->FloorAt(p->pos.x, p->pos.y);
+    fixed_t gzt = p->pos.z + lean + mat->topoffs; // top edge of sprite, world units
+    int light = 0;
 
     if (sec->numlights)
     {
@@ -360,8 +447,9 @@ void spritepres_t::Project(Actor *p)
 
     vis->px = p->pos.x;
     vis->py = p->pos.y;
-    vis->pz = p->Feet();
-    vis->pzt = p->Top();
+    vis->pz = p->Feet() + lean;
+    vis->pzt = p->Top() + lean;
+    vis->spark = -1;
 
     vis->gz = gzt - mat->worldheight;
     vis->gzt = gzt;
@@ -566,6 +654,14 @@ void R_DrawMaskedColumn(column_t *column)
 //  mfloorclip and mceilingclip should also be set.
 void vissprite_t::DrawVisSprite()
 {
+    if (spark >= 0)
+    {
+        for (int x = x1; x <= x2; x++)
+            for (int y = max(yt, mceilingclip[x] + 1); y <= min(yb, mfloorclip[x] - 1); y++)
+                ylookup[y][columnofs[x]] = spark;
+        return;
+    }
+
     // Guard against empty/dummy materials — same check as Material::Draw() in v_video.cpp.
     // Without this, accessing mat->tex[0].t or mat->tex[0].yscale is undefined for invalid materials.
     if (!mat || mat->tex.empty() || !mat->tex[0].t)

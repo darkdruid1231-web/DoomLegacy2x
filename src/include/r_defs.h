@@ -304,6 +304,23 @@ enum floortype_t
     FLOOR_SLUDGE
 };
 
+/// A floor or ceiling that leans, as Plane_Align of ZDoom makes it: from the height of its sector, at the
+/// corner farthest from a line, to that of the neighbour at the line.
+struct slope_t
+{
+    fixed_t x, y;   ///< a point on the line
+    fixed_t rise;   ///< there, against the height of the sector
+    int64_t gx, gy; ///< rise to each unit east and north, 24 bits of fraction
+
+    /// Height at a place against that of the sector, in whole numbers so that all machines agree.
+    fixed_t At(fixed_t px, fixed_t py) const
+    {
+        const int64_t r = rise.value() + ((int64_t(px.value() - x.value()) * gx + int64_t(py.value() - y.value()) * gy) >> 24);
+        const int64_t lo = rise < 0 ? rise.value() : 0, hi = rise < 0 ? 0 : rise.value();
+        return fixed_t(int(r < lo ? lo : r > hi ? hi : r), true);
+    }
+};
+
 /// \brief Runtime map sector
 /// \ingroup g_mapgeometry
 struct sector_t
@@ -351,6 +368,18 @@ struct sector_t
     int stack;        ///< index of Map::stacks for the ceiling, or -1
     bool stack_sky;   ///< the other part is under the sky
     bool stack_floor; ///< seen through from below
+
+    const slope_t *floorslope, *ceilingslope; ///< of the Map, or NULL
+
+    /// Height of the floor and the ceiling at a place.  Without a slope that of the sector.
+    fixed_t FloorAt(fixed_t x, fixed_t y) const
+    {
+        return floorslope ? floorheight + floorslope->At(x, y) : floorheight;
+    }
+    fixed_t CeilingAt(fixed_t x, fixed_t y) const
+    {
+        return ceilingslope ? ceilingheight + ceilingslope->At(x, y) : ceilingheight;
+    }
 
     /// floor and ceiling texture offsets
     fixed_t floor_xoffs, floor_yoffs;
@@ -412,6 +441,7 @@ struct sector_t
 
     /// Returns the free vertical range for Actor a.
     range_t FindZRange(const Actor *a);
+    range_t FindZRange(const Actor *a, fixed_t x, fixed_t y); ///< as if it were there
 
     enum zcheck_t
     {
@@ -421,7 +451,8 @@ struct sector_t
         z_FFloor, ///< inside a solid ffloor_t
     };
     /// Returns the contents of the sector at height z.
-    zcheck_t CheckZ(fixed_t z);
+    zcheck_t CheckZ(fixed_t z) const { return CheckZ(z, floorheight, ceilingheight); }
+    zcheck_t CheckZ(fixed_t z, fixed_t floor, fixed_t ceiling) const; ///< with the heights at a place
 
     /// Shrinks and chops up the range in by Z-planes in sector, returns low-to-high sorted list of
     /// ranges.

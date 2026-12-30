@@ -95,6 +95,7 @@ struct quad {
   GLfloat top;
   int lightlevel;  // Sector light level for this quad
   float cmr, cmg, cmb;  // Sector colormap tint multipliers (1.0 = no tint)
+  GLfloat bottom2 = 0, top2 = 0; // what the end at v2 has more than the one at v1 (slopes)
 };
 
 /// A single dynamic light valid for one rendered frame.
@@ -278,7 +279,7 @@ private:
   bool ShadowReaches(const bbox_t &box) const;
   void RenderShadowBSPNode(int nodenum);
   void RenderShadowSubsector(int num);
-  void RenderGlSsecPolygon(subsector_t *ss, GLfloat height, Material *tex, bool isFloor, GLfloat xoff=0.0, GLfloat yoff=0.0, int lightlevel=255);
+  void RenderGlSsecPolygon(subsector_t *ss, GLfloat height, Material *tex, bool isFloor, GLfloat xoff=0.0, GLfloat yoff=0.0, int lightlevel=255, const struct slope_t *slope=NULL);
   void RenderGLSeg(int num);
   /// \p at: the sector it stands in, if not that of its sidedef (polyobjects).
   void RenderGLSeg(seg_t *s, sector_t *at = NULL);
@@ -286,7 +287,8 @@ private:
   void RenderPolyobjs(int ssec);
   std::vector<bool> polyobj_drawn; ///< in this view
   void GetSegQuads(seg_t *s, sector_t *at, quad &u, quad &m, quad &l) const;
-  void DrawSingleQuad(Material *m, vertex_t *v1, vertex_t *v2, GLfloat lower, GLfloat upper, GLfloat texleft=0.0, GLfloat texright=1.0, GLfloat textop=0.0, GLfloat texbottom=1.0, int lightlevel=255, float cmr=1.0f, float cmg=1.0f, float cmb=1.0f) const;
+  void DrawSingleQuad(Material *m, vertex_t *v1, vertex_t *v2, GLfloat lower, GLfloat upper, GLfloat texleft=0.0, GLfloat texright=1.0, GLfloat textop=0.0, GLfloat texbottom=1.0, int lightlevel=255, float cmr=1.0f, float cmg=1.0f, float cmb=1.0f, const float *ends=NULL) const;
+  void SlopeSegQuads(const seg_t *s, quad &u, quad &m, quad &l) const;
   void DrawSingleQuad(const quad *q) const;
 
   void DrawSimpleSky();

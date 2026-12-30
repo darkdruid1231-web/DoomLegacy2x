@@ -514,7 +514,7 @@ bool DActor::P_Move(int dropoff_kind)
             for (msecnode_t *node = touching_sectorlist; node; node = node->m_tnext)
             {
                 sector_t *sec = node->m_sector;
-                if (pos.z <= sec->floorheight && (!found || sec->friction < friction))
+                if (pos.z <= sec->FloorAt(pos.x, pos.y) && (!found || sec->friction < friction))
                 {
                     friction = sec->friction;
                     mf = sec->movefactor;
