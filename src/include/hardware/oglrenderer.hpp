@@ -275,7 +275,12 @@ private:
   void RenderShadowSubsector(int num);
   void RenderGlSsecPolygon(subsector_t *ss, GLfloat height, Material *tex, bool isFloor, GLfloat xoff=0.0, GLfloat yoff=0.0, int lightlevel=255);
   void RenderGLSeg(int num);
-  void GetSegQuads(int num, quad &u, quad &m, quad &l) const;
+  /// \p at: the sector it stands in, if not that of its sidedef (polyobjects).
+  void RenderGLSeg(seg_t *s, sector_t *at = NULL);
+  /// Hexen's swinging and sliding doors: those standing in a subsector, or (-1) all not drawn yet.
+  void RenderPolyobjs(int ssec);
+  std::vector<bool> polyobj_drawn; ///< in this view
+  void GetSegQuads(seg_t *s, sector_t *at, quad &u, quad &m, quad &l) const;
   void DrawSingleQuad(Material *m, vertex_t *v1, vertex_t *v2, GLfloat lower, GLfloat upper, GLfloat texleft=0.0, GLfloat texright=1.0, GLfloat textop=0.0, GLfloat texbottom=1.0, int lightlevel=255, float cmr=1.0f, float cmg=1.0f, float cmb=1.0f) const;
   void DrawSingleQuad(const quad *q) const;
 

@@ -53,6 +53,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "g_actor.h"
 #include "g_map.h"
 #include "g_mapinfo.h"
+#include "p_polyobj.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "p_maputl.h"
@@ -2903,7 +2904,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } RenderBSPNode(mp->numnodes - 1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
         cur_sub_order = -1;
     }
 
@@ -3790,7 +3791,7 @@ void OGLRenderer::RenderGlSsecPolygon(
 
 // Draw the floor and ceiling of a single GL subsector. The rendering
 // order is flats->wall segs->items, so there is no occlusion. In the
-// future render also 3D floors and polyobjs.
+// future render also 3D floors.
 void OGLRenderer::RenderGLSubsector(int num)
 {
     int curseg;
@@ -3914,6 +3915,7 @@ void OGLRenderer::RenderGLSubsector(int num)
         DbgTimer _tw(dbg_t_wall);
         for (curseg = firstseg; curseg < firstseg + segcount; curseg++)
             RenderGLSeg(curseg);
+        RenderPolyobjs(num);
     }
     DbgTimer _tff(dbg_t_ff);
 
@@ -4046,7 +4048,7 @@ void OGLRenderer::RenderGLSubsector(int num)
 /// lower wall segments. Any quad whose Material pointer is not NULL
 /// after this function is to be rendered.
 
-void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
+void OGLRenderer::GetSegQuads(seg_t *s, sector_t *at, quad &u, quad &m, quad &l) const
 {
     side_t *lsd;  // Local sidedef.
     side_t *rsd;  // Remote sidedef.
@@ -4061,10 +4063,7 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
 
     u.m = m.m = l.m = NULL;
 
-    if (num < 0 || num >= mp->numsegs)
-        return;
-
-    seg_t *s = &(mp->segs[num]);
+    const int num = int(s - mp->segs); // for the messages below
     line_t *ld = s->linedef;
 
     // Minisegs don't have wall textures so no point in drawing them.
@@ -4099,7 +4098,7 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
     if (lsd == NULL)
         return;
 
-    ls = lsd->sector;
+    ls = at ? at : lsd->sector;
     ls_floor = ls->floorheight.Float();
     ls_ceil = ls->ceilingheight.Float();
     ls_height = ls_ceil - ls_floor;
@@ -4129,7 +4128,7 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
 
     if (rsd)
     {
-        rs = rsd->sector;
+        rs = at ? at : rsd->sector;
         rs_floor = rs->floorheight.Float();
         rs_ceil = rs->ceilingheight.Float();
         utexhei = ls_ceil - rs_ceil;
@@ -4308,14 +4307,38 @@ void OGLRenderer::GetSegQuads(int num, quad &u, quad &m, quad &l) const
 /// silently ignored.
 void OGLRenderer::RenderGLSeg(int num)
 {
+    if (num >= 0 && num < mp->numsegs)
+        RenderGLSeg(&mp->segs[num]);
+}
+
+void OGLRenderer::RenderPolyobjs(int ssec)
+{
+    for (int i = 0; i < mp->NumPolyobjs && i < int(polyobj_drawn.size()); i++)
+    {
+        polyobj_t &p = mp->polyobjs[i];
+        if (polyobj_drawn[i] || p.bad || !p.segs)
+            continue;
+        // The link is one polyobj to a subsector, and a door may be in view when its middle is not:
+        // what no subsector has drawn comes at the end.
+        subsector_t *in = p.subsector ? p.subsector : mp->GetSubsector(p.center.x, p.center.y);
+        if (!in || (ssec >= 0 && in - mp->subsectors != ssec))
+            continue;
+        polyobj_drawn[i] = true;
+        for (size_t k = 0; k < p.lines.size(); k++)
+            RenderGLSeg(&p.segs[k], in->sector); // as high and as bright as where it stands
+    }
+}
+
+void OGLRenderer::RenderGLSeg(seg_t *s, sector_t *at)
+{
 
     quad u, m, l;
 
-    GetSegQuads(num, u, m, l);
+    GetSegQuads(s, at, u, m, l);
 
     // Split each quad along the sector's 3D floor light list (as 1.x does), so
     // the parts of a wall above/below/inside a 3D floor get that floor's light.
-    sector_t *fs = (num >= 0 && num < mp->numsegs) ? mp->segs[num].frontsector : NULL;
+    sector_t *fs = at ? at : s->frontsector;
     auto draw = [&](const quad &q)
     {
         if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 1 || q.top <= q.bottom)

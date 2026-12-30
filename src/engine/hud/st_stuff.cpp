@@ -237,6 +237,8 @@ static Material *PatchH2BAR;
 static Material *PatchH2TOP;
 static Material *PatchMana1[2];
 static Material *PatchMana2[2];
+static Material *PatchManaVial1[2];
+static Material *PatchManaVial2[2];
 static Material *PatchKILLS;
 
 static const char ArtiPatchName[][10] = {{"ARTIBOX"},  // none
@@ -330,12 +332,10 @@ void ST_LoadHexenData()
     // PatchARTICLEAR = materials.Get("ARTICLS");
     PatchARMCLEAR = materials.Get("ARMCLS");
     // PatchMANACLEAR = materials.Get("MANACLS");
-    /*
-      PatchMANAVIAL1 = materials.Get("MANAVL1");
-      PatchMANAVIAL2 = materials.Get("MANAVL2");
-      PatchMANAVIALDIM1 = materials.Get("MANAVL1D");
-      PatchMANAVIALDIM2 = materials.Get("MANAVL2D");
-    */
+    PatchManaVial1[0] = materials.Get("MANAVL1D");
+    PatchManaVial1[1] = materials.Get("MANAVL1");
+    PatchManaVial2[0] = materials.Get("MANAVL2D");
+    PatchManaVial2[1] = materials.Get("MANAVL2");
     PatchMana1[0] = materials.Get("MANADIM1");
     PatchMana1[1] = materials.Get("MANABRT1");
     PatchMana2[0] = materials.Get("MANADIM2");
@@ -703,7 +703,8 @@ void HUD::UpdateWidgets(PlayerInfo *st_player, int vp)
             invopen = false;
         }
 
-        mainbar_on = statusbar_on && !invopen && !automap.active;
+        // Hexen has the keys there while the map is open, Heretic goes on as before
+        mainbar_on = statusbar_on && !invopen && !(automap.active && game.mode == gm_hexen);
 
         // inventory
         st_itemuse = st_player->itemuse;
@@ -1023,9 +1024,9 @@ void HUD::CreateHexenWidgets()
     h = new HudBinIcon(st_x + 110, st_y + 4, &st_mana2icon, PatchMana2[0], PatchMana2[1]);
     mainbar.push_back(h);
     // Mana vials
-    h = new HudVial(st_x + 92, st_y + 28, &st_mana1, 200, PatchMana1[0], PatchMana1[1]);
+    h = new HudVial(st_x + 94, st_y + 4, &st_mana1, 200, PatchManaVial1[0], PatchManaVial1[1]);
     mainbar.push_back(h);
-    h = new HudVial(st_x + 124, st_y + 28, &st_mana2, 200, PatchMana2[0], PatchMana2[1]);
+    h = new HudVial(st_x + 102, st_y + 4, &st_mana2, 200, PatchManaVial2[0], PatchManaVial2[1]);
     mainbar.push_back(h);
 
     // armor
