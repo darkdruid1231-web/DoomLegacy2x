@@ -946,7 +946,7 @@ void HUD::ST_Recalc()
         if (rendermode == render_opengl)
         {
             st_x = 0;
-            st_y = BASEVIDHEIGHT - stbarheight + 1;
+            st_y = BASEVIDHEIGHT - stbarheight;
 
             stbarheight = int(stbarheight * vid.fdupy); // real height
         }
