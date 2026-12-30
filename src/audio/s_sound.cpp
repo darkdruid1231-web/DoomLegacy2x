@@ -58,7 +58,10 @@ CV_PossibleValue_t soundvolume_cons_t[] = {{0, "MIN"}, {31, "MAX"}, {0, NULL}};
 consvar_t cv_soundvolume = {"soundvolume", "15", CV_SAVE, soundvolume_cons_t};
 consvar_t cv_musicvolume = {"musicvolume", "15", CV_SAVE, soundvolume_cons_t};
 consvar_t cd_volume = {"cd_volume", "31", CV_SAVE, soundvolume_cons_t};
-consvar_t cv_numChannels = {"snd_channels", "16", CV_SAVE, CV_Unsigned};
+static CV_PossibleValue_t numChannels_cons_t[] = {{1, "MIN"}, {MAX_SOUND_CHANNELS, "MAX"}, {0, NULL}};
+consvar_t cv_numChannels = {"snd_channels", "64", CV_SAVE, numChannels_cons_t};
+// On once a saved "snd_channels 16" is known to be a choice, not the old default
+static consvar_t cv_numChannels_upgraded = {"snd_channels_upgraded", "0", CV_SAVE, CV_OnOff};
 consvar_t cv_stereoreverse = {"stereoreverse", "0", CV_SAVE, CV_OnOff};
 consvar_t cv_surround = {"surround", "0", CV_SAVE, CV_OnOff};
 consvar_t cv_precachesound = {"precachesound", "0", CV_SAVE, CV_OnOff};
@@ -501,6 +504,7 @@ void SoundSystem::Startup()
     cv_musicvolume.Reg();
     cd_volume.Reg();
     cv_numChannels.Reg();
+    cv_numChannels_upgraded.Reg();
     cv_stereoreverse.Reg();
     cv_surround.Reg();
     cv_precachesound.Reg();
@@ -516,6 +520,7 @@ void SoundSystem::Startup()
     if (M_CheckParm("-precachesound"))
         cv_precachesound.Set("1");
 
+    channels.reserve(MAX_SOUND_CHANNELS); // the software mixer's thread reads them: they never move
     I_StartupSound();
     I_InitMusic();
 
@@ -523,10 +528,19 @@ void SoundSystem::Startup()
     if (!M_CheckParm("-nocd"))
         I_InitCD();
 
-    ResetChannels(16);
+    ResetChannels(cv_numChannels.value);
     soundCache.SetDefaultItem("DEF_SND"); // default sound
 
     nextcleanup = game.tic + 35 * 100;
+}
+
+void SoundSystem::UpgradeSettings()
+{
+    if (cv_numChannels_upgraded.value)
+        return;
+    if (cv_numChannels.value == 16)
+        cv_numChannels.Set(cv_numChannels.defaultvalue);
+    cv_numChannels_upgraded.Set(1);
 }
 
 void SoundSystem::SetMusicVolume(int vol)
@@ -718,43 +732,19 @@ void SoundSystem::ResetChannels(int tot)
 }
 
 // Tries to make a sound channel available.
-int SoundSystem::GetChannel(int pri)
+// vol: how loud the new sound is heard
+int SoundSystem::GetChannel(int pri, float vol)
 {
-    // channel number to use
-    int i, n = channels.size();
-
-    int min = 1000, chan = -1;
-
     // Find a free channel
-    for (i = 0; i < n; i++)
-    {
+    int n = channels.size();
+    for (int i = 0; i < n; i++)
         if (channels[i].si == NULL)
-            break;
-        else if (channels[i].priority < min)
-        {
-            min = channels[i].priority;
-            chan = i;
-        }
-    }
+            return i;
 
-    // None available?
-    if (i == n)
-    {
-        // kick out minimum priority sound?
-        if (pri > min)
-        {
-            StopChannel(chan);
-            i = chan;
-        }
-        else
-        {
-            // FUCK!  No lower priority.  Sorry, Charlie.
-            return -1;
-        }
-    }
-
-    // channel i is chosen
-    return i;
+    int chan = S_ChannelToReplace(channels, pri, vol);
+    if (chan >= 0)
+        StopChannel(chan);
+    return chan;
 }
 
 // is a channel still playing?
@@ -764,6 +754,12 @@ bool SoundSystem::ChannelPlaying(unsigned cnum)
         return false;
 
     return channels[cnum].playing;
+}
+
+// a volume out of range means full volume
+static float FullVolume(float vol)
+{
+    return vol > 1 || vol < 0 ? 1 : vol;
 }
 
 void soundchannel_t::Init(sfxinfo_t *s, float vol, bool rand_pitch)
@@ -785,10 +781,7 @@ void soundchannel_t::Init(sfxinfo_t *s, float vol, bool rand_pitch)
         b_pitch = s->pitch;
     pitch = b_pitch;
 
-    if (vol > 1 || vol < 0)
-        vol = 1;
-
-    b_volume = volume = vol;
+    b_volume = volume = FullVolume(vol);
 
     si = soundCache.Get(s->lumpname);
 }
@@ -800,7 +793,7 @@ int SoundSystem::StartAmbSound(sfxinfo_t *s, float volume, float sep)
         return -1;
 
     // try to find a channel
-    int i = GetChannel(s->priority);
+    int i = GetChannel(s->priority, FullVolume(volume));
     if (i == -1)
         return -1;
 
@@ -848,7 +841,7 @@ int SoundSystem::Start3DSound(sfxinfo_t *s, soundsource_t *source, float volume)
     Stop3DSound(source->act); // pointers are just pointers
 
     // try to find a channel
-    int i = GetChannel(s->priority);
+    int i = GetChannel(s->priority, FullVolume(volume) * vmax);
     if (i == -1)
         return -1;
 

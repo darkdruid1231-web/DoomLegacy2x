@@ -316,7 +316,7 @@ Variables controlling sound and music.
 | `soundvolume <0-31>` | int | Sound effects volume. |
 | `musicvolume <0-31>` | int | Music volume. |
 | `cd_volume <0-31>` | int | CD music volume. |
-| `snd_channels` | int | Choose how many sound channels will be used. Usually a value from 8 to 16 is enough. |
+| `snd_channels <1-64>` | int | How many sounds can play at once (64 by default). When all are taken, the quietest of the least important ones gives way. |
 | `stereoreverse` | bool | Reverse the roles of the right and left speakers? |
 | `surround` | bool | Use a software "surround" effect? |
 | `precachesound` | bool | Should all sounds be loaded at the map startup, or only when they're needed? |

@@ -95,6 +95,16 @@ target_link_libraries(test_compat_gtest PRIVATE
 )
 add_test(NAME compat_gtest COMMAND test_compat_gtest)
 
+# Which sound gives way when all sound channels are taken.
+add_executable(test_sound_channels_gtest unit/test_sound_channels_gtest.cpp)
+target_include_directories(test_sound_channels_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+    ${SDL3_INCLUDE_DIRS}
+)
+target_link_libraries(test_sound_channels_gtest PRIVATE util_base gtest gtest_main)
+add_test(NAME sound_channels_gtest COMMAND test_sound_channels_gtest)
+
 # ---------------------------------------------------------------------------
 # test_linedef_gtest — Doom/Boom/MBF/Legacy linedef conversion against 1.48.18.
 # Reads the XDOOM lump and calls ConvertLineDef. No IWAD, no map load.

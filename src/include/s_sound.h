@@ -164,6 +164,28 @@ class soundchannel_t
     float Adjust(); ///< returns volume heard by present observers
 };
 
+/// The most sounds that can play at once.
+const int MAX_SOUND_CHANNELS = 64;
+
+/// \brief All channels are taken: which one gives way to a new sound?
+/// The least important one, and the quietest of those.
+/// \return its number, or -1 if the new sound is the one to leave out
+inline int S_ChannelToReplace(const vector<soundchannel_t> &channels, int pri, float vol)
+{
+    int chan = -1;
+    for (int i = 0; i < int(channels.size()); i++)
+    {
+        const soundchannel_t &c = channels[i];
+        if (c.priority < pri || (c.priority == pri && c.volume < vol))
+        {
+            pri = c.priority;
+            vol = c.volume;
+            chan = i;
+        }
+    }
+    return chan;
+}
+
 /// \brief Sound and music subsystem
 ///
 /// Manages sound channels for both ambient (normal stereo) and 3D sound effects.
@@ -192,13 +214,15 @@ class SoundSystem
     void SetMusicVolume(int volume);
     void ResetChannels(int num);
 
-    int GetChannel(int pri);
+    int GetChannel(int pri, float vol);
 
   public:
     SoundSystem();
 
     /// initialization when game starts
     void Startup();
+    /// once the saved settings are loaded: 16 channels was the default until there were 64
+    void UpgradeSettings();
 
     // --------- sound ---------
 

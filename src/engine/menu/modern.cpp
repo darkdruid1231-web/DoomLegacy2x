@@ -401,6 +401,20 @@ static Item Choice(const char *name, const char *help, int now, const std::vecto
     return i;
 }
 
+static Item SoundChannels()
+{
+    static const std::vector<std::string> counts = {"16", "32", "64"};
+    int now = 0;
+    while (now < 2 && atoi(counts[now].c_str()) < cv_numChannels.value)
+        now++;
+    Item i = Choice("Sound channels", "How many sounds you can hear at once. When there are more, the quietest of the "
+                                      "least important ones give way.",
+                    now, counts, 2, [](int v) { cv_numChannels.Set(counts[v].c_str()); });
+    i.console = cv_numChannels.name;
+    i.value = cv_numChannels.str; // the console takes other numbers too
+    return i;
+}
+
 static const std::vector<std::string> OFF_ON = {"Off", "On"};
 
 /// A setting of a player's; the game is told of it.
@@ -1033,6 +1047,7 @@ static std::vector<Item> OptionItems(int tab)
         case TAB_SOUND:
             r.push_back(Var("Sound volume", cv_soundvolume, "You hear the new volume with each step."));
             r.push_back(Var("Music volume", cv_musicvolume, "The music plays on while you set it."));
+            r.push_back(SoundChannels());
             break;
 
         case TAB_GAME:
