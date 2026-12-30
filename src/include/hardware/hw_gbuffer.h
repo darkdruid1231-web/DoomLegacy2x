@@ -112,6 +112,7 @@ private:
         GLint uShadowCubeActive;          ///< int: 1 if cube shadow is bound
         GLint uInvView;                   ///< mat3: inverse view rotation (eye→world dir)
         GLint uSpecStrength;              ///< float: Blinn-Phong specular strength [0,1] (Phase 5.1)
+        GLint uRegion;                    ///< vec4: where the view is in the buffers, 0..1
         GLint uSpecExp;                   ///< float: Blinn-Phong specular exponent [4,128] (Phase 5.1)
     } dloc;
     bool deferred_ready;    ///< True when InitDeferredLightPass() succeeded
@@ -179,7 +180,7 @@ public:
     //   Pass NULL if cube shadow maps are not in use (shadow sampling skipped).
     void BeginLightingPass(GLuint depth_tex, GLuint normal_tex,
                            GLfloat projA, GLfloat projB, GLfloat projSX, GLfloat projSY,
-                           const GLfloat *invView = NULL);
+                           const GLfloat *invView, const GLfloat *region);
 
     // ex/ey/ez: eye-space light position; radius: attenuation radius; r/g/b: color [0,1].
     // shadow_cube_tex: GL_TEXTURE_CUBE_MAP id for omnidirectional shadow (Phase 3.2),

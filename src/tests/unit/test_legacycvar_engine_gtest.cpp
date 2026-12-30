@@ -56,6 +56,19 @@ TEST_F(LegacyCvar, ACvarOnlyOldVersionsHaveIsAcceptedAndChangesNothing)
     EXPECT_EQ(10, cv_testsens.value);
 }
 
+// the menus used to go from 0.4 to 26215, the inner form of the number
+TEST_F(LegacyCvar, ANumberWithDecimalsGoesUpAndDownInSmallSteps)
+{
+    static consvar_t cv_decimal = {"testdecimal", "0.4", CV_FLOAT, NULL};
+    cv_decimal.Reg();
+    cv_decimal.AddValue(1);
+    EXPECT_STREQ("0.45", cv_decimal.str);
+    cv_decimal.AddValue(-2);
+    EXPECT_STREQ("0.35", cv_decimal.str);
+    cv_decimal.AddValue(-100);
+    EXPECT_STREQ("0.00", cv_decimal.str);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

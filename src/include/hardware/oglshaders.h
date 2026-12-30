@@ -112,6 +112,12 @@ class ShaderProg : public cacheitem_t
 
     static void DisableShaders();
 
+    /// While the G-buffer is drawn, surfaces without a shader of their own use a plain one: the
+    /// fixed pipeline would write their color where the normals belong.
+    static void SetPlain(bool on);
+    /// For a surface without a shader: the plain one, or none.
+    static void UsePlain();
+
     GLuint GetID() const { return prog_id; }
 
     void AttachShader(Shader *s);
@@ -160,6 +166,8 @@ class ShaderProg : public cacheitem_t
     static void DisableShaders()
     {
     }
+    static void SetPlain(bool) {}
+    static void UsePlain() {}
     GLuint GetID() const { return 0; }
     void AttachShader(Shader *s) {};
     void Link() {};

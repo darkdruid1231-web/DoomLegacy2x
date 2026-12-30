@@ -695,8 +695,8 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
 {
     DbgTimer _t(dbg_t_overlay);
     dbg_ovl_calls++;
-    if (!cv_grdynamiclighting.value || framelights.empty() || n < 3)
-        return;
+    if (!cv_grdynamiclighting.value || framelights.empty() || n < 3 || postfx.GBufferBound())
+        return; // the light pass adds them later
     if (!wall) dbg_ovl_floor++;
     float mn[3] = {v[0], v[1], v[2]}, mx[3] = {v[0], v[1], v[2]};
     for (int i = 1; i < n; i++)
@@ -879,8 +879,7 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
     // Phase 3.1: when the deferred light pass is active, dynamic lights are
     // accumulated in a separate screen-space pass after the geometry pass.
     // Zero out the forward shader's dynamic light count to avoid double-counting.
-    if (cv_grdeferred.value && g_deferredRenderer &&
-        g_deferredRenderer->IsDeferredLightReady())
+    if (postfx.GBufferBound())
     {
         prog->SetDynamicLights(NULL, NULL, 0);
         return;
@@ -1609,12 +1608,6 @@ void OGLRenderer::StartFrame()
     last_sprite_alpha = -1.0f;
     last_sprite_flags = 0;
     current_material = nullptr;
-    if (postfx.IsActive())
-        postfx.BindSceneFBO();
-    // When G-buffer deferred mode is active, override the single-attachment
-    // scene FBO with the MRT G-buffer FBO (attachment 0 = scene color, 1 = normals).
-    if (cv_grdeferred.value && g_deferredRenderer && g_deferredRenderer->IsGBufferReady())
-        g_deferredRenderer->BindGBuffer();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
@@ -1625,9 +1618,6 @@ void OGLRenderer::StartFrame()
 /// Done with drawing. Swap buffers.
 void OGLRenderer::FinishFrame()
 {
-    // Apply post-processing (bloom, SSAO) before swap.
-    if (postfx.IsActive())
-        postfx.ApplyEffects();
     {
         // statedump harness: save the frame about to be presented (no external screenshot tool on Windows).
         char shotpath[600];
@@ -2536,6 +2526,7 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     if (mp->glvertexes == NULL)
         I_Error("Trying to render level but level geometry is not set.\n");
 
+    postfx.BeginView();
     Setup3DMode();
 
     if (!mp->skybox_pov)
@@ -2568,6 +2559,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     glGetDoublev(GL_MODELVIEW_MATRIX, seen_model);
     glGetDoublev(GL_PROJECTION_MATRIX, seen_proj);
     glGetIntegerv(GL_VIEWPORT, seen_port);
+    // the effects belong to the world; what follows is drawn over them
+    postfx.EndView();
+    current_material = NULL;
 
     // render crosshair
     GLdouble chx, chy, chz; // Last one is a dummy.
@@ -2757,7 +2751,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     //
     // framelight_shadow_tex[i]: cube map tex for framelights[i], or 0 if unshadowed.
     std::vector<GLuint> framelight_shadow_tex(framelights.size(), 0);
-    if (cv_grdeferred.value && cv_grshadows.value && cv_grcubeshadows.value
+    if (postfx.GBufferBound() && cv_grshadows.value && cv_grcubeshadows.value
         && !framelights.empty())
     {
         int max_cube = (int)cv_grcubeshadows.value;
@@ -2929,6 +2923,15 @@ void OGLRenderer::Render3DView(Actor *pov)
     }
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
+    // Shadows and halos are only seen: they have no normals for the light pass.
+    if (postfx.GBufferBound())
+    {
+        ShaderProg::SetPlain(false);
+        ShaderProg::DisableShaders();
+        const GLenum color_only = GL_COLOR_ATTACHMENT0;
+        glDrawBuffers(1, &color_only);
+    }
+
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
     // face it overlaps, so shadows cross subsector boundaries correctly.
@@ -2944,9 +2947,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     // dynamic light's contribution via a fullscreen-triangle pass.  The scene
     // FBO (single-attachment) is re-bound so additive blending writes only to
     // the scene color texture, leaving the G-buffer normal attachment intact.
-    if (cv_grdeferred.value && cv_grdynamiclighting.value &&
-        g_deferredRenderer && g_deferredRenderer->IsDeferredPassSafe() &&
-        !framelights.empty())
+    if (postfx.GBufferBound() && cv_grdynamiclighting.value && !framelights.empty())
     {
         // BeginLightingPass() binds the colour-only deferred_pass_fbo internally,
         // eliminating the scene_depth_tex feedback loop (GL spec §9.3.1).
@@ -2966,10 +2967,12 @@ void OGLRenderer::Render3DView(Actor *pov)
             for (int r = 0; r < 3; r++)
                 invView[c*3 + r] = cached_mv[r*4 + c];
 
+        GLfloat region[4];
+        postfx.Region(region);
         g_deferredRenderer->BeginLightingPass(
             postfx.GetSceneDepthTex(),
             g_deferredRenderer->GetNormalTex(),
-            projA, projB, projSX, projSY, invView);
+            projA, projB, projSX, projSY, invView, region);
 
         // Transform each world-space light to eye space and render.
         const GLfloat *mv = cached_mv;
@@ -2985,18 +2988,6 @@ void OGLRenderer::Render3DView(Actor *pov)
         }
 
         g_deferredRenderer->EndLightingPass();
-    }
-
-    // Phase 3.1 clean-up: reset scene_fbo draw buffers to attachment 0 only.
-    // BindGBuffer() enabled [0,1] for MRT; if the deferred light pass ran,
-    // BeginLightingPass() already reset to [0] and rebound scene_fbo via
-    // EndLightingPass().  This call handles the no-lights-this-frame case.
-    if (cv_grdeferred.value && g_deferredRenderer && g_deferredRenderer->IsGBufferReady()
-        && postfx.IsActive())
-    {
-        glBindFramebuffer(GL_FRAMEBUFFER, postfx.GetSceneFBO());
-        GLenum buf0 = GL_COLOR_ATTACHMENT0;
-        glDrawBuffers(1, &buf0);
     }
 
     // --- Deferred pass diagnostics (console spam; opt-in via DOOMLEGACY_GLDEBUG) ---

@@ -1285,6 +1285,11 @@ add_test(NAME gl_weapon_height
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_weapon_height.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_weapon_height PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# gl_effects - bloom, ambient occlusion, fog, sunbeams, reflections and so on keep the picture right.
+add_test(NAME gl_effects
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_effects.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(gl_effects PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # bigscreen_software - up to 4K, with the status bar enlarged to match.
 add_test(NAME bigscreen_software
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

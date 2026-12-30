@@ -131,6 +131,70 @@ void ShaderProg::DisableShaders()
     glUseProgram(0);
 }
 
+static ShaderProg *plain_prog = NULL;
+static bool plain_on = false;
+
+static const char *plain_vert_src =
+    "#version 330 compatibility\n"
+    "out vec3 v_eye;\n"
+    "out vec4 v_color;\n"
+    "out vec2 v_uv;\n"
+    "void main() {\n"
+    "    v_eye = (gl_ModelViewMatrix * gl_Vertex).xyz;\n"
+    "    v_color = gl_Color;\n"
+    "    v_uv = gl_MultiTexCoord0.xy;\n"
+    "    gl_Position = ftransform();\n" // the same depth as without a shader
+    "}\n";
+
+static const char *plain_frag_src =
+    "#version 330 compatibility\n"
+    "layout(location=0) out vec4 fragColor;\n"
+    "layout(location=1) out vec4 gNormal;\n"
+    "layout(location=2) out vec4 gAlbedo;\n"
+    "uniform sampler2D tex0;\n"
+    "uniform float uFog;\n"
+    "in vec3 v_eye;\n"
+    "in vec4 v_color;\n"
+    "in vec2 v_uv;\n"
+    "void main() {\n"
+    "    vec4 texel = texture(tex0, v_uv);\n"
+    "    vec4 c = texel * v_color;\n"
+    "    vec3 n = normalize(cross(dFdx(v_eye), dFdy(v_eye)));\n"
+    "    if (dot(n, v_eye) > 0.0) n = -n;\n"
+    "    gNormal = vec4(n * 0.5 + 0.5, 1.0);\n"
+    "    gAlbedo = vec4(texel.rgb, 1.0);\n"
+    "    float f = clamp(exp(-gl_Fog.density * uFog * abs(v_eye.z)), 0.0, 1.0);\n"
+    "    fragColor = vec4(mix(gl_Fog.color.rgb, c.rgb, f), c.a);\n"
+    "}\n";
+
+void ShaderProg::SetPlain(bool on)
+{
+    static SDL_GLContext made_for = NULL;
+    if (on && made_for != SDL_GL_GetCurrentContext())
+    {
+        made_for = SDL_GL_GetCurrentContext();
+        plain_prog = new ShaderProg("plain"); // the old one went with its context
+        plain_prog->AttachShader(new Shader("plain_vert", plain_vert_src, true));
+        plain_prog->AttachShader(new Shader("plain_frag", plain_frag_src, false));
+        plain_prog->Link();
+    }
+    plain_on = on;
+    if (on)
+    {
+        plain_prog->Use();
+        glUniform1i(plain_prog->loc.tex0, 0);
+        glUniform1f(glGetUniformLocation(plain_prog->prog_id, "uFog"), cv_grfog.value ? 1.0f : 0.0f);
+    }
+}
+
+void ShaderProg::UsePlain()
+{
+    if (plain_on)
+        plain_prog->Use();
+    else
+        glUseProgram(0);
+}
+
 void ShaderProg::AttachShader(Shader *s)
 {
     glAttachShader(prog_id, s->GetID());
