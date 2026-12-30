@@ -1721,7 +1721,8 @@ void Map::SetupSky()
     R_SetupSkyDraw(skytexture);
 
     // set the dummy sky flat num (only used locally during map loading)
-    if (hexen_format)
+    // (a map in the Hexen format may belong to a Doom game, as those of Chex Quest 3 do)
+    if (hexen_format && fc.FindNumForName("F_SKY") >= 0)
         skyflat_mat = materials.Get("F_SKY", TEX_floor);
     else
         skyflat_mat = materials.Get("F_SKY1", TEX_floor);

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Pictures of Chex Quest, Heretic and Hexen that have been wrong before.
 
-Usage: run_other_games.py <iwad> <2x dir> <floor|ending|door|bar>
+Usage: run_other_games.py <iwad> <2x dir> <floor|ending|door|bar|start>
 
 floor   chex.wad     OpenGL: the blue floor where E1M1 starts has no holes that show the sky
 ending  chex.wad     the warrior moves at the end of a level, alone and in co-op, and nothing is written on
                      its picture as if that were a map
 door    hexen.wad    OpenGL: the double door of MAP01 is there, and opens
 bar     heretic.wad  OpenGL: health and ammunition stay on the status bar while the map is open
+start   chex3.wad    OpenGL: Chex Quest 3 starts, and E2M2 has a night sky, not the pattern of its sky marker
 """
 import glob
 import os
@@ -21,14 +22,14 @@ W, H = 640, 400
 PAD = "wait:20 pad:1:on wait:5 pad:1:a wait:5 "
 
 
-def play(name, renderer, keys, tic):
+def play(name, renderer, keys, tic, level=("1", "1")):
     """Returns the folder it ran in; frame.ppm is the picture of the level at that tic."""
     work = os.path.join(T, name)
     os.mkdir(work)
     env = dltest.environment(work, SteamDeck=0)
     env["SDL_VIDEODRIVER"] = "offscreen"
     dltest.run([dltest.exe(d2), "-" + renderer, "-nosound", "-nomonsters", "-width", str(W), "-height", str(H),
-                "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-warp", "1", "1", "-framedump",
+                "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-warp", *level, "-framedump",
                 os.path.join(work, "frame.ppm"), "-frametic", str(tic), "-keys", keys],
                cwd=work, log=os.path.join(work, "run.log"), limit=60, env=env)
     said = dltest.read(os.path.join(work, "run.log"), os.path.join(work, "stdout.txt"))
@@ -53,7 +54,13 @@ def differ(a, b):
     return sum(max(abs(p - q) for p, q in zip(x, y)) > 24 for x, y in zip(a, b)) / len(a)
 
 
-if CASE == "floor":
+if CASE == "start":
+    sky = part(frame(play("start", "opengl", "wait:20", 60, ("22",))), (280, 0, 420, 50))
+    bright = sum(min(p) > 120 for p in sky) / len(sky)
+    print("%.1f%% of the sky is bright" % (100 * bright))
+    if bright > 0.05:
+        dltest.fail("the sky is not the night sky")
+elif CASE == "floor":
     floor = part(frame(play("floor", "opengl", "wait:20", 60)), (10, 280, 200, 330))
     orange = sum(r > 60 and r > 2 * b for r, g, b in floor) / len(floor)
     print("%.1f%% of the floor is orange" % (100 * orange))

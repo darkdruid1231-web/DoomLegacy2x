@@ -339,8 +339,10 @@ int R_Read_ANIMDEFS(int lump)
     CONS_Printf("Reading ANIMDEFS...\n");
 
     vector<AnimatedMaterial::framedef_t> frames;
+    vector<Material *> pictures; // the Material of each frame that is given by its name (ZDoom), else NULL
 
     p.RemoveComments(';');
+    p.DeleteChars('\r');
     enum p_state_e
     {
         PS_NONE,
@@ -370,11 +372,16 @@ int R_Read_ANIMDEFS(int lump)
 
             // create one slave instance for each frame of animation
             for (i = 1; i < n; i++)
-                new AnimatedMaterial(materials.GetID(base + i), m, i);
+            {
+                if (!pictures[i])
+                    new AnimatedMaterial(materials.GetID(base + i), m, i);
+                else if (pictures[i] != first)
+                    new AnimatedMaterial(pictures[i], m, i);
+            }
 
             count++;
             frames.clear();
-
+            pictures.clear();
     };
 
     while (p.NewLine())
@@ -383,6 +390,9 @@ int R_Read_ANIMDEFS(int lump)
         // pic <n> tics <t>
         // pic <n> rand <min> <max>
         char *word;
+
+        if (p.Peek() == '/')
+            continue; // a comment
 
         if (state != PS_NONE)
         {
@@ -406,8 +416,18 @@ int R_Read_ANIMDEFS(int lump)
 
                     AnimatedMaterial::framedef_t fd;
 
-                    int n = base + p.GetInt() - 1;
-                    fd.tx = materials.GetID(n)->tex[0].t;
+                    int n;
+                    word = p.GetToken(" ");
+                    Material *named = NULL;
+                    if (word && !isdigit((unsigned char)word[0]))
+                    {
+                        strupr(word);
+                        named = materials.Edit(word, state == PS_FLAT ? TEX_floor : TEX_wall);
+                        if (!named)
+                            continue; // no such picture
+                    }
+                    pictures.push_back(named);
+                    fd.tx = (named ? named : materials.GetID(base + (word ? atoi(word) : 1) - 1))->tex[0].t;
 
                     word = p.GetToken(" ");
                     if (!strcasecmp(word, "tics"))

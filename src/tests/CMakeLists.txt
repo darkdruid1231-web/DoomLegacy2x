@@ -554,6 +554,12 @@ add_test(NAME umapinfo_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(umapinfo_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# MAPINFO in the style of ZDoom, as Chex Quest 3 has.
+add_test(NAME zmapinfo
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_zmapinfo_test.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(zmapinfo PROPERTIES SKIP_RETURN_CODE 77)
+
 # 1x command-line switches: -nomonsters and -deh.
 # Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
 if(Python3_Interpreter_FOUND)
@@ -679,7 +685,7 @@ foreach(_s single split)
 endforeach()
 
 # Pictures of the other games; each skipped without its IWAD in the build directory.
-foreach(_c "floor chex" "ending chex" "door hexen" "bar heretic")
+foreach(_c "floor chex" "ending chex" "door hexen" "bar heretic" "start chex3")
   separate_arguments(_c)
   list(GET _c 0 _s)
   list(GET _c 1 _g)
