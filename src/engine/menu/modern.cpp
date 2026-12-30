@@ -879,7 +879,8 @@ static std::vector<Item> GraphicsItems(int tab)
             r.push_back(OpenGLOnly(Words(Var("Redraw textures", cv_grredraw,
                                              "Draws the textures of 1993 again, four times as fine, when they are "
                                              "loaded. Up close the outlines are clear instead of blocks. "
-                                             "Everything means monsters, items and your weapon too."),
+                                             "Everything means monsters, items, your weapon, the "
+                                             "status bar and the title screens too."),
                                          {{"Walls", "Walls and floors"}, {"All", "Everything"}})));
             r.push_back(OpenGLOnly(Words(Var("Solid monsters", cv_grsolid,
                                              "Light and shade show the shape of monsters, items and your weapon, and "

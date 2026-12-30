@@ -478,7 +478,7 @@ bool Texture::ClearGLTexture()
         glDeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
         gl_param_sig = 0;
-        gl_redrawn = false;
+        gl_redrawn = gl_picture = false;
         return true;
     }
     return false;
@@ -985,7 +985,17 @@ static unsigned gl_level = 1;
 void Material::TextureRef::GLSetTextureParams(material_class_t mode)
 {
     // Texture packs have their own detail.
-    if (mode != TEX_lod)
+    if (mode == TEX_lod)
+    {
+        // the status bar, titles, maps and letters
+        const bool redraw = cv_grredraw.value >= 2 && xscale <= 1 && yscale <= 1;
+        if (redraw ? !t->gl_redrawn : t->gl_picture) // a wall may show the same texture and want it redrawn
+        {
+            t->GLRedraw(redraw, false);
+            t->gl_picture = redraw && t->gl_redrawn;
+        }
+    }
+    else
         t->GLRedraw(cv_grredraw.value >= (mode == TEX_sprite ? 2 : 1) && xscale <= 1 && yscale <= 1,
                     mode != TEX_sprite);
     glBindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
