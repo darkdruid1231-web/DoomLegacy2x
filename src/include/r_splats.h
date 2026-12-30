@@ -54,6 +54,8 @@ struct wallsplat_t
 };
 
 void R_ClearLevelSplats();
+/// Number i of the MAXLEVELSPLATS places for marks on walls. It is in use when it has a line.
+const wallsplat_t &R_WallSplat(int i);
 
 // #define FLOORSPLATS
 #ifdef FLOORSPLATS

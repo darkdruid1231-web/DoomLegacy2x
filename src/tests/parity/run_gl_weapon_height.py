@@ -37,7 +37,7 @@ def top(renderer, viewsize):
     row = W * 3
     for y in range(H):
         p, q = a[y * row:(y + 1) * row], b[y * row:(y + 1) * row]
-        if sum(p[x:x + 3] != q[x:x + 3] for x in range(0, row, 3)) > 3:
+        if sum(p[x:x + 3] != q[x:x + 3] for x in range(0, row, 3)) > 1:  # the sight on top is thin
             return y
     dltest.fail("%s: no weapon" % renderer)
 

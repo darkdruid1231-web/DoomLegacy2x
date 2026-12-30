@@ -40,6 +40,8 @@
 static wallsplat_t wallsplats[MAXLEVELSPLATS]; // WALL splats
 static int freewallsplat;
 
+const wallsplat_t &R_WallSplat(int i) { return wallsplats[i]; }
+
 // --------------------------------------------------------------------------
 // Return a pointer to a splat free for use, or NULL if no more splats are
 // available

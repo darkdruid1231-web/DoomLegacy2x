@@ -262,11 +262,11 @@ elif HOW == "video":
         dltest.fail("the size is not kept: %s" % size)
 
     # OpenGL has them all.  What was changed by hand is still there after a new start.
-    def gl(keys):
+    def gl(keys, args=()):
         env = dltest.environment(home=os.path.join(T, "home"))
         env["SDL_VIDEODRIVER"] = "offscreen"
         dltest.run([dltest.exe(d2), "-opengl", "-nosound", "-width", 640, "-height", 400, "-iwad", iwad,
-                    "-file", dltest.legacy_wad(d2), "-keys", keys + " quit"],
+                    "-file", dltest.legacy_wad(d2), "-keys", keys + " quit"] + list(args),
                    cwd=T, log=os.path.join(T, "gl.txt"), limit=100, env=env)
         said = dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))
         if not any("GL init: no errors" in x for x in said):
@@ -283,6 +283,20 @@ elif HOW == "video":
               "down look down down look down down look")
     expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
            "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
+    # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
+    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 "
+       "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "
+       "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"])
+    shots = [open(os.path.join(T, x), "rb").read()[54:] for x in sorted(os.listdir(T)) if x.endswith(".bmp")]
+    if len(shots) != 4:
+        dltest.fail("%d pictures, not 4" % len(shots))
+    for what, a, b in ("nothing", 0, 1), ("bullet holes", 1, 2), ("FXAA", 2, 3):
+        changed = sum(abs(x - y) > 12 for x, y in zip(shots[a], shots[b]))
+        print("%s: %d of %d bytes" % (what, changed, len(shots[a])))
+        if a == 0:
+            moving = changed  # a light that blinks or so
+        elif changed < 60 + 2 * moving:
+            dltest.fail(what + " cannot be seen")
 else:
     dltest.fail("no such case")
 print("PASS")

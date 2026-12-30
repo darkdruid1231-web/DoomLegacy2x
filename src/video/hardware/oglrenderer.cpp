@@ -77,6 +77,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "am_map.h"
 #include "m_random.h"
 #include "r_data.h"
+#include "r_splats.h"
 #include "r_bsp.h"
 #include "r_draw.h"
 #include "r_render.h"
@@ -1188,6 +1189,142 @@ void OGLRenderer::DrawAllBlobShadows() const
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
+/// A mark on a wall as a texture of its own.  The bullet holes are not a picture but say how much darker
+/// the wall gets (rows of the colormap), so OpenGL gets that as alpha.
+static GLuint SplatTexture(Material *mat, bool shade)
+{
+    static SDL_GLContext made_for = NULL;
+    static std::map<std::pair<Material *, bool>, GLuint> made;
+    if (made_for != SDL_GL_GetCurrentContext())
+    {
+        made_for = SDL_GL_GetCurrentContext(); // the textures went with the old one
+        made.clear();
+    }
+    const auto key = std::make_pair(mat, shade);
+    const auto old = made.find(key);
+    if (old != made.end())
+        return old->second;
+
+    GLuint id = 0;
+    Texture *t = mat->tex[0].t;
+    if (t && t->Masked() && t->width > 0 && t->height > 0)
+    {
+        std::vector<byte> rgba(size_t(t->width) * t->height * 4);
+        for (int x = 0; x < t->width; x++)
+            for (const byte *post = reinterpret_cast<const byte *>(t->GetMaskedColumn(x)); post && *post != 0xff;
+                 post += post[1] + 4)
+                for (int i = 0; i < post[1] && *post + i < t->height; i++)
+                {
+                    byte *to = &rgba[(size_t(*post + i) * t->width + x) * 4];
+                    const byte c = post[3 + i];
+                    if (shade)
+                        to[3] = byte(min(255, c * 255 / 32));
+                    else
+                    {
+                        to[0] = vid.palette[c].r;
+                        to[1] = vid.palette[c].g;
+                        to[2] = vid.palette[c].b;
+                        to[3] = 255;
+                    }
+                }
+        glGenTextures(1, &id);
+        glBindTexture(GL_TEXTURE_2D, id);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->width, t->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, shade ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    made[key] = id;
+    return id;
+}
+
+/// Bullet holes, scorch marks and blood on the walls, over the finished level.
+void OGLRenderer::DrawAllSplats() const
+{
+    if (!mp)
+        return;
+
+    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT |
+                 GL_TEXTURE_BIT);
+    glEnable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.0f, -4.0f); // in front of the wall that they are on
+
+    for (int i = 0; i < MAXLEVELSPLATS; i++)
+    {
+        const wallsplat_t &s = R_WallSplat(i);
+        const line_t *li = s.line;
+        if (!li || !s.mat || li < mp->lines || li >= mp->lines + mp->numlines || !li->frontsector)
+            continue;
+
+        const float x1 = li->v1->x.Float(), y1 = li->v1->y.Float();
+        const float dx = li->v2->x.Float() - x1, dy = li->v2->y.Float() - y1, len = sqrtf(dx * dx + dy * dy);
+        const Material::TextureRef &tr = s.mat->tex[0];
+        const float w = tr.worldwidth, h = tr.worldheight;
+        const float left = s.offset.Float(), from = max(0.0f, left), to = min(len, left + w);
+        if (len <= 0 || w <= 0 || h <= 0 || from >= to)
+            continue;
+        const float top = s.top.Float() + 0.5f * h + (s.yoffset ? s.yoffset->Float() : 0);
+
+        // the side we see
+        const bool behind = (x - x1) * dy - (y - y1) * dx < 0;
+        const sector_t *sec = behind ? li->backsector : li->frontsector, *other = behind ? li->frontsector : li->backsector;
+        if (!sec)
+            continue;
+        // of a line with an opening only what is above and below it
+        const float floor = sec->floorheight.Float(), ceiling = sec->ceilingheight.Float();
+        float part[2][2] = {{floor, ceiling}, {0, 0}};
+        if (other)
+        {
+            part[0][1] = min(ceiling, other->floorheight.Float());
+            part[1][0] = max(floor, other->ceilingheight.Float());
+            part[1][1] = ceiling;
+        }
+
+        const int mode = s.flags & SPLATDRAWMODE_MASK;
+        const bool shade = mode == SPLATDRAWMODE_SHADE;
+        const GLuint tex = SplatTexture(s.mat, shade);
+        if (!tex)
+            continue;
+        glBindTexture(GL_TEXTURE_2D, tex);
+        if (shade)
+        {
+            glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(1, 1, 1, 1);
+        }
+        else
+        {
+            const float light = LightLevelToLum(sec->lightlevel) / 255.0f;
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(light, light, light, mode == SPLATDRAWMODE_TRANS && cv_translucency.value ? 0.5f : 1.0f);
+        }
+
+        for (int k = 0; k < (other ? 2 : 1); k++)
+        {
+            const float low = max(top - h, part[k][0]), high = min(top, part[k][1]);
+            if (low >= high)
+                continue;
+            const float s1 = (from - left) / w, s2 = (to - left) / w, t1 = (top - high) / h, t2 = (top - low) / h;
+            const float ax = x1 + dx * from / len, ay = y1 + dy * from / len;
+            const float bx = x1 + dx * to / len, by = y1 + dy * to / len;
+            glBegin(GL_QUADS);
+            glTexCoord2f(s1, t2); glVertex3f(ax, ay, low);
+            glTexCoord2f(s2, t2); glVertex3f(bx, by, low);
+            glTexCoord2f(s2, t1); glVertex3f(bx, by, high);
+            glTexCoord2f(s1, t1); glVertex3f(ax, ay, high);
+            glEnd();
+        }
+    }
+    glPopAttrib();
+}
+
 /// Draw additive corona halos at each dynamic light position.
 /// Matches legacy 1.42 behaviour: Gaussian glow texture, distance-based alpha
 /// fade, and per-frame flicker on projectile lights (rockets, plasma, etc.).
@@ -1778,7 +1915,19 @@ bool OGLRenderer::WriteScreenshot(const char *fname)
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glReadBuffer(GL_BACK);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+    if (cv_msaa.value > 0)
+    {
+        GLint old = 0;
+        GLuint copy = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+        glGenTextures(1, &copy);
+        CopyFrame(copy, w, h);
+        glGetTexImage(GL_TEXTURE_2D, 0, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+        glBindTexture(GL_TEXTURE_2D, old);
+        glDeleteTextures(1, &copy);
+    }
+    else
+        glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
     GLenum err = glGetError();
     glPixelStorei(GL_PACK_ALIGNMENT, prev_pack);
     glReadBuffer(prev_read);
@@ -1993,6 +2142,11 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" OpenGL mode is double buffered.\n");
     else
         CONS_Printf(" OpenGL mode is NOT double buffered.\n");
+
+    GLint samples = 0;
+    glGetIntegerv(GL_SAMPLES, &samples);
+    if (cv_msaa.value > 0 || samples > 0)
+        CONS_Printf(" MSAA: %d samples.\n", samples);
 
     // Print state and debug info.
     CONS_Printf(" Set OpenGL video mode %dx%dx%d", w, h, cbpp);
@@ -2980,6 +3134,8 @@ void OGLRenderer::Render3DView(Actor *pov)
         glDrawBuffers(1, &color_only);
     }
 
+    if (cv_splats.value)
+        DrawAllSplats();
     if (!mp->fountains.empty())
         DrawFountains();
 

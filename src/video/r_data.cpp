@@ -955,7 +955,9 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
     // HACK, relies on the order of the GL numeric constants which should be always the same
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
-    GLfloat aniso = max_anisotropy ? max_anisotropy : cv_granisotropy.value;
+    // It helps surfaces seen at a slant, so not sprites and graphics.  They are better off without:
+    // some drivers smooth everything that has it, whatever the filter says.
+    GLfloat aniso = max_anisotropy ? max_anisotropy : mode == TEX_wall || mode == TEX_floor ? cv_granisotropy.value : 1;
     // Wrap mode: GL_CLAMP_TO_EDGE for sprites and LOD (menu/HUD graphics),
     // GL_REPEAT for wall and floor textures (tiling).
     GLenum wrap = (mode == TEX_wall || mode == TEX_floor) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
