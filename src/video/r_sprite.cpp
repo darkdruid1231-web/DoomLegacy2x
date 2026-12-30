@@ -27,6 +27,7 @@
 #include "g_actor.h"
 #include "g_decorate.h"
 
+#include "hardware/hw_block.h"
 #include "hardware/oglrenderer.hpp"
 #include "i_video.h"
 #include "command.h"
@@ -1095,6 +1096,17 @@ bool spritepres_t::Draw(const Actor *p)
     int lightlevel = -1; // fullbright
     if (!(state->frame & TFF_FULLBRIGHT) && p->subsector && p->subsector->sector)
         lightlevel = p->subsector->sector->lightlevel;
+    // Items and barrels as models.  They are drawn from the front only, and nothing of them moves.
+    if (cv_grblocks.value && alpha == 1 && !HasSides() && !(p->flags & (MF_SHADOW | MF_MISSILE | MF_CORPSE)) &&
+        mat->mode == TEX_sprite && !mat->tex.empty() && mat->tex[0].t && !mat->shader)
+    {
+        const block::kind_t kind = block::KindOf(SpriteName());
+        if (kind >= block::ROUND || p->flags & MF_SPECIAL)
+        {
+            oglrenderer->AddBlockItem(p->pos, mat, p->yaw, lightlevel, kind);
+            return true;
+        }
+    }
     if (cv_grsoft.value)
     {
         // fireballs and explosions shine; smoke and puffs are in no block and see-through

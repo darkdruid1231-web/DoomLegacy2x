@@ -34,6 +34,9 @@ struct shape_t
 /// \param held a weapon: it goes on below the picture
 shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held);
 
+/// The picture in an OpenGL texture, the first level of it that is not over \p largest texels wide or high.
+std::vector<unsigned char> ReadTexture(unsigned tex, int &width, int &height, int largest = 200);
+
 /// The same for an OpenGL texture.  Returns a new texture, or 0.
 unsigned MakeTexture(unsigned tex, bool held, float &depth);
 

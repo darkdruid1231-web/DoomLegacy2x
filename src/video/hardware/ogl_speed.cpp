@@ -47,6 +47,7 @@ static std::vector<Row> All()
             {"Fine grain", &cv_grgrain, 20, false, -1},
             {"Solid monsters", &cv_grsolid, 2, false, -1},
             {"Soft contact", &cv_grsoft, 1, false, -1},
+            {"Items made of blocks", &cv_grblocks, 1, false, -1},
             {"Smooth edges (FXAA)", &cv_grfxaa, 1, false, -1},
             {"Bloom", &cv_grbloom, 1, false, -1},
             {"Dark corners", &cv_grssao, 1, false, -1},
@@ -246,7 +247,8 @@ void Choose(int fps)
     // The two fogs, the grain and solid monsters change how a level looks: they stay as they are.
     for (const Row &r : rows)
         if ((r.cv == &cv_grfog || r.cv == &cv_grvolfog || r.cv == &cv_grgrain ||
-             r.cv == &cv_grsolid || r.cv == &cv_grsoft) && r.cv->value)
+             r.cv == &cv_grsolid || r.cv == &cv_grsoft ||
+             r.cv == &cv_grblocks) && r.cv->value)
         {
             ms += r.ms;
             sharing |= Shares(r);
