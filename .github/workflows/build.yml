@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - '!src/**/*.md'
+      - '!src/docs/**'
       - '.github/workflows/build.yml'
       - '.github/actions/**'
   pull_request:
@@ -13,6 +14,7 @@ on:
     paths:
       - 'src/**'
       - '!src/**/*.md'
+      - '!src/docs/**'
       - '.github/workflows/build.yml'
       - '.github/actions/**'
   # Everything, once a day: the slow netplay tests and the sanitizers are left out of pull requests.
