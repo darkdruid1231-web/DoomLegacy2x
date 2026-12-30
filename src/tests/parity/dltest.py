@@ -204,10 +204,10 @@ def blocks(path):
 
 
 def wad(path, lumps):
-    """Write a PWAD holding the lumps given as (name, text)."""
+    """Write a PWAD holding the lumps given as (name, text or bytes)."""
     data, directory, offset = b"", b"", 12
     for name, text in lumps:
-        body = text.encode("latin-1")
+        body = text if isinstance(text, bytes) else text.encode("latin-1")
         directory += offset.to_bytes(4, "little") + len(body).to_bytes(4, "little") + name.encode().ljust(8, b"\0")
         data += body
         offset += len(body)
