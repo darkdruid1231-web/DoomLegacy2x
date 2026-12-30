@@ -43,6 +43,15 @@ struct mpoint_t
     fixed_t x, y;
 };
 
+/// \brief Which part of the map a split-screen view shows.
+struct MapLook
+{
+    float zoom = 1;
+    bool follow = true; ///< centred on the player
+    mpoint_t centre;    ///< else on this
+    fixed_t width;      ///< as last drawn, in map units
+};
+
 /// \brief The in-game overhead map.
 ///
 /// There is only one global instance in use, called "automap".
@@ -90,6 +99,15 @@ class AutoMap
     // called after a map change
     // void Reset(const PlayerPawn *p);
 
+    /// A controller works the open map: zoom in (1) or out (-1), and move by a part of its width.
+    void Look(int zoom, float x, float y);
+    /// Centre on the player again and stay with them.
+    void Follow();
+    /// Leave a number in the middle of the map, and say so.
+    void Mark();
+    /// For tests: where the middle is, how much is seen, and whether it follows the player.
+    MapLook Looking() const;
+
     void addMark();
     void clearMarks();
     void restoreScaleAndLoc();
@@ -98,7 +116,7 @@ class AutoMap
     // drawing
     void Drawer();
     /// Split screen: draw p's map in the box (screen pixels) of p's view.
-    void DrawView(const PlayerPawn *p, int x, int y, int w, int h);
+    void DrawView(const PlayerPawn *p, MapLook &look, int x, int y, int w, int h);
     void clearFB(int color);
     void drawGrid(int color);
     void drawWalls();

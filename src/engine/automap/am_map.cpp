@@ -36,6 +36,7 @@
 
 #include "dstrings.h"
 #include "hud.h"
+#include "i_pad.h"
 #include "keys.h"
 
 #include "r_data.h"
@@ -149,6 +150,8 @@ static byte *AMcolor = NULL;
 // how much zoom-in per tic
 // goes to 2x in 1 second
 #define M_ZOOMIN 1.02f
+// the same with a controller
+#define AM_PADZOOM 1.04f
 // how much zoom-out per tic
 // pulls out to 0.5x in 1 second
 #define M_ZOOMOUT (1 / 1.02f)
@@ -568,11 +571,18 @@ void AM_maxOutWindowScale()
     AM_activateNewScale();
 }
 
+void AutoMap::Mark()
+{
+    if (!active)
+        return;
+    CONS_Printf("%s %d\n", AMSTR_MARKEDSPOT, markpointnum);
+    addMark();
+}
+
 // Handle events (user inputs) in automap mode
 bool AutoMap::Responder(event_t *ev)
 {
     static int cheatstate = 0;
-    static char buffer[20];
 
     bool rc = false;
 
@@ -650,9 +660,7 @@ bool AutoMap::Responder(event_t *ev)
                 CONS_Printf(grid ? AMSTR_GRIDON : AMSTR_GRIDOFF);
                 break;
             case AM_MARKKEY:
-                sprintf(buffer, "%s %d", AMSTR_MARKEDSPOT, markpointnum);
-                CONS_Printf(buffer);
-                addMark();
+                Mark();
                 break;
             case AM_CLEARMARKKEY:
                 clearMarks();
@@ -711,6 +719,43 @@ void AM_changeWindowScale()
         AM_maxOutWindowScale();
     else
         AM_activateNewScale();
+}
+
+void AutoMap::Look(int zoom, float x, float y)
+{
+    if (!active)
+        return;
+    if (zoom)
+    {
+        const fixed_t keys = mtof_zoommul;
+        mtof_zoommul = zoom > 0 ? AM_PADZOOM : 1 / AM_PADZOOM;
+        AM_changeWindowScale();
+        mtof_zoommul = keys;
+    }
+    if (x || y)
+    {
+        const mpoint_t keys = m_paninc;
+        m_paninc.x = m_w * fixed_t(x);
+        m_paninc.y = m_w * fixed_t(y);
+        changeWindowLoc();
+        m_paninc = keys;
+    }
+}
+
+void AutoMap::Follow()
+{
+    followplayer = true;
+    f_oldloc.x = fixed_t::FMAX; // the next tic puts them in the middle
+}
+
+MapLook AutoMap::Looking() const
+{
+    MapLook l;
+    l.follow = followplayer;
+    l.centre.x = m_x + m_w / 2;
+    l.centre.y = m_y + m_h / 2;
+    l.width = m_w;
+    return l;
 }
 
 // Updates on Game Tick
@@ -1302,6 +1347,8 @@ void AutoMap::drawThings(int colors, int colorrange)
 void AutoMap::drawMarks()
 {
     int i, fx, fy, w, h;
+    const float s = vid.dupy;
+    V_BeginTextBox(s, 0, 0); // placed by the pixel, like the lines
 
     for (i = 0; i < AM_NUMMARKPOINTS; i++)
     {
@@ -1309,14 +1356,15 @@ void AutoMap::drawMarks()
         {
             //      w = SHORT(marknums[i]->width);
             //      h = SHORT(marknums[i]->height);
-            w = 5; // because something's wrong with the wad, i guess
-            h = 6; // because something's wrong with the wad, i guess
+            w = 5 * vid.dupx; // because something's wrong with the wad, i guess
+            h = 6 * vid.dupy; // because something's wrong with the wad, i guess
             fx = CXMTOF(markpoints[i].x);
             fy = CYMTOF(markpoints[i].y);
             if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
-                marknums[i]->Draw(fx, fy, 0);
+                marknums[i]->Draw(fx / s, fy / s, 0);
         }
     }
+    V_EndTextBox(0);
 }
 
 void AM_drawCrosshair(int color)
@@ -1333,7 +1381,7 @@ void AM_drawCrosshair(int color)
         *((short *)fb + (f_w * (f_h + 1)) / 2) = color8to16[color & 255];
 }
 
-void AutoMap::DrawView(const PlayerPawn *p, int x, int y, int w, int h)
+void AutoMap::DrawView(const PlayerPawn *p, MapLook &look, int x, int y, int w, int h)
 {
     if (active || !p || !p->mp)
         return;
@@ -1352,8 +1400,28 @@ void AutoMap::DrawView(const PlayerPawn *p, int x, int y, int w, int h)
     scale_mtof = min_scale_mtof / 0.7f;
     if (scale_mtof > max_scale_mtof)
         scale_mtof = min_scale_mtof;
+
+    // as far as the player has zoomed, and no farther than there is anything to see
+    const float whole = scale_mtof.Float();
+    const float zoomed = whole * look.zoom;
+    if (zoomed < min_scale_mtof.Float())
+        scale_mtof = min_scale_mtof;
+    else if (zoomed > max_scale_mtof.Float())
+        scale_mtof = max_scale_mtof;
+    else
+        scale_mtof = zoomed;
+    look.zoom = scale_mtof.Float() / whole;
     scale_ftom = 1 / scale_mtof;
     InitVariables(); // centred on the pawn
+    if (!look.follow)
+    {
+        m_x = look.centre.x - m_w / 2;
+        m_y = look.centre.y - m_h / 2;
+        changeWindowLoc(); // not off the map
+    }
+    look.centre.x = m_x + m_w / 2;
+    look.centre.y = m_y + m_h / 2;
+    look.width = m_w;
 
     V_FillScreenBox(x, y, w, h, 0, 0, 0);
     if (rendermode == render_opengl)
@@ -1397,6 +1465,8 @@ void AutoMap::Drawer()
     // CONS_Printf("AM::Drawer\n");
     //  Map *mp and PlayerPawn *mpawn must now be set!
 
+    if (rendermode == render_opengl)
+        oglrenderer->Setup2DMode_Full(); // over the whole screen, wider than 4:3 too
     clearFB(BACKGROUND);
     if (grid)
         drawGrid(GRIDCOLORS);
@@ -1410,12 +1480,16 @@ void AutoMap::Drawer()
     drawMarks();
 
     if (rendermode == render_opengl)
+    {
         oglrenderer->ClearDrawColorAndLights();
+        oglrenderer->Setup2DMode();
+    }
 
     // mapname
     {
         const char *mapname = mp->info->nicename.c_str();
-        int y = vid.height - hud.stbarheight - 30;
+        // above what a controller's buttons do
+        int y = vid.height - hud.stbarheight - max(30, I_PadMapHelpHeight());
         font_t *font = font_t::GetMenuFont();
         font->DrawString(22 * vid.dupx, y - font->Height() * vid.dupy, mapname, V_SSIZE);
     }
