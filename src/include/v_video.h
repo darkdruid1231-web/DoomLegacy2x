@@ -127,6 +127,9 @@ extern font_t *big_font;
 
 /// color translation
 extern byte translationtables[MAXSKINCOLORS][256];
+/// How a player's sprite is recolored, or NULL.  Hexen's classes have their color in different
+/// shades, and none of them is green to begin with: \p original leaves the first color as it is.
+const byte *R_PlayerTranslation(int color, int pclass, bool original);
 extern byte *current_colormap; // for applying colormaps to Drawn Textures
 
 void VID_BlitLinearScreen(

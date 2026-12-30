@@ -375,7 +375,8 @@ void StampNetMove()
 /// -keys "esc down enter wait:70 type:hello look": one key press every few tics, posted like the
 /// keyboard's.  After each, a "KEY" line says which menu and item are showing; "look" only says.
 /// "tap:X:Y" and "click:X:Y" are a finger and the mouse, in thousandths of the window, and
-/// "swipe:X:Y:X:Y" a finger that moves.  "pad:N:..." works a virtual controller (see I_PadScript) and "quit" ends the run.
+/// "swipe:X:Y:X:Y" a finger that moves.  "pad:N:..." works a virtual controller (see I_PadScript),
+/// "do:fraglimit=5" is a console command, and "quit" ends the run.
 void PostKeys()
 {
     static std::vector<std::string> script;
@@ -420,6 +421,12 @@ void PostKeys()
     std::vector<int> keys;
     if (word == "look")
         ;
+    else if (word.compare(0, 3, "do:") == 0)
+    {
+        std::string command = word.substr(3);
+        std::replace(command.begin(), command.end(), '=', ' ');
+        COM.AppendText(va("%s\n", command.c_str()));
+    }
     else if (word == "shot")
         keys.push_back(KEY_F1);
     else if (word.compare(0, 5, "type:") == 0)

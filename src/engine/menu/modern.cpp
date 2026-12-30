@@ -10,6 +10,7 @@
 /// Drawing a page notes where everything is ("spots") for the mouse.
 
 #include "modern.h"
+#include "modern_draw.h"
 
 #include <algorithm>
 #include <ctype.h>
@@ -102,20 +103,7 @@ static void Style_OnChange()
 //  The look of each game
 //===========================================================================
 
-struct Theme
-{
-    Rgb a, b;    ///< the chosen row, left and right
-    Rgb hi, dk;  ///< its edges
-    Rgb title;   ///< headings
-    Rgb list;    ///< the large rows
-    Rgb accent;  ///< values
-    Rgb shade;   ///< over what is behind the menu
-    Rgb panel;   ///< boxes
-    int stone[3]; ///< the bar at the bottom, percent
-    const char *hero;
-};
-
-static const Theme &Look()
+const Theme &Look()
 {
     static const Theme doom = {{192, 28, 12}, {93, 17, 7}, {255, 106, 69}, {74, 8, 3}, {255, 74, 44}, {240, 52, 29},
                                {255, 208, 90}, {16, 3, 1}, {24, 13, 9}, {100, 94, 88}, "Your marine"};
@@ -134,9 +122,6 @@ static const Theme &Look()
     return D_IsChexQuest() ? chex : doom;
 }
 
-static const Rgb PAPER = {244, 230, 216}, DIM = {178, 158, 142}, WHITE = {255, 255, 255}, BLACK = {0, 0, 0},
-                 MARK = {255, 176, 46};
-static const canvas::Font BODY = canvas::BODY, HEAD = canvas::HEAD;
 
 //===========================================================================
 //  Where we are
@@ -639,7 +624,6 @@ static bool WithOthers()
 //  A game on this screen: its rules, and who is playing
 //---------------------------------------------------------------------------
 
-static bool PadNames();
 
 static struct
 {
@@ -1119,7 +1103,7 @@ void UsedPad(bool pad)
     pad_known = true;
 }
 
-static bool PadNames()
+bool PadNames()
 {
     if (cv_menubuttons.value)
         return cv_menubuttons.value == 1;
@@ -1182,7 +1166,7 @@ static float AtX(float x)
     return left_edge + x;
 }
 
-static void Panel(float x, float y, float w, float h, float alpha = 0.88f)
+void Panel(float x, float y, float w, float h, float alpha)
 {
     const Theme &t = Look();
     canvas::Fill(x, y, w, h, t.panel, alpha);
@@ -1190,7 +1174,7 @@ static void Panel(float x, float y, float w, float h, float alpha = 0.88f)
 }
 
 /// The bar behind the current row.
-static void Chosen(float x, float y, float w, float h, bool fade)
+void Chosen(float x, float y, float w, float h, bool fade)
 {
     const Theme &t = Look();
     if (fade)
@@ -1216,7 +1200,7 @@ static void Bright(Rgb &c)
 }
 
 /// Text cut off at a width.
-static void Fit(canvas::Font f, float size, float x, float y, float w, Rgb c, std::string s)
+void Fit(canvas::Font f, float size, float x, float y, float w, Rgb c, std::string s)
 {
     if (canvas::TextWidth(f, size, s) > w)
     {
@@ -1227,7 +1211,7 @@ static void Fit(canvas::Font f, float size, float x, float y, float w, Rgb c, st
     canvas::Text(f, size, x, y, c, s);
 }
 
-static void Centred(canvas::Font f, float size, float mid, float y, Rgb c, const std::string &s)
+void Centred(canvas::Font f, float size, float mid, float y, Rgb c, const std::string &s)
 {
     canvas::Text(f, size, mid - canvas::TextWidth(f, size, s) / 2, y, c, s);
 }
@@ -1419,11 +1403,16 @@ static void SideBox(const std::vector<Item> &items)
 /// The player, walking on the spot.
 static void DrawHero(int player, float x, float y, float w, float h)
 {
+    const LocalPlayerInfo &p = LocalPlayers[player];
+    DrawMarine(p.ptype, p.color, x, y, w, h);
+}
+
+void DrawMarine(int ptype, int color, float x, float y, float w, float h)
+{
     static std::unique_ptr<spritepres_t> pres;
     static int shown = -2, last = 0;
-    LocalPlayerInfo &p = LocalPlayers[player];
     const std::vector<int> &types = M_PawnTypes();
-    const int type = p.ptype >= 0 ? p.ptype : types.empty() ? 0 : types[0];
+    const int type = ptype >= 0 ? ptype : types.empty() ? 0 : types[0];
     if (!pres || shown != type)
     {
         pres.reset(new spritepres_t(pawn_aid[type]));
@@ -1440,7 +1429,7 @@ static void DrawHero(int player, float x, float y, float w, float h)
     Material *m = f->tex[0];
     // feet on one line, whatever the frame
     const float k = min(h / 74, w / 60);
-    const byte *remap = p.color > 0 && p.color < MAXSKINCOLORS ? translationtables[p.color] : NULL;
+    const byte *remap = R_PlayerTranslation(color, pawn_aid[type]->pclass, false);
     canvas::Picture(m, x + w / 2 - m->leftoffs * k, y + h - 14 - m->worldheight * k, m->worldwidth * k,
                     m->worldheight * k, remap, f->flip[0]);
 }
@@ -1661,7 +1650,7 @@ static void DrawSkills(const std::vector<Item> &items)
     }
 }
 
-static std::string Clock(int seconds)
+std::string Clock(int seconds)
 {
     char s[32];
     if (seconds >= 3600)
@@ -1877,7 +1866,7 @@ static void DrawLobby()
     AddSpot(x, 622, pw, 82, -1, 'p');
 }
 
-static std::string KeyNames(short (&gc)[2])
+std::string KeyNames(short (&gc)[2])
 {
     std::string s;
     for (int k : gc)

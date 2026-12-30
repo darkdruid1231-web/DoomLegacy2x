@@ -2506,6 +2506,16 @@ void OGLRenderer::DrawAutomapLine(const fline_t *line, const int color)
     glEnd();
 }
 
+bool OGLRenderer::WhereOnScreen(float wx, float wy, float wz, float &x, float &y) const
+{
+    GLdouble sx, sy, sz;
+    if (!gluProject(wx, wy, wz, seen_model, seen_proj, seen_port, &sx, &sy, &sz) || sz < 0 || sz > 1)
+        return false;
+    x = float(sx);
+    y = vid.height - float(sy);
+    return true;
+}
+
 void OGLRenderer::RenderPlayerView(PlayerInfo *player)
 {
     validcount++;
@@ -2554,6 +2564,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     phi = Degrees(yaw);
     theta = Degrees(pitch);
     Render3DView(player->pov);
+    glGetDoublev(GL_MODELVIEW_MATRIX, seen_model);
+    glGetDoublev(GL_PROJECTION_MATRIX, seen_proj);
+    glGetIntegerv(GL_VIEWPORT, seen_port);
 
     // render crosshair
     GLdouble chx, chy, chz; // Last one is a dummy.
@@ -2699,6 +2712,10 @@ void OGLRenderer::Render3DView(Actor *pov)
     // Collect dynamic lights for this frame (weapon flash + decorative emitters).
     CollectDynamicLights(pov);
 
+    // The shadow passes leave a viewport at the window's corner: in split screen this view is elsewhere.
+    GLint view_port[4];
+    glGetIntegerv(GL_VIEWPORT, view_port);
+
     // --- Shadow pass (Phase 2.3) ---
     shadow_active = false;
     shadow_caster_idx = -1;
@@ -2727,6 +2744,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                                 caster.radius);
             { DbgTimer _t(dbg_t_shadow); RenderShadowBSPNode(mp->numnodes - 1); }
             shadowmap.EndPass((GLuint)cur_fbo, viewportw, viewporth);
+            glViewport(view_port[0], view_port[1], view_port[2], view_port[3]);
             shadow_active = true;
         }
     }
@@ -2776,6 +2794,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 RenderShadowBSPNode(mp->numnodes - 1);
             }
             csm.EndCube((GLuint)cur_fbo, viewportw, viewporth);
+            glViewport(view_port[0], view_port[1], view_port[2], view_port[3]);
 
             framelight_shadow_tex[dists[si].idx] = csm.GetCubeTex();
         }

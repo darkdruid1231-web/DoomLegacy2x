@@ -142,6 +142,13 @@ static const short bot_strafe_dist[6] = {20, 32, 150, 150, 350, 650};
 // b_game.c:1238, indexed by the upper 4 bits of abs(angle)
 static const byte turn_forwspeed[] = {BOTSPEEDPER(99), BOTSPEEDPER(50), BOTSPEEDPER(15), BOTSPEEDPER(8),
                                       0, 0, 0, 0};
+
+/// How fast to walk while turning this far.  Right around is one step past the end of 1x's table.
+static byte TurnForwspeed(int delta)
+{
+    const unsigned i = (delta < 0 ? 0u - unsigned(delta) : unsigned(delta)) >> 28;
+    return turn_forwspeed[min(i, unsigned(sizeof(turn_forwspeed) - 1))];
+}
 // b_game.c:~188, same as 1x with NEWTICRATERATIO 1
 static const int botforwardmove1x[2] = {25, 50};
 static const int botsidemove1x[2] = {24, 40};
@@ -1608,7 +1615,7 @@ continue_node_walk:
         {
             // Execute follow the path.
             int delta = TurnTowardsPoint1x(path_x, path_y);
-            forwspeed = turn_forwspeed[unsigned(abs(delta)) >> 28];
+            forwspeed = TurnForwspeed(delta);
 
             if (tic_task_ != BB_path)
             {

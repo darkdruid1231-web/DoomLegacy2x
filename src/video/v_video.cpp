@@ -210,7 +210,8 @@ void Material::Draw(float x, float y, int scrn)
     if (box_scale > 0)
     {
         DrawStretched(box_x + (x - leftoffs) * box_scale, box_y + (y - topoffs) * box_scale,
-                      worldwidth * box_scale, worldheight * box_scale);
+                      worldwidth * box_scale, worldheight * box_scale,
+                      (scrn & V_MAP) ? current_colormap : NULL);
         return;
     }
 
@@ -226,9 +227,6 @@ void Material::Draw(float x, float y, int scrn)
         }
         return;
     }
-
-    bool masked = tex[0].t->Masked(); // means column_t based, in which case the current algorithm
-                                      // cannot handle y clipping
 
     int flags = scrn & V_FLAGMASK;
     scrn &= V_SCREENMASK;
@@ -261,13 +259,13 @@ void Material::Draw(float x, float y, int scrn)
     x -= leftoffs * scalex;
     y -= topoffs * scaley;
     x2 = min(int(x + worldwidth * scalex), vid.width);
-    y2 = masked ? int(y + worldheight * scaley) : min(int(y + worldheight * scaley), vid.height);
+    y2 = min(int(y + worldheight * scaley), vid.height);
     colfrac /= scalex;
     rowfrac /= scaley;
 
     // clipped upper left corner
     int x1 = max(int(x), 0);
-    int y1 = masked ? int(y) : max(int(y), 0);
+    int y1 = max(int(y), 0);
 
 #ifdef RANGECHECK
     if (y < 0 || y2 > vid.height)
@@ -277,6 +275,9 @@ void Material::Draw(float x, float y, int scrn)
         return;
     }
 #endif
+
+    if (x1 >= x2 || y1 >= y2)
+        return;
 
     // limits in LFB
     dest_tl += y1 * rb + x1 * bpp;               // top left
@@ -427,7 +428,7 @@ void LumpTexture::Draw(byte *dest_tl,
 // Draw the material stretched to fill exactly the given screen pixel rectangle.
 // OGL: maps to a normalized [0,1] quad. SW: computes colfrac/rowfrac to cover the
 // full image across w x h pixels regardless of the image's native dimensions.
-void Material::DrawStretched(float x, float y, float w, float h)
+void Material::DrawStretched(float x, float y, float w, float h, const byte *map)
 {
     if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
     {
@@ -435,7 +436,7 @@ void Material::DrawStretched(float x, float y, float w, float h)
         float r      = (x + w) / vid.width;
         float gl_top = 1.0f - y / vid.height;
         float gl_bot = 1.0f - (y + h) / vid.height;
-        oglrenderer->Draw2DGraphic(l, gl_bot, r, gl_top, this);
+        oglrenderer->Draw2DGraphic(l, gl_bot, r, gl_top, map ? R_TranslatedMaterial(this, map) : this);
         return;
     }
     // Fall through to SW path when OGL is not ready (e.g. loading screen).
@@ -457,7 +458,11 @@ void Material::DrawStretched(float x, float y, float w, float h)
     byte *dest_tr = dest_tl + (x2 - ix) * swpixel::Bpp();
     byte *dest_bl = dest_tl + (y2 - iy) * swpixel::RowBytes();
 
-    tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), fixed_t(0), colfrac, rowfrac, 0);
+    byte *const before = current_colormap;
+    if (map)
+        current_colormap = const_cast<byte *>(map);
+    tr.t->Draw(dest_tl, dest_tr, dest_bl, fixed_t(0), fixed_t(0), colfrac, rowfrac, map ? V_MAP : 0);
+    current_colormap = before;
 }
 
 // Draw the top draw_h rows of the image as if it were full_h pixels tall (no stretch).

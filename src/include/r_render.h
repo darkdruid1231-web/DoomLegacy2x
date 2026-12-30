@@ -137,6 +137,8 @@ class Rend
     void R_RenderBSPNode(int bspnum);
 
     void R_RenderPlayerView(PlayerInfo *player);
+    /// The pixel where the view just drawn has this point.  False: it is behind the player.
+    bool WhereOnScreen(const vec_t<fixed_t> &at, float &x, float &y) const;
 
     void R_RenderThickSideRange(drawseg_t *ds, int x1, int x2, ffloor_t *ffloor);
 

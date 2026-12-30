@@ -38,6 +38,11 @@ def play(keys, size=(1024, 768), args=()):
     if code != 0:
         print("\n".join(said[-5:]))
         dltest.fail("the game ended with %d" % code)
+    # player 1 is called what the user of the computer is called
+    for x in said:
+        if " -> Who is playing? 1- / " in x:
+            name = x.split(" / ", 1)[1]
+            return [y[:-len(name)] + "Doomguy" if y.endswith(" / " + name) else y for y in said]
     return said
 
 
@@ -158,6 +163,24 @@ elif HOW == "lobby":
     said = play(to + "enter wait:3 " + three + "enter pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 up up enter "
                 "wait:3 type:y wait:30 esc wait:3 enter wait:3 enter wait:3 enter wait:60 esc wait:3 down down down")
     expect(said, "type:p -> closed", "down -> Paused / Options")
+elif HOW == "match":
+    # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
+    def log():
+        return open(os.path.join(T, "stdout.txt"), errors="replace").read()
+    bots = "do:addbot wait:3 do:addbot wait:3 do:addbot wait:3 "
+    for dm in "0", "1":
+        play("wait:20 do:deathmatch=%s %swait:200 do:kill=me wait:40 do:exitlevel wait:90 " % (dm, bots) +
+             "enter wait:9 enter wait:60 enter wait:7000 do:exitlevel wait:90", args=["-warp", "1", "1"])
+        if log().count("StartMusic: D_INTER") != 2:
+            dltest.fail("two levels were to end")
+    # everybody is on their own without teams: bots get each other until the frag limit ends the level
+    play("wait:20 do:deathmatch=1 do:fraglimit=1 " + "do:addbot wait:3 " * 7 + "wait:9000", args=["-warp", "1", "1", "-nomonsters"])
+    if "StartMusic: D_INTER" not in log():
+        dltest.fail("no frags, or the frag limit does not end the level")
+    for wait, ends in (600, 0), (9000, 1):
+        play("wait:20 do:deathmatch=1 do:fraglimit=50 do:timelimit=1 wait:%d" % wait, args=["-warp", "1", "1"])
+        if ("StartMusic: D_INTER" in log()) != ends:
+            dltest.fail("a level of one minute " + ("goes on and on" if ends else "ended early"))
 else:
     dltest.fail("no such case")
 print("PASS")

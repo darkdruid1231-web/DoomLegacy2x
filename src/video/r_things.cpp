@@ -221,9 +221,9 @@ byte *spritepres_t::Translation(const Actor *p) const
     // player sprites are remapped with the usual colour tables.
     if (sk && sk->translation)
         return sk->translation;
-    if (drawcolor > 0 && drawcolor < MAXSKINCOLORS)
-        return translationtables[drawcolor];
-    return NULL;
+    // actors which are no players keep their own color 0
+    const PlayerPawn *pp = dynamic_cast<const PlayerPawn *>(p);
+    return const_cast<byte *>(R_PlayerTranslation(drawcolor, pp ? pp->pclass : 0, !pp || !game.multiplayer));
 }
 
 /// this does the actual work of drawing the sprite in the SW renderer

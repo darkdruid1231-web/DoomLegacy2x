@@ -4575,6 +4575,13 @@ void M_Say(const char *str)
 
 const char *M_SkillText(int skill)
 {
+    if (game.mode == gm_hexen)
+    {
+        // before a class is chosen: everybody has their own
+        static const char *const hexen[] = {"Very easy", "Easy", "Normal", "Hard", "Nightmare"};
+        if (std::string(Skill_MI[0].text) == "I'm too young to die.")
+            return hexen[skill];
+    }
     return (game.mode == gm_heretic ? HereticSkill_MI : Skill_MI)[skill].text;
 }
 

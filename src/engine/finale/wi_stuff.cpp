@@ -30,6 +30,7 @@
 
 #include "d_event.h"
 #include "hud.h"
+#include "match_screens.h"
 #include "wi_stuff.h"
 #include "g_umapinfo.h"
 
@@ -610,7 +611,7 @@ void Intermission::SlamBackground()
 {
     // Heretic has a different bg during statcount
     if (game.mode == gm_heretic && state == StatCount)
-        materials.Get("FLOOR16")->DrawFill(0, 0, vid.width / vid.dupx, vid.height / vid.dupy);
+        materials.Get("FLOOR16", TEX_floor)->DrawFill(0, 0, vid.width / vid.dupx, vid.height / vid.dupy);
     else if (rendermode == render_soft)
         memcpy(vid.screens[0], vid.screens[1], (size_t)vid.width * vid.height * vid.BytesPerPixel);
     else
@@ -1378,6 +1379,31 @@ void Intermission::Drawer()
     switch (state)
     {
         case StatCount:
+            if (match::Active())
+            {
+                match::Tally t;
+                t.map = lastlevelname;
+                t.next = nextlevelname;
+                t.seconds = time;
+                t.par = partime;
+                t.kills = total.kills;
+                t.items = total.items;
+                t.secrets = total.secrets;
+                t.left = cv_deathmatch.value ? count / TICRATE + 1 : -1;
+                if (game.netgame && cv_intermissiontime.value)
+                {
+                    const int vote = max(0, cv_intermissiontime.value * TICRATE - net_tics) / TICRATE + 1;
+                    t.left = t.left < 0 ? vote : min(t.left, vote);
+                }
+                t.counted = cv_deathmatch.value || count_stage >= 12;
+                for (size_t i = 0; !cv_deathmatch.value && i < plrs.size() && i < cnt.size(); i++)
+                {
+                    match::Tally::Counted c = {plrs[i], cnt[i].kills, cnt[i].items, cnt[i].secrets};
+                    t.players.push_back(c);
+                }
+                match::DrawTally(t);
+                break;
+            }
             // draw "<level> finished"
             WI_drawLF(lastlevelname);
 
@@ -1406,7 +1432,7 @@ void Intermission::Drawer()
             break;
     }
 
-    if (state == StatCount)
+    if (state == StatCount && !match::Active())
     {
         const int left = cv_intermissiontime.value * TICRATE - net_tics;
         game.DrawSkipVotes(cv_intermissiontime.value ? (left + TICRATE - 1) / TICRATE : -1);

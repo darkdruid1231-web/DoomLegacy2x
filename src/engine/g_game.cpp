@@ -67,6 +67,7 @@
 #include "f_finale.h"
 #include "hud.h"
 #include "m_menu.h"
+#include "match_screens.h"
 #include "modern.h"
 #include "wi_stuff.h"
 #include "n_netwait.h"
@@ -692,6 +693,8 @@ void GameInfo::Drawer()
             }
             else
                 R.R_RenderPlayerView(p);
+            if (!show_map)
+                match::LookForFriends(p);
         }
 
         if (rendermode == render_soft && cv_splitscreen.value)

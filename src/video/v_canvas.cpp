@@ -532,7 +532,36 @@ static bool Raster(Font f)
 /// Screen pixels to a unit of those letters.
 static float RasterScale(float size)
 {
-    return size * scale / 26;
+    return size * scale / 19; // they are 20 high, and hard to read when small
+}
+
+/// Those letters are green in Heretic and dark red in Hexen: the same shades of another color.
+static const byte *Tint(Rgb c)
+{
+    static std::map<std::pair<int, int>, std::vector<byte>> made;
+    std::vector<byte> &t = made[std::make_pair(int(game.mode), c.r << 16 | c.g << 8 | c.b)];
+    if (!t.empty())
+        return t.data();
+    byte pal[768];
+    fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
+    const float brightest = game.mode == gm_hexen ? 150 : 125; // of most of a letter
+    t.resize(256);
+    for (int i = 0; i < 256; i++)
+    {
+        const float light = min(1.0f, max(pal[i * 3], max(pal[i * 3 + 1], pal[i * 3 + 2])) / brightest);
+        const float want[3] = {c.r * light, c.g * light, c.b * light};
+        float least = 1e9f;
+        for (int k = 0; k < 256; k++)
+        {
+            const float r = pal[k * 3] - want[0], g = pal[k * 3 + 1] - want[1], b = pal[k * 3 + 2] - want[2];
+            if (r * r + g * g + b * b < least)
+            {
+                least = r * r + g * g + b * b;
+                t[i] = byte(k);
+            }
+        }
+    }
+    return t.data();
 }
 
 bool Available()
@@ -569,7 +598,10 @@ float Text(Font f, float size, float x, float middle, Rgb c, const std::string &
     {
         const float k = RasterScale(size);
         V_BeginTextBox(k, x * scale, middle * scale - big_font->Height() * k / 2);
-        big_font->DrawString(0, 0, s.c_str(), 0);
+        byte *const before = current_colormap;
+        current_colormap = const_cast<byte *>(Tint(c));
+        big_font->DrawString(0, 0, s.c_str(), V_MAP);
+        current_colormap = before;
         V_EndTextBox(0);
         if (GL())
             Page2D();

@@ -30,6 +30,7 @@
 #include "doomdef.h"
 
 #include "d_event.h"
+#include "match_screens.h"
 #include "hud.h"
 #include "splitlayout.h"
 
@@ -256,7 +257,7 @@ void HUD::DrawViewInfo(PlayerInfo *p, int vp)
         V_EndTextBox(vp);
     };
 
-    line(p->name.c_str(), true, 2);
+    line((p->name + match::PlaceAfterName(p)).c_str(), true, 2);
 
     float y = 12;
     for (const view_message_t &m : view_messages)
@@ -286,6 +287,8 @@ void HUD::DrawViewPanel(int vp, const std::vector<std::string> &lines, int curso
 
 void HUD::DrawSplitScores(int cell)
 {
+    if (match::Active())
+        return; // match::DrawInGame has them
     SplitCell c = SplitViewCell(1 + cv_splitscreen.value, cell, vid.width, vid.height);
     bool dm = cv_deathmatch.value;
     const char *score = dm ? "Frags" : "Kills";
@@ -369,6 +372,7 @@ void HUD::Ticker()
         while (!pl->messages.empty())
         {
             PlayerInfo::message_t &m = pl->messages.front();
+            match::Heard(pl, m.msg);
             // Message priority handled by replacement order in the message queue
 
             // in split screen a message belongs to its player's view, not to the whole screen
@@ -400,11 +404,13 @@ void HUD::Ticker()
     }
 
     // deathmatch rankings overlay if press key or while in death view
-    if (cv_deathmatch.value)
+    if (cv_deathmatch.value || match::Active())
     {
         extern bool gamekeydown[NUMINPUTS];
         if (gamekeydown[commoncontrols[gk_scores][0]] || gamekeydown[commoncontrols[gk_scores][1]])
             drawscore = !chat_on;
+        else if (!cv_deathmatch.value)
+            drawscore = false;
     }
     else
         drawscore = false;
@@ -548,8 +554,9 @@ void HUD::DrawCommon()
             font_t::GetMenuFont()->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
     }
 
-    // draw deathmatch rankings
-    if (drawscore)
+    if (match::Active())
+        match::DrawInGame(drawscore);
+    else if (drawscore) // draw deathmatch rankings
         HU_drawDeathmatchRankings();
 
     DrawTips();

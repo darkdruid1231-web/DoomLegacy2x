@@ -82,6 +82,21 @@ There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbe
 are made from the closest colors in the palette of the game (`include/skincolors.h`). In team
 play by color each is a team.
 
+## During co-op and deathmatch
+
+With the modern menus, a game with more than one player also shows:
+
+- **Co-op:** name and health over your friends, and everybody's health in the top right corner.
+- **Deathmatch:** your place, who leads, the limits, and who got whom.
+- **Dead:** who got you, the scores, and the button that brings you back.
+- **The scores key** (or button): the list of players, in co-op too.
+- **Several on one screen:** the name and place of each at the top of their part; the limits where
+  the parts meet. With three players the fourth part has the scores.
+- **End of a level:** the first three on a podium, the table, and the next level.
+
+Equal scores share a place. The classic menus keep the classic screens. In a deathmatch without
+teams all can hurt each other; `teamdamage` is about teams and co-op only.
+
 ## Pictures of the episodes
 
 An episode shows the map that the game draws between its levels. One without a map of its own
@@ -91,7 +106,8 @@ A second copy of the program makes that in the background, without a window, in 
 
 ## In the code
 
-`engine/menu/modern.cpp` has the pages, `video/v_canvas.cpp` draws (both renderers) and
+`engine/menu/modern.cpp` has the pages, `engine/menu/match_screens.cpp` the co-op and deathmatch
+screens, `video/v_canvas.cpp` draws (both renderers) and
 `engine/save_info.cpp` writes the pictures of the saved games and `engine/game_list.cpp` finds
 the games. `Menu` (`engine/menu/menu.cpp`)
 decides which set is showing. `tests/parity/run_modern_menus.py` tests them, and

@@ -164,6 +164,8 @@ static GameFile Identify(const std::string &file, const Directory &d)
         maps += d.Has(va("MAP%02d", i));
     for (int e = 1; e < 10; e++)
         episodes += d.Has(va("E%dM1", e));
+    if (g.id == "heretic")
+        episodes = min(episodes, 5); // the sixth is three spare levels, and in no menu
     if (!g.runs)
         g.info = "Doom Legacy can't run it yet.";
     else if (g.id == "hexen")

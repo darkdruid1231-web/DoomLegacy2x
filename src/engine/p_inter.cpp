@@ -1244,7 +1244,9 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
         // added teamplay and teamdamage
         // (a Heretic or Hexen demo plays by vanilla rules: players in a cooperative game hurt each other)
-        if (s && s->player && (s->player->team == player->team) && !cv_teamdamage.value && (s != this) &&
+        // in a deathmatch without teams everybody has team 0, and is on their own
+        if (s && s->player && (s->player->team == player->team) && (player->team || !cv_deathmatch.value) &&
+            !cv_teamdamage.value && (s != this) &&
             !(demoplayback && game.mode >= gm_heretic))
             return false;
 

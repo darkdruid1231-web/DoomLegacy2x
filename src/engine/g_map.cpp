@@ -2011,9 +2011,13 @@ void Map::ExitMap(Actor *activator, int next, int ep)
 void Map::UpdateSpecials()
 {
     //  LEVEL TIMER
-    if (cv_timelimit.value && maptic > unsigned(cv_timelimit.value))
-        ExitMap(NULL, 0);
-
+    if (cv_timelimit.value && maptic > unsigned(cv_timelimit.value) * 60 * TICRATE) // minutes
+    {
+        // also when there is no exit, as with a frag limit
+        const int next = ResolveExitMap(info, 0);
+        for (PlayerInfo *p : players)
+            p->ExitLevel(next, 0);
+    }
 }
 
 //==========================================================================
