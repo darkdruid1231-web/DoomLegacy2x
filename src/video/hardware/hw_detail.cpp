@@ -251,7 +251,7 @@ static void Prepare()
 
 bool Possible(int width, int height)
 {
-    if (width < 8 || height < 8 || width > 512 || height > 512)
+    if (width < 3 || height < 3 || width > 640 || height > 512) // letters are small, wide titles large
         return false;
     Prepare();
     return works;

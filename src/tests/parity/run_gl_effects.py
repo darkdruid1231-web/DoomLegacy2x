@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every effect of the OpenGL renderer changes the view a little and nothing else: the picture stays
-about as bright and as colorful as it was, and the weapon and the status bar stay as they are.
+about as bright and as colorful as it was, and the weapon and the status bar stay as they are
+(but for a redrawn status bar).
 Bloom used to darken everything, ambient occlusion turned it red, fog black and sunbeams white.
 
 Usage: run_gl_effects.py <DOOM1.WAD> <2x dir>
@@ -62,8 +63,8 @@ means = [sum(plain[k:cut:3]) / (cut // 3) for k in range(3)]
 for name, picture in pictures.items():
     if name == "none":
         continue
-    if picture[cut:] != plain[cut:]:
-        dltest.fail("%s: the status bar changed" % name)
+    if (picture[cut:] != plain[cut:]) != ("redrawn" in name):  # that one is meant for the status bar too
+        dltest.fail("%s: the status bar %s" % (name, "changed" if picture[cut:] != plain[cut:] else "is not redrawn"))
     changed = sum(a != b for a, b in zip(picture[:cut:3], plain[:cut:3])) / (cut // 3)
     ratio = [sum(picture[k:cut:3]) / (cut // 3) / means[k] for k in range(3)]
     print("%-16s %5.1f%% of the view changed, brightness x %.2f %.2f %.2f" % ((name, changed * 100) + tuple(ratio)))

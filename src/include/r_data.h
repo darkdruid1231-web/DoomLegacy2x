@@ -172,6 +172,7 @@ class Texture : public cacheitem_t
   public:
     unsigned gl_param_sig = 0; ///< signature of the sampler params last applied (0 = none); lets Material skip redundant glTexParameter calls
     bool gl_redrawn = false; ///< the OpenGL texture is a larger one, see hw_detail.h
+    bool gl_picture = false; ///< redrawn for the menus or the status bar
     GLuint gl_shape = 0;     ///< its normals and thickness, see hw_solid.h
     float gl_depth = 0;
     unsigned gl_level = 0;   ///< which level it was last seen in, counted from the start of the program
