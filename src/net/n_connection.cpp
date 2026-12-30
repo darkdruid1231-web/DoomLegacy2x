@@ -330,7 +330,7 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
     if (fresh > 0)
     {
         std::string refusal;
-        if (!netserver::CheckJoin(cv_allownewplayers.value != 0, false, int(game.Players.size()),
+        if (!netserver::CheckJoin(cv_allownewplayers.value != 0, false, NetWait_Players(),
                                   fresh, cv_maxplayers.value, refusal))
         {
             snprintf(temp, sizeof(temp), "%s", refusal.c_str());
