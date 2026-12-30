@@ -720,6 +720,29 @@ int I_SetVideoMode(int modeNum)
     return 1;
 }
 
+bool I_WantOpenGL()
+{
+    if (M_CheckParm("-opengl"))
+        return true;
+    // frame dumps have always been of the software renderer unless told otherwise
+    if (M_CheckParm("-software") || M_CheckParm("-dedicated") || headless::Active() || FrameDumpCapture())
+        return false;
+    return I_OnSteamDeck();
+}
+
+/// Can a window with OpenGL be opened at all?
+static bool OpenGLWorks()
+{
+    SDL_Window *win = SDL_CreateWindow("Doom Legacy", 320, 200, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+    SDL_GLContext ctx = win ? SDL_GL_CreateContext(win) : NULL;
+    const bool works = ctx != NULL;
+    if (ctx)
+        SDL_GL_DestroyContext(ctx);
+    if (win)
+        SDL_DestroyWindow(win);
+    return works;
+}
+
 bool I_StartupGraphics()
 {
     if (graphics_started)
@@ -741,7 +764,14 @@ bool I_StartupGraphics()
     vid.width = BASEVIDWIDTH;
     vid.height = BASEVIDHEIGHT;
 
-    if (M_CheckParm("-opengl"))
+    bool opengl = I_WantOpenGL();
+    if (opengl && !M_CheckParm("-opengl") && !OpenGLWorks())
+    {
+        CONS_Printf("OpenGL does not work here (%s), using the software renderer.\n", SDL_GetError());
+        opengl = false;
+    }
+
+    if (opengl)
     {
         // OpenGL mode
         rendermode = render_opengl;

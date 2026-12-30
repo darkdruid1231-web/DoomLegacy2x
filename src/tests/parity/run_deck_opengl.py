@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""A Steam Deck starts with OpenGL, other computers in software; -opengl and -software decide.
+Settings made in software are taken along the first time, and where OpenGL does not work the
+Deck gets the software renderer.
+
+Usage: run_deck_opengl.py <DOOM1.WAD> <2x dir>
+"""
+import os
+import time
+
+import dltest
+
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+T = dltest.workdir()
+
+
+def start(name, deck, *args, driver="offscreen", saved=()):
+    """Which renderer the game starts with, and what it says."""
+    work = os.path.join(T, name)
+    os.makedirs(os.path.join(work, "legacy"))
+    for file, text in saved:
+        dltest.write(os.path.join(work, "legacy", file), text)
+    env = dltest.environment(home=work, SteamDeck=deck)
+    env["SDL_VIDEODRIVER"] = driver
+    ask = os.path.join(work, "ask.cfg")
+    dltest.write(ask, "viewsize\n")
+    logs = [os.path.join(work, f) for f in ("run.log", "stdout.txt", "stderr.txt")]
+    game = dltest.Game([dltest.exe(d2), "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
+                        "-warp", "1", "1", "+exec", ask] + list(args), cwd=work, log=logs[0], limit=40, env=env)
+    while True:
+        said = dltest.read(*[f for f in logs if os.path.exists(f)])
+        gl, soft = "GL init: no errors" in said, "I_StartupGraphics: windowed" in said
+        if '"viewsize" is' in said and (gl or soft):
+            return ("OpenGL" if gl else "software"), said
+        if not game.alive():
+            return "nothing", said
+        time.sleep(0.2)
+
+
+def expect(renderer, name, *args, **more):
+    got, said = start(name, *args, **more)
+    print("%-10s %s" % (name, got))
+    if got != renderer:
+        dltest.fail("%s: %s instead of %s" % (name, got, renderer))
+    return said
+
+
+if start("asked", 0, "-opengl")[0] != "OpenGL":
+    dltest.skip("skipped: no OpenGL without a screen here")
+expect("software", "pc", 0)
+expect("OpenGL", "deck", 1)
+expect("software", "refused", 1, "-software")
+expect("software", "nogl", 1, driver="dummy")
+said = expect("OpenGL", "moved", 1, saved=[("config.cfg", 'viewsize "8"\n')])
+if '"viewsize" is "8"' not in said:
+    dltest.fail("the settings made in software are lost")
+said = expect("OpenGL", "kept", 1, saved=[("config.cfg", 'viewsize "8"\n'), ("glconfig.cfg", 'viewsize "9"\n')])
+if '"viewsize" is "9"' not in said:
+    dltest.fail("the OpenGL settings were overwritten")
+print("PASS")
