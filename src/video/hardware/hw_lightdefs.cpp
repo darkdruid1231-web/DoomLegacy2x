@@ -317,12 +317,14 @@ void HWR_SetSpriteLightType(int num, int flags)
 
 bool GetSpriteLightOverride(int sprite, FrameLight &out)
 {
-    if (!g_anyOverride)
-        return false;
     for (size_t i = 0; i < sizeof(s_sprLightMap) / sizeof(s_sprLightMap[0]); i++)
     {
         if (s_sprLightMap[i].sprite != sprite)
             continue;
+        // Without a script the torches, lamps and candles have the built-in lights of 1.x, and
+        // the shots those of spriteLightTable.
+        if (!g_anyOverride && s_sprLightMap[i].num < 7)
+            return false;
         const SprLightOverride &o = g_sprOverride[s_sprLightMap[i].num];
         if (!(o.dynSet || o.corSet || o.typeSet))
         {

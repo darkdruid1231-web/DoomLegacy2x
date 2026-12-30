@@ -43,8 +43,14 @@ A setting that does nothing at the moment is gray, and the box beside it says wh
 renderer has it, or something else has to be on first. *Quality: Medium (changed)* means that one
 of the settings it stands for was changed since.
 
-A resolution or a kind of window is used when you press Enter or A on it. The game then asks
-whether to keep it, and goes back after 15 seconds without an answer.
+**Display mode** is *Full Screen*, *Borderless* (a window as large as the screen, so the mouse can go
+to a second screen and other programs come up at once) or *Windowed*. **Aspect ratio** has the
+shapes that the screen can show in that mode, and **Resolution** the sizes that have the shape. In a
+borderless window the picture may be smaller than the screen: it is enlarged, with black bars where
+the shapes differ (`borderlesssize` in the console).
+
+What you choose in these three is used when you press Enter or A. The game then asks whether to
+keep it, and goes back after 15 seconds without an answer.
 
 ## Choosing the game
 

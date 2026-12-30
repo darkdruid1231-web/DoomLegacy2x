@@ -503,11 +503,13 @@ static Item Percent(const char *name, consvar_t &cv, const char *help, int hi = 
 
 /// What is chosen but not in use yet.  A new size or window comes only with A: it is a step
 /// that may leave the screen black.
-static int picked_mode = -1, picked_window = -1;
+static int picked_window = -1;
+static videosize_t picked_size = {0, 0};
 
 static void ForgetPicks()
 {
-    picked_mode = picked_window = -1;
+    picked_window = -1;
+    picked_size = {0, 0};
 }
 
 /// The picture before the change, which comes back when nobody says that the new one is good.
@@ -524,8 +526,20 @@ static void UseMode(int width, int height, int window)
 {
     if (cv_fullscreen.value != window)
         cv_fullscreen.Set(window);
+    if (window == 2)
+    {
+        int w, h;
+        I_GetDesktopResolution(w, h);
+        if (w == width && h == height)
+            cv_borderless_size.Set(cv_borderless_size.defaultvalue);
+        else
+            cv_borderless_size.Set((std::to_string(width) + "x" + std::to_string(height)).c_str());
+        vid.setmodeneeded = 1; // any
+        return;
+    }
     cv_scr_width.Set(width);
     cv_scr_height.Set(height);
+    cv_aspectratio.Set(0); // the classic menus must not leave this one out
     vid.setmodeneeded = I_GetVideoModeForSize(width, height) + 1;
 }
 
@@ -576,49 +590,145 @@ void Ticker()
         AskTrial((left + TICRATE - 1) / TICRATE);
 }
 
-static Item WindowItem()
+/// The picture as chosen on the page, in use or not.
+static int WindowNow() { return max(0, min(2, cv_fullscreen.value)); }
+static int WindowPicked() { return picked_window < 0 ? WindowNow() : picked_window; }
+
+static videosize_t SizePicked()
 {
-    static const std::vector<std::string> words = {"In a window", "Full screen", "Borderless"};
-    const int now = max(0, min(2, cv_fullscreen.value)), at = picked_window < 0 ? now : picked_window;
-    Item i("Display", "Borderless fills the screen and lets you switch to other programs at once.");
-    i.console = cv_fullscreen.name;
-    i.standard = words[1];
-    i.value = words[at];
-    i.step = [at](int d) { picked_window = (at + d + 3) % 3; };
-    if (at != now)
+    videosize_t now = {vid.width, vid.height};
+    return picked_size.w ? picked_size : now;
+}
+
+/// The one of these sizes that is nearest to another.
+static videosize_t Nearest(const std::vector<videosize_t> &sizes, videosize_t to)
+{
+    videosize_t best = to;
+    long least = -1;
+    for (const videosize_t &s : sizes)
+    {
+        const long d = labs(long(s.w) - to.w) + labs(long(s.h) - to.h);
+        if (least < 0 || d < least)
+        {
+            least = d;
+            best = s;
+        }
+    }
+    return best;
+}
+
+static std::string ShapeName(int shape)
+{
+    static const std::pair<int, const char *> names[] = {{5, "5:4"},    {4, "4:3"},   {3, "3:2"},  {10, "16:10"},
+                                                         {16, "16:9"}, {21, "21:9"}, {32, "32:9"}};
+    for (const auto &n : names)
+        if (n.first == shape)
+            return n.second;
+    return "Other";
+}
+
+static std::string SizeName(videosize_t s) { return std::to_string(s.w) + " x " + std::to_string(s.h); }
+
+/// A of a row that has something new to use.
+static Item Offer(Item i, bool changed)
+{
+    if (changed)
     {
         i.verb = "Use it";
         i.value += " ?";
         i.help += "\nNot in use yet.";
-        i.go = [at] { TryMode(vid.width, vid.height, at); };
     }
+    if (picked_window >= 0 || picked_size.w)
+        i.go = [] { TryMode(SizePicked().w, SizePicked().h, WindowPicked()); };
     return i;
+}
+
+static Item WindowItem()
+{
+    static const std::vector<std::string> words = {"Windowed", "Full Screen", "Borderless"};
+    const int at = WindowPicked();
+    Item i("Display mode", "Borderless fills the screen too, and lets you switch to other programs at once.");
+    i.console = cv_fullscreen.name;
+    i.standard = words[1];
+    i.value = words[at];
+    i.step = [at](int d) {
+        picked_window = (at + d + 3) % 3; // Full Screen, Borderless, Windowed
+        if (picked_window == WindowNow())
+            picked_window = -1;
+        picked_size = {0, 0};
+        const std::vector<videosize_t> sizes = I_VideoSizes(WindowPicked());
+        const videosize_t now = {vid.width, vid.height}, closest = Nearest(sizes, now);
+        if (closest.w != now.w || closest.h != now.h)
+            picked_size = closest; // the screen does not have the size of now in that mode
+    };
+    return Offer(i, at != WindowNow());
+}
+
+static Item ShapeItem()
+{
+    const videosize_t at = SizePicked();
+    const int shape = I_AspectRatioOf(at.w, at.h);
+    int w, h;
+    I_GetDesktopResolution(w, h);
+    Item i("Aspect ratio", ("The shape of the picture. Your screen is " + ShapeName(I_AspectRatioOf(w, h)) +
+                            ". Only shapes that it can show are here.").c_str());
+    if (I_AspectRatioOf(w, h) < 0)
+        i.help = "The shape of the picture. Only shapes that your screen can show are here.";
+    i.value = ShapeName(shape);
+    i.step = [at, shape](int d) {
+        const std::vector<videosize_t> sizes = I_VideoSizes(WindowPicked());
+        std::vector<int> shapes;
+        for (int s : {5, 4, 3, 10, 16, 21, 32, -1})
+            for (const videosize_t &z : sizes)
+                if (I_AspectRatioOf(z.w, z.h) == s)
+                {
+                    shapes.push_back(s);
+                    break;
+                }
+        if (shapes.empty())
+            return;
+        const int n = int(shapes.size());
+        int k = int(std::find(shapes.begin(), shapes.end(), shape) - shapes.begin());
+        k = k == n ? 0 : (k + d + n) % n;
+        std::vector<videosize_t> fit;
+        for (const videosize_t &z : sizes)
+            if (I_AspectRatioOf(z.w, z.h) == shapes[k])
+                fit.push_back(z);
+        const videosize_t now = {vid.width, vid.height};
+        // back at the shape of now: what is in use, else what is nearest to it
+        picked_size = shapes[k] == I_AspectRatioOf(now.w, now.h) ? videosize_t{0, 0} : Nearest(fit, now);
+    };
+    return Offer(i, shape != I_AspectRatioOf(vid.width, vid.height));
 }
 
 static Item SizeItem()
 {
-    const int n = I_NumVideoModes();
-    const std::string now = std::to_string(vid.width) + "x" + std::to_string(vid.height);
-    Item i("Resolution", "The size of the picture. Smaller ones run faster and look coarser.");
-    i.value = now;
-    int at = picked_mode;
-    if (at < 0 || at >= n)
-        at = n ? I_GetVideoModeForSize(vid.width, vid.height) : 0;
-    i.step = [at, n](int d) { picked_mode = max(0, min(n - 1, at + d)); };
-    const char *name = n ? I_GetVideoModeName(at) : NULL;
-    if (picked_mode >= 0 && name && now != name)
-    {
-        i.verb = "Use it";
-        i.value = std::string(name) + " ?";
-        i.help += "\nNot in use yet.";
-        const std::string size = name;
-        i.go = [size] {
-            int w = 0, h = 0;
-            if (sscanf(size.c_str(), "%dx%d", &w, &h) == 2)
-                TryMode(w, h, cv_fullscreen.value);
-        };
-    }
-    return Needs(i, cv_fullscreen.value != 2, "A borderless picture is always as large as the screen.");
+    const videosize_t at = SizePicked();
+    int w, h;
+    I_GetDesktopResolution(w, h);
+    Item i("Resolution", ("The size of the picture. Your screen has " + SizeName({w, h}) +
+                          ". Smaller ones run faster and look coarser.").c_str());
+    i.value = SizeName(at);
+    i.step = [at](int d) {
+        std::vector<videosize_t> fit;
+        for (const videosize_t &z : I_VideoSizes(WindowPicked()))
+            if (I_AspectRatioOf(z.w, z.h) == I_AspectRatioOf(at.w, at.h))
+                fit.push_back(z);
+        if (fit.empty())
+            return;
+        std::sort(fit.begin(), fit.end(), [](const videosize_t &a, const videosize_t &b) {
+            return a.w != b.w ? a.w < b.w : a.h < b.h;
+        });
+        int k = 0;
+        while (k < int(fit.size()) && (fit[k].w < at.w || (fit[k].w == at.w && fit[k].h < at.h)))
+            k++;
+        const bool exact = k < int(fit.size()) && fit[k].w == at.w && fit[k].h == at.h;
+        k = max(0, min(int(fit.size()) - 1, k + (d > 0 && !exact ? 0 : d)));
+        picked_size = fit[k];
+        if (fit[k].w == vid.width && fit[k].h == vid.height)
+            picked_size = {0, 0};
+    };
+    return Offer(i, at.w != vid.width || at.h != vid.height);
 }
 
 static Item ViewItem()
@@ -672,9 +782,8 @@ static std::vector<Item> GraphicsItems(int tab)
         case GFX_SCREEN:
         {
             r.push_back(WindowItem());
+            r.push_back(ShapeItem());
             r.push_back(SizeItem());
-            r.push_back(Var("Shape", cv_aspectratio, "Which resolutions are on offer in the row above: all, or those of "
-                                                     "one shape."));
             r.push_back(Var("VSync", cv_vsync, "Without it the picture can tear. Adaptive waits only when the game is "
                                                "fast enough."));
             r.push_back(Var("Smooth motion", cv_interpolate, "Draws frames between the game's 35 steps a second."));
@@ -2945,7 +3054,6 @@ static void Step(int by)
     if (to == t.row)
         return;
     t.row = to;
-    ForgetPicks();
     S_StartLocalAmbSound(sfx_menu_move);
 }
 

@@ -236,13 +236,30 @@ elif HOW == "video":
     VIDEO = "wait:20 esc down down down enter pgdn pgdn down down down down down enter "
     said = play(VIDEO + "right look enter wait:3 look wait:560 look right enter wait:3 enter look down down down down "
                         "down down look right pgdn down down right down look pgdn pgdn pgdn esc esc")
-    expect(said, "look -> Video: Screen / Display = Borderless ?", "look -> message: Keep this picture?",
-           "look -> Video: Screen / Display = Full screen",  # by itself
-           "look -> Video: Screen / Display = Borderless",
+    expect(said, "look -> Video: Screen / Display mode = Borderless ?", "look -> message: Keep this picture?",
+           "look -> Video: Screen / Display mode = Full Screen",  # by itself
+           "look -> Video: Screen / Display mode = Borderless",
            # the software renderer has none, so it does not change
            "look -> Video: Screen / Smooth edges (MSAA) = Off", "right -> Video: Screen / Smooth edges (MSAA) = Off",
            "right -> Video: Classic / Wide status bar = No", "pgdn -> Video: Lights / Dynamic lights = On",
            "pgdn -> Video: Fog and sun / Fog = On", "esc -> Options: Video / Screen and resolution")
+
+    # first a shape, then the sizes that have it, and the picture of a borderless window may be a smaller one;
+    # nothing changes before the question
+    config = os.path.join(T, "home", "legacy", "config.cfg")
+    # (without a screen the picture itself stays the one that -width and -height say)
+    said = play(VIDEO + "down look right look down look left look enter wait:3 enter wait:3 esc esc")
+    shape = [x.split(" = ")[1] for x in said if "Aspect ratio = " in x]
+    size = [x.split(" = ")[1] for x in said if "Resolution = " in x and x.endswith("?")]
+
+    def fits(shape, size):
+        w, h = [int(x) for x in size.replace(" ?", "").split(" x ")]
+        a, b = [int(x) for x in shape.replace(" ?", "").split(":")]
+        return abs(w * b / float(h * a) - 1) < 0.031
+    if not shape[-1].endswith("?") or shape[0] in shape[-1] or not size or not all(fits(shape[-1], x) for x in size):
+        dltest.fail("the sizes do not have the shape: %s %s" % (shape, size))
+    if 'borderlesssize "%s"' % size[-1].replace(" ?", "").replace(" ", "") not in dltest.read(config):
+        dltest.fail("the size is not kept: %s" % size)
 
     # OpenGL has them all.  What was changed by hand is still there after a new start.
     def gl(keys):

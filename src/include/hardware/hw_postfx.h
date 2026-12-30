@@ -29,6 +29,9 @@ class ShaderProg;
 
 /// Corrects the gamma of the finished frame, just before it is shown.
 void DrawGammaPass(const float gamma[3]);
+/// The same for a picture of width x height in the lower left corner of the window: it is enlarged until it
+/// fills the window, with black bars where the shapes differ.
+void DrawStretchPass(const float gamma[3], int width, int height);
 
 /// Post-processing pipeline: bloom and SSAO.
 /// Renders the scene to an FBO, then composites effects before swap.

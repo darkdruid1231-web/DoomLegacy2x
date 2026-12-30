@@ -1224,6 +1224,11 @@ void PostFX::ApplyEffects()
 
 void DrawGammaPass(const float gamma[3])
 {
+    DrawStretchPass(gamma, 0, 0);
+}
+
+void DrawStretchPass(const float gamma[3], int width, int height)
+{
     static SDL_GLContext made_for = NULL;
     static GLuint program = 0, texture = 0;
     static GLint inverse = -1;
@@ -1256,6 +1261,12 @@ void DrawGammaPass(const float gamma[3])
 
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+    const bool stretch = width > 0 && height > 0 && (width != w || height != h);
+    if (!stretch)
+    {
+        width = w;
+        height = h;
+    }
 
     GLint old_program, old_unit, old_texture, viewport[4];
     glGetIntegerv(GL_CURRENT_PROGRAM, &old_program);
@@ -1270,13 +1281,26 @@ void DrawGammaPass(const float gamma[3])
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_STENCIL_TEST);
-    glViewport(0, 0, w, h);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, w, h, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, width, height, 0);
+
+    if (stretch)
+    {
+        GLfloat old_clear[4];
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, old_clear);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glClearColor(old_clear[0], old_clear[1], old_clear[2], old_clear[3]);
+    }
+    const float scale = std::min(float(w) / width, float(h) / height);
+    const int across = int(width * scale + 0.5f), down = int(height * scale + 0.5f);
+    glViewport((w - across) / 2, (h - down) / 2, across, down);
 
     glUseProgram(program);
     glUniform3f(inverse, 1.0f / gamma[0], 1.0f / gamma[1], 1.0f / gamma[2]);

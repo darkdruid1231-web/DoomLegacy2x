@@ -273,7 +273,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     if (sm)
                     {
                         const float top = SpriteTop(sm->topoffs, sm->worldheight);
-                        fl.coronaz = da->pos.z.Float() + top - 0.5f * sm->worldheight;
+                        fl.coronaz = da->pos.z.Float() + top - (fl.ltype == SPLT_FIRE ? 0.3f : 0.5f) * sm->worldheight; // a flame is at the top
                     }
                 }
                 // Phobiata's lantern posts are COLU things whose sprite is a blank 64x128 placeholder;
@@ -382,8 +382,10 @@ void OGLRenderer::BuildLightGrid()
 static GLuint GetDynLightTex()
 {
     static GLuint tex = 0;
-    if (!tex)
+    static SDL_GLContext made_for = NULL;
+    if (made_for != SDL_GL_GetCurrentContext())
     {
+        made_for = SDL_GL_GetCurrentContext(); // a new window: the old texture went with the old one
         static unsigned char data[128 * 128 * 4];
         for (int i = 0; i < 128; i++)
             for (int j = 0; j < 128; j++)
@@ -1697,7 +1699,7 @@ void OGLRenderer::FinishFrame()
             int w = SCREEN_W(screen);
             int h = SCREEN_H(screen);
             if (screen)
-                SDL_GetWindowSizeInPixels(screen, &w, &h);
+                PictureSize(w, h);
             std::vector<unsigned char> px;
             const unsigned char *data = NULL;
             if (w > 0 && h > 0)
@@ -1717,7 +1719,10 @@ void OGLRenderer::FinishFrame()
     }
     {
         float gamma[3];
-        if (I_GetGamma(gamma))
+        const bool wanted = I_GetGamma(gamma);
+        if (I_PictureStretched())
+            DrawStretchPass(gamma, vid.width, vid.height);
+        else if (wanted)
             DrawGammaPass(gamma);
     }
     SDL_GL_SwapWindow(screen); // Double buffered OpenGL goodness.
@@ -1754,7 +1759,7 @@ bool OGLRenderer::WriteScreenshot(const char *fname)
     if (!screen || !fname)
         return false;
     int w = 0, h = 0;
-    SDL_GetWindowSizeInPixels(screen, &w, &h);
+    PictureSize(w, h);
     if (w <= 0 || h <= 0)
         return false;
 
@@ -1905,7 +1910,10 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     for (int msaa = cv_msaa.value;; msaa = msaa > 2 ? msaa / 2 : 0)
     {
         ask_msaa(msaa);
-        screen = SDL_CreateWindow("Doom Legacy", w, h, surfaceflags);
+        int across = w, down = h;
+        if (displaymode == 2)
+            I_GetDesktopResolution(across, down);
+        screen = SDL_CreateWindow("Doom Legacy", across, down, surfaceflags);
         glCtx = screen ? SDL_GL_CreateContext(screen) : NULL;
         if (glCtx)
             break;
@@ -2059,11 +2067,22 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     return true;
 }
 
+/// What is drawn has this many pixels: those of the window, unless the picture is enlarged to fill it.
+void OGLRenderer::PictureSize(int &w, int &h) const
+{
+    if (I_PictureStretched())
+    {
+        w = vid.width;
+        h = vid.height;
+    }
+    else // pixels, which on a high-density screen are more than the window's size
+        SDL_GetWindowSizeInPixels(screen, &w, &h);
+}
+
 // Set up viewport projection matrix, and 2D mode using the new aspect ratio.
 void OGLRenderer::SetFullScreenViewport()
 {
-    // pixels, which on a high-density screen are more than the window's size
-    SDL_GetWindowSizeInPixels(screen, &viewportw, &viewporth);
+    PictureSize(viewportw, viewporth);
     viewportar = GLfloat(viewportw) / viewporth;
     glViewport(0, 0, viewportw, viewporth);
     Setup2DMode();
@@ -2080,7 +2099,7 @@ void OGLRenderer::SetViewport(unsigned vp)
         return;
 
     int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(screen, &width, &height);
+    PictureSize(width, height);
 
     SplitCell c = SplitViewCell(players, vp, width, height);
     viewportw = c.w;
@@ -2091,6 +2110,9 @@ void OGLRenderer::SetViewport(unsigned vp)
 
 void OGLRenderer::WindowToMenu(float &x, float &y) const
 {
+    I_WindowToScreen(x, y); // it may be enlarged, with black bars
+    x /= vid.width;
+    y /= vid.height;
     // the other way round from Setup2DMode
     const float w = viewportar > hudar ? hudar / viewportar : 1, h = viewportar < hudar ? viewportar / hudar : 1;
     x = (x - (1 - w) / 2) / w * BASEVIDWIDTH;
