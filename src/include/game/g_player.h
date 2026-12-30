@@ -24,6 +24,7 @@
 #ifndef g_player_h
 #define g_player_h 1
 
+#include "padsetup.h"
 #include "cmdqueue.h"
 #include "core/ISerializer.h"
 #include "d_items.h"
@@ -111,6 +112,8 @@ class LocalPlayerInfo : public PlayerOptions
     //@{
     bool pad_rumble = true;
     bool pad_gyro = false;
+    int pad_gyroturn = padsetup::GYRO_TURN_SPEED; ///< left and right, percent
+    int pad_gyrolook = padsetup::GYRO_LOOK_SPEED; ///< up and down, percent
     int pad_turning = 100; ///< percent
     int pad_deadzone = 20; ///< percent
     //@}
