@@ -1200,6 +1200,11 @@ add_test(NAME interp_views
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_interp.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(interp_views PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# gl_puff_walls - a puff in front of a wall leaves no hole in it (OpenGL, off screen).
+add_test(NAME gl_puff_walls
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_puff_walls.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(gl_puff_walls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # bigscreen_software - up to 4K, with the status bar enlarged to match.
 add_test(NAME bigscreen_software
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_bigscreen.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

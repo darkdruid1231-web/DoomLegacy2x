@@ -3238,6 +3238,14 @@ static bool MaterialFullyOpaque(Material *m)
     return ok;
 }
 
+/// A wall texture with holes.  Masked() alone is also true for every texture made of one patch, and
+/// a solid wall must not be drawn with the see-through ones: they come after the sprites, so a
+/// translucent sprite (a puff) in front of it left a hole where the wall should be.
+static bool SeeThroughWall(Material *m)
+{
+    return m->tex.size() && m->tex[0].t && m->tex[0].t->Masked() && !MaterialFullyOpaque(m);
+}
+
 bool OGLRenderer::OccMidBlocked(float lx, float ly, float lz) const
 {
     const float dx = lx - x, dy = ly - y;
@@ -4272,7 +4280,7 @@ void OGLRenderer::DrawSingleQuad(Material *m,
                                 {x2, y2, lower, br, bg, bb, 1.0f, texright, texbottom},
                                 {x2, y2, upper, br, bg, bb, 1.0f, texright, textop},
                                 {x1, y1, upper, br, bg, bb, 1.0f, texleft, textop}};
-        const bool mskd = m->tex.size() && m->tex[0].t && m->tex[0].t->Masked();
+        const bool mskd = SeeThroughWall(m);
         BatchAddPoly(m, q, 4, mskd);
         if (cv_grdynamiclighting.value && !framelights.empty() && !mskd)
         {
@@ -4357,7 +4365,7 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 
 #undef VERT_COLOR
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    if (dynActive && !shaderActive && !(m->tex.size() && m->tex[0].t && m->tex[0].t->Masked()))
+    if (dynActive && !shaderActive && !SeeThroughWall(m))
     {
         const float wv[12] = {x1, y1, lower, x2, y2, lower, x2, y2, upper, x1, y1, upper};
         DrawDynLightOverlay(wv, 4, sa.tangent[1], -sa.tangent[0], 0.0f, true);
