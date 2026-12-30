@@ -319,7 +319,7 @@ elif HOW == "video":
     if not any("With the settings of now" in x for x in dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))):
         dltest.fail("nothing was measured")
     # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
-    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 "
+    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 do:gr_fxaa=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "
        "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"])
     shots = [open(os.path.join(T, x), "rb").read()[54:] for x in sorted(os.listdir(T)) if x.endswith(".bmp")]

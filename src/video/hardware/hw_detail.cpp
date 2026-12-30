@@ -68,18 +68,24 @@ static const char *common_src =
 
 // For each texel: which way the edges around it run (a structure tensor), and how rough it is there.
 static const char *edges_src =
-    "float l(ivec2 p) { vec4 c = src(p); return sqrt(dot(c.rgb, vec3(0.3, 0.59, 0.11)) * c.a + 1e-4); }\n"
+    "float l(vec4 c) { return sqrt(dot(c.rgb, vec3(0.3, 0.59, 0.11)) + 1e-4); }\n"
     "void main() {\n"
     "    size = textureSize(tex0, 0);\n"
     "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
-    "    float v[25];\n"
-    "    for (int i = 0; i < 25; i++) v[i] = l(p + ivec2(i % 5 - 2, i / 5 - 2));\n"
+    "    float v[25], s[25];\n" // brightness, and the shape of a sprite: black on nothing is an edge too
+    "    for (int i = 0; i < 25; i++) {\n"
+    "        vec4 c = src(p + ivec2(i % 5 - 2, i / 5 - 2));\n"
+    "        v[i] = l(c);\n"
+    "        s[i] = c.a;\n"
+    "    }\n"
     "    vec3 t = vec3(0.0);\n"
     "    float m = 0.0, mm = 0.0;\n"
     "    for (int y = 1; y < 4; y++) for (int x = 1; x < 4; x++) {\n"
     "        int i = y * 5 + x;\n"
     "        float w = float((2 - abs(x - 2)) * (2 - abs(y - 2))) / 16.0;\n"
     "        vec2 g = 0.5 * vec2(v[i + 1] - v[i - 1], v[i + 5] - v[i - 5]);\n"
+    "        t += w * vec3(g.x * g.x, g.y * g.y, g.x * g.y);\n"
+    "        g = 0.5 * vec2(s[i + 1] - s[i - 1], s[i + 5] - s[i - 5]);\n"
     "        t += w * vec3(g.x * g.x, g.y * g.y, g.x * g.y);\n"
     "        m += w * v[i];\n"
     "        mm += w * v[i] * v[i];\n"
@@ -100,9 +106,12 @@ static const char *along_src =
     "    vec2 k = vec2(0.5 - 0.08 * clear, 0.5 + 0.7 * clear);\n"
     "    k = 0.5 / (k * k);\n"
     "    vec4 sum = vec4(0.0);\n"
-    "    float all = 0.0;\n"
+    "    float all = 0.0, shape = 0.0, shapes = 0.0;\n"
     "    for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {\n"
     "        vec2 e = vec2(x, y) - f;\n"
+    "        float round = exp(-dot(e, e) * 1.4);\n"
+    "        shape += round * src(at + ivec2(x, y)).a;\n"
+    "        shapes += round;\n"
     "        vec2 r = vec2(dot(e, n), dot(e, vec2(-n.y, n.x)));\n"
     "        float w = exp(-dot(r * r, k));\n"
     "        sum += w * src(at + ivec2(x, y));\n"
@@ -111,6 +120,7 @@ static const char *along_src =
     "    vec4 lo, hi;\n"
     "    range(lo, hi);\n"
     "    o = clamp(sum / all, lo, hi);\n"
+    "    o.a = shape / shapes;\n" // soft, almost a distance to the outline: the last step cuts it off
     "}\n";
 
 // What the large picture in tex1 lacks, for each texel.
@@ -129,6 +139,7 @@ static const char *back_src =
     "    vec4 lo, hi;\n"
     "    range(lo, hi);\n"
     "    o = clamp(texelFetch(tex1, ivec2(gl_FragCoord.xy), 0) + smoothly(tex2), lo, hi);\n"
+    "    o.a = texelFetch(tex1, ivec2(gl_FragCoord.xy), 0).a;\n"
     "}\n";
 
 static const char *sharpen_src =
@@ -141,6 +152,7 @@ static const char *sharpen_src =
     "    vec4 lo, hi;\n"
     "    range(lo, hi);\n"
     "    o = clamp(c + 0.9 * (c - sum / 9.0), lo, hi);\n"
+    "    o.a = c.a;\n"
     "}\n";
 
 // The large picture in tex1 gets a grain where the original (tex2.a) is rough.
@@ -175,8 +187,10 @@ static const char *finish_src =
     "        all += w;\n"
     "    }\n"
     "    c.rgb = sum.rgb / all;\n"
+    "    if (uTiles == 0) grain = 0.0;\n" // on monsters and weapons it is only noise
     "    o.rgb = c.rgb * (1.0 + 1.1 * grain * min(smoothly(tex2).a, 0.1));\n"
-    "    o.a = smoothstep(0.3, 0.7, c.a);\n" // outlines of grates and vines: a clear edge, not a haze
+    // The outline, clear and round.  A little below the half, so that thin things stay whole.
+    "    o.a = smoothstep(0.28, 0.58, c.a);\n"
     "}\n";
 
 enum
