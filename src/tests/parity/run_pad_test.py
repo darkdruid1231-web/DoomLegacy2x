@@ -80,12 +80,13 @@ elif scenario == "extras":
     KEYS = ("wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:40 pad:1:rt:-32768 wait:20 "
             "pad:1:back wait:10 " + "pad:1:dpup wait:5 " * 4 + "pad:1:dpright wait:5 pad:1:back wait:10 quit")
 elif scenario == "gyro":
-    # Gyro aim on in the panel, then a second of turning left, the controller held upright.
-    KEYS = ("wait:20 pad:1:motion wait:10 pad:1:a wait:10 pad:1:back wait:10 "
-            "pad:1:dpup wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 pad:1:back wait:10 "
-            "pad:1:accel:0:0:9800 "
-            "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:40 pad:1:turn:0:0:785 wait:35 pad:1:turn:0:0:0 wait:5 "
-            "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:30 quit")
+    # Walk; turn the controller with gyro aim off, as it is at first, and walk; switch it on in the
+    # panel at 125%, turn left for a second, the controller held upright, and walk.
+    WALK = "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:40 "
+    TURN = "pad:1:accel:0:0:9800 pad:1:turn:0:0:785 wait:35 pad:1:turn:0:0:0 wait:5 "
+    KEYS = ("wait:20 pad:1:motion wait:10 pad:1:a wait:10 " + WALK + TURN + WALK + "pad:1:back wait:10 " +
+            "pad:1:dpup wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 "
+            "pad:1:back wait:10 " + TURN + WALK + "quit")
 elif scenario == "eight":
     KEYS = ("wait:20 " + " ".join("pad:%d:on" % n for n in range(1, 9)) + " wait:10 " +
             "".join("pad:%d:start wait:12 " % n for n in range(2, 9)) +
@@ -238,13 +239,18 @@ elif scenario == "gyro":
             if not way or i - way[-1][2] > 20:
                 way.append([a, b, i, 0, 0])
             way[-1][2:] = [i, x - way[-1][0], y - way[-1][1]]
-    if len(way) != 2:
-        dltest.fail("the player walked %d times, not 2" % len(way))
+    if len(way) != 3:
+        dltest.fail("the player walked %d times, not 3" % len(way))
     ahead = [math.degrees(math.atan2(w[4], w[3])) for w in way]
-    turned = (ahead[1] - ahead[0]) % 360
-    print("turned %.1f degrees" % turned)
-    if not 35 <= turned <= 65:
-        dltest.fail("turning the controller left by about 45 degrees turned the player by %.1f" % turned)
+    off, on = (ahead[1] - ahead[0] + 180) % 360 - 180, (ahead[2] - ahead[1]) % 360
+    print("turned %.1f degrees with gyro aim off, %.1f with it on" % (off, on))
+    if abs(off) > 1:
+        dltest.fail("gyro aim is on without being asked for")
+    if not 50 <= on <= 80:
+        dltest.fail("turning the controller left by about 50 degrees at 125%% turned the player by %.1f" % on)
+    config = dltest.read(os.path.join(T, "home", "legacy", "config.cfg"))
+    if "player 0 gyro 1" not in config or "player 0 gyrospeed 125" not in config:
+        dltest.fail("the gyro settings are not saved")
 elif scenario == "eight":
     if "telefrag" in said:
         dltest.fail("\n".join(x for x in said.splitlines() if "telefrag" in x))

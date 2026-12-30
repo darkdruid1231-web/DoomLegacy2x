@@ -98,10 +98,11 @@ struct Turn
 };
 
 /// One tic of the controller turning at these rates (radians a second, as SDL gives them).
-inline Turn Gyro(float pitch_rate, float yaw_rate)
+/// 'speed' in percent: at 100 the view turns as far as the controller.
+inline Turn Gyro(float pitch_rate, float yaw_rate, int speed = 100)
 {
     const float still = 0.04f; // what a resting hand does
-    const float units = 65536 / (2 * 3.14159265f) / 35;
+    const float units = 65536 / (2 * 3.14159265f) / 35 * speed / 100;
     Turn t;
     t.yaw = fabsf(yaw_rate) < still ? 0 : static_cast<int>(lroundf(yaw_rate * units));
     t.pitch = fabsf(pitch_rate) < still ? 0 : static_cast<int>(lroundf(pitch_rate * units));
@@ -117,13 +118,13 @@ class GyroAim
 
   public:
     /// One tic at these rates (radians a second).  'accel' is what the accelerometer says, or NULL.
-    Turn Tic(const float rates[3], const float accel[3])
+    Turn Tic(const float rates[3], const float accel[3], int speed = 100)
     {
         const float g = accel ? sqrtf(accel[0] * accel[0] + accel[1] * accel[1] + accel[2] * accel[2]) : 0;
         if (g < 1)
         {
             known = false; // no accelerometer, or not switched on
-            return Gyro(rates[0], rates[1]);
+            return Gyro(rates[0], rates[1], speed);
         }
         // slowly, for the hands shake it too
         for (int i = 0; i < 3; i++)
@@ -134,7 +135,7 @@ class GyroAim
         const float level = rates[1] * up[1] + rates[2] * up[2];
         const float most = sqrtf(rates[1] * rates[1] + rates[2] * rates[2]);
         const float yaw = fminf(fabsf(level) * 1.41f, most);
-        return Gyro(rates[0], level < 0 ? -yaw : yaw);
+        return Gyro(rates[0], level < 0 ? -yaw : yaw, speed);
     }
 };
 

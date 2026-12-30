@@ -871,6 +871,8 @@ void G_SavePlayerPrefs(FILE *f)
             fprintf(f, "player %d deadzone %d\n", i, p->pad_deadzone);
         if (p->pad_gyro)
             fprintf(f, "player %d gyro 1\n", i);
+        if (p->pad_gyrospeed != 100)
+            fprintf(f, "player %d gyrospeed %d\n", i, p->pad_gyrospeed);
         fprintf(f, "player %d autoaim %d\n", i, p->autoaim);
         fprintf(f, "player %d messages %d\n", i, p->messagefilter);
         fprintf(f, "player %d autorun %d\n", i, p->autorun);

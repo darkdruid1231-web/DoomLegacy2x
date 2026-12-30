@@ -201,6 +201,7 @@ void OpenPanel(Device &d, int seat)
     p.turning = lp.pad_turning;
     p.deadzone = lp.pad_deadzone;
     p.gyro = lp.pad_gyro;
+    p.gyro_speed = lp.pad_gyrospeed;
     for (int i = 0; i < Species(); i++)
         if (M_PawnTypes()[i] == lp.ptype)
             p.pclass = i;
@@ -222,6 +223,7 @@ void ApplyPanel(const Device &d, int seat)
     lp.pad_turning = p.turning;
     lp.pad_deadzone = p.deadzone;
     lp.pad_gyro = p.gyro;
+    lp.pad_gyrospeed = p.gyro_speed;
     if (p.pclass >= 0 && p.pclass < Species() && Species() > 1)
         lp.ptype = M_PawnTypes()[p.pclass]; // from the next time they start
     lp.UpdatePreferences();
@@ -564,6 +566,7 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
                 case Panel::TURNING: lines.push_back(va("Turn speed: %d%%", now.turning)); break;
                 case Panel::DEADZONE: lines.push_back(va("Deadzone: %d%%", now.deadzone)); break;
                 case Panel::GYRO: lines.push_back(now.gyro ? "Gyro aim: on" : "Gyro aim: off"); break;
+                case Panel::GYRO_SPEED: lines.push_back(va("Gyro speed: %d%%", now.gyro_speed)); break;
                 case Panel::DONE:
                     lines.push_back(std::string("Done (") + Named(d.second.handle, padextras::B) + ")");
                     break;
@@ -662,7 +665,7 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     {
         float accel[3];
         const bool level = SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_ACCEL, accel, 3);
-        const padextras::Turn t = d.gyro.Tic(rates, level ? accel : NULL);
+        const padextras::Turn t = d.gyro.Tic(rates, level ? accel : NULL, LocalPlayers[seat].pad_gyrospeed);
         out.move.yaw += t.yaw;
         out.move.pitch += t.pitch;
     }

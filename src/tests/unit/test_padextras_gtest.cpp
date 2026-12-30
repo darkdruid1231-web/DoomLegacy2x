@@ -87,6 +87,16 @@ TEST(PadGyro, AHandIsNotQuiteStill)
 {
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).yaw);
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).pitch);
+    EXPECT_EQ(0, Gyro(0.02f, -0.02f, 400).yaw); // nor is it at a high speed
+}
+
+TEST(PadGyro, Speed)
+{
+    const float rates[] = {1, 1, 0}, up[] = {0, 9.8f, 0};
+    const Turn one = GyroAim().Tic(rates, up), two = GyroAim().Tic(rates, up, 200), half = GyroAim().Tic(rates, NULL, 50);
+    EXPECT_NEAR(2 * one.yaw, two.yaw, 1);
+    EXPECT_NEAR(2 * one.pitch, two.pitch, 1);
+    EXPECT_NEAR(one.yaw / 2, half.yaw, 1);
 }
 
 TEST(PadGyro, UprightIsWhereGravitySays)
