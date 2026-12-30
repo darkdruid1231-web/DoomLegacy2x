@@ -166,7 +166,8 @@ if HOW == "modern":
     for line in ("type:Hi!! -> closed, chat to all: Hi!!", "esc -> closed", "pad:1:dpup -> closed, chat to all: ", "look -> closed"):
         if "KEY " + line not in printed("join").splitlines():
             failed("not there: " + line)
-    if "Doomguy: Hi!!" not in printed("host") or "Doomguy: oh" in printed("host"):
+    # the name before it is the one of the account that runs this
+    if ": Hi!!" not in printed("host") or ": oh" in printed("host"):
         failed("the host does not have what was written")
 mine = dltest.blocks(path("join.txt"))
 if len(mine) < TICS:

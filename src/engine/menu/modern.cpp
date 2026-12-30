@@ -1835,10 +1835,17 @@ std::string MapTitle(const MapInfo *m)
         return "";
     std::string name = m->nicename, lump = m->lumpname;
     // Doom II says "level 1: entryway"
-    int digits = 0;
-    if (sscanf(name.c_str(), "%*[Ll]%*[Ee]%*[Vv]%*[Ee]%*[Ll] %*d: %n", &digits) == 0 && digits)
+    const std::string level = "level ";
+    size_t at = 0;
+    while (at < level.size() && at < name.size() && tolower(byte(name[at])) == level[at])
+        at++;
+    const size_t number = at;
+    if (at == level.size())
+        while (at < name.size() && isdigit(byte(name[at])))
+            at++;
+    if (at > number && !name.compare(at, 2, ": "))
     {
-        name.erase(0, digits);
+        name.erase(0, at + 2);
         for (size_t i = 0; i < name.size(); i++)
             if (!i || name[i - 1] == ' ')
                 name[i] = char(toupper(byte(name[i])));
