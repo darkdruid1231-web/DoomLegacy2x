@@ -2,6 +2,50 @@
 
 A source port of the classic Doom engine, extended with OpenGL rendering, multiplayer, splitscreen, and mod support. The codebase is a mix of C and C++ targeting the `src/` directory.
 
+## What it looks like
+
+The before and after pictures use the original game files, without texture packs. The effects are settings under **Options > Video** and need the OpenGL renderer.
+
+### Light, sun rays and fog
+
+Torches, plasma and fireballs light the walls around them, and lamps have a soft halo (both on by default). Sun rays, thick fog, bloom, dark corners, reflections and lamps with shadows are there to switch on.
+
+![Dynamic lights, sun rays and thick fog in Doom II, off and on](src/docs/screenshots/readme-lights.jpg)
+
+More pairs: [glow, shadows and reflections](src/docs/screenshots/effects-1.jpg), [dark corners, lamp shadows and bloom](src/docs/screenshots/effects-2.jpg), [smooth edges and bullet holes](src/docs/screenshots/effects-3.jpg).
+
+### Sharper textures, weapons and monsters
+
+**Redraw textures** draws the original art again at four times the size when it is loaded, so shapes up close have clear outlines instead of blocks. *Everything* includes monsters, weapons, the [status bar and the title screens](src/docs/screenshots/redrawn-screens.jpg). **Fine grain** adds detail to walls and floors right in front of you. Both are off by default.
+
+![Walls in Hexen and Doom II and a weapon, original and redrawn](src/docs/screenshots/readme-redrawn.jpg)
+
+### Monsters that look solid
+
+**Solid monsters** gives the flat pictures of monsters, items and weapons light and shade, and torches light them from their side. With *Turning too*, monsters also [turn smoothly](src/docs/screenshots/turning-monsters.jpg) as you walk around them. Off by default.
+
+![Two monsters between torches, before and with Solid monsters](src/docs/screenshots/readme-solid-monsters.jpg)
+
+### Shadows in the shape of the monster
+
+With **Shadows** set to *Outlines*, monsters, barrels and other things throw their own outline on floors, stairs and walls, away from the lamps near them or the sun. The default is a round spot under each.
+
+![Monsters and barrels, before and with outline shadows](src/docs/screenshots/outline-shadows.jpg)
+
+### Menus in the style of each game
+
+The modern menus take their colors, letters and pictures from the game you play. Here are Doom and Heretic.
+
+![Choosing an episode in Doom and in Heretic](src/docs/screenshots/readme-menus.jpg)
+
+### Co-op and deathmatch
+
+Names and health over your friends, and at the end of a co-op level the way through the episode and what each player did. Deathmatch has its own scores and podium.
+
+![Co-op in Doom II, and the end of a co-op level in Doom](src/docs/screenshots/readme-coop.jpg)
+
+**What will it cost?** Options > Video > *What effects cost* measures each effect on your device and can choose those that fit your frame rate. The effects have been tested on a Steam Deck.
+
 ## Features
 
 Full feature list: [`docs/features.md`](src/docs/features.md)
@@ -12,7 +56,8 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - Deferred lighting with G-buffer (normals, albedo, depth) 🚧
 - Dynamic lights: per-actor light definitions (LIGHTDEFS lump), projectile lights, weapon flash 🚧
 - Corona halos with distance fade and projectile flicker 🚧
-- Blob shadows (Doom64-style), bloom, SSAO, screen-space reflections, volumetric fog 🚧
+- Blob shadows (Doom64-style), bloom, SSAO, screen-space reflections, volumetric fog, sun rays 🚧
+- Original textures and sprites redrawn at four times the size, fine grain, light and shade on sprites (off unless turned on) 🚧
 - MD2/MD3 model support ✅
 - glb model support (future) ❌
 - Hi-res PNG/JPEG texture and sprite support (tested with DoomHDTextures.pk3 & marcelus_hd_sprites.pk3) ✅
@@ -146,7 +191,7 @@ It is built on Ubuntu 24.04, so it needs a distribution at least as new (glibc 2
 
 You need two data files:
 
-- A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad` or `chex.wad`. Not included.
+- A game WAD (IWAD): `doom.wad`, `doom2.wad`, `doom1.wad`, `heretic.wad`, `hexen.wad`, `chex.wad` or `chex3.wad`. Not included.
 - `legacy.wad`, Doom Legacy's own data, next to the program or in the folder you start it from. The downloads include it; for your own build, copy `src/resources/legacy.wad` into the build directory.
 
 Music in MIDI or MUS form also needs a soundfont, see [`docs/compiling.md`](src/docs/compiling.md).
@@ -173,6 +218,15 @@ Useful OpenGL cvars:
 | `gr_shadows` | On | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
 | `gr_staticlighting` | On | Enable static light emitters |
 | `gr_deferred` | Off | Deferred G-buffer lighting pass |
+| `gr_godrays` | Off | Sun rays |
+| `gr_volfog` | Off | Thick fog |
+| `gr_bloom` | Off | Bloom |
+| `gr_ssao` | Off | Dark corners (ambient occlusion) |
+| `gr_redraw` | Off | Redraw textures at four times the size: `Walls` or `All` |
+| `gr_grain` | 0 | Fine grain on walls and floors up close (0–100) |
+| `gr_solid` | Off | Light and shade on sprites: `Light`, or `Turn` to turn them too |
+
+`gr_measure` is a command: it measures what each effect costs in the current view.
 
 ## Project Structure
 

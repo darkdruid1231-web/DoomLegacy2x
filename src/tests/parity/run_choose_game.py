@@ -9,6 +9,7 @@ Copies of one IWAD under other names stand for the games.
   window   the same with a window: this program waits until the other one is there, then for its end
   broken   a game that does not load: back in the one before
   saves    each game has its own; games saved before that are taken over by the game they are of
+  chex3    Chex Quest 3 is found under its own name, starts, and has saves apart from Chex Quest
   one      with one game nobody is asked
 
 Usage: run_choose_game.py <DOOM1.WAD> <2x dir>
@@ -160,6 +161,16 @@ said = window("wait:20 esc wait:3 right enter", who, there)
 if "-handover" in said or "doom.wad" not in said or "heretic.wad" in said.split("argv", 1)[1]:
     dltest.fail("not back in the game before:\n" + said[-3000:])
 print("ok: broken")
+
+chex, who = folder("chex"), folder("cereal")
+for name in "chex.wad", "chex3.wad":
+    as_doom(os.path.join(chex, name))
+keys, _ = play("wait:20 esc wait:3 look right quit", where=chex, who=who)
+expect(keys, "look -> Which game? / Chex Quest", "right -> Which game? / Chex Quest 3")
+_, said = play("wait:20 esc wait:3 right enter", "-maxtics", "60", where=chex, who=who)
+if "chex3.wad" not in said or not any(os.path.isdir(os.path.join(root, "chex3")) for root, _, _ in os.walk(who)):
+    dltest.fail("Chex Quest 3 did not start, or has no saves of its own:\n" + said[-3000:])
+print("ok: chex3")
 
 alone, who = folder("alone"), folder("somebody")
 as_doom(os.path.join(alone, "doom.wad"))
