@@ -534,7 +534,7 @@ static bool D_IdentifyVersion()
     // The -iwad parameter just means that we MUST have this wad file
     // in order to continue. It is also loaded right after legacy.wad.
 
-#define NUM_IWADS 13
+#define NUM_IWADS 14
     struct
     {
         const char *wadname;
@@ -554,6 +554,7 @@ static bool D_IdentifyVersion()
         {"heretic1.wad", gm_heretic, gmi_heretic, "Heretic Shareware"},
         {"chex1.wad", gm_doom1, gmi_chex1, "Chex Quest"},
         {"chex.wad", gm_doom1, gmi_chex1, "Chex Quest"},
+        {"chex3.wad", gm_doom1, gmi_chex1, "Chex Quest 3"},
         {"freedoom2.wad", gm_doom2, gmi_doom2, "Freedoom: Phase 2"},
         {"freedoom1.wad", gm_doom1, gmi_ultimate, "Freedoom: Phase 1"},
     };
@@ -612,7 +613,7 @@ static bool D_IdentifyVersion()
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
                     "tnt.wad, plutonia.wad, heretic.wad, heretic1.wad, hexen.wad, chex.wad,\n"
-                    "freedoom1.wad or freedoom2.wad.\n"
+                    "chex3.wad, freedoom1.wad or freedoom2.wad.\n"
                     "Put it in the same folder as the game.\n");
         }
     }
