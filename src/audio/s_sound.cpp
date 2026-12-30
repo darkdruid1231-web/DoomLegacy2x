@@ -988,6 +988,8 @@ void SoundSystem::UpdateSounds()
         nextcleanup = game.tic + 35 * 500;
     }
 
+    I_UpdateSound();
+
     // sound channels
     int nchan = channels.size();
     for (int cnum = 0; cnum < nchan; cnum++)

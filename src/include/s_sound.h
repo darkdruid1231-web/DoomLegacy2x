@@ -144,6 +144,8 @@ class soundchannel_t
 
     int samplesize; ///< 1 or 2 (bytes)
 
+    int al_source = -1; ///< the OpenAL source that plays it, -1 none
+
     // pitch and samplerate fused together
     fixed_t step;          // The channel step amount...
     fixed_t stepremainder; // ... and a 0.16 bit remainder of last step.

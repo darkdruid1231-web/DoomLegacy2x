@@ -665,6 +665,15 @@ static int I_OpenALStartSound(soundchannel_t *c)
     if (openal_debug)
         CONS_Printf("OpenAL: Source state: %d\n", state);
 
+    // the source had come to its end: whoever had it before has not
+    for (soundchannel_t &other : S.channels)
+        if (other.al_source == source_idx)
+        {
+            other.al_source = -1;
+            other.playing = false;
+        }
+
+    c->al_source = source_idx;
     c->playing = true;
 
     return source_idx;
@@ -672,17 +681,26 @@ static int I_OpenALStartSound(soundchannel_t *c)
 
 static void I_OpenALStopSound(soundchannel_t *c)
 {
-    // This is simplified - we'd need to track which source is used by which channel
-    // For now, we rely on OpenAL to handle stopped sounds
+    if (c->al_source >= 0)
+        alSourceStop(openal_sources[c->al_source]);
+    c->al_source = -1;
+    c->playing = false;
 }
 
 static void I_OpenALUpdateSounds()
 {
-    if (!openal_initialized)
-        return;
-
-    // Update listener position (called from game loop)
-    // This should be called with player position
+    for (soundchannel_t &c : S.channels)
+    {
+        if (c.al_source < 0)
+            continue;
+        ALint state = AL_STOPPED;
+        alGetSourcei(openal_sources[c.al_source], AL_SOURCE_STATE, &state);
+        if (state == AL_STOPPED)
+        {
+            c.al_source = -1;
+            c.playing = false;
+        }
+    }
 }
 
 void I_SetListenerPosition(float x, float y, float z,
@@ -725,6 +743,10 @@ static int I_OpenALStartSound(soundchannel_t *c)
 static void I_OpenALStopSound(soundchannel_t *c)
 {
     (void)c;
+}
+
+static void I_OpenALUpdateSounds()
+{
 }
 
 void I_SetListenerPosition(float x, float y, float z,
@@ -809,6 +831,13 @@ void I_StopSound(soundchannel_t *c)
     }
 
     c->playing = false;
+}
+
+void I_UpdateSound()
+{
+    // the software mixer sees the end of a sound by itself
+    if (sound_provider == SP_OPENAL && openal_initialized)
+        I_OpenALUpdateSounds();
 }
 
 // Mixes the channels into len bytes of silence, S16 stereo.

@@ -32,6 +32,7 @@ void I_StartupSound();
 void I_ShutdownSound();
 
 // ... update sound buffer and audio device at runtime...
+/// Channels whose sound has come to its end are no longer playing.
 void I_UpdateSound();
 void I_SubmitSound();
 
