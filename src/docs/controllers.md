@@ -54,9 +54,14 @@ D-pad up and down pick a line, left and right change it, **B** or another tap of
 - **Turn speed**: how fast the right stick turns you, 25% to 200%.
 - **Deadzone**: how far a stick moves before anything happens, 5% to 40%. Raise it
   if a worn stick drifts.
-- **Gyro aim** (only on controllers that have a gyroscope): turning the
+- **Gyro aim** (off at first, and only on controllers that have a gyroscope): turning the
   controller itself turns the view, on top of the right stick.
+  It works however you hold it. On a Steam Deck this needs the game to see the Deck's own
+  controls: in Game Mode switch Steam Input off for the game, or leave it on and set the
+  gyro to act as a mouse in Steam's controller settings instead.
+- **Gyro left/right** and **Gyro up/down**: how far the view turns with the controller, 25% to
+  600%. At 100% it turns as far as the controller; it starts at 475% and 300%.
 
 The choices are saved for each player number in `config.cfg` and come back on the
 next run. The same settings are in the menu under *Setup Player*, and on the
-console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|...> <value>`.
+console as `player <0-7> <name|color|skin|species|rumble|turnspeed|deadzone|gyro|gyroturn|gyrolook|...> <value>`.

@@ -19,7 +19,9 @@ namespace padsetup
 enum
 {
     COLOURS = MAXSKINCOLORS,
-    NAME_LIMIT = 16 ///< as long as a name spelled here gets
+    NAME_LIMIT = 16, ///< as long as a name spelled here gets
+    GYRO_TURN_SPEED = 475, ///< at first, percent: what felt right on a Steam Deck
+    GYRO_LOOK_SPEED = 300
 };
 
 struct Profile
@@ -34,6 +36,8 @@ struct Profile
     int turning = 100; ///< how fast the right stick turns, percent
     int deadzone = 20; ///< middle of a stick that does nothing, percent
     bool gyro = false;
+    int gyro_turn = GYRO_TURN_SPEED; ///< how far the view turns with the controller, left and right, percent
+    int gyro_look = GYRO_LOOK_SPEED; ///< the same up and down
 };
 
 class Panel
@@ -60,6 +64,8 @@ class Panel
         TURNING,
         DEADZONE,
         GYRO,
+        GYRO_TURN,
+        GYRO_LOOK,
         DONE
     };
 
@@ -78,7 +84,11 @@ class Panel
         rows.push_back(TURNING);
         rows.push_back(DEADZONE);
         if (has_gyro)
+        {
             rows.push_back(GYRO);
+            rows.push_back(GYRO_TURN);
+            rows.push_back(GYRO_LOOK);
+        }
         rows.push_back(DONE);
 
         names = {"Doomguy", "Ranger", "Sarge", "Phobos", "Deimos", "Reaper", "Slayer", "Daisy"};
@@ -220,6 +230,12 @@ class Panel
             break;
         case GYRO:
             now.gyro = !now.gyro;
+            break;
+        case GYRO_TURN:
+            now.gyro_turn = Clamp(now.gyro_turn + 25 * d, 25, 600);
+            break;
+        case GYRO_LOOK:
+            now.gyro_look = Clamp(now.gyro_look + 25 * d, 25, 600);
             break;
         default:
             break;

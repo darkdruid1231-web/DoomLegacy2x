@@ -897,6 +897,7 @@ void I_ShutdownJoystick()
     int i;
 
     CONS_Printf("Shutting down joysticks.\n");
+    I_PadShutdown();
     for (i = 0; i < (int)joysticks.size(); i++)
     {
         CONS_Printf("Closing joystick %s.\n", SDL_GetJoystickName(joysticks[i]));

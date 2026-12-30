@@ -59,4 +59,7 @@ std::string I_PadYesNo();
 /// What is printed on a button of the controller that works the menu (or of any there is).
 std::string I_PadButtonName(padextras::Button b);
 
+/// The game ends: leave the controllers as they were.
+void I_PadShutdown();
+
 #endif

@@ -657,7 +657,7 @@ add_test(NAME choose_game
 set_tests_properties(choose_game PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # Game controllers on a split screen, with virtual ones.
-foreach(_s join solo maps setup extras eight deck dock quit)
+foreach(_s join solo maps setup extras eight deck dock quit gyro)
   add_test(NAME pad_splitscreen_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_test.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

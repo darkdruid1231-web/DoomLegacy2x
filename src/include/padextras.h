@@ -104,15 +104,47 @@ struct Turn
 };
 
 /// One tic of the controller turning at these rates (radians a second, as SDL gives them).
-inline Turn Gyro(float pitch_rate, float yaw_rate)
+/// 'turn' (left and right) and 'look' (up and down) in percent: at 100 the view turns as far as
+/// the controller.
+inline Turn Gyro(float pitch_rate, float yaw_rate, int turn = 100, int look = 100)
 {
     const float still = 0.04f; // what a resting hand does
-    const float units = 65536 / (2 * 3.14159265f) / 35;
+    const float units = 65536 / (2 * 3.14159265f) / 35 / 100;
     Turn t;
-    t.yaw = fabsf(yaw_rate) < still ? 0 : static_cast<int>(lroundf(yaw_rate * units));
-    t.pitch = fabsf(pitch_rate) < still ? 0 : static_cast<int>(lroundf(pitch_rate * units));
+    t.yaw = fabsf(yaw_rate) < still ? 0 : static_cast<int>(lroundf(yaw_rate * units * turn));
+    t.pitch = fabsf(pitch_rate) < still ? 0 : static_cast<int>(lroundf(pitch_rate * units * look));
     return t;
 }
+
+/// Turning a controller, however it is held.  A Steam Deck is tipped up towards the player, so
+/// turning it left is not a turn around the axis through its face; gravity says which way is up.
+class GyroAim
+{
+    float up[3];
+    bool known = false;
+
+  public:
+    /// One tic at these rates (radians a second).  'accel' is what the accelerometer says, or NULL.
+    Turn Tic(const float rates[3], const float accel[3], int turn = 100, int look = 100)
+    {
+        const float g = accel ? sqrtf(accel[0] * accel[0] + accel[1] * accel[1] + accel[2] * accel[2]) : 0;
+        if (g < 1)
+        {
+            known = false; // no accelerometer, or not switched on
+            return Gyro(rates[0], rates[1], turn, look);
+        }
+        // slowly, for the hands shake it too
+        for (int i = 0; i < 3; i++)
+            up[i] = known ? up[i] + (accel[i] / g - up[i]) * 0.1f : accel[i] / g;
+        known = true;
+
+        // around the upright; hands do not turn it quite that way, so allow for up to 45 degrees
+        const float level = rates[1] * up[1] + rates[2] * up[2];
+        const float most = sqrtf(rates[1] * rates[1] + rates[2] * rates[2]);
+        const float yaw = fminf(fabsf(level) * 1.41f, most);
+        return Gyro(rates[0], level < 0 ? -yaw : yaw, turn, look);
+    }
+};
 
 /// A stick working the menu like the arrow keys: a push is one press, and repeats when held.
 struct MenuStick
