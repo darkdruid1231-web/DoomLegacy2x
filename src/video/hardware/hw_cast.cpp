@@ -45,9 +45,9 @@ bool Space(const card_t &c, float p[8][3])
         p[i][1] = c.foot[1] + dx * side;
         p[i][2] = c.foot[2] + up;
         // on from the light until it is at the end, measured along the floor
-        const float far = 1 + c.length / d;
+        const float past = 1 + c.length / d;
         for (int k = 0; k < 3; k++)
-            p[4 + i][k] = c.light[k] + (p[i][k] - c.light[k]) * far;
+            p[4 + i][k] = c.light[k] + (p[i][k] - c.light[k]) * past;
     }
     return true;
 }

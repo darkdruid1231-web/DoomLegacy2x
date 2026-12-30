@@ -1258,7 +1258,7 @@ void OGLRenderer::DrawOutlineShadows() const
 {
     if (!mp || !mp->blockmap)
         return;
-    const float FAR = 1500;
+    const float VISIBLE = 1500;
     bool begun = false;
 
     for (int i = 0; i < mp->numsectors; i++)
@@ -1266,7 +1266,7 @@ void OGLRenderer::DrawOutlineShadows() const
         {
             const float px = th->pos.x.Float(), py = th->pos.y.Float(), pz = th->pos.z.Float();
             const float seen = hypotf(px - x, py - y);
-            if (seen > FAR || (th->flags2 & MF2_DONTDRAW) || (th->flags & (MF_MISSILE | MF_NOSECTOR | MF_SHADOW)))
+            if (seen > VISIBLE || (th->flags2 & MF2_DONTDRAW) || (th->flags & (MF_MISSILE | MF_NOSECTOR | MF_SHADOW)))
                 continue;
             spritepres_t *pres = dynamic_cast<spritepres_t *>(th->pres);
             // what shines or is seen through throws no shadow
@@ -1290,11 +1290,11 @@ void OGLRenderer::DrawOutlineShadows() const
                 {
                     const float z = fl.coronaz < 1e8f ? fl.coronaz : fl.z, d = hypotf(fl.x - px, fl.y - py);
                     const float REACH = 2.5f; // farther than its glow: it is the light of the room too
-                    const float near = 1 - sqrtf(d * d + (z - middle) * (z - middle)) / (fl.radius * REACH);
+                    const float glow = 1 - sqrtf(d * d + (z - middle) * (z - middle)) / (fl.radius * REACH);
                     // from right above there is no outline
-                    if (near <= 0 || d < max(8.0f, 0.4f * fabsf(z - middle)))
+                    if (glow <= 0 || d < max(8.0f, 0.4f * fabsf(z - middle)))
                         continue;
-                    const float s = min(0.8f, 2.2f * near * max(fl.r, max(fl.g, fl.b)));
+                    const float s = min(0.8f, 2.2f * glow * max(fl.r, max(fl.g, fl.b)));
                     int k = lights;
                     if (lights == 2)
                     {
@@ -1330,7 +1330,7 @@ void OGLRenderer::DrawOutlineShadows() const
                 const Material *m = pres->SeenFrom(th, light[k].at[0], light[k].at[1], c.flip, turn);
                 if (!m || m->tex.empty() || !m->tex[0].t)
                     continue;
-                c.strength = light[k].strength * min(1.0f, 4 * (1 - seen / FAR));
+                c.strength = light[k].strength * min(1.0f, 4 * (1 - seen / VISIBLE));
                 c.left = m->leftoffs;
                 c.top = SpriteTop(m->topoffs, m->worldheight);
                 c.width = m->worldwidth;
