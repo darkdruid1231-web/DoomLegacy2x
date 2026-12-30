@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The weapon stands as high in OpenGL as in software, with the status bar and without it.
-OpenGL used to put it half a status bar too low.
+OpenGL used to put it half a status bar too low, and the bar itself one of its rows.
 
 Usage: run_gl_weapon_height.py <DOOM1.WAD> <2x dir>
 """
@@ -22,7 +22,7 @@ def shot(renderer, viewsize, weapon):
     frame = os.path.join(work, "frame.ppm")
     dltest.run([dltest.exe(d2), renderer, "-nosound", "-nomonsters", "-width", str(W), "-height", str(H),
                 "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-warp", "1", "1", "-framedump", frame,
-                "-frametic", "60", "+viewsize", str(viewsize), "+playersprites", str(weapon)],
+                "-frametic", "60", "+viewsize", str(viewsize), "+playersprites", str(weapon and 1)],
                cwd=work, log=os.path.join(work, "run.log"), limit=60, env=env)
     said = dltest.read(os.path.join(work, "run.log"), os.path.join(work, "stdout.txt"))
     if not os.path.exists(frame) or (renderer == "-opengl" and "GL init: no errors" not in said):
@@ -47,4 +47,20 @@ for viewsize in (10, 11):
     print("viewsize %d: the weapon starts at row %d in software, %d in OpenGL" % (viewsize, soft, gl))
     if abs(soft - gl) > 4:
         dltest.fail("the weapon is not at the same height")
+
+# the bar at four times its size, where one of its rows cannot be taken for rounding
+W, H = 1280, 800
+soft, gl = shot("-window", 10, 2), shot("-opengl", 10, 2)
+
+
+def apart(rows):
+    """How much the bar differs if the one of OpenGL is that many pixels lower."""
+    return sum(abs(soft[(y * W + x) * 3] - gl[((y + rows) * W + x) * 3])
+               for y in range(H - 100, H - 12, 3) for x in range(0, W, 5))
+
+
+low = min(range(-8, 9), key=apart)
+print("the bar is %d pixels lower in OpenGL" % low)
+if abs(low) > 1:
+    dltest.fail("the status bar is not at the same height")
 print("PASS")
