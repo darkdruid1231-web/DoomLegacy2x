@@ -40,6 +40,7 @@
 #include "r_draw.h"
 #include "splitlayout.h"
 #include "cvars.h"
+#include "v_canvas.h"
 #include "v_video.h"
 
 #include "w_wad.h"
@@ -768,10 +769,13 @@ static byte *ReadScreen()
 }
 
 // save the 'before' screen of the wipe (the one that melts down)
-bool wipe_StartScreen()
+// picture: in OpenGL, only what was beside the modern title menu
+bool wipe_StartScreen(bool picture)
 {
-    if (cv_screenslink.value == 0 || rendermode != render_soft)
+    if (cv_screenslink.value == 0)
         return false; // no wipes required
+    if (rendermode == render_opengl)
+        return canvas::StartWipe(picture);
 
     return (wipe_scr_start = ReadScreen());
 }
@@ -779,6 +783,11 @@ bool wipe_StartScreen()
 // save the 'after' screen of the wipe (the one that show behind the melt)
 bool wipe_EndScreen()
 {
+    if (rendermode == render_opengl)
+    {
+        canvas::EndWipe();
+        return true;
+    }
     wipe_scr_end = ReadScreen();
     if (wipe_scr_end)
     {
@@ -796,6 +805,9 @@ bool wipe_EndScreen()
 // perform the wipe
 bool wipe_ScreenWipe(int ticks)
 {
+    if (rendermode == render_opengl)
+        return canvas::Wipe(ticks, cv_screenslink.value == 2);
+
     int i = cv_screenslink.value - 1;
 
     // do a piece of wipe-in
