@@ -24,6 +24,10 @@ the map, **R3** looks straight ahead, the d-pad works the inventory, **Start**
 opens the menu. There the left stick or the d-pad moves, **A** chooses and **B** goes back; where the
 game asks for yes or no, **A** is yes and **B** no.
 
+While the map is open, **LB**/**RB** zoom, the right stick moves it, **R3** goes back to the
+player and **X** leaves a number there. The left stick still walks, but the right one does not turn
+until **Y** closes the map. In split screen everybody has a map of their own, without the numbers.
+
 The menu also works by touch: tap an item to choose it, tap or drag a slider, swipe a long
 menu, and tap **BACK** at the top left to leave. A tap on the title screen opens it.
 

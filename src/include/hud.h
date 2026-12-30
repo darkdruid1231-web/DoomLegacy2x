@@ -116,6 +116,9 @@ class HUD
     void Init();    // cache HUD data
     bool Responder(struct event_t *ev);
     void Ticker();
+    /// A few words at the bottom of one player's view.
+    void DrawViewHint(int vp, const std::vector<std::string> &lines);
+    static int ViewHintHeight(int lines); ///< of that, in pixels
     /// A menu inside one player's view.  Line "cursor" is the chosen one.
     void DrawViewPanel(int vp, const std::vector<std::string> &lines, int cursor);
     void Draw(PlayerInfo *player, int vp);

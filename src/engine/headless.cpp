@@ -26,6 +26,7 @@
 #include <tuple>
 #include <vector>
 
+#include "cl_splitscreen.h"
 #include "command.h"
 #include "d_event.h"
 #include "i_pad.h"
@@ -400,7 +401,8 @@ void PostKeys()
     // the screen as the last key left it
     if (!last.empty())
     {
-        printf("KEY %s -> %s\n", last.c_str(), Menu::Describe().c_str());
+        printf("KEY %s -> %s\n", last.c_str(),
+               (Menu::Describe() + G_DescribeMaps()).c_str());
         fflush(stdout);
         last.clear();
     }

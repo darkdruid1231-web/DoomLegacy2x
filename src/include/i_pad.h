@@ -25,8 +25,12 @@ bool I_PadEvent(const union SDL_Event &e);
 
 class PlayerInfo;
 
-/// Draws the set-up panel of this view's player, if they have it open.
+/// Draws the set-up panel of this view's player, if they have it open, or what the buttons do
+/// while they look at the map.
 void I_PadDrawPanel(PlayerInfo *p, int vp);
+
+/// How much of the bottom of the whole-screen map tells what the controller does there, in pixels.
+int I_PadMapHelpHeight();
 
 /// Call once a frame with the number of game tics gone by.
 void I_PadTicker(int tics);
