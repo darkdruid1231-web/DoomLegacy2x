@@ -664,6 +664,14 @@ foreach(_s join solo maps setup extras eight deck dock quit gyro)
   set_tests_properties(pad_splitscreen_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
 endforeach()
 
+# A controller zooms and moves the map while it is open.
+foreach(_s single split)
+  add_test(NAME pad_map_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_pad_map.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(pad_map_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240)
+endforeach()
+
 # The same in Heretic; skipped without heretic.wad in the build directory.
 foreach(_s combat join kick maps warp dm bots)
   add_test(NAME enet_worldsync_heretic_${_s}

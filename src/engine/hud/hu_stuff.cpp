@@ -268,6 +268,30 @@ void HUD::DrawViewInfo(PlayerInfo *p, int vp)
         }
 }
 
+int HUD::ViewHintHeight(int lines)
+{
+    return int(((font_t::GetMenuFont()->Height() + 1) * lines + 4) * SplitTextScale());
+}
+
+void HUD::DrawViewHint(int vp, const std::vector<std::string> &lines)
+{
+    const int views = 1 + cv_splitscreen.value;
+    SplitCell c = SplitViewCell(views, vp, vid.width, vid.height);
+    font_t *font = font_t::GetMenuFont();
+    const float lh = font->Height() + 1;
+
+    float wide = 1;
+    for (const std::string &l : lines)
+        wide = max(wide, font->StringWidth(l.c_str()));
+    const float s = min(SplitTextScale(), 0.9f * c.w / wide);
+    // above the status bar, which the map always has on the whole screen
+    const float bar = views == 1 ? stbarheight : cv_viewsize.value > 10 ? 0 : stbarheight / SplitShrink(views);
+    V_BeginTextBox(s, c.x + (c.w - wide * s) / 2, c.y + c.h - bar - (lh * lines.size() + 2) * s);
+    for (size_t i = 0; i < lines.size(); i++)
+        font->DrawString((wide - font->StringWidth(lines[i].c_str())) / 2, i * lh, lines[i].c_str(), V_WHITEMAP);
+    V_EndTextBox(vp);
+}
+
 void HUD::DrawViewPanel(int vp, const std::vector<std::string> &lines, int cursor)
 {
     SplitCell c = SplitViewCell(1 + cv_splitscreen.value, vp, vid.width, vid.height);

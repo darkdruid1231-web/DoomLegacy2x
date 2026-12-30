@@ -19,6 +19,10 @@ TEST(PadButtons, AreCalledWhatIsPrintedOnThem)
     EXPECT_STREQ("A", ButtonName(SWITCH, A));
     EXPECT_STREQ("B", ButtonName(XBOX, B));
     EXPECT_STREQ("Circle", ButtonName(PLAYSTATION, B));
+    EXPECT_STREQ("LB", ButtonName(XBOX, L1));
+    EXPECT_STREQ("L1", ButtonName(DECK, L1));
+    EXPECT_STREQ("R", ButtonName(SWITCH, R1));
+    EXPECT_STREQ("Triangle", ButtonName(PLAYSTATION, Y));
 }
 
 TEST(PadLight, EveryPlayerColourHasItsOwn)

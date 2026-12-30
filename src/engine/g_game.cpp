@@ -474,6 +474,7 @@ void GameInfo::Display()
                 {
                     hud.RefreshStatusbar();
                     hud.Draw(ViewPlayers[0], 0); // draw hud on top anyway
+                    I_PadDrawPanel(ViewPlayers[0], 0);
                 }
             }
             else
@@ -608,6 +609,7 @@ void R_SetViewport(int i);
 
 /// Split screen: whose view shows their map instead of the world, by seat.
 static bool split_map[NUM_LOCALHUMANS];
+static MapLook split_look[NUM_LOCALHUMANS];
 
 /// The seat of a local player, or -1.
 static int SeatOfPlayer(const PlayerInfo *p)
@@ -623,15 +625,78 @@ void G_ToggleMapOfPlayer(int seat)
     if (seat < 0 || seat >= NUM_LOCALHUMANS)
         return;
     if (cv_splitscreen.value)
+    {
         split_map[seat] = !split_map[seat];
+        split_look[seat] = MapLook();
+    }
     else if (seat == 0)
     {
+        if (!automap.active)
+            automap.Follow();
         // the whole screen: as the map key does
         event_t ev = {ev_keydown, KEY_TAB, 0, 0};
         D_PostEvent(&ev);
         ev.type = ev_keyup;
         D_PostEvent(&ev);
     }
+}
+
+bool G_MapOfPlayer(int seat)
+{
+    if (seat < 0 || seat >= NUM_LOCALHUMANS || game.state != GameInfo::GS_LEVEL)
+        return false;
+    return cv_splitscreen.value ? split_map[seat] : seat == 0 && automap.active;
+}
+
+void G_LookAtMap(int seat, int zoom, float x, float y)
+{
+    if (!G_MapOfPlayer(seat))
+        return;
+    if (!cv_splitscreen.value)
+    {
+        automap.Look(zoom, x, y);
+        return;
+    }
+    MapLook &l = split_look[seat];
+    if (zoom)
+        l.zoom *= zoom > 0 ? 1.04f : 1 / 1.04f;
+    if (x || y)
+    {
+        l.follow = false;
+        l.centre.x += l.width * fixed_t(x);
+        l.centre.y += l.width * fixed_t(y);
+    }
+}
+
+void G_FollowOnMap(int seat)
+{
+    if (!G_MapOfPlayer(seat))
+        return;
+    if (cv_splitscreen.value)
+        split_look[seat].follow = true;
+    else
+        automap.Follow();
+}
+
+void G_MarkMap(int seat)
+{
+    if (G_MapOfPlayer(seat) && !cv_splitscreen.value)
+        automap.Mark();
+}
+
+std::string G_DescribeMaps()
+{
+    std::string all;
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        if (G_MapOfPlayer(k))
+        {
+            const MapLook l = cv_splitscreen.value ? split_look[k] : automap.Looking();
+            char line[100];
+            snprintf(line, sizeof(line), " map %d at %.0f %.0f, %.0f wide%s", k, l.centre.x.Float(),
+                     l.centre.y.Float(), l.width.Float(), l.follow ? ", following" : "");
+            all += line;
+        }
+    return all;
 }
 
 void Command_ViewMap_f()
@@ -681,7 +746,7 @@ void GameInfo::Drawer()
                 // above the status bar, like the view it replaces
                 SplitCell c = SplitViewCell(n, i, vid.width, vid.height);
                 int bar = cv_viewsize.value > 10 ? 0 : hud.stbarheight / SplitShrink(n);
-                automap.DrawView(p->pawn, c.x, c.y, c.w, c.h - bar);
+                automap.DrawView(p->pawn, split_look[seat], c.x, c.y, c.w, c.h - bar);
             }
             else if (rendermode == render_opengl)
                 oglrenderer->RenderPlayerView(p);

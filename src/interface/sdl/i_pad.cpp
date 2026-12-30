@@ -10,6 +10,8 @@
 
 #include "doomdef.h"
 #include "cl_splitscreen.h"
+#include "command.h"
+#include "cvars.h"
 #include "console.h"
 #include "d_event.h"
 #include "doomdef.h"
@@ -92,6 +94,8 @@ using padsetup::Panel;
 
 padextras::Kind KindOf(SDL_Gamepad *c)
 {
+    if (padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c), I_OnSteamDeck()))
+        return padextras::DECK;
     switch (SDL_GetGamepadType(c))
     {
         case SDL_GAMEPAD_TYPE_PS3:
@@ -532,6 +536,15 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     }
 
+    if (G_MapOfPlayer(seat))
+        switch (button) // the shoulder buttons zoom while they are held, see I_PadBuild
+        {
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return;
+            case SDL_GAMEPAD_BUTTON_RIGHT_STICK: G_FollowOnMap(seat); return;
+            case SDL_GAMEPAD_BUTTON_WEST: G_MarkMap(seat); return;
+        }
+
     switch (button)
     {
         case SDL_GAMEPAD_BUTTON_START: PostKey(KEY_ESCAPE); break;
@@ -622,13 +635,36 @@ std::string I_PadOf(int seat)
     return name ? name : "Controller";
 }
 
+/// What the controller does while its player looks at the map.
+static std::vector<std::string> MapHelp(SDL_Gamepad *c)
+{
+    using namespace padextras;
+    std::string second = "R3: back to you   ";
+    if (!cv_splitscreen.value)
+        second += std::string(Named(c, X)) + ": mark   ";
+    return {std::string(Named(c, L1)) + "/" + Named(c, R1) + ": zoom   Right stick: move",
+            second + Named(c, Y) + ": close"};
+}
+
+int I_PadMapHelpHeight()
+{
+    return seats.PadOf(0) < 0 || Menu::active ? 0 : HUD::ViewHintHeight(2);
+}
+
 void I_PadDrawPanel(PlayerInfo *p, int vp)
 {
     std::vector<std::string> lines;
     int cursor = 0;
     for (int seat = 0; p && seat < NUM_LOCALHUMANS; seat++)
-        if (LocalPlayers[seat].info == p && I_PadPanel(seat, lines, cursor))
+    {
+        if (LocalPlayers[seat].info != p)
+            continue;
+        auto d = devices.find(seats.PadOf(seat));
+        if (I_PadPanel(seat, lines, cursor))
             hud.DrawViewPanel(vp, lines, cursor);
+        else if (d != devices.end() && G_MapOfPlayer(seat) && !Menu::active)
+            hud.DrawViewHint(vp, MapHelp(d->second.handle));
+    }
 }
 
 bool I_PadPanel(int seat, std::vector<std::string> &lines, int &cursor)
@@ -787,8 +823,20 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         return true;
     }
 
+    // the right stick moves the map while that is open, and the player looks where they did
+    const bool map = G_MapOfPlayer(seat);
+    if (map)
+    {
+        float x, y;
+        PadStick(axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY), x, y,
+                 LocalPlayers[seat].pad_deadzone);
+        const float width = 0.02f; // a tic: across the map in a second and a half
+        G_LookAtMap(seat, held(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) - held(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+                    x * width, -y * width);
+    }
+
     out.move = PadSticks(axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY),
-                         axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY),
+                         map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTX), map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTY),
                          forward_speed, side_speed, LocalPlayers[seat].pad_deadzone,
                          LocalPlayers[seat].pad_turning);
     float rates[3];
@@ -804,7 +852,7 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     out.fire = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
     out.use = held(SDL_GAMEPAD_BUTTON_SOUTH);
     out.jump = held(SDL_GAMEPAD_BUTTON_EAST) || axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
-    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST);
+    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST) && !(map && !cv_splitscreen.value); // it marks the map
     out.center = d.center;
     out.weapon_step = d.weapon_step;
     d.center = false;
