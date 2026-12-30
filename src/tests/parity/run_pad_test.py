@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight|deck|dock>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
@@ -13,6 +13,10 @@ extras the controller lights up in its player's colour and shakes when they shoo
        rumble is switched off in the panel, which the next run remembers too
 eight  eight players on a map with four starts, joining and then all changing map: nobody is
        put on top of anybody else
+deck   a Steam Deck's own controls: Start opens the menu for player 1 and nobody joins; after
+       letting go of the player (Back held) a push of the stick is enough to have them again
+dock   another controller has player 1 before the Deck's controls are touched: it keeps it, and
+       the Deck joins with Start like any other
 """
 
 import os
@@ -51,6 +55,13 @@ elif scenario == "maps":
     EXTRA = ["-attic", "100", "exitlevel"]
 elif scenario == "solo":
     KEYS = "wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:20"
+elif scenario == "deck":
+    # with the menu open the stick moves nobody
+    KEYS = ("wait:20 pad:1:deck wait:10 pad:1:start wait:10 pad:1:ly:-32767 wait:20 pad:1:ly:0 wait:10 "
+            "pad:1:start wait:10 pad:1:+back wait:80 pad:1:-back wait:20 pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:20")
+elif scenario == "dock":
+    KEYS = ("wait:20 pad:1:deck pad:2:on wait:10 pad:2:a wait:10 pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:10 "
+            "pad:1:start wait:30")
 elif scenario == "setup":
     KEYS = ("wait:20 pad:1:on pad:2:on wait:10 pad:2:start wait:30 pad:2:back wait:10 "
             "pad:2:dpright wait:5 pad:2:dpdown wait:5 pad:2:dpright wait:5 "
@@ -121,6 +132,23 @@ if scenario == "join":
     moved = walked(players[counts.index(3)], players[gone])
     if moved < 100:
         dltest.fail("player 2's stick moved them %d units" % moved)
+elif scenario == "deck":
+    expect("Controller is player 1.", 2)
+    expect("Controller left player 1.")
+    if max(counts) != 1:
+        dltest.fail("Start on a Steam Deck made %d players" % max(counts))
+    moving = [tics[i] for i in range(1, len(players)) if players[i] and players[i - 1] and players[i] != players[i - 1]]
+    bouts = sum(1 for k, t in enumerate(moving) if k == 0 or t - moving[k - 1] > 20)
+    if bouts != 1:
+        dltest.fail("player 1 moved in %d bouts, not 1 (tics %s)" % (bouts, moving))
+    if walked(players[0], players[-1]) < 100:
+        dltest.fail("the stick did not move player 1")
+elif scenario == "dock":
+    expect("Controller is player 1.")
+    expect("Controller is player 2.")
+    joined = counts.index(2)
+    if players[joined - 1] != players[0] or counts[-1] != 2:
+        dltest.fail("the Deck's stick moved the other controller's player")
 elif scenario == "maps":
     expect("Controller is player 2.")
     if "Loading map E1M2" not in said:

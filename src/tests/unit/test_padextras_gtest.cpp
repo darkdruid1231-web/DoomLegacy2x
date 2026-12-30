@@ -75,6 +75,14 @@ TEST(PadGyro, TurningTheControllerTurnsTheView)
     EXPECT_LT(Gyro(0, -1).yaw, 0);
 }
 
+TEST(SteamDeck, KnowsItsOwnControls)
+{
+    EXPECT_TRUE(IsSteamDeck(0x28de, 0x1205, false));
+    EXPECT_TRUE(IsSteamDeck(0x28de, 0x11ff, true));
+    EXPECT_FALSE(IsSteamDeck(0x28de, 0x11ff, false)); // Steam on another machine
+    EXPECT_FALSE(IsSteamDeck(0x045e, 0x028e, true));  // a controller plugged into a Deck
+}
+
 TEST(PadGyro, AHandIsNotQuiteStill)
 {
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).yaw);
