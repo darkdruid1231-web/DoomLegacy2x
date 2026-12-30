@@ -21,7 +21,8 @@ The controls of a Steam Deck need no joining: they drive player 1 from the first
 Left stick moves, right stick turns and looks. **RT** fires, **A** uses,
 **B** or **LT** jumps, **X** flies down, **LB**/**RB** change weapon, **Y** shows
 the map, **R3** looks straight ahead, the d-pad works the inventory, **Start**
-opens the menu.
+opens the menu. There the d-pad moves, **A** chooses and **B** goes back; where the
+game asks for yes or no, **A** is yes and **B** no.
 
 ## Light and button names
 

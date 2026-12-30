@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Game controllers on a split screen, with virtual ones plugged into a real game.
 
-Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight|deck|dock>
+Usage: run_pad_test.py <IWAD> <2.x build dir> <join|solo|maps|setup|extras|eight|deck|dock|quit>
 
 join   two controllers press Start and get players of their own, one walks, one is unplugged
        and plugged in again, then holds Back, leaves, and presses Start to come back
@@ -17,6 +17,7 @@ deck   a Steam Deck's own controls: Start opens the menu for player 1 and nobody
        letting go of the player (Back held) a push of the stick is enough to have them again
 dock   another controller has player 1 before the Deck's controls are touched: it keeps it, and
        the Deck joins with Start like any other
+quit   Quit Game in the menu asks: B says no, A says yes and the game ends
 """
 
 import os
@@ -62,6 +63,9 @@ elif scenario == "deck":
 elif scenario == "dock":
     KEYS = ("wait:20 pad:1:deck pad:2:on wait:10 pad:2:a wait:10 pad:1:ly:-32767 wait:30 pad:1:ly:0 wait:10 "
             "pad:1:start wait:30")
+elif scenario == "quit":
+    KEYS = ("wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:start wait:5 pad:1:dpup wait:5 "
+            "pad:1:a wait:5 pad:1:b wait:5 pad:1:a wait:5 pad:1:a wait:30")
 elif scenario == "setup":
     KEYS = ("wait:20 pad:1:on pad:2:on wait:10 pad:2:start wait:30 pad:2:back wait:10 "
             "pad:2:dpright wait:5 pad:2:dpdown wait:5 pad:2:dpright wait:5 "
@@ -149,6 +153,12 @@ elif scenario == "dock":
     joined = counts.index(2)
     if players[joined - 1] != players[0] or counts[-1] != 2:
         dltest.fail("the Deck's stick moved the other controller's player")
+elif scenario == "quit":
+    asked = [x.split(" -> ", 1)[1] for x in said.splitlines() if x.startswith("KEY pad:1:") and " -> " in x]
+    if tics[-1] > 200:
+        dltest.fail("A did not quit the game: %s" % asked)
+    if sum(x.startswith("message: ") for x in asked) < 2 or not asked[-1].startswith("message: "):
+        dltest.fail("B did not say no: %s" % asked)
 elif scenario == "maps":
     expect("Controller is player 2.")
     if "Loading map E1M2" not in said:

@@ -54,6 +54,7 @@ struct Device
 };
 
 PadSeats seats;
+SDL_JoystickID menu_pad = 0; ///< the controller that last worked the menu
 std::map<SDL_JoystickID, Device> devices;
 
 /// A joystick the user has bound axes of by hand stays a plain joystick.
@@ -348,6 +349,12 @@ void ButtonDown(SDL_JoystickID id, int button)
 
     if (Menu::active)
     {
+        menu_pad = id;
+        if (Menu::AsksYesNo() && button == SDL_GAMEPAD_BUTTON_SOUTH)
+        {
+            PostKey('y');
+            return;
+        }
         switch (button)
         {
             case SDL_GAMEPAD_BUTTON_DPAD_UP: PostKey(KEY_UPARROW); break;
@@ -642,6 +649,15 @@ SDL_JoystickID AttachVirtual(int n, bool deck)
     return SDL_AttachVirtualJoystick(&desc);
 }
 } // namespace
+
+std::string I_PadYesNo()
+{
+    auto i = devices.find(menu_pad);
+    if (i == devices.end())
+        return "";
+    SDL_Gamepad *c = i->second.handle;
+    return std::string(Named(c, padextras::A)) + ": yes, " + Named(c, padextras::B) + ": no";
+}
 
 bool I_PadScript(const std::string &command)
 {
