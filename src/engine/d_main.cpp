@@ -48,6 +48,7 @@
 #include "g_input.h"
 
 #include "i_sound.h"
+#include "i_picker.h"
 #include "i_system.h"
 #include "i_video.h"
 #include <fstream>
@@ -468,8 +469,36 @@ static bool D_WadHasLumps(const char *path, const char *a, const char *b)
     return foundA && foundB;
 }
 
-// identifies the iwad used
-static void D_IdentifyVersion()
+static string D_LegacyHome();
+
+/// More than one game and nobody said which: ask.  Remembers the answer for the next time.
+/// Returns -1 to quit.
+static int D_ChooseGame(const std::vector<PickerGame> &games)
+{
+    if (games.size() < 2 || game.dedicated || M_CheckParm("-headless") || FrameDump_Active())
+        return 0;
+    const char *driver = getenv("SDL_VIDEODRIVER");
+    if (!driver)
+        driver = getenv("SDL_VIDEO_DRIVER");
+    if (driver && (!strcmp(driver, "dummy") || !strcmp(driver, "offscreen")) && !M_CheckParm("-pickkeys"))
+        return 0; // nobody to ask
+
+    const string memory = D_LegacyHome() + "/lastgame.cfg";
+    string last;
+    std::ifstream(memory) >> last;
+    int current = 0;
+    for (size_t i = 0; i < games.size(); i++)
+        if (!strcasecmp(games[i].file.c_str(), last.c_str()))
+            current = i;
+
+    const int chosen = I_PickGame(games, current);
+    if (chosen >= 0)
+        std::ofstream(memory) << games[chosen].file << "\n";
+    return chosen;
+}
+
+// identifies the iwad used.  False to quit.
+static bool D_IdentifyVersion()
 {
     // Specify the name of an IWAD file to use.
     // Internally the game makes no difference between IWADs and PWADs.
@@ -483,21 +512,22 @@ static void D_IdentifyVersion()
         const char *wadname;
         gamemode_t mode;
         gamemission_t mission;
+        const char *name;
     } iwads[NUM_IWADS] = {
         // order of preference
-        {"doom2.wad", gm_doom2, gmi_doom2},
-        {"doomu.wad", gm_doom1, gmi_ultimate},
-        {"doom.wad", gm_doom1, gmi_doom1},
-        {"heretic.wad", gm_heretic, gmi_heretic},
-        {"hexen.wad", gm_hexen, gmi_hexen},
-        {"tnt.wad", gm_doom2, gmi_tnt},
-        {"plutonia.wad", gm_doom2, gmi_plut},
-        {"doom1.wad", gm_doom1, gmi_shareware},
-        {"heretic1.wad", gm_heretic, gmi_heretic},
-        {"chex1.wad", gm_doom1, gmi_chex1},
-        {"chex.wad", gm_doom1, gmi_chex1},
-        {"freedoom2.wad", gm_doom2, gmi_doom2},
-        {"freedoom1.wad", gm_doom1, gmi_ultimate},
+        {"doom2.wad", gm_doom2, gmi_doom2, "Doom II"},
+        {"doomu.wad", gm_doom1, gmi_ultimate, "The Ultimate Doom"},
+        {"doom.wad", gm_doom1, gmi_doom1, "Doom"},
+        {"heretic.wad", gm_heretic, gmi_heretic, "Heretic"},
+        {"hexen.wad", gm_hexen, gmi_hexen, "Hexen"},
+        {"tnt.wad", gm_doom2, gmi_tnt, "TNT: Evilution"},
+        {"plutonia.wad", gm_doom2, gmi_plut, "Plutonia Experiment"},
+        {"doom1.wad", gm_doom1, gmi_shareware, "Doom Shareware"},
+        {"heretic1.wad", gm_heretic, gmi_heretic, "Heretic Shareware"},
+        {"chex1.wad", gm_doom1, gmi_chex1, "Chex Quest"},
+        {"chex.wad", gm_doom1, gmi_chex1, "Chex Quest"},
+        {"freedoom2.wad", gm_doom2, gmi_doom2, "Freedoom: Phase 2"},
+        {"freedoom1.wad", gm_doom1, gmi_ultimate, "Freedoom: Phase 1"},
     };
 
     // default
@@ -559,24 +589,40 @@ static void D_IdentifyVersion()
 
         // Ultimate doom or not?
         if (mission == gmi_doom1)
-            mission = D_GetDoomType(s);
+            mission = D_GetDoomType(found_path);
     }
     // TODO perhaps we should not try to find a wadfile here, rather
     // start the game without any preloaded wadfiles other than legacy.wad
     else // finally we'll try to find a wad file by ourselves
     {
-        int i;
-        // try to find implied gamemode
-        for (i = 0; i < NUM_IWADS; i++)
-            if (fc.Access(iwads[i].wadname))
+        std::vector<PickerGame> games;
+        std::vector<string> paths;
+        std::vector<int> which;
+        for (int i = 0; i < NUM_IWADS; i++)
+        {
+            const string path = fc.FindAnyCase(iwads[i].wadname);
+            if (path.empty())
+                continue;
+            if (iwads[i].mission == gmi_doom1 && D_GetDoomType(path.c_str()) == gmi_ultimate)
             {
-                D_AddFile(iwads[i].wadname);
-                game.mode = iwads[i].mode;
-                mission = iwads[i].mission;
-                break;
+                iwads[i].mission = gmi_ultimate;
+                iwads[i].name = "The Ultimate Doom";
             }
+            games.push_back(PickerGame{iwads[i].name, iwads[i].wadname});
+            paths.push_back(path);
+            which.push_back(i);
+        }
 
-        if (i == NUM_IWADS)
+        if (!games.empty())
+        {
+            const int n = D_ChooseGame(games);
+            if (n < 0)
+                return false;
+            D_AddFile(paths[n].c_str());
+            game.mode = iwads[which[n]].mode;
+            mission = iwads[which[n]].mission;
+        }
+        else
         {
             I_Error("Main IWAD file not found.\n"
                     "You need either doom.wad, doom1.wad, doomu.wad, doom2.wad,\n"
@@ -588,6 +634,7 @@ static void D_IdentifyVersion()
 
     // should we enable inventory?
     game.inventory = (game.mode >= gm_heretic);
+    return true;
 }
 
 // ========================================================================
@@ -889,7 +936,8 @@ bool D_DoomMain()
 
     // identify the main IWAD file to use (if any),
     // set game.mode, mission accordingly
-    D_IdentifyVersion();
+    if (!D_IdentifyVersion())
+        return false;
 
     // Early config loading for autoload support
     //------------------------------------- CONFIG.CFG (after IWAD identification)

@@ -72,7 +72,7 @@ Here are the command-line options Legacy recognizes:
 |---|---|
 | **General options** | |
 | `+<console expression>` | You can enter any number of [console expressions](console.md) at the command line. They will be executed right after the configfile, but before autoexec.cfg. |
-| `-iwad <filename>` | Set the main IWAD file to use. This determines the game mode. |
+| `-iwad <filename>` | Set the main IWAD file to use. This determines the game mode. Without it the game looks for one, and lets you choose if there are several. |
 | `-file <filename1> [<filename2>...]` | Load one or more additional data files (wad, pak, lmp, deh...). You can also enter a directory name here by ending it with a slash /. |
 | `-home <dirname>` | Set your home directory location, where your configfiles and savegames are kept. |
 | `-config <filename>` | Set the configfile to use. Default: config.cfg. |

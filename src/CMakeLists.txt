@@ -178,6 +178,7 @@ set(INTERFACE_SOURCES
     interface/sdl/i_sound.cpp
     interface/sdl/i_system.cpp
     interface/sdl/i_pad.cpp
+    interface/sdl/i_picker.cpp
     interface/sdl/i_video.cpp
 )
 

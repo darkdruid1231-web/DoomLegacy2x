@@ -68,6 +68,9 @@ class FileCache
     void AddSearchPath(const char *path);
     /// Try to find the given file, return path where found.
     const char *Access(const char *filename);
+
+    /// The same, but DOOM2.WAD will do for doom2.wad.  Empty if there is none.
+    std::string FindAnyCase(const char *filename);
     /// Open a new VFile, return -1 on error.
     int AddFile(const char *filename, bool silent = false);
     /// Return true if everything is OK, false if at least one file was missing.
