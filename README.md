@@ -38,7 +38,7 @@ Names and health over your friends, and at the end of a co-op level the way thro
 
 ![Co-op in Doom II, and the end of a co-op level in Doom](src/docs/screenshots/readme-coop.jpg)
 
-**What will it cost?** Options > Video > *What effects cost* measures each effect on your device and can choose those that fit your frame rate. The newer effects have only been tested with software OpenGL so far, not on a graphics card or a Steam Deck.
+**What will it cost?** Options > Video > *What effects cost* measures each effect on your device and can choose those that fit your frame rate. The effects have been tested on a Steam Deck.
 
 ## Features
 
