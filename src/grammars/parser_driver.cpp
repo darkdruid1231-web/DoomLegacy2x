@@ -27,16 +27,6 @@
 // Flex prototypes
 typedef struct yy_buffer_state *YY_BUFFER_STATE;
 
-void DECORATE_lexer_reset();
-YY_BUFFER_STATE DECORATE__scan_bytes(const char *bytes, int len);
-int DECORATE_lex(yy_t &yylval);
-void DECORATE__delete_buffer(YY_BUFFER_STATE);
-
-void *DECORATE_ParseAlloc(void *(*mallocProc)(size_t));
-void DECORATE_Parse(void *yyp, int yymajor, yy_t tokenval, decorate_driver *d);
-void DECORATE_ParseTrace(FILE *TraceFILE, char *zTracePrompt);
-void DECORATE_ParseFree(void *p, void (*freeProc)(void *));
-
 void NTEXTURE_lexer_reset();
 YY_BUFFER_STATE NTEXTURE__scan_bytes(const char *bytes, int len);
 int NTEXTURE_lex(yy_t &yylval);
@@ -46,44 +36,6 @@ void *NTEXTURE_ParseAlloc(void *(*mallocProc)(size_t));
 void NTEXTURE_Parse(void *yyp, int yymajor, yy_t tokenval, ntexture_driver *d);
 void NTEXTURE_ParseTrace(FILE *TraceFILE, char *zTracePrompt);
 void NTEXTURE_ParseFree(void *p, void (*freeProc)(void *));
-
-bool Read_DECORATE(int lump)
-{
-    if (lump == -1)
-        return false;
-
-    // cache the lump
-    char *buffer = static_cast<char *>(fc.CacheLumpNum(lump, PU_STATIC));
-    int length = fc.LumpLength(lump);
-
-    // parse the lump
-    int tokentype;
-    yy_t tokenvalue;
-    void *p = DECORATE_ParseAlloc(malloc);
-
-    DECORATE_lexer_reset();
-
-    // DECORATE_ParseTrace(stderr, "DECO: ");
-
-    // attach the scanner to the buffer
-    YY_BUFFER_STATE bufstate = DECORATE__scan_bytes(buffer, length);
-
-    // on EOF yylex will return 0
-    while ((tokentype = DECORATE_lex(tokenvalue)))
-    {
-        // std::cout << " yylex() " << tokentype << " yylval.dval " << yylval.dval << std::endl;
-        DECORATE_Parse(p, tokentype, tokenvalue, NULL);
-    }
-
-    // free the scanner buffer
-    DECORATE__delete_buffer(bufstate);
-
-    DECORATE_Parse(p, tokentype, tokenvalue, NULL);
-    DECORATE_ParseFree(p, free);
-
-    Z_Free(buffer);
-    return true;
-}
 
 bool Read_NTEXTURE(int lump)
 {

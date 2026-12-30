@@ -637,6 +637,8 @@ void GameInfo::ReadResourceLumps()
             S_Read_SNDSEQ(fc.FindNumForNameFile("SNDSEQ", i));
     }
 
+    G_DecorateSounds();
+
     if (!nosound && cv_precachesound.value)
         S_PrecacheSounds();
 

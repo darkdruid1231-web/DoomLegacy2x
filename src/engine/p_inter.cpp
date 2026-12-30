@@ -827,6 +827,15 @@ bool DActor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         }
     }
 
+    if (DActor *missile = inflictor ? inflictor->Inherits<DActor>() : NULL)
+    {
+        // DECORATE: some things take less of the missile's kind of damage, or none
+        const int part = G_DamageOfType(this, damage, missile->info->damagetype);
+        if (damage > 0 && part <= 0)
+            return false;
+        damage = part;
+    }
+
     if (eflags & MFE_SKULLFLY)
     {
         // Minotaur is invulnerable during charge attack

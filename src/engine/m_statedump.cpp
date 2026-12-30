@@ -478,7 +478,7 @@ void SD_Tick(Map *m)
 
 static int StateIdx(const state_t *s)
 {
-    return s ? int(s - states) : -1;
+    return G_StateNumber(s);
 }
 
 void SD_DumpTables()

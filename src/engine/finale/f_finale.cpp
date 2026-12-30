@@ -414,7 +414,7 @@ void F_CastTicker()
         if (caststate == &states[S_PLAY_ATK1])
             goto stopattack; // Oh, gross hack!
         caststate = caststate->nextstate;
-        st = caststate - states;
+        st = G_StateNumber(caststate);
 
         castframes++;
 

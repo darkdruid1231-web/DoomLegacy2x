@@ -103,28 +103,25 @@ class ActorInfo
     touchfunc_t touchf; ///< If MF_TOUCHFUNC is set, this function is to be called when touching
                         ///< another Actor.
 
-  public:
-    /// State labels are retained indefinitely.
-    struct statelabel_t
+    // what only DECORATE can give
+    enum
     {
-#define SL_LEN 16
-        char label[SL_LEN];     ///< Label string, NUL-terminated.
-        int num_states;         ///< Number of states in the sequence.
-        state_t *label_states;  ///< DActor states owned by this label.
-        bool dyn_states;        ///< Are the states dynamically allocated?
-        char jumplabel[SL_LEN]; ///< Label to jump to after the sequence.
-        int jumplabelnum; ///< Number of label to jump to after the sequence, or -1 for S_NULL.
-        int jumpoffset;   ///< Additional offset for the jump.
+        NUM_SOUNDS = 5
     };
+    std::string soundnames[NUM_SOUNDS];     ///< see, attack, pain, death, active: looked up when the
+    bool soundname_set[NUM_SOUNDS] = {};    ///< sound list has been read (G_DecorateSounds)
+    std::string pickupmessage;              ///< instead of the usual one of the item
+    std::string damagetype;                 ///< ZDoom's name for the damage of this missile
+    std::map<std::string, float> damagefactor; ///< how much of such damage gets through
+    bool donthurtshooter = false;           ///< its explosion spares the one who fired it
+    float normalspeed = 0, fastspeed = -1;  ///< fastspeed: with fast monsters, -1 = the same
 
   protected:
-    vector<statelabel_t> labels; ///< All known state labels for this DActor type.
+    std::map<std::string, state_t *> labels; ///< first states, by the name in small letters
 
   public:
     /// constructors
     ActorInfo(const string &n, int en = -1);
-    /// copy constructor
-    ActorInfo(const ActorInfo &a);
     /// Convert mobjinfo_t into an ActorInfo
     ActorInfo(const mobjinfo_t &m, int game);
 
@@ -154,26 +151,13 @@ class ActorInfo
     }
 
     /// Sets or resets one or more Actor flags depending on the mnemonic 'flag'.
-    void SetFlag(const char *flag, bool on);
+    /// Returns false if there is no such flag.
+    bool SetFlag(const char *flag, bool on);
 
-    /// \name Functions for generating new AI states.
-    //@{
-    /// Defines a new state label, which will point to the next state to be added.
-    static void AddLabel(const char *l);
-    /// Adds a sequence of AI states, which only differ in the frame field.
-    static void AddStates(const char *spr, const char *frames, int tics, const char *func);
-    /// Finishes an AI state sequence with a jump to a label, or if 'label' is NULL, to the
-    /// beginning of the sequence. Allocates space for the new AI states.
-    void FinishSequence(const char *jumplabel, int offset);
-
-  protected:
-    /// If 'label' has been defined return the corresponding state label, else return NULL.
-    statelabel_t *FindLabel(const char *label);
-
-  public:
-    /// Associates the labels with the various state_t pointers.
-    bool UpdateSequences();
-    //@}
+    /// The first state of a label, NULL if there is no such label.
+    state_t *LabelState(const std::string &label) const;
+    /// Sets the first state of a label. The standard ones are also set in spawnstate etc.
+    void SetLabel(const std::string &label, state_t *st);
 
     /// Prints the DECORATE definition for this class to stdout.
     void PrintDECORATEclass();
@@ -218,6 +202,12 @@ class ActorInfoDictionary : public HashDictionary<ActorInfo>
             return false;
     }
 
+    /// Lets p be the one that is found by its mobjtype.
+    inline void Replace(ActorInfo *p)
+    {
+        mt_map[p->GetMobjType()] = p;
+    }
+
     /// Returns the first unused mobjtype_t number.
     inline mobjtype_t GetFreeMT() const
     {
@@ -259,5 +249,13 @@ class ActorInfoDictionary : public HashDictionary<ActorInfo>
 };
 
 extern ActorInfoDictionary aid;
+
+/// The monsters, items and missiles that DECORATE defined: see g_decorate_read.cpp
+void Read_DECORATE(int lump);
+void G_FinishDecorate();            ///< after the last DECORATE lump
+void G_DecorateSounds();            ///< after the sound list was read
+void G_DecorateSpeeds(bool fast);   ///< for "fast monsters"
+mobjtype_t G_SpawnNumberToType(int n); ///< the type with this SpawnID, or MT_NONE
+int G_DamageOfType(class Actor *p, int damage, const std::string &type);
 
 #endif

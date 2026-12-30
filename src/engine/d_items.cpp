@@ -1204,6 +1204,9 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
             }
         }
 
+    if (!thing->info->pickupmessage.empty())
+        player->SetMessage(thing->info->pickupmessage.c_str());
+
     if (thing->flags & MF_COUNTITEM)
         player->items++;
     player->feats.picked++;

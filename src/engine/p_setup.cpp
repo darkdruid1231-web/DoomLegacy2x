@@ -1984,6 +1984,17 @@ bool Map::Setup(tic_t start, bool spawnthings)
 
     LoadSectors2(lumpnum + LUMP_SECTORS); // rest of secs, uses nothing!!!
     rejectmatrix = static_cast<byte *>(fc.CacheLumpNum(lumpnum + LUMP_REJECT, PU_LEVEL));
+    // The maps of ZDoom often have an empty one, as Chex Quest 3 does: what is missing rejects nothing.
+    const int reject_have = fc.LumpLength(lumpnum + LUMP_REJECT);
+    const int reject_need = int((size_t(numsectors) * numsectors + 7) / 8);
+    if (reject_have < reject_need)
+    {
+        byte *whole = static_cast<byte *>(Z_Malloc(reject_need, PU_LEVEL, NULL));
+        memset(whole, 0, reject_need);
+        if (rejectmatrix && reject_have > 0)
+            memcpy(whole, rejectmatrix, reject_have);
+        rejectmatrix = whole;
+    }
     GroupLines();
 
     // Debug: verify sectors are assigned

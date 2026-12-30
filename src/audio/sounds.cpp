@@ -919,16 +919,18 @@ void S_ClearSounds()
         RegisterSkinSound(SkinSounds[i]);
 }
 
-int S_GetSoundID(const char *tag)
+int S_FindSoundID(const char *tag)
 {
     sound_iter_t i = SoundInfo.find(tag);
-    if (i == SoundInfo.end())
-    {
-        CONS_Printf("S_GetSoundID: Tag '%s' not found.\n", tag);
-        return -1;
-    }
+    return i == SoundInfo.end() ? -1 : i->second->number;
+}
 
-    return i->second->number;
+int S_GetSoundID(const char *tag)
+{
+    const int n = S_FindSoundID(tag);
+    if (n == -1)
+        CONS_Printf("S_GetSoundID: Tag '%s' not found.\n", tag);
+    return n;
 }
 
 const char *S_GetSoundTag(int sfx_id)

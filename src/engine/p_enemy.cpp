@@ -97,9 +97,39 @@ void P_SetAltSpeed(int type, float normal, float fast)
     mobjinfo[type].speed = alt_speeds[i].speed[cv_fastmonsters.value ? 1 : 0];
 }
 
+/// 1x p_enemy.c:419: the frames flagged SKILL5FAST (the Demon's by default, or from DeHackEd
+/// "MBF21 Bits") run at half the tics.  The tics are restored exactly (the odd bit is saved).
+void P_SetFastStates(bool fast)
+{
+    for (int i = 0, n = G_NumStates(); i < n; i++)
+    {
+        state_t *st = G_StateFromNumber(i);
+        if (!(st->frflags & SFF_SKILL5_FAST))
+            continue;
+
+        if (fast && !(st->frflags & SFF_SKILL5_APPLIED))
+        {
+            if (st->tics >= 2)
+            {
+                st->frflags &= ~SFF_SKILL5_LSB;
+                if (st->tics & 1)
+                    st->frflags |= SFF_SKILL5_LSB;
+                st->tics >>= 1;
+                st->frflags |= SFF_SKILL5_APPLIED;
+            }
+        }
+        else if (!fast && (st->frflags & SFF_SKILL5_APPLIED))
+        {
+            st->tics <<= 1;
+            if (st->frflags & SFF_SKILL5_LSB)
+                st->tics |= 1;
+            st->frflags &= ~(SFF_SKILL5_APPLIED | SFF_SKILL5_LSB);
+        }
+    }
+}
+
 void FastMonster_OnChange()
 {
-    static bool fast = false;
     static const struct
     {
         mobjtype_t type;
@@ -129,39 +159,9 @@ void FastMonster_OnChange()
         {mobjtype_t(-1), {-1, -1}} // Terminator
     };
 
+    P_SetFastStates(cv_fastmonsters.value);
+
     int i;
-    // 1x p_enemy.c:419: the frames flagged SKILL5FAST (the Demon's by default, or from DeHackEd
-    // "MBF21 Bits") run at half the tics.  The tics are restored exactly (the odd bit is saved).
-    if (bool(cv_fastmonsters.value) != fast)
-    {
-        for (i = 0; i < NUMSTATES; i++)
-        {
-            state_t *st = &states[i];
-            if (!(st->frflags & SFF_SKILL5_FAST))
-                continue;
-
-            if (cv_fastmonsters.value && !(st->frflags & SFF_SKILL5_APPLIED))
-            {
-                if (st->tics >= 2)
-                {
-                    st->frflags &= ~SFF_SKILL5_LSB;
-                    if (st->tics & 1)
-                        st->frflags |= SFF_SKILL5_LSB;
-                    st->tics >>= 1;
-                    st->frflags |= SFF_SKILL5_APPLIED;
-                }
-            }
-            else if (!cv_fastmonsters.value && (st->frflags & SFF_SKILL5_APPLIED))
-            {
-                st->tics <<= 1;
-                if (st->frflags & SFF_SKILL5_LSB)
-                    st->tics |= 1;
-                st->frflags &= ~(SFF_SKILL5_APPLIED | SFF_SKILL5_LSB);
-            }
-        }
-        fast = bool(cv_fastmonsters.value);
-    }
-
     for (i = 0; MonsterMissileInfo[i].type != -1; i++)
     {
         mobjinfo[MonsterMissileInfo[i].type].speed =
@@ -172,6 +172,7 @@ void FastMonster_OnChange()
     }
 
     ApplyAltSpeeds(cv_fastmonsters.value ? 1 : 0); // DeHackEd "Fast speed" overrides the above
+    G_DecorateSpeeds(cv_fastmonsters.value);
 }
 
 bool P_CheckSpecialDeath(DActor *m, int dtype)
@@ -2770,7 +2771,7 @@ void A_Explode(DActor *actor)
     int damage = 128;
     int dtype = dt_normal;
     int distance = 128;
-    bool damageSelf = true;
+    bool damageSelf = !actor->info->donthurtshooter;
 
     switch (actor->type)
     {

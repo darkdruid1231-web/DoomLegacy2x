@@ -127,6 +127,7 @@ export engine_objects = \
 	$(objdir)/g_actor.o \
 	$(objdir)/g_pawn.o \
 	$(objdir)/g_decorate.o \
+	$(objdir)/g_decorate_read.o \
 	$(objdir)/p_tick.o \
 	$(objdir)/gl_bsp.o \
 	$(objdir)/bsp_compiler.o \
@@ -301,8 +302,6 @@ export sdl_objects = \
 export grammar_objects = \
 	$(objdir)/ntexture.parser.o \
 	$(objdir)/ntexture.lexer.o \
-	$(objdir)/decorate.parser.o \
-	$(objdir)/decorate.lexer.o \
 	$(objdir)/parser_driver.o
 
 

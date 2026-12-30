@@ -73,6 +73,7 @@ enum dirtype_t
 void P_NoiseAlert(class Actor *target, Actor *emitter);
 /// MBF21 "Fast speed": remember the normal and fast speed of a thing type (DeHackEd).
 void P_SetAltSpeed(int type, float normal, float fast);
+void P_SetFastStates(bool fast);
 float P_BulletSlope(class PlayerPawn *p);
 
 int P_FaceMobj(Actor *source, Actor *target, angle_t *delta);

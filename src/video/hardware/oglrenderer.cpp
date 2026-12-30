@@ -328,7 +328,7 @@ void OGLRenderer::CollectDynamicLights(Actor *pov)
                     fl.b = spriteLightTable[j].b;
                     fl.radius = spriteLightTable[j].radius;
                     fl.isProjectile = true;
-                    const statenum_t st = statenum_t(da->state - states);
+                    const statenum_t st = statenum_t(G_StateNumber(da->state));
                     fl.corona = SpriteHasHalo(spr, (st >= S_EXPLODE1 && st <= S_EXPLODE3) ||
                                                    (st >= S_FATSHOTX1 && st <= S_FATSHOTX3));
                     framelights.push_back(fl);

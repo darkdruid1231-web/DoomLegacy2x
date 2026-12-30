@@ -44,8 +44,6 @@ ActorInfoDictionary aid;
 extern char orig_sprnames[NUMSPRITES][5]; // Four chars plus terminating NUL.
 vector<const char *> spritenames;
 
-bool Read_DECORATE(int lump);
-
 // Label names for standard state sequences
 static const char *StandardLabels[] = {
     "spawn", "see", "melee", "missile", "pain", "death", "xdeath", "crash", "raise"};
@@ -53,11 +51,6 @@ static const char *StandardLabels[] = {
 ActorInfo::~ActorInfo()
 {
     CONS_Debug(dbg::CAT_GAME, "DECORATE: deleting %s\n", classname);
-
-    int n = labels.size();
-    for (int i = 0; i < n; i++)
-        if (labels[i].dyn_states && labels[i].label_states)
-            free(labels[i].label_states);
 }
 
 // fill fields with default values
@@ -166,37 +159,8 @@ ActorInfo::ActorInfo(const mobjinfo_t &m, int gm)
     for (int i = 0; i < 9; i++)
     {
         if ((&spawnstate)[i]) // HACK, works if struct is packed...
-        {
-            statelabel_t temp;
-            strncpy(temp.label, StandardLabels[i], SL_LEN);
-
-            temp.dyn_states = false;              // until states table is got rid of
-            temp.label_states = (&spawnstate)[i]; // HACK
-            temp.num_states = 10;                 // rough upper bound for standard label states;
-                                                  // an exact count would require a two-pass parse
-
-            temp.jumplabel[0] = '\0';
-            temp.jumplabelnum = -1;
-            temp.jumpoffset = 0;
-
-            labels.push_back(temp);
-        }
+            labels[StandardLabels[i]] = (&spawnstate)[i];
     }
-}
-
-// copy constructor, tricky
-ActorInfo::ActorInfo(const ActorInfo &a)
-{
-    *this = a; // first use auto-generated assignment op
-    // then fix dynamically allocated stuff
-    int n = labels.size();
-    for (int i = 0; i < n; i++)
-        if (labels[i].dyn_states && labels[i].label_states)
-        {
-            int size = labels[i].num_states * sizeof(state_t);
-            labels[i].label_states = static_cast<state_t *>(malloc(size));
-            memcpy(labels[i].label_states, a.labels[i].label_states, size);
-        }
 }
 
 void ActorInfo::SetName(const char *n)
@@ -205,7 +169,7 @@ void ActorInfo::SetName(const char *n)
     classname[CLASSNAME_LEN] = '\0';
 }
 
-void ActorInfo::SetFlag(const char *flagname, bool on)
+bool ActorInfo::SetFlag(const char *flagname, bool on)
 {
     flag_mnemonic_t *p = BEX_FlagMnemonics;
 
@@ -227,8 +191,7 @@ void ActorInfo::SetFlag(const char *flagname, bool on)
                     break;
 
                 default:
-                    Error("Unknown flag word %d for '%s'\n", p->flagword, p->name);
-                    break;
+                    return false;
             }
 
             break;
@@ -256,252 +219,23 @@ void ActorInfo::SetFlag(const char *flagname, bool on)
             on ? (flags |= MF_NOCLIPTHING) : (flags &= ~MF_NOCLIPTHING);
         }
         else
-            Error("Unknown flag '%s'.\n", flagname);
+            return false;
     }
-}
-
-ActorInfo::statelabel_t *ActorInfo::FindLabel(const char *l)
-{
-    int n = labels.size();
-    for (int i = 0; i < n; i++)
-        if (!strncasecmp(l, labels[i].label, SL_LEN))
-        {
-            // label found
-            return &labels[i];
-        }
-
-    return NULL; // not found
-}
-
-// used during state construction
-static string new_label;
-static vector<state_t> new_states;
-
-void ActorInfo::AddLabel(const char *label)
-{
-    new_states.clear(); // get ready to accept new state definitions for this label
-    new_label = label;
-}
-
-void ActorInfo::AddStates(const char *spr, const char *frames, int tics, const char *func)
-{
-    actionf_p1 f;
-    if (func)
-    {
-        dactor_mnemonic_t *m;
-        for (m = BEX_DActorMnemonics; m->name && strcasecmp(&func[2], m->name); m++)
-            ; // ignore the initial "A_"
-        if (!m->name)
-            Error("Unknown action function mnemonic '%s'.\n", func);
-
-        f = m->ptr;
-    }
-    else
-        f = NULL;
-
-    // find sprite num
-    int i, n = spritenames.size();
-    for (i = 0; i < n; i++)
-        if (!strcasecmp(spritenames[i], spr))
-            break;
-
-    if (i == n) // not found
-    {
-        CONS_Printf("DECORATE: unknown sprite name '%s' — using SPR_NONE\n", spr);
-        i = SPR_NONE;
-    }
-
-    state_t s = {static_cast<spritenum_t>(i), 0, tics, f, NULL};
-
-    for (; *frames; frames++)
-    {
-        char c = toupper(*frames);
-        if (c >= 'A' && c <= ']')
-        {
-            s.frame = c - 'A';
-            new_states.push_back(s);
-        }
-    }
-}
-
-void ActorInfo::FinishSequence(const char *jumplab, int offset)
-{
-    statelabel_t *s = FindLabel(new_label.c_str());
-    if (s)
-    {
-        // replace existing sequence
-        // discard old states
-        if (s->dyn_states && s->label_states)
-            free(s->label_states);
-    }
-    else
-    {
-        // add a new sequence
-        labels.resize(labels.size() + 1);
-        s = &labels.back();
-        strncpy(s->label, new_label.c_str(), SL_LEN);
-    }
-
-    int n = s->num_states = new_states.size();
-    s->dyn_states = true;
-
-    // set label_states
-    if (n)
-    {
-        // allocate label_states
-        s->label_states = static_cast<state_t *>(malloc(n * sizeof(state_t)));
-        state_t *st = s->label_states;
-
-        for (int j = 0; j < n; j++, st++)
-        {
-            *st = new_states[j];
-            st->nextstate = st + 1;
-        }
-    }
-    else
-    {
-        s->label_states = NULL;
-    }
-
-    // fill in jump data
-    if (jumplab)
-    {
-        strncpy(s->jumplabel, jumplab, SL_LEN); // either a label, or "" denoting S_NULL
-    }
-    else
-    {
-        // loop to first state in sequence (equivalent to "goto current_label", but save some effort
-        // here)
-        s->jumplabel[0] = 1; // HACK
-    }
-
-    s->jumplabelnum = -2; // means "needs to be set"
-    s->jumpoffset = offset;
-
-    // So far so good, now we only need to fix nextstate pointer for last state in sequence
-    // and check that jumplabel is good, but for that we need _all_ the state definitions...
-    // This happens in UpdateSequences().
-}
-
-bool ActorInfo::UpdateSequences()
-{
-    int n = labels.size();
-
-    // set jumplabelnum
-    for (int i = 0; i < n; i++)
-    {
-        statelabel_t *p, *s = &labels[i];
-        if (s->jumplabelnum != -2)
-            continue; // already ok (never changes even if new labels are added or old ones
-                      // redefined!)
-
-        const char *temp = s->jumplabel;
-
-        if (!temp[0]) // empty string denotes S_NULL
-        {
-            s->jumplabelnum = -1;
-        }
-        else if (temp[0] == 1) // HACK, loop
-        {
-            s->jumplabelnum =
-                s - &labels.front(); // TODO is this certain to work? would iterators be better?
-        }
-        else if ((p = FindLabel(temp)))
-        {
-            s->jumplabelnum = p - &labels.front();
-        }
-        else
-        {
-            // label not found
-            Error("Unknown state label '%s'.\n", temp);
-            s->jumplabelnum = -1; // go to S_NULL
-        }
-
-        if (s->jumplabelnum == -1 && s->num_states == 0)
-        {
-            // handle "xxx: stop"
-            s->dyn_states = false;
-            s->label_states = &states[S_NULL];
-            s->num_states = 1;
-        }
-    }
-
-    // now re-set nextstate pointer for the last state in _every_ sequence using jump* info
-    for (int i = 0; i < n; i++)
-    {
-        statelabel_t *s = &labels[i];
-        if (!s->dyn_states)
-            continue; // don't mess with static statetable
-
-        int j = s->jumplabelnum;
-        if (j < 0)
-        {
-            if (s->num_states == 0)
-            {
-                I_Error("DECORATE: state label '%s' has no states and no jump target in actor '%s'\n",
-                        s->label, classname);
-            }
-            else
-                s->label_states[s->num_states - 1].nextstate = &states[S_NULL]; // offset is ignored
-        }
-        else
-        {
-            // check redirection
-#define MAX_REDIRECTS 10 // allow max. 10 redirects
-            int k;
-            for (k = 0; k < MAX_REDIRECTS; k++)
-            {
-                if (labels[j].num_states)
-                    break;
-                // follow redirect
-                j = labels[j].jumplabelnum;
-                if (j < 0)
-                    I_Error("DECORATE: Redirect to bad label.\n");
-            }
-
-            if (k >= MAX_REDIRECTS)
-                I_Error("DECORATE: Too many redirects.\n"); // or a cyclic redirect, "a: goto b; b:
-                                                            // goto a;"
-
-            if (s->num_states) // for redirects, do nothing
-            {
-                // update last state
-                if (s->jumpoffset < labels[j].num_states)
-                    s->label_states[s->num_states - 1].nextstate =
-                        &labels[j].label_states[s->jumpoffset];
-                else
-                    I_Error(
-                        "DECORATE: State offset too large.\n"); // TODO wrap offsets to next seqs?
-            }
-        }
-    }
-
-    // fill in shorthand state pointers
-    for (int j = 0; j < 9; j++)
-        (&spawnstate)[j] = NULL; // HACK
-
-    for (int i = 0; i < n; i++)
-    {
-        const char *temp = labels[i].label;
-        for (int j = 0; j < 9; j++)
-        {
-            if (!strcasecmp(StandardLabels[j], temp))
-            {
-                // found a match for this label
-                (&spawnstate)[j] = labels[i].label_states; // HACK
-                break;
-            }
-        }
-    }
-
-    if (!spawnstate)
-    {
-        Error("Actor '%d' has no spawnstate!\n", classname);
-        spawnstate = &states[S_NULL];
-        return false;
-    }
-
     return true;
+}
+
+state_t *ActorInfo::LabelState(const string &label) const
+{
+    map<string, state_t *>::const_iterator i = labels.find(label);
+    return i == labels.end() ? NULL : i->second;
+}
+
+void ActorInfo::SetLabel(const string &label, state_t *st)
+{
+    labels[label] = st;
+    for (int j = 0; j < 9; j++)
+        if (label == StandardLabels[j])
+            (&spawnstate)[j] = (st == &states[S_NULL] && j > 0) ? NULL : st; // HACK
 }
 
 void ActorInfo::Error(const char *format, ...)
@@ -510,7 +244,7 @@ void ActorInfo::Error(const char *format, ...)
 
     va_start(p, format);
     fprintf(stderr, "DECORATE: ");
-    fprintf(stderr, format, p);
+    vfprintf(stderr, format, p);
     va_end(p);
 }
 
@@ -756,6 +490,7 @@ void PrepareGameData()
         while ((lump = fc.FindNumForNameFile("DECORATE", i, lump + 1)) >= 0)
             Read_DECORATE(lump);
     }
+    G_FinishDecorate();
 
     CONS_Debug(dbg::CAT_GAME, "%d Actor types defined.\n", aid.Size());
 

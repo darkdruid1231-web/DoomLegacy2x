@@ -564,6 +564,11 @@ add_test(NAME zmap
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_zmap_test.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(zmap PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+# and its new monsters, missiles and items (DECORATE).
+add_test(NAME decorate
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_decorate_test.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(decorate PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # 1x command-line switches: -nomonsters and -deh.
 # Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
