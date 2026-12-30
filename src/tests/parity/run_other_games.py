@@ -93,10 +93,11 @@ elif CASE == "ending":
         if len(pictures) != 7 or len(poses) < 2:
             dltest.fail("%s: nothing moves at the end of the level" % name)
 elif CASE == "door":
-    walk = PAD + "do:noclip wait:5 pad:1:ly:-32767 wait:47 pad:1:ly:0 wait:20 "
+    # The keys go by the clock, and the game first makes up for the time that loading took: walk after that.
+    walk = "wait:60 " + PAD + "do:noclip wait:5 pad:1:ly:-32767 wait:76 pad:1:ly:0 wait:30 "
     middle = (270, 100, 370, 200)
-    shut = part(frame(play("shut", "opengl", walk + "wait:500", 140)), middle)
-    opened = part(frame(play("open", "opengl", walk + "do:runacs=2 wait:500", 140)), middle)
+    shut = part(frame(play("shut", "opengl", walk + "wait:500", 300)), middle)
+    opened = part(frame(play("open", "opengl", walk + "do:runacs=2 wait:500", 300)), middle)
     # stained glass shines at the end of the hall behind it
     glass = [sum(b > 60 and b > g + 25 for r, g, b in x) for x in (shut, opened)]
     print("glass seen: shut %d, open %d; %.0f%% differs" % (glass[0], glass[1], 100 * differ(shut, opened)))

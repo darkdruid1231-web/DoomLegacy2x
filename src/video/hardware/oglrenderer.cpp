@@ -66,6 +66,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/oglshaders.h"
 #include "hardware/hw_postfx.h"
 #include "i_handover.h"
+#include "interp.h"
 #include "i_video.h"
 #include "hardware/hw_gbuffer.h"
 #include "hardware/hw_shadowmap.h"
@@ -82,6 +83,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "r_render.h"
 #include "r_main.h"
 #include "r_presentation.h"
+#include "r_sky.h"
 #include "r_sprite.h"
 #include "hud.h"
 #include "screen.h"
@@ -1964,6 +1966,9 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     // resolution. Unload them all, just in case.
     materials.ClearGLTextures();
     canvas::ForgetGL();
+    if (skygen_tex)
+        glDeleteTextures(1, &skygen_tex);
+    skygen_tex = 0;
 
     // Destroy shader programs and GL resources while the old context is still current.
     for (int i = 0; i < CubeShadowMap::MAX_INSTANCES; i++)
@@ -2702,11 +2707,30 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     postfx.BeginView();
     Setup3DMode();
 
+    angle_t yaw = player->pov->yaw, pitch = player->pov->pitch;
+    LocalView(player, player->pov, yaw, pitch); // a netgame client does not wait to turn
+    phi = Degrees(yaw);
+    theta = Degrees(pitch);
+    stack_drawn = -1;
+
     if (!mp->skybox_pov)
     {
         // This simple sky rendering algorithm uses 2D mode. We should
         // probably do something more fancy in the future.
         DrawSimpleSky();
+
+        auto last = stack_last.find(player->number);
+        if (last != stack_last.end() && last->second >= 0 && last->second < int(mp->stacks.size()))
+        {
+            stack_drawn = last->second;
+            in_stack = true;
+            Render3DView(player->pov);
+            in_stack = false;
+            glMatrixMode(GL_MODELVIEW);
+            glPopMatrix();
+            glClear(GL_DEPTH_BUFFER_BIT);
+            validcount++;
+        }
     }
     else
     {
@@ -2724,11 +2748,11 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     }
 
     // render main view
-    angle_t yaw = player->pov->yaw, pitch = player->pov->pitch;
-    LocalView(player, player->pov, yaw, pitch); // a netgame client does not wait to turn
     phi = Degrees(yaw);
     theta = Degrees(pitch);
+    stack_seen = -1;
     Render3DView(player->pov);
+    stack_last[player->number] = stack_seen;
     glGetDoublev(GL_MODELVIEW_MATRIX, seen_model);
     glGetDoublev(GL_PROJECTION_MATRIX, seen_proj);
     glGetIntegerv(GL_VIEWPORT, seen_port);
@@ -2866,6 +2890,11 @@ void OGLRenderer::Render3DView(Actor *pov)
     x = pov->pos.x.Float();
     y = pov->pos.y.Float();
     z = pov->GetViewZ().Float();
+    if (in_stack)
+    {
+        x += mp->stacks[stack_drawn].dx;
+        y += mp->stacks[stack_drawn].dy;
+    }
 
     // Set up camera to look through pov's eyes.
     glRotatef(-90.0 - theta, 1.0, 0.0, 0.0);
@@ -2875,7 +2904,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     glGetFloatv(GL_MODELVIEW_MATRIX, cached_mv);
     UploadMatrixUBO();
 
-    curssec = pov->subsector;
+    curssec = in_stack ? NULL : pov->subsector;
 
     // Collect dynamic lights for this frame (weapon flash + decorative emitters).
     CollectDynamicLights(pov);
@@ -2978,7 +3007,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         if (occ_env < 0) occ_env = getenv("DOOMLEGACY_NOOCCLUDE") ? 0 : 1;
         // Column projection assumes a (nearly) level view; skip when looking far up/down.
         cur_sub_order = -1;
-        occ_on = occ_env && mp->numnodes > 0 && fabs(theta) <= 8.0f;
+        occ_on = occ_env && !in_stack && mp->numnodes > 0 && fabs(theta) <= 8.0f; // (below the floors there)
         occ_coronavis.clear();
         if (occ_on)
         {
@@ -3110,6 +3139,8 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     if (cv_splats.value)
         DrawAllSplats();
+    if (!mp->fountains.empty())
+        DrawFountains();
 
     // Draw all blob shadows in one final pass after all floor geometry is in
     // the framebuffer.  The depth test clips each shadow quad to every floor
@@ -4064,7 +4095,17 @@ void OGLRenderer::RenderGLSubsector(int num)
     // Draw ceiling texture, skip sky flats.
     DbgTimer *_tf = new DbgTimer(dbg_t_flat);
     fmat = s->ceilingpic;
-    if (fmat && !s->SkyCeiling())
+    if (s->stack >= 0 && !in_stack)
+    {
+        const vertex_t *v = mp->glsegs[firstseg].v1;
+        const float dist = hypotf(v->x.Float() - x, v->y.Float() - y);
+        if (stack_seen < 0 || dist < stack_seen_dist)
+        {
+            stack_seen = s->stack;
+            stack_seen_dist = dist;
+        }
+    }
+    if (fmat && !s->SkyCeiling() && !StackOpen(s))
         RenderGlSsecPolygon(ss,
                             s->ceilingheight.Float(),
                             fmat,
@@ -4075,7 +4116,7 @@ void OGLRenderer::RenderGLSubsector(int num)
 
     // Then the floor.
     fmat = s->floorpic;
-    if (fmat && !s->SkyFloor())
+    if (fmat && !s->SkyFloor() && !(in_stack && s->stack_floor))
         RenderGlSsecPolygon(
             ss, s->floorheight.Float(), fmat, true, s->floor_xoffs.Float(), s->floor_yoffs.Float(), floor_light);
 
@@ -4942,10 +4983,111 @@ bool OGLRenderer::CheckVis(int fromss, int toss)
     return false;
 }
 
-/// Draws the background sky texture. Very simple, ignores looking up/down.
+/// Does what is above show through the ceiling of this sector?
+bool OGLRenderer::StackOpen(const sector_t *s) const
+{
+    if (in_stack || stack_drawn < 0 || s->stack < 0)
+        return false;
+    // one picture is drawn for all: the others must lie the same way, to a few steps
+    const Map::stack_t &a = mp->stacks[stack_drawn], &b = mp->stacks[s->stack];
+    return fabsf(a.dx - b.dx) <= 64 && fabsf(a.dy - b.dy) <= 64;
+}
+
+/// White particles that rise and fall, as in ZDoom (p_effect.cpp, MakeFountain): one every second tic,
+/// for 51 tics.  Where each one is follows from the time alone, so the game need not know them.
+void OGLRenderer::DrawFountains() const
+{
+    const float RADIUS = 16, GRAVITY = 1.0f / 11, LIFE = 51;
+    const float now = mp->maptic + Interp_Behind();
+    const GLfloat *mv = cached_mv; // rows of the rotation: right and up on the screen
+
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glBegin(GL_QUADS);
+    for (size_t i = 0; i < mp->fountains.size(); i++)
+    {
+        const vec_t<fixed_t> &at = mp->fountains[i];
+        for (unsigned born = max(0, int(now - LIFE) & ~1); born <= now; born += 2)
+        {
+            const float age = now - born;
+            if (age >= LIFE)
+                continue;
+            unsigned h = (born + 1) * 2654435761u ^ unsigned(i + 1) * 40503u;
+            h = (h ^ h >> 15) * 2246822519u;
+            h ^= h >> 13;
+            const float angle = (h & 0xFF) * float(M_PI / 128), out = RADIUS * (h >> 8 & 0xFF) / 256;
+            const float drift = (int(h >> 16 & 0xFF) - 128) / 1024.0f;
+            const float rise = out < RADIUS / 8 ? 10.0f / 3 : 3;
+            const float px = at.x.Float() + (out + drift * age) * cosf(angle);
+            const float py = at.y.Float() + (out + drift * age) * sinf(angle);
+            const float pz = at.z.Float() + rise * age - GRAVITY * age * age / 2;
+            const bool dark = (h >> 24) < 30;
+            const float half = dark ? 1.0f : 1.5f, shade = dark ? 0.6f : 1.0f;
+            glColor4f(shade, shade, shade, 1 - age / LIFE);
+            static const signed char corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+            for (const signed char *c : corner)
+            {
+                // the projection stretches heights by 1.6
+                const float r = c[0] * half, u = c[1] * half / 1.6f;
+                glVertex3f(px + mv[0] * r + mv[1] * u, py + mv[4] * r + mv[5] * u, pz + mv[8] * r + mv[9] * u);
+            }
+        }
+    }
+    glEnd();
+    glPopAttrib();
+}
+
+/// Binds the sky that r_skygen.cpp made higher, if there is one.
+bool OGLRenderer::UseGeneratedSky()
+{
+    const int height = R_SkyGen_Height();
+    if (!height)
+        return false;
+    if (skygen_tex && skygen_serial == R_SkyGen_Serial())
+    {
+        glBindTexture(GL_TEXTURE_2D, skygen_tex);
+        return true;
+    }
+
+    const int width = 1024;
+    std::vector<RGBA_t> image(width * height);
+    const RGB_t *palette = static_cast<RGB_t *>(fc.CacheLumpName("PLAYPAL", PU_DAVE));
+    for (int i = 0; i < width; i++)
+    {
+        const byte *column = R_SkyGen_GetColumn(i);
+        for (int j = 0; j < height; j++)
+        {
+            const RGB_t &c = palette[column[j]];
+            RGBA_t &out = image[j * width + i];
+            out.red = c.r;
+            out.green = c.g;
+            out.blue = c.b;
+            out.alpha = 255;
+        }
+    }
+    if (!skygen_tex)
+        glGenTextures(1, &skygen_tex);
+    skygen_serial = R_SkyGen_Serial();
+    glBindTexture(GL_TEXTURE_2D, skygen_tex);
+    // round about, but what is above the picture has its uppermost colours
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.data());
+    return true;
+}
+
+/// Draws the background sky texture, with its horizon where the software renderer has it.
 void OGLRenderer::DrawSimpleSky()
 {
-    GLfloat left, right, top, bottom, texleft, texright, textop, texbottom;
+    GLfloat textop, texbottom;
 
     GLboolean isdepth = 0;
     glGetBooleanv(GL_DEPTH_TEST, &isdepth);
@@ -4960,20 +5102,19 @@ void OGLRenderer::DrawSimpleSky()
     glPushMatrix();
     glLoadIdentity();
 
-    textop = 0.0; // And yet again these should be the other way around.
-    texbottom = 1.0;
-    top = 1.0;
-    bottom = 0.0;
-    left = 0.0;
-    right = 1.0;
 
-    GLfloat fovx = fov * viewportar / hudar;
-    fovx *= 2.0; // I just love magic numbers. Don't you?
+    current_material = NULL;
+    const bool generated = UseGeneratedSky();
+    if (!generated)
+        mp->skytexture->GLUse();
 
-    texleft = (2.0 * phi + fovx) / 720.0;
-    texright = (2.0 * phi - fovx) / 720.0;
-
-    mp->skytexture->GLUse();
+    // The view is 200 rows of the picture high, and looking up or down moves them (r_main.cpp, AIMINGTODY).
+    const GLfloat rows = generated ? R_SkyGen_Height() : mp->skytexture->tex[0].t->height;
+    GLfloat middle = skytexturemid;
+    if (rows > 128) // the low ones end at the top of a level view
+        middle -= 160.0 * tan(max(-60.0f, min(theta, 60.0f)) * (M_PI / 180.0)) * skyyscale;
+    textop = (middle - 100.0 * skyyscale) / rows;
+    texbottom = (middle + 100.0 * skyyscale) / rows;
     // The sky is unlit.  Without this it inherits whatever colour, fog and blend
     // state the previous frame's last draw left behind (e.g. a dark sector's
     // colour), which blackens the sky texture on maps like Phobia.
@@ -4984,15 +5125,21 @@ void OGLRenderer::DrawSimpleSky()
     glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST);
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glBegin(GL_QUADS);
-    glTexCoord2f(texleft, texbottom);
-    glVertex2f(left, bottom);
-    glTexCoord2f(texright, texbottom);
-    glVertex2f(right, bottom);
-    glTexCoord2f(texright, textop);
-    glVertex2f(right, top);
-    glTexCoord2f(texleft, textop);
-    glVertex2f(left, top);
+    // 1024 columns are the whole circle, as in the software renderer, and each strip of the screen
+    // has the direction that the walls have there
+    const GLfloat turn = generated ? 1.0 : 1024.0 / mp->skytexture->tex[0].t->width;
+    const GLfloat half = tan(min(fov, 170.0f) * (M_PI / 360.0)) * viewportar / hudar;
+    const int STRIPS = 32;
+    glBegin(GL_QUAD_STRIP);
+    for (int i = 0; i <= STRIPS; i++)
+    {
+        const GLfloat at = GLfloat(i) / STRIPS;
+        const GLfloat s = (phi / 360.0 - atan((2 * at - 1) * half) / (2 * M_PI)) * turn;
+        glTexCoord2f(s, textop);
+        glVertex2f(at, 1.0);
+        glTexCoord2f(s, texbottom);
+        glVertex2f(at, 0.0);
+    }
     glEnd();
 
     if (wasFog)   glEnable(GL_FOG);

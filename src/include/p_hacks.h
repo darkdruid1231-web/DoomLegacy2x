@@ -42,9 +42,14 @@ extern class PlayerInfo *spechit_player;
 
 class VoodooDoll : public PlayerPawn
 {
+    DECLARE_CLASS(VoodooDoll)
+
     PlayerPawn *victim;
 
   public:
+    /// While a game is loaded: the number of spechit_player, as the players come after the maps. 0: none
+    static int loaded_trigger;
+
     VoodooDoll(const PlayerPawn &p);
     virtual ~VoodooDoll();
 

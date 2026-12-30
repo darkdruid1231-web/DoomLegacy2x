@@ -160,6 +160,9 @@ void Map::PointerCleanup()
 // Ticks the map forward in time
 void Map::Ticker()
 {
+    extern void P_LevelInfighting(const MapInfo *info);
+    P_LevelInfighting(info);
+
     // CONS_Printf("Tic begins..");
     int i = 0;
 

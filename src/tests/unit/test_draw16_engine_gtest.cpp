@@ -290,7 +290,16 @@ class FakeSky : public Texture
     byte *GetData() override
     {
         reads++;
-        return data;
+        if (!pixels) // kept, as the real ones do
+        {
+            pixels = static_cast<byte *>(Z_Malloc(width * height, PU_STATIC, NULL));
+            memcpy(pixels, data, width * height);
+        }
+        return pixels;
+    }
+    bool Kept() const
+    {
+        return pixels != NULL;
     }
 };
 
@@ -356,12 +365,15 @@ TEST_F(SkySetup, NoPictureIsLeftFromTheSkyBefore)
     EXPECT_EQ(200, skytexturemid);
 }
 
-TEST_F(SkySetup, OpenGLTextureIsLeftAlone)
+TEST_F(SkySetup, OpenGLFindsNoSoftwareDataInTheTexture)
 {
+    // GLPrepare would take it for its own: the sky came out white
     FakeSky *t = new FakeSky(128);
     rendermode = render_opengl;
     R_SetupSkyDraw(Sky(t));
-    EXPECT_EQ(0, t->reads);
+    EXPECT_FALSE(t->Kept());
+    EXPECT_TRUE(R_SkyGen_GetColumn(0) != NULL);
+    EXPECT_EQ(200, skytexturemid);
 }
 
 TEST(OldWater, FlatModulatesTheCopiedPixel)

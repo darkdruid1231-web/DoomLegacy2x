@@ -388,6 +388,13 @@ void Texture::GLGetData()
     }
 }
 
+void Texture::DropPixels()
+{
+    if (pixels)
+        Z_Free(pixels);
+    pixels = NULL;
+}
+
 /// Creates a GL texture.
 /// Uses the virtualized GLGetData().
 GLuint Texture::GLPrepare()

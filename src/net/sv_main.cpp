@@ -298,6 +298,16 @@ void MonBehavior_OnChange()
 {
     monster_infight = monsterinfight::Resolve(cv_monbehavior.value, monster_infight_deh);
 }
+
+/// The level may ask for peace among its monsters.  What the player or a DeHackEd patch says goes first.
+void P_LevelInfighting(const MapInfo *info)
+{
+    MonBehavior_OnChange();
+    if (info->noinfighting && cv_monbehavior.value == monsterinfight::MB_NORMAL &&
+        monster_infight_deh == monsterinfight::INFT_none)
+        monster_infight = monsterinfight::INFT_coop;
+}
+
 // 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
 // 1x g_game.c:625: DoomLegacy telecontrol, monster behaviour at teleporters.
 CV_PossibleValue_t tele_control_cons_t[] = {

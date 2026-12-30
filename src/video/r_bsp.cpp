@@ -826,7 +826,9 @@ void Rend::R_Subsector(int num)
                                    frontsector->ceiling_yoffs,
                                    ceilingcolormap,
                                    NULL,
-                                   frontsector->SkyCeiling());
+                                   frontsector->SkyCeiling() ||
+                                       // another part of the map would be seen there (ZDoom), as OpenGL shows it
+                                       (frontsector->stack >= 0 && frontsector->stack_sky));
     }
     else
         ceilingplane = NULL;

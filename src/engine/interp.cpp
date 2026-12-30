@@ -158,6 +158,11 @@ bool Interp_Active()
     return cv_interpolate.value && !singletics;
 }
 
+float Interp_Behind()
+{
+    return applied ? Fraction() / 65536.0f - 1 : 0;
+}
+
 void Interp_BeforeTic()
 {
     if (!Interp_Active())

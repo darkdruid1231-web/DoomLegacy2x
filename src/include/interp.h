@@ -19,5 +19,7 @@ void Interp_BeforeTic();
 /// Put everything part of the way, to draw it.  Interp_End() must follow.
 void Interp_Begin();
 void Interp_End();
+/// How far the picture is behind the last tic: -1 to 0 tics.
+float Interp_Behind();
 
 #endif
