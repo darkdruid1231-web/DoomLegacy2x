@@ -566,6 +566,12 @@ add_test(NAME nosound_smoke
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(nosound_smoke PROPERTIES SKIP_RETURN_CODE 77)
 
+# A sound that has ended gives its channel back (OpenAL): many of them do not silence the game.
+add_test(NAME sound_channels
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_sound_channels.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(sound_channels PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
 # Random sound sequences leave the game's random numbers alone.
 add_test(NAME sndseq_random
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_sndseq_test.py
