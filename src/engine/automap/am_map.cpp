@@ -581,7 +581,7 @@ void AutoMap::Mark()
     if (!active)
         return;
     Mark(0, mp, Looking().centre);
-    CONS_Printf("%s\n", MarkOf(0, mp) ? AMSTR_MARKEDSPOT : AMSTR_MARKSCLEARED);
+    CONS_Message("%s\n", MarkOf(0, mp) ? AMSTR_MARKEDSPOT : AMSTR_MARKSCLEARED);
 }
 
 // Handle events (user inputs) in automap mode
@@ -658,18 +658,18 @@ bool AutoMap::Responder(event_t *ev)
             case AM_FOLLOWKEY:
                 followplayer = !followplayer;
                 f_oldloc.x = fixed_t::FMAX;
-                CONS_Printf(followplayer ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF);
+                CONS_Message(followplayer ? AMSTR_FOLLOWON : AMSTR_FOLLOWOFF);
                 break;
             case AM_GRIDKEY:
                 grid = !grid;
-                CONS_Printf(grid ? AMSTR_GRIDON : AMSTR_GRIDOFF);
+                CONS_Message(grid ? AMSTR_GRIDON : AMSTR_GRIDOFF);
                 break;
             case AM_MARKKEY:
                 Mark();
                 break;
             case AM_CLEARMARKKEY:
                 ClearMark(0);
-                CONS_Printf(AMSTR_MARKSCLEARED);
+                CONS_Message(AMSTR_MARKSCLEARED);
                 break;
             default:
                 cheatstate = 0;

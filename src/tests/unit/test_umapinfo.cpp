@@ -11,6 +11,7 @@
 
 // the storage reports its errors to the console
 void CONS_Printf(const char *, ...) {}
+void CONS_Message(const char *, ...) {}
 
 static int failures = 0;
 #define CHECK(cond)                                                                                \

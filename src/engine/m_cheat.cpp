@@ -48,7 +48,7 @@ static bool CheatsRefused()
 {
     if (!game.netgame)
         return false;
-    CONS_Printf("Cheats are off in net games.\n");
+    CONS_Message("Cheats are off in net games.\n");
     return true;
 }
 
@@ -64,9 +64,9 @@ void Command_CheatNoClip_f()
     p->cheats ^= CF_NOCLIP;
 
     if (p->cheats & CF_NOCLIP)
-        CONS_Printf(STSTR_NCON);
+        CONS_Message(STSTR_NCON);
     else
-        CONS_Printf(STSTR_NCOFF);
+        CONS_Message(STSTR_NCOFF);
 }
 
 void Command_CheatGod_f()
@@ -82,10 +82,10 @@ void Command_CheatGod_f()
     if (p->cheats & CF_GODMODE)
     {
         p->health = 100;
-        CONS_Printf("%s\n", STSTR_DQDON);
+        CONS_Message("%s\n", STSTR_DQDON);
     }
     else
-        CONS_Printf("%s\n", STSTR_DQDOFF);
+        CONS_Message("%s\n", STSTR_DQDOFF);
 }
 
 void Command_CheatGimme_f()
@@ -113,27 +113,27 @@ void Command_CheatGimme_f()
         if (!strncmp(s, "health", 6))
         {
             p->health = 100;
-            CONS_Printf("got health\n");
+            CONS_Message("got health\n");
         }
         else if (!strncmp(s, "ammo", 4))
         {
             for (j = 0; j < NUMAMMO; j++)
                 p->ammo[j] = p->maxammo[j];
 
-            CONS_Printf("got ammo\n");
+            CONS_Message("got ammo\n");
         }
         else if (!strncmp(s, "armor", 5))
         {
             p->armorpoints[0] = 200;
             p->armorfactor[0] = 0.5;
 
-            CONS_Printf("got armor\n");
+            CONS_Message("got armor\n");
         }
         else if (!strncmp(s, "keys", 4))
         {
             p->keycards = it_allkeys;
 
-            CONS_Printf("got keys\n");
+            CONS_Message("got keys\n");
         }
         else if (!strncmp(s, "weapons", 7))
         {
@@ -159,7 +159,7 @@ void Command_CheatGimme_f()
             for (j = 0; j < NUMAMMO; j++)
                 p->ammo[j] = p->maxammo[j];
 
-            CONS_Printf("got weapons\n");
+            CONS_Message("got weapons\n");
         }
         else if (!strncmp(s, "chainsaw", 8))
         //
@@ -168,14 +168,14 @@ void Command_CheatGimme_f()
         {
             p->weaponowned[wp_chainsaw] = true;
 
-            CONS_Printf("got chainsaw\n");
+            CONS_Message("got chainsaw\n");
         }
         else if (!strncmp(s, "shotgun", 7))
         {
             p->weaponowned[wp_shotgun] = true;
             p->ammo[am_shell] = p->maxammo[am_shell];
 
-            CONS_Printf("got shotgun\n");
+            CONS_Message("got shotgun\n");
         }
         else if (!strncmp(s, "supershotgun", 12))
         {
@@ -184,7 +184,7 @@ void Command_CheatGimme_f()
                 p->weaponowned[wp_supershotgun] = true;
                 p->ammo[am_shell] = p->maxammo[am_shell];
 
-                CONS_Printf("got super shotgun\n");
+                CONS_Message("got super shotgun\n");
             }
         }
         else if (!strncmp(s, "rocket", 6))
@@ -192,35 +192,35 @@ void Command_CheatGimme_f()
             p->weaponowned[wp_missile] = true;
             p->ammo[am_misl] = p->maxammo[am_misl];
 
-            CONS_Printf("got rocket launcher\n");
+            CONS_Message("got rocket launcher\n");
         }
         else if (!strncmp(s, "plasma", 6))
         {
             p->weaponowned[wp_plasma] = true;
             p->ammo[am_cell] = p->maxammo[am_cell];
 
-            CONS_Printf("got plasma\n");
+            CONS_Message("got plasma\n");
         }
         else if (!strncmp(s, "bfg", 3))
         {
             p->weaponowned[wp_bfg] = true;
             p->ammo[am_cell] = p->maxammo[am_cell];
 
-            CONS_Printf("got bfg\n");
+            CONS_Message("got bfg\n");
         }
         else if (!strncmp(s, "chaingun", 8))
         {
             p->weaponowned[wp_chaingun] = true;
             p->ammo[am_clip] = p->maxammo[am_clip];
 
-            CONS_Printf("got chaingun\n");
+            CONS_Message("got chaingun\n");
         }
         else if (!strncmp(s, "backpack", 8))
         {
             for (i = 0; i < NUMAMMO; i++)
                 p->maxammo[i] = maxammo2[i];
 
-            CONS_Printf("got backpack\n");
+            CONS_Message("got backpack\n");
         }
         else if (!strncmp(s, "berserk", 7))
         //
@@ -229,20 +229,20 @@ void Command_CheatGimme_f()
         {
             if (!p->powers[pw_strength])
                 p->GivePower(pw_strength);
-            CONS_Printf("got berserk strength\n");
+            CONS_Message("got berserk strength\n");
         }
         else if (!strncmp(s, "map", 3))
         {
             automap.am_cheating = 1;
-            CONS_Printf("got map\n");
+            CONS_Message("got map\n");
         }
         else if (!strncmp(s, "fullmap", 7))
         {
             automap.am_cheating = 2;
-            CONS_Printf("got map and things\n");
+            CONS_Message("got map and things\n");
         }
         else
-            CONS_Printf("can't give '%s' : unknown\n", s);
+            CONS_Message("can't give '%s' : unknown\n", s);
     }
 }
 
@@ -371,7 +371,7 @@ void CheatMyPosFunc(PlayerPawn *p, const byte *arg)
     // 'mypos' for player position
     // extern int statusbarplayer; // FIXME! show statbarpl. coordinates, not consolepl.
 
-    CONS_Printf(va("ang=%i;x,y=(%i,%i)\n", p->yaw / ANGLE_1, p->pos.x.floor(), p->pos.y.floor()));
+    CONS_Message(va("ang=%i;x,y=(%i,%i)\n", p->yaw / ANGLE_1, p->pos.x.floor(), p->pos.y.floor()));
 }
 
 static void CheatAMFunc(PlayerPawn *p, const byte *arg)

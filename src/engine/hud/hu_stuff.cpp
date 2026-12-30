@@ -412,7 +412,7 @@ void HUD::Ticker()
             switch (m.type)
             {
                 case PlayerInfo::M_CONSOLE:
-                    CONS_Printf("%s\n", m.msg.c_str());
+                    CONS_Message("%s\n", m.msg.c_str());
                     break;
                 case PlayerInfo::M_HUD:
                     tips.push_back(new HudTip(m.msg, m.extradata));

@@ -149,7 +149,7 @@ void SF_Print()
     for (int i = 0; i < t_argc; i++)
     {
         const char *s = stringvalue(t_argv[i]);
-        CONS_Printf("%s", s);
+        CONS_Message("%s", s);
         strcat(tempstr, s);
     }
 

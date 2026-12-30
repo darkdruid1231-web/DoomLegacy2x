@@ -288,7 +288,7 @@ void Command_Pause_f()
 {
     if (!game.server && !cv_allowpause.value)
     {
-        CONS_Printf("Server allows no pauses.\n");
+        CONS_Message("Server allows no pauses.\n");
         return;
     }
 
@@ -422,7 +422,7 @@ void Command_Playdemo_f()
     // disconnect from server here ?
     if (game.netgame)
     {
-        CONS_Printf("\nYou can't play a demo while in net game\n");
+        CONS_Message("\nYou can't play a demo while in net game\n");
         return;
     }
 
@@ -457,7 +457,7 @@ void Command_Timedemo_f()
 
     if (game.netgame)
     {
-        CONS_Printf("\nYou can't time a demo while in net game\n");
+        CONS_Message("\nYou can't time a demo while in net game\n");
         return;
     }
 
@@ -706,10 +706,10 @@ void Command_RestartLevel_f()
     switch (restartlevel::Check(game.netgame, game.state == GameInfo::GS_LEVEL))
     {
     case restartlevel::NOT_IN_NET:
-        CONS_Printf("Restartlevel don't work in network\n");
+        CONS_Message("Restartlevel don't work in network\n");
         return;
     case restartlevel::NOT_IN_LEVEL:
-        CONS_Printf("You should be in a level to restart it !\n");
+        CONS_Message("You should be in a level to restart it !\n");
         return;
     default:
         break;
@@ -734,11 +734,11 @@ void Command_ExitLevel_f()
     exitlevel::Verdict v = exitlevel::Check(game.server, game.state == GameInfo::GS_LEVEL, demoplayback);
     if (v.only_server)
     {
-        CONS_Printf("Only the server can exit the level\n");
+        CONS_Message("Only the server can exit the level\n");
         return;
     }
     if (v.warn)
-        CONS_Printf("You should be in a level to exit it !\n");
+        CONS_Message("You should be in a level to exit it !\n");
 
     // G_ExitLevel: a normal exit for everybody, only in a level.  The console command is not
     // subject to allowexitlevel (exitmode), which guards the exit lines and bosses in 1x.

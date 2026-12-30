@@ -434,7 +434,7 @@ void M_ScreenShot()
     }
 
     if (ret)
-        CONS_Printf("Screen shot %s saved.\n", lbmname);
+        CONS_Message("Screen shot %s saved.\n", lbmname);
     else
         CONS_Printf("Couldn't create a screen shot.\n");
 }

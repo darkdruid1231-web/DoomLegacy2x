@@ -199,6 +199,7 @@ consvar_t cons_logfile = {"con_logfile", "", CV_SAVE, NULL};
 void Command_Clear_f()
 {
     con.Clear();
+    con.ClearHUD();
 }
 
 void Command_Bind_f()
@@ -258,6 +259,7 @@ Console::Console()
     con_cx = con_cy = 0;
     con_line = NULL;
     con_scrollup = 0;
+    con_message = con_line_message = false;
 
     // initialize output buffer
     for (int i = 0; i < CON_LINES; i++)
@@ -439,8 +441,8 @@ void Console::Clear()
 //  Clear time of console heads up messages
 void Console::ClearHUD()
 {
-    for (int i = 0; i < CON_HUDLINES; i++)
-        con_hudtime[i] = 0;
+    hudlines.clear();
+    con_line_message = false;
 }
 
 //  Console ticker : handles console move in/out, cursor blinking
@@ -483,11 +485,10 @@ void Console::Ticker()
     }
 
     // make overlay messages disappear after a while
-    for (int i = 0; i < CON_HUDLINES; i++)
-    {
-        if (--(con_hudtime[i]) < 0)
-            con_hudtime[i] = 0;
-    }
+    for (hudline_t &h : hudlines)
+        h.time--;
+    while (!hudlines.empty() && hudlines.front().time <= 0)
+        hudlines.erase(hudlines.begin());
 }
 
 //  Handles console key input
@@ -755,14 +756,18 @@ bool Console::Responder(event_t *ev)
 }
 
 //  Insert a new line in the console text buffer
-void Console::Linefeed(int player)
+void Console::Linefeed()
 {
-    // set time for heads up messages
-    con_hudtime[con_cy % CON_HUDLINES] = cons_msgtimeout.value * TICRATE;
-    // for which local player is it meant?
-    con_lineowner[con_cy % CON_HUDLINES] = player;
-
     con_line[con_cx] = '\0'; // end the line
+
+    // heads up messages
+    if (con_line_message && strspn(con_line, " \t\n\2") < strlen(con_line))
+    {
+        if (hudlines.size() >= CON_HUDLINES)
+            hudlines.erase(hudlines.begin());
+        hudlines.push_back({con_line, cons_msgtimeout.value * TICRATE});
+    }
+    con_line_message = false;
 
     // move to next line in buffer, clear it
     con_cy = (con_cy + 1) % CON_LINES;
@@ -778,12 +783,13 @@ void Console::Linefeed(int player)
 //  Outputs text into the console text buffer
 void Console::Print(const char *msg)
 {
-    int p = 1;
     float width = 0.0; // current line width
 
     while (*msg)
     {
         byte c = *msg;
+        if (con_message && c != '\a')
+            con_line_message = true;
         if (c <= ' ') // control chars or space
         {
             if (c == ' ')
@@ -802,12 +808,12 @@ void Console::Print(const char *msg)
             else if (c == '\r') // carriage return
             {
                 con_cy--;
-                Linefeed(p);
+                Linefeed();
             }
             else if (c == '\n')
             {
                 con_line[con_cx++] = '\n';
-                Linefeed(p);
+                Linefeed();
             }
             else if (c == '\t')
             {
@@ -817,7 +823,7 @@ void Console::Print(const char *msg)
             }
 
             if (con_cx >= CON_MAXLINECHARS || width >= con_width)
-                Linefeed(p);
+                Linefeed();
 
             msg++;
             continue;
@@ -842,7 +848,7 @@ void Console::Print(const char *msg)
 
         // word wrap
         if (con_cx + k >= CON_MAXLINECHARS || width + w > con_width)
-            Linefeed(p);
+            Linefeed();
 
         // a word at a time
         for (; k > 0; k--)
@@ -858,7 +864,7 @@ void Console::Print(const char *msg)
 //                          CONSOLE DRAW
 //======================================================================
 
-// draw the last lines of console text to the top of the screen
+// draw what was said to the players to the top of the screen
 void Console::DrawHudlines()
 {
     // y is in screen pixels; scale virtual font height by fdupy
@@ -867,16 +873,10 @@ void Console::DrawHudlines()
 
     V_SetupConsoleDraw(); // the lines are wrapped to the whole width of the screen
 
-    for (int i = con_cy - CON_HUDLINES + 1; i <= con_cy; i++)
+    // FIXME in split screen use the viewport of the player it is for
+    for (const hudline_t &h : hudlines)
     {
-        if (i < 0)
-            i += CON_LINES;
-
-        if (con_hudtime[i % CON_HUDLINES] == 0)
-            continue;
-
-        // FIXME lineowner! use viewport locations!
-        console_font->DrawString(0, y, con_buffer[i % CON_LINES], V_SSIZE);
+        console_font->DrawString(0, y, h.text.c_str(), V_SSIZE);
         y += lh;
     }
 
@@ -1011,9 +1011,9 @@ void Console::Drawer()
 //
 //  Console print! Wahooo! Lots o fun!
 //
-/// Common part of CONS_Printf and CONS_Debug.  \p onscreen false keeps the text out of the console
+/// Common part of CONS_Printf, CONS_Message and CONS_Debug.  \p onscreen false keeps the text out of the console
 /// buffer (and so off the screen): it only goes to stdout and the log file.
-void CONS_PrintText(const char *txt, bool onscreen)
+void CONS_PrintText(const char *txt, bool onscreen, bool message)
 {
     I_OutputMsg("%s", txt); // send copies of console messages to stdout for debugging
 
@@ -1031,7 +1031,9 @@ void CONS_PrintText(const char *txt, bool onscreen)
     if (!onscreen || !con.graphic)
         return;
 
+    con.con_message = message;
     con.Print(txt); // write message in con text buffer
+    con.con_message = false;
 
     // make sure new text is visible
     con.con_scrollup = 0;
@@ -1059,6 +1061,18 @@ void CONS_Printf(const char *fmt, ...)
     CONS_PrintText(txt, true);
 }
 
+void CONS_Message(const char *fmt, ...)
+{
+    va_list ap;
+    char txt[BUF_SIZE];
+
+    va_start(ap, fmt);
+    vsnprintf(txt, BUF_SIZE, fmt, ap);
+    va_end(ap);
+
+    CONS_PrintText(txt, true, true);
+}
+
 void CONS_Debug(dbg::Cat cat, const char *fmt, ...)
 {
     va_list ap;
@@ -1071,7 +1085,7 @@ void CONS_Debug(dbg::Cat cat, const char *fmt, ...)
 
     // the category tells where a line comes from, once it is on the screen
     snprintf(txt, sizeof(txt), "[%s] %s", dbg::Name(cat), body);
-    CONS_PrintText(txt, dbg::Enabled(cat));
+    CONS_PrintText(txt, dbg::Enabled(cat), true); // who turns a category on wants to see it
 }
 
 /// debug [list]: which debug categories may show on the screen

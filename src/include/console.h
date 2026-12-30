@@ -25,6 +25,7 @@
 
 #include <deque>
 #include <string>
+#include <vector>
 
 #include "doomtype.h"
 #include "keys.h"
@@ -90,8 +91,14 @@ class Console
 
     // hud lines, used when console is closed
 #define CON_HUDLINES 5
-    int con_lineowner[CON_HUDLINES]; ///< In splitscreen, which player gets this line of text
-    int con_hudtime[CON_HUDLINES];   ///< remaining time of display for hud msg lines
+    struct hudline_t
+    {
+        std::string text;
+        int time; ///< remaining time of display
+    };
+    std::vector<hudline_t> hudlines; ///< what CONS_Message said lately, the oldest first
+    bool con_message;                ///< what is being printed is for the players
+    bool con_line_message;           ///< and so is some of the current line
 
     // graphics
     class Material *con_backpic;         ///< console background picture, loaded static
@@ -111,7 +118,7 @@ class Console
     void DrawHudlines();
 
     void Print(const char *msg);
-    void Linefeed(int player);
+    void Linefeed();
 
   public:
     Console();
@@ -142,12 +149,12 @@ class Console
     bool IsOpen() const { return con_height > 0; }
 
     /// wrapper
-    friend void CONS_Printf(const char *fmt, ...);
-    friend void CONS_PrintText(const char *txt, bool onscreen);
+    friend void CONS_PrintText(const char *txt, bool onscreen, bool message);
 };
 
-/// writes a line to stdout and the log, and when \p onscreen also to the console and the HUD
-void CONS_PrintText(const char *txt, bool onscreen);
+/// writes a line to stdout and the log, when \p onscreen also to the console, and when \p message
+/// also to the top of the screen
+void CONS_PrintText(const char *txt, bool onscreen, bool message = false);
 void CONS_Error(char *msg); // print out error msg, wait for keypress
 
 extern Console con;

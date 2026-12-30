@@ -294,7 +294,7 @@ void EnetNetworkAdapter::LingerAndDisconnect()
             break;
         if (loading && waited >= LINGER_MS && !said)
         {
-            CONS_Printf("Waiting for a player who is still loading...\n");
+            CONS_Message("Waiting for a player who is still loading...\n");
             said = true;
         }
         ENetEvent event;
@@ -448,7 +448,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
             {
                 // Connected to server
                 m_serverPeer = event.peer;
-                CONS_Printf("Connected to server\n");
+                CONS_Message("Connected to server\n");
             }
             continue;
 
@@ -476,7 +476,7 @@ size_t EnetNetworkAdapter::receivePacket(void *buffer, size_t size)
             else
             {
                 m_serverPeer = nullptr;
-                CONS_Printf("Disconnected from server\n");
+                CONS_Message("Disconnected from server\n");
             }
             continue;
 

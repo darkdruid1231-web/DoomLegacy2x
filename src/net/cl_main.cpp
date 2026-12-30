@@ -156,7 +156,7 @@ bool CL_AddLocalPlayer(int seat)
         game.netgame || demoplayback)
     {
         if (game.netgame)
-            CONS_Printf("Players can't join in the middle of a network game yet.\n");
+            CONS_Message("Players can't join in the middle of a network game yet.\n");
         return false;
     }
     if (LocalPlayers[seat].info)
@@ -165,13 +165,13 @@ bool CL_AddLocalPlayer(int seat)
     PlayerInfo *p = NewLocalPlayer(seat, ActiveSeats().size() + 1);
     if (!game.AddPlayer(p))
     {
-        CONS_Printf("The game is full.\n");
+        CONS_Message("The game is full.\n");
         delete p;
         return false;
     }
     LocalPlayers[seat].info = p;
     ShowActiveSeats();
-    CONS_Printf("%s joined the game.\n", p->name.c_str());
+    CONS_Message("%s joined the game.\n", p->name.c_str());
     return true;
 }
 
@@ -181,7 +181,7 @@ bool CL_RemoveLocalPlayer(int seat)
         game.netgame || demoplayback || !LocalPlayers[seat].info)
         return false;
 
-    CONS_Printf("%s left the game.\n", LocalPlayers[seat].info->name.c_str());
+    CONS_Message("%s left the game.\n", LocalPlayers[seat].info->name.c_str());
     // the game takes the player out on its next tic
     LocalPlayers[seat].info->playerstate = PST_REMOVE;
     automap.ClearMark(seat); // not for the next who sits here
@@ -442,7 +442,7 @@ void Got_NameAndcolor(char **cp, int playernum)
     char newname[50];
     // name
     if (strcasecmp(oldname, *cp))
-      CONS_Printf("%s renamed to %s\n", oldname, *cp);
+      CONS_Message("%s renamed to %s\n", oldname, *cp);
     READSTRING(*cp, newname);
     p->name = newname;
 

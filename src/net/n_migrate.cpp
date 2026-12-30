@@ -217,7 +217,7 @@ void LNetInterface::SV_SendSuccessor(LConnection *next)
         next = SV_ChooseSuccessor(-1); // who is here has changed
     const int number = next ? next->player[0]->number : -1;
     if (next && number != handover.named && SV_Unreached(number))
-        CONS_Printf("Warning: not everybody can reach %s, who would host if you left.\n",
+        CONS_Message("Warning: not everybody can reach %s, who would host if you left.\n",
                     next->player[0]->name.c_str());
     plan_sent = 0;
     SV_Say(handover.Name(number, SV_Players()));
@@ -389,7 +389,7 @@ void LNetInterface::CL_Migrate()
 
     if (!p.me || p.alt.valid)
     {
-        CONS_Printf("The host has left. Looking for the new one...\n");
+        CONS_Message("The host has left. Looking for the new one...\n");
         NetWait_EndJoiner(); // we may have been waiting for the game to start
         const Address first = p.me ? p.alt : p.host;
         CL_Connect(first);
@@ -416,7 +416,7 @@ void LNetInterface::CL_BecomeHost(const MigrationPlan &p)
     SV_Open(false);
     if (!adapter)
     {
-        CONS_Printf("Cannot host the game.\n");
+        CONS_Message("Cannot host the game.\n");
         COM.AppendText("exitgame\n");
         return;
     }
@@ -449,7 +449,7 @@ void LNetInterface::CL_BecomeHost(const MigrationPlan &p)
 
     expected = p.others;
     migrate_deadline = I_GetTics() + MIGRATE_WAIT * TICRATE;
-    CONS_Printf("The host has left. You are the host now.\n");
+    CONS_Message("The host has left. You are the host now.\n");
 }
 
 bool LNetInterface::MigrationWaiting()
@@ -476,7 +476,7 @@ bool LNetInterface::MigrationWaiting()
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
         if (i->second && i->second->playerstate != PST_REMOVE)
             left++;
-    CONS_Printf("The game goes on with %d players.\n", left);
+    CONS_Message("The game goes on with %d players.\n", left);
     SV_SendRoster();
     return false;
 }
