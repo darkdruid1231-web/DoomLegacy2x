@@ -73,8 +73,11 @@ if HOW == "modern_noanswer":
                           "wait:20 look wait:900 look esc wait:5 look"], limit=45)
     said.wait()
     said = [x for x in printed("join").splitlines() if x.startswith("KEY")]
-    for line in ("enter -> Who is playing? 1- / Doomguy", "look -> Joining / Cancel", "look -> message: No answer from the server",
-                 "look -> Who is playing? 1+ / Doomguy"):
+    # player 1 is called what the user of the computer is called
+    before = "KEY enter -> Who is playing? 1- / "
+    name = next((x[len(before):] for x in said if x.startswith(before)), "Doomguy")
+    for line in ("enter -> Who is playing? 1- / " + name, "look -> Joining / Cancel", "look -> message: No answer from the server",
+                 "look -> Who is playing? 1+ / " + name):
         if "KEY " + line not in said:
             print("\n".join(said[-9:]))
             dltest.fail("not there: " + line)
