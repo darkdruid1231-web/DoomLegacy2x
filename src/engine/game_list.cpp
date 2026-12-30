@@ -47,6 +47,7 @@ static const struct
     {"heretic1.wad", "heretic1", "Heretic Shareware"},
     {"chex1.wad", "chex", "Chex Quest"},
     {"chex.wad", "chex", "Chex Quest"},
+    {"chex3.wad", "chex3", "Chex Quest 3"},
     {"freedoom2.wad", "freedoom2", "Freedoom: Phase 2"},
     {"freedoom1.wad", "freedoom1", "Freedoom: Phase 1"},
     {"strife1.wad", "strife", "Strife"},

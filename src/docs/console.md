@@ -282,7 +282,7 @@ These variables control many visual aspects of the game.
 | `screenlink <0\|1\|2>` | int | Change the screen link between 0=none, 1=normal melting, 2=color melt. |
 | `playersprites` | bool | Choose whether to draw the player weapon sprites. |
 | `splats` | bool | Enable/disable bloodsplats and bullet holes on walls. |
-| `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. Off by default, except on a Steam Deck; with it on the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
+| `smoothmotion` | bool | Draw more than 35 frames a second by placing things between one game tic and the next. On by default; with it the picture is up to one tic behind. The game itself still runs at 35 tics a second. |
 | `renderer <Default\|Software\|OpenGL>` | int | What draws the game from the next start on. Default is OpenGL on a Steam Deck and software elsewhere. Kept in `renderer.cfg`; `-opengl` and `-software` go before it. |
 | `fpslimit <0\|35\|40\|45\|60\|90\|120\|144\|240>` | int | Most frames drawn in a second; 0 is no limit. More than 35 needs `smoothmotion`. |
 | `scalestatusbar` | bool | Should the status bar graphics be scaled? On by default (off in Doom Legacy 1.x). |
@@ -316,7 +316,7 @@ Variables controlling sound and music.
 | `soundvolume <0-31>` | int | Sound effects volume. |
 | `musicvolume <0-31>` | int | Music volume. |
 | `cd_volume <0-31>` | int | CD music volume. |
-| `snd_channels` | int | Choose how many sound channels will be used. Usually a value from 8 to 16 is enough. |
+| `snd_channels <1-64>` | int | How many sounds can play at once (64 by default). When all are taken, the quietest of the least important ones gives way. |
 | `stereoreverse` | bool | Reverse the roles of the right and left speakers? |
 | `surround` | bool | Use a software "surround" effect? |
 | `precachesound` | bool | Should all sounds be loaded at the map startup, or only when they're needed? |

@@ -1,0 +1,98 @@
+# The "Publish release" button: Actions > Publish release > Run workflow.
+#
+# What is published stands in src/docs/releases/<version>.md: the notes, and in the first line
+# the number of the "Build and Test" run whose files go out, as <!-- build: 123456 -->.
+# See src/docs/releases/README.md.
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as v2.0.0-alpha.6 (empty = the newest notes)
+        required: false
+        type: string
+      check_only:
+        description: Only check, publish nothing
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-release
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Find the notes and the build
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        cd src/docs/releases
+        [ -n "$VERSION" ] || VERSION=$(ls v*.md | sed 's/\.md$//' | sort -V | tail -1)
+        echo "$VERSION" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?' ||
+          fail "\"$VERSION\" is not a version."
+        [ -f "$VERSION.md" ] || fail "There are no notes for $VERSION in src/docs/releases."
+        if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+          fail "$VERSION is published already."
+        fi
+
+        build=$(sed -nE '1s/^<!-- build: ([0-9]+) -->$/\1/p' "$VERSION.md")
+        [ -n "$build" ] || fail "The first line of $VERSION.md does not name the build."
+        sed 1d "$VERSION.md" > "$RUNNER_TEMP/notes.md"
+
+        run=$(gh api "repos/$GH_REPO/actions/runs/$build" \
+          --jq '[.path, .head_branch, .status, .conclusion, .head_sha] | join(" ")')
+        read -r path branch status conclusion sha <<< "$run"
+        [ "$path $branch $status $conclusion" = ".github/workflows/build.yml main completed success" ] ||
+          fail "Build $build cannot be released: $run"
+        git merge-base --is-ancestor "$sha" HEAD || fail "Commit $sha is not in main."
+
+        # "alpha.6" in the version is "alpha6" in the game, and other copies compare it
+        name=$(echo "$VERSION" | sed -nE 's/^[^-]*-([a-z]+)\.([0-9]+)$/\1\2/p')
+        if [ -n "$name" ]; then
+          git show "$sha:src/engine/d_main.cpp" | grep -qF "LEGACY_VERSIONSTRING[] = \"$name " ||
+            fail "The game in build $build does not call itself $name."
+        fi
+        { echo "VERSION=$VERSION"; echo "BUILD=$build"; echo "SHA=$sha"; } >> "$GITHUB_ENV"
+
+    - name: Fetch the files
+      run: |
+        mkdir files
+        gh run download "$BUILD" --name doomlegacy-windows --dir files
+        gh run download "$BUILD" --name doomlegacy-linux --dir files
+        cd files
+        test "$(ls | sort | tr '\n' ' ')" = \
+          "DoomLegacy-x86_64.AppImage doomlegacy-linux.tar.gz doomlegacy-windows.zip "
+        unzip -tq doomlegacy-windows.zip
+        tar -tzf doomlegacy-linux.tar.gz > /dev/null
+        {
+          echo "**$VERSION** from commit $SHA, [build $BUILD]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$BUILD)"
+          echo '```'
+          sha256sum *
+          echo '```'
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
+    # The files go into a draft first, so nobody sees a release without them.
+    - name: Publish
+      if: ${{ !inputs.check_only }}
+      run: |
+        gh release create "$VERSION" files/* --target "$SHA" \
+          --title "Doom Legacy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+        echo "Published: $GITHUB_SERVER_URL/$GH_REPO/releases/tag/$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"

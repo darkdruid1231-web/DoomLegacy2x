@@ -1358,10 +1358,10 @@ Well.
 CD music volume.
 </td></tr>
 
-<tr><td>snd_channels</td><td>int</td>
+<tr><td>snd_channels &lt;1-64&gt;</td><td>int</td>
 <td>
-Choose how many sound channels will be used. Usually you will
-choose a value from 8 to 16, which is enough.
+How many sounds can play at once (64 by default). When all are taken,
+the quietest of the least important ones gives way.
 </td></tr>
 
 <tr><td>stereoreverse</td><td>bool</td>

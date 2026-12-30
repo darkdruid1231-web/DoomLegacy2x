@@ -85,8 +85,8 @@
 #define FIXED2FLOAT(f) ((float)(f).val / 65536.0f)
 #define FIXED2DOUBLE_VAL(v) ((double)(v) / 65536.0)
 
-// Maximum number of OpenAL sound sources (channels)
-#define MAX_OPENAL_SOURCES 32
+// Maximum number of OpenAL sound sources: one for each channel
+#define MAX_OPENAL_SOURCES MAX_SOUND_CHANNELS
 #define MAX_OPENAL_BUFFERS 256
 
 // Pitch to stepping lookup in 16.16 fixed point

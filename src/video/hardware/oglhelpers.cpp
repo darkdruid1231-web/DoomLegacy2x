@@ -80,7 +80,7 @@ static const struct
     consvar_t *cv;
     int value[4];
 } quality[] = {{&cv_granisotropy, {1, 4, 8, 16}},     {&cv_grfiltermode, {0, 2, 3, 3}},
-               {&cv_grshadows, {0, 1, 1, 1}},         {&cv_grdynamiclighting, {0, 1, 1, 1}},
+               {&cv_grshadows, {0, 2, 2, 2}},         {&cv_grdynamiclighting, {0, 1, 1, 1}},
                {&cv_grcoronas, {0, 1, 1, 1}},         {&cv_grfog, {0, 1, 1, 1}}};
 
 static void CV_GLQuality_OnChange()
@@ -146,15 +146,34 @@ consvar_t cv_grspecularexp     = {"gr_specularexp",     "32",  CV_SAVE, specexp_
 
 // Redraws textures at four times the size when they are loaded (hw_detail.cpp).
 static CV_PossibleValue_t redraw_cons_t[] = {{0, "Off"}, {1, "Walls"}, {2, "All"}, {0, NULL}};
-consvar_t cv_grredraw          = {"gr_redraw",          "Off", CV_SAVE, redraw_cons_t, NULL, 0};
+consvar_t cv_grredraw          = {"gr_redraw",          "All", CV_SAVE, redraw_cons_t, NULL, 0};
 
 // Light and shade on monsters, items and weapons (hw_solid.cpp).
 static CV_PossibleValue_t solid_cons_t[] = {{0, "Off"}, {1, "Light"}, {2, "Turn"}, {0, NULL}};
-consvar_t cv_grsoft            = {"gr_soft",            "Off", CV_SAVE, CV_OnOff, NULL, 0};
-consvar_t cv_grsolid           = {"gr_solid",           "Off", CV_SAVE, solid_cons_t, NULL, 0};
+consvar_t cv_grsoft            = {"gr_soft",            "On", CV_SAVE, CV_OnOff, NULL, 0};
+consvar_t cv_grsolid           = {"gr_solid",           "Light", CV_SAVE, solid_cons_t, NULL, 0};
 
 static CV_PossibleValue_t grain_cons_t[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
-consvar_t cv_grgrain           = {"gr_grain",           "0", CV_SAVE, grain_cons_t, NULL, 0};
+consvar_t cv_grgrain           = {"gr_grain",           "20", CV_SAVE, grain_cons_t, NULL, 0};
+
+// On once saved settings are known to be choices, not what was the default before the four looks
+// in OGL_UpgradeSettings were on
+static consvar_t cv_grlooks_upgraded = {"gr_looks_upgraded", "Off", CV_SAVE, CV_OnOff, NULL, 0};
+
+void OGL_UpgradeSettings()
+{
+    if (cv_grlooks_upgraded.value)
+        return;
+    const struct
+    {
+        consvar_t *cv;
+        int before;
+    } looks[] = {{&cv_grredraw, 0}, {&cv_grsolid, 0}, {&cv_grgrain, 0}, {&cv_grshadows, 1}};
+    for (const auto &l : looks)
+        if (l.cv->value == l.before)
+            l.cv->Set(l.cv->defaultvalue);
+    cv_grlooks_upgraded.Set(1);
+}
 
 void OGL_AddCommands()
 {
@@ -210,6 +229,7 @@ void OGL_AddCommands()
     cv_grsoft.Reg();
     cv_grsolid.Reg();
     cv_grgrain.Reg();
+    cv_grlooks_upgraded.Reg();
 }
 
 // Converts Doom sector light values to suitable background pixel

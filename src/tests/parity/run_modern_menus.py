@@ -59,6 +59,24 @@ def expect(said, *wanted):
             dltest.fail("no '%s' where it was due" % want)
 
 
+def face(out, angle):
+    """A WAD with the first map again, where player 1 is alone and starts looking to that angle."""
+    with open(iwad, "rb") as f:
+        d = f.read()
+    n, at = struct.unpack("<ii", d[4:12])
+    lumps = [struct.unpack("<ii8s", d[at + 16 * i:at + 16 * i + 16]) for i in range(n)]
+    first = [x[2].rstrip(b"\0") for x in lumps].index(b"E1M1")
+    body, table = b"", b""
+    for start, size, name in lumps[first:first + 11]:
+        data = d[start:start + size]
+        if name.rstrip(b"\0") == b"THINGS":
+            things = [struct.unpack("<5h", data[k:k + 10]) for k in range(0, size, 10)]
+            data = b"".join(struct.pack("<5h", x, y, angle, kind, flags) for x, y, _, kind, flags in things if kind == 1)
+        table += struct.pack("<ii8s", 12 + len(body), len(data), name)
+        body += data
+    dltest.write(out, struct.pack("<4sii", b"PWAD", 11, 12 + len(body)) + body + table)
+
+
 def saves():
     return sorted(f for root, _, files in os.walk(T) for f in files if f.endswith((".sav", ".pic")))
 
@@ -286,11 +304,11 @@ elif HOW == "video":
         dltest.fail("the size is not kept: %s" % size)
 
     # OpenGL has them all.  What was changed by hand is still there after a new start.
-    def gl(keys, args=()):
+    def gl(keys, args=(), wads=()):
         env = dltest.environment(home=os.path.join(T, "home"))
         env["SDL_VIDEODRIVER"] = "offscreen"
         dltest.run([dltest.exe(d2), "-opengl", "-nosound", "-width", 640, "-height", 400, "-iwad", iwad,
-                    "-file", dltest.legacy_wad(d2), "-keys", keys + " quit"] + list(args),
+                    "-file", dltest.legacy_wad(d2)] + list(wads) + ["-keys", keys + " quit"] + list(args),
                    cwd=T, log=os.path.join(T, "gl.txt"), limit=100, env=env)
         said = dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))
         if not any("GL init: no errors" in x for x in said):
@@ -300,15 +318,15 @@ elif HOW == "video":
         return [x for x in said if x.startswith("KEY ")]
     LIGHTS = VIDEO + "pgdn pgdn pgdn "
     said = gl(LIGHTS + "down right right down down down right down down look up right down right esc look esc esc")
-    expect(said, "right -> Video: Lights / Shadows = Outlines", "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
+    expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Shadows = Round spots", "right -> Video: Lights / Glow size = 125%",
            "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
            "right -> Video: Lights / Bloom strength = 45%")
     said = gl(VIDEO + "pgdn pgdn down down right down right right down right right look esc esc")
     expect(said, "right -> Video: Textures / Redraw textures = Walls and floors",
-           "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 10%")
+           "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 30%")
     said = gl("wait:20 esc down down down enter pgdn pgdn down look down down down down enter pgdn pgdn pgdn "
               "down look down down down look down down look")
-    expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
+    expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Round spots",
            "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
     # what they cost here, and a choice of those that fit; before that there is nothing to choose from
     said = gl("wait:40 esc down down down enter pgdn pgdn up look enter down look enter wait:900 look down left left look down enter look "
@@ -318,10 +336,14 @@ elif HOW == "video":
            "look -> What effects cost / Choose for me", "esc -> Options: Video / What effects cost")
     if not any("With the settings of now" in x for x in dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))):
         dltest.fail("nothing was measured")
-    # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
-    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 do:gr_fxaa=0 "
+    # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges.
+    # The player starts facing the wall: how far a turn takes them depends on how busy the computer is.
+    # The news of the controller has faded by the time of the pictures.
+    facing = os.path.join(T, "facing.wad")
+    face(facing, 135)
+    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:150 do:playersprites=0 do:gr_fxaa=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "
-       "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"])
+       "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"], [facing])
     shots = [open(os.path.join(T, x), "rb").read()[54:] for x in sorted(os.listdir(T)) if x.endswith(".bmp")]
     if len(shots) != 4:
         dltest.fail("%d pictures, not 4" % len(shots))
