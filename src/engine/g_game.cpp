@@ -26,6 +26,7 @@
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
+#include "v_canvas.h"
 #include "doomdef.h"
 
 #include "dstrings.h"
@@ -550,6 +551,10 @@ void GameInfo::Display()
         case 0:               // normal update
             if (FrameDump_Active())
                 FrameDump_AfterFrame(state == GS_LEVEL);
+            // OpenGL has to keep a screen that may melt later.  While one plays that would only cost time:
+            // the way to another level leads over the menu, the title or the statistics.
+            if (rendermode == render_opengl && cv_screenslink.value && (state != GS_LEVEL || Menu::active))
+                canvas::KeepFrame();
             I_FinishUpdate(); // page flip or blit buffer
             break;
 
@@ -559,7 +564,7 @@ void GameInfo::Display()
             refresh_viewborder = true;
             hud.RefreshStatusbar();
             screenwipe =
-                wipe_StartScreen() ? 2 : 0; // save "before" view, if not succesful, cancel wipe
+                wipe_StartScreen(melts_beside_menu) ? 2 : 0; // save "before" view, if not succesful, cancel wipe
             break;
 
         default:                   // the "after" screen was just rendered

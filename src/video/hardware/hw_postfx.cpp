@@ -447,65 +447,28 @@ static const char *fxaa_frag_src =
     "uniform vec2 uTexelSize;\n"    // (1/width, 1/height)
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
-    "\n"
-    // Rec.709 luma weights.
-    "#define LUMA(c) dot((c), vec3(0.2126, 0.7152, 0.0722))\n"
-    "\n"
+    "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
     "void main() {\n"
     "    vec2 uv = vTexCoord;\n"
-    "    vec2 ts = uTexelSize;\n"
-    "\n"
-    // 5-tap cardinal samples for edge contrast.
     "    vec3 rgbM = T(uScene, uv).rgb;\n"
-    "    vec3 rgbN = T(uScene, uv + vec2( 0.0,  ts.y)).rgb;\n"
-    "    vec3 rgbS = T(uScene, uv + vec2( 0.0, -ts.y)).rgb;\n"
-    "    vec3 rgbE = T(uScene, uv + vec2( ts.x,  0.0)).rgb;\n"
-    "    vec3 rgbW = T(uScene, uv + vec2(-ts.x,  0.0)).rgb;\n"
-    "\n"
-    "    float lumaM = LUMA(rgbM);\n"
-    "    float lumaN = LUMA(rgbN);\n"
-    "    float lumaS = LUMA(rgbS);\n"
-    "    float lumaE = LUMA(rgbE);\n"
-    "    float lumaW = LUMA(rgbW);\n"
-    "\n"
-    "    float lumaMin   = min(lumaM, min(min(lumaN, lumaS), min(lumaE, lumaW)));\n"
-    "    float lumaMax   = max(lumaM, max(max(lumaN, lumaS), max(lumaE, lumaW)));\n"
-    "    float lumaRange = lumaMax - lumaMin;\n"
-    "\n"
-    // Skip pixels below the contrast threshold — preserves sharp detail.
-    "    if (lumaRange < max(0.0625, lumaMax * 0.125)) {\n"
-    "        fragColor = vec4(rgbM, 1.0);\n"
-    "        return;\n"
-    "    }\n"
-    "\n"
-    // Diagonal taps for Sobel-style H/V edge detection.
-    "    float lumaNW = LUMA(T(uScene, uv + vec2(-ts.x,  ts.y)).rgb);\n"
-    "    float lumaNE = LUMA(T(uScene, uv + vec2( ts.x,  ts.y)).rgb);\n"
-    "    float lumaSW = LUMA(T(uScene, uv + vec2(-ts.x, -ts.y)).rgb);\n"
-    "    float lumaSE = LUMA(T(uScene, uv + vec2( ts.x, -ts.y)).rgb);\n"
-    "\n"
-    "    float edgeH = abs(-2.0*lumaW + lumaNW + lumaSW)\n"
-    "                + abs(-2.0*lumaM + lumaN  + lumaS ) * 2.0\n"
-    "                + abs(-2.0*lumaE + lumaNE + lumaSE);\n"
-    "    float edgeV = abs(-2.0*lumaS + lumaSW + lumaSE)\n"
-    "                + abs(-2.0*lumaM + lumaW  + lumaE ) * 2.0\n"
-    "                + abs(-2.0*lumaN + lumaNW + lumaNE);\n"
-    "    bool isHoriz = edgeH >= edgeV;\n"
-    "\n"
-    // Step one pixel perpendicular to the edge.
-    "    vec2 stepDir = isHoriz ? vec2(0.0, ts.y) : vec2(ts.x, 0.0);\n"
-    "\n"
-    // Flip toward the side with the stronger gradient.
-    "    float luma1 = isHoriz ? lumaN : lumaE;\n"
-    "    float luma2 = isHoriz ? lumaS : lumaW;\n"
-    "    if (abs(luma1 - lumaM) < abs(luma2 - lumaM)) stepDir = -stepDir;\n"
-    "\n"
-    // Sub-pixel blend weight: proportional to local contrast, clamped to 0.75.
-    "    float lumaAvg = (lumaN + lumaS + lumaE + lumaW) * 0.25;\n"
-    "    float blend   = clamp(abs(lumaAvg - lumaM) / lumaRange, 0.0, 1.0);\n"
-    "    blend = blend * blend * 0.75;\n"
-    "\n"
-    "    fragColor = vec4(mix(rgbM, T(uScene, uv + stepDir * blend).rgb, blend), 1.0);\n"
+    "    float m  = luma(rgbM);\n"
+    "    float nw = luma(T(uScene, uv + vec2(-1.0,  1.0) * uTexelSize).rgb);\n"
+    "    float ne = luma(T(uScene, uv + vec2( 1.0,  1.0) * uTexelSize).rgb);\n"
+    "    float sw = luma(T(uScene, uv + vec2(-1.0, -1.0) * uTexelSize).rgb);\n"
+    "    float se = luma(T(uScene, uv + vec2( 1.0, -1.0) * uTexelSize).rgb);\n"
+    "    float low  = min(m, min(min(nw, ne), min(sw, se)));\n"
+    "    float high = max(m, max(max(nw, ne), max(sw, se)));\n"
+    // the textures themselves stay sharp
+    "    if (high - low < max(0.0625, high * 0.125)) { fragColor = vec4(rgbM, 1.0); return; }\n"
+    // along the edge: across the direction in which the brightness changes
+    "    vec2 dir = vec2(-((nw + ne) - (sw + se)), -((nw + sw) - (ne + se)));\n"
+    "    float soft = max((nw + ne + sw + se) * 0.03125, 0.0078125);\n"
+    "    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + soft), -8.0, 8.0) * uTexelSize;\n"
+    "    vec3 near2 = 0.5 * (T(uScene, uv - dir / 6.0).rgb + T(uScene, uv + dir / 6.0).rgb);\n"
+    "    vec3 far4 = 0.5 * near2 + 0.25 * (T(uScene, uv - dir * 0.5).rgb + T(uScene, uv + dir * 0.5).rgb);\n"
+    // the wide one has left the edge when it is outside what is around here
+    "    float l = luma(far4);\n"
+    "    fragColor = vec4(l < low || l > high ? near2 : far4, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -1222,6 +1185,33 @@ void PostFX::ApplyEffects()
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
+void CopyFrame(GLuint texture, int width, int height)
+{
+    GLint samples = 0, fbo = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glGetIntegerv(GL_SAMPLES, &samples);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    if (samples > 0)
+    {
+        GLuint to = 0;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glGenFramebuffers(1, &to);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        if (scissor)
+            glEnable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &to);
+    }
+    else
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, width, height, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+
 void DrawGammaPass(const float gamma[3])
 {
     DrawStretchPass(gamma, 0, 0);
@@ -1288,7 +1278,7 @@ void DrawStretchPass(const float gamma[3], int width, int height)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, width, height, 0);
+    CopyFrame(texture, width, height);
 
     if (stretch)
     {

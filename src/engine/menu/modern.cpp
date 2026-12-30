@@ -809,7 +809,7 @@ static std::vector<Item> GraphicsItems(int tab)
                               cv_scalestatusbar.value, "Switch on Large status bar first."));
             r.push_back(Var("See-through things", cv_translucency, "Plasma, fireballs and ghosts let the level shine "
                                                                    "through."));
-            r.push_back(SoftwareOnly(Var("Bullet holes and blood", cv_splats, "Shots leave marks on the walls.")));
+            r.push_back(Var("Bullet holes and blood", cv_splats, "Shots leave marks on the walls."));
             r.push_back(Number("Blood stays for", "How long blood lies on the floor.", cv_bloodtime.value, 5, 300, 5, 20,
                                [](int v) { cv_bloodtime.Set(v); }, " s"));
             r.back().part = min(1.0f, r.back().part);
@@ -817,8 +817,8 @@ static std::vector<Item> GraphicsItems(int tab)
                                   "The whole screen lights up when you take something, as in 1993, or half as much, "
                                   "or only the status bar does."),
                               {{"Status", "Status bar"}, {"Vanilla", "As in 1993"}}));
-            r.push_back(SoftwareOnly(Words(Var("Between levels", cv_screenslink, "How one screen gives way to the next."),
-                                           {{"none", "Nothing"}, {"color", "Fade"}, {"melt", "Melt"}})));
+            r.push_back(Words(Var("Between levels", cv_screenslink, "How one screen gives way to the next."),
+                              {{"none", "Nothing"}, {"color", "Fade"}, {"melt", "Melt"}}));
             r.push_back(Words(Var("Sky when invulnerable", cv_invul_skymap,
                                   "Vanilla leaves the sky as it is, Boom turns it white like everything else."),
                               {{"Vanilla", "As in 1993"}}));
@@ -834,7 +834,9 @@ static std::vector<Item> GraphicsItems(int tab)
                                          {{"NN", "Sharp, sharp"}, {"LN", "Smooth, sharp"}, {"NL", "Sharp, smooth"},
                                           {"LL", "Smooth, smooth"}})));
             r.push_back(OpenGLOnly(Var("Sharp floors", cv_granisotropy, "Keeps floors clear far away. Also known as "
-                                                                        "anisotropic filtering.", 1, "x")));
+                                                                        "anisotropic filtering. Some graphics drivers "
+                                                                        "smooth sharp textures too with it: then 1x is "
+                                                                        "for you.", 1, "x")));
             r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,
                                        "How deep the bumps of textures look, where a texture pack has them.")));
             r.push_back(Var("Red", cv_grgammared, "How bright the red in the picture is. Brightness sets all three."));

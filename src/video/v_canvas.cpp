@@ -22,8 +22,10 @@
 #endif
 
 #include "g_game.h"
+#include "hardware/hw_postfx.h"
 #include "hardware/oglrenderer.hpp"
 #include "i_video.h"
+#include "m_random.h"
 #include "r_data.h"
 #include "screen.h"
 #include "swpixel.h"
@@ -806,12 +808,102 @@ void Grab()
             grab_texture = NewTexture(GL_LINEAR);
             grab_context = gl_context;
         }
-        glBindTexture(GL_TEXTURE_2D, grab_texture);
-        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 0, 0, vid.width, vid.height, 0);
+        CopyFrame(grab_texture, vid.width, vid.height);
         return;
     }
     const size_t size = size_t(vid.width) * vid.height * swpixel::Bpp();
     grabbed.assign(vid.screens[0], vid.screens[0] + size);
+}
+
+//===========================================================================
+//  From one screen to the next, in OpenGL
+//===========================================================================
+
+static GLuint kept = 0, going = 0, coming = 0;
+static int wipe_context = -1;
+static bool has_kept = false;
+static int melted[160]; ///< how far each column is down, of 200; negative: it waits
+static int faded = 0;   ///< tics
+
+/// Copies the screen as it is into a texture.
+static void CopyScreen(GLuint t)
+{
+    GLint old = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+    CopyFrame(t, vid.width, vid.height);
+    glBindTexture(GL_TEXTURE_2D, old);
+}
+
+void KeepFrame()
+{
+    if (!GL())
+        return;
+    if (wipe_context != gl_context)
+    {
+        GLint old = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+        for (GLuint *t : {&kept, &going, &coming})
+            *t = NewTexture(GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, old);
+        wipe_context = gl_context;
+    }
+    CopyScreen(kept);
+    has_kept = true;
+}
+
+bool StartWipe(bool grab)
+{
+    if (!GL() || !Ready() || !has_kept || wipe_context != gl_context || (grab && grab_context != gl_context))
+        return false;
+    std::swap(going, grab ? grab_texture : kept);
+    has_kept = false;
+
+    melted[0] = -(M_Random() % 16);
+    for (int i = 1; i < 160; i++)
+        melted[i] = max(-15, min(0, melted[i - 1] + M_Random() % 3 - 1));
+    faded = 0;
+    return true;
+}
+
+void EndWipe() { CopyScreen(coming); }
+
+bool Wipe(int tics, bool melt)
+{
+    if (tics < 0 || wipe_context != gl_context)
+        return true;
+
+    bool done = true;
+    faded += tics;
+    while (tics-- > 0)
+        for (int &y : melted)
+            y += y < 0 ? 1 : y < 16 ? y + 1 : 8;
+
+    Begin();
+    Blending(true);
+    glColor4f(1, 1, 1, 1);
+    glBindTexture(GL_TEXTURE_2D, coming);
+    Quad(0, 0, vid.width, vid.height, 0, 1, 1, 0);
+    glBindTexture(GL_TEXTURE_2D, going);
+    if (melt)
+    {
+        for (int i = 0; i < 160; i++)
+            if (melted[i] < 200)
+            {
+                const float down = max(0, melted[i]) / 200.0f;
+                Quad(i * vid.width / 160.0f, down * vid.height, (i + 1) * vid.width / 160.0f, vid.height, i / 160.0f, 1,
+                     (i + 1) / 160.0f, down);
+                done = false;
+            }
+    }
+    else if (faded < TICRATE)
+    {
+        glColor4f(1, 1, 1, 1 - float(faded) / TICRATE);
+        Quad(0, 0, vid.width, vid.height, 0, 1, 1, 0);
+        done = false;
+    }
+    DoneBlending();
+    End();
+    return done;
 }
 
 void DrawGrab(float x, float y, float w, float h)

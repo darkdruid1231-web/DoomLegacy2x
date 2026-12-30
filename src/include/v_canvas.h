@@ -80,6 +80,15 @@ void DrawGrab(float x, float y, float w, float h);
 /// The screen as a small picture.
 void Snapshot(Bitmap &out, int w, int h);
 
+/// One screen giving way to the next in OpenGL, where the last one is gone once it was shown.
+/// KeepFrame() copies a frame that is about to be shown.  StartWipe() takes the last of these, or what
+/// Grab() took, as the screen that goes; false if there is none.  EndWipe() copies the screen that comes.
+/// Wipe() draws the state after so many more tics and says whether it is over.
+void KeepFrame();
+bool StartWipe(bool grab);
+void EndWipe();
+bool Wipe(int tics, bool melt);
+
 /// The OpenGL context is about to go, with its textures.
 void ForgetGL();
 

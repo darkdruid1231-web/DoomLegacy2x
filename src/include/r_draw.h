@@ -141,7 +141,7 @@ void R_RecalcFuzzOffsets();
 void R_VideoErase(unsigned ofs, int count);
 
 /// Screen wipe/melt special effects.
-bool wipe_StartScreen();
+bool wipe_StartScreen(bool picture);
 bool wipe_EndScreen();
 bool wipe_ScreenWipe(int ticks);
 
