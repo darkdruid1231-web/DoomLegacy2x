@@ -37,6 +37,7 @@
 
 #include "r_data.h"
 #include "r_draw.h"
+#include "splitlayout.h"
 #include "cvars.h"
 #include "v_video.h"
 
@@ -356,10 +357,6 @@ void R_FillBackScreen()
     if (rendermode != render_soft)
         return;
 
-    // split-screen views fill their cells: there is no border to draw
-    if (cv_splitscreen.value)
-        return;
-
     int x, y;
     int step, boff;
 
@@ -379,7 +376,8 @@ void R_FillBackScreen()
             t->Draw(x, y, 1);
 
     // added:08-01-98:dont draw the borders when viewwidth is full vid.width.
-    if (viewwidth == vid.width)
+    // Split-screen views fill their cells: there is only the pattern beside the status bars.
+    if (viewwidth == vid.width || cv_splitscreen.value)
         return;
 
     if (game.mode >= gm_heretic)
@@ -429,6 +427,15 @@ void R_VideoErase(unsigned ofs, int count)
     //  at one point.
     const int bpp = vid.BytesPerPixel > 1 ? 2 : 1; // ofs and count are in pixels
     memcpy(vid.screens[0] + size_t(ofs) * bpp, vid.screens[1] + size_t(ofs) * bpp, size_t(count) * bpp);
+}
+
+//
+// Split screen: the pattern under one view, where its status bar goes.
+//
+void R_DrawSplitBarBack(const SplitCell &c)
+{
+    for (int y = c.y + viewheight; y < c.y + c.h; y++)
+        R_VideoErase(y * vid.width + c.x, c.w);
 }
 
 //
