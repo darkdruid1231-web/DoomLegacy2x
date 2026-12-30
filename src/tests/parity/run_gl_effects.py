@@ -13,7 +13,10 @@ import dltest
 
 W, H = 640, 400
 BAR = 340  # the status bar is from here down
+# these are on by default
+PLAIN = ["gr_redraw 0", "gr_solid 0", "gr_grain 0", "gr_shadows 1"]
 EFFECTS = {
+    "as delivered": ["gr_redraw 2", "gr_solid 1", "gr_grain 20", "gr_shadows 2"],
     "none": [],
     "bloom": ["gr_bloom 1"],
     "occlusion": ["gr_ssao 1"],
@@ -42,7 +45,7 @@ def shot(name):
     env = dltest.environment(work)
     env["SDL_VIDEODRIVER"] = "offscreen"
     frame = os.path.join(work, "frame.ppm")
-    settings = [x for line in EFFECTS[name] for x in ("+" + line).split()]
+    settings = [x for line in PLAIN + EFFECTS[name] for x in ("+" + line).split()]
     dltest.run([dltest.exe(d2), "-opengl", "-nosound", "-nomonsters", "-width", str(W), "-height", str(H),
                 "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-warp", "1", "1", "-framedump", frame,
                 "-frametic", "90"] + settings,
@@ -65,7 +68,7 @@ means = [sum(plain[k:cut:3]) / (cut // 3) for k in range(3)]
 for name, picture in pictures.items():
     if name == "none":
         continue
-    if (picture[cut:] != plain[cut:]) != ("redrawn" in name):  # that one is meant for the status bar too
+    if (picture[cut:] != plain[cut:]) != ("redrawn" in name or name == "as delivered"):  # that one is meant for the status bar too
         dltest.fail("%s: the status bar %s" % (name, "changed" if picture[cut:] != plain[cut:] else "is not redrawn"))
     changed = sum(a != b for a, b in zip(picture[:cut:3], plain[:cut:3])) / (cut // 3)
     ratio = [sum(picture[k:cut:3]) / (cut // 3) / means[k] for k in range(3)]

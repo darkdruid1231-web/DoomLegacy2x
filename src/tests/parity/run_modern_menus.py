@@ -318,15 +318,15 @@ elif HOW == "video":
         return [x for x in said if x.startswith("KEY ")]
     LIGHTS = VIDEO + "pgdn pgdn pgdn "
     said = gl(LIGHTS + "down right right down down right down down look up right down right esc look esc esc")
-    expect(said, "right -> Video: Lights / Shadows = Outlines", "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
+    expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Shadows = Round spots", "right -> Video: Lights / Glow size = 125%",
            "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
            "right -> Video: Lights / Bloom strength = 45%")
     said = gl(VIDEO + "pgdn pgdn down down right down right right down right right look esc esc")
     expect(said, "right -> Video: Textures / Redraw textures = Walls and floors",
-           "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 10%")
+           "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 30%")
     said = gl("wait:20 esc down down down enter pgdn pgdn down look down down down down enter pgdn pgdn pgdn "
               "down look down down look down down look")
-    expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
+    expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Round spots",
            "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
     # what they cost here, and a choice of those that fit; before that there is nothing to choose from
     said = gl("wait:40 esc down down down enter pgdn pgdn up look enter down look enter wait:900 look down left left look down enter look "

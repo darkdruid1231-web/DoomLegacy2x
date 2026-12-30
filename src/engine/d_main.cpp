@@ -92,7 +92,7 @@ void PrepareGameData();
 // Version number: major.minor.revision
 const int LEGACY_VERSION = 200; // major*100 + minor
 const int LEGACY_REVISION = 0;  // for bugfix releases, should not affect compatibility
-const char LEGACY_VERSIONSTRING[] = "alpha0 (rev " SVN_REV ")";
+const char LEGACY_VERSIONSTRING[] = "alpha6 (rev " SVN_REV ")";
 char LEGACY_VERSION_BANNER[80];
 
 // Name of local directory for config files and savegames
@@ -1097,6 +1097,12 @@ bool D_DoomMain()
     // registered, so saved video/input/sound settings are properly applied.
     M_FirstLoadConfig(true);
     S.UpgradeSettings();
+    if (!game.dedicated)
+    {
+        extern void OGL_UpgradeSettings();
+        Interp_UpgradeSettings();
+        OGL_UpgradeSettings(); // in software mode too: the menus show them
+    }
     NetWait_ParseCommandLine(); // -server N wins over the saved wait_players
 
     // Convert old static game data structures into dynamic ones.

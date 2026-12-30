@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <string.h>
+#include <vector>
 
 #include "command.h"
 #include "g_game.h"
@@ -404,7 +405,13 @@ class SkySetup : public ::testing::Test
         cv_skygen.value = saved_skygen;
     }
     // the materials live as long as the program, as the engine's do
-    static Material *Sky(FakeSky *t) { return new Material("FAKESKY", t, 1, 1, TEX_wall); }
+    static Material *Sky(FakeSky *t)
+    {
+        // LeakSanitizer looks for them after the statics are gone, so the list stays too
+        static std::vector<Material *> &kept = *new std::vector<Material *>;
+        kept.push_back(new Material("FAKESKY", t, 1, 1, TEX_wall));
+        return kept.back();
+    }
 };
 
 TEST_F(SkySetup, GeneratedSkyShowsTheSourceAtTheHorizon)

@@ -72,6 +72,9 @@ class Game:
 
     def __init__(self, argv, cwd=None, log=None, limit=None, env=None):
         self.deadline = None if limit is None else time.monotonic() + limit
+        argv = list(argv)
+        if "-opengl" in argv and "+gr_redraw" not in argv:
+            argv += ["+gr_redraw", "0"]  # without a graphics chip it takes some 20 seconds for each start
         out = open(log, "wb") if log else subprocess.DEVNULL
         try:
             self.proc = subprocess.Popen([str(a) for a in argv], cwd=cwd, env=env,

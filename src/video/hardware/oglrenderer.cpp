@@ -117,7 +117,7 @@ static void Command_GrDrawStats_f();
 // Initialize value=1 so features are active before Reg() is called.
 consvar_t cv_grstaticlighting = {"gr_staticlighting", "On", CV_SAVE, CV_OnOff, NULL, 1};
 static CV_PossibleValue_t shadows_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Outline"}, {0, NULL}};
-consvar_t cv_grshadows        = {"gr_shadows",        "On", CV_SAVE, shadows_cons_t, NULL, 1};
+consvar_t cv_grshadows        = {"gr_shadows",        "Outline", CV_SAVE, shadows_cons_t, NULL, 2};
 // cv_grcoronas / cv_grcoronasize defined in oglhelpers.cpp
 consvar_t cv_grdebugwall      = {"gr_debugwall",     "0",   CV_SAVE, NULL, NULL, 1};
 consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, NULL, 1};

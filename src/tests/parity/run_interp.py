@@ -45,13 +45,15 @@ def main():
             if '"%s" is "%s"' % (name, value) not in said:
                 dltest.fail("%s is not %s (SteamDeck=%s)" % (name, value, deck))
 
-    # smooth motion is on by default on a Steam Deck, but not for somebody who has it saved as off
-    ask("ask", 0, (("smoothmotion", "Off"), ("fpslimit", "Uncapped")))
-    ask("deck", 1, (("smoothmotion", "On"),))
-    os.makedirs(os.path.join(work, "saved", "legacy"))
-    for name in ("config.cfg", "glconfig.cfg"):
-        dltest.write(os.path.join(work, "saved", "legacy", name), 'smoothmotion "Off"\n')
-    ask("saved", 1, (("smoothmotion", "Off"),))
+    # Smooth motion is on by default.  "Off" was the default once: saved by such a game it is
+    # switched on, but a choice made since then stays.
+    ask("ask", 0, (("smoothmotion", "On"), ("fpslimit", "Uncapped")))
+    for home, saved, due in (("old", 'smoothmotion "Off"\n', "On"),
+                             ("chosen", 'smoothmotion "Off"\nsmoothmotion_upgraded "On"\n', "Off")):
+        os.makedirs(os.path.join(work, home, "legacy"))
+        for name in ("config.cfg", "glconfig.cfg"):
+            dltest.write(os.path.join(work, home, "legacy", name), saved)
+        ask(home, 0, (("smoothmotion", due),))
 
     before, _ = shot("before", TIC - 1)
     plain, plain_state = shot("plain", TIC)

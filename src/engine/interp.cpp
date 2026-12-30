@@ -5,7 +5,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include <string.h>
+
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 
 #include "cvars.h"
 #include "doomdef.h"
@@ -22,7 +25,9 @@
 #include "interp_math.h"
 #include "m_argv.h"
 
-consvar_t cv_interpolate = {"smoothmotion", "Off", CV_SAVE, CV_OnOff};
+consvar_t cv_interpolate = {"smoothmotion", "On", CV_SAVE, CV_OnOff};
+// On once a saved "smoothmotion Off" is known to be a choice, not the old default
+static consvar_t cv_interpolate_upgraded = {"smoothmotion_upgraded", "Off", CV_SAVE, CV_OnOff};
 
 extern bool singletics; // d_main.cpp: -timedemo
 
@@ -147,7 +152,28 @@ int32_t Fraction()
     const Uint64 since = SDL_GetTicksNS() - tic_time;
     return int32_t(std::min<Uint64>(since * TICRATE * 65536 / SDL_NS_PER_SECOND, 65536));
 }
+
+/// SDL's drivers without a screen: nobody watches, and nothing there limits the frame rate
+bool NoScreen()
+{
+    const char *driver = SDL_GetCurrentVideoDriver();
+    return driver && (!strcmp(driver, "dummy") || !strcmp(driver, "offscreen"));
+}
 } // namespace
+
+void Interp_Register()
+{
+    cv_interpolate.Reg();
+    cv_interpolate_upgraded.Reg();
+}
+
+void Interp_UpgradeSettings()
+{
+    if (cv_interpolate_upgraded.value)
+        return;
+    cv_interpolate.Set(1);
+    cv_interpolate_upgraded.Set(1);
+}
 
 bool Interp_Active()
 {
@@ -155,7 +181,7 @@ bool Interp_Active()
         return FixedFrac() >= 0 && !game.dedicated;
     if (FrameDump_Active())
         return FixedFrac() >= 0;
-    return cv_interpolate.value && !singletics;
+    return cv_interpolate.value && !singletics && !NoScreen();
 }
 
 float Interp_Behind()
