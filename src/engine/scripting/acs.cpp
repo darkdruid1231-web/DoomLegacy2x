@@ -510,7 +510,46 @@ void acs_t::CountThings(int type, int tid)
     }
 
     extern mobjtype_t TranslateThingType[];
-    moType = TranslateThingType[type];
+    moType = TranslateThingType[type & 0xFF];
+    if (game.mode <= gm_doom2) // the numbers that ZDoom gave the monsters of Doom
+        switch (type)
+        {
+            case 1:
+                moType = MT_SHOTGUY;
+                break;
+            case 3:
+                moType = MT_BRUISER;
+                break;
+            case 4:
+                moType = MT_POSSESSED;
+                break;
+            case 5:
+                moType = MT_TROOP;
+                break;
+            case 7:
+                moType = MT_SPIDER;
+                break;
+            case 8:
+                moType = MT_SERGEANT;
+                break;
+            case 9:
+                moType = MT_SHADOWS;
+                break;
+            case 19:
+                moType = MT_HEAD;
+                break;
+            case 110:
+                moType = MT_SKULL;
+                break;
+            case 113:
+                moType = MT_KNIGHT;
+                break;
+            case 114:
+                moType = MT_CYBORG;
+                break;
+            default:
+                moType = MT_NONE;
+        }
     thingCount = 0;
 
     CONS_Printf("Looking for tid %d, type %d...", tid, type);
@@ -1035,6 +1074,207 @@ static unsigned num_acsfuncs = sizeof(ACS_opcode_map) / sizeof(acs_func_t);
 //  Map class methods
 //=================================================
 
+/// The compact scripts of ZDoom's compiler ("ACSe"), rewritten in the classic form.
+///
+/// Such a lump looks like a classic one whose scripts do nothing.  In front of its directory are the
+/// place of the chunks and the marker.  The codes are bytes there, and some take bytes as operands.
+/// Codes that the classic form does not have are left in, and end the script when they are reached.
+class CompactACS
+{
+    const byte *b;
+    const unsigned size;
+    std::vector<Sint32> out;             // the classic lump, in words
+    std::map<unsigned, unsigned> placed; // where the code from a place in b went (word)
+    std::vector<std::pair<unsigned, unsigned>> jumps; // the word to fill in, the place in b
+
+    unsigned Word(unsigned at) const
+    {
+        return at + 4 <= size && at + 4 > at ? b[at] | b[at + 1] << 8 | b[at + 2] << 16 | unsigned(b[at + 3]) << 24 : 0;
+    }
+    int Byte(unsigned &at) const { return at < size ? b[at++] : 1; } // the end is a Terminate
+    void Put(unsigned value) { out.push_back(LONG(Sint32(value))); }
+    void PutWords(unsigned &at, int n)
+    {
+        for (; n > 0; n--, at += 4)
+            Put(Word(at));
+    }
+    void PutJump(unsigned &at)
+    {
+        jumps.push_back(std::make_pair(unsigned(out.size()), Word(at)));
+        Put(0);
+        at += 4;
+    }
+
+    /// Rewrites the code from a place to where it cannot go on.
+    void Code(unsigned at)
+    {
+        while (true)
+        {
+            std::map<unsigned, unsigned>::iterator known = placed.find(at);
+            if (known != placed.end())
+            {
+                Put(52); // go on there
+                Put(known->second * 4);
+                return;
+            }
+            placed[at] = out.size();
+
+            int op = Byte(at);
+            if (op >= 240)
+                op = 240 + ((op - 240) << 8) + Byte(at);
+
+            if (op >= 167 && op <= 180) // the short forms
+            {
+                int n;
+                switch (op)
+                {
+                    case 167: // PushByte
+                        n = 1;
+                        break;
+                    case 173: // DelayDirectB
+                        Put(56);
+                        Put(Byte(at));
+                        continue;
+                    case 174: // RandomDirectB
+                        Put(58);
+                        Put(Byte(at));
+                        Put(Byte(at));
+                        continue;
+                    case 175: // PushBytes
+                        n = Byte(at);
+                        break;
+                    default:
+                        if (op <= 172) // LSpec1DirectB to LSpec5DirectB
+                        {
+                            Put(op - 168 + 9);
+                            for (n = op - 168 + 2; n > 0; n--)
+                                Put(Byte(at));
+                            continue;
+                        }
+                        n = op - 176 + 2; // Push2Bytes to Push5Bytes
+                }
+                for (; n > 0; n--)
+                {
+                    Put(3);
+                    Put(Byte(at));
+                }
+                continue;
+            }
+
+            Put(op);
+            if (op == 1 || op == 69 || op > 101) // Terminate, Restart, unknown
+                return;
+            else if (op == 3 || op == 56 || op == 62 || op == 64 || op == 82)
+                PutWords(at, 1);
+            else if (op >= 4 && op <= 13)
+            {
+                Put(Byte(at)); // the line special
+                PutWords(at, op >= 9 ? op - 8 : 0);
+            }
+            else if (op >= 25 && op <= 51) // a variable
+                Put(Byte(at));
+            else if (op == 58 || op == 60 || op == 66 || op == 68)
+                PutWords(at, 2);
+            else if (op == 52)
+            {
+                PutJump(at);
+                return;
+            }
+            else if (op == 53 || op == 79)
+                PutJump(at);
+            else if (op == 84)
+            {
+                PutWords(at, 1);
+                PutJump(at);
+            }
+        }
+    }
+
+    /// \return the place of the data of a chunk, 0 if there is none
+    unsigned Chunk(unsigned at, const char *name, unsigned &length) const
+    {
+        while (at + 8 <= size)
+        {
+            length = Word(at + 4);
+            if (length > size - at - 8)
+                return 0;
+            if (!memcmp(b + at, name, 4))
+                return at + 8;
+            at += 8 + length;
+        }
+        return 0;
+    }
+
+  public:
+    CompactACS(const byte *lump, int length) : b(lump), size(length) {}
+
+    /// \return the classic lump, NULL if this is not a compact one
+    byte *Rewrite()
+    {
+        const unsigned dir = Word(4);
+        if (dir < 16 || dir > size || memcmp(b + dir - 4, "ACSe", 4))
+            return NULL;
+
+        unsigned length = 0;
+        const unsigned chunks = Word(dir - 8);
+        const unsigned scripts = Chunk(chunks, "SPTR", length);
+        const unsigned num = scripts ? min(length / 8, unsigned(ACS_MAX_SCRIPTS)) : 0;
+        if (!num)
+            return NULL;
+
+        out.assign(2, 0);
+        std::vector<unsigned> start;
+        for (unsigned i = 0; i < num; i++)
+        {
+            const unsigned at = Word(scripts + 8 * i + 4);
+            start.push_back(at);
+            if (!placed.count(at))
+                Code(at);
+        }
+        for (size_t i = 0; i < jumps.size(); i++) // the list grows meanwhile
+        {
+            const std::pair<unsigned, unsigned> j = jumps[i];
+            if (!placed.count(j.second))
+                Code(j.second);
+            out[j.first] = LONG(Sint32(placed[j.second] * 4));
+        }
+
+        // the strings, each on a word of its own
+        std::vector<unsigned> strings;
+        const unsigned list = Chunk(chunks, "STRL", length);
+        if (list && length >= 12)
+            for (unsigned i = 0, n = min(Word(list + 4), (length - 12) / 4); i < n; i++)
+            {
+                const unsigned from = Word(list + 12 + 4 * i);
+                string s;
+                for (unsigned k = from; k < length && b[list + k]; k++)
+                    s += char(b[list + k]);
+                strings.push_back(out.size() * 4);
+                out.resize(out.size() + s.size() / 4 + 1, 0);
+                memcpy(reinterpret_cast<char *>(&out[0]) + strings.back(), s.c_str(), s.size());
+            }
+
+        // the header and the directory
+        memcpy(&out[0], "ACS\0", 4);
+        out[1] = LONG(Sint32(out.size() * 4));
+        Put(num);
+        for (unsigned i = 0; i < num; i++)
+        {
+            const unsigned at = scripts + 8 * i;
+            Put((b[at] | b[at + 1] << 8) + (b[at + 2] == 1 ? 1000 : 0)); // 1: starts with the map
+            Put(placed[start[i]] * 4);
+            Put(min(int(b[at + 3]), 3));
+        }
+        Put(strings.size());
+        for (unsigned s : strings)
+            Put(s);
+
+        byte *lump = static_cast<byte *>(Z_Malloc(out.size() * 4, PU_LEVEL, NULL));
+        memcpy(lump, &out[0], out.size() * 4);
+        return lump;
+    }
+};
+
 /// Initialization, called during Map setup. \return true if succesful.
 bool Map::ACS_LoadScripts(int lump)
 {
@@ -1056,6 +1296,13 @@ bool Map::ACS_LoadScripts(int lump)
         Z_Free(ACS_base);
         ACS_base = NULL;
         return false; // Unknown magic number
+    }
+
+    if (byte *classic = CompactACS(ACS_base, length).Rewrite())
+    {
+        Z_Free(ACS_base);
+        ACS_base = classic;
+        header = reinterpret_cast<acs_header_t *>(ACS_base);
     }
 
     Sint32 *rover = reinterpret_cast<Sint32 *>(ACS_base + LONG(header->info_offset));

@@ -548,6 +548,15 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
                 }
             }
             break;
+        case 243: // ZDoom Exit_Normal
+        case 244: // ZDoom Exit_Secret
+            // a dead player does not leave, but the death of a boss may end the map (by a script)
+            if (cv_allowexitlevel.value && !(mo && (mo->flags & MF_PLAYER) && mo->health <= 0))
+            {
+                ExitMap(mo, special == 244 ? 100 : 0, args[0]);
+                success = true;
+            }
+            break;
         case 80: // ACS_Execute
             if (args[1] && args[1] != info->mapnumber)
                 success = ACS_StartScriptInMap(args[1], args[0], &args[2]);
@@ -739,6 +748,14 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
         case 203: // ZDoom Generic_Lift
             success = EV_DoPlat(
                 tag, line, ZDoom_GenLift(args[3]), SPEED(args[1]), TICS(args[2]), HEIGHT(args[4]));
+            break;
+        case 206: // ZDoom Plat_DownWaitUpStayLip
+            success = EV_DoPlat(
+                tag, line, plat_t::LnF, SPEED(args[1]), TICS(args[2]), HEIGHT(args[3]));
+            break;
+        case 207: // ZDoom Plat_PerpetualRaiseLip
+            success = EV_DoPlat(
+                tag, line, plat_t::LHF, SPEED(args[1]), TICS(args[2]), HEIGHT(args[3]));
             break;
         case 217: // ZDoom Stairs_BuildUpDoom
         {

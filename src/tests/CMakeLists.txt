@@ -559,6 +559,11 @@ add_test(NAME zmapinfo
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_zmapinfo_test.py
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(zmapinfo PROPERTIES SKIP_RETURN_CODE 77)
+# and its maps: exits, locks and compact scripts of ZDoom.
+add_test(NAME zmap
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_zmap_test.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(zmap PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
 
 # 1x command-line switches: -nomonsters and -deh.
 # Every 1x cvar, command, option and FraggleScript name exists in 2x or is on the allow list.
