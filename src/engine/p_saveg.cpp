@@ -416,15 +416,15 @@ int spritepres_t::Marshal(LArchive &a)
     {
         a << (temp = PID_SPRITE); // type id
         a << (temp = info->GetMobjType());
-        ST_PTR(state, states);
+        a << (temp = G_StateNumber(state));
         a << (temp = animseq);
     }
     else
     {
         a << temp;
         info = aid[static_cast<mobjtype_t>(temp)];
-        state_t *st;
-        RE_PTR(st, states);
+        a << temp;
+        state_t *st = G_StateFromNumber(temp);
         spr = NULL;
         SetFrame(st);
         a << temp;
@@ -693,7 +693,7 @@ int DActor::Marshal(LArchive &a)
 
         if (diff & MD_STATE)
         {
-            temp = state - states;
+            temp = G_StateNumber(state);
             a << temp;
         }
         if (diff & MD_TICS)
@@ -815,7 +815,7 @@ int DActor::Marshal(LArchive &a)
         if (diff & MD_STATE)
         {
             a << temp;
-            state = &states[temp];
+            state = G_StateFromNumber(temp);
         }
         if (diff & MD_TICS)
             a << tics;

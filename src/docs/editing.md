@@ -396,7 +396,30 @@ Legacy supports two scripting languages, [FraggleScript](fsbasic.md) and ACS. Bo
 
 ## DECORATE
 
-DECORATE is a language for defining mapthing properties, introduced by ZDoom. TODO
+DECORATE is a language for new kinds of things (monsters, missiles, items, scenery), introduced by ZDoom. Legacy reads a part of it, enough for Chex Quest 3:
+
+```
+ACTOR BigImp : DoomImp replaces DoomImp 3001
+{
+    Health 120
+    DamageFactor "Flem", 0.0
+    +FLOORCLIP
+    States
+    {
+    Missile:
+        TROO EF 8 A_FaceTarget
+        TROO G 6 BRIGHT A_CustomMissile("BigBall", 32)
+        Goto See
+    }
+}
+```
+
+- **Heading:** a parent, `replaces` and an editor number may be left out. An actor that takes over the editor number of a built-in thing also stands in for it in scripts and boss levels.
+- **Properties:** `Game`, `SpawnID`, `Health`, `ReactionTime`, `PainChance`, `Speed`, `FastSpeed`, `Damage`, `DamageType`, `DamageFactor`, `DontHurtShooter`, `MinMissileChance`, `MeleeRange`, `Radius`, `Height`, `Mass`, the five sounds, `Obituary`, `HitObituary`, `Inventory.PickupMessage`, `Model`, `Monster`, `Projectile` and `ClearFlags`. A text like `"$NAME"` comes from the `LANGUAGE` lump.
+- **Flags:** the names that [DeHackEd and BEX](#dehacked-and-bex) know, and `FASTER`, `FASTMELEE` and `MISSILEMORE`.
+- **States:** `Loop`, `Stop`, `Wait`, `Goto Label+N` and `Bright`, with the actions that BEX knows and `A_CustomMeleeAttack`, `A_CustomMissile`, `A_CustomComboAttack`, `A_BarrelDestroy`, `A_SetFloorClip` and `A_UnSetFloorClip`. Damage may be a number or `random(1,8)*3`.
+
+What Legacy does not know is left out, and named once on the console when the game starts.
 
 ## DeHackEd and BEX
 

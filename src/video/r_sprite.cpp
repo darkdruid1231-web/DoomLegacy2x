@@ -862,13 +862,13 @@ spritepres_t::spritepres_t(lnet::BitStream &s)
 void spritepres_t::PackAnim(lnet::BitStream &s)
 {
     s.writeInt(animseq, 8);
-    s.writeInt(state - states, 16);
+    s.writeInt(G_StateNumber(state), 16);
 }
 
 void spritepres_t::UnpackAnim(lnet::BitStream &s)
 {
     animseq = animseq_e(s.readInt(8));
-    SetFrame(&states[s.readInt(16)]);
+    SetFrame(G_StateFromNumber(s.readInt(16) & 0xFFFF));
 }
 
 spritepres_t::spritepres_t(const ActorInfo *inf, int col)

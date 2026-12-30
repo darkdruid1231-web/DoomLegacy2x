@@ -51,7 +51,4 @@ struct ntexture_driver
     struct Material::TextureRef *tr;
 };
 
-/// temp variables for building ActorInfos
-typedef void decorate_driver;
-
 #endif

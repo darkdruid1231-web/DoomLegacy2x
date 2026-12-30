@@ -63,6 +63,7 @@ int S_Read_SNDINFO(int lump);
 int S_Read_SNDSEQ(int lump);
 void S_PrecacheSounds();
 int S_GetSoundID(const char *tag);
+int S_FindSoundID(const char *tag); ///< the same without a message: -1 if there is none
 const char *S_GetSoundTag(int sfx_id);
 const char *S_GetSoundLump(int sfx_id);
 /// Defines the DeHackEd sound \p sfx_id (a free slot) as lump DS<lump>; survives S_ClearSounds.

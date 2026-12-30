@@ -178,4 +178,7 @@ class MapInfo
     int Unserialize(LArchive &a);
 };
 
+/// The text with this name in the LANGUAGE lumps, or the name if there is none.
+std::string G_LookupText(const std::string &name);
+
 #endif

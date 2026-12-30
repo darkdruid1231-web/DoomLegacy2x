@@ -550,6 +550,8 @@ void acs_t::CountThings(int type, int tid)
             default:
                 moType = MT_NONE;
         }
+    if (G_SpawnNumberToType(type) != MT_NONE)
+        moType = G_SpawnNumberToType(type);
     thingCount = 0;
 
     CONS_Printf("Looking for tid %d, type %d...", tid, type);

@@ -39,6 +39,13 @@
 
 extern mobjtype_t TranslateThingType[];
 
+/// The thing with this number in the line types and scripts: DECORATE (SpawnID) can add to Hexen's list.
+static const ActorInfo *SpawnInfo(int n)
+{
+    const mobjtype_t t = G_SpawnNumberToType(n);
+    return aid[t != MT_NONE ? t : TranslateThingType[n & 0xFF]];
+}
+
 bool P_CheckKeys(Actor *mo, int lock);
 static int ZDoom_GenFloor(int target, int flags);
 static int ZDoom_GenCeiling(int target, int flags);
@@ -667,7 +674,7 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             break;
         case 134: // Thing_Projectile
             success = EV_ThingProjectile(args[0],
-                                         aid[TranslateThingType[args[1]]],
+                                         SpawnInfo(args[1]),
                                          ANGLE(args[2]),
                                          SPEED(args[3]),
                                          SPEED(args[4]),
@@ -675,11 +682,11 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             break;
         case 135: // Thing_Spawn
             success =
-                EV_ThingSpawn(args[0], aid[TranslateThingType[args[1]]], ANGLE(args[2]), true);
+                EV_ThingSpawn(args[0], SpawnInfo(args[1]), ANGLE(args[2]), true);
             break;
         case 136: // Thing_ProjectileGravity
             success = EV_ThingProjectile(args[0],
-                                         aid[TranslateThingType[args[1]]],
+                                         SpawnInfo(args[1]),
                                          ANGLE(args[2]),
                                          SPEED(args[3]),
                                          SPEED(args[4]),
@@ -687,7 +694,7 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
             break;
         case 137: // Thing_SpawnNoFog
             success =
-                EV_ThingSpawn(args[0], aid[TranslateThingType[args[1]]], ANGLE(args[2]), false);
+                EV_ThingSpawn(args[0], SpawnInfo(args[1]), ANGLE(args[2]), false);
             break;
         case 138: // Floor_Waggle
             success = EV_DoFloorWaggle(tag,

@@ -32,9 +32,6 @@ $(objdir)/%.lexer.o: %.lexer.c parser_driver.h %.parser.h
 ntexture.lexer.c: ntexture.lexer.flex
 	flex -PNTEXTURE_ $<
 
-decorate.lexer.c: decorate.lexer.flex
-	flex -PDECORATE_ $<
-
 
 # rule for parsers and token definition headers
 

@@ -3353,12 +3353,12 @@ void SF_ObjType()
 // 1x script state numbers are indices of the state table; 2x keeps state_t pointers.
 static int StateNum(const state_t *st)
 {
-    return st ? int(st - states) : 0;
+    return st ? G_StateNumber(st) : 0;
 }
 
 static state_t *StateFromNum(int n)
 {
-    return (n > 0 && n < NUMSTATES) ? &states[n] : NULL;
+    return (n > 0 && n < G_NumStates()) ? G_StateFromNumber(n) : NULL;
 }
 
 // the property selectors of setobjproperty/getobjproperty/objstate (1x t_func.c:2135, 2303):

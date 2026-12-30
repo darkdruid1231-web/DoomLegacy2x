@@ -784,6 +784,22 @@ static string LookupText(const texts_t &texts, const string &name)
     return i == texts.end() ? name : i->second;
 }
 
+/// All texts of the LANGUAGE lumps.
+static texts_t ReadLanguages()
+{
+    texts_t texts;
+    for (unsigned f = 0; f < fc.Size(); f++)
+        for (int k = -1; (k = fc.FindNumForNameFile("LANGUAGE", f, k < 0 ? 0 : (k & 0xFFFF) + 1)) != -1;)
+            ReadLanguage(k, texts);
+    return texts;
+}
+
+string G_LookupText(const string &name)
+{
+    static const texts_t texts = ReadLanguages();
+    return LookupText(texts, name);
+}
+
 /// Is this the start of 'lookup NAME'?  Then the text goes into result.
 static bool ReadLookup(const char *s, const texts_t &texts, string &result)
 {
@@ -864,10 +880,7 @@ int GameInfo::Read_MAPINFO()
     MapInfo *info = NULL;
     MapInfo def; // default map
 
-    texts_t texts;
-    for (unsigned f = 0; f < fc.Size(); f++)
-        for (int k = -1; (k = fc.FindNumForNameFile("LANGUAGE", f, k < 0 ? 0 : (k & 0xFFFF) + 1)) != -1;)
-            ReadLanguage(k, texts);
+    const texts_t texts = ReadLanguages();
 
     p.RemoveComments(';');
     p.DeleteChars('\r');

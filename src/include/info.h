@@ -6691,6 +6691,12 @@ struct mobjinfo_t
 };
 
 extern state_t states[NUMSTATES];
+
+/// Numbers for all states: the ones of the table above, then the ones that DECORATE added.
+int G_NumStates();
+int G_StateNumber(const state_t *st); ///< -1 for NULL
+state_t *G_StateFromNumber(int n);    ///< NULL for a negative number
+
 extern weaponstate_t weaponstates[NUMWEAPONSTATES];
 extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
 extern std::vector<const char *> spritenames;
