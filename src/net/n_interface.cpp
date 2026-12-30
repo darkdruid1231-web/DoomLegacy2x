@@ -43,6 +43,9 @@
 #include "s_sound.h"
 
 #include "g_game.h"
+#include "chat.h"
+#include "game_list.h"
+#include "modern.h"
 #include "g_level.h"
 #include "g_mapinfo.h"
 #include "g_type.h"
@@ -105,12 +108,42 @@ void serverinfo_t::Write(BitStream &s)
     s.write(game.demoversion);
     s.writeString(LEGACY_VERSIONSTRING);
     s.writeString(netserver::NameForInfo(cv_servername.str).c_str()); // d_clisrv.c:1383
-    s.write(static_cast<unsigned int>(game.Players.size()));
+    s.write(static_cast<unsigned int>(NetWait_Players()));
     s.write(cv_maxplayers.value); // d_clisrv.c:1380
     // no gametype is loaded until a game has been started
     s.writeString(game.gtype ? game.gtype->gt_name.c_str() : "");
     s.write(game.gtype ? game.gtype->gt_version : U32(0));
     // TODO more basic info? current mapname? server load?
+}
+
+void serverinfo_t::ReadMore(BitStream &s)
+{
+    char temp[2][64];
+    if (s.getRemainingBits() < 16)
+        return; // an older one
+    const int k = s.readUInt8(), m = s.readUInt8();
+    if (!s.readString(temp[0], sizeof(temp[0])) || !s.readString(temp[1], sizeof(temp[1])))
+        return;
+    kind = k;
+    mode = m;
+    gamename = temp[0];
+    map = temp[1];
+}
+
+void serverinfo_t::WriteMore(BitStream &s)
+{
+    std::string name;
+    for (const GameFile &g : GameList_Find())
+        if (g.id == GameList_RunningId())
+            name = g.name;
+    const MapInfo *m = game.initial_map;
+    for (auto &p : game.Players)
+        if (p.second && p.second->mp)
+            m = p.second->mp->info; // where they are now
+    s.write(U8(cv_deathmatch.value));
+    s.write(U8(game.mode));
+    s.writeString(name.substr(0, 60).c_str());
+    s.writeString(modern::MapTitle(m).substr(0, 60).c_str());
 }
 
 serverinfo_t *LNetInterface::SL_FindServer(const Address &a)
@@ -396,6 +429,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
                     cn.write(&outbs);
 
                     serverinfo_t::Write(outbs);
+                    serverinfo_t::WriteMore(outbs);
 
                     SendInfo(adapter, address, outbs, outbuf);
                 }
@@ -419,6 +453,7 @@ void LNetInterface::handleInfoPacket(const Address &address, U8 packetType, BitS
 
                 if (!s->Read(*stream))
                     return;
+                s->ReadMore(*stream);
 
                 if (autoconnect)
                     CL_Connect(address);
@@ -932,7 +967,8 @@ void LNetInterface::DeliverChat(int from, int to, const std::string &msg)
                                 TeamOf(LocalPlayers[j].info->number)))
         {
             std::string line = netchat::Format(f->second->name, target, text);
-            CONS_Message("%s", line.c_str());
+            if (!chat::Heard(f->second->name, f->second->options.color, target != 0, text))
+                CONS_Message("%s", line.c_str());
             if (chat_hook)
                 chat_hook(line);
             shown = true;
@@ -1310,7 +1346,7 @@ void LNetInterface::SV_DoMapChange(int mapnumber, int entrypoint)
 
 void LNetInterface::SV_Notice(const std::string &text, const LConnection *except)
 {
-    CONS_Message("%s\n", text.c_str());
+    chat::Notice(text);
     uint8_t buf[512];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_NOTICE_S2C));

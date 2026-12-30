@@ -37,11 +37,16 @@ bindings, server, bot and network options, advanced rules, hosting and joining. 
 ## Video
 
 **Options, Video** has the renderer, the quality in one step, brightness, field of view and the FPS
-limit. Five pages have the rest: **Screen and resolution**, **Classic look** (status bar, bullet
+limit. Pages of their own have the rest: **Screen and resolution**, **Classic look** (status bar, bullet
 holes, see-through things), **Textures and colors**, **Lights and shadows** and **Fog and sun**.
 A setting that does nothing at the moment is gray, and the box beside it says why: the other
 renderer has it, or something else has to be on first. *Quality: Medium (changed)* means that one
 of the settings it stands for was changed since.
+
+**What effects cost** draws the view you have in a game many times, with one effect of OpenGL after the
+other, and shows how many milliseconds each adds to a picture on this device. *Choose for me* then
+switches on those that fit the frame rate you aim for, with 30% to spare. The console command
+`gr_measure` writes the same numbers into the console and the log.
 
 **Display mode** is *Full Screen*, *Borderless* (a window as large as the screen, so the mouse can go
 to a second screen and other programs come up at once) or *Windowed*. **Aspect ratio** has the
@@ -79,8 +84,23 @@ How you look only matters where others see it, so **Your marine** (name, color, 
 is on the Multiplayer page, and in the menu during a game with others. The settings that also
 count when you play alone, crosshair and messages, are in Options too.
 
-**Play on this screen** has the rules of a local game (co-op or deathmatch, level, skill, limits,
-bots), and **Who is playing?** is where everybody joins before it begins, up to eight:
+**Multiplayer** asks one thing at a time, and only what matters after the answer before:
+
+1. *Where?* Play on this screen, host on your network, host online, or join a game.
+2. *What?* Co-op or deathmatch (not when joining).
+3. *The rules* of that kind: friendly fire and skill for co-op; items, monsters, limits and teams
+   for deathmatch. Skill is there when there are monsters, friendly fire when there are teams. When
+   others come from elsewhere, a second tab has the name, the room and how many to wait for.
+   *More rules* has exits, respawn times, bots and what players may do.
+4. *Who is playing?* Everybody on this screen, also when the others are elsewhere, and also when
+   you join somebody else's game.
+
+**Join a game** lists the games on the network, or those on the public list, with kind, level and
+players, and takes an address. Hosting online puts the game on that list (`sv_public`); the router
+of the host has to send the UDP port (`-port`, 5029) to that computer. **Waiting for players**
+shows who is there already; `S` or A starts at once.
+
+**Who is playing?** is where everybody on this screen joins, up to eight:
 
 | | Controller | Keyboard and mouse |
 |---|---|---|
@@ -121,6 +141,18 @@ With the modern menus, a game with more than one player also shows:
 
 Equal scores share a place. The classic menus keep the classic screens. In a deathmatch without
 teams all can hurt each other; `teamdamage` is about teams and co-op only.
+
+## Talking to the others
+
+In a game with players elsewhere (`engine/hud/chat.cpp`), what they write is at the bottom left,
+with their names in their colors, and fades. `T`, or up on the d-pad, opens the window: there is
+what was said before (Page Up), and a line to write. Tab, or Y, changes between everyone and the
+team, where there are teams; Enter, or A, sends; Esc, or B, closes. On a Steam Deck its keyboard
+opens. The stick goes on moving you meanwhile. *Options, Menus, Chat* turns all of it off.
+
+What happens to the others is at the top right: who got whom, how somebody died, who came and
+left. What you pick up and find is at the top left, for you alone (*Messages*). The classic menus
+have everything at the top, as before.
 
 ## Pictures of the episodes
 

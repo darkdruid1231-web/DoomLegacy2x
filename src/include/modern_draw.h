@@ -52,4 +52,10 @@ std::string Clock(int seconds);
 
 } // namespace modern
 
+namespace match
+{
+/// The color of a player, for names: a dark one is hard to read over the game.
+modern::Rgb Lettering(int color);
+} // namespace match
+
 #endif

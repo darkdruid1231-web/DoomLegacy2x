@@ -124,7 +124,7 @@ static const char *ssao_frag_src =
     "}\n"
     "\n"
     "void main() {\n"
-    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0); return; }\n"
+    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0, 60000.0, 0.0, 1.0); return; }\n"
     "    vec3 fragPos = ReconstructPos(vTexCoord);\n"
     "    // Reconstruct view-space normal from position screen-space derivatives\n"
     "    vec3 n1 = dFdx(fragPos);\n"
@@ -153,37 +153,33 @@ static const char *ssao_frag_src =
     "        occlusion += (sampleActual.z >= sampleVS.z + uBias ? 1.0 : 0.0) * rangeCheck;\n"
     "    }\n"
     "    float ao = 1.0 - (occlusion / 16.0);\n"
-    "    fragColor = vec4(ao, ao, ao, 1.0);\n"
+    "    fragColor = vec4(ao, -fragPos.z, 0.0, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
-// SSAO blur: 7x7, within a surface
+// SSAO blur: 7 pixels across, then 7 down, within a surface.
+// The darkness is worked out at half size: r = how open it is, g = how far away.
 // ---------------------------------------------------------------------------
 static const char *ssao_blur_frag_src =
     "#version 330 compatibility\n"
     "uniform sampler2D uSSAOTex;\n"
-    "uniform sampler2D uDepth;\n"
-    "uniform mat4 uProjInv;\n"
-    "uniform vec2 uTexelSize;\n"
+    "uniform vec2 uDir;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
-    "float Far(vec2 uv) {\n"
-    "    vec4 v = uProjInv * vec4(0.0, 0.0, T(uDepth, uv).r * 2.0 - 1.0, 1.0);\n"
-    "    return -v.z / v.w;\n"
-    "}\n"
     "void main() {\n"
-    "    float z = Far(vTexCoord), result = 0.0, sum = 0.0;\n"
-    "    for (int x = -3; x <= 3; x++) {\n"
-    "        for (int y = -3; y <= 3; y++) {\n"
-    "            vec2 uv = vTexCoord + vec2(float(x), float(y)) * uTexelSize;\n"
+    "    vec2 here = T(uSSAOTex, vTexCoord).rg;\n"
+    "    float result = here.r, sum = 1.0;\n"
     // not across the edge to something nearer or farther
-    "            float w = max(0.001, 1.0 - abs(Far(uv) - z) / 16.0);\n"
-    "            result += T(uSSAOTex, uv).r * w;\n"
-    "            sum += w;\n"
-    "        }\n"
+    "    float reach = 16.0 + here.g * 0.02;\n"
+    "    for (int i = 1; i <= 3; i++) {\n"
+    "        vec2 a = T(uSSAOTex, vTexCoord + uDir * float(i)).rg;\n"
+    "        vec2 b = T(uSSAOTex, vTexCoord - uDir * float(i)).rg;\n"
+    "        float wa = max(0.0, 1.0 - abs(a.g - here.g) / reach);\n"
+    "        float wb = max(0.0, 1.0 - abs(b.g - here.g) / reach);\n"
+    "        result += a.r * wa + b.r * wb;\n"
+    "        sum += wa + wb;\n"
     "    }\n"
-    "    result /= sum;\n"
-    "    fragColor = vec4(result, result, result, 1.0);\n"
+    "    fragColor = vec4(result / sum, here.g, 0.0, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -193,14 +189,28 @@ static const char *ssao_composite_frag_src =
     "#version 330 compatibility\n"
     "uniform sampler2D uScene;\n"
     "uniform sampler2D uSSAOBlur;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform mat4 uProjInv;\n"
+    "uniform vec2 uHalfSize;\n"
     "uniform float uSSAOStrength;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "void main() {\n"
-    "    vec3 scene = T(uScene, vTexCoord).rgb;\n"
-    "    float ao = T(uSSAOBlur, vTexCoord).r;\n"
-    "    float factor = mix(1.0, ao, uSSAOStrength);\n"
-    "    fragColor = vec4(scene * factor, 1.0);\n"
+    "    vec4 v = uProjInv * vec4(0.0, 0.0, T(uDepth, vTexCoord).r * 2.0 - 1.0, 1.0);\n"
+    "    float z = min(-v.z / v.w, 60000.0), reach = 8.0 + z * 0.02;\n"
+    // of the four large pixels around, those on the same surface: its edges stay sharp
+    "    vec2 at = vTexCoord * uHalfSize - 0.5, corner = floor(at), f = at - corner;\n"
+    "    float ao = 0.0, sum = 0.0;\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "        vec2 o = vec2(float(i & 1), float(i >> 1));\n"
+    "        vec2 s = T(uSSAOBlur, (corner + o + 0.5) / uHalfSize).rg;\n"
+    "        vec2 b = mix(1.0 - f, f, o);\n"
+    "        float w = b.x * b.y * max(0.002, 1.0 - abs(s.g - z) / reach) + 0.00001;\n"
+    "        ao += s.r * w;\n"
+    "        sum += w;\n"
+    "    }\n"
+    "    float factor = mix(1.0, ao / sum, uSSAOStrength);\n"
+    "    fragColor = vec4(T(uScene, vTexCoord).rgb * factor, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -348,7 +358,7 @@ static const char *ssao_gbuf_frag_src =
     "}\n"
     "\n"
     "void main() {\n"
-    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0); return; }\n"
+    "    if (T(uDepth, vTexCoord).r >= 0.9999) { fragColor = vec4(1.0, 60000.0, 0.0, 1.0); return; }\n"
     "    vec3 fragPos = ReconstructPos(vTexCoord);\n"
     "    // Read view-space normal from G-buffer (stored as N*0.5+0.5)\n"
     "    vec3 normal = normalize(T(uNormal, vTexCoord).rgb * 2.0 - 1.0);\n"
@@ -375,7 +385,7 @@ static const char *ssao_gbuf_frag_src =
     "        occlusion += (sampleActual.z >= sampleVS.z + uBias ? 1.0 : 0.0) * rangeCheck;\n"
     "    }\n"
     "    float ao = 1.0 - (occlusion / 16.0);\n"
-    "    fragColor = vec4(ao, ao, ao, 1.0);\n"
+    "    fragColor = vec4(ao, -fragPos.z, 0.0, 1.0);\n"
     "}\n";
 
 // ---------------------------------------------------------------------------
@@ -390,6 +400,7 @@ static const char *composite_frag_src =
     "uniform sampler2D uSSR;\n"         // rgb = reflected color, a = how much of it
     "uniform sampler2D uVolFog;\n"      // rgb = color of the mist times its opacity, a = opacity
     "uniform sampler2D uGodRays;\n"
+    "uniform sampler2D uDepth;\n"
     "in vec2 vTexCoord;\n"
     "layout(location=0) out vec4 fragColor;\n"
     "void main() {\n"
@@ -398,7 +409,8 @@ static const char *composite_frag_src =
     "    c = mix(c, ssr.rgb, ssr.a);\n"
     "    vec4 fog = T(uVolFog, vTexCoord);\n"
     "    c = c * (1.0 - fog.a) + fog.rgb;\n"
-    "    c += T(uGodRays, vTexCoord).rgb + T(uBloom, vTexCoord).rgb;\n"
+    "    float rays = T(uDepth, vTexCoord).r >= 0.9999 ? 0.3 : 1.0;\n" // the sky itself is bright enough
+    "    c += T(uGodRays, vTexCoord).rgb * rays + T(uBloom, vTexCoord).rgb;\n"
     // clamped, not tone mapped: Doom's colors are to stay as they are where nothing shines
     "    fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
     "}\n";
@@ -431,7 +443,6 @@ static const char *godrays_frag_src =
     "        if (T(uDepth, uv).r >= 0.9999) sum += T(uScene, uv).rgb * decay;\n"
     "        decay *= 0.96;\n"
     "    }\n"
-    "    if (T(uDepth, vTexCoord).r >= 0.9999) sum *= 0.3;\n" // the sky itself is bright enough
     "    fragColor = vec4(sum * uStrength / 16.0, 1.0);\n"
     "}\n";
 
@@ -514,7 +525,7 @@ static inline GLint U(ShaderProg *p, const char *name)
 PostFX::PostFX()
     : fbo_ready(false)
     , scene_fbo(0), scene_color_tex(0), scene_depth_tex(0), gbuf_norm_tex(0), gbuf_albedo_tex(0)
-    , ssao_fbo(0), ssao_tex(0), ssao_blur_fbo(0), ssao_blur_tex(0)
+    , ssao_fbo(0), ssao_tex(0), ssao_blur_fbo(), ssao_blur_tex()
     , ssr_fbo(0), ssr_tex(0)
     , volfog_fbo(0), volfog_tex(0)
     , ldr_fbo(0), ldr_tex(0)
@@ -708,13 +719,13 @@ bool PostFX::Init(int w, int h)
         return false;
     }
 
-    // --- SSAO FBOs (full resolution) ---
-    // ssao_tex takes the darkness first and then the scene with it, so it needs all the colors
+    // --- SSAO FBOs: the scene with the darkness, and the darkness alone at half size ---
     if (!CreateColorFBO(ssao_fbo, ssao_tex, w, h, GL_RGBA16F) ||
-        !CreateColorFBO(ssao_blur_fbo, ssao_blur_tex, w, h, GL_RGBA8))
+        !CreateColorFBO(ssao_blur_fbo[0], ssao_blur_tex[0], bw, bh, GL_RGBA16F) ||
+        !CreateColorFBO(ssao_blur_fbo[1], ssao_blur_tex[1], bw, bh, GL_RGBA16F))
     {
         CONS_Printf("PostFX: SSAO FBOs failed, SSAO disabled.\n");
-        ssao_fbo = ssao_tex = ssao_blur_fbo = ssao_blur_tex = 0;
+        ssao_fbo = ssao_tex = 0;
     }
 
     // --- SSR FBO (Phase 4.1) full resolution RGBA16F ---
@@ -738,8 +749,8 @@ bool PostFX::Init(int w, int h)
         ldr_fbo = ldr_tex = 0;
     }
 
-    // --- God rays FBO (Phase 5.3) full resolution RGBA16F ---
-    if (!CreateColorFBO(godrays_fbo, godrays_tex, w, h, GL_RGBA16F))
+    // --- God rays FBO (Phase 5.3): soft light, so half the resolution will do ---
+    if (!CreateColorFBO(godrays_fbo, godrays_tex, bw, bh, GL_RGBA16F))
     {
         CONS_Printf("PostFX: god rays FBO failed, god rays disabled.\n");
         godrays_fbo = godrays_tex = 0;
@@ -811,8 +822,11 @@ void PostFX::Destroy()
 
     if (ssao_fbo)      { glDeleteFramebuffers(1, &ssao_fbo);      ssao_fbo      = 0; }
     if (ssao_tex)      { glDeleteTextures(1,     &ssao_tex);       ssao_tex      = 0; }
-    if (ssao_blur_fbo) { glDeleteFramebuffers(1, &ssao_blur_fbo);  ssao_blur_fbo = 0; }
-    if (ssao_blur_tex) { glDeleteTextures(1,     &ssao_blur_tex);  ssao_blur_tex = 0; }
+    for (int i = 0; i < 2; i++)
+    {
+        if (ssao_blur_fbo[i]) { glDeleteFramebuffers(1, &ssao_blur_fbo[i]); ssao_blur_fbo[i] = 0; }
+        if (ssao_blur_tex[i]) { glDeleteTextures(1,     &ssao_blur_tex[i]); ssao_blur_tex[i] = 0; }
+    }
     if (ssr_fbo)       { glDeleteFramebuffers(1, &ssr_fbo);        ssr_fbo       = 0; }
     if (ssr_tex)       { glDeleteTextures(1,     &ssr_tex);        ssr_tex       = 0; }
     if (volfog_fbo)       { glDeleteFramebuffers(1, &volfog_fbo);      volfog_fbo      = 0; }
@@ -962,8 +976,8 @@ void PostFX::SSAOPass()
     const bool normals = GBufferBound() && prog_ssao_gbuf;
     ShaderProg *p = normals ? prog_ssao_gbuf : prog_ssao;
 
-    // how much is around each pixel -> ssao_tex
-    Target(ssao_fbo);
+    // how much is around each pixel, at half size
+    Target(ssao_blur_fbo[0], 2);
     Start(p);
     Bind(p, "uDepth", 0, scene_depth_tex);
     if (normals)
@@ -976,22 +990,27 @@ void PostFX::SSAOPass()
     Set(p, "uBias", 1.0f); // the depth of far walls is coarse
     RenderFullscreenQuad();
 
-    // without its grain -> ssao_blur_tex
-    Target(ssao_blur_fbo);
+    // without its grain
+    const float w = float(max(1, view_w / 2)), h = float(max(1, view_h / 2));
     p = prog_ssao_blur;
-    Start(p);
-    Bind(p, "uSSAOTex", 0, ssao_tex);
-    Bind(p, "uDepth", 1, scene_depth_tex);
-    SetMatrix(p, "uProjInv", inv);
-    Set(p, "uTexelSize", 1.0f / view_w, 1.0f / view_h);
-    RenderFullscreenQuad();
+    for (int i = 0; i < 2; i++)
+    {
+        Target(ssao_blur_fbo[1 - i], 2);
+        Start(p);
+        Bind(p, "uSSAOTex", 0, ssao_blur_tex[i]);
+        Set(p, "uDir", i ? 0 : 1 / w, i ? 1 / h : 0);
+        RenderFullscreenQuad();
+    }
 
-    // the scene with it -> ssao_tex, which was read for the last time above
+    // the scene with it -> ssao_tex
     Target(ssao_fbo);
     p = prog_ssao_composite;
     Start(p);
     Bind(p, "uScene", 0, scene_color_tex);
-    Bind(p, "uSSAOBlur", 1, ssao_blur_tex);
+    Bind(p, "uSSAOBlur", 1, ssao_blur_tex[0]);
+    Bind(p, "uDepth", 2, scene_depth_tex);
+    SetMatrix(p, "uProjInv", inv);
+    Set(p, "uHalfSize", w, h);
     Set(p, "uSSAOStrength", cv_grssaostrength.Get().Float());
     RenderFullscreenQuad();
 }
@@ -1062,7 +1081,7 @@ bool PostFX::GodRaysPass()
     if (ahead <= 0.02f)
         return false;
 
-    Target(godrays_fbo);
+    Target(godrays_fbo, 2);
     ShaderProg *p = prog_godrays;
     Start(p);
     Bind(p, "uScene", 0, scene_color_tex);
@@ -1161,6 +1180,7 @@ void PostFX::ApplyEffects()
         Bind(p, "uSSR", 3, reflect ? ssr_tex : none);
         Bind(p, "uVolFog", 4, mist ? volfog_tex : none);
         Bind(p, "uGodRays", 5, rays ? godrays_tex : none);
+        Bind(p, "uDepth", 6, scene_depth_tex);
         RenderFullscreenQuad();
         if (fxaa)
             FXAAPass();
@@ -1175,7 +1195,7 @@ void PostFX::ApplyEffects()
     }
 
     ShaderProg::DisableShaders();
-    for (int i = 5; i >= 0; i--)
+    for (int i = 6; i >= 0; i--)
     {
         glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, 0);

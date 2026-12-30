@@ -52,6 +52,7 @@ enum Action
     ITEMPREV,
     ITEMNEXT,
     ITEMUSE,
+    CHAT, ///< with players elsewhere
     NUM_ACTIONS
 };
 
@@ -66,7 +67,7 @@ inline const char *InputWord(int i)
 inline const char *ActionWord(int a)
 {
     static const char *const words[NUM_ACTIONS] = {"none",       "fire",       "use",    "jump",     "flydown",  "map",
-                                                   "prevweapon", "nextweapon", "center", "itemprev", "itemnext", "itemuse"};
+                                                   "prevweapon", "nextweapon", "center", "itemprev", "itemnext", "itemuse", "chat"};
     return a >= 0 && a < NUM_ACTIONS ? words[a] : "";
 }
 
@@ -75,7 +76,7 @@ inline const char *ActionName(int a)
 {
     static const char *const names[NUM_ACTIONS] = {"Nothing",         "Fire",        "Use, open doors", "Jump",
                                                    "Fly down",        "Map",         "Previous weapon", "Next weapon",
-                                                   "Look ahead",      "Item to the left", "Item to the right", "Use the item"};
+                                                   "Look ahead",      "Item to the left", "Item to the right", "Use the item", "Chat"};
     return a >= 0 && a < NUM_ACTIONS ? names[a] : "";
 }
 
@@ -102,6 +103,7 @@ struct Layout
             case L2: return JUMP;
             case R2: return FIRE;
             case R3: return CENTER;
+            case UP: return CHAT;
             case DOWN: return ITEMUSE;
             case LEFT: return ITEMPREV;
             case RIGHT: return ITEMNEXT;

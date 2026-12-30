@@ -1974,21 +1974,45 @@ void M_Refresh(int choice)
     game.net->CL_StartPinging(false, cv_menu_serversearch.value == 1);
 }
 
-static void M_ConnectAddress(int choice)
+void M_LookForGames(bool internet)
 {
-    if (!cv_menu_joinaddress.str[0])
-    {
-        mbox.Set("Enter the server's address first\n");
-        return;
-    }
-    Address a(std::string(cv_menu_joinaddress.str), game.net->game_port);
+    cv_menu_serversearch.Set(internet);
+    M_Refresh(0);
+}
+
+void M_StopLooking()
+{
+    game.CL_Reset();
+}
+
+std::string M_JoinAddress()
+{
+    return cv_menu_joinaddress.str;
+}
+
+void M_SetJoinAddress(const std::string &s)
+{
+    cv_menu_joinaddress.Set(s.c_str());
+}
+
+bool M_JoinGameAt(const std::string &address)
+{
+    Address a(address, game.net->game_port);
     if (!a.valid)
     {
         mbox.Set("That address was not found\n");
-        return;
+        return false;
     }
-    Menu::Close(false);
     game.net->CL_Connect(a);
+    return true;
+}
+
+static void M_ConnectAddress(int choice)
+{
+    if (!cv_menu_joinaddress.str[0])
+        mbox.Set("Enter the server's address first\n");
+    else if (M_JoinGameAt(cv_menu_joinaddress.str))
+        Menu::Close(false);
 }
 
 static menuitem_t Connect_MI[] = {
@@ -2308,12 +2332,13 @@ void M_StartLocalGame(int players)
     Menu::SetupNextMenu(&Serverdef);
 }
 
-void M_StartOnThisScreen(int players, int map, int skill)
+void M_StartOnThisScreen(int players, int map, int skill, bool others)
 {
     cv_splitscreen.Set(va("%d", players - 1));
-    cv_publicserver.Set("0");
     game.SV_SpawnServer(false);
-    game.SV_SetServerState(true);
+    game.SV_SetServerState(others);
+    // without others from elsewhere it is no network game: the menu stops it, and more can join
+    game.multiplayer = true;
     game.SV_StartGame(static_cast<skill_t>(skill), map, 0);
     Menu::Close(true);
 }

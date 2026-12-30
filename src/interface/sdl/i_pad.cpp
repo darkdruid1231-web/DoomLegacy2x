@@ -2,6 +2,7 @@
 /// \brief Game controllers: hot-plugging, press to join, and each one driving its own player.
 
 #include <map>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <vector>
@@ -21,6 +22,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "i_pad.h"
+#include "chat.h"
 #include "i_system.h"
 #include "hud.h"
 #include "info.h"
@@ -38,6 +40,20 @@ extern vector<SDL_Joystick *> joysticks;
 
 namespace
 {
+
+/// Among the news at the top right of a game, or in the console's lines.
+void Tell(const char *fmt, ...)
+{
+    char text[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    if (game.state == GameInfo::GS_LEVEL)
+        chat::Notice(text);
+    else
+        CONS_Message("%s\n", text);
+}
 
 /// Game tics the back button is held before its player leaves (1.5 s).
 const int LEAVE_TICS = 52;
@@ -297,12 +313,14 @@ void Open(SDL_JoystickID which)
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
     int seat = seats.Connect(id, guid);
     if (seat >= 0)
-        CONS_Message("Controller of player %d is back.\n", seat + 1);
+        Tell("Controller of player %d is back.", seat + 1);
     else if (deck)
-        CONS_Message("Controller connected: %s.\n", SDL_GetGamepadName(c));
+        Tell("Controller connected: %s.", SDL_GetGamepadName(c));
     else
-        CONS_Message("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
-                    SDL_GetGamepadName(c), Named(c, padextras::A), Named(c, padextras::START));
+    {
+        Tell("Controller connected: %s.", SDL_GetGamepadName(c));
+        Tell("Press %s to play, %s for a player of your own.", Named(c, padextras::A), Named(c, padextras::START));
+    }
 }
 
 void Close(SDL_JoystickID id)
@@ -312,7 +330,7 @@ void Close(SDL_JoystickID id)
         return;
     int seat = seats.SeatOf(id);
     if (seat >= 0)
-        CONS_Message("Controller of player %d unplugged.\n", seat + 1);
+        Tell("Controller of player %d unplugged.", seat + 1);
     seats.Disconnect(id);
     SDL_CloseGamepad(i->second.handle);
     devices.erase(i);
@@ -323,10 +341,17 @@ void Join(SDL_JoystickID id, bool as_new)
 {
     bool playing[PAD_SEATS];
     Playing(playing);
-    int seat = seats.Claim(id, as_new, playing);
+    int seat = -1;
+    // nobody new gets into a network game, but who sits here without a controller takes this one
+    if (game.netgame)
+        for (int k = 1; k < PAD_SEATS && seat < 0; k++)
+            if (playing[k] && seats.PadOf(k) < 0)
+                seats.Seat(id, seat = k);
+    if (seat < 0)
+        seat = seats.Claim(id, as_new, playing);
     if (seat < 0)
     {
-        CONS_Message("No room for another player.\n");
+        Tell("No room for another player.");
         return;
     }
     if (!playing[seat] && !CL_AddLocalPlayer(seat))
@@ -334,7 +359,7 @@ void Join(SDL_JoystickID id, bool as_new)
         seats.Release(id);
         return;
     }
-    CONS_Message("Controller is player %d.\n", seat + 1);
+    Tell("Controller is player %d.", seat + 1);
 }
 
 /// Whoever holds a Steam Deck is player 1 and need not ask: its controls take that player at the
@@ -490,6 +515,10 @@ void Pressed(Device &d, int seat, int input)
         case padbind::ITEMPREV: Inventory(seat, gc_invprev); break;
         case padbind::ITEMNEXT: Inventory(seat, gc_invnext); break;
         case padbind::ITEMUSE: Inventory(seat, gc_invuse); break;
+        case padbind::CHAT:
+            modern::UsedPad(true);
+            chat::Start(seat);
+            break;
         default: break; // the others are asked for as long as they are held
     }
 }
@@ -500,6 +529,21 @@ void ButtonDown(SDL_JoystickID id, int button)
     if (i == devices.end())
         return;
     button = ByLabel(i->second.handle, button);
+
+    if (!Menu::active && chat::Open())
+    {
+        switch (button)
+        {
+            case SDL_GAMEPAD_BUTTON_SOUTH: chat::Press(chat::SEND); break;
+            case SDL_GAMEPAD_BUTTON_START:
+            case SDL_GAMEPAD_BUTTON_EAST: chat::Press(chat::CLOSE); break;
+            case SDL_GAMEPAD_BUTTON_WEST: chat::Press(chat::ERASE); break;
+            case SDL_GAMEPAD_BUTTON_NORTH: chat::Press(chat::TEAM); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: PostKey(KEY_PGUP); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: PostKey(KEY_PGDN); break;
+        }
+        return;
+    }
 
     if (Menu::active)
     {
@@ -565,6 +609,12 @@ void ButtonDown(SDL_JoystickID id, int button)
             PostKey(KEY_SPACE);
         else if (start)
             PostKey(KEY_ESCAPE);
+        return;
+    }
+
+    if (game.state == GameInfo::GS_WAIT)
+    {
+        PostKey(a ? 's' : KEY_ESCAPE); // start it now, or the menu
         return;
     }
 
@@ -851,7 +901,7 @@ void I_PadTicker(int tics)
         if (seat == 0 || (seat > 0 && CL_RemoveLocalPlayer(seat)))
         {
             seats.Release(d.first);
-            CONS_Message("Controller left player %d.\n", seat + 1);
+            Tell("Controller left player %d.", seat + 1);
         }
     }
 }
@@ -894,8 +944,8 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         G_LookAtMap(seat, pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
                     x * width, -y * width);
     }
-    // what is held for the map does nothing else, not even when that closes, until it is let go
-    d.on_map = held & (map ? MAP_BUTTONS : d.on_map);
+    // what is held for the map or the chat does nothing else, not even when that closes, until it is let go
+    d.on_map = held & (map ? MAP_BUTTONS : chat::Open() ? ~TRIGGERS : d.on_map);
     const unsigned free = held & ~d.on_map;
     const padbind::Layout &buttons = LocalPlayers[seat].pad_buttons;
 

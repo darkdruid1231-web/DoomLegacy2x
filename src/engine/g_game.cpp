@@ -32,6 +32,8 @@
 #include "dstrings.h"
 #include "interp.h"
 #include "g_game.h"
+#include "hardware/ogl_speed.h"
+#include "chat.h"
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
 #include "i_pad.h"
@@ -497,6 +499,7 @@ void GameInfo::Display()
                         hud.HU_Erase();
                 }
 
+                speed::Step();
                 Interp_Begin();
                 Drawer(); // render 3D view
                 Interp_End();
@@ -520,6 +523,7 @@ void GameInfo::Display()
 
         case GS_INTERMISSION:
             wi.Drawer();
+            chat::Draw(26);
             break;
 
         case GS_FINALE:

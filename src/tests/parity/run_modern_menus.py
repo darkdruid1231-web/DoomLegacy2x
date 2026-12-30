@@ -9,12 +9,13 @@
   small    a screen too small for them has the classic menus
   demo     the demos go on beside the title menu, and the player's own rules are back in Options
   look     "Your marine" is in the multiplayer page and in games with others only
+  hosting  co-op or deathmatch first, then the rules that count there, for others on the network
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   video    every video setting has its page; a new resolution goes away again unless it is kept
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|match|buttons|video
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|match|buttons|video
 """
 import glob
 import os
@@ -92,7 +93,7 @@ elif HOW == "mouse":
 elif HOW == "pad":
     steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
              ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),
-             ("a", "Multiplayer / Play on this screen"), ("dpdown", None), ("dpdown", None),
+             ("a", "Multiplayer / Play on this screen"), ("dpdown", None), ("dpdown", None), ("dpdown", None),
              ("dpdown", "Multiplayer / Your marine"), ("a", "Player 1 / Name = "),
              ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Multiplayer / Your marine"),
              ("b", "Main menu / Multiplayer"),
@@ -122,7 +123,7 @@ elif HOW == "look":
     # how you look matters where others see it: not in a game alone, but in one with two players
     said = play(PLAY + "esc down down down")
     expect(said, "down -> Paused / Load game", "down -> Paused / Options")
-    said = play("wait:20 esc down down enter down down down enter down right right wait:3 esc esc up up enter wait:3 enter wait:3 enter wait:40 "
+    said = play("wait:20 esc down down enter down down down down enter down right right wait:3 esc esc up up enter wait:3 enter wait:3 enter wait:40 "
                 "esc down down down enter down left", args=["-splitscreen", "2"])
     expect(said, "right -> Player 1 / Color = Gray",
            "down -> Paused / Your marine", "down -> Player 1 / Color = Brown", "left -> Player 1 / Color = Gray")
@@ -155,10 +156,10 @@ elif HOW == "lobby":
     # everybody joins with their own controller, chooses a color, and says when they are ready
     to = "wait:20 esc down down enter wait:3 enter wait:3 "
     three = "pad:2:on wait:5 pad:2:start wait:9 pad:3:on wait:5 pad:3:start wait:9 "
-    said = play(to + "down right down right up up enter wait:3 " + three + "pad:2:a wait:9 pad:2:a wait:9 enter "
+    said = play(to + "right enter wait:3 enter wait:3 " + three + "pad:2:a wait:9 pad:2:a wait:9 enter "
                 "type:p wait:3 esc pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 down down down enter pgup look "
                 "down look", args=["-attic", "20", "deathmatch"])
-    expect(said, "right -> Play on this screen / Game = Deathmatch", "enter -> Who is playing? 1- / Doomguy",
+    expect(said, "enter -> Play on this screen: Deathmatch / Who is playing?", "enter -> Who is playing? 1- / Doomguy",
            "pad:2:start -> Who is playing? 1- 2- / Doomguy", "pad:3:start -> Who is playing? 1- 2- 3- / Doomguy",
            "pad:2:a -> Who is playing? 1- 2+ 3- / Doomguy", "pad:2:a -> Who is playing? 1- 2- 3- / Doomguy",
            "enter -> Who is playing? 1+ 2- 3- / Doomguy", "type:p -> message: Ranger is not ready.",
@@ -166,17 +167,40 @@ elif HOW == "lobby":
            "type:p -> closed", "esc -> Paused / Resume", "look -> Player 3 / Name = Sarge")
     if '"deathmatch" is "1"' not in open(os.path.join(T, "stdout.txt"), errors="replace").read():
         dltest.fail("it is no deathmatch")
+    # somebody who comes late still gets in, as this is no network game
+    said = play(to + "enter wait:3 enter wait:3 " + "type:+ enter right enter type:p wait:60 pad:2:on wait:5 pad:2:start wait:9 pad:3:on "
+                "wait:5 pad:3:start wait:20 esc down down down enter pgup look")
+    expect(said, "type:p -> closed", "look -> Player 4 / Name = Phobos")
     # leaving: those behind move up, with their controllers; and up to eight
-    said = play(to + "enter wait:3 " + three + "pad:2:b wait:9 pad:3:a wait:9 pad:2:start wait:9 " + "type:+ " * 6 +
+    said = play(to + "enter wait:3 enter wait:3 " + three + "pad:2:b wait:9 pad:3:a wait:9 pad:2:start wait:9 " + "type:+ " * 6 +
                 "right type:x pad:2:y wait:9 pad:2:dpdown wait:9 pad:2:dpright wait:9 pad:2:b wait:9 esc esc wait:3 enter")
     expect(said, "pad:2:b -> Who is playing? 1- 2- / Doomguy", "pad:3:a -> Who is playing? 1- 2+ / Doomguy",
            "pad:2:start -> Who is playing? 1- 2+ 3- / Doomguy", "type:+ -> Who is playing? 1- 2+ 3- 4- 5- 6- 7- 8- / Doomguy",
            "type:x -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger", "pad:2:b -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger",
-           "esc -> Play on this screen / Who is playing?")
+           "esc -> Play on this screen: Co-op / Who is playing?")
     # a game alone after that is a game alone
-    said = play(to + "enter wait:3 " + three + "enter pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 up up enter "
+    said = play(to + "enter wait:3 enter wait:3 " + three + "enter pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 up up enter "
                 "wait:3 type:y wait:30 esc wait:3 enter wait:3 enter wait:3 enter wait:60 esc wait:3 down down down")
     expect(said, "type:p -> closed", "down -> Paused / Options")
+elif HOW == "hosting":
+    # co-op or deathmatch comes first, and only what counts there is asked
+    to = "wait:20 esc down down enter wait:3 down enter wait:3 "
+    said = play(to + "enter wait:3 " + "down " * 5 + "esc wait:3 right enter wait:3 " + "down " * 6 + "right down down down pgdn "
+                "down enter type:!! enter down down left esc esc wait:3 up enter wait:3 enter wait:3 enter wait:3")
+    expect(said, "enter -> What will you play? / Co-op", "enter -> Host on your network: Co-op / Who is playing?",
+           "down -> Host on your network: Co-op / Skill = Bring on the pain.", "down -> Host on your network: Co-op / Friendly fire = Off",
+           "right -> What will you play? / Deathmatch", "down -> Host on your network: Deathmatch / Monsters = Off",
+           "down -> Host on your network: Deathmatch / Frag limit = 0", "right -> Host on your network: Deathmatch / Teams = Same color",
+           "down -> Host on your network: Deathmatch / Friendly fire = Off",
+           "enter -> Host on your network: Network / Name = Doom Legacy server!!",
+           "left -> Host on your network: Network / Wait for = Nobody", "enter -> Play on this screen: Co-op / Who is playing?",
+           "enter -> Who is playing? 1- / Doomguy")
+    # what was asked is what the game has, and nobody is waited for
+    play(to + "right enter wait:3 pgdn down down down left up up up enter wait:3 enter type:p wait:60",
+         args=["-attic", "20", "deathmatch"])
+    said = dltest.read(os.path.join(T, "stdout.txt"))
+    if '"deathmatch" is "1"' not in said or "Waiting for players" in said:
+        dltest.fail("it is no deathmatch, or waits")
 elif HOW == "match":
     # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
     def log():
@@ -283,6 +307,14 @@ elif HOW == "video":
               "down look down down look down down look")
     expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
            "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
+    # what they cost here, and a choice of those that fit; before that there is nothing to choose from
+    said = gl("wait:40 esc down down down enter pgdn pgdn up look enter down look enter wait:900 look down left left look down enter look "
+              "esc esc", ["-warp", "1", "1", "-nomonsters"])
+    expect(said, "look -> Options: Video / What effects cost", "look -> What effects cost / Measure",
+           "look -> What effects cost / Measure again", "look -> What effects cost / Aim for = 30 FPS",
+           "look -> What effects cost / Choose for me", "esc -> Options: Video / What effects cost")
+    if not any("With the settings of now" in x for x in dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))):
+        dltest.fail("nothing was measured")
     # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
     gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "

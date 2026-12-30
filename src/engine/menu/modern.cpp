@@ -20,12 +20,14 @@
 #include <vector>
 
 #include "doomdef.h"
+#include "chat.h"
 #include "chex.h"
 #include "command.h"
 #include "console.h"
 #include "cvars.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "hardware/ogl_speed.h"
 #include "g_input.h"
 #include "g_level.h"
 #include "g_map.h"
@@ -43,6 +45,8 @@
 #include "m_argv.h"
 #include "m_menu.h"
 #include "m_misc.h"
+#include "n_interface.h"
+#include "n_netwait.h"
 #include "padbind.h"
 #include "padextras.h"
 #include "r_data.h"
@@ -89,6 +93,7 @@ void Register()
     cv_menustyle.Reg();
     cv_menubehind.Reg();
     cv_menubuttons.Reg();
+    chat::Register();
 }
 
 bool Wanted()
@@ -150,7 +155,7 @@ static bool InGame()
 }
 
 static bool settings_changed = false;
-static bool spelling = false;     ///< a name is being typed
+static bool spelling = false;     ///< something is being typed in the current row
 
 static void StopSpelling()
 {
@@ -159,6 +164,18 @@ static void StopSpelling()
     spelling = false;
 }
 static std::string spelled;
+static size_t spell_max = 15;
+static std::function<void(const std::string &)> spell_done;
+
+/// The current row is typed.  \p y: where it is, for the keyboard of Steam
+static void StartSpelling(const std::string &now, size_t most, float y, std::function<void(const std::string &)> done)
+{
+    spelling = true;
+    spelled = now;
+    spell_max = most;
+    spell_done = done;
+    I_StartTyping(0, int(y * BASEVIDHEIGHT / canvas::Height()), BASEVIDWIDTH, 62 * BASEVIDHEIGHT / canvas::Height());
+}
 static std::vector<SaveInfo> saves; ///< as they were when the page was opened
 
 static void ReadSaves()
@@ -309,6 +326,17 @@ static std::string ValueName(const CV_PossibleValue_t *list, const char *value)
                 if (strcasecmp(list->strvalue, "MIN") && strcasecmp(list->strvalue, "MAX"))
                     return list->strvalue;
     return value;
+}
+
+/// A row that is typed.  \p row: which one it is
+static Item Typed(const char *name, const char *help, const std::string &now, size_t most, int row,
+                  std::function<void(const std::string &)> done)
+{
+    Item i(name, help);
+    i.value = spelling && Top().row == row ? spelled + "_" : now;
+    i.verb = "Type";
+    i.go = [=] { StartSpelling(now, most, 176 + row * 62, done); };
+    return i;
 }
 
 static bool HasRange(const consvar_t &cv)
@@ -576,8 +604,18 @@ static void TryMode(int width, int height, int window)
     AskTrial(15);
 }
 
+static void Back();
+
 void Ticker()
 {
+    // in, or not: whoever said so has told the player
+    if (Menu::ModernShowing() && Top().page == JOINING)
+    {
+        if (InGame())
+            Menu::Close(true);
+        else if (game.net->netstate != LNetInterface::CL_Connecting && game.net->netstate != LNetInterface::CL_Connected)
+            Back();
+    }
     if (!on_trial)
         return;
     const int left = int(trial.until) - int(I_GetTics());
@@ -987,6 +1025,9 @@ static std::vector<Item> OptionItems(int tab)
                              [] { Go(GRAPHICS, GFX_LIGHTS); }));
             r.push_back(Link("Fog and sun", "Haze in the distance and rays of light from the sky.",
                              [] { Go(GRAPHICS, GFX_FOG); }));
+            r.push_back(OpenGLOnly(Link("What effects cost", "Measures how long each effect takes on this device, and can "
+                                                             "choose those that fit.",
+                                        [] { Go(SPEED); })));
             break;
 
         case TAB_SOUND:
@@ -1016,6 +1057,8 @@ static std::vector<Item> OptionItems(int tab)
                             "The title pictures and recorded demos of the game go on beside the main menu. Or the "
                             "title picture stands still."));
             r.push_back(MessagesOf(0));
+            r.push_back(Var("Chat", chat::Setting(),
+                            "What the others write in a game on your network or online. Off: you see nothing of it."));
             r.push_back(Var("Button names", cv_menubuttons,
                             "Automatic follows what you touched last. The names in the bar at the bottom change "
                             "with it."));
@@ -1059,10 +1102,12 @@ static std::vector<Item> PlayerItems(int n)
                        });
     name.reset = nullptr;
     name.go = [n] {
-        spelling = true;
-        // the row of the name, in 320x200, for the keyboard of Steam
-        I_StartTyping(0, 176 * BASEVIDHEIGHT / canvas::Height(), BASEVIDWIDTH, 62 * BASEVIDHEIGHT / canvas::Height());
-        spelled = LocalPlayers[n].name;
+        StartSpelling(LocalPlayers[n].name, 15, 176, [n](const std::string &s) {
+            if (s.empty())
+                return;
+            LocalPlayers[n].name = s;
+            LocalPlayers[n].UpdatePreferences();
+        });
     };
     if (spelling)
         name.value = spelled + "_";
@@ -1119,16 +1164,34 @@ static std::vector<Item> PlayerItems(int n)
     return r;
 }
 
+static void PlayAt(int where);
+
+enum Where
+{
+    HERE,
+    LAN,
+    ONLINE
+};
+static const char *const WHERE[] = {"Play on this screen", "Host on your network", "Host online"};
+static bool on_internet = false; ///< where games are looked for
+
+static void LookForGames()
+{
+    M_LookForGames(on_internet);
+}
+
 static std::vector<Item> MultiItems()
 {
     std::vector<Item> r;
-    r.push_back(Link("Play on this screen", "2 to 8 players share the screen, in co-op or deathmatch.", [] { Go(MATCH); }));
-    r.push_back(Classic("Host a game", "Others join you over the network, next to the players on this screen.", CP_HOST));
-    r.push_back(Classic("Join a game", "Find a game on your network or on the internet, or type an address.", CP_JOIN));
+    r.push_back(Link("Play on this screen", "2 to 8 players share this screen.", [] { PlayAt(HERE); }));
+    r.push_back(Link("Host on your network", "Others at home join you, each on their own computer or Steam Deck. Up to 8 "
+                                             "can still share this screen.", [] { PlayAt(LAN); }));
+    r.push_back(Link("Host online", "Others join you over the internet. Up to 8 can still share this screen.",
+                     [] { PlayAt(ONLINE); }));
+    r.push_back(Link("Join a game", "Find a game on your network or on the internet, or type an address. Everybody on "
+                                    "this screen comes along.", [] { Go(JOIN); LookForGames(); }));
     r.push_back(Link(Look().hero, "How the others see you: name, color and more, for each player.", [] { Go(PLAYER); }));
-    r.push_back(Classic("Rules", "Co-op or deathmatch, teams, frag and time limits.", CP_NETWORK));
-    r.push_back(Classic("Bots", "How well computer players play.", CP_BOTS));
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 4; i++)
         if (InGame())
         {
             r[i].off = true;
@@ -1151,11 +1214,32 @@ static bool WithOthers()
 static struct
 {
     int kind = 0, map = 0, skill = 2, frags = 0, minutes = 0, bots = 0;
+    int items = 1;         ///< the kind of deathmatch
+    int where = HERE;
+    int teams = 0;         ///< cv_teamplay
+    bool hurt = false;     ///< friends, or the own team
+    bool monsters = false; ///< in a deathmatch
+    int room = 8;          ///< players
+    int wait = 1;          ///< for so many from elsewhere
 } match;
+
+/// The game somebody else has, which we are about to join.
+static struct
+{
+    bool there = false;
+    std::string address, name, about, map;
+    int room = NUM_LOCALHUMANS; ///< for so many more
+} target;
 
 static int lobby = 1; ///< players
 static bool ready[NUM_LOCALHUMANS];
 static const char *const KINDS[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
+
+/// How many can play on this screen, in the game that is being set up.
+static int Seats()
+{
+    return max(1, min(int(NUM_LOCALHUMANS), target.there ? target.room : match.where == HERE ? int(NUM_LOCALHUMANS) : match.room));
+}
 
 /// What a game on this screen changed, to be put back for a game alone.
 static struct
@@ -1168,6 +1252,13 @@ static void Change(consvar_t &cv, int v)
 {
     changed.before.push_back(std::make_pair(&cv, std::string(cv.str)));
     cv.Set(std::to_string(v).c_str());
+}
+
+static void PlayAt(int where)
+{
+    match.where = where;
+    target.there = false;
+    Go(KIND);
 }
 
 static void PlayAlone()
@@ -1193,22 +1284,61 @@ static MapInfo *MatchMap()
     return NULL;
 }
 
-static std::vector<Item> MatchItems()
+static void OpenLobby()
+{
+    lobby = min(I_PadLobby(PadNames()), Seats());
+    for (bool &b : ready)
+        b = false;
+    Go(LOBBY);
+}
+
+static std::vector<Item> KindItems()
 {
     std::vector<Item> r;
-    r.push_back(Link("Who is playing?", "Everyone joins there with a controller, and sees which part of the screen "
-                                        "will be theirs.", [] {
-        lobby = I_PadLobby(PadNames());
-        for (bool &b : ready)
-            b = false;
-        Go(LOBBY);
+    r.push_back(Link("Co-op", "Together against the monsters, level after level.", [] {
+        match.kind = 0;
+        Go(MATCH, 0);
     }));
-    static const char *const about[] = {
-        "Together against the monsters.", "Against each other. Weapons stay for everyone, other things are gone once taken.",
-        "Against each other. What is taken comes back after a while, weapons too.",
-        "Against each other. Weapons stay for everyone, and other things come back."};
-    r.push_back(Choice("Game", about[match.kind], match.kind,
-                       std::vector<std::string>(KINDS, KINDS + 4), 0, [](int v) { match.kind = v; }));
+    r.push_back(Link("Deathmatch", "Against each other, alone or in teams. Whoever has the most frags wins.", [] {
+        match.kind = match.items;
+        Go(MATCH, 0);
+    }));
+    return r;
+}
+
+/// The rules: only those that count in this kind of game.
+static std::vector<Item> MatchItems(int tab)
+{
+    std::vector<Item> r;
+    r.push_back(Link("Who is playing?", "The last step. Everyone on this screen joins there with a controller, and sees "
+                                        "which part of it will be theirs.", [] { OpenLobby(); }));
+    if (tab == 1)
+    {
+        r.push_back(Typed("Name", "What the others see when they look for a game.", cv_servername.str, 30, 1,
+                          [](const std::string &s) {
+                              if (!s.empty())
+                                  cv_servername.Set(s.c_str());
+                          }));
+        r.push_back(Number("Room for", "This many can play, bots and everybody on this screen included.", match.room, 2, 32, 1, 8,
+                           [](int v) { match.room = v; }));
+        std::vector<std::string> words = {"Nobody"};
+        for (int i = 1; i <= 7; i++)
+            words.push_back(std::to_string(i) + (i == 1 ? " player" : " players"));
+        r.push_back(Choice("Wait for", match.wait ? "The game begins when so many have joined from elsewhere, or when you say "
+                                                    "so. Others can still join later."
+                                                  : "The game begins at once. Others can join while you play.",
+                           match.wait, words, 1, [](int v) { match.wait = v; }));
+        return r;
+    }
+    if (match.kind)
+    {
+        static const char *const about[] = {
+            "Weapons stay for everyone, other things are gone once taken.",
+            "What is taken comes back after a while, weapons too.",
+            "Weapons stay for everyone, and other things come back."};
+        r.push_back(Choice("Items", about[match.kind - 1], match.kind - 1, {"Weapons stay", "All come back", "Stay and come back"},
+                           0, [](int v) { match.items = match.kind = v + 1; }));
+    }
     std::vector<std::string> names;
     std::vector<int> maps;
     int at = 0;
@@ -1222,20 +1352,184 @@ static std::vector<Item> MatchItems()
             names.push_back(MapTitle(m.second));
         }
     r.push_back(Choice("Level", "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
-    names.clear();
-    for (int i = 0; i < 5; i++)
-        names.push_back(SkillName(i));
-    r.push_back(Choice("Skill", "How many monsters there are, and how hard they hit.", match.skill, names, 2,
-                       [](int v) { match.skill = v; }));
-    Item frags = Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
-                        [](int v) { match.frags = v; });
-    frags.off = !match.kind;
-    r.push_back(frags);
-    r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
-                       [](int v) { match.minutes = v; }));
+    if (match.kind)
+        r.push_back(Choice("Monsters", "They are in the way of everyone.", match.monsters, OFF_ON, 0,
+                           [](int v) { match.monsters = v != 0; }));
+    if (!match.kind || match.monsters)
+    {
+        names.clear();
+        for (int i = 0; i < 5; i++)
+            names.push_back(SkillName(i));
+        r.push_back(Choice("Skill", "How many monsters there are, and how hard they hit.", match.skill, names, 2,
+                           [](int v) { match.skill = v; }));
+    }
+    if (match.kind)
+    {
+        r.push_back(Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
+                           [](int v) { match.frags = v; }));
+        r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
+                           [](int v) { match.minutes = v; }));
+        r.push_back(Choice("Teams", "Those who look alike in this way play together.", match.teams,
+                           {"Off", "Same color", "Same skin"}, 0, [](int v) { match.teams = v; }));
+    }
+    if (!match.kind || match.teams)
+        r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
+                           match.hurt, OFF_ON, 0, [](int v) { match.hurt = v != 0; }));
     r.push_back(Number("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; }));
-    r.push_back(Classic("More rules", "Teams, monsters, respawning and more.", CP_NETWORK));
+    r.push_back(Link("More rules", "Exits, what comes back, what players may do, and how well the bots play.", [] { Go(RULES); }));
     return r;
+}
+
+static int aim_fps = 60;
+
+/// What the effects cost on this device.
+static std::vector<Item> SpeedItems()
+{
+    std::vector<Item> r;
+    const bool there = speed::Done();
+    Item go = Link(there ? "Measure again" : "Measure", "Draws what you see right now many times, with one effect after the "
+                   "other, and takes the time. It takes a few seconds. Stand where there is a lot to see.", speed::Start);
+    r.push_back(OpenGLOnly(Needs(go, game.Playing() && game.state == GameInfo::GS_LEVEL,
+                                 "Start a game first, and come back here from its menu.")));
+    if (speed::Busy())
+    {
+        r[0].name = "Measuring ... " + std::to_string(int(speed::Progress() * 100)) + "%";
+        r[0].off = true;
+    }
+    if (!there)
+        return r;
+    static const int rates[] = {30, 40, 60, 90, 120};
+    int now = 2;
+    std::vector<std::string> words;
+    for (int i = 0; i < 5; i++)
+    {
+        words.push_back(std::to_string(rates[i]) + " FPS");
+        if (rates[i] == aim_fps)
+            now = i;
+    }
+    r.push_back(Choice("Aim for", "60 suits most screens, and 90 the Steam Deck OLED. 40 saves battery.", now, words, 2,
+                       [](int i) { aim_fps = rates[i]; }));
+    r.push_back(Link("Choose for me", "Switches on what this device can show that fast, with something to spare for busy "
+                     "places. The fogs stay as you have them.", [] { speed::Choose(aim_fps); }));
+    for (const speed::Row &row : speed::Rows())
+    {
+        Item i = Var(row.name, *row.cv, "What it costs here stands beside it, in thousandths of a second for each picture. "
+                         "Some share a part of it: two of them together cost less than their sum.");
+        char cost[32];
+        snprintf(cost, sizeof(cost), "  +%.1f ms", row.ms);
+        i.value += cost;
+        i.part = -1;
+        if (row.light)
+            i = Needs(i, cv_grdeferred.value, "Switch on Deferred lighting first.");
+        r.push_back(i);
+    }
+    return r;
+}
+
+/// They stay as they are for the next game.
+static std::vector<Item> RuleItems()
+{
+    std::vector<Item> r;
+    if (match.bots)
+    {
+        r.push_back(Words(Var("Bot skill", cv_bot_skill, "How well computer players aim and think."),
+                            {{"crippled", "Harmless"}, {"baby", "Very easy"}, {"easy", "Easy"}, {"medium", "Medium"},
+                             {"hard", "Hard"}, {"nightmare", "Nightmare"}, {"randmed", "Mixed, easier"},
+                             {"randgame", "Mixed"}, {"gamemed", "Easier than the game"},
+                             {"gameskill", "Like the game"}}));
+        r.push_back(Words(Var("Bot speed", cv_bot_speed, "How fast they run."),
+                            {{"walk", "Walking"}, {"trainer", "Very slow"}, {"slow", "Slow"}, {"medium", "Medium"},
+                             {"fast", "Fast"}, {"run", "Running"}, {"manic", "Manic"},
+                             {"gamemed", "Easier than the game"}, {"gameskill", "Like the game"},
+                             {"botskill", "By their skill"}}));
+    }
+    r.push_back(Words(Var("Who ends the level", cv_exitmode,
+                            "Whether the first one at an exit takes everybody along, or each goes on alone, or all have to "
+                            "get there."),
+                        {{"no", "Nobody"}, {"any", "The first"}, {"personal", "Each alone"}, {"all", "All together"}}));
+    if (match.kind > 1)
+        r.push_back(Var("Things come back after", cv_itemrespawntime, "Seconds until what was taken is there again.", 5));
+    if (match.kind)
+        r.push_back(Var("Drop the weapon", cv_fragsweaponfalling, "Whoever is fragged leaves the weapon behind."));
+    r.push_back(Var("Autoaim allowed", cv_allowautoaim, "Players may have their shots find targets above and below."));
+    r.push_back(Var("Looking up and down", cv_allowmlook, "Players may look and aim up and down."));
+    r.push_back(Var("Jumping", cv_allowjump, "Doom's levels are made without it: it opens ways that were not meant."));
+    r.push_back(Var("Rocket jumps", cv_allowrocketjump, "An explosion throws the one who fired it, as in Quake."));
+    if (match.where != HERE)
+    {
+        r.push_back(Var("Pausing", cv_allowpause, "Anybody may pause the game for all."));
+        r.push_back(Var("Hidden players", cv_hiddenplayers, "Nobody may look through the eyes of the others with F12."));
+    }
+    return r;
+}
+
+//---------------------------------------------------------------------------
+//  Somebody else's game
+//---------------------------------------------------------------------------
+
+static const int JOIN_ROWS = 3; ///< those before the games
+
+/// Shows who plays on this screen before we go to that game.
+static void ChooseGame(const std::string &address, const std::string &name, const std::string &about,
+                       const std::string &map, int room)
+{
+    target.there = true;
+    target.address = address;
+    target.name = name;
+    target.about = about;
+    target.map = map;
+    target.room = room;
+    OpenLobby();
+}
+
+static std::string AboutGame(const serverinfo_t &s)
+{
+    return s.kind < 0 ? "" : s.kind ? "Deathmatch" : "Co-op";
+}
+
+static std::vector<Item> JoinItems()
+{
+    std::vector<Item> r;
+    r.push_back(Choice("Look on", on_internet ? "Games that their hosts have put on the public list."
+                                              : "Games on your home network.",
+                       on_internet, {"This network", "The internet"}, 0, [](int v) {
+                           on_internet = v != 0;
+                           LookForGames();
+                       }));
+    r.push_back(Link("Look again", "Games that begin later show up by themselves on your network. On the internet, look again.",
+                     [] { LookForGames(); }));
+    r.push_back(Typed("Type an address", "Of a friend's game that is not in the list, like 192.168.0.12 or play.example.org:5029.",
+                      M_JoinAddress(), 60, 2, [](const std::string &s) {
+                          M_SetJoinAddress(s);
+                          if (!s.empty())
+                              ChooseGame(s, s, "", "", NUM_LOCALHUMANS);
+                      }));
+    for (const serverinfo_t *s : game.net->serverlist)
+    {
+        if (r.size() >= size_t(JOIN_ROWS + 6))
+            break;
+        const bool answered = s->maxplayers > 0;
+        const int room = s->maxplayers - s->players;
+        Item i = Link(answered ? s->name.c_str() : s->addr.toString().c_str(), "", [s, room] {
+            if (s->mode >= 0 && s->mode != int(game.mode))
+                M_Say(("That is a game of " + s->gamename + ".\nChoose it under \"Change game\" first.").c_str());
+            else if (s->maxplayers > 0 && room < 1)
+                M_Say("That game is full.");
+            else
+                ChooseGame(s->addr.hostString() + ":" + std::to_string(s->addr.port), s->name, AboutGame(*s), s->map, room);
+        });
+        i.verb = "Join";
+        i.value = answered ? std::to_string(s->players) + " of " + std::to_string(s->maxplayers) : "...";
+        r.push_back(i);
+    }
+    return r;
+}
+
+/// What is known about the game in the current row.
+static const serverinfo_t *GameInRow()
+{
+    const size_t n = Top().row - JOIN_ROWS;
+    return Top().row >= JOIN_ROWS && n < game.net->serverlist.size() ? game.net->serverlist[n] : NULL;
 }
 
 bool Lobby()
@@ -1266,7 +1560,7 @@ static void NextColor(int seat, int by)
 
 int LobbyAdd()
 {
-    if (lobby >= NUM_LOCALHUMANS)
+    if (lobby >= Seats())
         return -1;
     const int seat = lobby++;
     ready[seat] = false;
@@ -1309,6 +1603,17 @@ static void LobbyRemove(int seat)
 
 static void Launch()
 {
+    if (target.there)
+    {
+        SaveSettings();
+        StillTitle();
+        PlayAlone();
+        Change(cv_splitscreen, lobby - 1);
+        changed.there = true;
+        if (M_JoinGameAt(target.address))
+            Go(JOINING);
+        return;
+    }
     const MapInfo *m = MatchMap();
     if (!m)
         return;
@@ -1317,12 +1622,25 @@ static void Launch()
     PlayAlone();
     Change(cv_splitscreen, lobby - 1);
     Change(cv_bots, match.bots);
-    M_StartOnThisScreen(lobby, m->mapnumber, match.skill);
+    const bool alone = match.where == HERE;
+    Change(cv_publicserver, match.where == ONLINE);
+    if (!alone)
+    {
+        Change(cv_allownewplayers, 1);
+        Change(cv_maxplayers, match.room);
+    }
+    Change(cv_wait_players, alone || !match.wait ? 0 : lobby + match.wait);
+    Change(cv_wait_timeout, 0);
+    M_StartOnThisScreen(lobby, m->mapnumber, match.kind && !match.monsters ? 2 : match.skill, !alone);
     // starting a game clears these; the level is loaded in its first tic
     Change(cv_itemrespawn, cv_itemrespawn.value);
     Change(cv_deathmatch, match.kind);
     Change(cv_fraglimit, match.kind ? match.frags : 0);
-    Change(cv_timelimit, match.minutes);
+    Change(cv_timelimit, match.kind ? match.minutes : 0);
+    Change(cv_teamplay, match.kind ? match.teams : 0);
+    Change(cv_teamdamage, match.hurt);
+    if (match.kind)
+        Change(cv_nomonsters, !match.monsters);
     changed.there = true;
 }
 
@@ -1332,12 +1650,13 @@ static void LobbyStart()
     for (int k = lobby; k-- > 0;)
         if (!ready[k])
             waiting = k;
-    if (lobby > 1 && waiting < 0)
+    const bool alone = lobby < 2 && match.where == HERE && !target.there && !match.bots;
+    if (waiting < 0 && !alone)
     {
         Launch();
         return;
     }
-    M_Ask(lobby < 2 ? "Nobody else has joined.\nStart alone?"
+    M_Ask(alone ? "Nobody else has joined.\nStart alone?"
                     : (LocalPlayers[waiting].name + " is not ready.\nStart anyway?").c_str(),
           [](int c) {
               if (c == 'y')
@@ -1525,7 +1844,12 @@ static std::vector<Item> Items()
         case DEFERRED: return GraphicsItems(NUM_GFX_TABS);
         case PLAYER: return PlayerItems(t.tab);
         case MULTI: return MultiItems();
-        case MATCH: return MatchItems();
+        case KIND: return KindItems();
+        case MATCH: return MatchItems(t.tab);
+        case JOIN: return JoinItems();
+        case RULES: return RuleItems();
+        case SPEED: return SpeedItems();
+        case JOINING: return {Link("Cancel", "", [] { Back(); })};
         case LOBBY: return LobbyItems();
         case EPISODE:
             for (int i = 0; i < int(game.episodes.size()) && i < 10; i++)
@@ -1561,6 +1885,7 @@ static int Columns()
         case LOAD:
         case SAVE:
         case CLASS: return 3;
+        case KIND: return 2;
         case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
         case LOBBY:
         {
@@ -1586,6 +1911,7 @@ static int NumTabs(Page p)
         case INFO:
         case BUTTONS: return 3;
         case GRAPHICS: return NUM_GFX_TABS;
+        case MATCH: return match.where == HERE ? 1 : 2;
         default: return 1;
     }
 }
@@ -1599,6 +1925,22 @@ std::string MapTitle(const MapInfo *m)
     if (!m)
         return "";
     std::string name = m->nicename, lump = m->lumpname;
+    // Doom II says "level 1: entryway"
+    const std::string level = "level ";
+    size_t at = 0;
+    while (at < level.size() && at < name.size() && tolower(byte(name[at])) == level[at])
+        at++;
+    const size_t number = at;
+    if (at == level.size())
+        while (at < name.size() && isdigit(byte(name[at])))
+            at++;
+    if (at > number && !name.compare(at, 2, ": "))
+    {
+        name.erase(0, at + 2);
+        for (size_t i = 0; i < name.size(); i++)
+            if (!i || name[i - 1] == ' ')
+                name[i] = char(toupper(byte(name[i])));
+    }
     for (char &c : lump)
         c = char(toupper(byte(c)));
     // many are called "E1M1: Hangar" already
@@ -1646,12 +1988,14 @@ std::string Describe()
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
                                         "Play on this screen", "Who is playing?", "Change buttons",
-                                        "Video", "Deferred lighting"};
+                                        "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining", "More rules", "What effects cost"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
     if (t.page == OPTIONS)
         s += std::string(": ") + tabs[t.tab];
+    else if (t.page == MATCH)
+        s = std::string(WHERE[match.where]) + (t.tab ? ": Network" : match.kind ? ": Deathmatch" : ": Co-op");
     else if (t.page == GRAPHICS)
         s += std::string(": ") + GFX_NAMES[t.tab];
     else if (t.page == PLAYER || t.page == BUTTONS)
@@ -1672,6 +2016,13 @@ std::string Describe()
 //===========================================================================
 //  Drawing
 //===========================================================================
+
+struct Hint
+{
+    std::string button, what;
+    int key;
+};
+static void HintBar(const std::vector<Hint> &hints);
 
 /// Something the mouse can point at.
 struct Spot
@@ -1866,10 +2217,13 @@ static void Rows(const std::vector<Item> &items)
         AddSpot(x, y, w, h, i, KEY_ENTER);
         const float mid = y + h / 2;
         const Rgb name = it.off ? Rgb{130, 112, 100} : on ? WHITE : PAPER;
-        Fit(BODY, 26, x + 20, mid, it.step ? 330 : 620, name, it.name);
+        Fit(BODY, 26, x + 20, mid, it.step || !it.value.empty() ? 330 : 620, name, it.name);
         if (!it.step)
         {
             canvas::Text(BODY, 26, x + w - 38, mid, t.accent, "\xe2\x80\xba");
+            if (!it.value.empty())
+                Fit(BODY, 26, x + max(372.0f, 650 - canvas::TextWidth(BODY, 26, it.value)), mid, 278,
+                    it.off ? Rgb{130, 112, 100} : on ? WHITE : t.accent, it.value);
             continue;
         }
         const Rgb arrow = on ? WHITE : t.list, value = it.off ? Rgb{130, 112, 100} : on ? WHITE : t.accent;
@@ -1932,6 +2286,26 @@ static void HelpBox(const std::vector<Item> &items, float y, float h)
 static void SideBox(const std::vector<Item> &items)
 {
     HelpBox(items, 176, 262);
+}
+
+static void DrawSpeed(const std::vector<Item> &items)
+{
+    Title("What effects cost");
+    Rows(items);
+    SideBox(items);
+    if (!speed::Done())
+        return;
+    const float x = AtX(780), y = 470, w = 444, ms = speed::Current();
+    Panel(x, y, w, 176);
+    const bool fits = ms <= 1000.0f / aim_fps;
+    char line[80];
+    snprintf(line, sizeof(line), "About %d FPS", int(1000 / max(ms, 0.1f)));
+    Fit(HEAD, 28, x + 24, y + 38, w - 48, fits ? Look().title : Look().accent, line);
+    snprintf(line, sizeof(line), "%.1f ms for a picture as it is set now,", ms);
+    canvas::Text(BODY, 24, x + 24, y + 82, PAPER, line);
+    snprintf(line, sizeof(line), "%.1f ms without any effect.", speed::Plain());
+    canvas::Text(BODY, 24, x + 24, y + 112, PAPER, line);
+    canvas::Text(BODY, 20, x + 24, y + 146, DIM, "Measured where you stand.");
 }
 
 /// The player, walking on the spot.
@@ -2375,29 +2749,169 @@ static void DrawMulti(const std::vector<Item> &items)
     SideBox(items);
 }
 
+/// Co-op: side by side.  Deathmatch: face to face.
+static void DrawKinds(const std::vector<Item> &items)
+{
+    Title("What will you play?");
+    canvas::Text(BODY, 24, AtX(56), 104, Look().accent, WHERE[match.where]);
+    for (int i = 0; i < 2; i++)
+    {
+        const bool on = i == Top().row;
+        const float w = 574, x = AtX(56) + i * (w + 20), y = 130, h = 540;
+        Card(x, y, w, h, on);
+        canvas::Fill(x + 4, y + 4, w - 8, 340, BLACK, 0.45f);
+        for (int k = 0; k < 4; k++)
+        {
+            static const int others[] = {0, 3, 7, 9};
+            int color = LocalPlayers[0].color;
+            if (k)
+                color = others[k] == color ? others[0] : others[k];
+            const float side = 210;
+            // friends stand close, the others each on their own spot
+            const float hx = i ? x + 4 + k * (w - 8 - side) / 3 : x + w / 2 - side / 2 + (k - 1.5f) * 100;
+            const float hy = y + (i ? (k & 1 ? 14 : 108) : (k == 1 || k == 2 ? 84 : 48));
+            DrawMarine(LocalPlayers[0].ptype, color, hx, hy, side, 230);
+        }
+        canvas::Text(HEAD, 36, x + 24, y + 390, on ? WHITE : Look().title, items[i].name);
+        Paragraph(25, x + 24, y + 436, w - 48, on ? WHITE : PAPER, items[i].help);
+        AddSpot(x, y, w, h, i, KEY_ENTER);
+    }
+}
+
 static void DrawMatch(const std::vector<Item> &items)
 {
-    Title("Play on this screen");
+    const bool tabs = match.where != HERE;
+    Title(std::string(match.kind ? "Deathmatch" : "Co-op") + (match.where == HERE ? " on this screen"
+                                                              : match.where == LAN ? " on your network" : " online"));
+    if (tabs)
+        Tabs({"Rules", "Network"});
     Rows(items);
-    const float x = AtX(780), w = 444;
-    Panel(x, 126, w, 330);
+    if (Top().tab == 1)
+    {
+        SideBox(items);
+        const float x = AtX(780);
+        Panel(x, 452, 444, 252);
+        Fit(HEAD, 26, x + 24, 488, 396, Look().title, "How they join");
+        Paragraph(22, x + 24, 528, 396, PAPER,
+                  match.where == LAN
+                      ? "They choose Multiplayer, Join a game. Yours shows up in their list."
+                      : "They choose Multiplayer, Join a game, The internet. Your router has to send UDP port " +
+                            std::to_string(game.net->game_port) + " to this computer.");
+        return;
+    }
+    const float x = AtX(780), w = 444, top = tabs ? 176 : 126, view_h = tabs ? 224 : 260;
+    Panel(x, top, w, view_h + 70);
     const MapInfo *m = MatchMap();
     bool failed = false;
     static canvas::Bitmap view;
     static const MapInfo *of = NULL;
+    static float shape = 0;
     const canvas::Bitmap *made = Scenery_Picture(m, failed);
-    if (made && of != m)
+    if (made && (of != m || shape != view_h))
     {
         of = m;
-        view = Cut(*made, (w - 6) / 260);
+        shape = view_h;
+        view = Cut(*made, (w - 6) / view_h);
     }
     if (made)
-        canvas::Picture(view, x + 3, 129, w - 6, 260);
+        canvas::Picture(view, x + 3, top + 3, w - 6, view_h);
     else
-        canvas::Fill(x + 3, 129, w - 6, 260, BLACK, 0.6f);
+        canvas::Fill(x + 3, top + 3, w - 6, view_h, BLACK, 0.6f);
     if (m)
-        Fit(HEAD, 25, x + 20, 423, w - 40, Look().title, MapTitle(m));
-    HelpBox(items, 470, 234);
+        Fit(HEAD, 25, x + 20, top + view_h + 37, w - 40, Look().title, MapTitle(m));
+    HelpBox(items, 484, 220);
+}
+
+static void DrawJoin(const std::vector<Item> &items)
+{
+    Title("Join a game");
+    Rows(items);
+    const float x = AtX(780), w = 444;
+    const serverinfo_t *s = GameInRow();
+    if (!s)
+    {
+        SideBox(items);
+        const size_t n = game.net->serverlist.size();
+        Panel(x, 452, w, 110);
+        Fit(HEAD, 26, x + 24, 488, w - 48, Look().title,
+            n ? std::to_string(n) + (n == 1 ? " game found" : " games found") : "Looking" + std::string(1 + Tics() / 12 % 3, '.'));
+        Fit(BODY, 22, x + 24, 526, w - 48, PAPER, n ? "Choose one in the list." : "Nothing found yet.");
+        return;
+    }
+    Panel(x, 176, w, 300);
+    Fit(HEAD, 28, x + 24, 214, w - 48, Look().title, s->name.empty() ? s->addr.toString() : s->name);
+    std::vector<std::pair<std::string, std::string>> rows = {
+        {"Game", s->gamename}, {"Kind", AboutGame(*s)}, {"Level", s->map},
+        {"Players", s->maxplayers ? std::to_string(s->players) + " of " + std::to_string(s->maxplayers) : ""},
+        {"Answers in", std::to_string(s->ping) + " ms"}};
+    float y = 262;
+    for (auto &r : rows)
+        if (!r.second.empty())
+        {
+            canvas::Text(BODY, 23, x + 24, y, DIM, r.first);
+            Fit(BODY, 23, x + 150, y, w - 174, PAPER, r.second);
+            y += 38;
+        }
+}
+
+static void DrawJoining()
+{
+    const float W = canvas::Width(), x = W / 2 - 320, y = 250;
+    Panel(x, y, 640, 220);
+    Centred(HEAD, 34, W / 2, y + 52, Look().title, "Joining");
+    Fit(BODY, 27, max(x + 24, W / 2 - canvas::TextWidth(BODY, 27, target.name) / 2), y + 104, 592, WHITE, target.name);
+    Centred(BODY, 24, W / 2, y + 158, PAPER,
+            (game.net->netstate == LNetInterface::CL_Connected ? "Getting the game" : "Waiting for an answer") +
+                std::string(1 + Tics() / 12 % 3, '.'));
+    AddSpot(x, y, 640, 220, 0, KEY_ESCAPE);
+}
+
+/// Before a game with others from elsewhere begins.
+void DrawWaiting(int here, int wanted, bool host)
+{
+    canvas::Begin();
+    spots.clear();
+    const float W = canvas::Width(), H = canvas::Height();
+    left_edge = (W - 1280) / 2;
+    canvas::Fill(0, 0, W, H, Look().shade, 0.78f);
+    Title("Waiting for players");
+    canvas::Text(BODY, 26, AtX(56), 116, PAPER,
+                 !host          ? "The host starts the game."
+                 : wanted > here ? "It begins when " + std::to_string(wanted - here) + " more " + (wanted - here == 1 ? "has" : "have") + " joined."
+                                 : "It begins now.");
+    std::vector<std::pair<std::string, int>> all;
+    const int own = cv_splitscreen.value + 1;
+    // the players of this screen are not in the game yet
+    if (host)
+        for (int i = 0; i < own; i++)
+            all.push_back({LocalPlayers[i].name, LocalPlayers[i].color});
+    for (auto &p : game.Players)
+        if (p.second && p.second->playerstate != PST_REMOVE)
+            all.push_back({p.second->name, p.second->options.color});
+    const int places = min(16, max(int(all.size()), host ? wanted : 0));
+    const float w = 574, h = min(68.0f, 540.0f / max(1, (places + 1) / 2));
+    for (int i = 0; i < places; i++)
+    {
+        const float x = AtX(56) + i % 2 * (w + 20), y = 160 + i / 2 * h;
+        const bool there = i < int(all.size());
+        canvas::Fill(x, y, w, h - 6, Look().panel, there ? 0.9f : 0.5f);
+        if (there)
+        {
+            const padextras::Rgb c = padextras::Light(all[i].second);
+            canvas::Fill(x, y, 8, h - 6, Rgb{c.r, c.g, c.b});
+            Fit(BODY, 27, x + 26, y + (h - 6) / 2, w - 200, WHITE, all[i].first);
+            if (host && i < own)
+                canvas::Text(BODY, 21, x + w - 130, y + (h - 6) / 2, DIM, "This screen");
+        }
+        else
+            canvas::Text(BODY, 24, x + 26, y + (h - 6) / 2, DIM, "Free");
+    }
+    std::vector<Hint> hints;
+    if (host)
+        hints.push_back({PadNames() ? I_PadButtonName(padextras::A) : "S", "Start now", 's'});
+    hints.push_back({PadNames() ? I_PadButtonName(padextras::START) : "Esc", "Menu", KEY_ESCAPE});
+    HintBar(hints);
+    canvas::End();
 }
 
 /// Everyone in the part of the screen that will be theirs.
@@ -2478,9 +2992,10 @@ static void DrawLobby()
     Panel(x, 122, pw, 484);
     float y = 160;
     Fit(HEAD, 28, x + 22, y, pw - 44, Look().title,
-        lobby == 1 ? "Room for 7" : std::to_string(lobby) + " players");
+        lobby == 1 ? Seats() > 1 ? "Room for " + std::to_string(Seats() - 1) : "One can play"
+                   : std::to_string(lobby) + " players");
     y += 42;
-    if (lobby < NUM_LOCALHUMANS)
+    if (lobby < Seats())
     {
         y = Paragraph(23, x + 22, y, pw - 44, WHITE, "To join, press Start on another controller.");
         y = Paragraph(20, x + 22, y + 8, pw - 44, DIM, "Without a controller:");
@@ -2492,25 +3007,40 @@ static void DrawLobby()
     else
         y = Paragraph(23, x + 22, y, pw - 44, WHITE, "Every place is taken.");
     y = Paragraph(20, x + 22, y, pw - 44, DIM, "The picture on the left is how the screen will be shared.") + 14;
-    Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KINDS[match.kind]);
-    if (const MapInfo *m = MatchMap())
-        Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, MapTitle(m));
-    std::string rules = match.kind && match.frags ? "First to " + std::to_string(match.frags) + " frags" : SkillName(match.skill);
-    if (match.minutes)
-        rules += ", " + std::to_string(match.minutes) + " minutes";
-    if (match.bots)
-        rules += ", " + std::to_string(match.bots) + (match.bots == 1 ? " bot" : " bots");
-    Fit(BODY, 21, x + 22, y + 60, pw - 44, PAPER, rules);
+    const bool elsewhere = target.there || match.where != HERE;
+    if (target.there)
+    {
+        Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, target.name);
+        Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, target.map);
+        Fit(BODY, 21, x + 22, y + 60, pw - 44, PAPER, target.about);
+    }
+    else
+    {
+        Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KINDS[match.kind]);
+        if (const MapInfo *m = MatchMap())
+            Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, MapTitle(m));
+        std::string rules = match.kind && match.frags ? "First to " + std::to_string(match.frags) + " frags"
+                                                       : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
+        if (match.kind && match.minutes)
+            rules += ", " + std::to_string(match.minutes) + " minutes";
+        if (match.bots)
+            rules += ", " + std::to_string(match.bots) + (match.bots == 1 ? " bot" : " bots");
+        Fit(BODY, 21, x + 22, y + 60, pw - 44, PAPER, rules);
+        if (elsewhere)
+            Fit(BODY, 21, x + 22, y + 88, pw - 44, PAPER,
+                std::string(match.where == LAN ? "On your network" : "Online") +
+                    (match.wait ? ", waits for " + std::to_string(match.wait) + " more" : ""));
+    }
 
     int count = 0;
     for (int i = 0; i < lobby; i++)
         count += ready[i];
-    const bool all = count == lobby && lobby > 1;
+    const bool all = count == lobby && (lobby > 1 || elsewhere);
     if (all)
         Chosen(x, 622, pw, 82, false);
     else
         Panel(x, 622, pw, 82);
-    Centred(HEAD, 25, x + pw / 2, 650, WHITE, "Start the game");
+    Centred(HEAD, 25, x + pw / 2, 650, WHITE, target.there ? "Join the game" : "Start the game");
     Centred(BODY, 20, x + pw / 2, 681, all ? WHITE : DIM,
             all ? "Everyone is ready" : std::to_string(count) + " of " + std::to_string(lobby) + " ready");
     AddSpot(x, 622, pw, 82, -1, 'p');
@@ -2539,7 +3069,7 @@ static void DrawInfo()
         {
             const int a = LocalPlayers[0].pad_buttons.action[k];
             // Doom has nothing to carry along
-            if (a != padbind::NOTHING && (a < padbind::ITEMPREV || game.inventory))
+            if (a != padbind::NOTHING && (a < padbind::ITEMPREV || a == padbind::CHAT || game.inventory))
                 r.push_back({I_PadInputName(k), padbind::ActionName(a)});
         }
         r.push_back({b(START), "This menu"});
@@ -2569,7 +3099,7 @@ static void DrawInfo()
                     {gc_speed, "Run"},            {gc_prevweapon, "Previous weapon"}, {gc_nextweapon, "Next weapon"}};
         for (const auto &k : keys)
             r.push_back({KeyNames(gamecontrol[0][k.control]), k.what});
-        r.push_back({KeyNames(commoncontrols[gk_talk]), "Talk"});
+        r.push_back({KeyNames(commoncontrols[gk_talk]), "Chat"});
         r.push_back({KeyNames(commoncontrols[gk_scores]), "Scores"});
     }
     // closer together when there are many
@@ -2658,12 +3188,6 @@ static void DrawPause(const std::vector<Item> &items)
               rows[i].all > 0 ? min(1.0f, rows[i].have / float(rows[i].all)) : 1);
 }
 
-struct Hint
-{
-    std::string button, what;
-    int key;
-};
-
 static std::vector<Hint> Hints(const std::vector<Item> &items)
 {
     using namespace padextras;
@@ -2678,11 +3202,11 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
         if (pad)
             return {{I_PadButtonName(A), "Ready", 0}, {"\xe2\x80\xb9 \xe2\x80\xba", "Color", 0},
                     {I_PadButtonName(padextras::Y), "Your look", 0}, {I_PadButtonName(B), "Leave", 0},
-                    {I_PadButtonName(START), "Start the game", 'p'}};
+                    {I_PadButtonName(START), target.there ? "Join" : "Start the game", 'p'}};
         h = {{"Enter", "Ready", KEY_ENTER}, {"Y", "Name, color, skin", 'y'}, {"+", "Add a player", '+'}};
         if (t.row > 0)
             h.push_back({"X", "Remove", 'x'});
-        h.push_back({"P", "Start", 'p'});
+        h.push_back({"P", target.there ? "Join" : "Start", 'p'});
         h.push_back({"Esc", "Back", KEY_ESCAPE});
         return h;
     }
@@ -2800,7 +3324,16 @@ void Draw()
             case OPTIONS: DrawOptions(items); break;
             case MULTI: DrawMulti(items); break;
             case PLAYER: DrawPlayer(items); break;
+            case KIND: DrawKinds(items); break;
             case MATCH: DrawMatch(items); break;
+            case JOIN: DrawJoin(items); break;
+            case RULES:
+                Title("More rules");
+                Rows(items);
+                SideBox(items);
+                break;
+            case SPEED: DrawSpeed(items); break;
+            case JOINING: DrawJoining(); break;
             case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;
             case GRAPHICS:
@@ -2995,6 +3528,13 @@ bool Pointer(Menu::pointer_t what, float x, float y)
         pressed = false;
         return false;
     }
+    // a mouse that lies still does not take the row from the keys, whatever windows come and go
+    static float last_x = -1, last_y = -1;
+    const bool still = what == Menu::POINTER_MOVE && x == last_x && y == last_y;
+    last_x = x;
+    last_y = y;
+    if (still)
+        return false;
     Point(x, y);
     if (what == Menu::POINTER_DOWN)
     {
@@ -3012,9 +3552,16 @@ bool Pointer(Menu::pointer_t what, float x, float y)
 static void Back()
 {
     ForgetPicks();
+    if (Top().page == JOINING)
+        M_StopLooking();
     if (path.size() > 1)
     {
+        const Page left = Top().page;
         path.pop_back();
+        if (left == JOIN)
+            M_StopLooking();
+        else if (left == JOINING)
+            LookForGames(); // that game went off the list too
         S_StartLocalAmbSound(sfx_menu_close);
         if (path.size() == 1)
         {
@@ -3075,14 +3622,12 @@ static void Spell(int key, int typed)
 {
     if (key == KEY_ENTER)
     {
-        if (!spelled.empty())
-        {
-            LocalPlayers[Top().tab].name = spelled;
-            LocalPlayers[Top().tab].UpdatePreferences();
-            settings_changed = true;
-        }
-        StopSpelling();
         S_StartLocalAmbSound(sfx_menu_choose);
+        settings_changed = true;
+        StopSpelling();
+        // a copy: what it does may leave this page
+        const std::function<void(const std::string &)> done = spell_done;
+        done(spelled);
     }
     else if (key == KEY_ESCAPE)
         StopSpelling();
@@ -3091,7 +3636,7 @@ static void Spell(int key, int typed)
         if (!spelled.empty())
             spelled.resize(spelled.size() - 1);
     }
-    else if (spelled.size() < 15 && ((typed >= 32 && typed < 127) || (key >= 32 && key < 127)))
+    else if (spelled.size() < spell_max && ((typed >= 32 && typed < 127) || (key >= 32 && key < 127)))
         spelled += char(typed >= 32 && typed < 127 ? typed : key);
 }
 

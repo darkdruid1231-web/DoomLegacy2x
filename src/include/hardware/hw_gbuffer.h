@@ -185,6 +185,9 @@ public:
     // ex/ey/ez: eye-space light position; radius: attenuation radius; r/g/b: color [0,1].
     // shadow_cube_tex: GL_TEXTURE_CUBE_MAP id for omnidirectional shadow (Phase 3.2),
     //   or 0 for unshadowed light.
+    bool LightBounds(float ex, float ey, float ez, float radius, int box[4]) const;
+    float light_proj[2]; ///< how the light pass was begun
+    float light_view[4]; ///< x, y, width, height in pixels
     void RenderLight(float ex, float ey, float ez, float radius, float r, float g, float b,
                      GLuint shadow_cube_tex = 0);
 

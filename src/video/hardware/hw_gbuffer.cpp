@@ -18,6 +18,7 @@
 #include "doomdef.h"
 #include "command.h"
 #include "cvars.h"
+#include <algorithm>
 #include <cstdio>  // snprintf
 
 // Global instance
@@ -563,6 +564,14 @@ void DeferredRenderer::BeginLightingPass(GLuint depth_tex, GLuint normal_tex,
 
     if (dloc.uRegion >= 0) glUniform4fv(dloc.uRegion, 1, region);
 
+    light_proj[0] = projSX;
+    light_proj[1] = projSY;
+    light_view[0] = region[0] * gbuf_width;
+    light_view[1] = region[1] * gbuf_height;
+    light_view[2] = region[2] * gbuf_width;
+    light_view[3] = region[3] * gbuf_height;
+    glEnable(GL_SCISSOR_TEST);
+
     // Phase 5.1: Blinn-Phong specular parameters.
     if (dloc.uSpecStrength >= 0) glUniform1f(dloc.uSpecStrength, cv_grspecular.Get().Float());
     if (dloc.uSpecExp      >= 0) glUniform1f(dloc.uSpecExp,      (float)cv_grspecularexp.value);
@@ -573,12 +582,55 @@ void DeferredRenderer::BeginLightingPass(GLuint depth_tex, GLuint normal_tex,
     glBindVertexArray(deferred_vao);
 }
 
+/// The part of the view that a light can reach: a box around its ball.  False if there is none.
+bool DeferredRenderer::LightBounds(float ex, float ey, float ez, float radius, int box[4]) const
+{
+    const float close = 0.5f; // nearer than anything that is drawn
+    if (ez - radius > -close)
+        return false; // behind us
+    float lo[2] = {-1, -1}, hi[2] = {1, 1};
+    if (ez + radius < -close)
+    {
+        const float centre[2] = {ex, ey};
+        for (int k = 0; k < 2; k++)
+        {
+            float a = 1e30f, b = -1e30f;
+            for (int corner = 0; corner < 4; corner++)
+            {
+                const float side = centre[k] + (corner & 1 ? radius : -radius);
+                const float ahead = -(ez + (corner & 2 ? radius : -radius));
+                const float at = side * light_proj[k] / ahead;
+                a = std::min(a, at);
+                b = std::max(b, at);
+            }
+            lo[k] = std::max(a, -1.0f);
+            hi[k] = std::min(b, 1.0f);
+            if (lo[k] >= hi[k])
+                return false;
+        }
+    }
+    for (int k = 0; k < 2; k++)
+    {
+        const int from = int(floorf(light_view[k] + (lo[k] * 0.5f + 0.5f) * light_view[k + 2])) - 1;
+        const int to = int(ceilf(light_view[k] + (hi[k] * 0.5f + 0.5f) * light_view[k + 2])) + 1;
+        box[k] = std::max(from, 0);
+        box[k + 2] = std::max(to - box[k], 0);
+    }
+    return true;
+}
+
 void DeferredRenderer::RenderLight(float ex, float ey, float ez,
                                    float radius, float r, float g, float b,
                                    GLuint shadow_cube_tex)
 {
     if (!deferred_ready || !deferred_prog)
         return;
+
+    // Beyond its radius a light adds nothing, and most lights of a level are far away.
+    int box[4];
+    if (!LightBounds(ex, ey, ez, radius, box))
+        return;
+    glScissor(box[0], box[1], box[2], box[3]);
 
     if (dloc.uLightEye >= 0)
     {
@@ -607,6 +659,7 @@ void DeferredRenderer::EndLightingPass()
     if (!deferred_ready)
         return;
 
+    glDisable(GL_SCISSOR_TEST);
     glBindVertexArray(0);
     glUseProgram(0);
 

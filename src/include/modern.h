@@ -38,11 +38,16 @@ enum Page
     PLAYER, ///< name, colour, skin ...
     INFO,
     GAMES, ///< which game?
-    MATCH, ///< the rules of a game on this screen
+    MATCH, ///< the rules of a game with others
     LOBBY, ///< who is playing?
     BUTTONS, ///< what the buttons of the controller do
     GRAPHICS, ///< everything about the picture
-    DEFERRED  ///< ... and one part of it
+    DEFERRED, ///< ... and one part of it
+    KIND,     ///< co-op or deathmatch?
+    JOIN,     ///< the games of others
+    JOINING,  ///< on the way there
+    RULES,    ///< the less usual rules
+    SPEED     ///< what the effects cost on this device
 };
 
 enum OptionTab
@@ -110,6 +115,9 @@ void LobbyPress(int seat, LobbyKey key);
 std::string Describe();
 void Ticker();
 
+/// A game with others from elsewhere waits until \p wanted players are there.  \p host: ours
+void DrawWaiting(int here, int wanted, bool host);
+
 /// What there is to see while another game loads: its title picture.
 void StartLoading(const std::string &iwad);
 void DrawLoading(unsigned ms);
@@ -135,8 +143,15 @@ void M_LoadSelect(int choice);
 void M_EndGame(int choice);
 void M_QuitDOOM(int choice);
 void M_JoinGame(int choice);
-/// A game for the players of this screen alone, which begins at once.
-void M_StartOnThisScreen(int players, int map, int skill);
+/// Fills game.net->serverlist, until M_StopLooking.
+void M_LookForGames(bool internet);
+void M_StopLooking(); ///< or stops joining one
+std::string M_JoinAddress(); ///< the one typed last
+void M_SetJoinAddress(const std::string &s);
+/// Goes there, with all of this screen.  False if there is no such place; the player is told.
+bool M_JoinGameAt(const std::string &address);
+/// Opens a game for the players of this screen.  \p others: and for others, as sv_public and the rest say.
+void M_StartOnThisScreen(int players, int map, int skill, bool others);
 /// The pages of the classic menus that are used as they are.
 enum ClassicPage
 {

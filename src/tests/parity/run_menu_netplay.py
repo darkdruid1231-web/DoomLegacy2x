@@ -5,10 +5,12 @@
   address  its address is typed in
            Both copies must get into the level and stay identical.
   noanswer an address with nothing there: the player is told
+  modern   the same from the new menus: two players share each screen, in a deathmatch, and the host
+           waits for the others, and they write to it; modern_noanswer is noanswer there
   screen   with a window (Xvfb): the game shows in the list, and quitting there is clean
            (needs xvfb-run and ImageMagick, or it skips)
 
-Usage: run_menu_netplay.py <DOOM1.WAD> <dir with doomlegacy and legacy.wad> lan|address|noanswer|screen
+Usage: run_menu_netplay.py <DOOM1.WAD> <dir with doomlegacy and legacy.wad> lan|address|noanswer|screen|modern|modern_noanswer
 """
 import filecmp
 import os
@@ -33,7 +35,7 @@ def path(*parts):
 
 def game_args(args):
     return [dltest.exe(d2), "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-port", str(PORT),
-            "+menustyle", "Classic"] + args  # run_modern_menus.py has the new ones
+            "+menustyle", "Modern" if HOW.startswith("modern") else "Classic"] + args
 
 
 def start(name, args, limit=90):
@@ -56,6 +58,28 @@ if HOW == "lan":
 else:
     # Join Game, down to Address, type it, down to "Join this address"
     JOIN = ONLINE + " down enter down down enter type:127.0.0.1:%d enter down enter" % PORT
+
+if HOW.startswith("modern"):
+    MULTI = "wait:70 esc wait:3 down down enter wait:3 "
+    # Host on your network > Deathmatch > Who is playing? > one more, both ready
+    HOST = MULTI + "down enter wait:3 right enter wait:3 enter wait:3 type:+ enter right enter type:p"
+    # Join a game > past Look on, Look again and the address to the first game > the same
+    JOIN = MULTI + "down down down enter wait:200 down down down wait:5 enter wait:3 type:+ enter right enter type:p wait:9"
+    # and in the game one writes to the other; Esc and Backspace belong to the chat while it is open.
+    # The second player here takes a controller, and has the chat on it
+    JOIN += " wait:60 type:t type:oh wait:3 esc type:t type:Hi!! wait:3 enter wait:9 pad:1:on wait:5 pad:1:start wait:5 pad:1:dpup wait:5 pad:1:b wait:5 look"
+if HOW == "modern_noanswer":
+    said = start("join", ["-keys", MULTI + "down down down enter wait:3 down down enter type:127.0.0.1:9 enter wait:3 type:p "
+                          "wait:20 look wait:900 look esc wait:5 look"], limit=45)
+    said.wait()
+    said = [x for x in printed("join").splitlines() if x.startswith("KEY")]
+    for line in ("enter -> Who is playing? 1- / Doomguy", "look -> Joining / Cancel", "look -> message: No answer from the server",
+                 "look -> Who is playing? 1+ / Doomguy"):
+        if "KEY " + line not in said:
+            print("\n".join(said[-9:]))
+            dltest.fail("not there: " + line)
+    print("PASS: told that there was no answer")
+    sys.exit(0)
 
 if HOW == "noanswer":
     # nothing ends this run but the clock
@@ -134,8 +158,17 @@ if HOW == "lan" and "KEY down -> Connect Server / server " not in printed("join"
 # the host leaves "Public Server" alone: no master server
 if "master server" in printed("host"):
     failed("the host announced itself to the master server")
-if "Starting the game with 2 players" not in printed("host"):
+if HOW == "modern" and "KEY down -> Join a game / Doom Legacy server = 2 of 8" not in printed("join"):
+    failed("the game was not in the list")
+if "Starting the game with %d players" % (4 if HOW == "modern" else 2) not in printed("host"):
     failed("the game did not start")
+if HOW == "modern":
+    for line in ("type:Hi!! -> closed, chat to all: Hi!!", "esc -> closed", "pad:1:dpup -> closed, chat to all: ", "look -> closed"):
+        if "KEY " + line not in printed("join").splitlines():
+            failed("not there: " + line)
+    # the name before it is the one of the account that runs this
+    if ": Hi!!" not in printed("host") or ": oh" in printed("host"):
+        failed("the host does not have what was written")
 mine = dltest.blocks(path("join.txt"))
 if len(mine) < TICS:
     failed("the joiner ran %d tics" % len(mine))

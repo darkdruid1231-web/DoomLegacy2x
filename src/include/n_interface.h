@@ -364,11 +364,20 @@ class serverinfo_t
     string gt_name;       ///< name of the gametype DLL
     U32 gt_version;       ///< DLL version
 
+    // more for the menu, from a server that has it
+    int kind = -1; ///< deathmatch, 0 co-op
+    int mode = -1; ///< gamemode_t
+    string gamename; ///< "Doom II"
+    string map;      ///< "MAP01: Entryway"
+
     serverinfo_t(const Address &a);
     void Draw(int x, int y);
     /// False when a string or a fixed field is missing. Leaves the previous fields that did fit.
     bool Read(BitStream &s);
     static void Write(BitStream &s);
+    /// What comes after that in the answer to a query, not when joining.
+    void ReadMore(BitStream &s);
+    static void WriteMore(BitStream &s);
 };
 
 #endif

@@ -23,6 +23,7 @@ struct FakeMaster
     std::vector<Msg> received;
     std::vector<ServerEntry> list;
     std::atomic<int> udp_count{0};
+    std::atomic<int> tcp_count{0}; ///< how many are in received
     std::vector<std::string> text_lines;
 
     FakeMaster()
@@ -93,6 +94,7 @@ struct FakeMaster
             rd.Feed(tmp, n);
         }
         received.push_back(m);
+        tcp_count++;
         auto send_msg = [&](const std::vector<uint8_t> &b) { send(c, b.data(), b.size(), MSG_NOSIGNAL); };
         if (m.type == GET_SHORT_SERVER)
         {
@@ -109,6 +111,13 @@ struct FakeMaster
         close(c);
     }
 };
+
+/// A busy machine may take a while to get there.
+void WaitFor(const std::atomic<int> &count, int n)
+{
+    for (int i = 0; i < 500 && count < n; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+}
 
 void Pump(MasterClient &c, int ms_total)
 {
@@ -137,7 +146,7 @@ TEST(MasterClient, RegistersAndSendsKeepalives)
     ASSERT_FALSE(logs.empty());
     EXPECT_NE(std::string::npos, logs[0].find("registered"));
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitFor(fm.tcp_count, 1);
     ASSERT_EQ(1u, fm.received.size());
     EXPECT_EQ(ADD_SERVER, fm.received[0].type);
     ServerEntry e;
@@ -150,6 +159,7 @@ TEST(MasterClient, RegistersAndSendsKeepalives)
     c.Tick(t);
     c.Tick(t + 500);
     c.Tick(t + 2000);
+    WaitFor(fm.udp_count, 2);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     EXPECT_EQ(2, fm.udp_count.load());
 }
@@ -169,7 +179,7 @@ TEST(MasterClient, UnregisterSendsRemove)
     ASSERT_EQ(MSCS_REGISTERED, c.State());
     c.Unregister();
     EXPECT_EQ(MSCS_NONE, c.State());
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitFor(fm.tcp_count, 2);
     ASSERT_EQ(2u, fm.received.size());
     EXPECT_EQ(REMOVE_SERVER, fm.received[1].type);
 }
