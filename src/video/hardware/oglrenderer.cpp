@@ -80,6 +80,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "r_main.h"
 #include "r_presentation.h"
 #include "r_sprite.h"
+#include "hud.h"
 #include "screen.h"
 #include "tables.h"
 #include "v_video.h"
@@ -2985,6 +2986,10 @@ void OGLRenderer::Render3DView(Actor *pov)
 
 void OGLRenderer::DrawPSprites(PlayerPawn *p)
 {
+    // The weapon belongs in the middle of what the status bar leaves free, as in the software
+    // renderer.  This view goes on behind the bar, so move it up by half the bar.
+    const GLfloat up = cv_viewsize.value > 10 ? 0 : GLfloat(BASEVIDHEIGHT / 2) * hud.stbarheight / vid.height;
+
     // add all active psprites
     pspdef_t *psp = p->psprites;
     for (int i = 0; i < NUMPSPRITES; i++, psp++)
@@ -3010,7 +3015,7 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
 
         // added:02-02-98:spriteoffset should be abs coords for psprites, based on 320x200
         GLfloat tx = psp->sx.Float(); // - t->leftoffs;
-        GLfloat ty = psp->sy.Float(); // - t->topoffs;
+        GLfloat ty = psp->sy.Float() - up; // - t->topoffs;
 
         // lots of TODOs for psprites
         /*
