@@ -829,6 +829,26 @@ void I_ShutdownSystem()
             (*quit_funcs[c])();
 }
 
+bool I_OnSteamDeck()
+{
+    // Steam says so, one way or the other
+    if (const char *env = SDL_getenv("SteamDeck"))
+        return !strcmp(env, "1");
+#ifdef __linux__
+    char name[32] = "";
+    if (FILE *f = fopen("/sys/class/dmi/id/product_name", "r"))
+    {
+        if (!fgets(name, sizeof(name), f))
+            name[0] = 0;
+        fclose(f);
+    }
+    name[strcspn(name, "\n")] = 0;
+    return !strcmp(name, "Jupiter") || !strcmp(name, "Galileo"); // LCD and OLED
+#else
+    return false;
+#endif
+}
+
 /// quits the game.
 void I_Quit()
 {

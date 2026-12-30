@@ -19,6 +19,7 @@
 #include "g_pawn.h"
 #include "g_player.h"
 #include "i_pad.h"
+#include "i_system.h"
 #include "hud.h"
 #include "info.h"
 #include "keys.h"
@@ -233,9 +234,8 @@ void Open(SDL_JoystickID which)
         SDL_CloseGamepad(c); // already open
         return;
     }
-    const char *env = SDL_getenv("SteamDeck"); // set by Steam
     const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
-                                             env && !strcmp(env, "1"));
+                                             I_OnSteamDeck());
     devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck};
 
     char guid[40];
