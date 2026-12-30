@@ -46,7 +46,8 @@ enum Page
     KIND,     ///< co-op or deathmatch?
     JOIN,     ///< the games of others
     JOINING,  ///< on the way there
-    RULES     ///< the less usual rules
+    RULES,    ///< the less usual rules
+    SPEED     ///< what the effects cost on this device
 };
 
 enum OptionTab

@@ -27,6 +27,7 @@
 #include "cvars.h"
 #include "g_decorate.h"
 #include "g_game.h"
+#include "hardware/ogl_speed.h"
 #include "g_input.h"
 #include "g_level.h"
 #include "g_map.h"
@@ -1024,6 +1025,9 @@ static std::vector<Item> OptionItems(int tab)
                              [] { Go(GRAPHICS, GFX_LIGHTS); }));
             r.push_back(Link("Fog and sun", "Haze in the distance and rays of light from the sky.",
                              [] { Go(GRAPHICS, GFX_FOG); }));
+            r.push_back(OpenGLOnly(Link("What effects cost", "Measures how long each effect takes on this device, and can "
+                                                             "choose those that fit.",
+                                        [] { Go(SPEED); })));
             break;
 
         case TAB_SOUND:
@@ -1376,17 +1380,50 @@ static std::vector<Item> MatchItems(int tab)
     return r;
 }
 
-/// The console's words for a value in plain ones.
-static Item InWords(Item i, const std::vector<std::pair<const char *, const char *>> &words)
+static int aim_fps = 60;
+
+/// What the effects cost on this device.
+static std::vector<Item> SpeedItems()
 {
-    for (std::string *s : {&i.value, &i.standard})
-        for (auto &w : words)
-            if (*s == w.first)
-            {
-                *s = w.second;
-                break;
-            }
-    return i;
+    std::vector<Item> r;
+    const bool there = speed::Done();
+    Item go = Link(there ? "Measure again" : "Measure", "Draws what you see right now many times, with one effect after the "
+                   "other, and takes the time. It takes a few seconds. Stand where there is a lot to see.", speed::Start);
+    r.push_back(OpenGLOnly(Needs(go, game.Playing() && game.state == GameInfo::GS_LEVEL,
+                                 "Start a game first, and come back here from its menu.")));
+    if (speed::Busy())
+    {
+        r[0].name = "Measuring ... " + std::to_string(int(speed::Progress() * 100)) + "%";
+        r[0].off = true;
+    }
+    if (!there)
+        return r;
+    static const int rates[] = {30, 40, 60, 90, 120};
+    int now = 2;
+    std::vector<std::string> words;
+    for (int i = 0; i < 5; i++)
+    {
+        words.push_back(std::to_string(rates[i]) + " FPS");
+        if (rates[i] == aim_fps)
+            now = i;
+    }
+    r.push_back(Choice("Aim for", "60 suits most screens, and 90 the Steam Deck OLED. 40 saves battery.", now, words, 2,
+                       [](int i) { aim_fps = rates[i]; }));
+    r.push_back(Link("Choose for me", "Switches on what this device can show that fast, with something to spare for busy "
+                     "places. The fogs stay as you have them.", [] { speed::Choose(aim_fps); }));
+    for (const speed::Row &row : speed::Rows())
+    {
+        Item i = Var(row.name, *row.cv, "What it costs here stands beside it, in thousandths of a second for each picture. "
+                         "Some share a part of it: two of them together cost less than their sum.");
+        char cost[32];
+        snprintf(cost, sizeof(cost), "  +%.1f ms", row.ms);
+        i.value += cost;
+        i.part = -1;
+        if (row.light)
+            i = Needs(i, cv_grdeferred.value, "Switch on Deferred lighting first.");
+        r.push_back(i);
+    }
+    return r;
 }
 
 /// They stay as they are for the next game.
@@ -1395,18 +1432,18 @@ static std::vector<Item> RuleItems()
     std::vector<Item> r;
     if (match.bots)
     {
-        r.push_back(InWords(Var("Bot skill", cv_bot_skill, "How well computer players aim and think."),
+        r.push_back(Words(Var("Bot skill", cv_bot_skill, "How well computer players aim and think."),
                             {{"crippled", "Harmless"}, {"baby", "Very easy"}, {"easy", "Easy"}, {"medium", "Medium"},
                              {"hard", "Hard"}, {"nightmare", "Nightmare"}, {"randmed", "Mixed, easier"},
                              {"randgame", "Mixed"}, {"gamemed", "Easier than the game"},
                              {"gameskill", "Like the game"}}));
-        r.push_back(InWords(Var("Bot speed", cv_bot_speed, "How fast they run."),
+        r.push_back(Words(Var("Bot speed", cv_bot_speed, "How fast they run."),
                             {{"walk", "Walking"}, {"trainer", "Very slow"}, {"slow", "Slow"}, {"medium", "Medium"},
                              {"fast", "Fast"}, {"run", "Running"}, {"manic", "Manic"},
                              {"gamemed", "Easier than the game"}, {"gameskill", "Like the game"},
                              {"botskill", "By their skill"}}));
     }
-    r.push_back(InWords(Var("Who ends the level", cv_exitmode,
+    r.push_back(Words(Var("Who ends the level", cv_exitmode,
                             "Whether the first one at an exit takes everybody along, or each goes on alone, or all have to "
                             "get there."),
                         {{"no", "Nobody"}, {"any", "The first"}, {"personal", "Each alone"}, {"all", "All together"}}));
@@ -1811,6 +1848,7 @@ static std::vector<Item> Items()
         case MATCH: return MatchItems(t.tab);
         case JOIN: return JoinItems();
         case RULES: return RuleItems();
+        case SPEED: return SpeedItems();
         case JOINING: return {Link("Cancel", "", [] { Back(); })};
         case LOBBY: return LobbyItems();
         case EPISODE:
@@ -1950,7 +1988,7 @@ std::string Describe()
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
                                         "Play on this screen", "Who is playing?", "Change buttons",
-                                        "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining", "More rules"};
+                                        "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining", "More rules", "What effects cost"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
@@ -2248,6 +2286,26 @@ static void HelpBox(const std::vector<Item> &items, float y, float h)
 static void SideBox(const std::vector<Item> &items)
 {
     HelpBox(items, 176, 262);
+}
+
+static void DrawSpeed(const std::vector<Item> &items)
+{
+    Title("What effects cost");
+    Rows(items);
+    SideBox(items);
+    if (!speed::Done())
+        return;
+    const float x = AtX(780), y = 470, w = 444, ms = speed::Current();
+    Panel(x, y, w, 176);
+    const bool fits = ms <= 1000.0f / aim_fps;
+    char line[80];
+    snprintf(line, sizeof(line), "About %d FPS", int(1000 / max(ms, 0.1f)));
+    Fit(HEAD, 28, x + 24, y + 38, w - 48, fits ? Look().title : Look().accent, line);
+    snprintf(line, sizeof(line), "%.1f ms for a picture as it is set now,", ms);
+    canvas::Text(BODY, 24, x + 24, y + 82, PAPER, line);
+    snprintf(line, sizeof(line), "%.1f ms without any effect.", speed::Plain());
+    canvas::Text(BODY, 24, x + 24, y + 112, PAPER, line);
+    canvas::Text(BODY, 20, x + 24, y + 146, DIM, "Measured where you stand.");
 }
 
 /// The player, walking on the spot.
@@ -3274,6 +3332,7 @@ void Draw()
                 Rows(items);
                 SideBox(items);
                 break;
+            case SPEED: DrawSpeed(items); break;
             case JOINING: DrawJoining(); break;
             case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;

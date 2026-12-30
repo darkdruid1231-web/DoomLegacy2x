@@ -273,6 +273,7 @@ export video_objects = \
 	$(objdir)/oglhelpers.o \
 	$(objdir)/hw_gbuffer.o \
 	$(objdir)/hw_postfx.o \
+	$(objdir)/ogl_speed.o \
 	$(objdir)/hw_lightdefs.o \
 	$(objdir)/hw_quadbatch.o \
 	$(objdir)/hw_shadowmap.o

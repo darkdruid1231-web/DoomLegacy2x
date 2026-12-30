@@ -99,8 +99,8 @@ private:
     // SSAO FBOs
     GLuint ssao_fbo;
     GLuint ssao_tex;
-    GLuint ssao_blur_fbo;
-    GLuint ssao_blur_tex;
+    GLuint ssao_blur_fbo[2]; ///< at half size
+    GLuint ssao_blur_tex[2];
 
     // SSR FBO (Phase 4.1)
     GLuint ssr_fbo;
