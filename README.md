@@ -115,7 +115,7 @@ chmod +x DoomLegacy-x86_64.AppImage
 ./DoomLegacy-x86_64.AppImage -opengl
 ```
 
-On a Steam Deck OpenGL is the default; `-software` starts the software renderer there.
+On a Steam Deck OpenGL is the default. Options, Video Options, Renderer chooses for the next start.
 
 It is built on Ubuntu 24.04, so it needs a distribution at least as new (glibc 2.38).
 

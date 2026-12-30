@@ -72,4 +72,23 @@ if '"viewsize" is "8"' not in said:
 said = expect("OpenGL", "kept", 1, saved=[("config.cfg", 'viewsize "8"\n'), ("glconfig.cfg", 'viewsize "9"\n')])
 if '"viewsize" is "9"' not in said:
     dltest.fail("the OpenGL settings were overwritten")
+
+# the menu's choice counts from the next start on, unless a switch says otherwise
+for name, deck, choice, then in ("to_gl", 0, "OpenGL", "OpenGL"), ("to_soft", 1, "Software", "software"), \
+                                ("to_default", 1, "Default", "OpenGL"):
+    file = [("renderer.cfg", choice + "\n")]
+    expect(then, name, deck, saved=file)
+    if choice != "Default":
+        expect("software" if then == "OpenGL" else "OpenGL", name + "_switch", deck,
+               "-software" if then == "OpenGL" else "-opengl", saved=file)
+work = os.path.join(T, "menu")
+os.makedirs(os.path.join(work, "legacy"))
+dltest.run([dltest.exe(d2), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
+            "-warp", "1", "1", "-keys", "wait:10 esc down down enter down down down down down enter look enter down down enter "
+            "wait:10 look quit"], cwd=work, limit=30,
+           env=dltest.environment(home=work, SteamDeck=0))
+if dltest.read(os.path.join(work, "legacy", "renderer.cfg")).strip() != "OpenGL":
+    dltest.fail("the choice is not saved")
+if "OpenGL will be used" not in dltest.read(os.path.join(work, "stdout.txt")):
+    dltest.fail("nobody is told when the choice counts")
 print("PASS")

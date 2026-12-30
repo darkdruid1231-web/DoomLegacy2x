@@ -691,6 +691,8 @@ void D_SetPaths()
         I_mkdir(legacyhome.c_str(), S_IRWXU);
     }
 
+    I_LoadRendererChoice((legacyhome + "/renderer.cfg").c_str());
+
     // check for a custom config file
     if (M_CheckParm("-config") && M_IsNextParm())
     {
@@ -702,15 +704,16 @@ void D_SetPaths()
         // little hack to allow a different config file for opengl
         // may be a problem if opengl cannot really be started
         const string soft = legacyhome + "/" CONFIGFILENAME, gl = legacyhome + "/gl" CONFIGFILENAME;
-        strcpy(configfile, (I_WantOpenGL() ? gl : soft).c_str());
+        const string &mine = I_WantOpenGL() ? gl : soft, &other = I_WantOpenGL() ? soft : gl;
+        strcpy(configfile, mine.c_str());
 
-        // OpenGL without being asked for (Steam Deck): somebody who has played in software keeps
-        // their settings
-        if (I_WantOpenGL() && !M_CheckParm("-opengl") && !std::ifstream(gl))
+        // The first time with this renderer, and not by a switch (chosen in the menu, or a Steam
+        // Deck): somebody who has played with the other one keeps their settings
+        if (!M_CheckParm("-opengl") && !M_CheckParm("-software") && !M_CheckParm("-headless") && !std::ifstream(mine))
         {
-            std::ifstream from(soft, std::ios::binary);
+            std::ifstream from(other, std::ios::binary);
             if (from)
-                std::ofstream(gl, std::ios::binary) << from.rdbuf();
+                std::ofstream(mine, std::ios::binary) << from.rdbuf();
         }
     }
 

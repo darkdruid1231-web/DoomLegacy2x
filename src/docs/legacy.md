@@ -77,8 +77,8 @@ Here are the command-line options Legacy recognizes:
 | `-home <dirname>` | Set your home directory location, where your configfiles and savegames are kept. |
 | `-config <filename>` | Set the configfile to use. Default: config.cfg. |
 | `-mb <number>` | Give the amount of heap memory (in MB) Legacy should use. |
-| `-opengl` | Start the game in OpenGL mode. Default: OpenGL on a Steam Deck, the software renderer elsewhere. |
-| `-software` | Use the software renderer, on a Steam Deck too. |
+| `-opengl` | Start the game in OpenGL mode. Default: what is chosen under Options, Video Options, Renderer; without a choice, OpenGL on a Steam Deck and the software renderer elsewhere. |
+| `-software` | Use the software renderer, whatever is chosen in the menu. |
 | `-devparm` | "Development mode". Prints out some extra information mainly useful for developers. |
 | `-noversioncheck` | Do not check that legacy.wad version matches the executable version. |
 | `-skill <1-5>` | Select the skill level, start game immediately. |

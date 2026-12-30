@@ -34,8 +34,11 @@ enum rendermode_t
 
 extern rendermode_t rendermode;
 
-/// Start with OpenGL?  -opengl and -software say so; without them only a Steam Deck does.
+/// Start with OpenGL?  -opengl and -software say so, then the choice made in the menu; without
+/// any of them only a Steam Deck does.
 bool I_WantOpenGL();
+/// The renderer chosen in the menu has a file of its own: it decides which config file is read.
+void I_LoadRendererChoice(const char *filename);
 bool I_StartupGraphics();
 void I_ShutdownGraphics();
 
