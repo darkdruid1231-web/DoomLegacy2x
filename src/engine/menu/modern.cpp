@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <ctype.h>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string.h>
 #include <vector>
@@ -1123,7 +1124,10 @@ static std::vector<Item> PlayerItems(int n)
     Item colour = Choice("Color", "What everyone sees, on you and in every score list.", p.color, colours, 0,
                          [=](int v) { set(&PlayerOptions::color, v); });
     colour.swatch = p.color;
-    colour.help = colour.value + ". " + colour.help;
+    if (p.color == 0 && p.ptype >= 0 && R_IsSpecies(spritenames[pawn_aid[p.ptype]->spawnstate->sprite]))
+        colour.help = "Green in the score lists. As a monster you keep your own colors with it.";
+    else
+        colour.help = colour.value + ". " + colour.help;
     r.push_back(colour);
 
     if (R_NumSkins() > 1)
@@ -2317,27 +2321,45 @@ static void DrawHero(int player, float x, float y, float w, float h)
 
 void DrawMarine(int ptype, int color, float x, float y, float w, float h)
 {
-    static std::unique_ptr<spritepres_t> pres;
-    static int shown = -2, last = 0;
+    // each kind walks by itself: there can be several on one page
+    struct Walker
+    {
+        std::unique_ptr<spritepres_t> pres;
+        int last;
+        float wide, high; // room for its largest picture, so that its size does not change as it walks
+    };
+    static std::map<int, Walker> walkers;
     const std::vector<int> &types = M_PawnTypes();
     const int type = ptype >= 0 ? ptype : types.empty() ? 0 : types[0];
-    if (!pres || shown != type)
+    Walker &walker = walkers[type];
+    const int now = M_WalkTics();
+    if (!walker.pres)
     {
-        pres.reset(new spritepres_t(pawn_aid[type]));
-        pres->SetAnim(presentation_t::Run);
-        shown = type;
-        last = Tics();
+        walker.pres.reset(new spritepres_t(pawn_aid[type]));
+        walker.pres->SetAnim(presentation_t::Run);
+        walker.last = now;
+        walker.wide = 60, walker.high = 1; // the size of the marine, unless it is larger
+        for (int n = 0; n < 40; n++, walker.pres->Update(1))
+        {
+            const spriteframe_t *f = walker.pres->GetFrame();
+            if (!f || !f->tex[0])
+                continue;
+            const Material *m = f->tex[0];
+            walker.wide = max(walker.wide, 2 * max(float(m->leftoffs), m->worldwidth - m->leftoffs));
+            walker.high = max(walker.high, m->worldheight);
+        }
     }
-    for (int n = min(8, Tics() - last); n > 0; n--)
+    spritepres_t *const pres = walker.pres.get();
+    for (int n = min(8, now - walker.last); n > 0; n--)
         pres->Update(1);
-    last = Tics();
+    walker.last = now;
     spriteframe_t *f = pres->GetFrame();
     if (!f || !f->tex[0])
         return;
     Material *m = f->tex[0];
     // feet on one line, whatever the frame
-    const float k = min(h / 74, w / 60);
-    const byte *remap = R_PlayerTranslation(color, pawn_aid[type]->pclass, false);
+    const float k = min(min(h / 74, w / walker.wide), (h - 14) / walker.high);
+    const byte *remap = R_PlayerTranslation(color, pawn_aid[type]->pclass, false, pres->SpriteName());
     canvas::Picture(m, x + w / 2 - m->leftoffs * k, y + h - 14 - m->worldheight * k, m->worldwidth * k,
                     m->worldheight * k, remap, f->flip[0]);
 }
@@ -2637,7 +2659,7 @@ static void DrawClasses(const std::vector<Item> &items)
         const int lump = fc.FindNumForName(walk[i]);
         if (lump >= 0)
         {
-            Material *m = materials.GetLumpnum(lump + (on ? (Tics() / 5) & 3 : 0));
+            Material *m = materials.GetLumpnum(lump + (on ? (Tics() / 8) & 3 : 0));
             canvas::Picture(m, x + (w - m->worldwidth * k) / 2, y + 12 + 12 * k, m->worldwidth * k,
                             m->worldheight * k - 12);
         }

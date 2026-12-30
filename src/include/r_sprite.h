@@ -102,6 +102,7 @@ class spritepres_t : public presentation_t
     /// The palette remap p is drawn with (skin or player colour), or NULL.
     byte *Translation(const Actor *p) const;
     virtual spriteframe_t *GetFrame();
+    const char *SpriteName() const; ///< of the current frame, four letters
     virtual int GetFrameFlags() { return state ? state->frame : 0; }
     virtual int Marshal(LArchive &a);
 
@@ -162,6 +163,10 @@ int R_FindSkin(const char *name); ///< -1 if there is no skin of that name
 byte *R_GetSkinColormap(int skin);
 /// Build a 256-byte remap from an S_SKIN lump. NULL when it names no translation.
 byte *R_BuildSkinTranslation(const char *text);
+/// Marks the colors of the palette that are of the hue most common in \p count (or the grays).
+void R_CommonHue(const int *count, const byte *pal, bool *part);
+/// A remap of 256 for each player color: the marked part gets its shades, light to dark.
+void R_BuildColorTables(const int *count, const byte *pal, const bool *part, byte *tables);
 /// "plpain" or "DSPLPAIN" -> skinsound_t, or -1 when it is not a skin sound.
 int R_SkinSoundSlot(const char *name_or_lump);
 void SetPlayerSkin(int playernum, char *skinname);

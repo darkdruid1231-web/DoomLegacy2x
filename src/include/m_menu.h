@@ -31,6 +31,8 @@
 
 /// The species a player may be in this game.
 const std::vector<int> &M_PawnTypes();
+/// The clock of figures that walk on the spot: at half the pace of the game, as in Hexen's menu.
+int M_WalkTics();
 
 //===========================================================================
 //  Menu item flags
