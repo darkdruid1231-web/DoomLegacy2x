@@ -451,7 +451,7 @@ add_test(NAME polyobj_morph_gtest COMMAND test_polyobj_morph_gtest)
 # ---------------------------------------------------------------------------
 # test_draw16_engine_gtest — highcolor software drawers (#68, no WAD needed).
 # ---------------------------------------------------------------------------
-add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp tests/unit/test_dehacked_crash_gtest.cpp tests/unit/test_solid_gtest.cpp ${INTERFACE_SOURCES})
+add_executable(test_draw16_engine_gtest tests/unit/test_draw16_engine_gtest.cpp tests/unit/test_dehacked_crash_gtest.cpp tests/unit/test_solid_gtest.cpp tests/unit/test_cast_gtest.cpp ${INTERFACE_SOURCES})
 target_include_directories(test_draw16_engine_gtest PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/engine
