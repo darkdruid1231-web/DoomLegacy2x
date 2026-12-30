@@ -875,13 +875,19 @@ static std::vector<Item> GraphicsItems(int tab)
                                                                         "anisotropic filtering. Some graphics drivers "
                                                                         "smooth sharp textures too with it: then 1x is "
                                                                         "for you.", 1, "x")));
+            r.push_back(OpenGLOnly(Words(Var("Redraw textures", cv_grredraw,
+                                             "Draws the textures of 1993 again, four times as fine, when they are "
+                                             "loaded. Up close the outlines are clear instead of blocks."),
+                                         {{"Walls", "Walls and floors"}, {"All", "Monsters too"}})));
+            r.push_back(OpenGLOnly(Var("Fine grain", cv_grgrain, "Walls and floors get a fine grain when you stand right "
+                                                                 "in front of them. 20% looks like stone.", 5, "%")));
             r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,
                                        "How deep the bumps of textures look, where a texture pack has them.")));
             r.push_back(Var("Red", cv_grgammared, "How bright the red in the picture is. Brightness sets all three."));
             r.push_back(Var("Green", cv_grgammagreen, "How bright the green in the picture is."));
             r.push_back(Var("Blue", cv_grgammablue, "How bright the blue in the picture is."));
             if (rendermode != render_opengl)
-                r.resize(3); // it has Brightness alone
+                r.resize(r.size() - 3); // it has Brightness alone
             break;
         }
 

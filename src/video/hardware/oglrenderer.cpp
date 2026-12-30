@@ -64,6 +64,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/oglrenderer.hpp"
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
+#include "hardware/hw_detail.h"
 #include "hardware/hw_postfx.h"
 #include "i_handover.h"
 #include "i_video.h"
@@ -1964,6 +1965,8 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     // resolution. Unload them all, just in case.
     materials.ClearGLTextures();
     canvas::ForgetGL();
+    detail::ForgetGL();
+    ShaderProg::ForgetPlain();
 
     // Destroy shader programs and GL resources while the old context is still current.
     for (int i = 0; i < CubeShadowMap::MAX_INSTANCES; i++)
@@ -3100,10 +3103,10 @@ void OGLRenderer::Render3DView(Actor *pov)
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
     // Shadows and halos are only seen: they have no normals for the light pass.
+    ShaderProg::DisableShaders();
     if (postfx.GBufferBound())
     {
         ShaderProg::SetPlain(false);
-        ShaderProg::DisableShaders();
         const GLenum color_only = GL_COLOR_ATTACHMENT0;
         glDrawBuffers(1, &color_only);
     }
@@ -4974,6 +4977,7 @@ void OGLRenderer::DrawSimpleSky()
     texright = (2.0 * phi - fovx) / 720.0;
 
     mp->skytexture->GLUse();
+    ShaderProg::UsePlain(); // no grain on the clouds
     // The sky is unlit.  Without this it inherits whatever colour, fog and blend
     // state the previous frame's last draw left behind (e.g. a dark sector's
     // colour), which blackens the sky texture on maps like Phobia.
