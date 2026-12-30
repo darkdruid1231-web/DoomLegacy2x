@@ -65,6 +65,8 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "m_statedump.h"
 #include "hardware/oglshaders.h"
 #include "hardware/hw_detail.h"
+#include "game/g_blockmap.h"
+#include "hardware/hw_cast.h"
 #include "hardware/hw_solid.h"
 #include "hardware/hw_postfx.h"
 #include "i_handover.h"
@@ -114,7 +116,8 @@ static void Command_GrDrawStats_f();
 // CVar definitions (declared extern in cvars.h; hwr_render.cpp is not compiled).
 // Initialize value=1 so features are active before Reg() is called.
 consvar_t cv_grstaticlighting = {"gr_staticlighting", "On", CV_SAVE, CV_OnOff, NULL, 1};
-consvar_t cv_grshadows        = {"gr_shadows",        "On", CV_SAVE, CV_OnOff, NULL, 1};
+static CV_PossibleValue_t shadows_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Outline"}, {0, NULL}};
+consvar_t cv_grshadows        = {"gr_shadows",        "On", CV_SAVE, shadows_cons_t, NULL, 1};
 // cv_grcoronas / cv_grcoronasize defined in oglhelpers.cpp
 consvar_t cv_grdebugwall      = {"gr_debugwall",     "0",   CV_SAVE, NULL, NULL, 1};
 consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, NULL, 1};
@@ -1192,6 +1195,12 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
     glDepthMask(GL_FALSE);      // read depth but don't write it
 
     float cx = ax + offsetX, cy = ay + offsetY;
+    if (cv_grshadows.value > 1) // the outline says where the light is; this only where the feet are
+    {
+        cx = ax;
+        cy = ay;
+        shadowOpacity = 0.6f * fade;
+    }
     glColor4f(0.0f, 0.0f, 0.0f, shadowOpacity);
     glBegin(GL_QUADS);
     glTexCoord2f(0.0f, 0.0f); glVertex3f(cx - shadowRadius, cy - shadowRadius, az);
@@ -1199,6 +1208,160 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
     glTexCoord2f(1.0f, 1.0f); glVertex3f(cx + shadowRadius, cy + shadowRadius, az);
     glTexCoord2f(0.0f, 1.0f); glVertex3f(cx - shadowRadius, cy + shadowRadius, az);
     glEnd();
+}
+
+/// A ray that looks for the first wall up to the ceiling in its way.
+static struct
+{
+    float x, y, dx, dy, hit;
+} ray;
+
+static bool RayLine(line_t *l)
+{
+    const float lx = l->v1->x.Float(), ly = l->v1->y.Float();
+    const float ex = l->v2->x.Float() - lx, ey = l->v2->y.Float() - ly;
+    const float den = ray.dx * ey - ray.dy * ex;
+    if (fabsf(den) < 1e-6f)
+        return true;
+    const float t = ((lx - ray.x) * ey - (ly - ray.y) * ex) / den;
+    const float u = ((lx - ray.x) * ray.dy - (ly - ray.y) * ray.dx) / den;
+    if (t <= 0 || t >= ray.hit || u < 0 || u > 1)
+        return true;
+    if (l->backsector && l->frontsector)
+    {
+        const float low = max(l->frontsector->floorheight, l->backsector->floorheight).Float();
+        const float high = min(l->frontsector->ceilingheight, l->backsector->ceilingheight).Float();
+        if (low < high)
+            return true;
+    }
+    ray.hit = t;
+    return true;
+}
+
+/// Which part of the way it gets, 1 is all of it.
+static float Reaches(blockmap_t *map, const float from[2], const float to[2])
+{
+    ray = {from[0], from[1], to[0] - from[0], to[1] - from[1], 1};
+    int ox, oy, w, h;
+    map->SightGeometry(ox, oy, w, h);
+    const fixed_t ax = from[0], ay = from[1], bx = to[0], by = to[1];
+    validcount++;
+    for (int cy = max(0, map->CellY(min(ay, by))); cy <= min(h - 1, map->CellY(max(ay, by))); cy++)
+        for (int cx = max(0, map->CellX(min(ax, bx))); cx <= min(w - 1, map->CellX(max(ax, bx))); cx++)
+            map->SightBlockLines(cx, cy, RayLine);
+    return ray.hit;
+}
+
+/// Shadows of all things that stand in the light, with their outline.  Only the level may have been
+/// drawn, for they fall on it.
+void OGLRenderer::DrawOutlineShadows() const
+{
+    if (!mp || !mp->blockmap)
+        return;
+    const float VISIBLE = 1500;
+    bool begun = false;
+
+    for (int i = 0; i < mp->numsectors; i++)
+        for (Actor *th = mp->sectors[i].thinglist; th; th = th->snext)
+        {
+            const float px = th->pos.x.Float(), py = th->pos.y.Float(), pz = th->pos.z.Float();
+            const float seen = hypotf(px - x, py - y);
+            if (seen > VISIBLE || (th->flags2 & MF2_DONTDRAW) || (th->flags & (MF_MISSILE | MF_NOSECTOR | MF_SHADOW)))
+                continue;
+            spritepres_t *pres = dynamic_cast<spritepres_t *>(th->pres);
+            // what shines or is seen through throws no shadow
+            if (!pres || pres->GetFrameFlags() & (TFF_FULLBRIGHT | TFF_TRANSMASK | TFF_SMOKESHADE))
+                continue;
+            const float ex = cached_mv[0] * px + cached_mv[4] * py + cached_mv[8] * pz + cached_mv[12];
+            const float ez = cached_mv[2] * px + cached_mv[6] * py + cached_mv[10] * pz + cached_mv[14];
+            if (ez > 350 || (fabsf(ex) - 350) * cached_proj[0] > 350 - ez) // its shadow is not in view either
+                continue;
+
+            struct
+            {
+                float at[3], strength, soft, reach;
+            } light[3];
+            int lights = 0;
+            float lit = 0;
+            // the two lamps that light it most
+            const float middle = pz + 0.5f * th->height.Float();
+            if (cv_grdynamiclighting.value)
+                for (const FrameLight &fl : framelights)
+                {
+                    const float z = fl.coronaz < 1e8f ? fl.coronaz : fl.z, d = hypotf(fl.x - px, fl.y - py);
+                    const float REACH = 2.5f; // farther than its glow: it is the light of the room too
+                    const float glow = 1 - sqrtf(d * d + (z - middle) * (z - middle)) / (fl.radius * REACH);
+                    // from right above there is no outline
+                    if (glow <= 0 || d < max(8.0f, 0.4f * fabsf(z - middle)))
+                        continue;
+                    const float s = min(0.8f, 2.2f * glow * max(fl.r, max(fl.g, fl.b)));
+                    int k = lights;
+                    if (lights == 2)
+                    {
+                        k = light[0].strength < light[1].strength ? 0 : 1;
+                        if (light[k].strength >= s)
+                            continue;
+                    }
+                    else
+                        lights++;
+                    // most lamps are lower than a monster: its shadow would be a big blur on the ceiling
+                    light[k] = {{fl.x, fl.y, max(z, pz + 1.6f * th->height.Float())}, s, 0.05f, 260};
+                }
+            const float here[2] = {px, py};
+            for (int k = 0; k < lights; k++)
+                if (Reaches(mp->blockmap, here, light[k].at) < 1) // behind a wall
+                    light[k--] = light[--lights];
+            for (int k = 0; k < lights; k++)
+                lit = max(lit, light[k].strength);
+            // Without a lamp the light of the room comes from high above, and outside from the sun.
+            {
+                const float az = cv_grsunazimuth.value * float(M_PI / 180);
+                const bool outside = mp->sectors[i].SkyCeiling();
+                const float up = tanf((outside ? min(max(cv_grsunaltitude.value, 35), 60) : 55) * float(M_PI / 180));
+                const float D = 4000, s = (outside ? 0.65f : 0.5f) * (1 - lit / 0.8f);
+                if (s > 0.05f)
+                    light[lights++] = {{px + D * sinf(az), py + D * cosf(az), pz + D * up}, s, outside ? 0.02f : 0.07f, 160};
+            }
+
+            for (int k = 0; k < lights; k++)
+            {
+                cast::card_t c;
+                float turn;
+                const Material *m = pres->SeenFrom(th, light[k].at[0], light[k].at[1], c.flip, turn);
+                if (!m || m->tex.empty() || !m->tex[0].t)
+                    continue;
+                c.strength = light[k].strength * min(1.0f, 4 * (1 - seen / VISIBLE));
+                c.left = m->leftoffs;
+                c.top = SpriteTop(m->topoffs, m->worldheight);
+                c.width = m->worldwidth;
+                c.height = m->worldheight;
+                c.round = !pres->HasSides() && c.width < 1.3f * c.height; // what lies there is not
+                c.foot[0] = px;
+                c.foot[1] = py;
+                c.foot[2] = pz;
+                memcpy(c.light, light[k].at, sizeof(c.light));
+                c.soft = light[k].soft;
+                c.length = light[k].reach;
+                const float d = hypotf(px - c.light[0], py - c.light[1]);
+                const float past[2] = {px + (px - c.light[0]) * c.length / d, py + (py - c.light[1]) * c.length / d};
+                c.end = d + c.length * Reaches(mp->blockmap, here, past) + 4;
+                c.tex = m->tex[0].t->GLPrepare();
+                if (!begun)
+                {
+                    cast::view_t v = {{x, y, z}, {}};
+                    glGetIntegerv(GL_VIEWPORT, v.port);
+                    if (!cast::Begin(v, postfx.GBufferBound()))
+                        return;
+                    begun = true;
+                }
+                cast::Draw(c);
+            }
+        }
+    if (begun)
+    {
+        cast::End();
+        ShaderProg::UsePlain();
+    }
 }
 
 /// Draw blob shadows for every actor in the map in a single pass after all
@@ -2029,6 +2192,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     canvas::ForgetGL();
     detail::ForgetGL();
     solid::ForgetGL();
+    cast::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
         glDeleteTextures(1, &skygen_tex);
@@ -3173,6 +3337,9 @@ void OGLRenderer::Render3DView(Actor *pov)
         { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
         cur_sub_order = -1;
     }
+
+    if (cv_grshadows.value > 1)
+    { DbgTimer _tb(dbg_t_blob); DrawOutlineShadows(); }
 
     // Draw all actors via thinker list. This is more reliable than
     // per-subsector sector-thinglist traversal, which misses actors in

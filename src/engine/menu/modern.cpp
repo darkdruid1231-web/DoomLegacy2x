@@ -402,6 +402,20 @@ static Item Choice(const char *name, const char *help, int now, const std::vecto
     return i;
 }
 
+static Item SoundChannels()
+{
+    static const std::vector<std::string> counts = {"16", "32", "64"};
+    int now = 0;
+    while (now < 2 && atoi(counts[now].c_str()) < cv_numChannels.value)
+        now++;
+    Item i = Choice("Sound channels", "How many sounds you can hear at once. When there are more, the quietest of the "
+                                      "least important ones give way.",
+                    now, counts, 2, [](int v) { cv_numChannels.Set(counts[v].c_str()); });
+    i.console = cv_numChannels.name;
+    i.value = cv_numChannels.str; // the console takes other numbers too
+    return i;
+}
+
 static const std::vector<std::string> OFF_ON = {"Off", "On"};
 
 /// A setting of a player's; the game is told of it.
@@ -902,7 +916,11 @@ static std::vector<Item> GraphicsItems(int tab)
         case GFX_LIGHTS:
             r.push_back(OpenGLOnly(Var("Dynamic lights", cv_grdynamiclighting,
                                        "Torches and shots light the walls around them.")));
-            r.push_back(OpenGLOnly(Var("Shadows", cv_grshadows, "Monsters and things throw shadows.")));
+            r.push_back(OpenGLOnly(Words(Var("Shadows", cv_grshadows,
+                                             "Round spots are under monsters only. Outlines fall from monsters and "
+                                             "things on floors, stairs and walls, away from the nearest torch or "
+                                             "the sun."),
+                                         {{"On", "Round spots"}, {"Outline", "Outlines"}})));
             r.push_back(OpenGLOnly(Var("Glow around lights", cv_grcoronas, "A soft halo around lamps and fireballs.")));
             r.push_back(Needs(OpenGLOnly(Percent("Glow size", cv_grcoronasize, "How large the halo is.", 300, 25)),
                               cv_grcoronas.value, "Switch on Glow around lights first."));
@@ -1047,6 +1065,7 @@ static std::vector<Item> OptionItems(int tab)
         case TAB_SOUND:
             r.push_back(Var("Sound volume", cv_soundvolume, "You hear the new volume with each step."));
             r.push_back(Var("Music volume", cv_musicvolume, "The music plays on while you set it."));
+            r.push_back(SoundChannels());
             break;
 
         case TAB_GAME:

@@ -1095,6 +1095,7 @@ bool D_DoomMain()
     // Second config load: all CVars (including client CVars from CL_Init) are now
     // registered, so saved video/input/sound settings are properly applied.
     M_FirstLoadConfig(true);
+    S.UpgradeSettings();
     NetWait_ParseCommandLine(); // -server N wins over the saved wait_players
 
     // Convert old static game data structures into dynamic ones.
