@@ -568,6 +568,11 @@ void BeginGame(int episode, int skill, bool public_server);
 
 static vector<int> allowed_pawntypes;
 
+int M_WalkTics()
+{
+    return int(I_GetTics() / 2);
+}
+
 const vector<int> &M_PawnTypes()
 {
     return allowed_pawntypes;
@@ -2110,7 +2115,7 @@ void M_ConnectMenu(int choice)
 //===========================================================================
 
 static int current_setup = -1; // HACK
-static presentation_t *multi_pres = NULL;
+static spritepres_t *multi_pres = NULL;
 
 static void SetupPlayer_OnChange();
 
@@ -2415,8 +2420,12 @@ void Menu::DrawSetupPlayer()
         multi_pres->SetAnim(presentation_t::Run);
     }
 
-    // animate the player in the box
-    multi_pres->Update(1);
+    // animate the player in the box, by the clock: a frame can take any time
+    static int walked = 0;
+    const int now = M_WalkTics();
+    for (int n = min(8, now - walked); n > 0; n--)
+        multi_pres->Update(1);
+    walked = now;
 
     // skin 0 is default player sprite
     // spritedef_t *sprdef = &skins[R_SkinAvailable(setupm_cvskin->str)].spritedef;
@@ -2425,7 +2434,8 @@ void Menu::DrawSetupPlayer()
         return;
 
     int color = cv_menu_playercolor.value;
-    current_colormap = translationtables[color];
+    const byte *remap = R_PlayerTranslation(color, pawn_aid[p.ptype]->pclass, false, multi_pres->SpriteName());
+    current_colormap = remap ? const_cast<byte *>(remap) : translationtables[0];
 
     // the player, standing near the bottom of the box (1x m_menu.c:1883)
     sprframe->tex[0]->Draw(PLBOXX + PLBOXW / 2, boxy + PLBOXH - 8, V_SCALE | V_MAP);

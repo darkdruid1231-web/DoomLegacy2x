@@ -70,8 +70,10 @@ byte translationtables[MAXSKINCOLORS][256];
 /// Hexen: the fighter's golden parts, and the blue ones of the cleric and the mage
 static byte hexen_tables[2][MAXSKINCOLORS][256];
 
-const byte *R_PlayerTranslation(int color, int pclass, bool original)
+const byte *R_PlayerTranslation(int color, int pclass, bool original, const char *sprite)
 {
+    if (sprite && R_IsSpecies(sprite))
+        return R_SpeciesTranslation(color, sprite);
     if (color < 0 || color >= MAXSKINCOLORS || (color == 0 && (original || game.mode != gm_hexen)))
         return NULL;
     return game.mode == gm_hexen ? hexen_tables[pclass != PCLASS_FIGHTER][color] : translationtables[color];
