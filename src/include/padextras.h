@@ -37,6 +37,13 @@ inline const char *ButtonName(Kind k, Button b)
     return names[k][b];
 }
 
+/// The controls built into a Steam Deck.  Steam may show them as its own virtual controller
+/// (on other machines too), so then it takes 'on_deck': the game runs on a Deck.
+inline bool IsSteamDeck(int vendor, int product, bool on_deck)
+{
+    return vendor == 0x28de && (product == 0x1205 || (product == 0x11ff && on_deck));
+}
+
 struct Rgb
 {
     unsigned char r, g, b;

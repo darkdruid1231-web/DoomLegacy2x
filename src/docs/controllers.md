@@ -13,6 +13,9 @@ a controller can drive any of the eight.
 
 A controller that is unplugged and plugged in again gets its player back.
 
+The controls of a Steam Deck need no joining: they drive player 1 from the first touch, and
+**Start** opens the menu. If another controller already has player 1 they join like any other.
+
 ## In the game
 
 Left stick moves, right stick turns and looks. **RT** fires, **A** uses,

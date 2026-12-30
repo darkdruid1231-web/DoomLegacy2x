@@ -50,6 +50,7 @@ struct Device
     padextras::Shake shake;
     int light;               ///< player colour its light shows, -1 none yet
     bool sensing;            ///< the gyroscope is switched on
+    bool deck;               ///< the controls of the Steam Deck the game runs on
 };
 
 PadSeats seats;
@@ -231,13 +232,18 @@ void Open(SDL_JoystickID which)
         SDL_CloseGamepad(c); // already open
         return;
     }
-    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false};
+    const char *env = SDL_getenv("SteamDeck"); // set by Steam
+    const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
+                                             env && !strcmp(env, "1"));
+    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck};
 
     char guid[40];
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
     int seat = seats.Connect(id, guid);
     if (seat >= 0)
         CONS_Printf("Controller of player %d is back.\n", seat + 1);
+    else if (deck)
+        CONS_Printf("Controller connected: %s.\n", SDL_GetGamepadName(c));
     else
         CONS_Printf("Controller connected: %s.  Press %s to play, %s for a player of your own.\n",
                     SDL_GetGamepadName(c), Named(c, padextras::A), Named(c, padextras::START));
@@ -273,6 +279,28 @@ void Join(SDL_JoystickID id, bool as_new)
         return;
     }
     CONS_Printf("Controller is player %d.\n", seat + 1);
+}
+
+/// Whoever holds a Steam Deck is player 1 and need not ask: its controls take that player at the
+/// first touch.  Not before, so that on a dock another controller can have it.
+bool DeckJoins(SDL_JoystickID id)
+{
+    if (!devices[id].deck || seats.SeatOf(id) >= 0 || seats.PadOf(0) >= 0 || BoundByHand(id))
+        return false;
+    Join(id, false);
+    return seats.SeatOf(id) == 0;
+}
+
+/// A stick or a trigger is pushed.
+bool Pushed(SDL_Gamepad *c)
+{
+    float x, y;
+    PadStick(SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTY), x, y);
+    if (x || y)
+        return true;
+    PadStick(SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_RIGHTY), x, y);
+    return x || y || SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000 ||
+           SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
 }
 
 void Inventory(int seat, int control)
@@ -353,6 +381,9 @@ void ButtonDown(SDL_JoystickID id, int button)
             PostKey(KEY_ESCAPE);
         return;
     }
+
+    if (game.state == GameInfo::GS_LEVEL)
+        DeckJoins(id); // and the button does what it always does
 
     int seat = seats.SeatOf(id);
     if (seat < 0)
@@ -501,6 +532,11 @@ void I_PadTicker(int tics)
         bool playing[PAD_SEATS];
         Playing(playing);
         seats.Prune(playing);
+
+        if (!Menu::active && !demoplayback)
+            for (auto &d : devices)
+                if (d.second.deck && Pushed(d.second.handle))
+                    DeckJoins(d.first);
     }
 
     if (game.state != GameInfo::GS_LEVEL)
@@ -588,11 +624,16 @@ bool SDLCALL VirtualLight(void *n, Uint8 r, Uint8 g, Uint8 b)
 }
 
 /// A virtual controller for the tests; returns its joystick id, 0 if it failed.
-SDL_JoystickID AttachVirtual(int n)
+SDL_JoystickID AttachVirtual(int n, bool deck)
 {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    if (deck)
+    {
+        desc.vendor_id = 0x28de;
+        desc.product_id = 0x1205;
+    }
     desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
     desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     desc.userdata = reinterpret_cast<void *>(static_cast<intptr_t>(n));
@@ -617,13 +658,13 @@ bool I_PadScript(const std::string &command)
     const int n = atoi(command.substr(0, colon).c_str());
     std::string what = command.substr(colon + 1);
 
-    if (what == "on")
+    if (what == "on" || what == "deck") // "deck": the controls of a Steam Deck
     {
         // a test run has no focused window
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             return false;
-        SDL_JoystickID id = AttachVirtual(n);
+        SDL_JoystickID id = AttachVirtual(n, what == "deck");
         if (!id)
             return false;
         SDL_Joystick *joy = SDL_OpenJoystick(id);
