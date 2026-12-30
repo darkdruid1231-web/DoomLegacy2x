@@ -80,14 +80,15 @@ elif HOW == "mouse":
 elif HOW == "pad":
     steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
              ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),
-             ("dpdown", "Main menu / Your marine"), ("a", "Player 1 / Name = Doomguy"),
+             ("dpdown", "Main menu / Your marine"), ("a", "Player 1 / Name = "),
              ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Main menu / Your marine"),
              ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / Outpost Outbreak"), ("a", "Choose your skill / Bring on the pain."),
              ("a", "closed"), ("start", "Paused / Resume"), ("start", "closed")]
     said = play("wait:20 " + " ".join("pad:0:%s wait:%d look" % (what, 4 if what[0] == "l" else 9) for what, _ in steps))
     said = [x for x in said if x.startswith("KEY look")]
     for (what, led), saw in zip(steps, said):
-        if led and saw != "KEY look -> " + led:
+        # player 1 is called what the user of the computer is called
+        if led and saw != "KEY look -> " + led and not (led.endswith("= ") and led in saw):
             dltest.fail("%s led to '%s', not to '%s'" % (what, saw[12:], led))
 elif HOW == "style":
     there = "down down down down enter pgup pgup right wait:3 "
