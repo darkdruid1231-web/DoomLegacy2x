@@ -1598,7 +1598,7 @@ void PlayerPawn::PlayerInSpecialSector()
 {
     sector_t *sec;
 
-    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !mp->hexen_push.empty() && pos.z == subsector->sector->floorheight)
+    if ((game.mode == gm_hexen || game.mode == gm_heretic) && !mp->hexen_push.empty() && pos.z == subsector->sector->FloorAt(pos.x, pos.y))
     {
         // Hexen p_spec.c P_PlayerInSpecialSector: Scroll_xxx sectors push a player standing on the floor
         auto it = mp->hexen_push.find(int(subsector->sector - mp->sectors));
@@ -1619,7 +1619,7 @@ void PlayerPawn::PlayerInSpecialSector()
         // while it stands on the floor: sludge every 32 tics, lava every 16 (hit by the lava inflictor, then
         // P_HitFloor). No touching-sector scan, no instant landing damage, no Hexen lava floor rule.
         sec = subsector->sector;
-        if (pos.z == sec->floorheight)
+        if (pos.z == sec->FloorAt(pos.x, pos.y))
         {
             const int kind = sec->special & SS_DAMAGEMASK;
             if (kind == SS_damage_32 && !(mp->maptic & 31))
@@ -1668,7 +1668,7 @@ void PlayerPawn::PlayerInSpecialSector()
 
         specialsector =
             sec->special; // Fab: keep track of what sector type the player's currently in
-        bool onground = (Feet() <= sec->floorheight);
+        bool onground = (Feet() <= sec->FloorAt(pos.x, pos.y));
 
         if (specialsector &&
             ((sec->heightsec != -1 && Feet() <= mp->sectors[sec->heightsec].floorheight) ||

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every effect of the OpenGL renderer changes the view a little and nothing else: the picture stays
-about as bright and as colorful as it was, and the weapon and the status bar stay as they are.
+about as bright and as colorful as it was, and the weapon and the status bar stay as they are
+(but for a redrawn status bar).
 Bloom used to darken everything, ambient occlusion turned it red, fog black and sunbeams white.
 
 Usage: run_gl_effects.py <DOOM1.WAD> <2x dir>
@@ -22,6 +23,11 @@ EFFECTS = {
     "deferred": ["gr_deferred 1"],
     "deferred, shiny": ["gr_deferred 1", "gr_specular 0.3"],
     "reflections": ["gr_deferred 1", "gr_ssr 1"],
+    "redrawn": ["gr_redraw 2"],
+    "grain": ["gr_grain 20"],
+    "solid": ["gr_solid 2"],
+    "solid, deferred": ["gr_solid 2", "gr_deferred 1"],
+    "redrawn, grain, deferred": ["gr_redraw 2", "gr_grain 20", "gr_deferred 1"],
     "all": ["gr_deferred 1", "gr_ssr 1", "gr_ssao 1", "gr_bloom 1", "gr_godrays 1", "gr_fxaa 1"],
 }
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
@@ -57,8 +63,8 @@ means = [sum(plain[k:cut:3]) / (cut // 3) for k in range(3)]
 for name, picture in pictures.items():
     if name == "none":
         continue
-    if picture[cut:] != plain[cut:]:
-        dltest.fail("%s: the status bar changed" % name)
+    if (picture[cut:] != plain[cut:]) != ("redrawn" in name):  # that one is meant for the status bar too
+        dltest.fail("%s: the status bar %s" % (name, "changed" if picture[cut:] != plain[cut:] else "is not redrawn"))
     changed = sum(a != b for a, b in zip(picture[:cut:3], plain[:cut:3])) / (cut // 3)
     ratio = [sum(picture[k:cut:3]) / (cut // 3) / means[k] for k in range(3)]
     print("%-16s %5.1f%% of the view changed, brightness x %.2f %.2f %.2f" % ((name, changed * 100) + tuple(ratio)))

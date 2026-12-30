@@ -179,6 +179,9 @@ class Map
         float dx, dy; ///< from the lower part of the map to the upper one
     };
     std::vector<stack_t> stacks;
+    std::deque<struct slope_t> slopes; ///< the sectors point into it
+    void SetupSlopes();
+    void AlignPlane(const struct line_t &line, struct sector_t *s, const struct sector_t *to, bool floor);
     std::vector<vec_t<fixed_t>> fountains; ///< white particles
     void SetupStacks(const std::vector<const struct mapthing_t *> &uppers, const std::vector<const struct mapthing_t *> &lowers);
 

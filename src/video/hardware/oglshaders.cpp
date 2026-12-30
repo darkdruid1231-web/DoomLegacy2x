@@ -43,6 +43,7 @@ ShaderProg *normalmap_shaderprog = NULL;
 #include <GL/glu.h>
 #include <map>
 #include <string>
+#include <vector>
 
 static void PrintError()
 {
@@ -156,43 +157,113 @@ static const char *plain_frag_src =
     "in vec3 v_eye;\n"
     "in vec4 v_color;\n"
     "in vec2 v_uv;\n"
+    "uniform sampler2D uNoise;\n"
+    "uniform vec3 uGrain;\n" // the size of the texture on the map, and how strong
     "void main() {\n"
     "    vec4 texel = texture(tex0, v_uv);\n"
+    "    float grain = 0.0;\n"
+    "    if (uGrain.z > 0.0) {\n"
+    // Two octaves, turned against each other so that no pattern shows.  Far away their mipmaps are
+    // even, which fades them out.
+    "        vec2 p = v_uv * uGrain.xy;\n"
+    "        grain = texture(uNoise, p / 19.0).r + texture(uNoise, vec2(p.x + p.y, p.y - p.x) / 41.0).r - 1.0;\n"
+    "        texel.rgb *= 1.0 + uGrain.z * grain;\n"
+    "    }\n"
     "    vec4 c = texel * v_color;\n"
     "    vec3 n = normalize(cross(dFdx(v_eye), dFdy(v_eye)));\n"
     "    if (dot(n, v_eye) > 0.0) n = -n;\n"
+    "    if (uGrain.z > 0.0) {\n" // the light pass sees the grain as bumps
+    "        vec3 px = dFdx(v_eye), py = dFdy(v_eye), a = cross(py, n), b = cross(n, px);\n"
+    "        float d = dot(px, a);\n"
+    "        n = normalize(abs(d) * n - 0.35 * uGrain.z * sign(d) * (dFdx(grain) * a + dFdy(grain) * b));\n"
+    "    }\n"
     "    gNormal = vec4(n * 0.5 + 0.5, 1.0);\n"
     "    gAlbedo = vec4(texel.rgb, 1.0);\n"
     "    float f = clamp(exp(-gl_Fog.density * uFog * abs(v_eye.z)), 0.0, 1.0);\n"
     "    fragColor = vec4(mix(gl_Fog.color.rgb, c.rgb, f), c.a);\n"
     "}\n";
 
+static GLuint noise_tex;
+
+/// White noise with 256 x 256 texels.
+static void MakeNoise()
+{
+    std::vector<GLubyte> v(256 * 256);
+    unsigned r = 1;
+    for (GLubyte &c : v)
+    {
+        r = r * 1664525 + 1013904223;
+        c = r >> 24;
+    }
+    glActiveTexture(GL_TEXTURE0 + 9);
+    glGenTextures(1, &noise_tex);
+    glBindTexture(GL_TEXTURE_2D, noise_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED, GL_UNSIGNED_BYTE, v.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+static GLint plain_fog, plain_grain; ///< its uniforms
+
+/// Makes the plain program once for each context.
+static void NeedPlain()
+{
+    if (plain_prog)
+        return;
+    MakeNoise();
+    plain_prog = new ShaderProg("plain");
+    plain_prog->AttachShader(new Shader("plain_vert", plain_vert_src, true));
+    plain_prog->AttachShader(new Shader("plain_frag", plain_frag_src, false));
+    plain_prog->Link();
+    plain_prog->Use();
+    const GLuint id = plain_prog->GetID();
+    plain_fog = glGetUniformLocation(id, "uFog");
+    plain_grain = glGetUniformLocation(id, "uGrain");
+    glUniform1i(glGetUniformLocation(id, "tex0"), 0);
+    glUniform1i(glGetUniformLocation(id, "uNoise"), 9);
+}
+
+void ShaderProg::ForgetPlain()
+{
+    if (!plain_prog)
+        return;
+    delete plain_prog;
+    plain_prog = NULL;
+    glDeleteTextures(1, &noise_tex);
+}
+
 void ShaderProg::SetPlain(bool on)
 {
-    static SDL_GLContext made_for = NULL;
-    if (on && made_for != SDL_GL_GetCurrentContext())
-    {
-        made_for = SDL_GL_GetCurrentContext();
-        plain_prog = new ShaderProg("plain"); // the old one went with its context
-        plain_prog->AttachShader(new Shader("plain_vert", plain_vert_src, true));
-        plain_prog->AttachShader(new Shader("plain_frag", plain_frag_src, false));
-        plain_prog->Link();
-    }
     plain_on = on;
     if (on)
     {
+        NeedPlain();
         plain_prog->Use();
-        glUniform1i(plain_prog->loc.tex0, 0);
-        glUniform1f(glGetUniformLocation(plain_prog->prog_id, "uFog"), cv_grfog.value ? 1.0f : 0.0f);
+        glUniform1f(plain_fog, cv_grfog.value ? 1.0f : 0.0f);
     }
 }
 
-void ShaderProg::UsePlain()
+void ShaderProg::UsePlain(float width, float height)
 {
-    if (plain_on)
-        plain_prog->Use();
-    else
+    const float grain = width > 0 ? cv_grgrain.value / 100.0f : 0;
+    if (!plain_on && grain <= 0)
+    {
         glUseProgram(0);
+        return;
+    }
+    NeedPlain();
+    plain_prog->Use();
+    glUniform3f(plain_grain, width, height, grain);
+    if (!plain_on)
+        glUniform1f(plain_fog, glIsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    if (grain > 0)
+    {
+        glActiveTexture(GL_TEXTURE0 + 9);
+        glBindTexture(GL_TEXTURE_2D, noise_tex);
+        glActiveTexture(GL_TEXTURE0);
+    }
 }
 
 void ShaderProg::AttachShader(Shader *s)

@@ -7,6 +7,8 @@
 #include <string.h>
 
 #include "command.h"
+#include "g_game.h"
+#include "st_lib.h"
 #include "cvars.h"
 #include "i_video.h"
 #include "r_data.h"
@@ -188,6 +190,88 @@ TEST(SoftwareSkins, TranslationRangeAndNamedColour)
     Z_Free(named);
 
     EXPECT_EQ(NULL, R_BuildSkinTranslation("name = plain\nsprite = PLAY\n"));
+}
+
+TEST(PlayerColors, MonstersTakeThemElsewhereThanTheMarine)
+{
+    EXPECT_FALSE(R_IsSpecies("PLAY"));
+    EXPECT_EQ(R_PlayerTranslation(3, 0, false), R_PlayerTranslation(3, 0, false, "PLAY"));
+    EXPECT_TRUE(R_PlayerTranslation(0, 0, false, "TROO") == NULL); // the first color: as it is
+
+    byte saved[sizeof(translationtables)];
+    memcpy(saved, translationtables, sizeof(saved));
+    for (int c = 0; c < MAXSKINCOLORS; c++)
+        for (int i = 0; i < 256; i++)
+            translationtables[c][i] = byte(i >= 112 && i < 128 ? (c == 3 ? 32 : 192) + i - 112 : i);
+    byte pal[768] = {};
+    int count[256] = {};
+    bool part[256] = {};
+    for (int i = 64; i < 80; i++) // an imp's browns, light to dark
+    {
+        pal[i * 3] = byte(240 - (i - 64) * 14);
+        count[i] = 10;
+        part[i] = true;
+    }
+    static byte tables[MAXSKINCOLORS * 256];
+    R_BuildColorTables(count, pal, part, tables);
+    const byte *red = tables + 3 * 256, *blue = tables + 8 * 256;
+    EXPECT_EQ(32, red[64]); // the lightest
+    for (int i = 64; i < 80; i++)
+    {
+        EXPECT_TRUE(red[i] >= 32 && red[i] < 48) << i;
+        EXPECT_EQ(red[i] - 32, blue[i] - 192) << i;
+        EXPECT_TRUE(i == 64 || red[i] >= red[i - 1]) << i;
+    }
+    EXPECT_GT(red[79], 40);
+    EXPECT_EQ(63, red[63]);
+    EXPECT_EQ(112, red[112]) << "green eyes stay";
+    memcpy(translationtables, saved, sizeof(saved));
+}
+
+TEST(PlayerColors, CommonHue)
+{
+    byte pal[768] = {};
+    auto set = [&pal](int i, int r, int g, int b) { pal[i * 3] = r, pal[i * 3 + 1] = g, pal[i * 3 + 2] = b; };
+    set(1, 150, 100, 50); // brown skin
+    set(2, 90, 60, 30);
+    set(3, 255, 0, 0); // eyes
+    set(4, 120, 120, 120); // metal
+    set(5, 0, 0, 200);
+    int count[256] = {};
+    count[0] = 500, count[1] = 60, count[2] = 50, count[3] = 5, count[4] = 70, count[5] = 10;
+    bool part[256];
+    R_CommonHue(count, pal, part);
+    EXPECT_TRUE(part[1] && part[2]);
+    EXPECT_FALSE(part[0] || part[4] || part[5]);
+    count[4] = 900; // nearly all metal
+    R_CommonHue(count, pal, part);
+    EXPECT_TRUE(part[4]);
+    EXPECT_FALSE(part[1] || part[5]);
+}
+
+namespace
+{
+struct Slider : HudSlider
+{
+    Slider(const int *v) : HudSlider(0, 0, v, 0, 100, NULL) {}
+    void Draw() override { oldval = cval; }
+    int At() const { return cval; }
+};
+} // namespace
+
+TEST(Hud, TheHealthMarkerMovesWithTheTicsNotTheFrames)
+{
+    const tic_t was = game.tic;
+    int health = 100;
+    Slider s(&health);
+    game.tic = 1000;
+    for (int frame = 0; frame < 4; frame++)
+        s.Update(true);
+    EXPECT_EQ(8, s.At());
+    game.tic++;
+    s.Update(true);
+    EXPECT_EQ(16, s.At());
+    game.tic = was;
 }
 
 TEST(FogWater, HashTextureBuildsAnEffect)

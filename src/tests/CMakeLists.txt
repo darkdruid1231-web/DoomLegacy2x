@@ -1306,6 +1306,11 @@ add_test(NAME gl_sky
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_sky.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_sky PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# slopes - the floors that lean in the maps of ZDoom: walked on, and drawn.
+add_test(NAME slopes
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_slope_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(slopes PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 200)
+
 # gl_smoke_railing - a railing is seen through a spectre in front of it (OpenGL, off screen).
 add_test(NAME gl_smoke_railing
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_smoke_railing.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

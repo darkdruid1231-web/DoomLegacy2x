@@ -58,6 +58,8 @@ typedef char GLchar;
 #include "z_ascache.h"
 #include "z_zone.h"
 
+#include "hardware/hw_detail.h"
+#include "hardware/hw_solid.h"
 #include "hardware/oglshaders.h"
 
 const byte *R_BuildGammaTable();
@@ -436,14 +438,47 @@ GLuint Texture::GLPrepare()
     return gl_id;
 }
 
+void Texture::GLRedraw(bool redraw, bool tiles)
+{
+    if (redraw == gl_redrawn || (redraw && !detail::Possible(width, height)))
+        return;
+    if (!redraw)
+    {
+        ClearGLTexture();
+        GLPrepare();
+        return;
+    }
+    const GLuint larger = detail::Redraw(GLPrepare(), width, height, tiles);
+    if (!larger)
+        return;
+    gl_redrawn = true;
+    glDeleteTextures(1, &gl_id);
+    gl_id = larger;
+    gl_param_sig = 0;
+}
+
+GLuint Texture::GLShape(bool held, float &depth)
+{
+    if (!gl_shape)
+        gl_shape = solid::MakeTexture(GLPrepare(), held, gl_depth);
+    depth = gl_depth;
+    return gl_shape;
+}
+
 /// Returns true if texture existed and was deleted. False otherwise.
 bool Texture::ClearGLTexture()
 {
+    if (gl_shape)
+    {
+        glDeleteTextures(1, &gl_shape);
+        gl_shape = 0;
+    }
     if (gl_id != NOTEXTURE)
     {
         glDeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
         gl_param_sig = 0;
+        gl_redrawn = gl_picture = false;
         return true;
     }
     return false;
@@ -945,14 +980,35 @@ Material::TextureRef::TextureRef()
     max_anisotropy = 0.0;
 }
 
+static unsigned gl_level = 1;
+
 void Material::TextureRef::GLSetTextureParams(material_class_t mode)
 {
+    // Texture packs have their own detail.
+    if (mode == TEX_lod)
+    {
+        // the status bar, titles, maps and letters
+        const bool redraw = cv_grredraw.value >= 2 && xscale <= 1 && yscale <= 1;
+        if (redraw ? !t->gl_redrawn : t->gl_picture) // a wall may show the same texture and want it redrawn
+        {
+            t->GLRedraw(redraw, false);
+            t->gl_picture = redraw && t->gl_redrawn;
+        }
+    }
+    else
+        t->GLRedraw(cv_grredraw.value >= (mode == TEX_sprite ? 2 : 1) && xscale <= 1 && yscale <= 1,
+                    mode != TEX_sprite);
     glBindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
 
     // 0 NN, 1 LN, 2 NL, 3 LL. Bit 0 selects the mag filter, so NL stays nearest
     // (a non-zero test made mode 2 bilinear and blurred the default Medium preset).
     GLint magf = mag_filter ? mag_filter : ((cv_grfiltermode.value & 1) ? GL_LINEAR : GL_NEAREST);
     // HACK, relies on the order of the GL numeric constants which should be always the same
+    if (t->gl_redrawn)
+    {
+        magf = GL_LINEAR; // its pixels are no longer those of 1993
+        t->gl_level = gl_level;
+    }
     GLint minf = min_filter ? min_filter : GL_NEAREST_MIPMAP_NEAREST + cv_grfiltermode.value;
 
     // It helps surfaces seen at a slant, so not sprites and graphics.  They are better off without:
@@ -1012,7 +1068,7 @@ int Material::GLUse()
         shader->SetPerMaterialUniforms(glossiness, specularlevel);
     }
     else
-        ShaderProg::UsePlain();
+        ShaderProg::UsePlain(mode == TEX_wall || mode == TEX_floor ? worldwidth : 0, worldheight);
 
     return n;
 }
@@ -1076,6 +1132,16 @@ void material_cache_t::ClearGLTextures()
 
     if (count)
         CONS_Printf("Cleared %d OpenGL textures.\n", count);
+}
+
+void material_cache_t::NewLevelGL()
+{
+    for (Material *m : all_materials)
+        if (m)
+            for (Material::TextureRef &r : m->tex)
+                if (r.t && r.t->gl_redrawn && r.t->gl_level < gl_level)
+                    r.t->ClearGLTexture();
+    gl_level++;
 }
 
 /// Creates a new blank Material in cache or returns an existing one for updating. Does not change

@@ -180,6 +180,7 @@ class HudSlider : public HudWidget
     int oldval, cval;   ///< old and current values
     const int *val;     ///< pointer to current value
     Material **tex;     ///< Slider graphics. See the Draw() implementation.
+    unsigned last_tic = ~0u; ///< game tic of the last step
 
     virtual void Draw();
 

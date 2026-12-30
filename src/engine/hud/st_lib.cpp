@@ -468,33 +468,16 @@ HudSlider::HudSlider(float nx, float ny, const int *v, int mi, int ma, Material 
 
 void HudSlider::Update(bool force)
 {
-    // more like tick()!
-    int i = *val; // marker targets here, moves slowly
-
-    if (i < minval)
-        i = minval;
-    if (i > maxval)
-        i = maxval;
-
-    int delta;
-
-    if (i > cval)
+    // a step for each tic, and there can be several frames to one
+    if (game.tic != last_tic)
     {
-        delta = (i - cval) >> 2;
-        if (delta < 1)
-            delta = 1;
-        else if (delta > 8)
-            delta = 8;
-        cval += delta;
-    }
-    else if (i < cval)
-    {
-        delta = (cval - i) >> 2;
-        if (delta < 1)
-            delta = 1;
-        else if (delta > 8)
-            delta = 8;
-        cval -= delta;
+        last_tic = game.tic;
+        const int i = max(minval, min(maxval, *val)); // marker targets here, moves slowly
+        const int step = max(1, min(8, abs(i - cval) >> 2));
+        if (i > cval)
+            cval += step;
+        else if (i < cval)
+            cval -= step;
     }
 
     if (oldval != cval || force)

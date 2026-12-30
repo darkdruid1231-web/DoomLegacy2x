@@ -408,12 +408,12 @@ subsector_t *Map::FindSubsector(fixed_t x, fixed_t y)
 //  Line openings and vertical ranges
 //==========================================================================
 
-sector_t::zcheck_t sector_t::CheckZ(fixed_t z)
+sector_t::zcheck_t sector_t::CheckZ(fixed_t z, fixed_t floor, fixed_t ceiling) const
 {
-    if (z < floorheight)
+    if (z < floor)
         return SkyFloor() ? z_Sky : z_Wall;
 
-    if (z > ceilingheight)
+    if (z > ceiling)
         return SkyCeiling() ? z_Sky : z_Wall;
 
     for (ffloor_t *rover = ffloors; rover; rover = rover->next)
@@ -531,11 +531,16 @@ range_t sector_t::FindZRange(fixed_t z)
 
 range_t sector_t::FindZRange(const Actor *a)
 {
+    return FindZRange(a, a->pos.x, a->pos.y);
+}
+
+range_t sector_t::FindZRange(const Actor *a, fixed_t x, fixed_t y)
+{
     range_t r;
 
     // start with real ceil and floor
-    r.high = ceilingheight;
-    r.low = floorheight;
+    r.high = CeilingAt(x, y);
+    r.low = FloorAt(x, y);
 
     if (!ffloors)
         return r;
@@ -575,13 +580,18 @@ range_t sector_t::FindZRange(const Actor *a)
 
 void line_opening_t::SubtractFromOpening(const Actor *a, sector_t *s)
 {
-    range_t r = s->FindZRange(a);
+    SubtractFromOpening(a, s, a->pos.x, a->pos.y);
+}
+
+void line_opening_t::SubtractFromOpening(const Actor *a, sector_t *s, fixed_t x, fixed_t y)
+{
+    range_t r = s->FindZRange(a, x, y);
 
     // now see if the opening is changed
     if (r.high < top)
     {
         top = r.high;
-        top_sky = (s->SkyCeiling() && r.high == s->ceilingheight);
+        top_sky = (s->SkyCeiling() && r.high == s->CeilingAt(x, y));
     }
 
 #if 0
@@ -601,7 +611,7 @@ void line_opening_t::SubtractFromOpening(const Actor *a, sector_t *s)
     if (r.low > bottom)
     {
         bottom = r.low;
-        bottom_sky = (s->SkyFloor() && r.low == s->floorheight);
+        bottom_sky = (s->SkyFloor() && r.low == s->FloorAt(x, y));
         bottompic = s->floorpic;
     }
     else if (r.low < lowfloor)

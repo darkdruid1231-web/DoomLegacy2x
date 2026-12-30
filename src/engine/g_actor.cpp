@@ -662,7 +662,7 @@ float Actor::GetSectorFriction(float &mf) const
         bool water = sec->heightsec >= 0;
         fixed_t modelfloor = water ? mp->sectors[sec->heightsec].floorheight : fixed_t(0);
 
-        if (friction::OnSectorFloor(pos.z.value(), sec->floorheight.value(), compat::Get().mbf,
+        if (friction::OnSectorFloor(pos.z.value(), sec->FloorAt(pos.x, pos.y).value(), compat::Get().mbf,
                                     water, modelfloor.value()) &&
             sec->friction < best)
         {
@@ -1029,7 +1029,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         // do not stop sliding if halfway off a step with some momentum
         if (vel.x > SLIDESPEED || vel.x < -SLIDESPEED || vel.y > SLIDESPEED || vel.y < -SLIDESPEED)
         {
-            if (floorz != subsector->sector->floorheight)
+            if (floorz != subsector->sector->FloorAt(pos.x, pos.y))
                 return;
         }
     }
@@ -1069,7 +1069,7 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
         {
             sec = node->m_sector;
 
-            if ((sec->special & SS_friction) && (pos.z <= sec->floorheight))
+            if ((sec->special & SS_friction) && (pos.z <= sec->FloorAt(pos.x, pos.y)))
                 if (fri == normal_friction || fri > sec->friction)
                 {
                     fri = sec->friction;
@@ -1572,7 +1572,7 @@ void Actor::CheckWater()
 
     // see if we are in water, and set some flags for later
     sector_t *sector = subsector->sector;
-    fixed_t fz = sector->floorheight;
+    fixed_t fz = sector->FloorAt(pos.x, pos.y);
     int oldeflags = eflags;
 
     is_drowning = false;
@@ -1594,7 +1594,7 @@ void Actor::CheckWater()
                 is_drowning = true; // 1x p_mobj.c:2042
         }
         else
-            fz = sector->floorheight + 0.25f; // water texture
+            fz = sector->FloorAt(pos.x, pos.y) + 0.25f; // water texture
 
         if (Feet() <= fz && Top() > fz)
             eflags |= MFE_TOUCHWATER;
@@ -1652,7 +1652,7 @@ void Actor::CheckWater()
 /// Creates a splash if needed and returns the floor type
 int Actor::HitFloor()
 {
-    if (floorz != subsector->sector->floorheight)
+    if (floorz != subsector->sector->FloorAt(pos.x, pos.y))
     { // don't splash if landing on the edge above water/lava/etc....
         return FLOOR_SOLID;
     }

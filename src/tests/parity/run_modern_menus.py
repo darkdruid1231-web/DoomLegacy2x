@@ -303,6 +303,9 @@ elif HOW == "video":
     expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Glow size = 125%",
            "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
            "right -> Video: Lights / Bloom strength = 45%")
+    said = gl(VIDEO + "pgdn pgdn down down right down right right down right right look esc esc")
+    expect(said, "right -> Video: Textures / Redraw textures = Walls and floors",
+           "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 10%")
     said = gl("wait:20 esc down down down enter pgdn pgdn down look down down down down enter pgdn pgdn pgdn "
               "down look down down look down down look")
     expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
@@ -316,7 +319,7 @@ elif HOW == "video":
     if not any("With the settings of now" in x for x in dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))):
         dltest.fail("nothing was measured")
     # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
-    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 "
+    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 do:gr_fxaa=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "
        "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"])
     shots = [open(os.path.join(T, x), "rb").read()[54:] for x in sorted(os.listdir(T)) if x.endswith(".bmp")]

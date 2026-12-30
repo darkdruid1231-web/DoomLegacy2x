@@ -1011,6 +1011,11 @@ bool spritepres_t::Update(int advance)
     return true;
 }
 
+const char *spritepres_t::SpriteName() const
+{
+    return spritenames[state->sprite];
+}
+
 spriteframe_t *spritepres_t::GetFrame()
 {
     if (!spr)
@@ -1040,6 +1045,7 @@ bool spritepres_t::Draw(const Actor *p)
 
     Material *mat;
     bool flip;
+    float turn = 0; // sine of the angle between the side it shows and the nearest one that was drawn
 
     // decide which patch to use for sprite relative to player
     if (sprframe->rotate)
@@ -1048,7 +1054,9 @@ bool spritepres_t::Draw(const Actor *p)
         float dx = p->pos.x.Float() - oglrenderer->x;
         float dy = p->pos.y.Float() - oglrenderer->y;
         angle_t ang = (angle_t)((double)atan2(dy, dx) * (0x80000000UL / M_PI));
-        unsigned int rot = (ang - p->yaw + (unsigned int)(ANG45 / 2) * 9) >> 29;
+        const angle_t side = ang - p->yaw + (unsigned int)(ANG45 / 2) * 9;
+        const unsigned int rot = side >> 29;
+        turn = sinf(float(0.5 - (side & (ANG45 - 1)) / double(ANG45)) * float(M_PI / 4));
         mat = sprframe->tex[rot & 7];
         flip = sprframe->flip[rot & 7];
     }
@@ -1087,6 +1095,6 @@ bool spritepres_t::Draw(const Actor *p)
     int lightlevel = -1; // fullbright
     if (!(state->frame & TFF_FULLBRIGHT) && p->subsector && p->subsector->sector)
         lightlevel = p->subsector->sector->lightlevel;
-    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel);
+    oglrenderer->DrawSpriteItem(p->pos, mat, flags, alpha, lightlevel, turn);
     return true;
 }

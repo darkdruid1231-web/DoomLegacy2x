@@ -437,6 +437,14 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
 
     fixed_t oldx = pos.x;
     fixed_t oldy = pos.y;
+    // What walks on a slope stays on it, up and down.  Where two do not quite meet, the way up is a step, which
+    // the view of a player goes over smoothly.
+    const fixed_t climb = ccc->op.bottom - pos.z, went = abs(newpos.x - oldx) + abs(newpos.y - oldy);
+    if (pos.z == floorz && vel.z <= 0 && !floor_thing && !(flags & (MF_NOGRAVITY | MF_NOCLIPLINE | MF_MISSILE)) &&
+        !(eflags & MFE_FLY) &&
+        (subsector->sector->floorslope || mp->GetSubsector(newpos.x, newpos.y)->sector->floorslope) &&
+        climb <= went / 2 && -climb <= went)
+        newpos.z = ccc->op.bottom;
     pos = newpos;
 
     // added:28-02-98:
@@ -454,7 +462,7 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
     // Heretic fake water...
     // (vanilla Heretic P_TryMove clips the feet of anything over a liquid floor, airborne or not)
     if ((flags2 & MF2_FOOTCLIP) && (subsector->sector->floortype >= FLOOR_LIQUID) &&
-        (game.mode == gm_heretic || Feet() == subsector->sector->floorheight))
+        (game.mode == gm_heretic || Feet() == subsector->sector->FloorAt(pos.x, pos.y)))
         floorclip = FOOTCLIPSIZE;
     else
         floorclip = 0;
@@ -891,14 +899,14 @@ static bool PIT_CheckLine(line_t *ld)
     if (s->validcount != validcount)
     {
         s->validcount = validcount;
-        PC_data.op.SubtractFromOpening(tmthing, s);
+        PC_data.op.SubtractFromOpening(tmthing, s, PC_data.x, PC_data.y);
     }
 
     s = ld->backsector;
     if (s->validcount != validcount)
     {
         s->validcount = validcount;
-        PC_data.op.SubtractFromOpening(tmthing, s);
+        PC_data.op.SubtractFromOpening(tmthing, s, PC_data.x, PC_data.y);
     }
 
     if (PC_data.op.top < old_top)
@@ -979,7 +987,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         PC_data.skyimpact = false;
         PC_data.ceilingline = NULL;
         PC_data.op.Reset();
-        PC_data.op.SubtractFromOpening(this, ss->sector); // NOTE: uses the Actor z coordinate!
+        PC_data.x = p.x;
+        PC_data.y = p.y;
+        PC_data.op.SubtractFromOpening(this, ss->sector, p.x, p.y); // NOTE: uses the Actor z coordinate!
         PC_data.floor_pic = ss->sector->floorpic;
         PC_data.op.lowfloor = PC_data.op.bottom; // necessary if no lines are encountered...
     }
@@ -1833,6 +1843,24 @@ Actor *Actor::AimLineAttack(angle_t ang, float distance, float &sinpitch, bool f
     return target_actor;
 }
 
+/// Does the trace go through a leaning floor or ceiling of s before it is at height z, at frac?
+bool trace_t::HitSlope(sector_t *s, bool floor, float z)
+{
+    const vec_t<fixed_t> p = Point(frac);
+    const slope_t &sl = floor ? *s->floorslope : *s->ceilingslope;
+    const float below = (floor ? s->FloorAt(p.x, p.y) : s->CeilingAt(p.x, p.y)).Float() - z;
+    if (floor ? below <= 0 : below >= 0)
+        return false;
+    // the plane rises along the trace too, so go back by how fast the two come together
+    const float rise = (delta.x.Float() * sl.gx + delta.y.Float() * sl.gy) / (1 << 24);
+    const float closing = rise - sin_pitch * length;
+    if (closing != 0 && below / closing > 0 && below / closing < frac)
+        frac -= below / closing;
+    lastz = start.z + sin_pitch * length * frac;
+    hitsky = floor ? s->SkyFloor() : s->SkyCeiling();
+    return true;
+}
+
 /// helper function for traces, updates lastz
 /// \param[in] s sector to check
 /// \return true if we hit a Z-plane (and thus modified frac)
@@ -1842,6 +1870,20 @@ bool trace_t::HitZPlane(sector_t *s)
 
     float dz = sin_pitch * length * frac;
     lastz = start.z + dz; // z at intercept
+
+    // a slope: the height counts where the trace meets it
+    if (s->floorslope && r.low == s->floorheight)
+    {
+        if (HitSlope(s, true, lastz.Float()))
+            return true;
+        r.low = lastz;
+    }
+    if (s->ceilingslope && r.high == s->ceilingheight)
+    {
+        if (HitSlope(s, false, lastz.Float()))
+            return true;
+        r.high = lastz;
+    }
 
     if (lastz > r.high) // hit ceiling
     {
@@ -1869,6 +1911,12 @@ bool trace_t::HitZPlane(sector_t *s)
 */
 static bool trace_hit_zplane = false; ///< the last LineTrace ended on a floor or ceiling
 static float trace_range = 1;         ///< the weapon range of the last LineTrace (vanilla attackrange)
+
+static sector_t::zcheck_t CheckBehind(const sector_t *s)
+{
+    const vec_t<fixed_t> p = trace.Point(trace.frac);
+    return s->CheckZ(trace.lastz, s->FloorAt(p.x, p.y), s->CeilingAt(p.x, p.y));
+}
 
 static bool PTR_LineTrace(intercept_t *in)
 {
@@ -1939,7 +1987,7 @@ static bool PTR_LineTrace(intercept_t *in)
             {
                 // HitZPlane updated trace.lastz
                 // Let's see what happens with backsector geometry:
-                switch (li->sideptr[!side]->sector->CheckZ(trace.lastz))
+                switch (CheckBehind(li->sideptr[!side]->sector))
                 {
                     case sector_t::z_Open: // went thru, shot continues
                         return true;

@@ -262,9 +262,9 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
 
     // NOTE: We need a proper z coordinate for CheckPosition (due to fake floors!)
     if (nz == ONFLOORZ || nz == FLOATRANDZ)
-        a->pos.z = s->floorheight + spawnheight; // from floor up
+        a->pos.z = s->FloorAt(a->pos.x, a->pos.y) + spawnheight; // from floor up
     else if (nz == ONCEILINGZ)
-        a->pos.z = s->ceilingheight - a->height - spawnheight; // from ceiling down
+        a->pos.z = s->CeilingAt(a->pos.x, a->pos.y) - a->height - spawnheight; // from ceiling down
 
     Actor *saved_tmthing = P_GetTmThing(); // vanilla P_SpawnMobj leaves the P_CheckPosition globals alone
     position_check_t *ccc =
@@ -280,8 +280,8 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     // merely touches.  Real movement later recomputes floorz/ceilingz from the full position check.
     if (!s->ffloors)
     {
-        a->floorz = s->floorheight;
-        a->ceilingz = s->ceilingheight;
+        a->floorz = s->FloorAt(a->pos.x, a->pos.y);
+        a->ceilingz = s->CeilingAt(a->pos.x, a->pos.y);
     }
     else
     {
@@ -315,7 +315,7 @@ Actor *Map::SpawnActor(Actor *a, fixed_t spawnheight)
     }
 
     if ((a->flags2 & MF2_FOOTCLIP) && (a->subsector->sector->floortype >= FLOOR_LIQUID) &&
-        (a->floorz == a->subsector->sector->floorheight))
+        (a->floorz == a->subsector->sector->FloorAt(a->pos.x, a->pos.y)))
         a->floorclip = FOOTCLIPSIZE;
     else
         a->floorclip = 0;
