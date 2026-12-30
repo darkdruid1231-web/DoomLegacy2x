@@ -65,7 +65,7 @@ static void PNG_error(png_struct *png_p, const char *msg)
 
 static void PNG_warning(png_struct *png_p, const char *msg)
 {
-    I_Error("PNG warning: %s", msg);
+    CONS_Printf("PNG warning: %s\n", msg); // the picture is still good
 }
 
 //=========================================

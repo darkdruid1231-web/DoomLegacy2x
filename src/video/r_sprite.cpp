@@ -732,7 +732,11 @@ sprite_t *spritecache_t::Load(const char *p)
         {
             case -1:
                 // no rotations were found for that frame at all
-                I_Error("No patches found for sprite %s frame %c", p, i + 'A');
+                // (Chex Quest 3 has left one out that its monster never shows)
+                for (l = 0; l < maxframe && sprtemp[l].rotate == -1; l++)
+                    ;
+                CONS_Printf("No patches found for sprite %s frame %c\n", p, i + 'A');
+                sprtemp[i] = sprtemp[l];
                 break;
 
             case 0:

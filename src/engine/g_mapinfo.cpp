@@ -403,9 +403,7 @@ static parsercmd_t MAPINFO_MAP_commands[] = {
      "next",
      MI_offset(warpnext)}, // Hexen 'next' refers to warptrans numbers, not levelnums!
 
-    // TODO implement ZDoom lumpname-fields?
-    //{P_ITEM_STR16, "next", MI_offset(nextmaplump)},
-    //{P_ITEM_STR16, "secretnext", MI_offset(secretmaplump)},
+    // ZDoom: "next" and "secretnext" with the name of a map are read in ReadZDoomMapLine
 
     // our own solution (because the Hexen way SUCKS and ZDoom is not much better :)
     {P_ITEM_INT_INT,
@@ -427,6 +425,15 @@ static parsercmd_t MAPINFO_MAP_commands[] = {
     {P_ITEM_STR, "intermusic", MI_offset(intermusic)},
 
     {P_ITEM_STR, "picname", MI_offset(namepic)},
+    {P_ITEM_STR, "titlepatch", MI_offset(namepic)}, // ZDoom
+
+    // ZDoom, without a counterpart here
+    {P_ITEM_IGNORE, "nointermission", 0},
+    {P_ITEM_IGNORE, "nosoundclipping", 0},
+    {P_ITEM_IGNORE, "noinfighting", 0},
+    {P_ITEM_IGNORE, "sucktime", 0},
+    {P_ITEM_IGNORE, "specialaction_exitlevel", 0},
+    {P_ITEM_IGNORE, "specialaction_lowerfloor", 0},
 
     {P_ITEM_IGNORE, "cd_start_track", 0},
     {P_ITEM_IGNORE, "cd_end1_track", 0},
@@ -527,7 +534,8 @@ void UMI_LoadAll()
 static void ApplyChexQuest(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap,
                            vector<Episode *> &episodes)
 {
-    if (!D_IsChexQuest())
+    // Chex Quest 3 has a MAPINFO with its own names, texts and episodes
+    if (!D_IsChexQuest() || !strcasecmp(game.mapinfo_lump.c_str(), "MAPINFO"))
         return;
 
     static const char *levelnames[5] = {"E1M1: Landing Zone", "E1M2: Storage Facility",
@@ -689,6 +697,140 @@ static void ApplyUMAPINFO(map<int, MapInfo *> &mapinfo, vector<Episode *> &episo
     }
 }
 
+//==============================================================
+//   ZDoom: texts of the LANGUAGE lumps, maps given by name
+//==============================================================
+
+typedef map<string, string> texts_t;
+
+static string Upper(string s)
+{
+    for (char &c : s)
+        c = toupper((unsigned char)c);
+    return s;
+}
+
+/// Adds the texts of one LANGUAGE lump: [enu default] NAME = "text" "more text";
+/// Sections of other languages than English are passed over.
+static void ReadLanguage(int lump, texts_t &texts)
+{
+    const int len = fc.LumpLength(lump);
+    if (len <= 0)
+        return;
+    string b(len, '\0');
+    fc.ReadLump(lump, &b[0]);
+
+    string name, value;
+    bool ours = true, in_value = false;
+    for (size_t i = 0; i < b.size();)
+    {
+        const char c = b[i];
+        if (!b.compare(i, 2, "//"))
+            i = min(b.find('\n', i), b.size());
+        else if (!b.compare(i, 2, "/*"))
+        {
+            const size_t end = b.find("*/", i + 2);
+            i = (end == string::npos) ? b.size() : end + 2;
+        }
+        else if (c == '[')
+        {
+            const size_t end = min(b.find(']', i), b.size());
+            const string langs = Upper(b.substr(i, end - i));
+            ours = langs.find("ENU") != string::npos || langs.find("DEFAULT") != string::npos;
+            i = end + 1;
+        }
+        else if (c == '"')
+        {
+            for (i++; i < b.size() && b[i] != '"'; i++)
+            {
+                if (b[i] != '\\' || i + 1 >= b.size())
+                    value += b[i];
+                else if (b[++i] == 'n')
+                    value += '\n';
+                else
+                    value += b[i];
+            }
+            i++;
+        }
+        else if (c == '=')
+        {
+            in_value = true;
+            value.clear();
+            i++;
+        }
+        else if (c == ';')
+        {
+            if (ours && in_value && !name.empty())
+                texts[Upper(name)] = value;
+            in_value = false;
+            name.clear();
+            i++;
+        }
+        else if (!in_value && (isalnum((unsigned char)c) || c == '_'))
+        {
+            name.clear();
+            while (i < b.size() && (isalnum((unsigned char)b[i]) || b[i] == '_'))
+                name += b[i++];
+        }
+        else
+            i++;
+    }
+}
+
+/// The text of a name, or the name if there is none.
+static string LookupText(const texts_t &texts, const string &name)
+{
+    texts_t::const_iterator i = texts.find(Upper(name));
+    return i == texts.end() ? name : i->second;
+}
+
+/// Is this the start of 'lookup NAME'?  Then the text goes into result.
+static bool ReadLookup(const char *s, const texts_t &texts, string &result)
+{
+    char word[17], name[61];
+    if (sscanf(s, "%16s \"%60[^\"]\"", word, name) != 2 && sscanf(s, "%16s %60s", word, name) != 2)
+        return false;
+    if (strcasecmp(word, "lookup"))
+        return false;
+    result = LookupText(texts, name);
+    return true;
+}
+
+/// The number of a map that has none in its MAPINFO entry: 23 for E2M3, 7 for MAP07, else 0.
+static int NumberOfMap(const char *lumpname)
+{
+    int e, m, end = 0;
+    if (sscanf(lumpname, "%*1[eE]%1d%*1[mM]%1d%n", &e, &m, &end) == 2 && end && !lumpname[end])
+        return e * 10 + m;
+    if (sscanf(lumpname, "%*1[mM]%*1[aA]%*1[pP]%2d", &m) == 1)
+        return m;
+    return 0;
+}
+
+/// The lines of a map block that hold names of maps where Hexen has numbers.
+/// \return false if it is not such a line
+static bool ReadZDoomMapLine(const char *line, MapInfo *info)
+{
+    char cmd[31], value[61];
+    if (sscanf(line, "%30s \"%60[^\"]\"", cmd, value) != 2 && sscanf(line, "%30s %60s", cmd, value) != 2)
+        return false;
+
+    if (!strcasecmp(cmd, "secretnext"))
+        info->secretmaplump = value;
+    else if (!strcasecmp(cmd, "next") && !isdigit((unsigned char)value[0]))
+        info->nextmaplump = value;
+    else if (!strcasecmp(cmd, "levelnum"))
+    {
+        // the maps of the episodes keep the numbers they have everywhere here, 11 for E1M1
+        const int n = atoi(value);
+        if (n > 0 && toupper((unsigned char)info->lumpname[0]) != 'E')
+            info->mapnumber = n;
+    }
+    else
+        return false;
+    return true;
+}
+
 /// Reads the MAPINFO lump, filling mapinfo and clustermap with data
 int GameInfo::Read_MAPINFO()
 {
@@ -722,6 +864,11 @@ int GameInfo::Read_MAPINFO()
     MapInfo *info = NULL;
     MapInfo def; // default map
 
+    texts_t texts;
+    for (unsigned f = 0; f < fc.Size(); f++)
+        for (int k = -1; (k = fc.FindNumForNameFile("LANGUAGE", f, k < 0 ? 0 : (k & 0xFFFF) + 1)) != -1;)
+            ReadLanguage(k, texts);
+
     p.RemoveComments(';');
     p.DeleteChars('\r');
     while (p.NewLine())
@@ -730,8 +877,18 @@ int GameInfo::Read_MAPINFO()
         char *start = p.Pointer(); // small hack, store location
         i = p.GetString(line, 30); // pass whitespace, read first word
 
+        if (!strncmp(line, "//", 2))
+            continue; // a comment
+
         // block starters?
-        if (!strcasecmp(line, "DEFAULTMAP"))
+        if (!strcasecmp(line, "CLEAREPISODES"))
+        {
+            for (Episode *e : episodes)
+                delete e;
+            episodes.clear();
+            parsestate = PS_CLEAR;
+        }
+        else if (!strcasecmp(line, "DEFAULTMAP"))
         {
             // default map definition block begins
             parsestate = PS_MAP;
@@ -745,6 +902,7 @@ int GameInfo::Read_MAPINFO()
             // standard:  map xxx   nicename 2
             // shorthand: map MAP02 nicename
             // old Hexen: map 2     nicename
+            // ZDoom:     map E1M1  lookup NAME
 
             i = sscanf(p.Pointer(), "%16s \"%60[^\"]\" %d", ln, line, &n);
             if (i == 1) // nicename not quoted
@@ -776,16 +934,18 @@ int GameInfo::Read_MAPINFO()
                 }
                 else
                 {
-                    // lumpname must be in MAPxx format
-                    i = sscanf(ln, "MAP%2d", &n);
+                    // MAPxx or ExMy; ZDoom may give any other a number with 'levelnum'
                     info->lumpname = ln;
-                    info->mapnumber = n;
+                    info->mapnumber = NumberOfMap(ln);
                 }
             }
             else
                 CONS_Printf(" Bad map definition at char %d!\n", p.Location());
 
             info->nicename = line;
+            const char *after = strstr(p.Pointer(), ln); // the rest of the line, without the lump name
+            if (after)
+                ReadLookup(after + strlen(ln), texts, info->nicename);
 
             // check that the map can be found
             const char *temp = info->lumpname.c_str();
@@ -843,11 +1003,17 @@ int GameInfo::Read_MAPINFO()
                     break;
 
                 case PS_MAP:
+                    if (ReadZDoomMapLine(start, info))
+                        break;
                     p.SetPointer(start);
                     p.ParseCmd(MAPINFO_MAP_commands, (char *)info);
                     break;
 
                 case PS_CLUSTERDEF:
+                    if (!strcasecmp(line, "exittext") && ReadLookup(p.Pointer(), texts, cl->exittext))
+                        break;
+                    if (!strcasecmp(line, "entertext") && ReadLookup(p.Pointer(), texts, cl->entertext))
+                        break;
                     p.SetPointer(start);
                     p.ParseCmd(MAPINFO_CLUSTERDEF_commands, (char *)cl);
                     break;
@@ -864,6 +1030,8 @@ int GameInfo::Read_MAPINFO()
     for (i = 0; i < n; i++)
     {
         info = tempinfo[i];
+        if (info->mapnumber <= 0 && NumberOfMap(info->lumpname.c_str()) == 0 && !IsNumeric(info->lumpname.c_str()))
+            info->mapnumber = 1000 + i; // a name without a number and no 'levelnum', as TITLEMAP
         int j = info->mapnumber;
 
         if (mapinfo.count(j)) // already there
@@ -918,6 +1086,23 @@ int GameInfo::Read_MAPINFO()
             clustermap.erase(t);
             delete cl;
         }
+    }
+
+    // ZDoom: the next maps by name. What is no map (EndGame1, endbunny) ends the game.
+    for (r = mapinfo.begin(); r != mapinfo.end(); r++)
+    {
+        info = r->second;
+        for (mapinfo_iter_t k = mapinfo.begin(); k != mapinfo.end(); k++)
+        {
+            if (!k->second->found)
+                continue;
+            if (!strcasecmp(k->second->lumpname.c_str(), info->nextmaplump.c_str()))
+                info->nextlevel = k->first;
+            if (!strcasecmp(k->second->lumpname.c_str(), info->secretmaplump.c_str()))
+                info->secretlevel = k->first;
+        }
+        if (!info->secretmaplump.empty() && info->secretlevel < 0)
+            info->secretlevel = info->nextlevel;
     }
 
     // time to unravel the warptrans numbering.

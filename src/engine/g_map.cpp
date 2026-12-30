@@ -1965,7 +1965,7 @@ int ResolveExitMap(const MapInfo *info, int next)
 
     // 1x g_game.c:2708: the original Chex Quest ends at E1M5, but not in deathmatch (1x sets
     // lev_next there, and G_DoCompleted overwrites it at once)
-    if (D_IsChexQuest() && !D_ModifiedGame() && info->mapnumber == 15 && !cv_deathmatch.value)
+    if (D_IsChexQuest() && !D_ModifiedGame() && info->nextmaplump.empty() && info->mapnumber == 15 && !cv_deathmatch.value)
         next = -1;
 
     return next;

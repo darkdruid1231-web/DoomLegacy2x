@@ -129,6 +129,10 @@ class MapInfo
     int nextlevel;   ///< next map number (normal Doom exit)
     int secretlevel; ///< next map number (Doom secret exit)
 
+    // ZDoom names the next map by its lump; Read_MAPINFO turns the names into the numbers above
+    string nextmaplump;
+    string secretmaplump;
+
     bool doublesky;
     bool lightning;
     string sky1;
