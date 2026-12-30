@@ -1810,6 +1810,9 @@ void Map::SetupSky()
     // original DOOM determined the sky texture to be used
     // depending on the current episode, and the game version.
 
+    if (rendermode == render_opengl)
+        materials.NewLevelGL();
+
     if (info->sky1.empty())
         info->sky1 = "SKY1";
 

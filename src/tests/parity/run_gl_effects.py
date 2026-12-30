@@ -22,6 +22,9 @@ EFFECTS = {
     "deferred": ["gr_deferred 1"],
     "deferred, shiny": ["gr_deferred 1", "gr_specular 0.3"],
     "reflections": ["gr_deferred 1", "gr_ssr 1"],
+    "redrawn": ["gr_redraw 2"],
+    "grain": ["gr_grain 20"],
+    "redrawn, grain, deferred": ["gr_redraw 2", "gr_grain 20", "gr_deferred 1"],
     "all": ["gr_deferred 1", "gr_ssr 1", "gr_ssao 1", "gr_bloom 1", "gr_godrays 1", "gr_fxaa 1"],
 }
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))

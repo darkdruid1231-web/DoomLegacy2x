@@ -171,6 +171,8 @@ class Texture : public cacheitem_t
     GLuint gl_id;     ///< OpenGL handle. Accessed using GLPrepare().
   public:
     unsigned gl_param_sig = 0; ///< signature of the sampler params last applied (0 = none); lets Material skip redundant glTexParameter calls
+    bool gl_redrawn = false; ///< the OpenGL texture is a larger one, see hw_detail.h
+    unsigned gl_level = 0;   ///< which level it was last seen in, counted from the start of the program
   protected:
     static const GLuint NOTEXTURE = 0;
 
@@ -182,6 +184,9 @@ class Texture : public cacheitem_t
     /// Creates an OpenGL texture if necessary, returns the handle. Uses the virtualized
     /// GLGetData().
     virtual GLuint GLPrepare();
+
+    /// Has it redrawn in more detail, or as it was.  Binds it if anything changed.
+    void GLRedraw(bool redraw, bool tiles);
 
     /// Unloads the texture from OpenGL.
     bool ClearGLTexture();
@@ -623,6 +628,10 @@ class material_cache_t
 
     /// Deletes all OpenGL textures within Materials
     void ClearGLTextures();
+
+    /// A new level begins.  Redrawn textures are large: those that the last one did not show are
+    /// deleted.
+    void NewLevelGL();
 
     /// Returns an existing Material for updating. Does not change reference counts. For animated
     /// materials and NTEXTURE. If none exists, either creates a new blank Material in cache or

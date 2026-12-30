@@ -116,7 +116,10 @@ class ShaderProg : public cacheitem_t
     /// fixed pipeline would write their color where the normals belong.
     static void SetPlain(bool on);
     /// For a surface without a shader: the plain one, or none.
-    static void UsePlain();
+    /// \p width and \p height are its size on the map if it is to have a grain, otherwise 0.
+    static void UsePlain(float width = 0, float height = 0);
+    /// The OpenGL context is about to go.
+    static void ForgetPlain();
 
     GLuint GetID() const { return prog_id; }
 
@@ -167,7 +170,8 @@ class ShaderProg : public cacheitem_t
     {
     }
     static void SetPlain(bool) {}
-    static void UsePlain() {}
+    static void UsePlain(float = 0, float = 0) {}
+    static void ForgetPlain() {}
     GLuint GetID() const { return 0; }
     void AttachShader(Shader *s) {};
     void Link() {};
