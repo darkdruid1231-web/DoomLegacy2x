@@ -66,6 +66,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/oglshaders.h"
 #include "hardware/hw_detail.h"
 #include "game/g_blockmap.h"
+#include "hardware/hw_bend.h"
 #include "hardware/hw_block.h"
 #include "hardware/hw_cast.h"
 #include "hardware/hw_soft.h"
@@ -2223,6 +2224,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     cast::ForgetGL();
     soft::ForgetGL();
     block::ForgetGL();
+    bend::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
         glDeleteTextures(1, &skygen_tex);
@@ -5170,6 +5172,58 @@ void OGLRenderer::DrawBlockItems()
     ShaderProg::UsePlain();
 }
 
+const bend::field_t *OGLRenderer::FieldBetween(Material *a, Material *b, bool flip) const
+{
+    for (Material *m : {a, b})
+        if (!m || m->mode != TEX_sprite || m->shader || m->tex.empty() || !m->tex[0].t)
+            return NULL;
+    // where the first picture begins in the second one, when both hang on the same thing
+    const float dx = flip ? a->leftoffs - b->leftoffs + b->worldwidth - a->worldwidth : b->leftoffs - a->leftoffs;
+    const float dy = SpriteTop(b->topoffs, b->worldheight) - SpriteTop(a->topoffs, a->worldheight);
+    return bend::Between(a->tex[0].t->GLPrepare(), b->tex[0].t->GLPrepare(), a->worldwidth, dx, dy);
+}
+
+void OGLRenderer::AddBentQuad(std::vector<BatchVert> &v, const SpriteQuad &q) const
+{
+    // the corners are: left below, right below, right above, left above
+    const BatchVert &a = q.v[0], &b = q.v[1], &c = q.v[3];
+    const float width = q.m->worldwidth, flip = b.s < a.s ? -1 : 1;
+    const float rx = (b.x - a.x) / width * flip, ry = (b.y - a.y) / width * flip; // to the right on the picture
+    const int nx = q.field->across - 1, ny = std::max(1, int(ceilf((a.t - c.t) * (q.field->down - 1))));
+    std::vector<BatchVert> row[2];
+    for (int j = 0; j <= ny; j++)
+    {
+        row[0].swap(row[1]);
+        row[1].clear();
+        const float fy = float(j) / ny;
+        for (int i = 0; i <= nx; i++)
+        {
+            const float fx = float(i) / nx;
+            BatchVert p = a; // the color and the turn are the same all over
+            p.x += fx * (b.x - a.x);
+            p.y += fx * (b.y - a.y);
+            p.z += fy * (c.z - a.z);
+            p.s += fx * (b.s - a.s);
+            p.t += fy * (c.t - a.t);
+            p.r += fy * (c.r - a.r);
+            p.g += fy * (c.g - a.g);
+            p.b += fy * (c.b - a.b);
+            float right, up;
+            q.field->At(p.s, p.t, right, up);
+            p.x += q.amount * right * rx;
+            p.y += q.amount * right * ry;
+            p.z += q.amount * up;
+            row[1].push_back(p);
+        }
+        for (int i = 0; j && i < nx; i++)
+        {
+            const BatchVert &p0 = row[0][i], &p1 = row[0][i + 1], &p2 = row[1][i + 1], &p3 = row[1][i];
+            for (const BatchVert *p : {&p0, &p1, &p2, &p0, &p2, &p3})
+                v.push_back(*p);
+        }
+    }
+}
+
 void OGLRenderer::SpriteFlush()
 {
     if (sprite_quads.empty())
@@ -5191,6 +5245,11 @@ void OGLRenderer::SpriteFlush()
                 for (int k = 0; k < 3; k++) opaque.back().fog[k] = fog_color[k];
             }
             std::vector<BatchVert> &v = opaque[it->second].v;
+            if (q.field)
+            {
+                AddBentQuad(v, q);
+                continue;
+            }
             v.push_back(q.v[0]); v.push_back(q.v[1]); v.push_back(q.v[2]);
             v.push_back(q.v[0]); v.push_back(q.v[2]); v.push_back(q.v[3]);
         }
@@ -5221,7 +5280,8 @@ void OGLRenderer::SpriteFlush()
     sprite_quads.clear();
 }
 
-void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel, float turn)
+void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int flags, GLfloat alpha, int lightlevel, float turn,
+                                 const bend::field_t *field, float amount)
 {
     // You can't draw the invisible.
     if (!mat)
@@ -5259,6 +5319,8 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         SpriteQuad &q = sprite_quads.back();
         q.m = mat; q.alpha = alpha;
         q.soft = flags & SOFT;
+        q.field = field;
+        q.amount = amount;
         const float *m = cached_mv;
         float ez = m[2] * px + m[6] * py + m[10] * pz + m[14];
         q.depth = -ez;

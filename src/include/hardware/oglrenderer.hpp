@@ -74,6 +74,7 @@
 #include"r_defs.h"
 #include <vector>
 namespace solid { struct light_t; }
+namespace bend { struct field_t; }
 
 class PlayerInfo;
 class Material;
@@ -254,10 +255,12 @@ private:
   /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
   /// then draws opaque sprites per material and translucent ones far to near.
   //@{
-  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; bool soft; };
+  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; bool soft;
+                      const bend::field_t *field; float amount; }; ///< bent that far towards another picture
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
+  void AddBentQuad(std::vector<BatchVert> &v, const SpriteQuad &q) const;
   /// Items that are drawn as models of blocks, see hw_block.h.
   struct BlockItem { Material *m; float x, y, z, yaw, bright; int kind; };
   std::vector<BlockItem> block_items;
@@ -422,7 +425,10 @@ public:
   };
   // lightlevel: sector light 0-255, or -1 for full brightness
   GLfloat draw2d_tint = 1.0f; ///< grey tint for Draw2DGraphic (weapon sprites)
-  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1, float turn = 0);
+  void DrawSpriteItem(const vec_t<fixed_t>& pos, Material *t, int flags, GLfloat alpha, int lightlevel = -1, float turn = 0,
+                      const bend::field_t *field = NULL, float amount = 0);
+  /// How the parts of a move until they are where b has them, see hw_bend.h.
+  const bend::field_t *FieldBetween(Material *a, Material *b, bool flip) const;
 
   void AddBlockItem(const vec_t<fixed_t> &pos, Material *m, angle_t yaw, int lightlevel, int kind);
   bool CheckVis(int fromss, int toss);

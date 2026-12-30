@@ -258,6 +258,7 @@ extern consvar_t cv_grsunazimuth;      ///< Sun compass direction in degrees 0â€
 extern consvar_t cv_grsunaltitude;     ///< Sun elevation in degrees 0â€“89 (Phase 5.3).
 extern consvar_t cv_grspecular;    ///< Blinn-Phong specular strength [0,1] (Phase 5.1).
 extern consvar_t cv_grgrain;  ///< Strength in percent of the grain that the shader adds to walls and floors.
+extern consvar_t cv_grbetween; ///< Monsters bend from one picture to the next.
 extern consvar_t cv_grblocks; ///< Items are models of small blocks, made from their pictures.
 extern consvar_t cv_grsoft; ///< Smoke and fire fade where they touch something, and feet are darker.
 extern consvar_t cv_grsolid; ///< Sprites look solid: 0 no, 1 light falls on them, 2 they turn between two sides too.

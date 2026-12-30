@@ -86,6 +86,8 @@ class spritepres_t : public presentation_t
     sprite_t *spr;
     const class ActorInfo *info; ///< this is used to know which sequence corresponds to which state
     const state_t *state;        ///< animation frames are tied to the states table
+    const state_t *last_picture = NULL; ///< what it showed before this one
+    unsigned picture_tic = 0;           ///< when that changed
 
   public:
     spritepres_t(){};                                ///< simple constructor for unserialization
@@ -101,7 +103,10 @@ class spritepres_t : public presentation_t
     virtual bool Draw(const Actor *p);
     /// The picture of p that is seen from a place on the map, or NULL.
     /// \param turn sine of the angle between that place and the one it was drawn from
-    class Material *SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn) const;
+    class Material *SeenFrom(const Actor *p, float x, float y, bool &flip, float &turn,
+                             const state_t *st = NULL) const;
+    /// The in-between frame that p is in, or NULL.  \p amount is how far it bends.
+    const struct state_t *Bends(const Actor *p, float &amount) const;
     /// Whether it looks different from behind.
     bool HasSides() const;
     /// The palette remap p is drawn with (skin or player colour), or NULL.
