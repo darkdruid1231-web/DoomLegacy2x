@@ -44,6 +44,9 @@ void I_KeepConsole();
 /// The game runs on a Steam Deck.
 bool I_OnSteamDeck();
 
+/// For tests, "tap:X:Y", "click:X:Y" and "swipe:X:Y:X:Y" of -keys.
+bool I_PointerScript(const std::string &command);
+
 /// quits the game
 void I_Quit();
 

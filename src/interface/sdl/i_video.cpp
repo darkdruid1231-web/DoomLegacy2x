@@ -722,6 +722,21 @@ int I_SetVideoMode(int modeNum)
     return 1;
 }
 
+void I_WindowToMenu(float &x, float &y)
+{
+    if (rendermode == render_opengl)
+    {
+        oglrenderer->WindowToMenu(x, y);
+        return;
+    }
+    int w = 1, h = 1;
+    SDL_GetWindowSize(sdlWindow, &w, &h);
+    SDL_RenderCoordinatesFromWindow(sdlRenderer, x * w, y * h, &x, &y); // to the game's own pixels
+    // where Menu::Drawer puts it: vid.centerofs
+    x = (x - (vid.width % BASEVIDWIDTH) / 2) / vid.dupx;
+    y = (y - (vid.height % BASEVIDHEIGHT) / 2) / vid.dupy;
+}
+
 static CV_PossibleValue_t renderer_cons_t[] = {{0, "Default"}, {1, "Software"}, {2, "OpenGL"}, {0, NULL}};
 static void Renderer_OnChange();
 consvar_t cv_renderer = {"renderer", "Default", CV_CALL | CV_NOINIT, renderer_cons_t, Renderer_OnChange};

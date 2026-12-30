@@ -88,3 +88,41 @@ TEST(PadGyro, AHandIsNotQuiteStill)
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).yaw);
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).pitch);
 }
+
+TEST(MenuStick, PressesOnceAndRepeatsWhenHeld)
+{
+    MenuStick s;
+    EXPECT_EQ(s.Tic(0, 0, 1, true), MenuStick::NONE);
+    EXPECT_EQ(s.Tic(0, 1, 1, true), MenuStick::DOWN);
+    int presses = 0;
+    for (int i = 0; i < 13; i++)
+        presses += s.Tic(0, 1, 1, true) != MenuStick::NONE;
+    EXPECT_EQ(presses, 0); // a push is one step
+    for (int i = 0; i < 35; i++)
+        presses += s.Tic(0, 1, 1, true) == MenuStick::DOWN;
+    EXPECT_EQ(presses, 9);
+    EXPECT_EQ(s.Tic(0, 0, 1, true), MenuStick::NONE);
+    EXPECT_EQ(s.Tic(0, -1, 1, true), MenuStick::UP);
+    EXPECT_EQ(s.Tic(-1, 0, 1, true), MenuStick::LEFT);
+    EXPECT_EQ(s.Tic(1, 0, 1, true), MenuStick::RIGHT);
+}
+
+TEST(MenuStick, HasToBeLetGoWhenTheMenuOpens)
+{
+    MenuStick s;
+    EXPECT_EQ(s.Tic(0, -1, 1, false), MenuStick::NONE); // the player walks
+    for (int i = 0; i < 40; i++)
+        EXPECT_EQ(s.Tic(0, -1, 1, true), MenuStick::NONE);
+    s.Tic(0, 0, 1, true);
+    EXPECT_EQ(s.Tic(0, -1, 1, true), MenuStick::UP);
+}
+
+TEST(MenuStick, DoesNotFlutter)
+{
+    MenuStick s;
+    s.Tic(0, 0, 1, true);
+    EXPECT_EQ(s.Tic(0, 0.51f, 1, true), MenuStick::DOWN);
+    EXPECT_EQ(s.Tic(0, 0.45f, 1, true), MenuStick::NONE);
+    EXPECT_EQ(s.Tic(0, 0.51f, 1, true), MenuStick::NONE);
+    EXPECT_EQ(s.Tic(0.6f, 0.51f, 1, true), MenuStick::NONE); // still mostly down
+}

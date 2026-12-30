@@ -52,6 +52,7 @@ struct Device
     int light;               ///< player colour its light shows, -1 none yet
     bool sensing;            ///< the gyroscope is switched on
     bool deck;               ///< the controls of the Steam Deck the game runs on
+    padextras::MenuStick menu_stick;
 };
 
 PadSeats seats;
@@ -236,7 +237,7 @@ void Open(SDL_JoystickID which)
     }
     const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
                                              I_OnSteamDeck());
-    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck};
+    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick()};
 
     char guid[40];
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
@@ -552,6 +553,22 @@ void I_PadTicker(int tics)
 
     for (auto &d : devices)
         Extras(d.second, seats.SeatOf(d.first));
+
+    // the left stick works the menu as the d-pad does
+    for (auto &d : devices)
+    {
+        if (BoundByHand(d.first))
+            continue;
+        float x, y;
+        PadStick(SDL_GetGamepadAxis(d.second.handle, SDL_GAMEPAD_AXIS_LEFTX),
+                 SDL_GetGamepadAxis(d.second.handle, SDL_GAMEPAD_AXIS_LEFTY), x, y);
+        static const int arrows[] = {0, KEY_UPARROW, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW};
+        if (const int press = d.second.menu_stick.Tic(x, y, tics, Menu::TakesArrows()))
+        {
+            menu_pad = d.first;
+            PostKey(arrows[press]);
+        }
+    }
 
     for (auto &d : devices)
     {

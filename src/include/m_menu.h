@@ -195,6 +195,26 @@ class Menu
     /// a message is waiting for y or n
     static bool AsksYesNo();
 
+    /// Arrow keys move something: no message and no text box is in the way.
+    static bool TakesArrows();
+
+    /// A finger or the mouse's pointer: where it is counts, in the 320x200 the menu is drawn in.
+    enum pointer_t
+    {
+        POINTER_MOVE, ///< the mouse, with or without its button
+        POINTER_DOWN,
+        POINTER_DRAG, ///< a finger moves on the screen
+        POINTER_UP,
+        POINTER_GONE, ///< it did not mean it
+    };
+    static void Pointer(pointer_t what, float px, float py);
+
+    /// Whether the menu wants that; not while it waits for a key or button to bind.
+    static bool TakesPointer();
+
+    /// Moves a menu taller than the screen by so many pixels, and the cursor with it.
+    void ScrollBy(int pixels);
+
     /// constructor
     Menu(const char *tpic,
          const char *t,
