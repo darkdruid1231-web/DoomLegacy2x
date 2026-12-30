@@ -40,7 +40,9 @@ enum Page
     GAMES, ///< which game?
     MATCH, ///< the rules of a game on this screen
     LOBBY, ///< who is playing?
-    BUTTONS ///< what the buttons of the controller do
+    BUTTONS, ///< what the buttons of the controller do
+    GRAPHICS, ///< everything about the picture
+    DEFERRED  ///< ... and one part of it
 };
 
 enum OptionTab
@@ -106,6 +108,7 @@ void LobbyPress(int seat, LobbyKey key);
 //@}
 
 std::string Describe();
+void Ticker();
 
 /// What there is to see while another game loads: its title picture.
 void StartLoading(const std::string &iwad);
@@ -121,6 +124,7 @@ std::string SkillName(int skill);
 //@{
 void M_Ask(const char *question, menufunc_t answer); ///< called with 'y' or something else
 void M_Say(const char *text);
+void M_StopMessage(int choice); ///< closes the question, without an answer
 const char *M_SkillText(int skill);
 void M_SaveTo(int slot, const char *description);
 void M_NewGame(int choice);

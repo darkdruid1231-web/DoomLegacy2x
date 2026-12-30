@@ -20,7 +20,7 @@ Legend: Working, Fixed, Partial, Disabled.
 
 ## Quality Settings
 - Quality Preset (cv_glquality): Working
-- Anti-Aliasing (cv_msaa): Working (restart required)
+- Anti-Aliasing (cv_msaa): Working
 - Texture Filter (cv_grfiltermode): Working
 - Anisotropic Filter (cv_granisotropy): Working
 - Dynamic Lighting (cv_grdynamiclighting): Working

@@ -1562,10 +1562,6 @@ void OGLRenderer::InitGLState()
 
     // Register lighting/shadow CVars so they can be toggled via the console.
     // value=1 is already set in the definitions, so features work even before this.
-    cv_grstaticlighting.Reg();
-    cv_grshadows.Reg();
-    cv_grcoronas.Reg();
-    cv_grcoronasize.Reg();
     cv_grdebugwall.Reg();
     cv_grbatchquads.Reg();
     cv_monball_light.Reg();
@@ -1885,8 +1881,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     }
 
     // MSAA — must be set before window/context creation
-    {
-        int msaa = cv_msaa.value;
+    auto ask_msaa = [](int msaa) {
         if (msaa > 0)
         {
             SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
@@ -1897,7 +1892,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
             SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
             SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
         }
-    }
+    };
 
     // Request OpenGL 3.3 compatibility profile (unlocks modern features while
     // keeping legacy fixed-function calls working during the transition)
@@ -1905,36 +1900,34 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
 
-    // We just try to create the window, fullscreen is set once it exists
-    screen = SDL_CreateWindow("Doom Legacy", w, h, surfaceflags);
-    if (!screen && cv_msaa.value > 0)
+    // We just try to create the window, fullscreen is set once it exists.  Some drivers refuse
+    // the smoothing with the window, others only with the context: then fewer samples are tried.
+    for (int msaa = cv_msaa.value;; msaa = msaa > 2 ? msaa / 2 : 0)
     {
-        // MSAA request rejected by driver — fall back to no anti-aliasing
-        CONS_Printf(" MSAA %dx not available, falling back to no anti-aliasing.\n", cv_msaa.value);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
+        ask_msaa(msaa);
         screen = SDL_CreateWindow("Doom Legacy", w, h, surfaceflags);
-    }
-    if (!screen)
-    {
-        CONS_Printf(" Could not obtain requested resolution: %s\n", SDL_GetError());
-        return false;
+        glCtx = screen ? SDL_GL_CreateContext(screen) : NULL;
+        if (glCtx)
+            break;
+        if (!msaa)
+        {
+            CONS_Printf(screen ? " Could not create OpenGL context: %s\n"
+                               : " Could not obtain requested resolution: %s\n", SDL_GetError());
+            return false;
+        }
+        CONS_Printf(" MSAA %dx is not available.\n", msaa);
+        if (screen)
+            SDL_DestroyWindow(screen);
+        screen = NULL;
     }
     SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     I_HandoverPlace(screen);
     I_SetWindowFullscreen(screen, displaymode, w, h);
 
-    // Create OpenGL context
-    glCtx = SDL_GL_CreateContext(screen);
-    if (!glCtx)
-    {
-        CONS_Printf(" Could not create OpenGL context.\n");
-        return false;
-    }
     SDL_GL_MakeCurrent(screen, glCtx);
 
     // VSync
-    SDL_GL_SetSwapInterval(cv_vsync.value);
+    I_SetGLVSync();
 
     // Enable MSAA if the driver provided multisampling
     if (cv_msaa.value > 0)

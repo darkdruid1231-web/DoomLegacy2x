@@ -236,6 +236,7 @@ extern consvar_t cv_vsync;
 extern consvar_t cv_fpslimit;
 extern consvar_t cv_renderer;
 void I_RegisterRendererVar(); ///< cv_renderer starts as what was chosen earlier
+bool OGL_QualityFits(); ///< nothing was changed since the preset was chosen
 extern consvar_t cv_glquality;
 extern consvar_t cv_msaa;
 

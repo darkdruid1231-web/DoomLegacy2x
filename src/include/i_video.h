@@ -54,6 +54,7 @@ struct SDL_Window;
 void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h);
 
 int I_SetVideoMode(int modenum);
+void I_SetGLVSync(); ///< as cv_vsync says
 int I_NumVideoModes();
 const char *I_GetVideoModeName(unsigned modenum);
 int I_GetVideoModeForSize(int w, int h);
