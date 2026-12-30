@@ -30,8 +30,8 @@ TEST(PadButtons, AreCalledWhatIsPrintedOnThem)
 
 TEST(PadLight, EveryPlayerColourHasItsOwn)
 {
-    for (int i = 0; i < 11; i++)
-        for (int j = i + 1; j < 11; j++)
+    for (int i = 0; i < MAXSKINCOLORS; i++)
+        for (int j = i + 1; j < MAXSKINCOLORS; j++)
         {
             Rgb a = Light(i), b = Light(j);
             EXPECT_TRUE(a.r != b.r || a.g != b.g || a.b != b.b) << i << " and " << j;

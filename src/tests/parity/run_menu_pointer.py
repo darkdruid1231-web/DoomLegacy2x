@@ -2,7 +2,7 @@
 """The menu works with a finger, the mouse and the left stick, and the picture behind it is dark
 right to the edges.
 
-Places are in thousandths of the window.  Software needs no screen for this, OpenGL is left out
+These are the classic menus; run_modern_menus.py has the new ones.  Places are in thousandths of the window.  Software needs no screen for this, OpenGL is left out
 where it cannot draw without one.
 
 Usage: run_menu_pointer.py <DOOM1.WAD> <2x dir>
@@ -24,7 +24,7 @@ def play(name, renderer, keys, *args, driver="offscreen", **more):
         args += ("-keys", keys)
     log = os.path.join(work, "run.log")
     dltest.run([dltest.exe(d2), renderer, "-nosound", "-nomonsters", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
-                "-warp", "1", "1"] + list(args), cwd=work, log=log, limit=60, env=env)
+                "-warp", "1", "1", "+menustyle", "Classic"] + list(args), cwd=work, log=log, limit=60, env=env)
     said = dltest.read(*[f for f in (log, os.path.join(work, "stdout.txt")) if os.path.exists(f)])
     return said, [line.split(" -> ", 1) for line in said.splitlines() if line.startswith("KEY ") and " -> " in line]
 

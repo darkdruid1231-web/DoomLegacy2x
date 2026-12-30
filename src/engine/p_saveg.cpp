@@ -55,6 +55,7 @@
 #include "hardware/md3.h"
 #include "m_menu.h"
 #include "m_misc.h"
+#include "save_info.h"
 #include "m_random.h"
 #include "m_swap.h"
 #include "r_data.h"
@@ -2785,6 +2786,7 @@ void GameInfo::SaveGame(int savegameslot, const char *description)
 
     CONS_Printf("Savegame: %d bytes\n", length);
     FIL_WriteFile(filename, buffer, length);
+    SaveInfo_Saved(savegameslot);
 
     Z_Free(buffer);
 

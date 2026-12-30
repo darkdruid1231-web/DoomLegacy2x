@@ -1,0 +1,116 @@
+# Menus
+
+There are two sets of menus. **Options > Menus > Menu style** switches from the modern ones to
+the classic ones at any time, also during a game; **Options > Menu style** in the classic menus
+switches back. On the console it is `menustyle Modern` or `menustyle Classic`. Modern is the
+default, on a Steam Deck and on a desktop.
+
+## The modern menus
+
+They are drawn for 1280x800, the screen of a Steam Deck, and scale to any window of at least
+640x400. A smaller one, and a game built without FreeType, has the classic menus.
+
+- The title picture of the game fills the screen, its demos follow, and any key or button opens
+  the menu. Beside the menu they go on. **Behind the menu** in Options keeps the picture still.
+- A saved game has a picture of where it was made, the map, the skill, the time and the health.
+  They are in a file next to it, `savegame_0.pic` for `savegame_0.sav`, which can be missing.
+- **Continue** in the title menu loads the newest one.
+- Letters, colours, pointer and the bar at the bottom come from the game that is loaded.
+
+| | Keyboard | Controller | Mouse or finger |
+| --- | --- | --- | --- |
+| Move | arrows | d-pad, left stick | point |
+| Choose | Enter, Space | A | click, tap |
+| Back | Esc, Backspace | B | right button, or *Back* in the bar |
+| Change a setting | left, right | left, right | its two arrows |
+| Next tab | Q, E, Page Up, Page Down | LB, RB | click it |
+| Back to default | X | X | *Default* in the bar |
+| Delete a saved game | Y, Delete | Y | *Delete* in the bar |
+| Back to the game | P | Start | *Back to the game* in the bar |
+
+The bar at the bottom shows what works on the page, with the names of the keys or of the
+buttons of the controller, whichever was used last. **Button names** in Options fixes one.
+
+Some pages exist only in the classic menus and open from the modern ones as they are: key
+bindings, server, bot and network options, advanced rules, all video options, video modes,
+hosting and joining. Going back from them leads to the modern menus.
+
+## Choosing the game
+
+**Change game** in the title menu shows the games on this computer with their own title
+pictures. Doom Legacy looks for the usual names (`doom2.wad`, `heretic.wad` and so on, in small
+or capital letters) in the folder it is started from or `DOOMWADDIR`, beside the program, in its
+settings folder, and in the Doom, Heretic, Hexen and Chex Quest folders of every Steam library.
+Freedoom is recognized under any of those names. Strife is shown but cannot be played.
+
+The game starts again with the one you choose, and with the same one the next time (`game.cfg`
+in the settings folder). `-iwad` still decides when it is given. Add-ons given with `-file` are
+not taken along to another game. The first time, with more than one game, the question comes
+before the title menu.
+
+The classic menus cannot change the game. With them a plain list asks before each start.
+
+Each game has six saved games of its own, in `saves/<game>/` in the settings folder. Games saved
+by older versions stay where they are; the game they belong to takes over a copy the first time
+it starts. Doom and Freedoom cannot be told apart by a saved game, so the first of them to start
+gets it.
+
+## Players
+
+How you look only matters where others see it, so **Your marine** (name, color, skin, species)
+is on the Multiplayer page, and in the menu during a game with others. The settings that also
+count when you play alone, crosshair and messages, are in Options too.
+
+**Play on this screen** has the rules of a local game (co-op or deathmatch, level, skill, limits,
+bots), and **Who is playing?** is where everybody joins before it begins, up to eight:
+
+| | Controller | Keyboard and mouse |
+|---|---|---|
+| Join | Start or A on a controller without a player | `+` adds a player without one |
+| Ready | A | Enter |
+| Color | left and right | `Y`, then Color |
+| Name, skin and the rest | Y, in your own part of the picture; everybody at once | `Y` |
+| Leave | B | `X` removes the chosen player |
+| Start | Start | `P` |
+
+The picture is how the screen will be shared, and the controller buzzes when it joins. Player 1
+has the keyboard and mouse, or the controller that opened the page. When somebody leaves, the
+players behind move up. After the game, those with a controller are still there. A new game from
+the title menu is again for one, with the rules as they were. Joining during a level works too.
+
+There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbers; the others
+are made from the closest colors in the palette of the game (`include/skincolors.h`). In team
+play by color each is a team.
+
+## During co-op and deathmatch
+
+With the modern menus, a game with more than one player also shows:
+
+- **Co-op:** name and health over your friends, and everybody's health in the top right corner.
+- **Deathmatch:** your place, who leads, the limits, and who got whom.
+- **Dead:** who got you, the scores, and the button that brings you back.
+- **The scores key** (or button): the list of players, in co-op too.
+- **Several on one screen:** the name and place of each at the top of their part; the limits where
+  the parts meet. With three players the fourth part has the scores.
+- **End of a level:** the first three on a podium, the table, and the next level.
+
+Equal scores share a place. The classic menus keep the classic screens. In a deathmatch without
+teams all can hurt each other; `teamdamage` is about teams and co-op only.
+
+## Pictures of the episodes
+
+An episode shows the map that the game draws between its levels. One without a map of its own
+(the fourth of Doom, those of Freedoom and of most add-ons) shows a view of where it starts.
+A second copy of the program makes that in the background, without a window, in under a second
+(`engine/scenery.cpp`, `-scenery`), and the picture is kept in `pictures/` in the settings folder.
+
+## In the code
+
+`engine/menu/modern.cpp` has the pages, `engine/menu/match_screens.cpp` the co-op and deathmatch
+screens, `video/v_canvas.cpp` draws (both renderers) and
+`engine/save_info.cpp` writes the pictures of the saved games and `engine/game_list.cpp` finds
+the games. `Menu` (`engine/menu/menu.cpp`)
+decides which set is showing. `tests/parity/run_modern_menus.py` tests them, and
+`run_choose_game.py` the choice of game.
+
+The small letters are Saira SemiCondensed (`resources/SairaSemiCondensed-OFL.license`).

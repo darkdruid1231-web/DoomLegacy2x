@@ -260,6 +260,7 @@ static const char ArtiPatchName[][10] = {{"ARTIBOX"},  // none
                                          {"ARTISPED"}, // speed
                                          {"ARTIBMAN"}, // boost mana
                                          {"ARTIBRAC"}, // boost armor
+                                         {"ARTIINVU"}, // icon of the defender
 
                                          {"ARTISKLL"}, // arti_puzzskull
                                          {"ARTIBGEM"}, // arti_puzzgembig
@@ -354,7 +355,7 @@ void ST_LoadHexenData()
     Patch_InvBar[7] = materials.Get("BLACKSQ");
 
     // artifact inventory pics
-    for (i = 0; i <= NUMARTIFACTS; i++)
+    for (i = 0; i < NUMARTIFACTS; i++)
         PatchARTI[i] = materials.Get(ArtiPatchName[i]);
 
     // artifact use flash
@@ -447,7 +448,7 @@ void ST_LoadHereticData()
         Patch_InvBar[i + 8] = materials.GetLumpnum(startLump + i);
 
     // artifact inventory pics
-    for (i = 0; i <= NUMARTIFACTS; i++)
+    for (i = 0; i < NUMARTIFACTS; i++)
         PatchARTI[i] = materials.Get(ArtiPatchName[i]);
 
     // ammo pics

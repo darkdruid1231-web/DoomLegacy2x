@@ -76,6 +76,11 @@ scripting/t_script.cpp
 scripting/t_func.cpp
 automap/am_map.cpp
 menu/menu.cpp
+menu/modern.cpp
+menu/match_screens.cpp
+save_info.cpp
+game_list.cpp
+scenery.cpp
 menu/widget.cpp
 menu/menudef.cpp
 menu/backends/SoftwareRenderBackend.cpp

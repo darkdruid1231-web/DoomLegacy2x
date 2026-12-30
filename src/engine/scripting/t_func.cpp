@@ -3074,9 +3074,9 @@ void SF_SkinColor()
     if (t_argc == 2)
     {
         int colour = intvalue(t_argv[1]);
-        if (colour > botcfg::NUM_COLOURS - 1)
+        if (colour > MAXSKINCOLORS - 1)
         {
-            script_error("SkinColor: skin colour %i > %i\n", colour, botcfg::NUM_COLOURS - 1);
+            script_error("SkinColor: skin colour %i > %i\n", colour, MAXSKINCOLORS - 1);
             return;
         }
         if (colour < 0)

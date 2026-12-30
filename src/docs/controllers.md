@@ -33,6 +33,10 @@ still walks, but the controller does not turn or fire until **Y** closes it.
 The menu also works by touch: tap an item to choose it, tap or drag a slider, swipe a long
 menu, and tap **BACK** at the top left to leave. A tap on the title screen opens it.
 
+In the modern menus (see `menus.md`) the left stick moves too, **LB**/**RB** change the tab,
+**X** puts a setting back to its default, **Y** deletes a saved game, and any button opens
+the menu from the title and the demos.
+
 On a Steam Deck, naming a save or typing an address brings up Steam's keyboard. It stays away
 while a real keyboard is in use. **Steam + X** opens it by hand.
 

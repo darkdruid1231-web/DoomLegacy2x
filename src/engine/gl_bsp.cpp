@@ -461,6 +461,7 @@ void BuildGLNodes(Map* map)
 
     // Step 4: Create glsubsectors
     map->glsubsectors = (subsector_t*)Z_Malloc(map->numsubsectors * sizeof(subsector_t), PU_LEVEL, 0);
+    memset(map->glsubsectors, 0, map->numsubsectors * sizeof(subsector_t)); // no polyobj, floor or lights yet
     map->numglsubsectors = map->numsubsectors;
 
     // Invariant: glsubsectors and subsectors are 1:1 parallel arrays.
@@ -562,6 +563,7 @@ void BuildGLSubsectors(Map *map)
 {
     if (!map->glsubsectors) {
         map->glsubsectors = (subsector_t*)Z_Malloc(map->numsubsectors * sizeof(subsector_t), PU_LEVEL, 0);
+        memset(map->glsubsectors, 0, map->numsubsectors * sizeof(subsector_t));
         for (int i = 0; i < map->numsubsectors; i++) {
             subsector_t *sub = &map->subsectors[i];
             subsector_t *glsub = &map->glsubsectors[i];
@@ -831,6 +833,7 @@ bool BuildGLDataWithBspCompiler(Map* map)
 
     // GL subsectors
     map->glsubsectors = (subsector_t*)Z_Malloc(output.subsectors.size() * sizeof(subsector_t), PU_LEVEL, 0);
+    memset(map->glsubsectors, 0, output.subsectors.size() * sizeof(subsector_t)); // no polyobj yet
     map->numglsubsectors = output.subsectors.size();
     for (size_t i = 0; i < output.subsectors.size(); i++)
     {

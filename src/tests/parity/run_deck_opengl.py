@@ -85,7 +85,7 @@ for name, deck, choice, then in ("to_gl", 0, "OpenGL", "OpenGL"), ("to_soft", 1,
 work = os.path.join(T, "menu")
 os.makedirs(os.path.join(work, "legacy"))
 dltest.run([dltest.exe(d2), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
-            "-warp", "1", "1", "-keys", "wait:10 esc down down enter down down down down down enter look enter down down enter "
+            "-warp", "1", "1", "+menustyle", "Classic", "-keys", "wait:10 esc down down enter down down down down down enter look enter down down enter "
             "wait:10 look quit"], cwd=work, limit=30,
            env=dltest.environment(home=work, SteamDeck=0))
 if dltest.read(os.path.join(work, "legacy", "renderer.cfg")).strip() != "OpenGL":

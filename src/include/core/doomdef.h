@@ -36,7 +36,7 @@ extern char LEGACY_VERSION_BANNER[];
 #define PARANOIA // do some test that never happens but maybe
 
 #define MAXPLAYERNAME 21
-#define MAXSKINCOLORS 11
+#include "skincolors.h" // MAXSKINCOLORS
 
 /// Frame rate, original number of game tics / second.
 #define TICRATE 35

@@ -5,8 +5,10 @@
 #define i_pad_h 1
 
 #include <string>
+#include <vector>
 
 #include "padcontrol.h"
+#include "padextras.h"
 
 union SDL_Event;
 
@@ -38,12 +40,28 @@ void I_PadTicker(int tics);
 /// Fills in what the controller of a seat wants.  False if the seat has none.
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out);
 
+/// \name "Who is playing?", before a game on this screen
+//@{
+/// Those who still have a controller from the last game stay.  \p by_pad: a controller led here,
+/// and if it has no player yet it is player 1's.  Returns how many players there are.
+int I_PadLobby(bool by_pad);
+/// A player leaves: their controller is free, and the players behind them move up.
+void I_PadLeave(int seat);
+/// What a player's controller is called, "" without one.
+std::string I_PadOf(int seat);
+/// The lines of the set-up panel a player has open.  False: it is closed.
+bool I_PadPanel(int seat, std::vector<std::string> &lines, int &cursor);
+//@}
+
 /// For tests, "pad:N:..." of -keys: virtual controller N is plugged in ("on"), pulled ("off"),
 /// pressed ("a", "start"...), held down ("+back"), let go ("-back") or pushed ("ly:-32767").
 bool I_PadScript(const std::string &command);
 
 /// "A: yes, B: no" with the names on the controller that works the menu, "" if none does.
 std::string I_PadYesNo();
+
+/// What is printed on a button of the controller that works the menu (or of any there is).
+std::string I_PadButtonName(padextras::Button b);
 
 /// The game ends: leave the controllers as they were.
 void I_PadShutdown();

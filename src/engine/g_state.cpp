@@ -50,6 +50,7 @@
 
 #include "console.h"
 #include "m_menu.h"
+#include "modern.h"
 
 void GameInfo::AssignTeams()
 {
@@ -303,9 +304,10 @@ void GameInfo::Ticker()
     switch (state)
     {
         case GS_INTRO:
-            // 1x D_AdvanceDemo: no new page while a menu or the console is up.  Otherwise
+            // 1x D_AdvanceDemo: no new page while a menu or the console is up (but beside the modern
+            // title menu the loop goes on).  Otherwise
             // the page under the menu would start the next attract demo behind it.
-            if (!Menu::active && !con.IsOpen() && --pagetic <= 0)
+            if ((!Menu::active || (Menu::ModernShowing() && modern::OnTitle())) && !con.IsOpen() && --pagetic <= 0)
                 AdvanceIntro();
             break;
 

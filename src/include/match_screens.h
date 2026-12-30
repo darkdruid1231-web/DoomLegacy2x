@@ -1,0 +1,57 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+// Copyright (C) 2026 by Doom Legacy Team.
+// GNU General Public License v2 or later.
+//-----------------------------------------------------------------------------
+/// \file
+/// \brief What a co-op or deathmatch game shows over the view and at the end of a level.
+///
+/// They come with the modern menus.  With the classic ones, or in a game alone, everything is as it
+/// always was.
+
+#ifndef match_screens_h
+#define match_screens_h 1
+
+#include <string>
+#include <vector>
+
+class PlayerInfo;
+
+namespace match
+{
+
+/// More than one player, and the modern look.
+bool Active();
+
+/// From the game: who got whom.
+void Fragged(const PlayerInfo *killer, const PlayerInfo *victim);
+/// A message to a player of this screen; one of them says how they died.
+void Heard(const PlayerInfo *p, const std::string &msg);
+
+/// Notes where the friends of this player are in the view just drawn, for their names.
+void LookForFriends(const PlayerInfo *p);
+/// ", 2nd" in a deathmatch, or nothing.
+std::string PlaceAfterName(const PlayerInfo *p);
+
+/// Over the views.  \p scores: the list of all is asked for, or due.
+void DrawInGame(bool scores);
+
+/// The end of a level.
+struct Tally
+{
+    std::string map, next;
+    int seconds, par, kills, items, secrets;
+    int left;     ///< seconds until it goes on, or -1
+    bool counted; ///< all the numbers are there
+    struct Counted
+    {
+        const PlayerInfo *player;
+        int kills, items, secrets; ///< percent, as far as counted
+    };
+    std::vector<Counted> players; ///< co-op
+};
+void DrawTally(const Tally &t);
+
+} // namespace match
+
+#endif
