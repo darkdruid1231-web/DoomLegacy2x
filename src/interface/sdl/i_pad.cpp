@@ -53,6 +53,9 @@ struct Device
     bool sensing;            ///< the gyroscope is switched on
     bool deck;               ///< the controls of the Steam Deck the game runs on
     padextras::MenuStick menu_stick;
+    padextras::GyroAim gyro;
+    bool woke_sensor;        ///< the Deck's motion sensor was off and is on for us
+    int sensor_tics;         ///< since it was last looked after
 };
 
 PadSeats seats;
@@ -108,6 +111,37 @@ bool HasGyro(SDL_Gamepad *c)
     return SDL_GamepadHasSensor(c, SDL_SENSOR_GYRO);
 }
 
+/// Steam switches the Steam Deck's motion sensor off when it does not use it itself, and SDL (3.4)
+/// takes it to be always on: it then reports nothing but zeros.
+void DeckSensor(Device &d, bool on)
+{
+    const char *path = SDL_GetGamepadPath(d.handle);
+    if (!path || SDL_GetGamepadVendor(d.handle) != 0x28de || SDL_GetGamepadProduct(d.handle) != 0x1205)
+        return;
+    SDL_hid_device *hid = SDL_hid_open_path(path);
+    if (!hid)
+        return;
+    // as SDL does for the older Steam Controller: ID_SET_SETTINGS_VALUES with one setting,
+    // SETTING_IMU_MODE, to SEND_RAW_ACCEL | SEND_RAW_GYRO
+    unsigned char report[65] = {0, 0x87, 3, 48, static_cast<unsigned char>(on ? 0x18 : 0), 0};
+    const bool done = SDL_hid_send_feature_report(hid, report, sizeof(report)) == int(sizeof(report));
+    SDL_hid_close(hid);
+    if (on && done && !d.woke_sensor)
+        CONS_Printf("The Steam Deck's motion sensor is on.\n");
+    d.woke_sensor = on && done;
+}
+
+/// Now and then, for Steam may switch it off again.
+void MindSensor(Device &d, int tics)
+{
+    if (!d.sensing || !d.deck || (d.sensor_tics += tics) < TICRATE)
+        return;
+    d.sensor_tics = 0;
+    float a[3];
+    if (SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_ACCEL, a, 3) && !a[0] && !a[1] && !a[2])
+        DeckSensor(d, true); // even at rest there is gravity
+}
+
 /// Light, rumble and gyroscope follow the player whose controller it is.
 void Extras(Device &d, int seat)
 {
@@ -139,7 +173,11 @@ void Extras(Device &d, int seat)
     if (wanted != d.sensing)
     {
         SDL_SetGamepadSensorEnabled(d.handle, SDL_SENSOR_GYRO, wanted);
+        SDL_SetGamepadSensorEnabled(d.handle, SDL_SENSOR_ACCEL, wanted);
         d.sensing = wanted;
+        d.sensor_tics = 0;
+        if (!wanted && d.woke_sensor)
+            DeckSensor(d, false);
     }
 }
 
@@ -238,7 +276,8 @@ void Open(SDL_JoystickID which)
     }
     const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
                                              I_OnSteamDeck());
-    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick()};
+    devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick(),
+                         padextras::GyroAim(), false, 0};
 
     char guid[40];
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
@@ -553,7 +592,10 @@ void I_PadTicker(int tics)
             ClosePanel(d.second, seats.SeatOf(d.first));
 
     for (auto &d : devices)
+    {
         Extras(d.second, seats.SeatOf(d.first));
+        MindSensor(d.second, tics);
+    }
 
     // the left stick works the menu as the d-pad does
     for (auto &d : devices)
@@ -618,7 +660,9 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     float rates[3];
     if (d.sensing && SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_GYRO, rates, 3))
     {
-        const padextras::Turn t = padextras::Gyro(rates[0], rates[1]);
+        float accel[3];
+        const bool level = SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_ACCEL, accel, 3);
+        const padextras::Turn t = d.gyro.Tic(rates, level ? accel : NULL);
         out.move.yaw += t.yaw;
         out.move.pitch += t.pitch;
     }
@@ -649,7 +693,7 @@ bool SDLCALL VirtualLight(void *n, Uint8 r, Uint8 g, Uint8 b)
 }
 
 /// A virtual controller for the tests; returns its joystick id, 0 if it failed.
-SDL_JoystickID AttachVirtual(int n, bool deck)
+SDL_JoystickID AttachVirtual(int n, bool deck, bool motion)
 {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -664,9 +708,22 @@ SDL_JoystickID AttachVirtual(int n, bool deck)
     desc.userdata = reinterpret_cast<void *>(static_cast<intptr_t>(n));
     desc.Rumble = VirtualRumble;
     desc.SetLED = VirtualLight;
+    static const SDL_VirtualJoystickSensorDesc sensors[] = {{SDL_SENSOR_GYRO, 250}, {SDL_SENSOR_ACCEL, 250}};
+    if (motion)
+    {
+        desc.nsensors = 2;
+        desc.sensors = sensors;
+    }
     return SDL_AttachVirtualJoystick(&desc);
 }
 } // namespace
+
+void I_PadShutdown()
+{
+    for (auto &d : devices)
+        if (d.second.woke_sensor)
+            DeckSensor(d.second, false);
+}
 
 std::string I_PadYesNo()
 {
@@ -692,13 +749,14 @@ bool I_PadScript(const std::string &command)
     const int n = atoi(command.substr(0, colon).c_str());
     std::string what = command.substr(colon + 1);
 
-    if (what == "on" || what == "deck") // "deck": the controls of a Steam Deck
+    // "deck": the controls of a Steam Deck; "motion": a controller with a gyroscope
+    if (what == "on" || what == "deck" || what == "motion")
     {
         // a test run has no focused window
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             return false;
-        SDL_JoystickID id = AttachVirtual(n, what == "deck");
+        SDL_JoystickID id = AttachVirtual(n, what == "deck", what == "motion");
         if (!id)
             return false;
         SDL_Joystick *joy = SDL_OpenJoystick(id);
@@ -722,6 +780,15 @@ bool I_PadScript(const std::string &command)
         SDL_CloseJoystick(joy);
         pads.erase(p);
         return SDL_DetachVirtualJoystick(id);
+    }
+
+    // turn:X:Y:Z and accel:X:Y:Z, in thousandths
+    int v[3];
+    const bool turn = sscanf(what.c_str(), "turn:%d:%d:%d", v, v + 1, v + 2) == 3;
+    if (turn || sscanf(what.c_str(), "accel:%d:%d:%d", v, v + 1, v + 2) == 3)
+    {
+        const float f[3] = {v[0] / 1000.0f, v[1] / 1000.0f, v[2] / 1000.0f};
+        return SDL_SendJoystickVirtualSensorData(joy, turn ? SDL_SENSOR_GYRO : SDL_SENSOR_ACCEL, SDL_GetTicksNS(), f, 3);
     }
 
     size_t value = what.find(':');

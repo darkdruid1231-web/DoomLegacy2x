@@ -108,6 +108,36 @@ inline Turn Gyro(float pitch_rate, float yaw_rate)
     return t;
 }
 
+/// Turning a controller, however it is held.  A Steam Deck is tipped up towards the player, so
+/// turning it left is not a turn around the axis through its face; gravity says which way is up.
+class GyroAim
+{
+    float up[3];
+    bool known = false;
+
+  public:
+    /// One tic at these rates (radians a second).  'accel' is what the accelerometer says, or NULL.
+    Turn Tic(const float rates[3], const float accel[3])
+    {
+        const float g = accel ? sqrtf(accel[0] * accel[0] + accel[1] * accel[1] + accel[2] * accel[2]) : 0;
+        if (g < 1)
+        {
+            known = false; // no accelerometer, or not switched on
+            return Gyro(rates[0], rates[1]);
+        }
+        // slowly, for the hands shake it too
+        for (int i = 0; i < 3; i++)
+            up[i] = known ? up[i] + (accel[i] / g - up[i]) * 0.1f : accel[i] / g;
+        known = true;
+
+        // around the upright; hands do not turn it quite that way, so allow for up to 45 degrees
+        const float level = rates[1] * up[1] + rates[2] * up[2];
+        const float most = sqrtf(rates[1] * rates[1] + rates[2] * rates[2]);
+        const float yaw = fminf(fabsf(level) * 1.41f, most);
+        return Gyro(rates[0], level < 0 ? -yaw : yaw);
+    }
+};
+
 /// A stick working the menu like the arrow keys: a push is one press, and repeats when held.
 struct MenuStick
 {

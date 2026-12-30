@@ -41,4 +41,7 @@ bool I_PadScript(const std::string &command);
 /// "A: yes, B: no" with the names on the controller that works the menu, "" if none does.
 std::string I_PadYesNo();
 
+/// The game ends: leave the controllers as they were.
+void I_PadShutdown();
+
 #endif

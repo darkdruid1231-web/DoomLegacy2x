@@ -89,6 +89,28 @@ TEST(PadGyro, AHandIsNotQuiteStill)
     EXPECT_EQ(0, Gyro(0.02f, -0.02f).pitch);
 }
 
+TEST(PadGyro, UprightIsWhereGravitySays)
+{
+    const float left = 1.5708f, s = 0.7071f, g = 9.8f;
+    const int want = Gyro(0, left).yaw;
+
+    // flat on the hands, tipped half up, upright: turning left is the same turn
+    const float flat[] = {0, left, 0}, flat_up[] = {0, g, 0};
+    const float half[] = {0, left * s, left * s}, half_up[] = {0, g * s, g * s};
+    const float stood[] = {0, 0, left}, stood_up[] = {0, 0, g};
+    EXPECT_NEAR(want, GyroAim().Tic(flat, flat_up).yaw, 3);
+    EXPECT_NEAR(want, GyroAim().Tic(half, half_up).yaw, 3);
+    EXPECT_NEAR(want, GyroAim().Tic(stood, stood_up).yaw, 3);
+    const float right[] = {0, 0, -left};
+    EXPECT_NEAR(-want, GyroAim().Tic(right, stood_up).yaw, 3);
+
+    EXPECT_EQ(0, GyroAim().Tic(stood, flat_up).yaw); // steering with it is not turning
+    EXPECT_NEAR(want, GyroAim().Tic(flat, NULL).yaw, 3); // no accelerometer
+    const float off[] = {0, 0, 0}, nod[] = {1, 0, 0};
+    EXPECT_NEAR(want, GyroAim().Tic(flat, off).yaw, 3);
+    EXPECT_EQ(Gyro(1, 0).pitch, GyroAim().Tic(nod, stood_up).pitch);
+}
+
 TEST(MenuStick, PressesOnceAndRepeatsWhenHeld)
 {
     MenuStick s;

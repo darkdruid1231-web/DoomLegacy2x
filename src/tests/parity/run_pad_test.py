@@ -17,9 +17,11 @@ deck   a Steam Deck's own controls: Start opens the menu for player 1 and nobody
        letting go of the player (Back held) a push of the stick is enough to have them again
 dock   another controller has player 1 before the Deck's controls are touched: it keeps it, and
        the Deck joins with Start like any other
+gyro   Gyro aim, switched on in the panel: turning a controller that is held upright turns the player
 quit   Quit Game in the menu asks: B says no, A says yes and the game ends
 """
 
+import math
 import os
 import struct
 
@@ -77,6 +79,13 @@ elif scenario == "extras":
     # A: player 1.  Shoot, then Back for the panel, up to Rumble, off, close.
     KEYS = ("wait:20 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:40 pad:1:rt:-32768 wait:20 "
             "pad:1:back wait:10 " + "pad:1:dpup wait:5 " * 4 + "pad:1:dpright wait:5 pad:1:back wait:10 quit")
+elif scenario == "gyro":
+    # Gyro aim on in the panel, then a second of turning left, the controller held upright.
+    KEYS = ("wait:20 pad:1:motion wait:10 pad:1:a wait:10 pad:1:back wait:10 "
+            "pad:1:dpup wait:5 pad:1:dpup wait:5 pad:1:dpright wait:5 pad:1:back wait:10 "
+            "pad:1:accel:0:0:9800 "
+            "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:40 pad:1:turn:0:0:785 wait:35 pad:1:turn:0:0:0 wait:5 "
+            "pad:1:ly:-32767 wait:12 pad:1:ly:0 wait:30 quit")
 elif scenario == "eight":
     KEYS = ("wait:20 " + " ".join("pad:%d:on" % n for n in range(1, 9)) + " wait:10 " +
             "".join("pad:%d:start wait:12 " % n for n in range(2, 9)) +
@@ -220,6 +229,22 @@ elif scenario == "extras":
         dltest.fail("the second run failed (%d)\n%s" % (code, said[-3000:]))
     if "pad 1 rumbles" in said:
         dltest.fail("rumble was switched off and it still shook\n" + said[-3000:])
+elif scenario == "gyro":
+    # which way they walked before and after
+    way = []
+    for i in range(1, len(players)):
+        (a, b), (x, y) = players[i - 1][0], players[i][0]
+        if (a, b) != (x, y):
+            if not way or i - way[-1][2] > 20:
+                way.append([a, b, i, 0, 0])
+            way[-1][2:] = [i, x - way[-1][0], y - way[-1][1]]
+    if len(way) != 2:
+        dltest.fail("the player walked %d times, not 2" % len(way))
+    ahead = [math.degrees(math.atan2(w[4], w[3])) for w in way]
+    turned = (ahead[1] - ahead[0]) % 360
+    print("turned %.1f degrees" % turned)
+    if not 35 <= turned <= 65:
+        dltest.fail("turning the controller left by about 45 degrees turned the player by %.1f" % turned)
 elif scenario == "eight":
     if "telefrag" in said:
         dltest.fail("\n".join(x for x in said.splitlines() if "telefrag" in x))
