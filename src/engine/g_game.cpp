@@ -32,6 +32,7 @@
 #include "dstrings.h"
 #include "interp.h"
 #include "g_game.h"
+#include "hardware/ogl_speed.h"
 #include "chat.h"
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
@@ -497,6 +498,7 @@ void GameInfo::Display()
                         hud.HU_Erase();
                 }
 
+                speed::Step();
                 Interp_Begin();
                 Drawer(); // render 3D view
                 Interp_End();

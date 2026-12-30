@@ -23,6 +23,7 @@
 #include "hardware/oglhelpers.hpp"
 #include "command.h"
 #include "cvars.h"
+#include "hardware/ogl_speed.h"
 #include "doomdef.h"
 #include "i_video.h"
 #include "m_bbox.h"
@@ -145,6 +146,7 @@ consvar_t cv_grspecularexp     = {"gr_specularexp",     "32",  CV_SAVE, specexp_
 
 void OGL_AddCommands()
 {
+    COM.AddCommand("gr_measure", speed::Start);
     // these work in both renderers, but Brightness sets them in OpenGL only
     if (rendermode != render_soft)
     {

@@ -2910,6 +2910,8 @@ void OGLRenderer::Render3DView(Actor *pov)
             shadowmap.BeginPass(caster.x, caster.y, caster.z + 32.0f,
                                 x, y, z,
                                 caster.radius);
+            // the far plane is flat: in the corners it is up to the square root of 3 farther away
+            shadow_reach = {caster.x, caster.y, max(caster.radius, 16.0f) * 1.7321f, -1};
             { DbgTimer _t(dbg_t_shadow); RenderShadowBSPNode(mp->numnodes - 1); }
             shadowmap.EndPass((GLuint)cur_fbo, viewportw, viewporth);
             glViewport(view_port[0], view_port[1], view_port[2], view_port[3]);
@@ -2959,6 +2961,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             for (int f = 0; f < 6; f++)
             {
                 csm.BeginFacePass(f);
+                shadow_reach = {fl.x, fl.y, max(fl.radius, 1.0f), f};
                 RenderShadowBSPNode(mp->numnodes - 1);
             }
             csm.EndCube((GLuint)cur_fbo, viewportw, viewporth);
@@ -5004,6 +5007,26 @@ void OGLRenderer::DrawSimpleSky()
 
 /// Shadow BSP traversal: render depth-only geometry for shadow map generation.
 /// Traverses the whole BSP without frustum culling (light sees everything within radius).
+bool OGLRenderer::ShadowReaches(const bbox_t &box) const
+{
+    // seen from the light
+    const float left = box.box[BOXLEFT].Float() - shadow_reach.x, right = box.box[BOXRIGHT].Float() - shadow_reach.x;
+    const float bottom = box.box[BOXBOTTOM].Float() - shadow_reach.y, top = box.box[BOXTOP].Float() - shadow_reach.y;
+    const float dx = left > 0 ? left : right < 0 ? -right : 0, dy = bottom > 0 ? bottom : top < 0 ? -top : 0;
+    if (dx * dx + dy * dy > shadow_reach.radius * shadow_reach.radius)
+        return false;
+    // each side of the cube sees a quarter of what is around it; up and down see everything
+    const float away = 8; // for vertices that were rounded
+    switch (shadow_reach.face)
+    {
+        case 0: return right + away > 0 && right - bottom + away > 0 && right + top + away > 0;
+        case 1: return left - away < 0 && left - top - away < 0 && left + bottom - away < 0;
+        case 2: return top + away > 0 && top - left + away > 0 && top + right + away > 0;
+        case 3: return bottom - away < 0 && bottom - right - away < 0 && bottom + left - away < 0;
+        default: return true;
+    }
+}
+
 void OGLRenderer::RenderShadowBSPNode(int nodenum)
 {
     if (nodenum & NF_SUBSECTOR)
@@ -5012,8 +5035,9 @@ void OGLRenderer::RenderShadowBSPNode(int nodenum)
         return;
     }
     node_t *node = &mp->nodes[nodenum];
-    RenderShadowBSPNode(node->children[0]);
-    RenderShadowBSPNode(node->children[1]);
+    for (int side = 0; side < 2; side++)
+        if (ShadowReaches(node->bbox[side]))
+            RenderShadowBSPNode(node->children[side]);
 }
 
 /// Render wall geometry for one subsector into the depth buffer.

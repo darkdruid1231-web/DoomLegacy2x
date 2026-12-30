@@ -307,6 +307,14 @@ elif HOW == "video":
               "down look down down look down down look")
     expect(said, "look -> Options: Video / Quality = Medium (changed)", "look -> Video: Lights / Shadows = Off",
            "look -> Video: Lights / Glow size = 125%", "look -> Video: Lights / Bloom strength = 45%")
+    # what they cost here, and a choice of those that fit; before that there is nothing to choose from
+    said = gl("wait:40 esc down down down enter pgdn pgdn up look enter down look enter wait:900 look down left left look down enter look "
+              "esc esc", ["-warp", "1", "1", "-nomonsters"])
+    expect(said, "look -> Options: Video / What effects cost", "look -> What effects cost / Measure",
+           "look -> What effects cost / Measure again", "look -> What effects cost / Aim for = 30 FPS",
+           "look -> What effects cost / Choose for me", "esc -> Options: Video / What effects cost")
+    if not any("With the settings of now" in x for x in dltest.lines(os.path.join(T, "stdout.txt"), os.path.join(T, "gl.txt"))):
+        dltest.fail("nothing was measured")
     # what some of them do to the picture, in a wall that was shot at: marks on it, and smooth edges
     gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rx:32767 wait:14 pad:1:rx:0 wait:5 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:60 do:playersprites=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "

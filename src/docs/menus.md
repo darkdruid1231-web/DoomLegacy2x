@@ -37,11 +37,16 @@ bindings, server, bot and network options, advanced rules, hosting and joining. 
 ## Video
 
 **Options, Video** has the renderer, the quality in one step, brightness, field of view and the FPS
-limit. Five pages have the rest: **Screen and resolution**, **Classic look** (status bar, bullet
+limit. Pages of their own have the rest: **Screen and resolution**, **Classic look** (status bar, bullet
 holes, see-through things), **Textures and colors**, **Lights and shadows** and **Fog and sun**.
 A setting that does nothing at the moment is gray, and the box beside it says why: the other
 renderer has it, or something else has to be on first. *Quality: Medium (changed)* means that one
 of the settings it stands for was changed since.
+
+**What effects cost** draws the view you have in a game many times, with one effect of OpenGL after the
+other, and shows how many milliseconds each adds to a picture on this device. *Choose for me* then
+switches on those that fit the frame rate you aim for, with 30% to spare. The console command
+`gr_measure` writes the same numbers into the console and the log.
 
 **Display mode** is *Full Screen*, *Borderless* (a window as large as the screen, so the mouse can go
 to a second screen and other programs come up at once) or *Windowed*. **Aspect ratio** has the

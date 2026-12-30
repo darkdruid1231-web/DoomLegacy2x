@@ -273,6 +273,9 @@ private:
 
   void RenderBSPNode(int nodenum); ///< Render level using BSP.
   void RenderGLSubsector(int num);
+  /// Where the light of a shadow map is, how far it reaches, and the side of the cube, or -1.
+  struct ShadowReach { float x, y, radius; int face; } shadow_reach;
+  bool ShadowReaches(const bbox_t &box) const;
   void RenderShadowBSPNode(int nodenum);
   void RenderShadowSubsector(int num);
   void RenderGlSsecPolygon(subsector_t *ss, GLfloat height, Material *tex, bool isFloor, GLfloat xoff=0.0, GLfloat yoff=0.0, int lightlevel=255);
