@@ -26,6 +26,12 @@ More pairs: [glow, shadows and reflections](src/docs/screenshots/effects-1.jpg),
 
 ![Two monsters between torches, before and with Solid monsters](src/docs/screenshots/readme-solid-monsters.jpg)
 
+### Shadows in the shape of the monster
+
+With **Shadows** set to *Outlines*, monsters, barrels and other things throw their own outline on floors, stairs and walls, away from the lamps near them or the sun. The default is a round spot under each.
+
+![Monsters and barrels, before and with outline shadows](src/docs/screenshots/outline-shadows.jpg)
+
 ### Menus in the style of each game
 
 The modern menus take their colors, letters and pictures from the game you play. Here are Doom and Heretic.
