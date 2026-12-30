@@ -215,6 +215,7 @@ Useful OpenGL cvars:
 | `gr_dynamiclighting` | On | Enable per-actor dynamic lights |
 | `gr_coronas` | On | Enable corona halos on light sources |
 | `gr_coronasize` | 1 | Corona scale (1–10) |
+| `gr_hands` | Off | The weapon turns in the player's hands (needs `gr_solid`) |
 | `gr_between` | Off | Monsters bend from one animation picture to the next |
 | `gr_blocks` | On | Barrels, keys, ammo and other items are models of small blocks, made from their pictures |
 | `gr_soft` | On | Smoke and fire fade where they touch a wall, feet and things darken the floor |

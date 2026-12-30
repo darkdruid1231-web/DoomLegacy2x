@@ -151,6 +151,7 @@ consvar_t cv_grredraw          = {"gr_redraw",          "All", CV_SAVE, redraw_c
 // Light and shade on monsters, items and weapons (hw_solid.cpp).
 static CV_PossibleValue_t solid_cons_t[] = {{0, "Off"}, {1, "Light"}, {2, "Turn"}, {0, NULL}};
 consvar_t cv_grbetween         = {"gr_between",         "Off", CV_SAVE, CV_OnOff, NULL, 0};
+consvar_t cv_grhands           = {"gr_hands",           "Off", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grblocks          = {"gr_blocks",          "On", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grsoft            = {"gr_soft",            "On", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grsolid           = {"gr_solid",           "Light", CV_SAVE, solid_cons_t, NULL, 0};
@@ -229,6 +230,7 @@ void OGL_AddCommands()
     cv_grspecularexp.Reg();
     cv_grredraw.Reg();
     cv_grbetween.Reg();
+    cv_grhands.Reg();
     cv_grblocks.Reg();
     cv_grsoft.Reg();
     cv_grsolid.Reg();

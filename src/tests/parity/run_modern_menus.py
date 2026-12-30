@@ -321,7 +321,7 @@ elif HOW == "video":
     expect(said, "right -> Video: Lights / Shadows = Off", "right -> Video: Lights / Shadows = Round spots", "right -> Video: Lights / Glow size = 125%",
            "look -> Video: Lights / Bloom strength = 40%", "right -> Video: Lights / Bloom = On",
            "right -> Video: Lights / Bloom strength = 45%")
-    said = gl(VIDEO + "pgdn pgdn down down right down right right down down down right right look esc esc")
+    said = gl(VIDEO + "pgdn pgdn down down right down right right down down down down right right look esc esc")
     expect(said, "right -> Video: Textures / Redraw textures = Walls and floors",
            "right -> Video: Textures / Solid monsters = Turning too", "look -> Video: Textures / Fine grain = 30%")
     said = gl("wait:20 esc down down down enter pgdn pgdn down look down down down down enter pgdn pgdn pgdn "

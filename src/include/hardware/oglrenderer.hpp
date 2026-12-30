@@ -73,6 +73,7 @@
 #include"vect.h"
 #include"r_defs.h"
 #include <vector>
+class PlayerPawn;
 namespace solid { struct light_t; }
 namespace bend { struct field_t; }
 
@@ -270,6 +271,11 @@ private:
   bool UseSolid(Material *m, const BatchVert *v, size_t count) const;
   float view_mv[16] = {};    ///< the view that the sprites and lights are in, also while the weapon is drawn
   bool draw2d_solid = false; ///< this is the weapon
+  float draw2d_turn = 0;     ///< and how far it is turned to the right, as a sine
+  /// The weapon in somebody's hands follows a little late when they turn.
+  struct HandLag { float yaw = 0, time = -1; };
+  std::map<const PlayerPawn *, HandLag> hand_lag;
+  float LagOfHands(const PlayerPawn *p);
 
   // See-through sprites have to be drawn among the see-through surfaces, far to near.
   // The surfaces are collected in BSP order, so a sprite's place is where its subsector was.
