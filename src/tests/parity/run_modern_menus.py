@@ -341,7 +341,7 @@ elif HOW == "video":
     # The news of the controller has faded by the time of the pictures.
     facing = os.path.join(T, "facing.wad")
     face(facing, 135)
-    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:60 pad:1:rt:-32768 wait:150 do:playersprites=0 do:gr_fxaa=0 "
+    gl("wait:40 pad:1:on wait:10 pad:1:a wait:10 pad:1:rt:32767 wait:150 pad:1:rt:-32768 wait:150 do:playersprites=0 do:gr_fxaa=0 "
        "do:crosshair=0 do:viewsize=12 do:pause wait:9 do:cls do:screenshot wait:4 do:cls do:screenshot do:splats=0 wait:4 do:cls do:screenshot "
        "do:gr_fxaa=1 wait:4 do:cls do:screenshot", ["-warp", "1", "1", "-nomonsters"], [facing])
     shots = [open(os.path.join(T, x), "rb").read()[54:] for x in sorted(os.listdir(T)) if x.endswith(".bmp")]
