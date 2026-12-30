@@ -277,7 +277,10 @@ void PlayerPawn::FireWeapon()
         return;
 
     if (player)
+    {
         player->shots++;
+        player->feats.fired++;
+    }
 
     // go to melee state (later move to shooting state if needed....)
     pres->SetAnim(presentation_t::Melee);

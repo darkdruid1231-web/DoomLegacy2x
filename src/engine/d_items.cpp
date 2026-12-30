@@ -1206,6 +1206,7 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
 
     if (thing->flags & MF_COUNTITEM)
         player->items++;
+    player->feats.picked++;
 
     player->bonuscount += BONUSADD;
 

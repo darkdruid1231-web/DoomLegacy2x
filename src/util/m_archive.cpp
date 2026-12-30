@@ -323,13 +323,13 @@ LArchive &LArchive::operator<<(Material *&m)
 {
     if (storing)
     {
-        const char *s = m->GetName();
+        const char *s = m ? m->GetName() : ""; // a floor that brings no texture has none
         Write(reinterpret_cast<const byte *>(s), strlen(s) + 1); // write the NUL too
     }
     else
     {
         // use the archive buffer directly
-        m = materials.Get(reinterpret_cast<char *>(m_pos),
+        m = !*m_pos ? NULL : materials.Get(reinterpret_cast<char *>(m_pos),
                           TEX_wall); // there better be a terminating '\0' !
         m_pos += strlen(reinterpret_cast<char *>(m_pos)) + 1;
     }
