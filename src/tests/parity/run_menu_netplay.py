@@ -6,7 +6,7 @@
            Both copies must get into the level and stay identical.
   noanswer an address with nothing there: the player is told
   modern   the same from the new menus: two players share each screen, in a deathmatch, and the host
-           waits for the others; modern_noanswer is noanswer there
+           waits for the others, and they write to it; modern_noanswer is noanswer there
   screen   with a window (Xvfb): the game shows in the list, and quitting there is clean
            (needs xvfb-run and ImageMagick, or it skips)
 
@@ -65,6 +65,9 @@ if HOW.startswith("modern"):
     HOST = MULTI + "down enter wait:3 right enter wait:3 enter wait:3 type:+ enter right enter type:p"
     # Join a game > past Look on, Look again and the address to the first game > the same
     JOIN = MULTI + "down down down enter wait:200 down down down wait:5 enter wait:3 type:+ enter right enter type:p wait:9"
+    # and in the game one writes to the other; Esc and Backspace belong to the chat while it is open.
+    # The second player here takes a controller, and has the chat on it
+    JOIN += " wait:60 type:t type:oh wait:3 esc type:t type:Hi!! wait:3 enter wait:9 pad:1:on wait:5 pad:1:start wait:5 pad:1:dpup wait:5 pad:1:b wait:5 look"
 if HOW == "modern_noanswer":
     said = start("join", ["-keys", MULTI + "down down down enter wait:3 down down enter type:127.0.0.1:9 enter wait:3 type:p "
                           "wait:20 look wait:900 look esc wait:5 look"], limit=45)
@@ -159,6 +162,12 @@ if HOW == "modern" and "KEY down -> Join a game / Doom Legacy server = 2 of 8" n
     failed("the game was not in the list")
 if "Starting the game with %d players" % (4 if HOW == "modern" else 2) not in printed("host"):
     failed("the game did not start")
+if HOW == "modern":
+    for line in ("type:Hi!! -> closed, chat to all: Hi!!", "esc -> closed", "pad:1:dpup -> closed, chat to all: ", "look -> closed"):
+        if "KEY " + line not in printed("join").splitlines():
+            failed("not there: " + line)
+    if "Doomguy: Hi!!" not in printed("host") or "Doomguy: oh" in printed("host"):
+        failed("the host does not have what was written")
 mine = dltest.blocks(path("join.txt"))
 if len(mine) < TICS:
     failed("the joiner ran %d tics" % len(mine))

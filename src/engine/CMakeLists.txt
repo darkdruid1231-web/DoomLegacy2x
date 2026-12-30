@@ -90,6 +90,7 @@ finale/wi_stuff.cpp
 hud/st_lib.cpp
 hud/st_stuff.cpp
 hud/hu_stuff.cpp
+hud/chat.cpp
 )
 
 add_library(doomengine STATIC ${SRC_FILES})

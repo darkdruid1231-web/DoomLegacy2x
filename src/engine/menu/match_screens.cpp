@@ -31,6 +31,7 @@
 #include "i_video.h"
 #include "keys.h"
 #include "i_pad.h"
+#include "chat.h"
 #include "m_menu.h"
 #include "modern.h"
 #include "modern_draw.h"
@@ -62,8 +63,7 @@ static Rgb ColorOf(int color)
     return {c.r, c.g, c.b};
 }
 
-/// For names: a dark color is hard to read over the game.
-static Rgb Lettering(int color)
+Rgb Lettering(int color)
 {
     Rgb c = ColorOf(color);
     const int light = max(c.r, max(c.g, c.b)), more = max(0, 200 - light) * 2 / 3 + (c.r + c.g < 120 ? 90 : 0);
@@ -157,15 +157,6 @@ static bool Dead(const PlayerInfo *p)
 //  What the game tells
 //===========================================================================
 
-struct Kill
-{
-    std::string killer, victim;
-    int killer_color, victim_color;
-    bool self;
-    tic_t when;
-};
-static std::deque<Kill> kills;
-
 struct Death
 {
     std::string by, how;
@@ -174,12 +165,43 @@ static std::map<int, Death> deaths; ///< of players on this screen, until they a
 
 void Fragged(const PlayerInfo *killer, const PlayerInfo *victim)
 {
-    Kill k = {killer->name, victim->name, killer->options.color, victim->options.color, killer == victim, game.tic};
-    kills.push_back(k);
-    while (kills.size() > 5)
-        kills.pop_front();
+    if (killer == victim)
+        chat::Tell({{killer->name, killer->options.color}, {" got themselves", -1}});
+    else
+        chat::Tell({{killer->name, killer->options.color}, {" got ", -1}, {victim->name, victim->options.color}});
     if (std::find(ViewPlayers.begin(), ViewPlayers.end(), victim) != ViewPlayers.end())
         deaths[victim->number].by = killer == victim ? "" : killer->name;
+}
+
+static std::string Printable(const std::string &msg)
+{
+    std::string s;
+    for (char c : msg)
+        if (byte(c) >= ' ')
+            s += c;
+    return s;
+}
+
+void Fell(const PlayerInfo *victim, const std::string &how)
+{
+    const std::string s = Printable(how);
+    if (!Active())
+        return;
+    if (s.compare(0, victim->name.size(), victim->name) == 0)
+        chat::Tell({{victim->name, victim->options.color}, {s.substr(victim->name.size()), -1}});
+    else
+        chat::Tell({{s, -1}});
+}
+
+bool AboutDeath(const std::string &line)
+{
+    if (!Active())
+        return false;
+    const std::string s = Printable(line);
+    for (const PlayerInfo *o : Playing())
+        if (Dead(o) && s.compare(0, o->name.size(), o->name) == 0)
+            return true;
+    return false;
 }
 
 void Heard(const PlayerInfo *p, const std::string &msg)
@@ -187,10 +209,7 @@ void Heard(const PlayerInfo *p, const std::string &msg)
     // every line about a death begins with whose it is
     if (!Dead(p) || msg.compare(0, p->name.size(), p->name) != 0)
         return;
-    std::string s;
-    for (char c : msg)
-        if (byte(c) >= ' ')
-            s += c;
+    const std::string s = Printable(msg);
     if (deaths[p->number].how.empty())
         deaths[p->number].how = s;
 }
@@ -276,7 +295,7 @@ static void DrawFriends()
 }
 
 /// The others, at the top right.
-static void DrawTeam(const PlayerInfo *me)
+static float DrawTeam(const PlayerInfo *me)
 {
     const float w = 268, x = canvas::Width() - w - 12;
     float y = 12;
@@ -300,6 +319,7 @@ static void DrawTeam(const PlayerInfo *me)
         }
         y += 34;
     }
+    return y;
 }
 
 //===========================================================================
@@ -370,24 +390,6 @@ static void DrawRace(const PlayerInfo *me)
             canvas::Fill(x, 20, 1, 24, PAPER, 0.3f);
         x += 14;
         x += canvas::Text(BODY, 22, x, 32, i ? PAPER : WHITE, parts[i]) + 14;
-    }
-
-    // who got whom, in their colors
-    float y = 72;
-    while (!kills.empty() && (game.tic < kills.front().when || game.tic - kills.front().when > 6 * TICRATE))
-        kills.pop_front();
-    for (const Kill &k : kills)
-    {
-        const std::string mid = k.self ? " got themselves" : " got ";
-        const std::string victim = k.self ? "" : k.victim;
-        const float a = canvas::TextWidth(BODY, 21, k.killer), b = canvas::TextWidth(BODY, 21, mid),
-                    c = canvas::TextWidth(BODY, 21, victim);
-        x = canvas::Width() - 24 - a - b - c;
-        canvas::Fill(x - 10, y - 14, a + b + c + 22, 28, BLACK, 0.5f);
-        canvas::Text(BODY, 21, x, y, Lettering(k.killer_color), k.killer);
-        canvas::Text(BODY, 21, x + a, y, PAPER, mid);
-        canvas::Text(BODY, 21, x + a + b, y, Lettering(k.victim_color), victim);
-        y += 32;
     }
 }
 
@@ -514,7 +516,7 @@ static void DrawList(float x, float y, float w, float h, const std::string &titl
     Table(x + 8, y + top, w - 16, pitch, heads, rows);
 }
 
-void DrawInGame(bool scores)
+float DrawInGame(bool scores)
 {
     for (const PlayerInfo *p : ViewPlayers)
         if (!Dead(p))
@@ -522,7 +524,7 @@ void DrawInGame(bool scores)
     if (Menu::active || ViewPlayers.empty())
     {
         friends.clear();
-        return;
+        return 26;
     }
     const PlayerInfo *me = ViewPlayers[0];
     const bool dm = cv_deathmatch.value;
@@ -563,12 +565,13 @@ void DrawInGame(bool scores)
             DrawList(W / 2 - 320, (H - h) / 2, 640, h, title, limits);
         }
         canvas::End();
-        return;
+        return 26;
     }
+    float under = 72;
     if (dm)
         DrawRace(me);
     else
-        DrawTeam(me);
+        under = DrawTeam(me) + 22;
     const bool dead = Dead(me);
     if (dead)
         DrawDied(me, W / 2 - 420, 126, 840, dm ? 170 : 200, true);
@@ -581,6 +584,7 @@ void DrawInGame(bool scores)
         DrawList(W / 2 - 320, 306, 640, h, title, "");
     }
     canvas::End();
+    return under;
 }
 
 //===========================================================================

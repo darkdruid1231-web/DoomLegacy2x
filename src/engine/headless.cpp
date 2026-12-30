@@ -14,6 +14,7 @@
 //   -mapinfodump FILE    write what MAPINFO and UMAPINFO say about the first map and the episodes
 //   -rndindex N          start the play RNG at index N when the game starts
 #include "headless.h"
+#include "chat.h"
 #include "n_interface.h"
 
 #include <algorithm>
@@ -403,7 +404,7 @@ void PostKeys()
     if (!last.empty())
     {
         printf("KEY %s -> %s\n", last.c_str(),
-               (Menu::Describe() + G_DescribeMaps()).c_str());
+               (Menu::Describe() + G_DescribeMaps() + chat::Describe()).c_str());
         fflush(stdout);
         last.clear();
     }

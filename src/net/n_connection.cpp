@@ -27,6 +27,7 @@
 #include "doomdef.h"
 
 #include "n_connection.h"
+#include "chat.h"
 
 #include "netticcmd.h"
 #include "n_interface.h"
@@ -1045,7 +1046,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                     last_decode_failed = true;
                     break;
                 }
-                CONS_Printf("%s\n", msg);
+                chat::Notice(msg);
             }
             break;
 

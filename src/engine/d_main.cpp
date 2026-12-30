@@ -45,6 +45,7 @@
 #include "doomdef.h"
 #include "interp.h"
 #include "g_game.h"
+#include "chat.h"
 #include "g_input.h"
 
 #include "i_sound.h"
@@ -258,6 +259,9 @@ void D_ProcessEvents()
             con.Responder(ev); // dedicated server only has a console interface
         else
         {
+            // whoever writes to the others writes, whatever the keys do otherwise
+            if (chat::Responder(ev))
+                continue;
             // Console toggle key always wins — even over open menus.
             // Exception: KEY_BACKSPACE is bound as a fallback toggle for non-US keyboards,
             // but when the console is already active it must reach the text-editing handler.

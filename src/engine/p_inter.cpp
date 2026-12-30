@@ -33,6 +33,7 @@
 #include "dstrings.h"
 #include "g_damage.h"
 #include "m_random.h"
+#include "match_screens.h"
 #include "parity_trace_game.h"
 
 #include "g_actor.h"
@@ -98,7 +99,9 @@ void DActor::Killed(PlayerPawn *victim, Actor *inflictor)
     else
         str = text[TXT_DEATHMSG_DEAD];
 
-    victim->player->SetMessage(va(str, victim->player->name.c_str()));
+    const std::string line = va(str, victim->player->name.c_str());
+    match::Fell(victim->player, line);
+    victim->player->SetMessage(line.c_str());
 }
 
 void PlayerPawn::Killed(PlayerPawn *victim, Actor *inflictor)

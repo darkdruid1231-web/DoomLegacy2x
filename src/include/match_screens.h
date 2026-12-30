@@ -27,6 +27,8 @@ bool Active();
 
 /// From the game: who got whom.
 void Fragged(const PlayerInfo *killer, const PlayerInfo *victim);
+/// Somebody died, and how: "Crimper was burnt by an imp".
+void Fell(const PlayerInfo *victim, const std::string &how);
 /// A message to a player of this screen; one of them says how they died.
 void Heard(const PlayerInfo *p, const std::string &msg);
 
@@ -36,7 +38,10 @@ void LookForFriends(const PlayerInfo *p);
 std::string PlaceAfterName(const PlayerInfo *p);
 
 /// Over the views.  \p scores: the list of all is asked for, or due.
-void DrawInGame(bool scores);
+/// Returns what is free below it at the top right.
+float DrawInGame(bool scores);
+/// A line about somebody who just died: the top right has those already.
+bool AboutDeath(const std::string &line);
 
 /// Co-op: a level is done, or left for another of its hub, and this is the next.  Keeps the way the
 /// players went and what they did there.
