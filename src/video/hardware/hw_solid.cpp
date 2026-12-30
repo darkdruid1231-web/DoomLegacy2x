@@ -284,22 +284,35 @@ static const char *frag_src =
     "    n.x *= side;\n"
     "    vec3 right = vec3(1.0, 0.0, 0.0);\n"
     "    n = normalize(n.x * right + n.y * uUp + n.z * cross(right, uUp));\n"
-    "    vec3 light = v_color.rgb, lamps = vec3(0.0);\n"
+    "    vec3 light = v_color.rgb, lamps = vec3(0.0), shine = vec3(0.0);\n"
     "    if (!shines) {\n"
+    // What a thing is made of shows in its color: gray is metal and red is wet, brown is dull.
+    "        float most = max(max(texel.r, texel.g), texel.b), least = min(min(texel.r, texel.g), texel.b);\n"
+    "        float gray = 1.0 - smoothstep(0.1, 0.35, (most - least) / max(most, 0.02));\n"
+    "        float wet = smoothstep(0.55, 0.8, (texel.r - max(texel.g, texel.b)) / max(texel.r, 0.02));\n"
+    "        float gloss = (0.12 + 0.88 * gray + 0.5 * wet) * smoothstep(0.05, 0.5, most);\n"
+    "        vec3 eye = normalize(-v_eye);\n"
+    "        float edge = 1.0 - smoothstep(0.1, 0.75, textureGrad(uShape, uv, dx, dy).b);\n" // thin: at the outline
+    "        vec2 out2 = n.xy / max(length(n.xy), 0.05);\n"
     // The light of a room comes from above, a little from behind the player.  What faces the player stays
     // as bright as it was.
     "        vec3 key = 0.6 * uUp + 0.8 * cross(right, uUp);\n"
     "        light *= 1.0 + 1.0 * (dot(n, key) - 0.8);\n"
+    "        shine = v_color.rgb * 0.35 * gloss * pow(max(dot(n, normalize(key + eye)), 0.0), 40.0);\n"
     "        for (int i = 0; i < uCount; i++) {\n"
     "            vec3 d = uAt[i].xyz - v_eye;\n"
     "            float far = length(d);\n"
     "            float near = max(1.0 - far / uAt[i].w, 0.0);\n"
-    "            lamps += uColor[i].rgb * near * max(dot(n, d / max(far, 1.0)) + 0.15, 0.0) / 1.15;\n"
+    "            d /= max(far, 1.0);\n"
+    "            lamps += uColor[i].rgb * near * max(dot(n, d) + 0.15, 0.0) / 1.15;\n"
+    "            shine += uColor[i].rgb * near * 0.6 * gloss * pow(max(dot(n, normalize(d + eye)), 0.0), 24.0);\n"
+    // a lamp behind it shines past its edge
+    "            shine += uColor[i].rgb * 0.9 * sqrt(near) * edge * max(dot(out2, d.xy) + 0.25, 0.0) * smoothstep(0.0, 0.7, -dot(d, eye));\n"
     "        }\n"
     "    }\n"
     // a blue lamp would not show on brown skin, so some of its light is reflected as it is
     "    float gray = dot(texel.rgb, vec3(0.3, 0.59, 0.11));\n"
-    "    vec4 c = vec4(texel.rgb * light + mix(texel.rgb, vec3(gray), 0.4) * lamps, texel.a * v_color.a);\n"
+    "    vec4 c = vec4(texel.rgb * light + mix(texel.rgb, vec3(gray), 0.4) * lamps + shine, texel.a * v_color.a);\n"
     "    gNormal = vec4(n * 0.5 + 0.5, 1.0);\n"
     "    gAlbedo = vec4(shines ? texel.rgb : vec3(0.0), 1.0);\n"
     // black for the light pass, which must not light it again
