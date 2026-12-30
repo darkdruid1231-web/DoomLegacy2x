@@ -37,7 +37,9 @@ enum Page
     MULTI,
     PLAYER, ///< name, colour, skin ...
     INFO,
-    GAMES ///< which game?
+    GAMES, ///< which game?
+    MATCH, ///< the rules of a game on this screen
+    LOBBY  ///< who is playing?
 };
 
 enum OptionTab
@@ -84,6 +86,24 @@ bool Pointer(Menu::pointer_t what, float x, float y);
 /// What was used last decides which button names are shown.
 void UsedPad(bool pad);
 
+/// \name "Who is playing?"
+//@{
+enum LobbyKey
+{
+    LOBBY_READY,
+    LOBBY_BACK, ///< not ready after all, or leaves
+    LOBBY_START,
+    LOBBY_LEFT, ///< another color
+    LOBBY_RIGHT
+};
+/// It is on the screen, and no question over it.
+bool Lobby();
+int LobbyPlayers();
+/// One more player.  Returns their number from 0, or -1 when it is full.
+int LobbyAdd();
+void LobbyPress(int seat, LobbyKey key);
+//@}
+
 std::string Describe();
 
 /// "E1M3: Toxin Refinery", or whatever the map is called.
@@ -106,6 +126,8 @@ void M_LoadSelect(int choice);
 void M_EndGame(int choice);
 void M_QuitDOOM(int choice);
 void M_JoinGame(int choice);
+/// A game for the players of this screen alone, which begins at once.
+void M_StartOnThisScreen(int players, int map, int skill);
 /// The pages of the classic menus that are used as they are.
 enum ClassicPage
 {

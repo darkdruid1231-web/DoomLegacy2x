@@ -45,8 +45,10 @@
 #include "r_data.h"
 #include "r_sprite.h"
 #include "game_list.h"
+#include "b_bot.h"
 #include "save_info.h"
 #include "scenery.h"
+#include "splitlayout.h"
 #include "screen.h"
 #include "sounds.h"
 #include "v_canvas.h"
@@ -612,10 +614,7 @@ static std::vector<Item> PlayerItems(int n)
 static std::vector<Item> MultiItems()
 {
     std::vector<Item> r;
-    r.push_back(Classic("Play on this screen",
-                        "2 to 8 players share the screen. Each one takes part with a controller: press Start on it "
-                        "when the level has begun.",
-                        CP_LOCALPLAY));
+    r.push_back(Link("Play on this screen", "2 to 8 players share the screen, in co-op or deathmatch.", [] { Go(MATCH); }));
     r.push_back(Classic("Host a game", "Others join you over the network, next to the players on this screen.", CP_HOST));
     r.push_back(Classic("Join a game", "Find a game on your network or on the internet, or type an address.", CP_JOIN));
     r.push_back(Link(Look().hero, "How the others see you: name, color and more, for each player.", [] { Go(PLAYER); }));
@@ -634,6 +633,256 @@ static std::vector<Item> MultiItems()
 static bool WithOthers()
 {
     return game.netgame || cv_splitscreen.value > 0 || cv_deathmatch.value;
+}
+
+//---------------------------------------------------------------------------
+//  A game on this screen: its rules, and who is playing
+//---------------------------------------------------------------------------
+
+static bool PadNames();
+
+static struct
+{
+    int kind = 0, map = 0, skill = 2, frags = 0, minutes = 0, bots = 0;
+} match;
+
+static int lobby = 1; ///< players
+static bool ready[NUM_LOCALHUMANS];
+static const char *const KINDS[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
+
+/// What a game on this screen changed, to be put back for a game alone.
+static struct
+{
+    bool there = false;
+    std::vector<std::pair<consvar_t *, std::string>> before;
+} changed;
+
+static void Change(consvar_t &cv, int v)
+{
+    changed.before.push_back(std::make_pair(&cv, std::string(cv.str)));
+    cv.Set(std::to_string(v).c_str());
+}
+
+static void PlayAlone()
+{
+    if (changed.there)
+        for (size_t i = changed.before.size(); i-- > 0;)
+            changed.before[i].first->Set(changed.before[i].second.c_str());
+    changed.before.clear();
+    changed.there = false;
+}
+
+static MapInfo *MatchMap()
+{
+    auto i = game.mapinfo.find(match.map);
+    if (i != game.mapinfo.end() && i->second && i->second->found)
+        return i->second;
+    for (auto &m : game.mapinfo)
+        if (m.second && m.second->found)
+        {
+            match.map = m.first;
+            return m.second;
+        }
+    return NULL;
+}
+
+static std::vector<Item> MatchItems()
+{
+    std::vector<Item> r;
+    r.push_back(Link("Who is playing?", "Everyone joins there with a controller, and sees which part of the screen "
+                                        "will be theirs.", [] {
+        lobby = I_PadLobby(PadNames());
+        for (bool &b : ready)
+            b = false;
+        Go(LOBBY);
+    }));
+    static const char *const about[] = {
+        "Together against the monsters.", "Against each other. Weapons stay for everyone, other things are gone once taken.",
+        "Against each other. What is taken comes back after a while, weapons too.",
+        "Against each other. Weapons stay for everyone, and other things come back."};
+    r.push_back(Choice("Game", about[match.kind], match.kind,
+                       std::vector<std::string>(KINDS, KINDS + 4), 0, [](int v) { match.kind = v; }));
+    std::vector<std::string> names;
+    std::vector<int> maps;
+    int at = 0;
+    MatchMap();
+    for (auto &m : game.mapinfo)
+        if (m.second && m.second->found)
+        {
+            if (m.first == match.map)
+                at = int(maps.size());
+            maps.push_back(m.first);
+            names.push_back(MapTitle(m.second));
+        }
+    r.push_back(Choice("Level", "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
+    names.clear();
+    for (int i = 0; i < 5; i++)
+        names.push_back(SkillName(i));
+    r.push_back(Choice("Skill", "How many monsters there are, and how hard they hit.", match.skill, names, 2,
+                       [](int v) { match.skill = v; }));
+    Item frags = Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
+                        [](int v) { match.frags = v; });
+    frags.off = !match.kind;
+    r.push_back(frags);
+    r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
+                       [](int v) { match.minutes = v; }));
+    r.push_back(Number("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; }));
+    r.push_back(Classic("More rules", "Teams, monsters, respawning and more.", CP_NETWORK));
+    return r;
+}
+
+bool Lobby()
+{
+    return Menu::ModernShowing() && !Menu::Asks() && !spelling && Top().page == LOBBY;
+}
+
+int LobbyPlayers()
+{
+    return lobby;
+}
+
+/// The next color that nobody else has.
+static void NextColor(int seat, int by)
+{
+    int &c = LocalPlayers[seat].color;
+    for (int tries = 0; tries < MAXSKINCOLORS; tries++)
+    {
+        c = (c + by + MAXSKINCOLORS) % MAXSKINCOLORS;
+        bool taken = false;
+        for (int k = 0; k < lobby; k++)
+            taken |= k != seat && LocalPlayers[k].color == c;
+        if (!taken)
+            break;
+    }
+    settings_changed = true;
+}
+
+int LobbyAdd()
+{
+    if (lobby >= NUM_LOCALHUMANS)
+        return -1;
+    const int seat = lobby++;
+    ready[seat] = false;
+    for (int k = 0; k < seat; k++)
+        if (LocalPlayers[k].color == LocalPlayers[seat].color)
+        {
+            NextColor(seat, 1);
+            break;
+        }
+    S_StartLocalAmbSound(sfx_menu_choose);
+    return seat;
+}
+
+/// Player 1 stays, the others behind move up with all that is theirs.
+static void LobbyRemove(int seat)
+{
+    if (seat < 1 || seat >= lobby)
+        return;
+    I_PadLeave(seat);
+    lobby--;
+    for (int k = seat; k < lobby; k++)
+    {
+        LocalPlayerInfo &a = LocalPlayers[k], &b = LocalPlayers[k + 1];
+        std::swap(static_cast<PlayerOptions &>(a), static_cast<PlayerOptions &>(b));
+        std::swap(a.crosshair, b.crosshair);
+        std::swap(a.autorun, b.autorun);
+        std::swap(a.pad_rumble, b.pad_rumble);
+        std::swap(a.pad_gyro, b.pad_gyro);
+        std::swap(a.pad_turning, b.pad_turning);
+        std::swap(a.pad_deadzone, b.pad_deadzone);
+        ready[k] = ready[k + 1];
+    }
+    Top().row = min(Top().row, lobby - 1);
+    settings_changed = true;
+    S_StartLocalAmbSound(sfx_menu_close);
+}
+
+static void Launch()
+{
+    const MapInfo *m = MatchMap();
+    if (!m)
+        return;
+    SaveSettings();
+    StillTitle();
+    PlayAlone();
+    Change(cv_splitscreen, lobby - 1);
+    Change(cv_bots, match.bots);
+    M_StartOnThisScreen(lobby, m->mapnumber, match.skill);
+    // starting a game clears these; the level is loaded in its first tic
+    Change(cv_itemrespawn, cv_itemrespawn.value);
+    Change(cv_deathmatch, match.kind);
+    Change(cv_fraglimit, match.kind ? match.frags : 0);
+    Change(cv_timelimit, match.minutes);
+    changed.there = true;
+}
+
+static void LobbyStart()
+{
+    int waiting = -1;
+    for (int k = lobby; k-- > 0;)
+        if (!ready[k])
+            waiting = k;
+    if (lobby > 1 && waiting < 0)
+    {
+        Launch();
+        return;
+    }
+    M_Ask(lobby < 2 ? "Nobody else has joined.\nStart alone?"
+                    : (LocalPlayers[waiting].name + " is not ready.\nStart anyway?").c_str(),
+          [](int c) {
+              if (c == 'y')
+                  Launch();
+          });
+}
+
+static void Back();
+
+void LobbyPress(int seat, LobbyKey key)
+{
+    if (seat < 0 || seat >= lobby)
+        return;
+    switch (key)
+    {
+        case LOBBY_READY:
+            ready[seat] = !ready[seat];
+            S_StartLocalAmbSound(sfx_menu_choose);
+            break;
+        case LOBBY_BACK:
+            if (ready[seat])
+            {
+                ready[seat] = false;
+                S_StartLocalAmbSound(sfx_menu_close);
+            }
+            else if (seat)
+                LobbyRemove(seat);
+            else
+                Back();
+            break;
+        case LOBBY_START:
+            // whoever starts the game is ready
+            if (!ready[seat])
+            {
+                ready[seat] = true;
+                S_StartLocalAmbSound(sfx_menu_choose);
+                if (seat)
+                    break;
+            }
+            LobbyStart();
+            break;
+        case LOBBY_LEFT:
+        case LOBBY_RIGHT:
+            NextColor(seat, key == LOBBY_LEFT ? -1 : 1);
+            S_StartLocalAmbSound(sfx_menu_adjust);
+            break;
+    }
+}
+
+static std::vector<Item> LobbyItems()
+{
+    std::vector<Item> r;
+    for (int i = 0; i < lobby; i++)
+        r.push_back(Link(LocalPlayers[i].name.c_str(), "", [i] { LobbyPress(i, LOBBY_READY); }));
+    return r;
 }
 
 static std::vector<Item> HomeItems()
@@ -667,6 +916,7 @@ static std::vector<Item> HomeItems()
                                                     : "Pick a skill and play.",
                      [] {
                          StillTitle();
+                         PlayAlone();
                          M_NewGame(0);
                      }));
     r.push_back(Link("Load game", "Each with a picture of where you stopped.", [] { Go(LOAD); }));
@@ -762,6 +1012,8 @@ static std::vector<Item> Items()
         case OPTIONS: return OptionItems(t.tab);
         case PLAYER: return PlayerItems(t.tab);
         case MULTI: return MultiItems();
+        case MATCH: return MatchItems();
+        case LOBBY: return LobbyItems();
         case EPISODE:
             for (int i = 0; i < int(game.episodes.size()) && i < 10; i++)
             {
@@ -797,6 +1049,12 @@ static int Columns()
         case SAVE:
         case CLASS: return 3;
         case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
+        case LOBBY:
+        {
+            int cols, rows;
+            SplitGrid(lobby, cols, rows);
+            return cols;
+        }
         case EPISODE: return game.episodes.size() <= 5 ? max<int>(1, game.episodes.size()) : 5;
         default: return 1;
     }
@@ -807,7 +1065,11 @@ static int NumTabs(Page p)
     switch (p)
     {
         case OPTIONS: return NUM_TABS;
-        case PLAYER: return max(4, min(cv_splitscreen.value + 1, int(NUM_LOCALHUMANS)));
+        case PLAYER:
+            for (const Place &p : path)
+                if (p.page == LOBBY)
+                    return lobby;
+            return InGame() ? cv_splitscreen.value + 1 : int(NUM_LOCALHUMANS);
         case INFO: return 2;
         default: return 1;
     }
@@ -867,7 +1129,8 @@ static bool PadNames()
 std::string Describe()
 {
     static const char *const names[] = {"", "Home", "Which episode?", "Choose your class", "Choose your skill",
-                                        "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?"};
+                                        "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
+                                        "Play on this screen", "Who is playing?"};
     static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
@@ -876,6 +1139,9 @@ std::string Describe()
     else if (t.page == PLAYER)
         s += " " + std::to_string(t.tab + 1);
     const std::vector<Item> items = Items();
+    if (t.page == LOBBY)
+        for (int i = 0; i < lobby; i++)
+            s += " " + std::to_string(i + 1) + (ready[i] ? "+" : "-");
     if (t.row < int(items.size()))
     {
         s += " / " + items[t.row].name;
@@ -1470,6 +1736,147 @@ static void DrawMulti(const std::vector<Item> &items)
     SideBox(items);
 }
 
+static void DrawMatch(const std::vector<Item> &items)
+{
+    Title("Play on this screen");
+    Rows(items);
+    const float x = AtX(780), w = 444;
+    Panel(x, 126, w, 330);
+    const MapInfo *m = MatchMap();
+    bool failed = false;
+    static canvas::Bitmap view;
+    static const MapInfo *of = NULL;
+    const canvas::Bitmap *made = Scenery_Picture(m, failed);
+    if (made && of != m)
+    {
+        of = m;
+        view = Cut(*made, (w - 6) / 260);
+    }
+    if (made)
+        canvas::Picture(view, x + 3, 129, w - 6, 260);
+    else
+        canvas::Fill(x + 3, 129, w - 6, 260, BLACK, 0.6f);
+    if (m)
+        Fit(HEAD, 25, x + 20, 423, w - 40, Look().title, MapTitle(m));
+    HelpBox(items, 470, 234);
+}
+
+/// Everyone in the part of the screen that will be theirs.
+static void DrawLobby()
+{
+    Title("Who is playing?");
+    const bool pad = PadNames();
+    const float X = AtX(56), Y = 126, W = 764, H = 578;
+    canvas::Fill(X - 4, Y - 4, W + 8, H + 8, Rgb{70, 58, 50});
+    canvas::Fill(X, Y, W, H, BLACK);
+    int cols, rows;
+    SplitGrid(lobby, cols, rows);
+    const float w = W / cols, h = H / rows;
+    for (int i = 0; i < cols * rows; i++)
+    {
+        const float x = X + i % cols * w + 2, y = Y + i / cols * h + 2, cw = w - 4, ch = h - 4;
+        if (i >= lobby)
+        {
+            canvas::Fill(x, y, cw, ch, Rgb{20, 15, 13});
+            Centred(BODY, 23, x + cw / 2, y + ch / 2 - 16, DIM, "One more fits here.");
+            Centred(BODY, 20, x + cw / 2, y + ch / 2 + 16, DIM, "Until then: the scores.");
+            continue;
+        }
+        const LocalPlayerInfo &p = LocalPlayers[i];
+        const padextras::Rgb l = padextras::Light(p.color);
+        const Rgb c = {l.r, l.g, l.b};
+        // the keyboard and mouse go from one to the other
+        if (!pad && i == Top().row && lobby > 1)
+            canvas::Fill(x - 2, y - 2, cw + 4, ch + 4, MARK);
+        canvas::Fill(x, y, cw, ch, Rgb{22, 16, 14});
+        canvas::Shade(x, y, cw, ch, c, 0.05f, 0.4f, true);
+        canvas::Fill(x, y, cw, 6, c);
+        AddSpot(x, y, cw, ch, i, KEY_ENTER);
+        const std::string number = "P" + std::to_string(i + 1);
+        canvas::Text(HEAD, 26, x + cw - 14 - canvas::TextWidth(HEAD, 26, number), y + 32, WHITE, number, 0.7f);
+
+        const bool wide = cw > 500;
+        const float body = wide ? 190 : cw, tx = wide ? x + body + 10 : x + 14, tw = wide ? cw - body - 80 : cw - 28;
+        std::vector<std::string> lines;
+        int cursor = 0;
+        if (I_PadPanel(i, lines, cursor))
+        {
+            // setting up their player, in their own part
+            const float pitch = 28;
+            const int fit = max(1, int((ch - 60) / pitch));
+            const int first = max(0, min(cursor - fit / 2, int(lines.size()) - fit));
+            if (wide)
+                DrawHero(i, x, y + 20, body, ch - 24);
+            Fit(HEAD, 24, tx, y + 32, tw - 40, WHITE, p.name);
+            for (int k = first; k < int(lines.size()) && k < first + fit; k++)
+            {
+                const float ly = y + 70 + (k - first) * pitch;
+                if (k == cursor)
+                    canvas::Fill(tx - 6, ly - 14, tw + 12, 28, Look().a);
+                Fit(BODY, 22, tx, ly, tw, k == cursor ? WHITE : PAPER, lines[k]);
+            }
+            continue;
+        }
+        const float foot = y + ch - (wide ? 0 : 98);
+        DrawHero(i, x, y + 20, body, foot - y - 20);
+        const float ty = wide ? y + ch / 2 - 42 : foot + 14;
+        Fit(HEAD, wide ? 32 : 24, tx, ty, tw, WHITE, p.name);
+        const std::string own = I_PadOf(i);
+        Fit(BODY, 20, tx, ty + (wide ? 38 : 30), tw, PAPER,
+            i == 0 ? own.empty() ? "Keyboard and mouse" : own : own.empty() ? "No controller yet" : own);
+        const float ry = ty + (wide ? 78 : 60);
+        if (ready[i])
+        {
+            canvas::Fill(tx, ry - 14, 100, 28, Rgb{40, 120, 40});
+            Centred(BODY, 21, tx + 50, ry, WHITE, "Ready");
+        }
+        else
+            canvas::Text(BODY, 21, tx, ry, MARK,
+                         own.empty() ? i ? "Press Start on one" : "Enter when ready" : "A when ready");
+    }
+
+    const float x = AtX(848), pw = 376;
+    Panel(x, 122, pw, 484);
+    float y = 160;
+    Fit(HEAD, 28, x + 22, y, pw - 44, Look().title,
+        lobby == 1 ? "Room for 7" : std::to_string(lobby) + " players");
+    y += 42;
+    if (lobby < NUM_LOCALHUMANS)
+    {
+        y = Paragraph(23, x + 22, y, pw - 44, WHITE, "To join, press Start on another controller.");
+        y = Paragraph(20, x + 22, y + 8, pw - 44, DIM, "Without a controller:");
+        Chosen(x + 22, y - 4, 200, 42, false);
+        Centred(BODY, 22, x + 122, y + 17, WHITE, "+ Add a player");
+        AddSpot(x + 22, y - 4, 200, 42, -1, '+');
+        y += 60;
+    }
+    else
+        y = Paragraph(23, x + 22, y, pw - 44, WHITE, "Every place is taken.");
+    y = Paragraph(20, x + 22, y, pw - 44, DIM, "The picture on the left is how the screen will be shared.") + 14;
+    Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KINDS[match.kind]);
+    if (const MapInfo *m = MatchMap())
+        Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, MapTitle(m));
+    std::string rules = match.kind && match.frags ? "First to " + std::to_string(match.frags) + " frags" : SkillName(match.skill);
+    if (match.minutes)
+        rules += ", " + std::to_string(match.minutes) + " minutes";
+    if (match.bots)
+        rules += ", " + std::to_string(match.bots) + (match.bots == 1 ? " bot" : " bots");
+    Fit(BODY, 21, x + 22, y + 60, pw - 44, PAPER, rules);
+
+    int count = 0;
+    for (int i = 0; i < lobby; i++)
+        count += ready[i];
+    const bool all = count == lobby && lobby > 1;
+    if (all)
+        Chosen(x, 622, pw, 82, false);
+    else
+        Panel(x, 622, pw, 82);
+    Centred(HEAD, 25, x + pw / 2, 650, WHITE, "Start the game");
+    Centred(BODY, 20, x + pw / 2, 681, all ? WHITE : DIM,
+            all ? "Everyone is ready" : std::to_string(count) + " of " + std::to_string(lobby) + " ready");
+    AddSpot(x, 622, pw, 82, -1, 'p');
+}
+
 static std::string KeyNames(short (&gc)[2])
 {
     std::string s;
@@ -1617,6 +2024,19 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
     std::vector<Hint> h;
     if (spelling)
         return {{"Enter", "Done", KEY_ENTER}, {"Esc", "Cancel", KEY_ESCAPE}};
+    if (t.page == LOBBY)
+    {
+        if (pad)
+            return {{I_PadButtonName(A), "Ready", 0}, {"\xe2\x80\xb9 \xe2\x80\xba", "Color", 0},
+                    {I_PadButtonName(padextras::Y), "Your look", 0}, {I_PadButtonName(B), "Leave", 0},
+                    {I_PadButtonName(START), "Start the game", 'p'}};
+        h = {{"Enter", "Ready", KEY_ENTER}, {"Y", "Name, color, skin", 'y'}, {"+", "Add a player", '+'}};
+        if (t.row > 0)
+            h.push_back({"X", "Remove", 'x'});
+        h.push_back({"P", "Start", 'p'});
+        h.push_back({"Esc", "Back", KEY_ESCAPE});
+        return h;
+    }
     const Item *it = t.row < int(items.size()) ? &items[t.row] : NULL;
     if (it && it->step && !it->off)
         h.push_back({"\xe2\x80\xb9 \xe2\x80\xba", "Change", KEY_RIGHTARROW});
@@ -1683,7 +2103,7 @@ static void HintBar(const std::vector<Hint> &hints)
         x += 18;
     }
     // who plays on this screen
-    const int players = min(cv_splitscreen.value + 1, int(NUM_LOCALHUMANS));
+    const int players = Top().page == LOBBY ? 0 : min(cv_splitscreen.value + 1, int(NUM_LOCALHUMANS));
     float px = AtX(1256) - players * 62;
     for (int i = 0; i < players; i++, px += 62)
     {
@@ -1730,6 +2150,8 @@ void Draw()
             case OPTIONS: DrawOptions(items); break;
             case MULTI: DrawMulti(items); break;
             case PLAYER: DrawPlayer(items); break;
+            case MATCH: DrawMatch(items); break;
+            case LOBBY: DrawLobby(); break;
             case INFO: DrawInfo(); break;
             default: break;
         }
@@ -2010,6 +2432,22 @@ void Key(int key, int typed)
     const std::vector<Item> items = Items();
     const Item *it = Top().row < int(items.size()) ? &items[Top().row] : NULL;
     const int cols = Columns();
+    if (Top().page == LOBBY)
+        switch (key)
+        {
+            case KEY_LEFTARROW: Step(-1); return;
+            case KEY_RIGHTARROW: Step(1); return;
+            case '+':
+            case '=': LobbyAdd(); return;
+            case 'x':
+            case KEY_DELETE: LobbyRemove(Top().row); return;
+            case 'p': LobbyPress(0, LOBBY_START); return;
+            case 'y':
+                S_StartLocalAmbSound(sfx_menu_choose);
+                Go(PLAYER, Top().row);
+                return;
+            default: break;
+        }
     switch (key)
     {
         case KEY_UPARROW: Step(-cols); break;

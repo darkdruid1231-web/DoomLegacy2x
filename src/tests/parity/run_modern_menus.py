@@ -9,9 +9,10 @@
   small    a screen too small for them has the classic menus
   demo     the demos go on beside the title menu, and the player's own rules are back in Options
   look     "Your marine" is in the multiplayer page and in games with others only
+  lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby
 """
 import glob
 import os
@@ -131,6 +132,32 @@ elif HOW == "episodes":
     play("wait:20 esc wait:3 enter wait:30")
     if pictures() != made or [os.path.getmtime(f) for f in made] != times:
         dltest.fail("the pictures were made again")
+elif HOW == "lobby":
+    # everybody joins with their own controller, chooses a color, and says when they are ready
+    to = "wait:20 esc down down enter wait:3 enter wait:3 "
+    three = "pad:2:on wait:5 pad:2:start wait:9 pad:3:on wait:5 pad:3:start wait:9 "
+    said = play(to + "down right down right up up enter wait:3 " + three + "pad:2:a wait:9 pad:2:a wait:9 enter "
+                "type:p wait:3 esc pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 down down down enter pgup look "
+                "down look", args=["-attic", "20", "deathmatch"])
+    expect(said, "right -> Play on this screen / Game = Deathmatch", "enter -> Who is playing? 1- / Doomguy",
+           "pad:2:start -> Who is playing? 1- 2- / Doomguy", "pad:3:start -> Who is playing? 1- 2- 3- / Doomguy",
+           "pad:2:a -> Who is playing? 1- 2+ 3- / Doomguy", "pad:2:a -> Who is playing? 1- 2- 3- / Doomguy",
+           "enter -> Who is playing? 1+ 2- 3- / Doomguy", "type:p -> message: Ranger is not ready.",
+           "esc -> Who is playing? 1+ 2- 3- / Doomguy", "pad:3:a -> Who is playing? 1+ 2+ 3+ / Doomguy",
+           "type:p -> closed", "esc -> Paused / Resume", "look -> Player 3 / Name = Sarge")
+    if '"deathmatch" is "1"' not in open(os.path.join(T, "stdout.txt"), errors="replace").read():
+        dltest.fail("it is no deathmatch")
+    # leaving: those behind move up, with their controllers; and up to eight
+    said = play(to + "enter wait:3 " + three + "pad:2:b wait:9 pad:3:a wait:9 pad:2:start wait:9 " + "type:+ " * 6 +
+                "right type:x pad:2:y wait:9 pad:2:dpdown wait:9 pad:2:dpright wait:9 pad:2:b wait:9 esc esc wait:3 enter")
+    expect(said, "pad:2:b -> Who is playing? 1- 2- / Doomguy", "pad:3:a -> Who is playing? 1- 2+ / Doomguy",
+           "pad:2:start -> Who is playing? 1- 2+ 3- / Doomguy", "type:+ -> Who is playing? 1- 2+ 3- 4- 5- 6- 7- 8- / Doomguy",
+           "type:x -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger", "pad:2:b -> Who is playing? 1- 2- 3- 4- 5- 6- 7- / Ranger",
+           "esc -> Play on this screen / Who is playing?")
+    # a game alone after that is a game alone
+    said = play(to + "enter wait:3 " + three + "enter pad:2:a wait:9 pad:3:a wait:9 type:p wait:60 esc wait:3 up up enter "
+                "wait:3 type:y wait:30 esc wait:3 enter wait:3 enter wait:3 enter wait:60 esc wait:3 down down down")
+    expect(said, "type:p -> closed", "down -> Paused / Options")
 else:
     dltest.fail("no such case")
 print("PASS")

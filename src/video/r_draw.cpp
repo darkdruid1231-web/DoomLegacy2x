@@ -288,12 +288,12 @@ void R_InitTranslationTables()
                 // a wrong hue is worse than a wrong brightness
                 const int d[3] = {pal[i * 3] - want[0], pal[i * 3 + 1] - want[1], pal[i * 3 + 2] - want[2]};
                 const int mean = (d[0] + d[1] + d[2]) / 3;
-                int far = 0;
+                int away = 0;
                 for (int k = 0; k < 3; k++)
-                    far += d[k] * d[k] + 2 * (d[k] - mean) * (d[k] - mean);
-                if (least < 0 || far < least)
+                    away += d[k] * d[k] + 2 * (d[k] - mean) * (d[k] - mean);
+                if (least < 0 || away < least)
                 {
-                    least = far;
+                    least = away;
                     best = i;
                 }
             }

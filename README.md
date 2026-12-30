@@ -153,7 +153,7 @@ Music in MIDI or MUS form also needs a soundfont, see [`docs/compiling.md`](src/
 
 ### Playing together
 
-- **One screen:** Multiplayer > Local Play, or press **Start** on another controller during a local game.
+- **One screen:** Multiplayer > Play on this screen (Local Play in the classic menus), or press **Start** on another controller during a local game.
 - **Host:** Multiplayer > Online Play > Host Game.
 - **Join:** Multiplayer > Online Play > Join Game. Games on your network are listed; otherwise type the address.
 

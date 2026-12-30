@@ -33,7 +33,7 @@ buttons of the controller, whichever was used last. **Button names** in Options 
 
 Some pages exist only in the classic menus and open from the modern ones as they are: key
 bindings, server, bot and network options, advanced rules, all video options, video modes,
-local play, hosting and joining. Going back from them leads to the modern menus.
+hosting and joining. Going back from them leads to the modern menus.
 
 ## Choosing the game
 
@@ -60,6 +60,23 @@ gets it.
 How you look only matters where others see it, so **Your marine** (name, color, skin, species)
 is on the Multiplayer page, and in the menu during a game with others. The settings that also
 count when you play alone, crosshair and messages, are in Options too.
+
+**Play on this screen** has the rules of a local game (co-op or deathmatch, level, skill, limits,
+bots), and **Who is playing?** is where everybody joins before it begins, up to eight:
+
+| | Controller | Keyboard and mouse |
+|---|---|---|
+| Join | Start or A on a controller without a player | `+` adds a player without one |
+| Ready | A | Enter |
+| Color | left and right | `Y`, then Color |
+| Name, skin and the rest | Y, in your own part of the picture; everybody at once | `Y` |
+| Leave | B | `X` removes the chosen player |
+| Start | Start | `P` |
+
+The picture is how the screen will be shared, and the controller buzzes when it joins. Player 1
+has the keyboard and mouse, or the controller that opened the page. When somebody leaves, the
+players behind move up. After the game, those with a controller are still there. A new game from
+the title menu is again for one, with the rules as they were. Joining during a level works too.
 
 There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbers; the others
 are made from the closest colors in the palette of the game (`include/skincolors.h`). In team

@@ -113,19 +113,21 @@ bool HasGyro(SDL_Gamepad *c)
 void Extras(Device &d, int seat)
 {
     PlayerInfo *p = seat < 0 ? NULL : LocalPlayers[seat].info;
-    if (!p)
+    if (!p && (seat < 0 || !modern::Lobby()))
     {
         d.watched = NULL;
         return;
     }
 
-    const int colour = p->options.color;
+    const int colour = p ? p->options.color : LocalPlayers[seat].color;
     if (colour != d.light)
     {
         const padextras::Rgb l = padextras::Light(colour);
         SDL_SetGamepadLED(d.handle, l.r, l.g, l.b); // no light, no matter
         d.light = colour;
     }
+    if (!p)
+        return;
 
     if (p != d.watched)
     {
@@ -296,6 +298,51 @@ bool DeckJoins(SDL_JoystickID id)
     return seats.SeatOf(id) == 0;
 }
 
+/// "Who is playing?": everybody's own controller works their own place, all at once.
+void LobbyButton(SDL_JoystickID id, int button)
+{
+    Device &d = devices[id];
+    int seat = seats.SeatOf(id);
+    if (seat < 0)
+    {
+        if (button != SDL_GAMEPAD_BUTTON_START && button != SDL_GAMEPAD_BUTTON_SOUTH)
+            return;
+        // somebody whose controller went away, else a new player
+        for (int k = 1; k < modern::LobbyPlayers() && seat < 0; k++)
+            if (seats.PadOf(k) < 0)
+                seat = k;
+        if (seat < 0)
+            seat = modern::LobbyAdd();
+        if (seat < 0)
+            return; // full
+        seats.Seat(id, seat);
+        SDL_RumbleGamepad(d.handle, 0x5000, 0x5000, 200); // this one
+        return;
+    }
+    const bool view = button == SDL_GAMEPAD_BUTTON_NORTH || button == SDL_GAMEPAD_BUTTON_BACK;
+    if (d.panel_open)
+    {
+        if (button == SDL_GAMEPAD_BUTTON_START || (view && !d.panel.Spelling()))
+            ClosePanel(d, seat);
+        else
+            PanelButton(d, seat, button);
+        return;
+    }
+    if (view)
+    {
+        OpenPanel(d, seat);
+        return;
+    }
+    switch (button)
+    {
+        case SDL_GAMEPAD_BUTTON_SOUTH: modern::LobbyPress(seat, modern::LOBBY_READY); break;
+        case SDL_GAMEPAD_BUTTON_EAST: modern::LobbyPress(seat, modern::LOBBY_BACK); break;
+        case SDL_GAMEPAD_BUTTON_START: modern::LobbyPress(seat, modern::LOBBY_START); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: modern::LobbyPress(seat, modern::LOBBY_LEFT); break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: modern::LobbyPress(seat, modern::LOBBY_RIGHT); break;
+    }
+}
+
 /// A stick or a trigger is pushed.
 bool Pushed(SDL_Gamepad *c)
 {
@@ -353,6 +400,13 @@ void ButtonDown(SDL_JoystickID id, int button)
 
     if (Menu::active)
     {
+        if (modern::Lobby())
+        {
+            I_NoKeyboard();
+            modern::UsedPad(true);
+            LobbyButton(id, button);
+            return;
+        }
         menu_pad = id;
         if (Menu::AsksYesNo() && button == SDL_GAMEPAD_BUTTON_SOUTH)
         {
@@ -494,22 +548,60 @@ bool I_PadEvent(const SDL_Event &e)
     }
 }
 
+int I_PadLobby(bool by_pad)
+{
+    if (by_pad && devices.count(menu_pad) && seats.SeatOf(menu_pad) < 0 && seats.PadOf(0) < 0)
+        seats.Seat(menu_pad, 0);
+    int n = 1;
+    while (n < PAD_SEATS && seats.PadOf(n) >= 0)
+        n++;
+    for (auto &d : devices)
+        if (seats.SeatOf(d.first) >= n)
+            seats.Release(d.first);
+    return n;
+}
+
+void I_PadLeave(int seat)
+{
+    const int id = seats.PadOf(seat);
+    if (devices.count(id))
+        devices[id].panel_open = false;
+    seats.Leave(seat);
+}
+
+std::string I_PadOf(int seat)
+{
+    auto i = devices.find(seats.PadOf(seat));
+    if (i == devices.end())
+        return "";
+    if (i->second.deck)
+        return "Steam Deck controls";
+    const char *name = SDL_GetGamepadName(i->second.handle);
+    return name ? name : "Controller";
+}
+
 void I_PadDrawPanel(PlayerInfo *p, int vp)
 {
-    if (!p)
-        return;
+    std::vector<std::string> lines;
+    int cursor = 0;
+    for (int seat = 0; p && seat < NUM_LOCALHUMANS; seat++)
+        if (LocalPlayers[seat].info == p && I_PadPanel(seat, lines, cursor))
+            hud.DrawViewPanel(vp, lines, cursor);
+}
+
+bool I_PadPanel(int seat, std::vector<std::string> &lines, int &cursor)
+{
     for (auto &d : devices)
     {
-        const int seat = seats.SeatOf(d.first);
-        if (!d.second.panel_open || seat < 0 || LocalPlayers[seat].info != p)
+        if (!d.second.panel_open || seats.SeatOf(d.first) != seat)
             continue;
 
         static const char *crosshairs[4] = {"off", "cross", "angle", "point"};
         const Panel &panel = d.second.panel;
         const padsetup::Profile &now = panel.Get();
 
-        std::vector<std::string> lines;
-        int cursor = 0;
+        lines.clear();
+        cursor = 0;
         for (int row : panel.Rows())
         {
             if (row == panel.Row())
@@ -528,7 +620,7 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
                         lines.push_back("Name: " + now.name);
                     break;
                 case Panel::COLOUR:
-                    lines.push_back(std::string("Colour: ") + GetSkinColor(now.colour).name);
+                    lines.push_back(std::string("Color: ") + GetSkinColor(now.colour).name);
                     break;
                 case Panel::SKIN: lines.push_back(std::string("Skin: ") + R_SkinName(now.skin)); break;
                 case Panel::CLASS:
@@ -548,8 +640,9 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
                     break;
             }
         }
-        hud.DrawViewPanel(vp, lines, cursor);
+        return true;
     }
+    return false;
 }
 
 void I_PadTicker(int tics)
@@ -566,7 +659,7 @@ void I_PadTicker(int tics)
                     DeckJoins(d.first);
     }
 
-    if (game.state != GameInfo::GS_LEVEL)
+    if (game.state != GameInfo::GS_LEVEL && !modern::Lobby())
         for (auto &d : devices)
             ClosePanel(d.second, seats.SeatOf(d.first));
 
@@ -594,7 +687,13 @@ void I_PadTicker(int tics)
             if (press != was)
                 press = 0;
         }
-        if (press)
+        if (press && modern::Lobby())
+        {
+            static const int buttons[] = {0, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+                                          SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT};
+            LobbyButton(d.first, buttons[press]);
+        }
+        else if (press)
         {
             menu_pad = d.first;
             PostKey(arrows[press]);

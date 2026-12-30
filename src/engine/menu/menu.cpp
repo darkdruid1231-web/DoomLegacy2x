@@ -2308,6 +2308,16 @@ void M_StartLocalGame(int players)
     Menu::SetupNextMenu(&Serverdef);
 }
 
+void M_StartOnThisScreen(int players, int map, int skill)
+{
+    cv_splitscreen.Set(va("%d", players - 1));
+    cv_publicserver.Set("0");
+    game.SV_SpawnServer(false);
+    game.SV_SetServerState(true);
+    game.SV_StartGame(static_cast<skill_t>(skill), map, 0);
+    Menu::Close(true);
+}
+
 // M_StartHostGame: called with itemOn (0=1p, 1=2p, 2=3p, 3=4p).
 // cv_splitscreen = choice → 0, 1, 2, 3 (= 1, 2, 3, 4 players).
 void M_StartHostGame(int local_players)
@@ -3225,6 +3235,11 @@ std::string Menu::Describe()
 bool Menu::AsksYesNo()
 {
     return mbox.Active() && mbox.type == MsgBox::YESNO;
+}
+
+bool Menu::Asks()
+{
+    return mbox.Active();
 }
 
 bool Menu::TakesArrows()

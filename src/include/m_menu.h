@@ -198,6 +198,8 @@ class Menu
 
     /// a message is waiting for y or n
     static bool AsksYesNo();
+    /// A message is over the menu.
+    static bool Asks();
 
     /// the modern menus (modern.h) are showing, not a page of the classic ones
     static bool ModernShowing();
