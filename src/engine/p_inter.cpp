@@ -736,6 +736,17 @@ bool Actor::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 
     ApplyDamageThrust(this, inflictor, source, tdmg, dtype);
 
+    // who did how much, for the end of the level
+    const int felt = min(damage, health);
+    if (felt > 0)
+    {
+        PlayerPawn *by = source ? source->Inherits<PlayerPawn>() : NULL, *of = Inherits<PlayerPawn>();
+        if (by && by->player && (flags & MF_MONSTER))
+            by->player->feats.dealt += felt;
+        if (of && of->player)
+            of->player->feats.taken += felt;
+    }
+
     // do the damage
     health -= damage;
     if (health <= 0)
@@ -1545,6 +1556,8 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
         source->Killed(this, inflictor); // you can kill 'em only once!
 
     const bool was_corpse = flags & MF_CORPSE;
+    if (!was_corpse && player)
+        player->feats.died++;
     Actor::Die(inflictor, source, dtype);
 
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player

@@ -16,6 +16,8 @@
 #include <vector>
 
 class PlayerInfo;
+class MapInfo;
+class Material;
 
 namespace match
 {
@@ -36,6 +38,24 @@ std::string PlaceAfterName(const PlayerInfo *p);
 /// Over the views.  \p scores: the list of all is asked for, or due.
 void DrawInGame(bool scores);
 
+/// Co-op: a level is done, or left for another of its hub, and this is the next.  Keeps the way the
+/// players went and what they did there.
+void LevelDone(const MapInfo *done, const MapInfo *next, int seconds, int kills, int secrets);
+
+/// The game's own map of the episode, in units of its 320x200 picture.
+struct EpisodeMap
+{
+    struct Piece
+    {
+        Material *m;
+        float x, y;
+    };
+    Material *picture = NULL, *been = NULL, *here = NULL; ///< here: the arrow of the original
+    std::vector<Piece> moving;                            ///< what lives on it
+    const int (*spots)[2] = NULL;                         ///< of its nine levels, or NULL: it has none
+    bool next_too = false;                                ///< the next level is on it
+};
+
 /// The end of a level.
 struct Tally
 {
@@ -49,6 +69,8 @@ struct Tally
         int kills, items, secrets; ///< percent, as far as counted
     };
     std::vector<Counted> players; ///< co-op
+    bool going = false;           ///< co-op: on the way to the next level
+    EpisodeMap map_of;            ///< co-op
 };
 void DrawTally(const Tally &t);
 

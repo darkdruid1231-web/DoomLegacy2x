@@ -92,7 +92,14 @@ With the modern menus, a game with more than one player also shows:
 - **The scores key** (or button): the list of players, in co-op too.
 - **Several on one screen:** the name and place of each at the top of their part; the limits where
   the parts meet. With three players the fourth part has the scores.
-- **End of a level:** the first three on a podium, the table, and the next level.
+- **End of a level in co-op:** the game's map of the episode with the way you went and where you go
+  next; kills, items and secrets of the whole team, in bars made of what each player did; and who
+  did how much, with titles for whoever is alone at the top: kills, damage done, secrets, things
+  picked up, shots, deaths, damage taken. Doom II, Hexen and episodes without a map show the way as a road of levels. In Hexen it comes when
+  you leave a hub and sums up kills, pickups and deaths in all its levels (it marks no
+  items or secrets to count); the portals inside go straight on, as in the
+  original. The way since the game was last started is known; after loading, the map assumes the levels before.
+- **End of a level in deathmatch:** the first three on a podium, the table, and the next level.
 
 Equal scores share a place. The classic menus keep the classic screens. In a deathmatch without
 teams all can hurt each other; `teamdamage` is about teams and co-op only.

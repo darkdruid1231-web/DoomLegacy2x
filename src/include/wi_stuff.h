@@ -98,6 +98,7 @@ class Intermission
 
     // level totals
     statcounter_t total;
+    statcounter_t there; ///< the same without the 1 that keeps the percentages defined
 
     int cnt_time, cnt_par;
     int time, partime;
@@ -107,6 +108,7 @@ class Intermission
     void LoadData();
     void UnloadData();
 
+    void DrawMatch();
     /// draw background
     void SlamBackground();
 
