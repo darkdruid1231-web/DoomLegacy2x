@@ -59,6 +59,7 @@ struct Device
     padextras::GyroAim gyro;
     bool woke_sensor;        ///< the Deck's motion sensor was off and is on for us
     int sensor_tics;         ///< since it was last looked after
+    bool zooming;            ///< a trigger pulled on the map has not been let go yet
 };
 
 PadSeats seats;
@@ -288,7 +289,7 @@ void Open(SDL_JoystickID which)
     const bool deck = padextras::IsSteamDeck(SDL_GetGamepadVendor(c), SDL_GetGamepadProduct(c),
                                              I_OnSteamDeck());
     devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick(),
-                         padextras::MenuStick(), padextras::GyroAim(), false, 0};
+                         padextras::MenuStick(), padextras::GyroAim(), false, 0, false};
 
     char guid[40];
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
@@ -537,10 +538,8 @@ void ButtonDown(SDL_JoystickID id, int button)
     }
 
     if (G_MapOfPlayer(seat))
-        switch (button) // the shoulder buttons zoom while they are held, see I_PadBuild
+        switch (button) // the triggers zoom while they are held, see I_PadBuild
         {
-            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return;
             case SDL_GAMEPAD_BUTTON_RIGHT_STICK: G_FollowOnMap(seat); return;
             case SDL_GAMEPAD_BUTTON_WEST: G_MarkMap(seat); return;
         }
@@ -636,14 +635,12 @@ std::string I_PadOf(int seat)
 }
 
 /// What the controller does while its player looks at the map.
-static std::vector<std::string> MapHelp(SDL_Gamepad *c)
+static std::vector<std::string> MapHelp(SDL_Gamepad *c, int seat)
 {
     using namespace padextras;
-    std::string second = "R3: back to you   ";
-    if (!cv_splitscreen.value)
-        second += std::string(Named(c, X)) + ": mark   ";
-    return {std::string(Named(c, L1)) + "/" + Named(c, R1) + ": zoom   Right stick: move",
-            second + Named(c, Y) + ": close"};
+    return {std::string(Named(c, L2)) + "/" + Named(c, R2) + ": zoom   Right stick: move",
+            std::string("R3: back to you   ") + Named(c, X) + (G_MapMarked(seat) ? ": clear mark   " : ": mark   ") +
+                Named(c, Y) + ": close"};
 }
 
 int I_PadMapHelpHeight()
@@ -663,7 +660,7 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
         if (I_PadPanel(seat, lines, cursor))
             hud.DrawViewPanel(vp, lines, cursor);
         else if (d != devices.end() && G_MapOfPlayer(seat) && !Menu::active)
-            hud.DrawViewHint(vp, MapHelp(d->second.handle));
+            hud.DrawViewHint(vp, MapHelp(d->second.handle, seat));
     }
 }
 
@@ -831,9 +828,13 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         PadStick(axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY), x, y,
                  LocalPlayers[seat].pad_deadzone);
         const float width = 0.02f; // a tic: across the map in a second and a half
-        G_LookAtMap(seat, held(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) - held(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+        const auto pull = [&axis](SDL_GamepadAxis a) { return max(0, axis(a) - 3000) / 29767.0f; };
+        G_LookAtMap(seat, pull(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - pull(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
                     x * width, -y * width);
     }
+    // the triggers zoom there; one still held when the map closes neither fires nor jumps
+    const bool pulled = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000, left_pulled = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
+    d.zooming = (map || d.zooming) && (pulled || left_pulled);
 
     out.move = PadSticks(axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY),
                          map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTX), map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTY),
@@ -849,10 +850,10 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
         out.move.yaw += t.yaw;
         out.move.pitch += t.pitch;
     }
-    out.fire = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+    out.fire = pulled && !d.zooming;
     out.use = held(SDL_GAMEPAD_BUTTON_SOUTH);
-    out.jump = held(SDL_GAMEPAD_BUTTON_EAST) || axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000;
-    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST) && !(map && !cv_splitscreen.value); // it marks the map
+    out.jump = held(SDL_GAMEPAD_BUTTON_EAST) || (left_pulled && !d.zooming);
+    out.flydown = held(SDL_GAMEPAD_BUTTON_WEST) && !map; // it marks the map
     out.center = d.center;
     out.weapon_step = d.weapon_step;
     d.center = false;

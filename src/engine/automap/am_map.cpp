@@ -38,6 +38,7 @@
 #include "hud.h"
 #include "i_pad.h"
 #include "keys.h"
+#include "padextras.h"
 
 #include "r_data.h"
 #include "r_defs.h"
@@ -150,8 +151,6 @@ static byte *AMcolor = NULL;
 // how much zoom-in per tic
 // goes to 2x in 1 second
 #define M_ZOOMIN 1.02f
-// the same with a controller
-#define AM_PADZOOM 1.04f
 // how much zoom-out per tic
 // pulls out to 0.5x in 1 second
 #define M_ZOOMOUT (1 / 1.02f)
@@ -282,7 +281,8 @@ AutoMap::AutoMap()
 
     followplayer = true;
     grid = false;
-    clearMarks();
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        ClearMark(k);
 
     mapback = NULL;
 
@@ -326,13 +326,6 @@ void AutoMap::Open(const PlayerPawn *p)
 
     InitVariables();
 
-    // prepare textures
-    for (int i = 0; i < 10; i++)
-    {
-        char namebuf[9];
-        sprintf(namebuf, "AMMNUM%d", i);
-        marknums[i] = materials.Get(namebuf);
-    }
 }
 
 // shuts down the automap
@@ -358,7 +351,6 @@ void AutoMap::Reset(const PlayerPawn *p)
   if (mp == NULL)
     return;
 
-  clearMarks();
   Resize();
 }
 */
@@ -536,19 +528,32 @@ void AutoMap::restoreScaleAndLoc()
     scale_ftom = 1 / scale_mtof;
 }
 
-/// adds a marker at the current location
-void AutoMap::addMark()
+void AutoMap::ClearMark(int seat)
 {
-    markpoints[markpointnum].x = m_x + m_w / 2;
-    markpoints[markpointnum].y = m_y + m_h / 2;
-    markpointnum = (markpointnum + 1) % AM_NUMMARKPOINTS;
+    marks[seat].mp = NULL;
 }
 
-void AutoMap::clearMarks()
+void AutoMap::Mark(int seat, const Map *m, const mpoint_t &at)
 {
-    for (int i = 0; i < AM_NUMMARKPOINTS; i++)
-        markpoints[i].x = -1; // means empty
-    markpointnum = 0;
+    if (MarkOf(seat, m))
+    {
+        ClearMark(seat);
+        return;
+    }
+    marks[seat].mp = m;
+    marks[seat].at = at;
+}
+
+const mpoint_t *AutoMap::MarkOf(int seat, const Map *m) const
+{
+    return m && marks[seat].mp == m ? &marks[seat].at : NULL;
+}
+
+void AutoMap::Forget(const Map *m)
+{
+    for (int k = 0; k < NUM_LOCALHUMANS; k++)
+        if (marks[k].mp == m)
+            ClearMark(k);
 }
 
 //
@@ -575,8 +580,8 @@ void AutoMap::Mark()
 {
     if (!active)
         return;
-    CONS_Printf("%s %d\n", AMSTR_MARKEDSPOT, markpointnum);
-    addMark();
+    Mark(0, mp, Looking().centre);
+    CONS_Printf("%s\n", MarkOf(0, mp) ? AMSTR_MARKEDSPOT : AMSTR_MARKSCLEARED);
 }
 
 // Handle events (user inputs) in automap mode
@@ -663,7 +668,7 @@ bool AutoMap::Responder(event_t *ev)
                 Mark();
                 break;
             case AM_CLEARMARKKEY:
-                clearMarks();
+                ClearMark(0);
                 CONS_Printf(AMSTR_MARKSCLEARED);
                 break;
             default:
@@ -721,14 +726,14 @@ void AM_changeWindowScale()
         AM_activateNewScale();
 }
 
-void AutoMap::Look(int zoom, float x, float y)
+void AutoMap::Look(float zoom, float x, float y)
 {
     if (!active)
         return;
     if (zoom)
     {
         const fixed_t keys = mtof_zoommul;
-        mtof_zoommul = zoom > 0 ? AM_PADZOOM : 1 / AM_PADZOOM;
+        mtof_zoommul = PadZoom(zoom);
         AM_changeWindowScale();
         mtof_zoommul = keys;
     }
@@ -1290,9 +1295,18 @@ static void AM_drawLineCharacter(mline_t *lineguy,
     }
 }
 
+/// The colour of a player's arrow, as bright as the light of their controller.
+static int ArrowColour(const PlayerPawn *p)
+{
+    const padextras::Rgb c = padextras::Light(p->pres->color);
+    return NearestColor(c.r, c.g, c.b);
+}
+
 void AutoMap::drawPlayers()
 {
     int n = mp->players.size();
+    // alone your arrow is white, as it always was
+    const int own = n > 1 && mpawn->pres ? ArrowColour(mpawn) : DWHITE;
 
     for (int i = 0; i < n; i++)
     {
@@ -1304,10 +1318,10 @@ void AutoMap::drawPlayers()
         {
             if (am_cheating)
                 AM_drawLineCharacter(
-                    cheat_player_arrow, NUMCHEATPLYRLINES, 0, p->yaw, DWHITE, p->pos.x, p->pos.y);
+                    cheat_player_arrow, NUMCHEATPLYRLINES, 0, p->yaw, own, p->pos.x, p->pos.y);
             else
                 AM_drawLineCharacter(
-                    player_arrow, NUMPLYRLINES, 0, p->yaw, DWHITE, p->pos.x, p->pos.y);
+                    player_arrow, NUMPLYRLINES, 0, p->yaw, own, p->pos.x, p->pos.y);
         }
         else
         {
@@ -1315,10 +1329,8 @@ void AutoMap::drawPlayers()
 
             if (p->powers[pw_invisibility])
                 color = 246; // *close* to black
-            else if (p->pres->color == 0)
-                color = GREENS;
             else
-                color = translationtables[p->pres->color][GREENS + 8];
+                color = ArrowColour(p);
 
             AM_drawLineCharacter(player_arrow, NUMPLYRLINES, 0, p->yaw, color, p->pos.x, p->pos.y);
         }
@@ -1344,27 +1356,23 @@ void AutoMap::drawThings(int colors, int colorrange)
     }
 }
 
-void AutoMap::drawMarks()
+/// The mark of a player, a white cross of the same size at any zoom.
+void AutoMap::drawMark(int seat)
 {
-    int i, fx, fy, w, h;
-    const float s = vid.dupy;
-    V_BeginTextBox(s, 0, 0); // placed by the pixel, like the lines
-
-    for (i = 0; i < AM_NUMMARKPOINTS; i++)
+    const mpoint_t *at = MarkOf(seat, mp);
+    if (!at)
+        return;
+    const int white = NearestColor(255, 255, 255);
+    const int size = max(5, f_h / 60);
+    const fixed_t r = FTOM(size);
+    for (int i = -1; i <= 1; i++) // three lines thick
     {
-        if (markpoints[i].x != -1)
-        {
-            //      w = SHORT(marknums[i]->width);
-            //      h = SHORT(marknums[i]->height);
-            w = 5 * vid.dupx; // because something's wrong with the wad, i guess
-            h = 6 * vid.dupy; // because something's wrong with the wad, i guess
-            fx = CXMTOF(markpoints[i].x);
-            fy = CYMTOF(markpoints[i].y);
-            if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
-                marknums[i]->Draw(fx / s, fy / s, 0);
-        }
+        const fixed_t x = at->x + FTOM(i);
+        mline_t down = {{x - r, at->y + r}, {x + r, at->y - r}};
+        mline_t up = {{x - r, at->y - r}, {x + r, at->y + r}};
+        AM_drawMline(&down, white);
+        AM_drawMline(&up, white);
     }
-    V_EndTextBox(0);
 }
 
 void AM_drawCrosshair(int color)
@@ -1381,7 +1389,7 @@ void AM_drawCrosshair(int color)
         *((short *)fb + (f_w * (f_h + 1)) / 2) = color8to16[color & 255];
 }
 
-void AutoMap::DrawView(const PlayerPawn *p, MapLook &look, int x, int y, int w, int h)
+void AutoMap::DrawView(int seat, const PlayerPawn *p, MapLook &look, int x, int y, int w, int h)
 {
     if (active || !p || !p->mp)
         return;
@@ -1439,6 +1447,7 @@ void AutoMap::DrawView(const PlayerPawn *p, MapLook &look, int x, int y, int w, 
     }
 
     drawWalls();
+    drawMark(seat);
     drawPlayers();
 
     if (rendermode == render_opengl)
@@ -1471,13 +1480,12 @@ void AutoMap::Drawer()
     if (grid)
         drawGrid(GRIDCOLORS);
     drawWalls();
+    drawMark(0);
     drawPlayers();
     if (am_cheating == 2)
         drawThings(THINGCOLORS, THINGRANGE);
 
     AM_drawCrosshair(XHAIRCOLORS);
-
-    drawMarks();
 
     if (rendermode == render_opengl)
     {

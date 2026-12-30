@@ -184,6 +184,7 @@ bool CL_RemoveLocalPlayer(int seat)
     CONS_Printf("%s left the game.\n", LocalPlayers[seat].info->name.c_str());
     // the game takes the player out on its next tic
     LocalPlayers[seat].info->playerstate = PST_REMOVE;
+    automap.ClearMark(seat); // not for the next who sits here
     ShowActiveSeats();
     return true;
 }

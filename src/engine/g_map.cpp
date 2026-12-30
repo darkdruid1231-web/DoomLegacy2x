@@ -20,6 +20,7 @@
 /// \file
 /// \brief Map class implementation
 
+#include "am_map.h"
 #include "bossdeath.h"
 #include "chex.h"
 #include "g_map.h"
@@ -117,6 +118,8 @@ Map::Map(MapInfo *i)
 // destructor
 Map::~Map()
 {
+    automap.Forget(this);
+
     // actors that outlive the map (player pawns) must not keep iterators into the lists
     for (int c = 0; c < CL_COUNT; c++)
         for (Actor *a : classlist[c])

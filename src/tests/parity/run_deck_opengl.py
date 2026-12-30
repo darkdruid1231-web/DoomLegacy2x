@@ -31,6 +31,7 @@ def start(name, deck, *args, driver="offscreen", saved=()):
         said = dltest.read(*[f for f in logs if os.path.exists(f)])
         gl, soft = "GL init: no errors" in said, "I_StartupGraphics: windowed" in said
         if '"viewsize" is' in said and (gl or soft):
+            game.stop(hard=True)  # without a screen some of them grow by 100 MB a second
             return ("OpenGL" if gl else "software"), said
         if not game.alive():
             return "nothing", said
