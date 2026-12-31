@@ -14,8 +14,10 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -70,6 +72,22 @@ DIAG_RE = re.compile(
 CODE_RE = re.compile(r"\[(SCX?\d+)\]")
 VERSION_RE = re.compile(r"Safe C ([0-9][0-9.]*)")
 
+# Safe C++ reports a call as SCX0028 (callee not on the library list) or
+# SCX0030 (raw pointer passed to an unchecked library function) depending on
+# whether the callee's declaration is treated as a trusted library header.
+# That classification follows include-path kind (user -I vs system / -isystem),
+# so the same source can swap codes across machines. Compare them as one bucket.
+CODE_BUCKETS = {
+    "SCX0028": "SCX0028+SCX0030",
+    "SCX0030": "SCX0028+SCX0030",
+}
+INCLUDE_FLAGS_JOINED = ("-I", "-isystem", "-iquote", "-idirafter")
+INCLUDE_FLAGS_SEPARATE = {"-I", "-isystem", "-iquote", "-idirafter"}
+SDL_STAGE_DIRNAME = "safec-ratchet-sdl-user-include"
+
+# Filled by prepare_sdl_user_includes() before a scan.
+_SDL_SCAN: dict | None = None
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
 DEFAULT_BUILD = SRC_ROOT / "build"
@@ -100,17 +118,171 @@ def classify_source(path: str) -> str:
     return "c" if path.lower().endswith(".c") else "cxx"
 
 
+def _norm_include(path: str) -> str:
+    try:
+        return str(Path(path).resolve())
+    except OSError:
+        return os.path.abspath(path)
+
+
+def sdl_root_from_dir(path: str | Path) -> Path | None:
+    """Return the include root that holds SDL3/SDL.h, if this path is one."""
+    raw = Path(path)
+    try:
+        resolved = raw.resolve()
+    except OSError:
+        resolved = raw
+    if (resolved / "SDL3" / "SDL.h").is_file():
+        return resolved
+    if resolved.name == "SDL3" and (resolved / "SDL.h").is_file():
+        return resolved.parent
+    return None
+
+
+def iter_include_dirs(args: list[str]) -> list[str]:
+    dirs: list[str] = []
+    skip_next = False
+    for i, a in enumerate(args):
+        if skip_next:
+            dirs.append(a)
+            skip_next = False
+            continue
+        if a in INCLUDE_FLAGS_SEPARATE:
+            skip_next = True
+            continue
+        for pfx in INCLUDE_FLAGS_JOINED:
+            if a.startswith(pfx) and a != pfx:
+                dirs.append(a[len(pfx) :])
+                break
+    return dirs
+
+
+def find_sdl_include_root(entries: list[dict] | None = None) -> Path | None:
+    candidates: list[str] = []
+    if entries:
+        for entry in entries[:12]:
+            candidates.extend(iter_include_dirs(shlex.split(entry["command"])))
+    pkg = os.environ.get("PKG_CONFIG_PATH", "")
+    try:
+        proc = subprocess.run(
+            ["pkg-config", "--variable=includedir", "sdl3"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            candidates.append(proc.stdout.strip())
+    except FileNotFoundError:
+        pass
+    home = Path.home()
+    candidates.extend(
+        [
+            str(home / "sdl3" / "include"),
+            "/usr/local/include",
+            "/usr/include",
+        ]
+    )
+    if pkg:
+        for part in pkg.split(os.pathsep):
+            pc = Path(part)
+            candidates.append(str(pc.parent.parent / "include"))
+    seen: set[str] = set()
+    for cand in candidates:
+        if not cand or cand in seen:
+            continue
+        seen.add(cand)
+        root = sdl_root_from_dir(cand)
+        if root is not None:
+            return root
+    return None
+
+
+def stage_sdl_user_includes(root: Path) -> Path:
+    """Expose SDL3 headers from a directory Clang will not treat as a system path.
+
+    Headers found under /usr/include or /usr/local/include are system headers
+    even when the same directory is also passed with -I. Safe C++ then treats
+    SDL calls as library calls. Staging the same headers under a non-system
+    -I path keeps that classification stable.
+    """
+    staging = Path(tempfile.gettempdir()) / SDL_STAGE_DIRNAME
+    staging.mkdir(parents=True, exist_ok=True)
+    for name in ("SDL3", "SDL3_mixer"):
+        src = root / name
+        if not src.is_dir():
+            continue
+        dst = staging / name
+        try:
+            src_res = src.resolve()
+        except OSError:
+            src_res = src
+        if dst.is_symlink():
+            try:
+                if dst.resolve() == src_res:
+                    continue
+            except OSError:
+                pass
+            dst.unlink()
+        elif dst.exists():
+            if dst.is_dir():
+                shutil.rmtree(dst)
+            else:
+                dst.unlink()
+        try:
+            dst.symlink_to(src_res, target_is_directory=True)
+        except OSError:
+            shutil.copytree(src_res, dst)
+    return staging
+
+
+def prepare_sdl_user_includes(entries: list[dict]) -> dict | None:
+    global _SDL_SCAN
+    root = find_sdl_include_root(entries)
+    if root is None:
+        _SDL_SCAN = None
+        eprint("SDL3 headers not found; scanning with the build's include flags")
+        return None
+    staging = stage_sdl_user_includes(root)
+    drop = {_norm_include(str(root)), _norm_include(str(staging))}
+    sdl3 = root / "SDL3"
+    mixer = root / "SDL3_mixer"
+    if sdl3.is_dir():
+        drop.add(_norm_include(str(sdl3)))
+    if mixer.is_dir():
+        drop.add(_norm_include(str(mixer)))
+    _SDL_SCAN = {
+        "root": str(root),
+        "staged": str(staging),
+        "drop": drop,
+    }
+    eprint(f"SDL3 includes: {root} staged as user headers in {staging}")
+    return _SDL_SCAN
+
+
+def _is_dropped_sdl_include(path: str) -> bool:
+    if not _SDL_SCAN:
+        return False
+    return _norm_include(path) in _SDL_SCAN["drop"]
+
+
 def rewrite_command(entry: dict, extra: list[str]) -> list[str]:
     args = shlex.split(entry["command"])
     src = entry["file"]
     tool = "safecc" if classify_source(src) == "c" else "safec++"
     out: list[str] = [tool]
+    if _SDL_SCAN:
+        out.append("-I" + _SDL_SCAN["staged"])
     skip_next = False
+    skip_include_value = False
     for i, a in enumerate(args):
         if i == 0:
             continue
         if skip_next:
             skip_next = False
+            continue
+        if skip_include_value:
+            skip_include_value = False
             continue
         if a == "-o":
             skip_next = True
@@ -118,6 +290,18 @@ def rewrite_command(entry: dict, extra: list[str]) -> list[str]:
         if a in DROP_FLAGS:
             continue
         if a == src or os.path.abspath(a) == os.path.abspath(src):
+            continue
+        if a in INCLUDE_FLAGS_SEPARATE:
+            nxt = args[i + 1] if i + 1 < len(args) else ""
+            if nxt and _is_dropped_sdl_include(nxt):
+                skip_include_value = True
+                continue
+        dropped = False
+        for pfx in INCLUDE_FLAGS_JOINED:
+            if a.startswith(pfx) and a != pfx and _is_dropped_sdl_include(a[len(pfx) :]):
+                dropped = True
+                break
+        if dropped:
             continue
         out.append(a)
     out.extend(extra)
@@ -280,7 +464,9 @@ def scan_entries(
         "-fsafe-c-bounds=proven",
         "-ferror-limit=0",
         "-fno-color-diagnostics",
+        "-stdlib=libc++",
     ]
+    prepare_sdl_user_includes(entries)
     results: list[dict] = []
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -365,7 +551,7 @@ def write_baseline(path: Path, counts: dict[str, dict[str, int]], extra: dict) -
         "safec_tag": SAFEC_TAG,
         "scope": "project sources (tests, thirdparty, generated grammars excluded)",
         "unique_site": "file:line:col:code",
-        "compare": "per-file per-code unique-site counts",
+        "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
         "unique_sites": total_sites(counts),
         "files": counts,
         **extra,
@@ -578,6 +764,17 @@ def select_tus(
     return list(selected.values()), "incremental", fully
 
 
+def bucket_code(code: str) -> str:
+    return CODE_BUCKETS.get(code, code)
+
+
+def bucket_file_counts(codes: dict[str, int]) -> dict[str, int]:
+    out: dict[str, int] = defaultdict(int)
+    for code, n in codes.items():
+        out[bucket_code(code)] += int(n)
+    return dict(out)
+
+
 def compare_counts(
     baseline_files: dict[str, dict[str, int]],
     current_files: dict[str, dict[str, int]],
@@ -591,8 +788,8 @@ def compare_counts(
         # New files start at zero even if the baseline has never seen them.
         files |= {f for f in current_files if f not in baseline_files and (observed is None or f in observed)}
     for f in sorted(files):
-        base_codes = baseline_files.get(f, {})
-        cur_codes = current_files.get(f, {})
+        base_codes = bucket_file_counts(baseline_files.get(f, {}))
+        cur_codes = bucket_file_counts(current_files.get(f, {}))
         for code in sorted(set(base_codes) | set(cur_codes)):
             b = int(base_codes.get(code, 0))
             c = int(cur_codes.get(code, 0))
@@ -617,10 +814,15 @@ def examples_for(
     for diag in sites.values():
         by_fc[(diag["file"], diag["code"])].append(diag)
     for inc in increases:
-        rows = sorted(
-            by_fc.get((inc["file"], inc["code"]), []),
-            key=lambda d: (d["line"], d["col"]),
+        codes = (
+            ["SCX0028", "SCX0030"]
+            if inc["code"] == "SCX0028+SCX0030"
+            else [inc["code"]]
         )
+        rows = []
+        for code in codes:
+            rows.extend(by_fc.get((inc["file"], code), []))
+        rows = sorted(rows, key=lambda d: (d["line"], d["col"]))
         chosen = rows[:limit_per]
         # Counts ignore line numbers, so also show the last sites: a newly
         # added index often lands at the end of the file.
@@ -806,6 +1008,32 @@ def cmd_selftest() -> int:
     partial = {rel_a: {"SCX0036": 2}}
     inc, dec = compare_counts(baseline, partial, {rel_a})
     assert not inc and not dec
+
+    # SCX0028 / SCX0030 swaps are the same call classified two ways.
+    swap_base = {rel_a: {"SCX0028": 4, "SCX0030": 3, "SCX0036": 2}}
+    swapped = {rel_a: {"SCX0028": 6, "SCX0030": 1, "SCX0036": 2}}
+    inc, dec = compare_counts(swap_base, swapped, None)
+    assert not inc and not dec, (inc, dec)
+    combined_up = {rel_a: {"SCX0028": 5, "SCX0030": 3, "SCX0036": 2}}
+    inc, dec = compare_counts(swap_base, combined_up, None)
+    assert inc and inc[0]["code"] == "SCX0028+SCX0030" and inc[0]["delta"] == 1
+
+    # Staging keeps SDL headers on a non-system -I path.
+    sdl_root = find_sdl_include_root()
+    if sdl_root is not None:
+        staged = stage_sdl_user_includes(sdl_root)
+        assert (staged / "SDL3" / "SDL.h").is_file()
+        fake = {
+            "command": f"g++ -I{sdl_root} -c src.cpp",
+            "file": str(SRC_ROOT / "engine" / "m_cheat.cpp"),
+        }
+        prepare_sdl_user_includes([fake])
+        rewritten = rewrite_command(fake, [])
+        assert any(
+            a == "-I" + str(staged) or a.startswith("-I" + str(staged))
+            for a in rewritten
+        ), rewritten
+        assert f"-I{sdl_root}" not in rewritten
 
     print("selftest ok")
     return 0
