@@ -710,6 +710,7 @@ void PlayerInfo::ExitLevel(int nextmap, int ep)
 void PlayerInfo::Reset(bool rpawn, bool rfrags)
 {
     kills = items = secrets = time = 0;
+    captures = returns = 0;
     feats = Feats();
 
     if (pawn)

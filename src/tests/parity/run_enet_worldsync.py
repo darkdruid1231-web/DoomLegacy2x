@@ -22,6 +22,8 @@ repair_nudge, repair_massacre   two clients; the second one's game is spoiled at
 dm      three clients in a deathmatch: dying, respawning and frags.
 sides   as dm with one client, two bots and blue against red.  Another client joins the running game,
         and the first one changes sides: all must agree on who is where, by their dumps and by name.
+flags   capture the flag in one small room (mk_ctf_wad.py), with two bots and a client who joins
+        while the flags change hands: all must agree on where they are and who has them.
 bots    two clients, and the server adds two bots.
 split   two clients, the first with two players on one screen.
 orders  two clients; the server kills a player, then every monster.
@@ -125,6 +127,13 @@ elif SCENARIO == "dm":
 elif SCENARIO == "sides":
     s.update(CLIENTS=1, TICS=1100, SERVER_ARGS="-warp 11 -skill 4 -deathmatch -debug game +teamplay Sides", ATTIC="700 side",
              JOIN_AT=(200,), JOIN_TICS=600)
+elif SCENARIO == "flags":
+    first_map = "E1M1" if b"E1M1\0" in open(iwad, "rb").read() else "MAP01"
+    if dltest.run(dltest.script("mk_ctf_wad.py", path("flags.wad"), first_map, 3), log=path("mk.log")) != 0:
+        dltest.fail("no map with flags\n" + dltest.read(path("mk.log")))
+    PWAD = [path("flags.wad")]
+    s.update(CLIENTS=1, TICS=1500, JOIN_AT=(400,), JOIN_TICS=800, ATTIC="300 kill 1; kill 2; kill 3",
+             SERVER_ARGS="-warp 1 -deathmatch -debug game +teamplay Sides +ctf 1 +capturelimit 0 +flagreturn 5")
 elif SCENARIO == "bots":
     s.update(TICS=900, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="5 addbot; addbot")
 elif SCENARIO == "split":
@@ -276,7 +285,7 @@ def server_args():
     return (["-statedump", path("server.txt")] + hosted
             + ["-server", str(players), "-port", str(PORT), "-netpace", "28", "-maxtics", str(TICS * 3)]
             + SERVER_ARGS.split() + attic
-            + (["-attic", "5", "addbot; addbot"] if SCENARIO == "sides" else []))
+            + (["-attic", "5", "addbot; addbot"] if SCENARIO in ("sides", "flags") else []))
 
 
 server = start("server", server_args(), "server.log")
@@ -588,6 +597,11 @@ else:
         # the server waited for it, so it was there from the start
         if not dltest.blocks(path("client%d.txt" % n))[0].startswith("T 1 "):
             dltest.fail("client %d was not there from the start" % n)
+
+if SCENARIO == "flags":
+    states = {line.split()[3] for line in dltest.lines(path("server.txt")) if line.startswith("M flag ")}
+    if states != {"0", "1", "2"}:  # at home, carried, on the floor
+        dltest.fail("the flags did not change hands: %s" % sorted(states))
 
 n = CLIENTS
 for at in JOIN_AT:

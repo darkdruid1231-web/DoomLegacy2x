@@ -1241,6 +1241,8 @@ bool D_DoomMain()
         {
             BeginGame(episode, sk, public_server);
         }
+        // a new game sets its rules back; the level is not loaded yet
+        D_ApplyGameSwitches();
     }
     else if (!demo_given)
         game.StartIntro(); // start up intro loop

@@ -40,6 +40,7 @@
 #include "g_mapinfo.h"
 #include "g_map.h"
 #include "g_player.h"
+#include "g_team.h"
 #include "b_path.h"
 #include "g_pawn.h"
 #include "p_polyobj.h"
@@ -584,6 +585,13 @@ void OnTic(Map *m)
     for (size_t i = 0; i < lines.size(); i++)
         fprintf(out, "%s\n",
                 FormatActorLine(lines[i].doomednum, lines[i].x, lines[i].y, lines[i].z, lines[i].health).c_str());
+    for (size_t i = 1; i < m->flags.size(); i++)
+    {
+        // and what the side has scored
+        const ctf::Flag &f = m->flags[i];
+        fprintf(out, "M flag %u %d %d %d %d %d %d\n", unsigned(i), f.state, f.carrier, f.tics,
+                int(f.mo->pos.x.value()), int(f.mo->pos.y.value()), i < game.teams.size() ? game.teams[i]->score : 0);
+    }
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)

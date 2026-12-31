@@ -1,0 +1,76 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+// Copyright (C) 2026 by Doom Legacy Team.
+// GNU General Public License v2 or later.
+//-----------------------------------------------------------------------------
+/// \file
+/// \brief Capture the flag: blue against red, each with a flag in its base.
+///
+/// Touch their flag to take it, bring it to yours while that is at home to score.  Who dies drops the
+/// flag; its own side sends it home by touching it, or it goes by itself after a while.
+
+#ifndef ctf_h
+#define ctf_h 1
+
+#include "sides.h"
+
+class DActor;
+
+namespace ctf
+{
+
+/// Editor numbers of ZDoom, which most maps for capture the flag use
+enum
+{
+    EN_BLUE_START = 5080,
+    EN_RED_START = 5081,
+    EN_BLUE_FLAG = 5130,
+    EN_RED_FLAG = 5131
+};
+
+enum
+{
+    HOME,
+    CARRIED,
+    DROPPED
+};
+
+struct Flag
+{
+    int state = HOME;
+    int carrier = 0; ///< player number
+    int tics = 0;    ///< until it goes home from the floor
+    ::DActor *mo = nullptr;
+};
+
+/// What happens when somebody touches a flag that nobody carries.
+enum Touch
+{
+    NOTHING,
+    TAKE,
+    RETURN
+};
+
+inline Touch Touched(int state, int flag_side, int player_side)
+{
+    if (!sides::Real(player_side) || state == CARRIED)
+        return NOTHING;
+    if (player_side != flag_side)
+        return TAKE;
+    return state == DROPPED ? RETURN : NOTHING;
+}
+
+inline int Other(int side)
+{
+    return side == sides::BLUE ? sides::RED : sides::BLUE;
+}
+
+/// The rules ask for it.  Whether it is played on a map: Map::flags is not empty.
+bool On();
+
+/// The names of the sprites for the game that runs, and the states that show them.
+void PrepareSprites();
+
+} // namespace ctf
+
+#endif

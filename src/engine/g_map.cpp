@@ -585,7 +585,10 @@ void Map::RavenDMSetup()
 // called at level load and each death
 bool Map::DeathMatchRespawn(PlayerInfo *p)
 {
-    int n = dmstarts.size();
+    // blue and red have their own starts in maps for capture the flag
+    const bool own_side = cv_teamplay.value == sides::TEAMPLAY && sides::Real(p->team) && !teamstarts[p->team].empty();
+    const vector<mapthing_t *> &starts = own_side ? teamstarts[p->team] : dmstarts;
+    int n = starts.size();
     if (n == 0)
         I_Error("No deathmatch start in this map !");
 
@@ -595,7 +598,7 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
     {
         // a spot chosen when the level was set up (RavenDMSetup)
         const int pk = p->number - 1;
-        if (!p->pawn && pk >= 0 && pk < 4 && dm_spot[pk])
+        if (!own_side && !p->pawn && pk >= 0 && pk < 4 && dm_spot[pk])
         {
             mapthing_t *m = dm_spot[pk];
             dm_spot[pk] = NULL;
@@ -607,7 +610,7 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
         // player's own start (the player "will probably get stuck")
         for (int tries = 0; tries < 20; tries++)
         {
-            mapthing_t *m = dmstarts[P_Random() % n];
+            mapthing_t *m = starts[P_Random() % n];
             multimap<int, mapthing_t *>::iterator own0 = playerstarts.lower_bound(p->number);
             bool free_spot = (own0 == playerstarts.end() || own0->first != p->number) ? true : RavenSpotFree(m, own0->second);
             if (free_spot)
@@ -633,9 +636,9 @@ bool Map::DeathMatchRespawn(PlayerInfo *p)
     j = i = P_Random() % n;
     do
     {
-        if (CheckRespawnSpot(p, dmstarts[j]) && StartEmpty(dmstarts[j]))
+        if (CheckRespawnSpot(p, starts[j]) && StartEmpty(starts[j]))
         {
-            SpawnPlayer(p, dmstarts[j]);
+            SpawnPlayer(p, starts[j]);
             return true;
         }
         j++;

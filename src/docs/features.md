@@ -33,7 +33,7 @@ Doom Legacy 2.0 supports Doom, Heretic and Hexen. Gameplay is nearly the same as
 
 - *Partly implemented* — Network play over ENet. As in 1x, only the players' input is sent and every machine runs the game itself. Hosting and joining from the menus, dedicated servers, joining a game in progress, download of missing WADs and savegames, repair of a game that has fallen out of step, `kick`, `wait_players`, master server list and LAN discovery. See `NETPLAY.md`.
 - When a player hosting leaves or crashes, another player takes over and the game goes on.
-- Advanced teamplay. Deathmatch, blue against red, co-operative, *capture the flag, domination, assault* (planning stage).
+- Advanced teamplay. Deathmatch, blue against red, co-operative, capture the flag (`ctf 1`, on levels made for it), *domination, assault* (planning stage).
 - Bots: a port of the 1x bot AI (node graph, path finding, item and target selection, combat, missile avoidance, doors, switches and respawn), usable on the server and as client-side bots. Loading bots as DLLs is still in the planning stage.
 - Boom, MBF and MBF21 compatibility, detected per WAD: friendly monsters and helper dogs, MBF/MBF21 actions and flags, torque, and the 1x gameplay options (`instadeath`, `voodoo_mode`, `drown`, `tiredrun`, `allowjump`, `doordelay`, `slow_react`, ...).
 - Chex Quest (`chex.wad`) support.

@@ -377,8 +377,95 @@ static std::string Leader(const PlayerInfo *me)
     return best->name + " leads with " + std::to_string(best->score);
 }
 
+/// A flag of 26 x 32: in white when it stands in its base, else only its outline.
+static void DrawFlag(float x, float y, bool home)
+{
+    canvas::Fill(x, y + 1, 3, 30, PAPER);
+    canvas::Fill(x - 2, y + 29, 7, 3, DIM);
+    if (home)
+    {
+        canvas::Fill(x + 4, y + 2, 20, 14, WHITE);
+        canvas::Fill(x + 4, y + 13, 20, 3, Rgb{185, 178, 198});
+        return;
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        canvas::Fill(x + 4 + i * 5.5f, y + 2, 3.5f, 2, WHITE);
+        canvas::Fill(x + 4 + i * 5.5f, y + 14, 3.5f, 2, WHITE);
+    }
+    canvas::Fill(x + 22, y + 6, 2, 5, WHITE);
+}
+
+/// "At home", and what else can happen to the flag of a side.
+static std::string WhereIsFlag(const Map *m, int side, const PlayerInfo *me)
+{
+    const ctf::Flag &f = m->flags[side];
+    if (f.state == ctf::HOME)
+        return "At home";
+    if (f.state == ctf::DROPPED)
+        return "On the floor, " + std::to_string((f.tics + TICRATE - 1) / TICRATE);
+    if (me && f.carrier == me->number)
+        return "You have it";
+    const PlayerInfo *p = game.FindPlayer(f.carrier);
+    return (p ? p->name : std::string("Somebody")) + " has it";
+}
+
+static bool Flags(const PlayerInfo *p)
+{
+    return Sides() && p && p->mp && !p->mp->flags.empty();
+}
+
+static const float FLAG_BOX = 50;
+
+static float FlagBoxWidth(const std::string &score, const std::string &where)
+{
+    return max(110.0f, 56 + max(canvas::TextWidth(BODY, 23, score), canvas::TextWidth(BODY, 17, where)));
+}
+
+/// Both scores with the flags under them, ending at \p right or around \p middle.  \p me: who looks,
+/// NULL when several do.
+static void DrawFlagScores(const PlayerInfo *me, const PlayerInfo *any, float right, float middle, float y)
+{
+    std::string score[2], where[2];
+    std::vector<std::string> limits;
+    if (cv_capturelimit.value > 0)
+        limits.push_back("First to " + std::to_string(cv_capturelimit.value));
+    if (cv_timelimit.value)
+        limits.push_back(TimeLeft(any));
+    float lw = 0, w = 0;
+    for (const std::string &s : limits)
+        lw = max(lw, canvas::TextWidth(BODY, 18, s) + 24);
+    for (int i = 0; i < 2; i++)
+    {
+        score[i] = std::string(sides::Name(i + 1)) + " " + std::to_string(game.teams[i + 1]->score);
+        where[i] = WhereIsFlag(any->mp, i + 1, me);
+        w += FlagBoxWidth(score[i], where[i]);
+    }
+    w += lw;
+    float x = me ? right - w : middle - w / 2;
+    canvas::Fill(x, y, w, FLAG_BOX, BLACK, 0.85f);
+    for (int i = 0; i < 2; i++)
+    {
+        const float bw = FlagBoxWidth(score[i], where[i]);
+        canvas::Fill(x, y, bw, FLAG_BOX, ColorOf(sides::Color(i + 1)), 0.75f);
+        if (me && me->team == i + 1)
+            canvas::Fill(x, y, bw, 3, WHITE); // the own side
+        DrawFlag(x + 12, y + 10, any->mp->flags[i + 1].state == ctf::HOME);
+        canvas::Text(BODY, 23, x + 44, y + 18, WHITE, score[i]);
+        canvas::Text(BODY, 17, x + 44, y + 37, WHITE, where[i]);
+        x += bw;
+    }
+    for (size_t i = 0; i < limits.size(); i++)
+        canvas::Text(BODY, 18, x + 12, y + (limits.size() == 1 ? FLAG_BOX / 2 : i ? 36 : 15), PAPER, limits[i]);
+}
+
 static void DrawRace(const PlayerInfo *me)
 {
+    if (Flags(me))
+    {
+        DrawFlagScores(me, me, canvas::Width() - 12, 0, 12);
+        return;
+    }
     std::vector<std::string> parts;
     const bool two = Sides();
     if (two)
@@ -597,7 +684,9 @@ float DrawInGame(bool scores)
         }
         // where the views meet
         const bool two = dm && Sides();
-        if (cols * rows == players && (two || !limits.empty()))
+        if (Flags(me))
+            DrawFlagScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
+        else if (cols * rows == players && (two || !limits.empty()))
         {
             const float lw = limits.empty() ? 0 : canvas::TextWidth(BODY, 20, limits) + 28;
             float at = W / 2 - (lw + (two ? 2 * SIDE_WIDTH : 0)) / 2;
@@ -618,7 +707,7 @@ float DrawInGame(bool scores)
         canvas::End();
         return 26;
     }
-    float under = 72;
+    float under = Flags(me) ? 84 : 72;
     if (dm)
         DrawRace(me);
     else

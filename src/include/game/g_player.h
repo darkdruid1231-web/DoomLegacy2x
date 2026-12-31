@@ -213,6 +213,7 @@ class PlayerInfo : public NetConnection
     map<int, int> Frags; ///< mapping from player number to how many times you have fragged him
     int score;           ///< game-type dependent scoring based on frags, updated in real time
     int kills, items, secrets, time; ///< accomplishments in the current Map
+    int captures = 0, returns = 0;   ///< flags brought home: theirs, and the own one
     struct Feats
     {
         int fired = 0, dealt = 0, taken = 0, picked = 0, died = 0;

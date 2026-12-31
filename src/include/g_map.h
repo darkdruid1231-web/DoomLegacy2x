@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "doomdef.h"
+#include "ctf.h"
 #include "g_think.h"
 #include "info.h" // mobjtype_t
 #include "m_bbox.h"
@@ -215,6 +216,25 @@ class Map
                                               ///< args[0] holds the entrypoint number.
     static const unsigned MAX_DM_STARTS = 32;
     vector<mapthing_t *> dmstarts; ///< DeathMatch starts
+    vector<mapthing_t *> teamstarts[sides::NUM_SIDES]; ///< where blue and red start, if the map says so
+
+    /// \name Capture the flag (ctf.cpp)
+    //@{
+    mapthing_t *flagspots[sides::NUM_SIDES] = {}; ///< where the flags stand
+    vector<ctf::Flag> flags; ///< by side; empty when it is not played here
+    void SpawnFlags();
+    void FlagTicker();
+    bool CaptureLimitReached() const;
+    /// Which flag this player carries, or 0.
+    int CarriedFlag(const class PlayerInfo *p) const;
+
+  private:
+    void FlagHome(int side);
+    void FlagDrop(int side, const class Actor *where);
+    void FlagSetPosition(class DActor *mo, const struct vec_t<fixed_t> &to);
+
+  public:
+    //@}
     //@}
 
     /// \name Sound sequences

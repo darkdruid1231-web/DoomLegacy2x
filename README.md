@@ -73,7 +73,7 @@ Full feature list: [`docs/features.md`](src/docs/features.md)
 - Controller support: rumble, gyro aim, per-player settings ✅
 <img width="586" height="333" alt="Screenshot 2026-03-19 000707" src="https://github.com/user-attachments/assets/1334a695-84d0-4c8c-9645-d57717f4554b" />
 
-- Deathmatch, co-op, teamplay (CTF, domination, assault in future)
+- Deathmatch, co-op, teamplay, capture the flag (domination, assault in future)
 - Level hubs (return to visited maps) ✅
 - Chex Quest support (`chex.wad`): Chex-specific monsters, green blood splats, lighting and HUD ✅
 - Boom / MBF / MBF21 compatibility, selected per WAD (see below) ✅
