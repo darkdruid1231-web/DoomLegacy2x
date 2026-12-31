@@ -592,6 +592,13 @@ void OnTic(Map *m)
         fprintf(out, "M flag %u %d %d %d %d %d %d\n", unsigned(i), f.state, f.carrier, f.tics,
                 int(f.mo->pos.x.value()), int(f.mo->pos.y.value()), i < game.teams.size() ? game.teams[i]->score : 0);
     }
+    for (size_t i = 0; i < m->posts.size(); i++)
+    {
+        const dom::Post &p = m->posts[i];
+        fprintf(out, "M post %c %d %d %d %d %d %d %d %d\n", dom::Letter(i), p.owner, p.taker, p.work, p.pos.x.floor(), p.pos.y.floor(),
+                p.pos.z.floor(), game.teams.size() > sides::BLUE ? game.teams[sides::BLUE]->score : 0,
+                game.teams.size() > sides::RED ? game.teams[sides::RED]->score : 0);
+    }
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)

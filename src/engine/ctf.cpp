@@ -35,7 +35,7 @@ Story story;
 
 bool On()
 {
-    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value;
+    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value && !cv_domination.value;
 }
 
 /// "flags" once for each side
@@ -123,12 +123,12 @@ static chat::Part Name(int side)
     return {side == sides::RED ? "red flag" : "blue flag", sides::Color(side)};
 }
 
-static chat::Part Name(const PlayerInfo *p)
+chat::Part Name(const PlayerInfo *p)
 {
     return {p->name, p->Color()};
 }
 
-static void Tell(const std::vector<chat::Part> &line, int sound)
+void Tell(const std::vector<chat::Part> &line, int sound)
 {
     chat::Tell(line);
     std::string s;
@@ -138,7 +138,7 @@ static void Tell(const std::vector<chat::Part> &line, int sound)
     S_StartAmbSound(NULL, sound);
 }
 
-static bool Alive(const PlayerInfo *p, const Map *m)
+bool Alive(const PlayerInfo *p, const Map *m)
 {
     return p && p->mp == m && !p->spectator && p->pawn && p->pawn->health > 0 && !(p->pawn->flags & MF_CORPSE);
 }
@@ -224,9 +224,10 @@ int Map::CarriedFlag(const PlayerInfo *p) const
 
 bool Map::CaptureLimitReached() const
 {
-    if (cv_capturelimit.value > 0)
+    const int limit = posts.empty() ? cv_capturelimit.value : cv_domscore.value;
+    if (limit > 0)
         for (int side : {sides::BLUE, sides::RED})
-            if (size_t(side) < game.teams.size() && game.teams[side]->score >= cv_capturelimit.value)
+            if (size_t(side) < game.teams.size() && game.teams[side]->score >= limit)
                 return true;
     return false;
 }

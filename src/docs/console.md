@@ -198,6 +198,10 @@ Using these variables you can change many aspects of the game itself. For obviou
 | `ctf` | bool | Capture the flag: in a deathmatch with `teamplay Sides`, on levels with a flag for each side, bringing home the other side's flag counts, and frags do not. Each new game starts with it off. |
 | `capturelimit` | int | The level is exited when a side has brought home this many flags (5). Use 0 to disable. |
 | `flagreturn` | int | A flag that nobody picks up from the floor goes home after this many seconds (20). |
+| `domination` | bool | Domination: in a deathmatch with `teamplay Sides`, a few posts in the level score for the side that holds them: a point each every 5 seconds, and nothing for frags. Stand in the ring of a post to take it; while both sides are there, nothing changes. Works on every level: where none are marked (things 5140 to 5144), the game picks places far from each other. Each new game starts with it off. |
+| `domscore` | int | The level is exited when a side has this many points in domination (100). Use 0 to disable. |
+| `domposts` | int | How many posts there are, 2 to 5 (3). |
+| `domtake` | int | How many seconds one player needs to take a post (2); two are half as fast again, three twice as fast. 0: at once. |
 | `teamdamage` | bool | Whether members of the same team can hurt one another. |
 | `hiddenplayers` | bool | Are the other players visible in the automap? Also determines if you can switch to their POV using spy mode. Usually enabled in deathmatch. |
 | `exitmode` | int | How map exits work: 0=disabled, 1=everyone exits when first activated, 2=only activating player exits, 3=nobody exits until EVERYONE has reached an exit. |

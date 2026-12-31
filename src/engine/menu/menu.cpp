@@ -1892,7 +1892,7 @@ class MapListWidget : public ListWidget
         for (auto &kv : game.mapinfo)
         {
             MapInfo *mi = kv.second;
-            if (mi && mi->found && (!mi->own_flags || cv_ctf.value))
+            if (mi && mi->found && (!mi->own_flags || cv_ctf.value || cv_domination.value))
                 AppendEntry(mi->nicename.c_str(), mi->mapnumber);
         }
         SelectByValue(cv_menu_startmap.value);

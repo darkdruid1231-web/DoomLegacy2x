@@ -31,6 +31,7 @@
 
 #include "doomdef.h"
 #include "ctf.h"
+#include "dom.h"
 #include "g_think.h"
 #include "info.h" // mobjtype_t
 #include "m_bbox.h"
@@ -224,9 +225,20 @@ class Map
     vector<ctf::Flag> flags; ///< by side; empty when it is not played here
     void SpawnFlags();
     void FlagTicker();
+    /// Only flags or posts score, not frags.
+    bool FragsDoNotScore() const { return !flags.empty() || !posts.empty(); }
+    /// Or that of the posts.
     bool CaptureLimitReached() const;
     /// Which flag this player carries, or 0.
     int CarriedFlag(const class PlayerInfo *p) const;
+
+    /// \name Domination (dom.cpp)
+    //@{
+    mapthing_t *postspots[dom::MOST] = {}; ///< where the level wants them
+    vector<dom::Post> posts;               ///< empty when it is not played here
+    void ChoosePosts();
+    void PostTicker();
+    //@}
 
   private:
     void FlagHome(int side);
@@ -250,7 +262,7 @@ class Map
     //-----------------------------------
     class MapEffect *effects; ///< Hexen lightning effect
     class BotNodes *botnodes; // TEST
-    class BotNav *botnav = NULL; ///< for bots in capture the flag, made when the first one thinks
+    class BotNav *botnav = NULL; ///< for bots in capture the flag and domination, made when the first one thinks
 
     //------------------------------------
     // TODO: from this line on it's badly designed stuff to be fixed someday
