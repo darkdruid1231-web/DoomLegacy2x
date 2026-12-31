@@ -2378,7 +2378,7 @@ void Map::SerializeExact(LArchive &a)
         flags.resize(on ? sides::NUM_SIDES : 0);
         for (ctf::Flag &f : flags)
         {
-            a << f.state << f.carrier << f.tics;
+            a << f.state << f.carrier << f.tics << f.dropper << f.may_drop;
             Ptr(a, f.mo);
         }
         for (auto &i : game.Players)

@@ -844,6 +844,7 @@ void G_Controldefault()
     gc[gc_invuse][0] = KEY_ENTER;
     gc[gc_jump][0] = KEY_INS;
     gc[gc_flydown][0] = KEY_KPADPERIOD;
+    gc[gc_flydown][1] = 'g'; // it also puts a flag down
 
     // gc[gc_nextweapon ][0]=']';
     // gc[gc_prevweapon ][0]='[';

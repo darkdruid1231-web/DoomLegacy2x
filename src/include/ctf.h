@@ -12,6 +12,8 @@
 #ifndef ctf_h
 #define ctf_h 1
 
+#include <string>
+
 #include "sides.h"
 
 class DActor;
@@ -30,6 +32,12 @@ enum
     EN_RED_FLAG = 5131
 };
 
+/// The dropper can take it again after this long.
+enum
+{
+    DROPPER_WAITS = 2 * 35
+};
+
 enum
 {
     HOME,
@@ -42,8 +50,19 @@ struct Flag
     int state = HOME;
     int carrier = 0; ///< player number
     int tics = 0;    ///< until it goes home from the floor
+    int dropper = 0; ///< who put it down for a team mate: not for them at first
+    bool may_drop = false; ///< the carrier has let go of the button since taking it
     ::DActor *mo = nullptr;
 };
+
+/// For the scores, also those at the end of a level, when its map may be gone.  Not part of the game's state.
+struct Story
+{
+    bool played = false; ///< this level is about flags
+    std::string last;    ///< who brought home the last flag, or nothing
+    int health = 0;      ///< and with how much
+};
+extern Story story;
 
 /// What happens when somebody touches a flag that nobody carries.
 enum Touch

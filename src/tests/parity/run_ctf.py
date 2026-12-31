@@ -4,10 +4,11 @@ Controllers walk them in a straight line between the flags; the state dump says 
 
 rules  a flag is taken, brought home and counted; not while the own flag is away; whoever dies
        drops it; its own side returns it by touching it, or else it goes home by itself.
+drop   the carrier puts the flag down with a button, and cannot take it again for two seconds.
 limit  the level ends when a side has brought home enough, and the next one starts from nothing.
 save   a game saved while a flag is carried goes on from there.
 
-Usage: run_ctf.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save>
+Usage: run_ctf.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|drop|limit|save>
 """
 import os
 
@@ -51,11 +52,11 @@ def play(keys, *args):
 
 def expect(said, *events):
     """The messages about flags, in this order, and nothing else."""
-    words = (" took the ", " dropped the ", " returned the ", " brought the ", " is back")
+    words = (" took the ", " dropped the ", " put down the ", " returned the ", " brought the ", " is back")
     got = [line.strip() for line in said.splitlines() if any(w in line for w in words) and "flag" in line]
     # player 1 is called what the user of the computer is called
     for i, line in enumerate(got):
-        who = next((line.split(w)[0] for w in words[:4] if w in line), "Ranger")
+        who = next((line.split(w)[0] for w in words[:5] if w in line), "Ranger")
         if who != "Ranger":
             got[i] = "Doomguy" + line[len(who):]
     if got != list(events):
@@ -84,6 +85,13 @@ if HOW == "rules":
         dltest.fail("the flag did not lie for two seconds where blue fell")
     if flags[-1][RED][:3] != flags[0][RED][:3] or flags[-1][RED][3:5] != flags[0][RED][3:5]:
         dltest.fail("the flag is not back in its place")
+elif HOW == "drop":
+    # at the far wall, where it stays within reach; holding the button since before does not count
+    said, flags = play("pad:1:+x " + go(1, 150) + "pad:1:-x wait:9 pad:1:+x wait:9 pad:1:-x wait:100 ")
+    expect(said, "Doomguy took the red flag", "Doomguy put down the red flag", "Doomguy took the red flag")
+    floor = [f[RED] for f in flags if f[RED][0] == DROPPED]
+    if len(floor) not in (70, 71, 72):
+        dltest.fail("it lay on the floor for %d tics" % len(floor))
 elif HOW == "limit":
     said, flags = play((go(1, 150) + go(1, 150, True)) * 2 + "wait:600 ", "+capturelimit", "2", "+intermissiontime", "2")
     scores = [f[BLUE][5] for f in flags]

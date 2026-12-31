@@ -790,7 +790,10 @@ void GameInfo::Drawer()
             else
                 R.R_RenderPlayerView(p);
             if (!show_map)
+            {
                 match::LookForFriends(p);
+                match::LookForFlags(p);
+            }
         }
 
         if (rendermode == render_soft && cv_splitscreen.value)

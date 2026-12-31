@@ -367,6 +367,26 @@ static void DrawWindow()
     }
 }
 
+static float Width(const Told &t)
+{
+    float w = 0;
+    for (const Part &p : t.parts)
+        w += canvas::TextWidth(BODY, 21, p.text);
+    return w;
+}
+
+float Under(float x, float top)
+{
+    float y = top, end = top;
+    for (const Told &t : told)
+    {
+        y += 32;
+        if (I_GetTics() - t.when <= TOLD && canvas::Width() - 34 - Width(t) < x)
+            end = y;
+    }
+    return end;
+}
+
 static void DrawTold(float y)
 {
     const tic_t now = I_GetTics();
@@ -376,9 +396,7 @@ static void DrawTold(float y)
     {
         const tic_t age = now - t.when;
         const float alpha = age + FADES < TOLD ? 1 : float(TOLD - age) / FADES;
-        float w = 0;
-        for (const Part &p : t.parts)
-            w += canvas::TextWidth(BODY, 21, p.text);
+        const float w = Width(t);
         float x = canvas::Width() - 24 - w;
         canvas::Fill(x - 10, y - 14, w + 22, 28, BLACK, 0.5f * alpha);
         for (const Part &p : t.parts)
