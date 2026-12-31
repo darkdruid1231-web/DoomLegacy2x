@@ -113,6 +113,9 @@ class LArchive
     void Create(const char *descr);
     bool Open(byte *buffer, size_t length);
     int Compress(byte **result, int method);
+    /// Compress into \p out.  Tries zlib first; if that fails, stores the archive
+    /// uncompressed.  Returns false if neither write succeeds (\p out is unchanged).
+    bool Pack(std::vector<byte> &out);
 
     int Read(byte *dest, size_t length);
     int Write(const byte *source, size_t length);

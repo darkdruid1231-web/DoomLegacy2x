@@ -64,10 +64,16 @@ void PlayerPawn::UseFavoriteWeapon()
         if (weaponowned[i] && player->options.weaponpref[i] > priority)
         {
             int c;
-            if (weaponinfo[i].ammo == am_manaboth) // damn!
+            ammotype_t at = weaponinfo[i].ammo;
+            if (at == am_manaboth) // damn!
                 c = min(ammo[am_mana1], ammo[am_mana2]);
+            else if (at == am_noammo)
+                // Fist, chainsaw, staff, and the other weapons with no ammo type.
+                // ammo[-1] is not a slot; 1.48.18 still selected these when owned
+                // because their ammo-per-shot is 0 and the stray read was >= 0.
+                c = weaponinfo[i].ammopershoot;
             else
-                c = ammo[weaponinfo[i].ammo];
+                c = ammo[at];
 
             if (c >= weaponinfo[i].ammopershoot)
             {

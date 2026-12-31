@@ -235,12 +235,13 @@ bool MapInfo::HubSave()
     a.Create("Hubsave");
     me->Serialize(a);
 
-    byte *buffer;
-    unsigned length = a.Compress(&buffer, 1);
-
-    hubsave.assign(buffer, buffer + length);
-    CONS_Printf("done. %d bytes written.\n", length);
-    Z_Free(buffer);
+    if (!a.Pack(hubsave))
+    {
+        CONS_Printf("failed.\n");
+        I_Error("Could not compress hubsave!\n");
+        return false;
+    }
+    CONS_Printf("done. %d bytes written.\n", int(hubsave.size()));
 
     delete me;
     me = NULL;
