@@ -172,7 +172,7 @@ Non-goals
 Effort is rough developer time for one person or agent, including tests.
 
 ### Phase 0: bug fixes and measurement (in progress elsewhere)
-- Fix the three confirmed bugs: p_pspr.cpp:70 ammo[-1], t_vari.cpp:408/:484 dangling t_argv, g_mapinfo.cpp:239 unchecked Compress failure. Still present on main at 5c03e74a.
+- Fix the three confirmed bugs: p_pspr.cpp:70 ammo[-1], t_vari.cpp:408/:484 dangling t_argv, g_mapinfo.cpp:239 unchecked Compress failure. **Fixed** by PR #183.
 - Make the ratchet independent of SDL3 header location (section 1). **Addressed** by the ratchet-stability pull request: SDL headers are scanned from a non-system include path, and `SCX0028`/`SCX0030` share one compare bucket.
 - Review the "unclear" lifetime findings from the earlier scan: d_main.cpp:1138, r_things.cpp:1549, t_func.cpp:2043, acs.cpp args, p_user.cpp:530, s_sndseq.cpp:174.
 - Effort: small. Gate: parity suite.
@@ -207,16 +207,16 @@ Effort is rough developer time for one person or agent, including tests.
 ## 9. First pull requests
 
 1. **Ratchet stability.** **Done.** SDL3 3.4.2 stays pinned in `src/build_sdl3.sh` and CI; the ratchet re-homes SDL headers and buckets `SCX0028`/`SCX0030`. No engine code.
-2. **Library wrappers.** Add checked wrappers for strcasecmp/strncasecmp, memcpy/memset, snprintf, and vouched GL wrappers; convert util_base and audio call sites only. Measure the drop with the ratchet.
+2. **Library wrappers.** **Done.** `src/include/safe/cstr.h` wraps strcasecmp/strncasecmp, memcpy/memset/memmove, and snprintf. `src/include/safe/gl.h` adds vouched GL wrappers (call sites stay for a later rendering PR). util_base and audio call sites use the C wrappers.
 3. **Header initialization.** Default member initializers for non-packed data structs in include/compat.h, include/hardware/oglrenderer.hpp, include/game/g_player.h, include/acbot.h, with layout static_asserts.
 4. **util_base pilot.** demo_format.cpp, ticstream.cpp, netrepair.cpp, palettecopy.cpp: spans and indices instead of pointer walking, value-initialized locals.
 5. **Iterator loops and locals.** Range-for for SCX0145 and value-initialization for SCX0218 in video, menu and interface.
 
-The three real bug fixes stay in their own separate PR, ahead of these.
+The three real bug fixes landed in PR #183, ahead of these.
 
 ## 10. Metrics
 
-- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 34,461; the original local scan measured 34,491 before the environment fix).
+- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 34,403 after the util_base/audio wrapper conversion; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
 - Sites per code, especially SCX0036, SCX0228, SCX0016, SCX0028, SCX0030, SCX0218, SCX0145.
 - Number of files at zero sites (today: util_base/m_swap.cpp among analyzed project TUs, plus files not built as separate TUs).
 - Open review-queue items in SCX0215, SCX0218, SCX0004, SCX0001 that have a recorded verdict.

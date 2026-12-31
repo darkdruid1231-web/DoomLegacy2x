@@ -16,6 +16,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "safe/cstr.h"
 
 namespace mserv
 {
@@ -45,7 +46,7 @@ std::vector<uint8_t> EncodeMsg(int32_t id, int32_t type, const std::vector<uint8
             length++;
     }
     std::vector<uint8_t> out(HEADER_SIZE, 0);
-    memcpy(&out[0], &id, 4); // id is not converted (mserv.c:171)
+    safe::memcpy(&out[0], &id, 4); // id is not converted (mserv.c:171)
     PutBE(&out[4], type);
     PutBE(&out[8], length);
     for (int i = 0; i < length; i++)
@@ -62,7 +63,7 @@ bool DecodeHeader(const uint8_t *p, size_t n, Msg &m)
 {
     if (n < size_t(HEADER_SIZE))
         return false;
-    memcpy(&m.id, p, 4);
+    safe::memcpy(&m.id, p, 4);
     m.type = GetBE(p + 4);
     m.length = GetBE(p + 8);
     return true;
@@ -100,7 +101,7 @@ static void PutField(std::vector<uint8_t> &out, const std::string &s, size_t siz
 {
     size_t start = out.size();
     out.resize(start + size, 0);
-    memcpy(&out[start], s.data(), s.size() < size - 1 ? s.size() : size - 1);
+    safe::memcpy(&out[start], s.data(), s.size() < size - 1 ? s.size() : size - 1);
 }
 
 static std::string GetField(const uint8_t *p, size_t size)
@@ -137,7 +138,7 @@ bool DecodeServerEntry(const uint8_t *p, size_t n, ServerEntry &s)
 std::string VersionString(int version, int revision)
 {
     char buf[32];
-    snprintf(buf, sizeof(buf), "%1d.%2d.%2d", version / 100, version % 100, revision);
+    safe::snprintf(buf, sizeof(buf), "%1d.%2d.%2d", version / 100, version % 100, revision);
     return std::string(buf).substr(0, 7);
 }
 

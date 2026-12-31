@@ -15,13 +15,14 @@
 #include "compat.h"
 
 #include <cstring>
+#include "safe/cstr.h"
 
 namespace compat
 {
 
 State::State()
 {
-    std::memset(this, 0, sizeof(*this));
+    safe::memset(this, 0, sizeof(*this));
 }
 
 State &Get()

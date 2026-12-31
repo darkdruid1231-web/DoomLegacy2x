@@ -35,6 +35,7 @@
 #include "sounds.h"
 #include "w_wad.h"
 #include "z_zone.h"
+#include "safe/cstr.h"
 
 using namespace std;
 
@@ -177,7 +178,7 @@ int S_Read_SNDSEQ(int lump)
                     {
                         // old Hexen style kludge
                         for (i = 0; i < NUMSEQ; i++)
-                            if (!strcasecmp(HexenSeqs[i].tag, line + 1))
+                            if (!safe::strcasecmp(HexenSeqs[i].tag, line + 1))
                                 break;
                         if (i == NUMSEQ)
                         {
