@@ -1894,7 +1894,7 @@ int MapInfo::Serialize(LArchive &a)
     a << musiclump;
     // the warp* numbers are not used and hence need not be stored
     a << nextlevel << secretlevel;
-    byte flags = lightning | noinfighting << 1 | nointermission << 2;
+    byte flags = lightning | noinfighting << 1 | nointermission << 2 | own_flags << 3;
     a << doublesky << flags;
 
     a << sky1 << sky1sp << sky2 << sky2sp;
@@ -1951,6 +1951,7 @@ int MapInfo::Unserialize(LArchive &a)
     lightning = flags & 1;
     noinfighting = flags & 2;
     nointermission = flags & 4;
+    own_flags = flags & 8;
 
     a << sky1 << sky1sp << sky2 << sky2sp;
     a << cdtrack << fadetablelump;

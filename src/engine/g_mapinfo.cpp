@@ -60,7 +60,7 @@ MapInfo::MapInfo()
 {
     state = MAP_UNLOADED;
     me = NULL;
-    found = false;
+    found = own_flags = false;
     nicename = "Unnamed Map";
 
     mapnumber = 0;
@@ -524,6 +524,39 @@ void UMI_LoadAll()
             umapinfo.Parse(buf, len);
             delete[] buf; // the strings are copied
         }
+    }
+}
+
+/// The capture the flag levels of legacy.wad (tools/ctf_maps), after those of the game and of other files.
+static void AddFlagLevels(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap)
+{
+    if (game.mode > gm_doom2 || mapinfo.empty())
+        return;
+    static const struct
+    {
+        const char *lump, *name, *music, *music2;
+    } levels[] = {{"CTF1", "Crossfire", "D_E1M4", "D_RUNNIN"},
+                  {"CTF2", "Poison Canal", "D_E1M6", "D_SHAWN"},
+                  {"CTF3", "Two Keeps", "D_E1M7", "D_COUNTD"}};
+    const int first = 901, count = sizeof(levels) / sizeof(levels[0]);
+    const MapInfo *like = mapinfo.begin()->second;
+    for (int i = 0; i < count; i++)
+    {
+        if (fc.FindNumForName(levels[i].lump) < 0 || mapinfo.count(first + i))
+            continue;
+        MapInfo *m = new MapInfo;
+        m->lumpname = levels[i].lump;
+        m->nicename = levels[i].name;
+        m->mapnumber = first + i;
+        m->nextlevel = first + (i + 1) % count;
+        m->cluster = first;
+        m->musiclump = levels[i].music[0] && fc.FindNumForName(levels[i].music) >= 0 ? levels[i].music : levels[i].music2;
+        m->interpic = like->interpic;
+        m->intermusic = like->intermusic;
+        m->found = m->own_flags = true;
+        mapinfo[m->mapnumber] = m;
+        if (!clustermap.count(first))
+            clustermap[first] = new MapCluster(first);
     }
 }
 
@@ -1059,6 +1092,7 @@ int GameInfo::Read_MAPINFO()
 
     ApplyChexQuest(mapinfo, clustermap, episodes);
     ApplyUMAPINFO(mapinfo, episodes);
+    AddFlagLevels(mapinfo, clustermap);
 
     mapinfo_iter_t r;
 

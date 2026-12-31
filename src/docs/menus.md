@@ -129,7 +129,7 @@ sides in your player page or with `side red`. `include/sides.h` has the rule for
 
 **Capture the flag** is the third kind of game beside co-op and deathmatch (`ctf 1`). It is played with
 these sides on levels that have a flag for each; only those are in its list, and only those come after
-one another. Without any the card is gray and says what is missing. Walk over the other side's flag to take it, and over your own, at home, to
+one another. In Heretic and Hexen, without any, the card is gray and says what is missing. Walk over the other side's flag to take it, and over your own, at home, to
 score. That does not count while your own flag is away. Who dies drops the flag; its own side
 returns it by walking over it, or it goes home by itself after 20 seconds. The corner of the screen
 says where both flags are, and the messages who took, dropped, returned or brought home which.
@@ -141,6 +141,10 @@ Bots play it (`engine/bots/b_flag.cpp`): one in three stays at home, the others 
 whoever carries it, and get their own back. `b_nav.cpp` finds their way, with doors, lifts, teleporters and the
 switches that open something elsewhere. They too have to spot a thief: without that they go and wait at
 the thief's base.
+Three levels come with the game, for Doom and Doom II: Crossfire (small), Poison Canal and Two Keeps
+(large). They are in `legacy.wad`, are only offered for capture the flag, and follow one another. Levels
+of other files come before them. `tools/ctf_maps/make_ctf_maps.py` draws them; `AddFlagLevels` in
+`g_mapinfo.cpp` puts them in the list.
 `engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color

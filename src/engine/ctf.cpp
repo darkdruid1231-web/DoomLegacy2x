@@ -82,7 +82,7 @@ int NextLevel(const MapInfo *from, bool flags, int none)
 {
     int first = none;
     for (const auto &m : game.mapinfo)
-        if (m.second && (flags ? HasFlags(m.second) : m.second->found))
+        if (m.second && m.second->own_flags == from->own_flags && (flags ? HasFlags(m.second) : m.second->found))
         {
             if (m.first > from->mapnumber)
                 return m.first;
