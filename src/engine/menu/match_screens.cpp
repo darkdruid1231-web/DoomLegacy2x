@@ -58,7 +58,7 @@ static int Tics()
 
 static const Rgb GOOD = {70, 160, 60}, LOW = {214, 60, 40};
 
-static Rgb ColorOf(int color)
+Rgb ColorOf(int color)
 {
     const padextras::Rgb c = padextras::Light(color);
     return {c.r, c.g, c.b};
@@ -155,7 +155,7 @@ std::string PlaceAfterName(const PlayerInfo *p)
     return Active() && cv_deathmatch.value && !p->spectator ? ", " + Nth(Place(p)) : "";
 }
 
-static bool Dead(const PlayerInfo *p)
+bool Dead(const PlayerInfo *p)
 {
     return p->mp && !p->spectator && (!p->pawn || (p->pawn->flags & MF_CORPSE));
 }
@@ -242,6 +242,19 @@ static bool OnScreen(const vec_t<fixed_t> &at, float &x, float &y)
     return R.WhereOnScreen(at, x, y);
 }
 
+Spot InView(const PlayerInfo *p, const vec_t<fixed_t> &at)
+{
+    Spot s = {false, 0, 0, {0, 0, vid.width, vid.height}};
+    if (cv_splitscreen.value)
+        for (int i = 0; i < min(int(ViewPlayers.size()), cv_splitscreen.value + 1); i++)
+            if (ViewPlayers[i] == p)
+                s.cell = SplitViewCell(1 + cv_splitscreen.value, i, vid.width, vid.height);
+    if (cv_viewsize.value < 11)
+        s.cell.h -= int(hud.stbarheight / SplitShrink(1 + cv_splitscreen.value)); // not over the status bar
+    s.shown = OnScreen(at, s.x, s.y) && s.x >= s.cell.x && s.x < s.cell.x + s.cell.w && s.y >= s.cell.y && s.y < s.cell.y + s.cell.h;
+    return s;
+}
+
 void LookForFriends(const PlayerInfo *p)
 {
     if (!Active() || !p->mp || !p->pov || !p->pawn)
@@ -249,14 +262,6 @@ void LookForFriends(const PlayerInfo *p)
     const bool dm = cv_deathmatch.value;
     if (dm && !cv_teamplay.value)
         return;
-    const int views = min(int(ViewPlayers.size()), cv_splitscreen.value + 1);
-    SplitCell cell = {0, 0, vid.width, vid.height};
-    if (cv_splitscreen.value)
-        for (int i = 0; i < views; i++)
-            if (ViewPlayers[i] == p)
-                cell = SplitViewCell(1 + cv_splitscreen.value, i, vid.width, vid.height);
-    if (cv_viewsize.value < 11)
-        cell.h -= int(hud.stbarheight / SplitShrink(1 + cv_splitscreen.value)); // not over the status bar
     for (const PlayerInfo *o : Playing())
     {
         if (o == p || o->mp != p->mp || !o->pawn || Dead(o) || o->pawn == p->pov || (dm && o->team != p->team))
@@ -268,14 +273,16 @@ void LookForFriends(const PlayerInfo *p)
             continue;
         head.z += o->pawn->height + 8;
         Friend f;
-        if (!OnScreen(head, f.x, f.y) || f.x < cell.x || f.x >= cell.x + cell.w || f.y < cell.y ||
-            f.y >= cell.y + cell.h || !p->mp->CheckSight(p->pov, o->pawn))
+        const Spot s = InView(p, head);
+        if (!s.shown || !p->mp->CheckSight(p->pov, o->pawn))
             continue;
+        f.x = s.x;
+        f.y = s.y;
         f.name = o->name;
         f.color = o->Color();
         f.health = max(0, o->pawn->health);
         f.size = far_off < 400 ? 24 : far_off > 1500 ? 18 : 24 - 6 * (far_off - 400) / 1100;
-        f.cell = cell;
+        f.cell = s.cell;
         friends.push_back(f);
     }
 }
@@ -377,23 +384,22 @@ static std::string Leader(const PlayerInfo *me)
     return best->name + " leads with " + std::to_string(best->score);
 }
 
-/// A flag of 26 x 32: in white when it stands in its base, else only its outline.
-static void DrawFlag(float x, float y, bool home)
+void DrawFlag(float x, float y, bool home, float k)
 {
-    canvas::Fill(x, y + 1, 3, 30, PAPER);
-    canvas::Fill(x - 2, y + 29, 7, 3, DIM);
+    canvas::Fill(x, y + k, 3 * k, 30 * k, PAPER);
+    canvas::Fill(x - 2 * k, y + 29 * k, 7 * k, 3 * k, DIM);
     if (home)
     {
-        canvas::Fill(x + 4, y + 2, 20, 14, WHITE);
-        canvas::Fill(x + 4, y + 13, 20, 3, Rgb{185, 178, 198});
+        canvas::Fill(x + 4 * k, y + 2 * k, 20 * k, 14 * k, WHITE);
+        canvas::Fill(x + 4 * k, y + 13 * k, 20 * k, 3 * k, Rgb{185, 178, 198});
         return;
     }
     for (int i = 0; i < 4; i++)
     {
-        canvas::Fill(x + 4 + i * 5.5f, y + 2, 3.5f, 2, WHITE);
-        canvas::Fill(x + 4 + i * 5.5f, y + 14, 3.5f, 2, WHITE);
+        canvas::Fill(x + (4 + i * 5.5f) * k, y + 2 * k, 3.5f * k, 2 * k, WHITE);
+        canvas::Fill(x + (4 + i * 5.5f) * k, y + 14 * k, 3.5f * k, 2 * k, WHITE);
     }
-    canvas::Fill(x + 22, y + 6, 2, 5, WHITE);
+    canvas::Fill(x + 22 * k, y + 6 * k, 2 * k, 5 * k, WHITE);
 }
 
 /// "At home", and what else can happen to the flag of a side.
@@ -410,7 +416,7 @@ static std::string WhereIsFlag(const Map *m, int side, const PlayerInfo *me)
     return (p ? p->name : std::string("Somebody")) + " has it";
 }
 
-static bool Flags(const PlayerInfo *p)
+bool Flags(const PlayerInfo *p)
 {
     return Sides() && p && p->mp && !p->mp->flags.empty();
 }
@@ -655,6 +661,7 @@ float DrawInGame(bool scores)
     if (Menu::active || ViewPlayers.empty())
     {
         friends.clear();
+        ForgetFlagMarks();
         return 26;
     }
     const PlayerInfo *me = ViewPlayers[0];
@@ -663,6 +670,7 @@ float DrawInGame(bool scores)
     canvas::Begin();
     const float W = canvas::Width(), H = canvas::Height();
     DrawFriends();
+    DrawFlagMarks();
     float x, y, w, h;
     if (cv_splitscreen.value)
     {
@@ -698,6 +706,7 @@ float DrawInGame(bool scores)
                 Centred(BODY, 20, at + lw / 2, H / 2, WHITE, limits);
             }
         }
+        DrawFlagNews();
         if (scores && cols * rows == players && !Dead(me))
         {
             h = 90 + 40 * (Playing().size() + 1 + (dm && Sides() ? 2 : 0));
@@ -713,6 +722,8 @@ float DrawInGame(bool scores)
     else
         under = DrawTeam(me) + 22;
     const bool dead = Dead(me);
+    if (!scores)
+        DrawFlagNews();
     if (dead)
         DrawDied(me, W / 2 - 420, 126, 840, dm ? 170 : 200, true);
     if (scores)

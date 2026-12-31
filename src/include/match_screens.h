@@ -34,6 +34,8 @@ void Heard(const PlayerInfo *p, const std::string &msg);
 
 /// Notes where the friends of this player are in the view just drawn, for their names.
 void LookForFriends(const PlayerInfo *p);
+/// The same for the flags, and what this player should know about them.
+void LookForFlags(const PlayerInfo *p);
 /// ", 2nd" in a deathmatch, or nothing.
 std::string PlaceAfterName(const PlayerInfo *p);
 

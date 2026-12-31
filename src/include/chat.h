@@ -60,6 +60,9 @@ void Notice(const std::string &text);
 /// Over the game.  \p top: what is above the lines at the right.
 void Draw(float top);
 
+/// Where the lines at the right end that reach further left than \p x; \p top if none does.  In the page.
+float Under(float x, float top);
+
 /// For -keys: ", chat to all: hello", or nothing.
 std::string Describe();
 

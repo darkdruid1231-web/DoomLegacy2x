@@ -189,7 +189,7 @@ void Map::FlagHome(int side)
     const mapthing_t *t = flagspots[side];
     const fixed_t x = t->x, y = t->y;
     f.state = HOME;
-    f.carrier = f.tics = 0;
+    f.carrier = f.tics = f.dropper = 0;
     f.mo->flags &= ~(MF_NOGRAVITY | MF_NOCLIPLINE | MF_NOCLIPTHING);
     f.mo->SetState(StateOf(side, HOME));
     FlagSetPosition(f.mo, vec_t<fixed_t>(x, y, GetSubsector(x, y)->sector->FloorAt(x, y) + fixed_t(int(t->height))));
@@ -200,7 +200,7 @@ void Map::FlagDrop(int side, const Actor *where)
 {
     Flag &f = flags[side];
     f.state = DROPPED;
-    f.carrier = 0;
+    f.carrier = f.dropper = 0;
     f.tics = max(1, cv_flagreturn.value * TICRATE);
     f.mo->flags &= ~(MF_NOGRAVITY | MF_NOCLIPLINE | MF_NOCLIPTHING);
     f.mo->SetState(StateOf(side, DROPPED));
@@ -246,6 +246,19 @@ void Map::FlagTicker()
                 Tell({p ? Name(p) : chat::Part{"Somebody", -1}, {" dropped the ", -1}, Name(side)}, sfx_keyup);
                 continue;
             }
+            // put down for a team mate, with the button that also flies down
+            const bool pressed = p->cmd.buttons & ticcmd_t::BT_FLYDOWN;
+            if (pressed && f.may_drop && !(p->pawn->eflags & MFE_FLY))
+            {
+                FlagDrop(side, p->pawn);
+                f.dropper = p->number;
+                f.mo->vel.x = 8 * Cos(p->pawn->yaw);
+                f.mo->vel.y = 8 * Sin(p->pawn->yaw);
+                f.mo->vel.z = 5;
+                Tell({Name(p), {" put down the ", -1}, Name(side)}, sfx_keyup);
+                continue;
+            }
+            f.may_drop |= !pressed;
             // on the back
             const PlayerPawn *w = p->pawn;
             vec_t<fixed_t> to = w->pos;
@@ -277,12 +290,15 @@ void Map::FlagTicker()
         {
             if (!Alive(p, this) || !Touches(p->pawn, f.mo))
                 continue;
+            if (f.dropper == p->number && f.tics > cv_flagreturn.value * TICRATE - DROPPER_WAITS)
+                continue;
             const Touch what = Touched(f.state, side, p->team);
             if (what == TAKE)
             {
                 f.state = CARRIED;
                 f.carrier = p->number;
-                f.tics = 0;
+                f.tics = f.dropper = 0;
+                f.may_drop = false;
                 f.mo->flags |= MF_NOGRAVITY | MF_NOCLIPLINE | MF_NOCLIPTHING;
                 f.mo->SetState(StateOf(side, CARRIED));
                 Tell({Name(p), {" took the ", -1}, Name(side)}, sfx_weaponup);

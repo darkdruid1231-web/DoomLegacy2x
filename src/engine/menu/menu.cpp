@@ -2945,7 +2945,7 @@ static menuitem_t Control2_MI[] = {
     menuitem_t(IT_CONTROLSTR, NULL, "Inventory Left", gc_invprev),
     menuitem_t(IT_CONTROLSTR, NULL, "Inventory Right", gc_invnext),
     menuitem_t(IT_CONTROLSTR, NULL, "Inventory Use", gc_invuse),
-    menuitem_t(IT_CONTROLSTR, NULL, "Fly down", gc_flydown),
+    menuitem_t(IT_CONTROLSTR, NULL, "Fly down/Drop flag", gc_flydown),
     menuitem_t(IT_LINK | IT_DY, NULL, "more", &ControlDef, 20)};
 
 Menu ControlDef2("M_CONTRO",

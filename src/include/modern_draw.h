@@ -11,7 +11,13 @@
 
 #include <string>
 
+#include "m_fixed.h"
+#include "vect.h"
+
+#include "splitlayout.h"
 #include "v_canvas.h"
+
+class PlayerInfo;
 
 namespace modern
 {
@@ -56,6 +62,25 @@ namespace match
 {
 /// The color of a player, for names: a dark one is hard to read over the game.
 modern::Rgb Lettering(int color);
+
+// between match_screens.cpp and flag_screens.cpp
+struct Spot
+{
+    bool shown;      ///< inside the view
+    float x, y;      ///< pixels
+    SplitCell cell;  ///< the view, without its status bar
+};
+/// Where a place in the level is in the view of this player that was just drawn.
+Spot InView(const PlayerInfo *p, const vec_t<fixed_t> &at);
+bool Flags(const PlayerInfo *p); ///< plays for them now
+bool Dead(const PlayerInfo *p);
+modern::Rgb ColorOf(int color);
+/// A flag of 26 x 32: in white when it stands in its base, else only its outline.
+void DrawFlag(float x, float y, bool home, float size = 1);
+/// Over the views.
+void DrawFlagMarks();
+void DrawFlagNews();
+void ForgetFlagMarks();
 } // namespace match
 
 #endif

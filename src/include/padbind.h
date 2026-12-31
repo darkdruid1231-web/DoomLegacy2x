@@ -75,7 +75,7 @@ inline const char *ActionWord(int a)
 inline const char *ActionName(int a)
 {
     static const char *const names[NUM_ACTIONS] = {"Nothing",         "Fire",        "Use, open doors", "Jump",
-                                                   "Fly down",        "Map",         "Previous weapon", "Next weapon",
+                                                   "Fly down, drop the flag",        "Map",         "Previous weapon", "Next weapon",
                                                    "Look ahead",      "Item to the left", "Item to the right", "Use the item", "Chat"};
     return a >= 0 && a < NUM_ACTIONS ? names[a] : "";
 }

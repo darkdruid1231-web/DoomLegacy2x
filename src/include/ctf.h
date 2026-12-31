@@ -30,6 +30,12 @@ enum
     EN_RED_FLAG = 5131
 };
 
+/// The dropper can take it again after this long.
+enum
+{
+    DROPPER_WAITS = 2 * 35
+};
+
 enum
 {
     HOME,
@@ -42,6 +48,8 @@ struct Flag
     int state = HOME;
     int carrier = 0; ///< player number
     int tics = 0;    ///< until it goes home from the floor
+    int dropper = 0; ///< who put it down for a team mate: not for them at first
+    bool may_drop = false; ///< the carrier has let go of the button since taking it
     ::DActor *mo = nullptr;
 };
 
