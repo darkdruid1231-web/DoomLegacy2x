@@ -699,6 +699,12 @@ foreach(_s rules drop limit save)
   set_tests_properties(ctf_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
 
+# doors - those that open at the line, with a tag that is for something else and without one.
+add_test(NAME doors
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_doors.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(doors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
 # choose_game - several games on one computer, changing between them, saved games for each.
 add_test(NAME choose_game
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_choose_game.py

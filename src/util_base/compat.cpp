@@ -390,6 +390,12 @@ bool ZeroTagCheckApplies(const State &s, ZeroTagContext ctx)
     return true;
 }
 
+bool IsManualDoor(int doomspecial)
+{
+    return doomspecial == 1 || (doomspecial >= 26 && doomspecial <= 28) || (doomspecial >= 31 && doomspecial <= 34) ||
+           doomspecial == 117 || doomspecial == 118;
+}
+
 bool ZeroTagBlocks(const State &s, ZeroTagContext ctx, int tag, int special)
 {
     return ZeroTagCheckApplies(s, ctx) && !CheckTag(tag, special);
