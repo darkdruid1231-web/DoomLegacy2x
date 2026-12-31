@@ -74,7 +74,8 @@ class Playout
     /// it has been run
     void Ran()
     {
-        offset += std::max(-FASTER, std::min(SLOWER, target - offset));
+        // the + makes it a value: C++11 has no address for the constant itself
+        offset += std::max(-FASTER, std::min(+SLOWER, target - offset));
     }
 
     /// ms by which tics wait beyond the quickest delivery of late
