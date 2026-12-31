@@ -24,6 +24,7 @@
 
 #include <set>
 #include "command.h"
+#include "ctf.h"
 #include "cvars.h"
 #include "doomdef.h"
 
@@ -140,7 +141,7 @@ void serverinfo_t::WriteMore(BitStream &s)
     for (auto &p : game.Players)
         if (p.second && p.second->mp)
             m = p.second->mp->info; // where they are now
-    s.write(U8(cv_deathmatch.value));
+    s.write(U8(ctf::On() ? CTF : cv_deathmatch.value));
     s.write(U8(game.mode));
     s.writeString(name.substr(0, 60).c_str());
     s.writeString(modern::MapTitle(m).substr(0, 60).c_str());

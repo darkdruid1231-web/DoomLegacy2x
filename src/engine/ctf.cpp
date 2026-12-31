@@ -17,12 +17,14 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
 #include "info.h"
 #include "sounds.h"
 #include "tables.h"
+#include "w_wad.h"
 
 extern char orig_sprnames[NUMSPRITES][5];
 
@@ -32,6 +34,60 @@ namespace ctf
 bool On()
 {
     return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value;
+}
+
+/// "flags" once for each side
+static bool LumpHasFlags(const std::string &map)
+{
+    const int lump = fc.FindNumForName(map.c_str());
+    const char *first = lump < 0 ? NULL : fc.FindNameForNum(lump + 1);
+    if (!first || strncmp(first, "THINGS", 8))
+        return false;
+    const char *last = fc.FindNameForNum(lump + 11);
+    const bool hexen = last && !strncmp(last, "BEHAVIOR", 8);
+    const size_t size = hexen ? 20 : 10, type = hexen ? 10 : 6;
+    std::vector<byte> things(fc.LumpLength(lump + 1));
+    if (things.empty())
+        return false;
+    fc.ReadLumpHeader(lump + 1, things.data(), unsigned(things.size()));
+    bool blue = false, red = false;
+    for (size_t at = 0; at + size <= things.size(); at += size)
+    {
+        const int n = things[at + type] | things[at + type + 1] << 8;
+        blue |= n == EN_BLUE_FLAG;
+        red |= n == EN_RED_FLAG;
+    }
+    return blue && red;
+}
+
+bool HasFlags(const MapInfo *m)
+{
+    // a WAD can be added while the game runs
+    static std::map<std::string, bool> known;
+    static unsigned files = 0;
+    if (files != fc.Size())
+    {
+        known.clear();
+        files = fc.Size();
+    }
+    if (!m || !m->found)
+        return false;
+    const auto i = known.find(m->lumpname);
+    return i != known.end() ? i->second : known[m->lumpname] = LumpHasFlags(m->lumpname);
+}
+
+int NextLevel(const MapInfo *from, bool flags, int none)
+{
+    int first = none;
+    for (const auto &m : game.mapinfo)
+        if (m.second && (flags ? HasFlags(m.second) : m.second->found))
+        {
+            if (m.first > from->mapnumber)
+                return m.first;
+            if (first == none)
+                first = m.first;
+        }
+    return first;
 }
 
 void PrepareSprites()

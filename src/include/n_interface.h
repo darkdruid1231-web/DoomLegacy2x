@@ -370,7 +370,8 @@ class serverinfo_t
     U32 gt_version;       ///< DLL version
 
     // more for the menu, from a server that has it
-    int kind = -1; ///< deathmatch, 0 co-op
+    enum { CTF = 16 }; ///< a kind; older games take it for a deathmatch
+    int kind = -1;     ///< deathmatch, 0 co-op
     int mode = -1; ///< gamemode_t
     string gamename; ///< "Doom II"
     string map;      ///< "MAP01: Entryway"

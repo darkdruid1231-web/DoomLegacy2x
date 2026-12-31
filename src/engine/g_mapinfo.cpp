@@ -188,7 +188,7 @@ int MapInfo::EvictPlayers(int next, int ep, bool force)
         return 0; // not active, no players
 
     if (next < 0)
-        next = nextlevel;
+        next = cv_deathmatch.value ? ResolveExitMap(this, 0) : nextlevel;
 
     int n = me->players.size();
     for (int i = 0; i < n; i++)

@@ -11,11 +11,13 @@
   look     "Your marine" is in the multiplayer page and in games with others only
   hosting  co-op or deathmatch first, then the rules that count there, for others on the network
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
+  flags    capture the flag is offered when a level has flags, with its own rules, and the level after it
+           is one with flags too
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   video    every video setting has its page; a new resolution goes away again unless it is kept
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|match|buttons|video
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|match|buttons|video
 """
 import glob
 import os
@@ -231,6 +233,27 @@ elif HOW == "hosting":
     said = dltest.read(os.path.join(T, "stdout.txt"))
     if '"deathmatch" is "1"' not in said or "Waiting for players" in said:
         dltest.fail("it is no deathmatch, or waits")
+elif HOW == "flags":
+    to = "wait:20 esc down down enter wait:3 enter wait:3 right right "
+    said = play(to + "enter look")  # Doom's own levels have none
+    expect(said, "right -> What will you play? / Capture the flag", "look -> What will you play? / Capture the flag")
+    room = os.path.join(T, "room.wad")
+    if dltest.run(dltest.script("mk_ctf_wad.py", room, "E1M3")) != 0:
+        dltest.fail("no map with flags")
+    # the only level with flags is in the list, and comes again after itself
+    said = play(to + "enter wait:3 down down down left down right down down down down right look up up up up up up up up enter wait:3 enter "
+                "type:p wait:60 do:exitlevel wait:3500",
+                args=["-file", room, "-attic", "20", "ctf; capturelimit; flagreturn; teamplay; fraglimit"])
+    here = "Play on this screen: Capture the flag / "
+    expect(said, "enter -> " + here + "Who is playing?", "down -> " + here + "Items = Stay and come back",
+           "left -> " + here + "Captures to win = 4", "right -> " + here + "A dropped flag = 25", "look -> " + here + "Bots = 1",
+           "type:p -> closed")
+    log = dltest.read(os.path.join(T, "stdout.txt"))
+    for line in '"ctf" is "On"', '"capturelimit" is "4"', '"flagreturn" is "25"', '"teamplay" is "Sides"', '"fraglimit" is "0"':
+        if line not in log:
+            dltest.fail("not " + line)
+    if log.count("Loading map E1M3") != 2:
+        dltest.fail("the next level is not the one with flags")
 elif HOW == "match":
     # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
     def log():

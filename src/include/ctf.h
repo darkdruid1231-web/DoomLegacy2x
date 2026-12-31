@@ -16,6 +16,8 @@
 
 class DActor;
 
+class MapInfo;
+
 namespace ctf
 {
 
@@ -67,6 +69,13 @@ inline int Other(int side)
 
 /// The rules ask for it.  Whether it is played on a map: Map::flags is not empty.
 bool On();
+
+/// Has the level a flag for each side?  Looks into the WAD.
+bool HasFlags(const MapInfo *m);
+
+/// The level after <from> by number, starting over after the last one; <none> if there is no other.
+/// <flags>: only those that have them, and this one again if it is the only one.
+int NextLevel(const MapInfo *from, bool flags, int none);
 
 /// The names of the sprites for the game that runs, and the states that show them.
 void PrepareSprites();
