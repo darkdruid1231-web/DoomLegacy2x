@@ -35,6 +35,7 @@
 #include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
+#include "ctf.h"
 #include "d_event.h"
 #include "i_pad.h"
 #include "i_system.h"
@@ -62,6 +63,8 @@
 #include "v_canvas.h"
 #include "v_video.h"
 #include "w_wad.h"
+
+extern char orig_sprnames[NUMSPRITES][5];
 
 extern consvar_t cv_fpslimit;
 
@@ -1269,6 +1272,9 @@ static struct
 {
     int kind = 0, map = 0, skill = 2, frags = 0, minutes = 0, bots = 0;
     int items = 1;         ///< the kind of deathmatch
+    bool flags = false;    ///< a deathmatch between the sides, for the flags
+    int captures = 5, floor = 20;
+    int flag_items = 3;    ///< as <items>, for that
     int where = HERE;
     int teams = 0;         ///< cv_teamplay
     bool hurt = false;     ///< friends, or the own team
@@ -1288,10 +1294,21 @@ static struct
 static int lobby = 1; ///< players
 static bool ready[NUM_LOCALHUMANS];
 
+static int Teams()
+{
+    return match.flags ? sides::TEAMPLAY : match.teams;
+}
+
+static const char *KindName()
+{
+    static const char *const items[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
+    return match.flags ? "Capture the flag" : items[match.kind];
+}
+
 /// The game that is being set up has a blue and a red side.
 static bool Sided()
 {
-    return !target.there && match.kind && match.teams == sides::TEAMPLAY;
+    return !target.there && match.kind && Teams() == sides::TEAMPLAY;
 }
 
 int LobbyColor(int seat)
@@ -1299,8 +1316,6 @@ int LobbyColor(int seat)
     const LocalPlayerInfo &p = LocalPlayers[seat];
     return Sided() && sides::Real(p.side) ? sides::Color(p.side) : p.color;
 }
-
-static const char *const KINDS[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
 
 /// How many can play on this screen, in the game that is being set up.
 static int Seats()
@@ -1337,13 +1352,19 @@ static void PlayAlone()
     changed.there = false;
 }
 
+/// The level is there, and fits the kind of game.
+static bool Playable(const MapInfo *m)
+{
+    return m && m->found && (!match.flags || ctf::HasFlags(m));
+}
+
 static MapInfo *MatchMap()
 {
     auto i = game.mapinfo.find(match.map);
-    if (i != game.mapinfo.end() && i->second && i->second->found)
+    if (i != game.mapinfo.end() && Playable(i->second))
         return i->second;
     for (auto &m : game.mapinfo)
-        if (m.second && m.second->found)
+        if (Playable(m.second))
         {
             match.map = m.first;
             return m.second;
@@ -1364,12 +1385,22 @@ static std::vector<Item> KindItems()
     std::vector<Item> r;
     r.push_back(Link("Co-op", "Together against the monsters, level after level.", [] {
         match.kind = 0;
+        match.flags = false;
         Go(MATCH, 0);
     }));
     r.push_back(Link("Deathmatch", "Against each other, alone or in teams. Whoever has the most frags wins.", [] {
         match.kind = match.items;
+        match.flags = false;
         Go(MATCH, 0);
     }));
+    bool any = false;
+    for (auto &m : game.mapinfo)
+        any |= ctf::HasFlags(m.second);
+    r.push_back(Needs(Link("Capture the flag", "Blue against red. Take their flag and bring it to your own.", [] {
+        match.kind = match.flag_items;
+        match.flags = true;
+        Go(MATCH, 0);
+    }), any, "None of the levels here has flags. Add a WAD that is made for it."));
     return r;
 }
 
@@ -1404,21 +1435,30 @@ static std::vector<Item> MatchItems(int tab)
             "What is taken comes back after a while, weapons too.",
             "Weapons stay for everyone, and other things come back."};
         r.push_back(Choice("Items", about[match.kind - 1], match.kind - 1, {"Weapons stay", "All come back", "Stay and come back"},
-                           0, [](int v) { match.items = match.kind = v + 1; }));
+                           match.flags ? 2 : 0, [](int v) { (match.flags ? match.flag_items : match.items) = match.kind = v + 1; }));
     }
     std::vector<std::string> names;
     std::vector<int> maps;
     int at = 0;
     MatchMap();
     for (auto &m : game.mapinfo)
-        if (m.second && m.second->found)
+        if (Playable(m.second))
         {
             if (m.first == match.map)
                 at = int(maps.size());
             maps.push_back(m.first);
             names.push_back(MapTitle(m.second));
         }
-    r.push_back(Choice("Level", "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
+    r.push_back(Choice("Level", match.flags ? "Where the game begins. Only levels with a flag for each side are in this list."
+                                            : "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
+    if (match.flags)
+    {
+        r.push_back(Number("Captures to win", "The level ends when a side has brought home so many flags. 0: no limit.",
+                           match.captures, 0, 20, 1, 5, [](int v) { match.captures = v; }));
+        r.push_back(Number("A dropped flag", "Seconds that it waits on the floor before it goes home by itself. Its own side "
+                                             "can touch it to send it home at once.",
+                           match.floor, 5, 60, 5, 20, [](int v) { match.floor = v; }));
+    }
     if (match.kind)
         r.push_back(Choice("Monsters", "They are in the way of everyone.", match.monsters, OFF_ON, 0,
                            [](int v) { match.monsters = v != 0; }));
@@ -1432,10 +1472,14 @@ static std::vector<Item> MatchItems(int tab)
     }
     if (match.kind)
     {
-        r.push_back(Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
+        if (!match.flags)
+            r.push_back(Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
                            [](int v) { match.frags = v; }));
         r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
                            [](int v) { match.minutes = v; }));
+    }
+    if (match.kind && !match.flags)
+    {
         static const int kinds[] = {0, sides::TEAMPLAY, 1, 2};
         static const char *const tell[] = {"Everyone for themselves.",
                                            "Two sides. Everyone picks one on the next page, and bots even them out.",
@@ -1444,7 +1488,7 @@ static std::vector<Item> MatchItems(int tab)
         r.push_back(Choice("Teams", tell[now], now, {"Off", "Blue against red", "Same color", "Same skin"}, 0,
                            [](int v) { match.teams = kinds[v]; }));
     }
-    if (!match.kind || match.teams)
+    if (!match.kind || Teams())
         r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
                            match.hurt, OFF_ON, 0, [](int v) { match.hurt = v != 0; }));
     r.push_back(Number("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; }));
@@ -1556,7 +1600,7 @@ static void ChooseGame(const std::string &address, const std::string &name, cons
 
 static std::string AboutGame(const serverinfo_t &s)
 {
-    return s.kind < 0 ? "" : s.kind ? "Deathmatch" : "Co-op";
+    return s.kind < 0 ? "" : s.kind == serverinfo_t::CTF ? "Capture the flag" : s.kind ? "Deathmatch" : "Co-op";
 }
 
 static std::vector<Item> JoinItems()
@@ -1707,9 +1751,15 @@ static void Launch()
     // starting a game clears these; the level is loaded in its first tic
     Change(cv_itemrespawn, cv_itemrespawn.value);
     Change(cv_deathmatch, match.kind);
-    Change(cv_fraglimit, match.kind ? match.frags : 0);
+    Change(cv_fraglimit, match.kind && !match.flags ? match.frags : 0);
+    Change(cv_ctf, match.flags);
+    if (match.flags)
+    {
+        Change(cv_capturelimit, match.captures);
+        Change(cv_flagreturn, match.floor);
+    }
     Change(cv_timelimit, match.kind ? match.minutes : 0);
-    Change(cv_teamplay, match.kind ? match.teams : 0);
+    Change(cv_teamplay, match.kind ? Teams() : 0);
     Change(cv_teamdamage, match.hurt);
     if (match.kind)
         Change(cv_nomonsters, !match.monsters);
@@ -1966,7 +2016,7 @@ static int Columns()
         case LOAD:
         case SAVE:
         case CLASS: return 3;
-        case KIND: return 2;
+        case KIND: return 3;
         case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
         case LOBBY:
         {
@@ -2076,7 +2126,7 @@ std::string Describe()
     if (t.page == OPTIONS)
         s += std::string(": ") + tabs[t.tab];
     else if (t.page == MATCH)
-        s = std::string(WHERE[match.where]) + (t.tab ? ": Network" : match.kind ? ": Deathmatch" : ": Co-op");
+        s = std::string(WHERE[match.where]) + (t.tab ? ": Network" : match.flags ? ": Capture the flag" : match.kind ? ": Deathmatch" : ": Co-op");
     else if (t.page == GRAPHICS)
         s += std::string(": ") + GFX_NAMES[t.tab];
     else if (t.page == PLAYER || t.page == BUTTONS)
@@ -2849,31 +2899,47 @@ static void DrawMulti(const std::vector<Item> &items)
     SideBox(items);
 }
 
-/// Co-op: side by side.  Deathmatch: face to face.
+/// A flag, waving.  <y> is the floor.
+static void DrawFlag(int side, float x, float y, float h)
+{
+    const std::string name = std::string(orig_sprnames[side == sides::RED ? SPR_REDFLAG : SPR_BLUEFLAG]) + char('A' + M_WalkTics() / 6 % 4) + "0";
+    if (Material *m = materials.Get(name.c_str()))
+    {
+        const float k = h / m->worldheight;
+        canvas::Picture(m, x, y - h, m->worldwidth * k, h);
+    }
+}
+
+/// Co-op: side by side.  Deathmatch: face to face.  Capture the flag: what it is about.
 static void DrawKinds(const std::vector<Item> &items)
 {
     Title("What will you play?");
     canvas::Text(BODY, 24, AtX(56), 104, Look().accent, WHERE[match.where]);
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 3; i++)
     {
         const bool on = i == Top().row;
-        const float w = 574, x = AtX(56) + i * (w + 20), y = 130, h = 540;
+        const float w = 376, x = AtX(56) + i * (w + 20), y = 130, h = 540;
         Card(x, y, w, h, on);
-        canvas::Fill(x + 4, y + 4, w - 8, 340, BLACK, 0.45f);
-        for (int k = 0; k < 4; k++)
+        canvas::Fill(x + 4, y + 4, w - 8, 300, BLACK, 0.45f);
+        if (i == 2)
+        {
+            DrawFlag(sides::BLUE, x + 74, y + 262, 200);
+            DrawFlag(sides::RED, x + 218, y + 262, 200);
+        }
+        for (int k = 0; k < (i < 2 ? 3 : 0); k++)
         {
             static const int others[] = {0, 3, 7, 9};
             int color = LocalPlayers[0].color;
             if (k)
                 color = others[k] == color ? others[0] : others[k];
-            const float side = 210;
+            const float side = 180;
             // friends stand close, the others each on their own spot
-            const float hx = i ? x + 4 + k * (w - 8 - side) / 3 : x + w / 2 - side / 2 + (k - 1.5f) * 100;
-            const float hy = y + (i ? (k & 1 ? 14 : 108) : (k == 1 || k == 2 ? 84 : 48));
-            DrawMarine(LocalPlayers[0].ptype, color, hx, hy, side, 230);
+            const float hx = i ? x + 4 + k * (w - 8 - side) / 2 : x + w / 2 - side / 2 + (k - 1) * 84;
+            const float hy = y + (i ? (k & 1 ? 8 : 92) : (k == 1 ? 74 : 44));
+            DrawMarine(LocalPlayers[0].ptype, color, hx, hy, side, 200);
         }
-        canvas::Text(HEAD, 36, x + 24, y + 390, on ? WHITE : Look().title, items[i].name);
-        Paragraph(25, x + 24, y + 436, w - 48, on ? WHITE : PAPER, items[i].help);
+        Fit(HEAD, 28, x + 22, y + 346, w - 44, items[i].off ? DIM : on ? WHITE : Look().title, items[i].name);
+        Paragraph(24, x + 22, y + 388, w - 44, items[i].off ? DIM : on ? WHITE : PAPER, items[i].help);
         AddSpot(x, y, w, h, i, KEY_ENTER);
     }
 }
@@ -2881,7 +2947,7 @@ static void DrawKinds(const std::vector<Item> &items)
 static void DrawMatch(const std::vector<Item> &items)
 {
     const bool tabs = match.where != HERE;
-    Title(std::string(match.kind ? "Deathmatch" : "Co-op") + (match.where == HERE ? " on this screen"
+    Title(std::string(match.flags ? "Capture the flag" : match.kind ? "Deathmatch" : "Co-op") + (match.where == HERE ? " on this screen"
                                                               : match.where == LAN ? " on your network" : " online"));
     if (tabs)
         Tabs({"Rules", "Network"});
@@ -3124,10 +3190,12 @@ static void DrawLobby()
     }
     else
     {
-        Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KINDS[match.kind]);
+        Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KindName());
         if (const MapInfo *m = MatchMap())
             Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, MapTitle(m));
-        std::string rules = match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
+        std::string rules = match.flags ? match.captures ? "First side to " + std::to_string(match.captures) + (match.captures == 1 ? " flag" : " flags")
+                                                         : "No limit"
+                            : match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
                                                        : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
         if (match.kind && match.minutes)
             rules += ", " + std::to_string(match.minutes) + " minutes";

@@ -1971,6 +1971,13 @@ int ResolveExitMap(const MapInfo *info, int next)
     if (D_IsChexQuest() && !D_ModifiedGame() && info->nextmaplump.empty() && info->mapnumber == 15 && !cv_deathmatch.value)
         next = -1;
 
+    if (cv_deathmatch.value && !demoplayback)
+    {
+        // the levels go round: a pack of them need not say what comes next
+        const MapInfo *m = game.FindMapInfo(next);
+        if (!m || !m->found || (ctf::On() && !ctf::HasFlags(m)))
+            next = ctf::NextLevel(info, ctf::On(), next);
+    }
     return next;
 }
 

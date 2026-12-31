@@ -661,7 +661,7 @@ void ApplyMapChange(int mapnumber, int entrypoint)
             game.umi_exit_pending = true;
             size_t n = map->players.size();
             for (size_t i = 0; i < n; i++)
-                map->players[i]->ExitLevel(map->info->nextlevel, 0); // save the pawn if needed
+                map->players[i]->ExitLevel(ResolveExitMap(map->info, 0), 0); // save the pawn if needed
             return;
         }
 }
