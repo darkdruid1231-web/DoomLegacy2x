@@ -229,6 +229,10 @@ void ACBot::ResetState()
     blocked_count = turn_timer = strafe_timer = turn_angle = come_here_count = 0;
     prime_task = tic_task = BB_idle;
     speed_mom = 0;
+    flag_going = false;
+    flag_switch = NULL;
+    flag_tries = flag_push = 0;
+    flag_seen = flag_look = flag_stuck = flag_rest = flag_items = 0;
     look_timer = 0;
     prev_attn = 0;
     item_weight = enemy_weight = teammate_weight = 0;
@@ -882,7 +886,9 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     if (game.mode != gm_hexen)
     {
         // 1x never had Hexen: its bot AI (b_game.c) runs Doom and Heretic
+        const vec_t<fixed_t> vel = pawn->vel;
         BuildTiccmd(p);
+        GoForFlags(p, vel);
         return;
     }
 
@@ -1139,4 +1145,5 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
     cmd->side = straferight ? sidemove : -sidemove;
     if (cMissile.a)
         AvoidMissile(cMissile.a);
+    GoForFlags(p, pawn->vel);
 }

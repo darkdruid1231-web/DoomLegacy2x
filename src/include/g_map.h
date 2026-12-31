@@ -250,6 +250,7 @@ class Map
     //-----------------------------------
     class MapEffect *effects; ///< Hexen lightning effect
     class BotNodes *botnodes; // TEST
+    class BotNav *botnav = NULL; ///< for bots in capture the flag, made when the first one thinks
 
     //------------------------------------
     // TODO: from this line on it's badly designed stuff to be fixed someday

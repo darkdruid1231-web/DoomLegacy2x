@@ -133,10 +133,14 @@ one another. Without any the card is gray and says what is missing. Walk over th
 score. That does not count while your own flag is away. Who dies drops the flag; its own side
 returns it by walking over it, or it goes home by itself after 20 seconds. The corner of the screen
 says where both flags are, and the messages who took, dropped, returned or brought home which.
-Signs show the way (`engine/menu/flag_screens.cpp`): to whoever carries a flag, also through walls, to a
-flag on the floor, and home for a carrier, whose view gets a frame. What happens to your own flag, or to
+Signs show the way (`engine/menu/flag_screens.cpp`): to whoever carries a flag for your side, also
+through walls, to a thief only while you see them, to a flag on the floor, and home for a carrier, whose view gets a frame. What happens to your own flag, or to
 the one you carry, is told in large letters. The button for flying down (X, `G` or `.` on the keypad)
 puts the flag down for a team mate; you cannot pick it up again yourself for two seconds.
+Bots play it (`engine/bots/b_flag.cpp`): one in three stays at home, the others go for the flag, go along with
+whoever carries it, and get their own back. `b_nav.cpp` finds their way, with doors, lifts, teleporters and the
+switches that open something elsewhere. They too have to spot a thief: without that they go and wait at
+the thief's base.
 `engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color

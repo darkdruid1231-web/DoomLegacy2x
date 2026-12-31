@@ -5,10 +5,11 @@ Controllers walk them in a straight line between the flags; the state dump says 
 rules  a flag is taken, brought home and counted; not while the own flag is away; whoever dies
        drops it; its own side returns it by touching it, or else it goes home by itself.
 drop   the carrier puts the flag down with a button, and cannot take it again for two seconds.
+bots   bots take the flags, bring them home and return them.
 limit  the level ends when a side has brought home enough, and the next one starts from nothing.
 save   a game saved while a flag is carried goes on from there.
 
-Usage: run_ctf.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|drop|limit|save>
+Usage: run_ctf.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|drop|limit|save|bots>
 """
 import os
 
@@ -19,7 +20,7 @@ HOW = dltest.arg(3)
 work = dltest.workdir()
 levels = "E1M1,E1M2" if b"E1M1\0" in open(iwad, "rb").read() else "MAP01,MAP02"
 room = os.path.join(work, "room.wad")
-if dltest.run(dltest.script("mk_ctf_wad.py", room, levels)) != 0:
+if dltest.run(dltest.script("mk_ctf_wad.py", room, levels, "3" if HOW == "bots" else "1")) != 0:
     dltest.fail("no map with flags")
 
 HOME, CARRIED, DROPPED = 0, 1, 2
@@ -92,6 +93,19 @@ elif HOW == "drop":
     floor = [f[RED] for f in flags if f[RED][0] == DROPPED]
     if len(floor) not in (70, 71, 72):
         dltest.fail("it lay on the floor for %d tics" % len(floor))
+elif HOW == "bots":
+    home = os.path.join(work, "home")
+    os.makedirs(home, exist_ok=True)
+    bots = [x for n in range(5) for x in ("-attic", str(5 + n), "addbot")]
+    # without keys to press it runs as fast as it can
+    code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(build), room,
+                       "-warp", "1", "-nomonsters", "+deathmatch", "1", "+teamplay", "Sides", "+ctf", "1", "+capturelimit", "0",
+                       "-maxtics", "7000"] + bots, cwd=work, log=os.path.join(work, "log.txt"), limit=100, env=dltest.environment(home))
+    said = dltest.read(os.path.join(work, "stdout.txt"), os.path.join(work, "log.txt"))
+    counts = [said.count(s) for s in (" brought the ", " returned the ", " took the blue flag", " took the red flag")]
+    if code != 0 or min(counts) < 2:
+        dltest.fail("code %d; brought home, returned, took blue, took red: %s" % (code, counts))
+    print(counts)
 elif HOW == "limit":
     said, flags = play((go(1, 150) + go(1, 150, True)) * 2 + "wait:600 ", "+capturelimit", "2", "+intermissiontime", "2")
     scores = [f[BLUE][5] for f in flags]
