@@ -397,6 +397,53 @@ const std::vector<int> &BotNav::Distances(int to)
     return dist;
 }
 
+std::vector<int> BotNav::Walks(int from, bool backwards, bool elsewhere) const
+{
+    std::set<int> moved; // by something, at least
+    for (int i = 0; elsewhere && i < mp->numlines; i++)
+        if (mp->lines[i].special && mp->lines[i].tag)
+            moved.insert(mp->lines[i].tag);
+    std::vector<std::vector<std::pair<int, int>>> links(spots.size());
+    for (size_t i = 0; i < spots.size(); i++)
+        for (const Link &l : spots[i].links)
+            if (!l.needs || moved.count(l.needs))
+                links[backwards ? l.to : int(i)].push_back(std::make_pair(backwards ? int(i) : l.to, l.cost));
+    std::vector<int> dist(spots.size(), int(FAR_AWAY));
+    typedef std::pair<int, int> Open; // distance, spot
+    std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+    dist[from] = 0;
+    open.push(Open(0, from));
+    while (!open.empty())
+    {
+        const Open o = open.top();
+        open.pop();
+        if (o.first > dist[o.second])
+            continue;
+        for (const auto &l : links[o.second])
+            if (o.first + l.second < dist[l.first])
+            {
+                dist[l.first] = o.first + l.second;
+                open.push(Open(dist[l.first], l.first));
+            }
+    }
+    return dist;
+}
+
+int BotNav::Room(Map *m, const vec_t<fixed_t> &pos, int reach)
+{
+    const sector_t *s = m->GetSubsector(pos.x, pos.y)->sector;
+    int n = 0;
+    for (int d = 0; d < 8; d++)
+    {
+        const int away = d & 1 ? reach * 7 / 10 : reach;
+        const fixed_t x = pos.x + fixed_t(DX[d] * away), y = pos.y + fixed_t(DY[d] * away);
+        const sector_t *t = m->GetSubsector(x, y)->sector;
+        const int rise = (t->floorheight - s->floorheight).floor();
+        n += rise >= -24 && rise <= 24 && !(t->damage & dt_DAMAGEMASK) && CanWalk(m, pos.x, pos.y, x, y, true, NULL, true);
+    }
+    return n;
+}
+
 int BotNav::First(const vec_t<fixed_t> &from, const std::vector<int> &dist) const
 {
     // the best way to begin among the spots around

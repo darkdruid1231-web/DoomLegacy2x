@@ -171,9 +171,9 @@ void GameType::Frag(PlayerInfo *killer, PlayerInfo *victim)
     killer->Frags[victim->number]++;
     match::Fragged(killer, victim);
 
-    // scoring rule.  With flags, only captures count for the side.
+    // scoring rule.  With flags or posts, only those count for the side.
     e.game->AssignTeams();
-    const bool captures = killer->mp && !killer->mp->flags.empty();
+    const bool captures = killer->mp && killer->mp->FragsDoNotScore();
     if (killer->team == 0)
         if (killer != victim)
             killer->score++;

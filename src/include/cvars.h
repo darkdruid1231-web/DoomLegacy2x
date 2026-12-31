@@ -67,6 +67,10 @@ extern consvar_t cv_fraglimit;
 extern consvar_t cv_ctf;
 extern consvar_t cv_capturelimit;
 extern consvar_t cv_flagreturn;
+extern consvar_t cv_domination;
+extern consvar_t cv_domscore;
+extern consvar_t cv_domposts;
+extern consvar_t cv_domtake;
 extern consvar_t cv_timelimit;
 
 extern consvar_t cv_jumpspeed;

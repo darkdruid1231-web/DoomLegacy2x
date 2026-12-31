@@ -665,7 +665,7 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
-foreach(_s vote_late smooth repair_nudge repair_massacre dm sides flags bots split orders hosted_bots crowd
+foreach(_s vote_late smooth repair_nudge repair_massacre dm sides flags posts bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
            migrate_ping migrate_prefer migrate_unreachable migrate_unheard
            migrate_handover migrate_halfway)
@@ -697,6 +697,14 @@ foreach(_s rules drop limit save bots own)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_ctf.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(ctf_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endforeach()
+
+# Domination: taking and holding posts, the end of a level, a saved game, and where posts are on any level.
+foreach(_s rules limit save levels)
+  add_test(NAME domination_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_domination.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(domination_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
 
 # doors - those that open at the line, with a tag that is for something else and without one.
@@ -1272,6 +1280,14 @@ target_include_directories(test_ctf_gtest PRIVATE
 )
 target_link_libraries(test_ctf_gtest PRIVATE gtest gtest_main)
 add_test(NAME ctf_gtest COMMAND test_ctf_gtest)
+
+# test_dom_gtest — how the posts of domination change hands.
+add_executable(test_dom_gtest unit/test_dom_gtest.cpp)
+target_include_directories(test_dom_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_dom_gtest PRIVATE gtest gtest_main)
+add_test(NAME dom_gtest COMMAND test_dom_gtest)
 
 # test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
 add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)

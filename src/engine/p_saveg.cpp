@@ -2351,7 +2351,16 @@ void Map::SerializeExact(LArchive &a)
     if (!storing)
         bodyqueue.assign(v.begin(), v.end());
 
-    a << come_here << come_here_pnum << teleport_delay << extra_dog_count << extra_dog_respawn;
+    // how many posts there are for domination hides above the dogs, so that older savegames have none
+    int dogs = extra_dog_count | int(posts.size()) << 16;
+    a << come_here << come_here_pnum << teleport_delay << dogs << extra_dog_respawn;
+    extra_dog_count = dogs & 0xffff;
+    posts.resize(dogs >> 16 & 0xff);
+    for (dom::Post &p : posts)
+        a << p.pos.x << p.pos.y << p.pos.z << p.owner << p.taker << p.work << p.pay;
+    if (!posts.empty())
+        for (auto &i : game.Players)
+            a << i.second->captures;
     a << braintargeton;
     for (int k = 0; k < 4; k++)
     {

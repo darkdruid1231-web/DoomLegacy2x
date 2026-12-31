@@ -7,7 +7,7 @@
 /// \brief The ways through a map for bots that must get to a certain place.
 ///
 /// BotNodes (b_path.h) copies Doom Legacy 1.x, narrow corners that nobody fits through included.
-/// This one is only used in capture the flag: it knows how wide and high a player is, which ledges
+/// This one is only used in capture the flag and domination: it knows how wide and high a player is, which ledges
 /// lead down only, and where teleporters lead.
 
 #ifndef b_nav_h
@@ -53,6 +53,13 @@ class BotNav
     };
     /// The nearest that moves the tag and can be walked to; the next one for each \p tries.  NULL if none.
     const Switch *SwitchFor(int tag, const vec_t<fixed_t> &from, int tries);
+
+    /// How far it is from a spot to all others (\p back: from all others to it).
+    /// \p elsewhere: also through what something in another place must move first.
+    std::vector<int> Walks(int from, bool back, bool elsewhere) const;
+
+    /// In how many of eight directions somebody can walk this far, on dry and about even ground.
+    static int Room(class Map *m, const vec_t<fixed_t> &pos, int reach);
 
     int NumSpots() const { return int(spots.size()); }
 

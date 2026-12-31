@@ -262,6 +262,13 @@ consvar_t cv_fraglimit = {
 consvar_t cv_ctf = {"ctf", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_capturelimit = {"capturelimit", "5", CV_NETVAR, CV_Unsigned}; // 0: no limit
 consvar_t cv_flagreturn = {"flagreturn", "20", CV_NETVAR, CV_Unsigned};    // seconds on the floor
+// domination: posts instead of flags, on any map
+static CV_PossibleValue_t domposts_cons_t[] = {{2, "MIN"}, {dom::MOST, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t domtake_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
+consvar_t cv_domination = {"domination", "0", CV_NETVAR, CV_OnOff};
+consvar_t cv_domscore = {"domscore", "100", CV_NETVAR, CV_Unsigned}; // 0: no limit
+consvar_t cv_domposts = {"domposts", "3", CV_NETVAR, domposts_cons_t};
+consvar_t cv_domtake = {"domtake", "2", CV_NETVAR, domtake_cons_t}; // seconds in the ring
 consvar_t cv_timelimit = {
     "timelimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, CV_Unsigned, TimeLimit_OnChange};
 
@@ -728,6 +735,7 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     cv_timelimit.Set(0);
     cv_fraglimit.Set(0);
     cv_ctf.Set(0);
+    cv_domination.Set(0);
 
     SV_ResetScripting();
 
@@ -1075,6 +1083,10 @@ void SV_Init()
     cv_ctf.Reg();
     cv_capturelimit.Reg();
     cv_flagreturn.Reg();
+    cv_domination.Reg();
+    cv_domscore.Reg();
+    cv_domposts.Reg();
+    cv_domtake.Reg();
     cv_timelimit.Reg();
 
     cv_jumpspeed.Reg();

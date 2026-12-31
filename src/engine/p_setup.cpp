@@ -575,6 +575,13 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 continue;
         }
 
+        if (ednum >= dom::EN_POST && ednum < dom::EN_POST + dom::MOST)
+        {
+            postspots[ednum - dom::EN_POST] = t;
+            if (dom::On() || !aid.FindDoomEdNum(ednum))
+                continue;
+        }
+
         //======== then some more common things not affected by spawning flags ========
 
         // find which type to spawn

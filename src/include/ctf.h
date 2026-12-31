@@ -13,12 +13,19 @@
 #define ctf_h 1
 
 #include <string>
+#include <vector>
 
 #include "sides.h"
 
 class DActor;
-
+class Map;
 class MapInfo;
+class PlayerInfo;
+
+namespace chat
+{
+struct Part;
+}
 
 namespace ctf
 {
@@ -95,6 +102,15 @@ bool HasFlags(const MapInfo *m);
 /// The level after <from> by number, starting over after the last one; <none> if there is no other.
 /// <flags>: only those that have them, and this one again if it is the only one.
 int NextLevel(const MapInfo *from, bool flags, int none);
+
+/// \name Shared with domination (dom.h)
+//@{
+/// A line at the top for everybody, with a sound.
+void Tell(const std::vector<chat::Part> &line, int sound);
+chat::Part Name(const PlayerInfo *p);
+/// In this map and on their feet.
+bool Alive(const PlayerInfo *p, const Map *m);
+//@}
 
 /// The names of the sprites for the game that runs, and the states that show them.
 void PrepareSprites();
