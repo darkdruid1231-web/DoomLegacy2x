@@ -67,8 +67,19 @@ void ST_Overlay_OnChange()
     hud.CreateOverlayWidgets();
 }
 
+static void HUD_Scale_OnChange()
+{
+    vid.RefreshUIScale();
+    R_SetViewSize();
+}
+
+static CV_PossibleValue_t hud_style_cons_t[] = {{0, "Bar"}, {1, "Minimal"}, {0, NULL}};
+
 consvar_t cv_stbaroverlay = {"hud_overlay", "kahmf", CV_SAVE | CV_CALL, NULL, ST_Overlay_OnChange};
 consvar_t cv_framerate    = {"framerate", "0", CV_SAVE, CV_OnOff};
+consvar_t cv_hud_scale    = {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
+consvar_t cv_menu_scale   = {"menu_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
+consvar_t cv_hud_style    = {"hud_style", "Bar", CV_SAVE | CV_CALL, hud_style_cons_t, HUD_Scale_OnChange};
 consvar_t *chat_macros[10];
 
 //======================================================================
@@ -110,6 +121,9 @@ void HUD::Startup()
     // client hud
     cv_stbaroverlay.Reg();
     cv_framerate.Reg();
+    cv_hud_scale.Reg();
+    cv_menu_scale.Reg();
+    cv_hud_style.Reg();
 
     // first initialization
     Init();

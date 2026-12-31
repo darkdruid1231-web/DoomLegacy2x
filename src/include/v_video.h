@@ -178,6 +178,16 @@ void V_BeginWideBar(float left);
 void V_EndWideBar();
 void V_RestoreHUDDraw();
 
+/// Draw Doom HUD art at \p sx by \p sy screen pixels, shifted by (\p ofsx, \p ofsy).
+/// Software swaps vid.dupx/dupy for the call; OpenGL draws in screen pixels.
+void V_BeginUIScale(int sx, int sy, int ofsx, int ofsy);
+void V_EndUIScale();
+bool V_UIScaleOn();
+int V_UIScaleX();
+int V_UIScaleY();
+int V_UIOfsX();
+int V_UIOfsY();
+
 // added:12-02-98:
 void V_DrawTiltView(byte *viewbuffer);
 

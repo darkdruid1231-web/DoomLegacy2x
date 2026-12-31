@@ -47,6 +47,7 @@
 #include "st_lib.h"
 #include "tables.h"
 #include "v_video.h"
+#include "ui_scale.h"
 
 #include "w_wad.h"
 #include "z_zone.h"
@@ -586,6 +587,102 @@ void ST_unloadData()
     PatchSTATBAR->Release();
 }
 
+/// Dark tiled flat in the strips beside a centered status bar.
+static void ST_FillBarSides()
+{
+    if (cv_splitscreen.value || vid.hud_ofsx <= 0 || hud.stbarheight <= 0)
+        return;
+
+    const int top = vid.height - hud.stbarheight;
+    const int side = vid.hud_ofsx;
+    Material *flat = materials.Get("FLAT5_4", TEX_floor);
+    const int tw = 64 * vid.hudx, th = 64 * vid.hudy;
+    if (flat && tw > 0 && th > 0)
+    {
+        // Tiles are wider than the strip: clip them so they do not cover the bar.
+        if (rendermode == render_opengl)
+        {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, side, hud.stbarheight);
+            for (int y = top; y < vid.height; y += th)
+                for (int x = 0; x < side; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+            glScissor(vid.width - side, 0, side, hud.stbarheight);
+            for (int y = top; y < vid.height; y += th)
+                for (int x = vid.width - side; x < vid.width; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+            glDisable(GL_SCISSOR_TEST);
+        }
+        else
+        {
+            for (int y = top; y < vid.height; y += th)
+            {
+                for (int x = 0; x < side; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+                for (int x = vid.width - side; x < vid.width; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+            }
+            // Tiles are wider than the strip and spill onto the bar. Put the bar back.
+            V_CopyRect(side, top, BG, vid.width - 2 * side, hud.stbarheight,
+                       side, top, FG);
+        }
+    }
+    else
+    {
+        V_FillScreenBox(0, top, side, hud.stbarheight, 16, 12, 10);
+        V_FillScreenBox(vid.width - side, top, side, hud.stbarheight, 16, 12, 10);
+        return;
+    }
+
+    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+    {
+        glEnable(GL_BLEND);
+        glDisable(GL_TEXTURE_2D);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0, 0, 0, 0.55f);
+        const float t = 1.0f - float(top) / vid.height;
+        glRectf(0, 0, float(side) / vid.width, t);
+        glRectf(float(vid.width - side) / vid.width, 0, 1, t);
+        glColor4f(1, 1, 1, 1);
+        glDisable(GL_BLEND);
+        glEnable(GL_TEXTURE_2D);
+        return;
+    }
+
+    // Darken the side strips so the bar stays the bright part of the band.
+    if (rendermode == render_soft && vid.screens[0])
+    {
+        const int bpp = vid.BytesPerPixel;
+        for (int y = top; y < vid.height; y++)
+        {
+            byte *row = vid.screens[0] + y * vid.rowbytes;
+            for (int x = 0; x < side; x++)
+            {
+                if (bpp == 1)
+                    row[x] = NearestColor(vid.palette[row[x]].r / 3, vid.palette[row[x]].g / 3,
+                                          vid.palette[row[x]].b / 3);
+                else
+                {
+                    short *p = reinterpret_cast<short *>(row) + x;
+                    *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
+                }
+            }
+            byte *right = row + (vid.width - side) * bpp;
+            for (int x = 0; x < side; x++)
+            {
+                if (bpp == 1)
+                    right[x] = NearestColor(vid.palette[right[x]].r / 3, vid.palette[right[x]].g / 3,
+                                            vid.palette[right[x]].b / 3);
+                else
+                {
+                    short *p = reinterpret_cast<short *>(right) + x;
+                    *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
+                }
+            }
+        }
+    }
+}
+
 // refresh the status bar background
 void HUD::ST_RefreshBackground()
 {
@@ -939,24 +1036,40 @@ void HUD::ST_Recalc()
             break;
     }
 
-    if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
+    if (cv_hud_style.value == 1 && !cv_splitscreen.value)
+    {
+        // Minimal HUD sits on the fullscreen view; the 3D picture uses the whole height.
+        fgbuffer = FG | V_SCALE;
+        st_x = 0;
+        st_y = 0;
+        stbarheight = 0;
+    }
+    else if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
     {
         fgbuffer = FG | V_SCALE; // scale patch by default
 
-        if (rendermode == render_opengl)
+        if (cv_splitscreen.value)
         {
-            st_x = 0;
-            st_y = BASEVIDHEIGHT - stbarheight;
-
-            stbarheight = int(stbarheight * vid.fdupy); // real height
+            if (rendermode == render_opengl)
+            {
+                st_x = 0;
+                st_y = BASEVIDHEIGHT - stbarheight;
+                stbarheight = int(stbarheight * vid.fdupy); // real height
+            }
+            else
+            {
+                st_x = ((vid.width - ST_WIDTH * vid.dupx) / 2 + 0.5f) / vid.dupx;
+                st_y = (vid.height - stbarheight * vid.dupy + 0.5f) / vid.dupy;
+                stbarheight *= vid.dupy; // real height
+            }
         }
         else
         {
-            // Not whole numbers at, say, 1366 columns or 1440 rows; the half keeps rounding from losing one.
-            st_x = ((vid.width - ST_WIDTH * vid.dupx) / 2 + 0.5f) / vid.dupx;
-            st_y = (vid.height - stbarheight * vid.dupy + 0.5f) / vid.dupy;
-
-            stbarheight *= vid.dupy; // real height
+            vid.RefreshUIScale();
+            // Offset is applied when the bar is drawn; widgets stay in 320-wide Doom units.
+            st_x = 0;
+            st_y = (vid.height - stbarheight * vid.hudy + 0.5f) / vid.hudy;
+            stbarheight *= vid.hudy; // real height
         }
     }
     else
@@ -1283,25 +1396,191 @@ void HUD::ST_CreateWidgets()
     st_refresh = true;
 }
 
+static void DrawHudPlate(int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+    {
+        glEnable(GL_BLEND);
+        glDisable(GL_TEXTURE_2D);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0, 0, 0, 0.45f);
+        glRectf(float(x) / vid.width, 1.0f - float(y + h) / vid.height, float(x + w) / vid.width,
+                1.0f - float(y) / vid.height);
+        glColor4f(1, 1, 1, 1);
+        glDisable(GL_BLEND);
+        glEnable(GL_TEXTURE_2D);
+        return;
+    }
+    if (rendermode != render_soft || !vid.screens[0])
+        return;
+    const int bpp = vid.BytesPerPixel;
+    for (int yy = max(0, y); yy < min(vid.height, y + h); yy++)
+    {
+        byte *row = vid.screens[0] + yy * vid.rowbytes;
+        for (int xx = max(0, x); xx < min(vid.width, x + w); xx++)
+        {
+            if (bpp == 1)
+                row[xx] = NearestColor(vid.palette[row[xx]].r / 3, vid.palette[row[xx]].g / 3,
+                                       vid.palette[row[xx]].b / 3);
+            else
+            {
+                short *p = reinterpret_cast<short *>(row) + xx;
+                *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
+            }
+        }
+    }
+}
+
+static int HudNumberWidth(int value, int sx, bool percent)
+{
+    if (!PatchBNum[0])
+        return 0;
+    if (value < 0)
+        value = 0;
+    int digits = 1;
+    for (int v = value; v >= 10; v /= 10)
+        digits++;
+    int w = digits * int(PatchBNum[0]->worldwidth * sx + 0.5f);
+    if (percent && tallpercent)
+        w += int(tallpercent->worldwidth * sx + 0.5f);
+    return w;
+}
+
+static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool percent)
+{
+    if (!PatchBNum[0])
+        return;
+    const int dw = int(PatchBNum[0]->worldwidth * sx + 0.5f);
+    const int dh = int(PatchBNum[0]->worldheight * sy + 0.5f);
+    int x = right;
+    if (percent && tallpercent)
+    {
+        x -= int(tallpercent->worldwidth * sx + 0.5f);
+        tallpercent->DrawStretched(x, y, tallpercent->worldwidth * sx, tallpercent->worldheight * sy);
+    }
+    if (value < 0)
+        value = 0;
+    if (value == 0)
+    {
+        x -= dw;
+        PatchBNum[0]->DrawStretched(x, y, dw, dh);
+        return;
+    }
+    while (value > 0)
+    {
+        x -= dw;
+        PatchBNum[value % 10]->DrawStretched(x, y, dw, dh);
+        value /= 10;
+    }
+}
+
+void HUD::DrawMinimal(int vp)
+{
+    const bool numbered = !strcasecmp(cv_hud_scale.str, "auto") || !cv_hud_scale.str[0];
+    ui_scale_t sc = numbered ? UI_PickAspectScale(vid.width, vid.height, BASEVIDWIDTH, BASEVIDHEIGHT)
+                             : ui_scale_t{vid.hudx, vid.hudy};
+    const int sx = sc.x > 0 ? sc.x : 1, sy = sc.y > 0 ? sc.y : 1;
+    const int margin = max(12, 6 * sx);
+    const int dh = PatchBNum[0] ? int(PatchBNum[0]->worldheight * sy + 0.5f) : 16 * sy;
+    const int dw = PatchBNum[0] ? int(PatchBNum[0]->worldwidth * sx + 0.5f) : 14 * sx;
+
+    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+    {
+        oglrenderer->SetFullScreenViewport();
+        oglrenderer->Setup2DMode_Full();
+    }
+
+    // Ammo and health, bottom left.
+    const int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
+    const int left_w = left_inner + margin * 2;
+    const int left_h = dh * 2 + margin * 3;
+    const int left_x = margin;
+    const int left_y = vid.height - margin - left_h;
+    DrawHudPlate(left_x, left_y, left_w, left_h);
+    DrawHudNumber(left_x + margin + left_inner, left_y + margin, st_readywp_ammo, sx, sy, false);
+    DrawHudNumber(left_x + margin + left_inner, left_y + margin * 2 + dh, st_health, sx, sy, true);
+
+    // Armor, bottom right.
+    const int right_inner = max(dw, HudNumberWidth(st_armor, sx, true));
+    const int right_w = right_inner + margin * 2;
+    const int right_x = vid.width - margin - right_w;
+    const int right_y = vid.height - margin - dh - margin * 2;
+    DrawHudPlate(right_x, right_y, right_w, dh + margin * 2);
+    DrawHudNumber(right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
+
+    // Face, bottom center, above the weapon.
+    if (game.mode < gm_heretic && faces[vp])
+    {
+        const int fw = 24 * sx, fh = 29 * sy;
+        const int fx = (vid.width - fw) / 2;
+        const int fy = vid.height - margin - fh - max(80 * sy, vid.height / 8);
+        DrawHudPlate(fx - margin / 2, fy - margin / 2, fw + margin, fh + margin);
+        PlayerInfo *who = (vp >= 0 && vp < int(ViewPlayers.size())) ? ViewPlayers[vp] : LocalPlayers[0].info;
+        if (who && who->pawn)
+            faces[vp]->updateFaceWidget(who);
+        V_BeginUIScale(sx, sy, fx, fy);
+        faces[vp]->DrawAt(0, 0);
+        V_EndUIScale();
+    }
+
+    // Keys, top right.
+    int keys = 0;
+    for (int i = 0; i < NUMKEYS; i++)
+        if (st_keyboxes[i] >= 0 && PatchKeys[i])
+            keys++;
+    if (keys)
+    {
+        const int kw = 8 * sx, kh = 10 * sy;
+        const int box_w = keys * (kw + margin / 2) + margin;
+        const int box_h = kh + margin * 2;
+        const int kx0 = vid.width - margin - box_w;
+        const int ky0 = margin;
+        DrawHudPlate(kx0, ky0, box_w, box_h);
+        int kx = kx0 + margin;
+        for (int i = 0; i < NUMKEYS; i++)
+            if (st_keyboxes[i] >= 0 && PatchKeys[i])
+            {
+                PatchKeys[i]->DrawStretched(kx, ky0 + margin, PatchKeys[i]->worldwidth * sx,
+                                            PatchKeys[i]->worldheight * sy);
+                kx += kw + margin / 2;
+            }
+    }
+
+    if (rendermode == render_opengl)
+        V_RestoreHUDDraw();
+}
+
 void HUD::ST_Drawer(int vp)
 {
     int i;
 
     // is either statusbar or overlay on?
-    if (statusbar_on)
+    if (cv_hud_style.value == 1 && !cv_splitscreen.value && !automap.active)
+    {
+        DrawMinimal(vp);
+    }
+    else if (statusbar_on)
     {
         bool at_bottom = cv_splitscreen.value && rendermode == render_opengl;
         if (at_bottom)
             oglrenderer->BeginHudAtBottom();
 
+        // Aspect-correct whole pixels, centered.  Split-screen bars keep the old scales.
+        const bool ui = !cv_splitscreen.value && (cv_scalestatusbar.value || cv_viewsize.value > 10);
+        if (ui)
+            V_BeginUIScale(vid.hudx, vid.hudy, vid.hud_ofsx, 0);
+
         // a split screen's bars keep their shape: their views are too wide or too narrow
-        const bool wide =
-            cv_stretchstatusbar.value && cv_scalestatusbar.value && !cv_splitscreen.value;
+        const bool wide = !ui && cv_stretchstatusbar.value && cv_scalestatusbar.value && !cv_splitscreen.value;
         if (wide)
             V_BeginWideBar(st_x);
 
         if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
+        if (ui && vid.hud_ofsx > 0)
+            st_refresh = true; // side fill runs every frame and the bar is put back after it
 
         // The pickup flashes are drawn over the background: redraw it while one is shown and
         // once more when it ends.
@@ -1318,6 +1597,8 @@ void HUD::ST_Drawer(int vp)
             // draw status bar background to off-screen buff
             ST_RefreshBackground();
         }
+        if (ui)
+            ST_FillBarSides();
 
         for (i = always.size() - 1; i >= 0; i--)
             always[i]->Update(true);
@@ -1339,14 +1620,21 @@ void HUD::ST_Drawer(int vp)
 
         if (wide)
             V_EndWideBar();
+        if (ui)
+            V_EndUIScale();
         if (at_bottom)
             oglrenderer->EndHudAtBottom();
     }
     else if (overlay_on)
     {
+        const bool ui = !cv_splitscreen.value;
+        if (ui)
+            V_BeginUIScale(vid.hudx, vid.hudy, vid.hud_ofsx, 0);
         if (!drawscore || cv_splitscreen.value)
             for (i = overlay.size() - 1; i >= 0; i--)
                 overlay[i]->Update(true);
+        if (ui)
+            V_EndUIScale();
     }
 
     // Framerate display (toggled by cv_framerate).

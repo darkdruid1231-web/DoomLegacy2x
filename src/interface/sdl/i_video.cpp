@@ -806,9 +806,10 @@ void I_WindowToMenu(float &x, float &y)
         return;
     }
     I_WindowToScreen(x, y);
-    // where Menu::Drawer puts it: vid.centerofs
-    x = (x - (vid.width % BASEVIDWIDTH) / 2) / vid.dupx;
-    y = (y - (vid.height % BASEVIDHEIGHT) / 2) / vid.dupy;
+    // where Menu::Drawer puts it: the classic menu's aspect-correct scale
+    vid.RefreshUIScale();
+    x = (x - vid.menu_ofsx) / float(vid.menux > 0 ? vid.menux : 1);
+    y = (y - vid.menu_ofsy) / float(vid.menuy > 0 ? vid.menuy : 1);
 }
 
 static CV_PossibleValue_t renderer_cons_t[] = {{0, "Default"}, {1, "Software"}, {2, "OpenGL"}, {0, NULL}};

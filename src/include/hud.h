@@ -127,6 +127,7 @@ class HUD
     void DrawCommon();
 
     void ST_Drawer(int vp);
+    void DrawMinimal(int vp);
     void ST_Start();
     void ST_Stop();
 

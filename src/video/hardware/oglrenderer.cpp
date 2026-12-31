@@ -2531,12 +2531,9 @@ void OGLRenderer::SetViewport(unsigned vp)
 void OGLRenderer::WindowToMenu(float &x, float &y) const
 {
     I_WindowToScreen(x, y); // it may be enlarged, with black bars
-    x /= vid.width;
-    y /= vid.height;
-    // the other way round from Setup2DMode
-    const float w = viewportar > hudar ? hudar / viewportar : 1, h = viewportar < hudar ? viewportar / hudar : 1;
-    x = (x - (1 - w) / 2) / w * BASEVIDWIDTH;
-    y = (y - (1 - h) / 2) / h * BASEVIDHEIGHT;
+    vid.RefreshUIScale();
+    x = (x - vid.menu_ofsx) / float(vid.menux > 0 ? vid.menux : 1);
+    y = (y - vid.menu_ofsy) / float(vid.menuy > 0 ? vid.menuy : 1);
 }
 
 /// Set up the GL matrices so that we can draw 2D stuff like menus.

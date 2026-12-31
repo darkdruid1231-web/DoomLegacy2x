@@ -2635,6 +2635,9 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Screen size", &cv_viewsize, 0),
     menuitem_t(IT_CVAR, NULL, "Scale status bar", &cv_scalestatusbar, 0),
     menuitem_t(IT_CVAR, NULL, "Stretch status bar", &cv_stretchstatusbar, 0),
+    menuitem_t(IT_CVAR, NULL, "HUD style", &cv_hud_style, 0),
+    menuitem_t(IT_CVAR | IT_STRING, NULL, "HUD scale", &cv_hud_scale, 0),
+    menuitem_t(IT_CVAR | IT_STRING, NULL, "Menu scale", &cv_menu_scale, 0),
     menuitem_t(IT_HEADER, NULL, "EFFECTS"),
     menuitem_t(IT_CVAR, NULL, "Translucency", &cv_translucency, 0),
     menuitem_t(IT_CVAR, NULL, "Splats", &cv_splats, 0),
@@ -3979,7 +3982,9 @@ void Menu::Drawer()
         // added:18-02-98:
         //  center the scaled graphics for the menu,
         //   set it 0 again before return!!!
+        vid.RefreshUIScale();
         vid.scaledofs = vid.centerofs;
+        V_BeginUIScale(vid.menux, vid.menuy, vid.menu_ofsx, vid.menu_ofsy);
 
         // now that's more readable with a faded background (yeah like Quake...)
         V_DrawFadeScreen();
@@ -3999,6 +4004,7 @@ void Menu::Drawer()
         }
 
         // added:18-02-98: it should always be 0 for non-menu scaled graphics.
+        V_EndUIScale();
         vid.scaledofs = 0;
 
         if (con.IsOpen())

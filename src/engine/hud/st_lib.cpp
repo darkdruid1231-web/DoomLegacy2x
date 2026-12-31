@@ -445,14 +445,18 @@ void HudFace::Update(bool force)
 
 void HudFace::Draw()
 {
-    // draw the faceback for the statusbarplayer
-    current_colormap = translationtables[color];
-    faceback->Draw(x, y, fgbuffer | V_MAP);
-
-    if (faceindex >= 0 && faces[faceindex])
-        faces[faceindex]->Draw(x, y, fgbuffer);
-
+    DrawAt(x, y);
     oldfaceindex = faceindex;
+}
+
+void HudFace::DrawAt(float nx, float ny)
+{
+    if (!faceback)
+        return;
+    current_colormap = translationtables[color];
+    faceback->Draw(nx, ny, fgbuffer | V_MAP);
+    if (faceindex >= 0 && faces && faces[faceindex])
+        faces[faceindex]->Draw(nx, ny, fgbuffer);
 }
 
 //===================================================================================

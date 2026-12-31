@@ -108,7 +108,7 @@ elif HOW == "mouse":
         said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
                     "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
         expect(said, how + ":156:408 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
-               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: (Press Y to exit the program.)",
+               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: don't leave yet -- there's a",
                "look -> Main menu / Quit game")
         if "message" in said[-1]:
             dltest.fail("a finger that slides chooses nothing: %s" % said[-1])
