@@ -28,6 +28,7 @@
 #include "doomdef.h"
 #include "tnl_stub.h"
 #include "data/d_ticcmd.h"
+#include "playout.h"
 #include "ticstream.h"
 #include <string>
 #include <deque>
@@ -219,6 +220,7 @@ class LConnection : public GhostConnection
 
   public:
     ticstream::Receiver stream_in; ///< client: the server's tics and events
+    Playout playout;               ///< client: when to run them
     ticstream::Barriers stream_events; ///< server: events sent to the client, for the tics
     uint32_t stream_ack = 0;       ///< server: the client has every tic up to this one
     bool playing = false;          ///< server: the client has said it is in the game
@@ -255,7 +257,9 @@ class LConnection : public GhostConnection
         return remoteAddress;
     }
     bool savegame_wanted = false; ///< server: waits for a level that can be sent
-    void Drain(); ///< apply what the tic stream has ready, in the server's order
+    /// Client: apply what the tic stream has ready and is due, in the server's order; with
+    /// `at_once`, all that is ready.
+    void Drain(bool at_once = false);
 
     /// Client: waiting for the savegame after the files are done.
     bool awaiting_savegame = false;

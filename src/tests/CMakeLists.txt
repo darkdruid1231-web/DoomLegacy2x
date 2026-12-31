@@ -273,6 +273,15 @@ target_compile_definitions(test_ticstream_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME ticstream_gtest COMMAND test_ticstream_gtest)
 
 # ---------------------------------------------------------------------------
+# test_playout_gtest: when a client runs tics that arrive unevenly.
+# ---------------------------------------------------------------------------
+add_executable(test_playout_gtest unit/test_playout_gtest.cpp)
+target_include_directories(test_playout_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_playout_gtest PRIVATE gtest)
+target_compile_definitions(test_playout_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME playout_gtest COMMAND test_playout_gtest)
+
+# ---------------------------------------------------------------------------
 # test_rpc_decode_gtest — variable-length string reads fail closed when the
 # packet ends early or the text does not fit. Header-only BitStream, no engine.
 # ---------------------------------------------------------------------------
@@ -656,7 +665,7 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
-foreach(_s vote_late repair_nudge repair_massacre dm bots split orders hosted_bots crowd
+foreach(_s vote_late smooth repair_nudge repair_massacre dm bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
            migrate_ping migrate_prefer migrate_unreachable migrate_unheard
            migrate_handover migrate_halfway)

@@ -110,8 +110,13 @@ class Receiver
     }
     /// An event that follows tic `after`.  False if it is due now and should just be applied.
     bool Hold(uint32_t after, int type, const Bytes &data);
-    /// The next thing to apply.
-    bool Next(Item &out);
+    /// The next thing to apply.  Without `tics`, only an event that is due before the next tic.
+    bool Next(Item &out, bool tics = true);
+    /// number of the last tic applied
+    uint32_t Applied() const
+    {
+        return applied;
+    }
     /// every tic up to this one has arrived: what to acknowledge
     uint32_t Received() const;
 

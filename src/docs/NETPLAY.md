@@ -113,8 +113,14 @@ their game because the host left.
    - **Repeats cost little.** Within a packet each tic is sent as what differs from the one before,
      as most players press the same from one tic to the next. Measured with 32 players (29 of them
      bots, about 150 ms ping): 4175 bytes a packet before, 787 after.
-   - To do: a playout buffer on the clients, if stutter is still felt. The evidence so far is
-     Doom only, with every machine running the same Linux build.
+   - **Tics run on an even beat** (`playout.h`, console variable `smoothnet`, on by default). A
+     client notes how late each of the last 105 tics came, runs them just late enough that all but
+     two would have been in time, and looks for them between its own tics too. That costs about as
+     much delay as the connection is uneven, at most 6 tics (171 ms), and next to nothing on an even
+     one. The delay follows the connection by running the game up to 5% slower or 2.5% faster.
+     `enet_worldsync_smooth` (60 ms, 60 ms of jitter, 2% loss each way) counts the tics that come
+     well off the beat: 6 of 549, against 273 with `smoothnet Off`.
+   - The evidence so far is with every machine running the same Linux build.
    - **Your own view turns at once** (`LocalView`): a client's screen is drawn at the angle it has
      asked for, not the body's, which follows a round trip later. Shots still go where you looked
      when you fired, as the angle and the button travel together. Moving still waits.
@@ -199,4 +205,5 @@ their game because the host left.
   have been tried, and the classes not with the porkalator or other artifacts.
 - The server does not wait for a slow client. One that falls behind runs the queued tics to catch up,
   and its controls lag until it has.
-- A client runs one server packet per tic with no buffer, so uneven delivery shows as stutter.
+- `smoothnet` evens out what a client sees, not when its inputs reach the server: an input that comes
+  too late for its tic is replaced by the one before.

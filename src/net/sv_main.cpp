@@ -1025,6 +1025,7 @@ void SV_Init()
     cv_allownewplayers.Reg();
     cv_sv_hostmigration.Reg();
     cv_sv_nexthost.Reg();
+    cv_smoothnet.Reg();
     NetFile_Register();
     NetRepair_Register();
     NetWait_Register();

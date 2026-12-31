@@ -19,6 +19,8 @@ void Interp_UpgradeSettings();
 bool Interp_Active();
 /// Note where everything is.  Call before a level tic.
 void Interp_BeforeTic();
+/// The tic that has just run was due this many ms ago: draw it as if it had run then.
+void Interp_TicWasDue(double ms);
 /// Put everything part of the way, to draw it.  Interp_End() must follow.
 void Interp_Begin();
 void Interp_End();

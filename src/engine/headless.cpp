@@ -9,6 +9,7 @@
 //   -attic N CMD         run the console command CMD at map tic N
 //   -desync N HOW        at map tic N change the game on this machine only (nudge, massacre)
 //   -statedump FILE      write the per-tic state lines (default: stdout)
+//   -tictimes FILE       write when each map tic was run (ms)
 //   -botnodes FILE       write the bot node graph on the first tic
 //   -botpath FILE -botpathq "qsx,sy,dx,dy;..."  write the FindPath results on the first tic
 //   -mapinfodump FILE    write what MAPINFO and UMAPINFO say about the first map and the episodes
@@ -55,6 +56,7 @@ static bool client_dump = false;
 static int maxtics = 0;
 static unsigned tics_run = 0;
 static FILE *out = NULL;
+static FILE *tictimes = NULL;
 
 bool Active()
 {
@@ -79,6 +81,9 @@ void Init()
 
     if (M_CheckParm("-maxtics") && M_IsNextParm())
         maxtics = atoi(M_GetNextParm());
+
+    if (M_CheckParm("-tictimes") && M_IsNextParm())
+        tictimes = fopen(M_GetNextParm(), "w");
 
     out = stdout;
     if (M_CheckParm("-statedump") && M_IsNextParm())
@@ -593,6 +598,9 @@ void OnTic(Map *m)
     // instead of waiting for the whole demo to exit.
     fflush(out);
 
+    if (tictimes)
+        fprintf(tictimes, "%u\n", I_GetTime());
+
     Pace();
 
     if (ShouldQuit(maxtics, ++tics_run))
@@ -600,6 +608,9 @@ void OnTic(Map *m)
         fflush(out);
         if (out != stdout)
             fclose(out);
+        if (tictimes)
+            fclose(tictimes);
+        tictimes = NULL;
         I_Quit();
     }
 }

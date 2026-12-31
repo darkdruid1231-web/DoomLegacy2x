@@ -214,6 +214,11 @@ class LNetInterface
     void SV_SendGameStart();
     /// Server: tell the clients (one or all) who is in the game.
     void SV_SendRoster(LConnection *only = nullptr);
+    /// Handle every packet that is waiting; a client then runs the tics that are due.
+    void Receive(const std::function<void()> &reap_disconnects);
+    /// Client: as Update, but only that, for the time between two of its own tics.  True if it
+    /// has run any.
+    bool CL_RunDue();
     /// Client: the inputs of one tic.  We run the tic with them.
     void CL_HandleTic(BitStream *stream);
     uint32_t last_server_tic = 0; ///< client: the last tic run, 0 before the first

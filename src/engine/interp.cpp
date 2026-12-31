@@ -201,6 +201,12 @@ void Interp_BeforeTic()
     tic_time = SDL_GetTicksNS();
 }
 
+void Interp_TicWasDue(double ms)
+{
+    if (tic_time)
+        tic_time -= Uint64(std::max(0.0, std::min(ms, 1000.0 / TICRATE)) * SDL_NS_PER_MS);
+}
+
 void Interp_Begin()
 {
     if (!Interp_Active() || before.empty())
