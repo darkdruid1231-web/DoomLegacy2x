@@ -147,6 +147,15 @@ of other files come before them. `tools/ctf_maps/make_ctf_maps.py` draws them; `
 `g_mapinfo.cpp` puts them in the list.
 `engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
 
+**Domination** is the fourth kind (`domination 1`). Blue against red again, for posts A, B and C (two to
+five). Stand in the ring of lamps around a post for two seconds to take it; more of a side are faster,
+and while both sides are there nothing moves. Each post gives its side a point every 5 seconds, and frags
+give none; the first to 100 wins. The top corner shows both scores and the posts: blue is a square, red a
+diamond, nobody's a dashed circle. Signs show the way to every post, through walls for both sides, but
+never who is there. It is played on any level: where none are marked, the game picks places far from each
+other (`Map::ChoosePosts` in `engine/dom.cpp`). The end screen says who held which post when. Bots do not
+go for posts yet.
+
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the
 first color, green, a monster keeps its own. Artwork that has its colors elsewhere in the palette

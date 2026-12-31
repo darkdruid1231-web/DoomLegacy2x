@@ -11,13 +11,14 @@
   look     "Your marine" is in the multiplayer page and in games with others only
   hosting  co-op or deathmatch first, then the rules that count there, for others on the network
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
+  posts    domination, with its own rules, starts with them
   flags    capture the flag is offered when a level has flags, with its own rules, and the level after it
            is one with flags too
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   video    every video setting has its page; a new resolution goes away again unless it is kept
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|match|buttons|video
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|posts|match|buttons|video
 """
 import glob
 import os
@@ -255,6 +256,19 @@ elif HOW == "flags":
             dltest.fail("not " + line)
     if log.count("Loading map E1M3") != 2:
         dltest.fail("the next level is not the one with flags")
+elif HOW == "posts":
+    # domination: the fourth kind, on any level, with its own rules
+    said = play("wait:20 esc down down enter wait:3 enter wait:3 right right right look enter wait:3 down down down right down right "
+                "down left down down down down right look up up up up up up up up up enter wait:3 enter type:p wait:60",
+                args=["-attic", "20", "domination; domscore; domposts; domtake; ctf; teamplay; fraglimit"])
+    here = "Play on this screen: Domination / "
+    expect(said, "look -> What will you play? / Domination", "right -> " + here + "Score to win = 125",
+           "right -> " + here + "Posts = 4", "left -> " + here + "Taking a post = 1", "look -> " + here + "Bots = 1", "type:p -> closed")
+    log = dltest.read(os.path.join(T, "stdout.txt"))
+    for line in ('"domination" is "On"', '"domscore" is "125"', '"domposts" is "4"', '"domtake" is "1"', '"ctf" is "Off"',
+                 '"teamplay" is "Sides"', '"fraglimit" is "0"', "Post D is at"):
+        if line not in log:
+            dltest.fail("not " + line)
 elif HOW == "match":
     # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
     def log():
