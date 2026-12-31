@@ -204,6 +204,7 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     const angle_t way = R_PointToAngle2(pawn->pos.x, pawn->pos.y, x, y);
     const bool fights = closest_enemy && closest_enemy->health > 0 && P_XYdist(pawn->pos, closest_enemy->pos) < 1000 &&
                         mp->CheckSight(pawn, closest_enemy);
+    const bool near_enemy = fights && P_XYdist(pawn->pos, closest_enemy->pos) < 200; // aiming may give it up
     cmd->buttons &= ~(ticcmd_t::BT_JUMP | ticcmd_t::BT_USE);
     if (game.mode != gm_hexen)
     {
@@ -269,6 +270,8 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         cmd->side = fights ? ((mp->maptic / 12 + p->number) & 1 ? 25 : -25) : 0;
         cmd->buttons &= ~(ticcmd_t::BT_JUMP | ticcmd_t::BT_USE);
         flag_stuck = 0;
+        if (near_enemy)
+            PutAwayRockets();
         return;
     }
 

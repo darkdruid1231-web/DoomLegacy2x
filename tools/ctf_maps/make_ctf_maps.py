@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the capture the flag levels that come with the game.
+"""Makes the capture the flag and domination levels that come with the game.
 
   make_ctf_maps.py <folder for the lumps> [zdbsp]        needs the shapely module and zdbsp
 
@@ -20,6 +20,8 @@ from shapely.ops import unary_union
 RED = {"STARGR1": "STARTAN3", "STARG3": "STARTAN2", "DOORBLU": "DOORRED", "FLAT14": "FLOOR6_1", "FLOOR1_1": "FLOOR1_7",
        "CEIL4_3": "TLITE6_5", "FLAT20": "FLOOR4_1", "LITEBLU4": "DOORRED", "COMPSTA1": "PIPE2", "GRAY5": "BROWN1"}
 BLUE_START, RED_START, BLUE_FLAG, RED_FLAG = 5080, 5081, 5130, 5131
+# the posts of domination, A to E from the blue side to the red one
+POST_A, POST_B, POST_C, POST_D, POST_E = 5140, 5141, 5142, 5143, 5144
 SHOTGUN, CHAINGUN, ROCKETS, CLIP, SHELLS, ROCKET, BULLETS, SHELL_BOX = 2001, 2002, 2003, 2007, 2008, 2010, 2048, 2049
 STIM, MEDIKIT, GREEN, BONUS, HELMET, BACKPACK, SOUL, LAMP, ROCKET_BOX = 2011, 2012, 2018, 2014, 2015, 8, 2013, 2028, 2046
 
@@ -67,7 +69,7 @@ class Level:
     def thing(self, kind, x, y, angle=0, both=True):
         self.things.append((x, y, angle, kind))
         if both:
-            kind = {BLUE_START: RED_START, BLUE_FLAG: RED_FLAG}.get(kind, kind)
+            kind = {BLUE_START: RED_START, BLUE_FLAG: RED_FLAG, POST_A: POST_E, POST_B: POST_D}.get(kind, kind)
             self.things.append((-x, -y, (angle + 180) % 360, kind))
 
     def starts(self, places, views):
@@ -169,6 +171,9 @@ def crossfire():
     m.add(rect(-704, -448, -672, -336), 0, 128, flat="FLAT20", **TRIM)
 
     m.thing(BLUE_FLAG, -1472, 0)
+    m.thing(POST_A, -864, 0)
+    m.thing(POST_B, 0, 496)
+    m.thing(POST_C, 0, 0, both=False)
     m.starts([(-1088, 224, 0), (-1088, -224, 0), (-992, 256, 0), (-992, -256, 0),
               (-1216, 160, 180), (-1216, -160, 180), (-1536, 160, 0), (-1536, -160, 0)],
              [(-64, -552, 80), (64, -552, 100), (-192, -552, 60), (192, -552, 120)])
@@ -230,6 +235,9 @@ def poison():
     m.add(rect(-1984, -352, -1856, -320), 96, 224, flat="FLAT20", **TRIM)
 
     m.thing(BLUE_FLAG, -2000, 0)
+    m.thing(POST_A, -1152, 0)
+    m.thing(POST_B, 0, 624)
+    m.thing(POST_C, 0, 0, both=False)
     m.starts([(-1408, 192, 0), (-1408, -192, 0), (-1120, 240, 180), (-1120, -240, 180), (-1744, 256, 180), (-1744, -256, 180),
               (-2112, 128, 0), (-2112, -128, 0), (-1184, -240, 90), (-1184, 240, 270)],
              [(-480, 288, 325), (-608, 288, 325), (-480, 416, 325), (-544, 416, 325)])
@@ -270,7 +278,6 @@ def hill():
     for i, r in enumerate((384, 288, 192)):
         m.add(cut(-r, -r, r, r, r // 3 // 16 * 16), 24 * (i + 1), 448, flat="FLOOR7_2" if i < 2 else "FLOOR4_8", riser="BROWNHUG",
               wall="BROWNHUG", both=False, **SKY)
-    m.solid(cut(-48, -48, 48, 48, 16), both=False)
     m.solid(cut(-800, 128, -672, 256, 32))
     m.solid(cut(-736, -256, -608, -128, 32))
     m.add(rect(-544, 192, -480, 256), 48, 448, flat="FLOOR4_8", riser="METAL1", **SKY)
@@ -308,6 +315,9 @@ def hill():
     m.add(cut(-64, 640, 64, 768, 32), 24, 200, 224, "FLOOR4_8", "TLITE6_1", "STONE2", "STEP5")
 
     m.thing(BLUE_FLAG, -2240, 0)
+    m.thing(POST_A, -1440, 0)
+    m.thing(POST_B, 0, 672)
+    m.thing(POST_C, 0, 0, both=False)
     m.starts([(-1792, 256, 0), (-1792, -256, 0), (-1696, 320, 0), (-1696, -320, 0), (-1984, 192, 180), (-1984, -192, 180),
               (-2480, 96, 0), (-2480, -96, 0), (-1696, 160, 0), (-1696, -160, 0), (-1984, 128, 180), (-1984, -128, 180)],
              [(-1040, 0, 0), (-1040, 80, 0), (-1040, -80, 0), (-1040, 160, 0)])

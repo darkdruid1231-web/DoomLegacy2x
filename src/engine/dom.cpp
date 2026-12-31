@@ -156,15 +156,21 @@ using namespace dom;
 
 void Map::ChoosePosts()
 {
+    std::vector<const mapthing_t *> marked;
     for (const mapthing_t *t : postspots)
-        if (t && int(posts.size()) < cv_domposts.value)
+        if (t)
+            marked.push_back(t);
+    if (marked.size() >= 2)
+    {
+        // with fewer asked for than the level marks: the ends, and evenly between them
+        const int have = marked.size(), want = min(cv_domposts.value, have);
+        for (int i = 0; i < want; i++)
         {
             posts.push_back(Post());
-            posts.back().pos = PlaceOf(this, t);
+            posts.back().pos = PlaceOf(this, marked[(2 * i * (have - 1) + want - 1) / (2 * (want - 1))]);
         }
-    if (posts.size() >= 2)
         return;
-    posts.clear();
+    }
 
     // spread out: each as far from those before it as can be, along the ways one has to walk
     const BotNav nav(this);

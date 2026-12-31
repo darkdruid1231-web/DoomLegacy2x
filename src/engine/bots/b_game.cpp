@@ -387,6 +387,21 @@ reject_enemy:
     closest_enemy = NULL;
 }
 
+void ACBot::PutAwayRockets()
+{
+    if (WeaponSlot(pawn->readyweapon) != 4)
+        return;
+    const bot_weapon_t *wt = Weapons();
+    // chaingun, shotgun, pistol, then the hands
+    for (int i : {3, 2, 1, 0})
+        if (pawn->weaponowned[wt[i].wp] && (wt[i].ammo == am_noammo || pawn->ammo[wt[i].ammo] > 0))
+        {
+            cmd->buttons &= ~ticcmd_t::WEAPONMASK;
+            cmd->buttons |= (wt[i].wp + 1) << ticcmd_t::WEAPONSHIFT;
+            return;
+        }
+}
+
 /// 1x B_ChangeWeapon: pick a weapon now and then
 void ACBot::ChangeWeapon1x()
 {

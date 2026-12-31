@@ -153,9 +153,11 @@ elif HOW == "episodes":
     # Freedoom has no picture for its episodes: views of their first levels are made, once
     def pictures():
         return sorted(glob.glob(os.path.join(T, "home", "legacy", "pictures", "*.ppm")))
-    for _ in range(20):  # the clock of this mode runs too fast to say how long it takes
+    # The clock of this mode runs too fast to say how long it takes, and a picture that is not done when the
+    # game ends is lost: so each try lasts longer than the one before, for machines where starting is slow.
+    for n in range(20):
         if len(pictures()) < 4:
-            play("wait:20 esc wait:3 enter wait:600")
+            play("wait:20 esc wait:3 enter wait:%d" % (600 * (n + 1)))
     made = pictures()
     if len(made) != 4 or len(set(open(f, "rb").read() for f in made)) != 4:
         dltest.fail("four different pictures are due, there are %s" % made)
