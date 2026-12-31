@@ -417,6 +417,38 @@ target_compile_definitions(test_mbfsave_engine_gtest PRIVATE SDL_MAIN_HANDLED)
 add_test(NAME mbfsave_engine_gtest COMMAND test_mbfsave_engine_gtest)
 
 # ---------------------------------------------------------------------------
+# test_safecpp_engine_gtest — favorite-weapon ammo[-1] and archive Pack fallback.
+# ---------------------------------------------------------------------------
+add_executable(test_safecpp_engine_gtest tests/unit/test_safecpp_engine_gtest.cpp ${INTERFACE_SOURCES})
+target_include_directories(test_safecpp_engine_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/engine
+)
+target_link_libraries(test_safecpp_engine_gtest PRIVATE
+    audio
+    "-Wl,--start-group"
+    util
+    doomengine
+    video
+    grammars
+    net
+    ${GLEW_LINK_TARGET}
+    ${OPENGL_LIBRARIES}
+    "-Wl,--end-group"
+    ${SDL3_LIBRARIES}
+    ${SDL3MIXER_LIBRARIES}
+    ${FREETYPE_LIBRARIES}
+    ${ZLIB_LIBRARIES}
+    ${PNG_LIBRARY}
+    ${JPEG_LIBRARY}
+    ${ENET_LIBRARIES}
+    gtest
+)
+target_link_options(test_safecpp_engine_gtest PRIVATE "-Wl,--allow-multiple-definition")
+target_compile_definitions(test_safecpp_engine_gtest PRIVATE SDL_MAIN_HANDLED)
+add_test(NAME safecpp_engine_gtest COMMAND test_safecpp_engine_gtest)
+
+# ---------------------------------------------------------------------------
 # test_polyobj_morph_gtest — polyobject move/rotate/crush/link and morph (no IWAD).
 # ---------------------------------------------------------------------------
 add_executable(test_polyobj_morph_gtest tests/unit/test_polyobj_morph_gtest.cpp ${INTERFACE_SOURCES})
