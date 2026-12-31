@@ -18,6 +18,8 @@
 #include "m_fixed.h"
 #include "vect.h"
 
+class DActor;
+
 namespace dom
 {
 
@@ -25,7 +27,8 @@ namespace dom
 enum
 {
     EN_POST = 5140,
-    MOST = 5
+    MOST = 5,
+    LAMPS = 20 ///< in the ring around a post
 };
 
 enum
@@ -44,6 +47,8 @@ struct Post
     int taker = sides::EITHER; ///< who has begun to take it
     int work = 0;              ///< and how far they are, see Whole
     int pay = 0;               ///< tics since the last point
+    ::DActor *mo = nullptr;    ///< what stands there
+    ::DActor *lamp[LAMPS] = {};
 };
 
 /// The work for a post that takes one player this many seconds.
@@ -82,6 +87,9 @@ inline int Work(Post &p, int blue, int red, int whole)
     p.work = 0;
     return sides::EITHER;
 }
+
+/// The name of the sprites for the game that runs, and the states that show them.
+void PrepareSprites();
 
 /// The rules ask for it.  Whether it is played on a map: Map::posts is not empty.
 bool On();

@@ -27,6 +27,9 @@
 #include "info.h"
 #include "p_maputl.h"
 #include "sounds.h"
+#include "tables.h"
+
+extern char orig_sprnames[NUMSPRITES][5];
 
 namespace dom
 {
@@ -34,6 +37,35 @@ namespace dom
 bool On()
 {
     return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value;
+}
+
+void PrepareSprites()
+{
+    // the palettes differ, so each game has its own
+    const char game_letter = game.mode == gm_hexen ? 'X' : game.mode == gm_heretic ? 'H' : 'L';
+    sprintf(orig_sprnames[SPR_DOMPOST], "D%cPO", game_letter);
+    for (int i = 0; i < 6; i++)
+    {
+        state_t &s = states[S_DOMPOST + i];
+        s.sprite = spritenum_t(SPR_DOMPOST);
+        s.frame = i | (i >= 3 ? TFF_FULLBRIGHT : 0); // the lamps glow in the dark
+        s.tics = -1;
+        s.action = NULL;
+        s.nextstate = &states[S_NULL];
+    }
+}
+
+/// Shows who has a post: its head, and the ring, where the lamps go over to who is taking it.
+static void Paint(const Post &p, int whole)
+{
+    auto set = [](DActor *a, int state) {
+        if (a && a->state != &states[state])
+            a->SetState(&states[state]);
+    };
+    set(p.mo, S_DOMPOST + p.owner);
+    const int taken = p.taker == sides::EITHER ? 0 : (LAMPS * p.work + whole - 1) / whole;
+    for (int i = 0; i < LAMPS; i++)
+        set(p.lamp[i], S_DOMLAMP + (i < taken ? p.taker : p.owner));
 }
 
 static vec_t<fixed_t> PlaceOf(Map *m, const mapthing_t *t)
@@ -137,6 +169,19 @@ void Map::ChoosePosts()
     int start = BotNav::NOWHERE;
     bool elsewhere = false;
     std::vector<Place> places = Places(this, nav, start, elsewhere);
+    // not where a side starts: who begins there would have the post at once
+    std::vector<Place> off;
+    for (const Place &p : places)
+    {
+        bool clear = true;
+        for (int side : {sides::BLUE, sides::RED})
+            for (const mapthing_t *t : teamstarts[side])
+                clear &= P_XYdist(p.pos, PlaceOf(this, t)) >= 2 * RING;
+        if (clear)
+            off.push_back(p);
+    }
+    if (int(off.size()) >= 2 * cv_domposts.value)
+        places.swap(off);
     // room for a few players if there is a choice
     for (int room : {7, 5, 3})
     {
@@ -187,11 +232,32 @@ void Map::ChoosePosts()
     }
 }
 
+void Map::SpawnPosts()
+{
+    for (Post &p : posts)
+    {
+        p.mo = SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
+        for (int i = 0; i < LAMPS; i++)
+        {
+            const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
+            const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
+            // on the floor there, and none where the floor is another storey
+            const fixed_t z = GetSubsector(x, y)->sector->FloorAt(x, y);
+            const int up = (z - p.pos.z).floor();
+            if (up < -LOW || up > LOW)
+                continue;
+            p.lamp[i] = SpawnDActor(x, y, z, MT_DOMPOST);
+            p.lamp[i]->SetState(&states[S_DOMLAMP]);
+        }
+    }
+}
+
 void Map::PostTicker()
 {
     if (maptic <= 1 && posts.empty() && On())
     {
         ChoosePosts();
+        SpawnPosts();
         for (size_t i = 0; i < posts.size(); i++)
             CONS_Printf("Post %c is at (%d, %d)\n", Letter(i), posts[i].pos.x.floor(), posts[i].pos.y.floor());
     }
@@ -207,7 +273,11 @@ void Map::PostTicker()
             if (up >= -LOW && up <= HIGH)
                 in[p->team].push_back(p);
         }
-        const int side = Work(post, in[sides::BLUE].size(), in[sides::RED].size(), Whole(cv_domtake.value));
+        const int whole = Whole(cv_domtake.value), before = post.taker;
+        const int side = Work(post, in[sides::BLUE].size(), in[sides::RED].size(), whole);
+        Paint(post, whole);
+        if (post.owner != sides::EITHER && post.taker != sides::EITHER && before == sides::EITHER)
+            ctf::Tell({{std::string(sides::Name(post.taker)) + " is taking post " + Letter(i), -1}}, sfx_keyup);
         if (side != sides::EITHER)
         {
             for (PlayerInfo *p : in[side])

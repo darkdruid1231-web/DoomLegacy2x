@@ -73,11 +73,14 @@ struct Spot
 /// Where a place in the level is in the view of this player that was just drawn.
 Spot InView(const PlayerInfo *p, const vec_t<fixed_t> &at);
 bool Flags(const PlayerInfo *p); ///< plays for them now
+bool Posts(const PlayerInfo *p); ///< and for those of domination
 bool Dead(const PlayerInfo *p);
 modern::Rgb ColorOf(int color);
 /// A flag of 26 x 32: in white when it stands in its base, else only its outline.
 void DrawFlag(float x, float y, bool home, float size = 1);
 /// Over the views.
+/// The sign of a post of domination, <s> high.
+void DrawPost(float x, float y, float s, int post, int owner, int taker, float part);
 void DrawFlagMarks();
 void DrawFlagNews();
 void ForgetFlagMarks();

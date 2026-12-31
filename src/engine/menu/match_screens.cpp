@@ -162,7 +162,7 @@ static int Place(const PlayerInfo *p)
 
 std::string PlaceAfterName(const PlayerInfo *p)
 {
-    return Active() && cv_deathmatch.value && !ForFlags() && !p->spectator ? ", " + Nth(Place(p)) : "";
+    return Active() && cv_deathmatch.value && !ForFlags() && !Posts(p) && !p->spectator ? ", " + Nth(Place(p)) : "";
 }
 
 bool Dead(const PlayerInfo *p)
@@ -431,6 +431,11 @@ bool Flags(const PlayerInfo *p)
     return Sides() && p && p->mp && !p->mp->flags.empty();
 }
 
+bool Posts(const PlayerInfo *p)
+{
+    return Sides() && p && p->mp && !p->mp->posts.empty();
+}
+
 static const float FLAG_BOX = 50;
 
 static float FlagBoxWidth(const std::string &score, const std::string &where)
@@ -475,11 +480,81 @@ static void DrawFlagScores(const PlayerInfo *me, const PlayerInfo *any, float ri
         canvas::Text(BODY, 18, x + 12, y + (limits.size() == 1 ? FLAG_BOX / 2 : i ? 36 : 15), PAPER, limits[i]);
 }
 
+/// "Holds A and B": what a side has.
+static std::string HeldBy(const Map *m, int side)
+{
+    std::string letters;
+    size_t n = 0, of = 0;
+    for (const dom::Post &p : m->posts)
+        n += p.owner == side;
+    if (!n)
+        return "Holds nothing";
+    if (n == m->posts.size() && n > 2)
+        return "Holds them all";
+    for (size_t i = 0; i < m->posts.size(); i++)
+        if (m->posts[i].owner == side)
+        {
+            if (of)
+                letters += of + 1 == n ? " and " : ", ";
+            letters += dom::Letter(i);
+            of++;
+        }
+    return "Holds " + letters;
+}
+
+/// Both scores with what they hold, and the posts, ending at \p right or around \p middle.
+static void DrawPostScores(const PlayerInfo *me, const PlayerInfo *any, float right, float middle, float y)
+{
+    const Map *m = any->mp;
+    std::string score[2], holds[2];
+    std::vector<std::string> limits;
+    if (cv_domscore.value > 0)
+        limits.push_back("First to " + std::to_string(cv_domscore.value));
+    if (cv_timelimit.value)
+        limits.push_back(TimeLeft(any));
+    float lw = 0, bw[2];
+    for (const std::string &s : limits)
+        lw = max(lw, canvas::TextWidth(BODY, 18, s) + 24);
+    const float tile = 34, tiles = m->posts.size() * (tile + 6) + 14;
+    for (int i = 0; i < 2; i++)
+    {
+        score[i] = std::string(sides::Name(i + 1)) + " " + std::to_string(game.teams[i + 1]->score);
+        holds[i] = HeldBy(m, i + 1);
+        bw[i] = max(100.0f, 22 + max(canvas::TextWidth(BODY, 23, score[i]), canvas::TextWidth(BODY, 17, holds[i])));
+    }
+    const float w = bw[0] + bw[1] + tiles + lw;
+    float x = me ? right - w : middle - w / 2;
+    canvas::Fill(x, y, w, FLAG_BOX, BLACK, 0.85f);
+    for (int i = 0; i < 2; i++)
+    {
+        canvas::Fill(x, y, bw[i], FLAG_BOX, ColorOf(sides::Color(i + 1)), 0.75f);
+        if (me && me->team == i + 1)
+            canvas::Fill(x, y, bw[i], 3, WHITE);
+        canvas::Text(BODY, 23, x + 11, y + 18, WHITE, score[i]);
+        canvas::Text(BODY, 17, x + 11, y + 37, WHITE, holds[i]);
+        x += bw[i];
+    }
+    for (size_t i = 0; i < m->posts.size(); i++)
+    {
+        const dom::Post &p = m->posts[i];
+        DrawPost(x + 10 + i * (tile + 6), y + (FLAG_BOX - tile) / 2, tile, i, p.owner, p.taker,
+                 p.taker == sides::EITHER ? 0 : min(1.0f, float(p.work) / dom::Whole(cv_domtake.value)));
+    }
+    x += tiles;
+    for (size_t i = 0; i < limits.size(); i++)
+        canvas::Text(BODY, 18, x + 8, y + (limits.size() == 1 ? FLAG_BOX / 2 : i ? 36 : 15), PAPER, limits[i]);
+}
+
 static void DrawRace(const PlayerInfo *me)
 {
     if (Flags(me))
     {
         DrawFlagScores(me, me, canvas::Width() - 12, 0, 12);
+        return;
+    }
+    if (Posts(me))
+    {
+        DrawPostScores(me, me, canvas::Width() - 12, 0, 12);
         return;
     }
     std::vector<std::string> parts;
@@ -724,6 +799,8 @@ float DrawInGame(bool scores)
         const bool two = dm && Sides();
         if (Flags(me))
             DrawFlagScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
+        else if (Posts(me))
+            DrawPostScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
         else if (cols * rows == players && (two || !limits.empty()))
         {
             const float lw = limits.empty() ? 0 : canvas::TextWidth(BODY, 20, limits) + 28;
@@ -746,7 +823,7 @@ float DrawInGame(bool scores)
         canvas::End();
         return 26;
     }
-    float under = Flags(me) ? 84 : 72;
+    float under = Flags(me) || Posts(me) ? 84 : 72;
     if (dm)
         DrawRace(me);
     else
