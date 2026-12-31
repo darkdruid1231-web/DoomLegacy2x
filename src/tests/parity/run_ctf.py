@@ -53,6 +53,11 @@ def expect(said, *events):
     """The messages about flags, in this order, and nothing else."""
     words = (" took the ", " dropped the ", " returned the ", " brought the ", " is back")
     got = [line.strip() for line in said.splitlines() if any(w in line for w in words) and "flag" in line]
+    # player 1 is called what the user of the computer is called
+    for i, line in enumerate(got):
+        who = next((line.split(w)[0] for w in words[:4] if w in line), "Ranger")
+        if who != "Ranger":
+            got[i] = "Doomguy" + line[len(who):]
     if got != list(events):
         dltest.fail("expected\n  %s\ngot\n  %s" % ("\n  ".join(events), "\n  ".join(got)))
 
