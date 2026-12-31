@@ -3,7 +3,7 @@
   "safec_tag": "safe-c-v0.5.32",
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
-  "compare": "per-file per-code unique-site counts",
+  "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
   "unique_sites": 34458,
   "files": {
     "src/audio/qmus2mid.cpp": {
@@ -3884,5 +3884,5 @@
     }
   },
   "tu_count": 204,
-  "elapsed_s": 51.164
+  "elapsed_s": 52.264
 }
