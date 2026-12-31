@@ -13,10 +13,12 @@ concurrency:
 permissions:
   contents: read
 
+# Schedule is trusted work, so this job uses the doomlegacy Linux runner.
+# The expression still sends a fork pull request to ubuntu-latest if that trigger is added.
 jobs:
   cppcheck:
     name: Cppcheck
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "doomlegacy"]') || 'ubuntu-latest' }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v5
