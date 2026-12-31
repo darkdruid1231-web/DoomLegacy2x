@@ -34,6 +34,8 @@ extern char orig_sprnames[NUMSPRITES][5];
 namespace dom
 {
 
+Story story;
+
 bool On()
 {
     return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value;
@@ -261,9 +263,17 @@ void Map::PostTicker()
         for (size_t i = 0; i < posts.size(); i++)
             CONS_Printf("Post %c is at (%d, %d)\n", Letter(i), posts[i].pos.x.floor(), posts[i].pos.y.floor());
     }
+    if (maptic <= 1)
+        story = Story();
+    story.played = !posts.empty();
+    story.held.resize(posts.size());
     for (size_t i = 0; i < posts.size(); i++)
     {
         Post &post = posts[i];
+        std::vector<std::pair<int, int>> &past = story.held[i];
+        if (past.empty() || past.back().first != post.owner)
+            past.push_back({post.owner, 0});
+        past.back().second++;
         std::vector<PlayerInfo *> in[sides::NUM_SIDES];
         for (PlayerInfo *p : players)
         {

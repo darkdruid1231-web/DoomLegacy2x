@@ -13,6 +13,8 @@
 #define dom_h 1
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include "ctf.h"
 #include "m_fixed.h"
@@ -87,6 +89,15 @@ inline int Work(Post &p, int blue, int red, int whole)
     p.work = 0;
     return sides::EITHER;
 }
+
+/// For the end of a level, when its map may be gone.  Not part of the game's state.
+struct Story
+{
+    bool played = false; ///< this level was about posts
+    /// For each post who had it from the start, and for how many tics.
+    std::vector<std::vector<std::pair<int, int>>> held;
+};
+extern Story story;
 
 /// The name of the sprites for the game that runs, and the states that show them.
 void PrepareSprites();
