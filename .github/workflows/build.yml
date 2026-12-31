@@ -36,9 +36,13 @@ concurrency:
 permissions:
   contents: read
 
+# Trusted events (push, schedule, dispatch, same-repo pull requests) use the
+# doomlegacy self-hosted runners. Fork pull requests stay on GitHub-hosted
+# images. Compare head.repo.full_name, not head.repo.fork: a deleted fork
+# leaves fork null and would otherwise select the self-hosted labels.
 jobs:
   windows-build:
-    runs-on: windows-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Windows", "X64", "doomlegacy"]') || 'windows-latest' }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -163,7 +167,7 @@ jobs:
   windows-test:
     needs: windows-build
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Windows", "X64", "doomlegacy"]') || 'windows-latest' }}
     # Most of the time goes on netplay tests, which play in real time, so they are shared out.
     strategy:
       fail-fast: false
@@ -205,7 +209,7 @@ jobs:
   # Not ubuntu-latest: what is built on a newer system does not start on an older one, and the
   # download has to run on the Steam Deck.
   linux-build:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "doomlegacy"]') || 'ubuntu-24.04' }}
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
@@ -363,7 +367,7 @@ jobs:
   linux-test:
     needs: linux-build
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "doomlegacy"]') || 'ubuntu-24.04' }}
     # Most of the time goes on netplay tests, which play in real time, so they are shared out.
     strategy:
       fail-fast: false
@@ -403,7 +407,7 @@ jobs:
   sanitizer-check:
     name: ASan + UBSan (Linux)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "Linux", "X64", "doomlegacy"]') || 'ubuntu-24.04' }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v5
