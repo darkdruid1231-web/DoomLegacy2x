@@ -203,24 +203,6 @@ int LArchive::Compress(byte **result, int method)
     return (comp_size + sizeof(savegame_header_t));
 }
 
-bool LArchive::Pack(std::vector<byte> &out)
-{
-    byte *buffer = NULL;
-    int length = Compress(&buffer, 1);
-    if (length < 0 || buffer == NULL)
-    {
-        // zlib can fail without writing *result; keep the hub/save bytes uncompressed.
-        buffer = NULL;
-        length = Compress(&buffer, 0);
-    }
-    if (length <= 0 || buffer == NULL)
-        return false;
-
-    out.assign(buffer, buffer + length);
-    Z_Free(buffer);
-    return true;
-}
-
 int LArchive::Write(const byte *source, size_t length)
 {
     m_sbuf.insert(m_sbuf.end(), source, source + length);

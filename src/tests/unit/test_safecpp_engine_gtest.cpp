@@ -149,15 +149,17 @@ TEST(ArchivePack, CompressedBytesOpenAgain)
     byte payload[] = {1, 2, 3, 4, 5, 6, 7, 8};
     out.Write(payload, sizeof(payload));
 
-    std::vector<byte> packed;
-    ASSERT_TRUE(out.Pack(packed));
-    ASSERT_FALSE(packed.empty());
+    byte *buffer = NULL;
+    int length = out.Compress(&buffer, 1);
+    ASSERT_GT(length, 0);
+    ASSERT_TRUE(buffer != NULL);
 
     LArchive in;
-    ASSERT_TRUE(in.Open(packed.data(), packed.size()));
+    ASSERT_TRUE(in.Open(buffer, length));
     byte got[8] = {0};
     EXPECT_EQ(8, in.Read(got, 8));
     EXPECT_EQ(0, memcmp(payload, got, 8));
+    Z_Free(buffer);
 }
 
 TEST(ArchivePack, UncompressedFallbackStillOpens)
@@ -189,8 +191,8 @@ TEST(ArchivePack, FailedCompressLeavesBufferUnwritten)
     byte payload[] = {1, 2, 3};
     storing.Write(payload, sizeof(payload));
 
-    // Compress reports failure as -1 and does not write *result.  Pack must
-    // notice that and retry uncompressed rather than reading a garbage pointer.
+    // Compress reports failure as -1 and does not write *result.  HubSave
+    // notices that, retries uncompressed, and only then copies the bytes.
     byte *poison = reinterpret_cast<byte *>(uintptr_t(0x1));
     byte *buffer = poison;
     int length = storing.Compress(&buffer, 1);
@@ -198,10 +200,13 @@ TEST(ArchivePack, FailedCompressLeavesBufferUnwritten)
     ASSERT_TRUE(buffer != poison);
     Z_Free(buffer);
 
-    std::vector<byte> packed;
-    ASSERT_TRUE(storing.Pack(packed));
+    buffer = NULL;
+    length = storing.Compress(&buffer, 0);
+    ASSERT_GT(length, 0);
+    ASSERT_TRUE(buffer != NULL);
     LArchive in;
-    EXPECT_TRUE(in.Open(packed.data(), packed.size()));
+    EXPECT_TRUE(in.Open(buffer, length));
+    Z_Free(buffer);
 }
 
 int main(int argc, char **argv)

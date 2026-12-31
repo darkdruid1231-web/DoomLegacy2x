@@ -1952,16 +1952,7 @@ bool PlayerPawn::GiveAmmo(ammotype_t at, int count)
     // Boris hack for preferred weapons order...
     if (!player->options.originalweaponswitch)
     {
-        ammotype_t rat = weaponinfo[readyweapon].ammo;
-        bool enough;
-        if (rat == am_manaboth)
-            enough = ammo[am_mana1] >= weaponinfo[readyweapon].ammopershoot &&
-                     ammo[am_mana2] >= weaponinfo[readyweapon].ammopershoot;
-        else if (rat == am_noammo)
-            enough = true;
-        else
-            enough = ammo[rat] >= weaponinfo[readyweapon].ammopershoot;
-        if (!enough)
+        if (ammo[weaponinfo[readyweapon].ammo] < weaponinfo[readyweapon].ammopershoot)
             UseFavoriteWeapon();
         return true;
     }
