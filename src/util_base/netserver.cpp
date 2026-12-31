@@ -15,6 +15,7 @@
 #include "netserver.h"
 
 #include <stdio.h>
+#include "safe/cstr.h"
 
 namespace netserver
 {
@@ -39,7 +40,7 @@ bool CheckJoin(bool allow_new, bool is_local, int players, int requested, int ma
     if (players + requested > maxplayers)
     {
         char buf[64];
-        snprintf(buf, sizeof(buf), "Maximum players reached (max:%d)", maxplayers);
+        safe::snprintf(buf, sizeof(buf), "Maximum players reached (max:%d)", maxplayers);
         refusal = buf;
         return false;
     }

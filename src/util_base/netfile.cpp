@@ -16,6 +16,7 @@
 
 #include <string.h>
 #include <strings.h>
+#include "safe/cstr.h"
 
 namespace netfile
 {
@@ -50,8 +51,8 @@ bool NetSecureAllowed(const std::string &f)
     if (dot == std::string::npos || dot == 0)
         return false;
     const char *e = f.c_str() + dot + 1;
-    return !strcasecmp(e, "wad") || !strcasecmp(e, "deh") || !strcasecmp(e, "bex") ||
-           !strcasecmp(e, "zip") || !strcasecmp(e, "pk3");
+    return !safe::strcasecmp(e, "wad") || !safe::strcasecmp(e, "deh") || !safe::strcasecmp(e, "bex") ||
+           !safe::strcasecmp(e, "zip") || !safe::strcasecmp(e, "pk3");
 }
 
 JoinCommand ChooseJoinCommand(bool level_running, bool client_ok, bool server_ok)
@@ -134,7 +135,7 @@ size_t EncodeRequests(const std::vector<std::string> &names, const std::vector<b
             break;
         bcnt = nxt;
         out[n++] = (uint8_t)i;
-        memcpy(out + n, nm.c_str(), nm.size() + 1);
+        safe::memcpy(out + n, nm.c_str(), nm.size() + 1);
         n += nm.size() + 1;
     }
     out[n++] = REQUEST_END;
@@ -176,7 +177,7 @@ size_t EncodeFragment(uint8_t fileid, uint32_t position, bool last, const uint8_
     out[5] = size & 0xFF;
     out[6] = size >> 8;
     if (size)
-        memcpy(out + FRAGMENT_HEADER, data, size);
+        safe::memcpy(out + FRAGMENT_HEADER, data, size);
     return FRAGMENT_HEADER + size;
 }
 

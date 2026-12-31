@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <string.h>
 #include <vector>
+#include "safe/cstr.h"
 
 namespace dbg
 {
@@ -42,7 +43,7 @@ Cat Find(const char *name)
 #ifdef _WIN32
         if (_stricmp(name, info[i].name) == 0)
 #else
-        if (strcasecmp(name, info[i].name) == 0)
+        if (safe::strcasecmp(name, info[i].name) == 0)
 #endif
             return Cat(i);
     }
@@ -88,7 +89,7 @@ bool Parse(const char *list, std::string *err)
     }
 
     bool next[NUM_CATS];
-    memcpy(next, on, sizeof(next));
+    safe::memcpy(next, on, sizeof(next));
     for (size_t i = 0; i < words.size(); i++)
     {
         const std::string &s = words[i];
@@ -108,7 +109,7 @@ bool Parse(const char *list, std::string *err)
         }
         next[c] = !off;
     }
-    memcpy(on, next, sizeof(on));
+    safe::memcpy(on, next, sizeof(on));
     return true;
 }
 

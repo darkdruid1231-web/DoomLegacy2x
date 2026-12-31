@@ -20,6 +20,7 @@
 
 #include <cstring>
 #include <strings.h>
+#include "safe/cstr.h"
 
 namespace compat
 {
@@ -56,7 +57,7 @@ struct NameBits
 static unsigned LookupName(const NameBits *table, size_t n, const char *name)
 {
     for (size_t i = 0; i < n; i++)
-        if (!strcasecmp(table[i].name, name))
+        if (!safe::strcasecmp(table[i].name, name))
             return table[i].bits;
     return 0;
 }
@@ -467,7 +468,7 @@ unsigned LumpNameDetect(const char *lumpname)
     for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++)
     {
         size_t len = strlen(prefixes[i].prefix);
-        if (strncasecmp(lumpname, prefixes[i].prefix, len) == 0 && lumpname[len] >= '0' &&
+        if (safe::strncasecmp(lumpname, prefixes[i].prefix, len) == 0 && lumpname[len] >= '0' &&
             lumpname[len] <= '9')
             bits |= prefixes[i].bits;
     }

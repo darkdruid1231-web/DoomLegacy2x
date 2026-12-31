@@ -15,6 +15,7 @@
 #include "demo_format.h"
 
 #include <string.h>
+#include "safe/cstr.h"
 
 namespace demofmt
 {
@@ -132,7 +133,7 @@ size_t ReadHeader(const uint8_t *in, size_t len, DemoHeader &h)
     // the area is zero filled, so a short (pre-147) area just reads as zeros past its end
     uint8_t area[OPTION_AREA] = {0};
     size_t area_size = (r.demo_version < 147) ? OPTION_AREA_OLD : OPTION_AREA;
-    memcpy(area, in + HEADER_FIXED + MAX_DEMO_PLAYERS, area_size);
+    safe::memcpy(area, in + HEADER_FIXED + MAX_DEMO_PLAYERS, area_size);
     const uint8_t *p = area;
     DemoOptions &o = r.options;
     o.solidcorpse = *p++;

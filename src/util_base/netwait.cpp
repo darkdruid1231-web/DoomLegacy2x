@@ -15,6 +15,7 @@
 #include "netwait.h"
 
 #include <stdio.h>
+#include "safe/cstr.h"
 
 namespace netwait
 {
@@ -128,14 +129,16 @@ Text Message(const State &s, bool server, int ticrate)
     t.lines = 1;
     if (s.joiner)
     {
-        snprintf(buf, sizeof(buf), "WAIT GAME START");
+        // "%s" keeps the format a literal with a conversion; a bare literal
+        // with no extra argument is reported as SCX0219 inside the wrapper.
+        safe::snprintf(buf, sizeof(buf), "%s", "WAIT GAME START");
         t.length = 18;
         t.lines = 2;
         t.line2 = " q = escape";
     }
     else if (s.wait_netplayer)
     {
-        snprintf(buf, sizeof(buf), "WAIT PLAYERS %2d/%2d : NODES %2d : TIMEOUT %4d",
+        safe::snprintf(buf, sizeof(buf), "WAIT PLAYERS %2d/%2d : NODES %2d : TIMEOUT %4d",
                  s.num_netplayer, s.wait_netplayer, s.num_netnodes, s.wait_tics / ticrate);
         t.length = 38;
         if (server)
@@ -146,7 +149,7 @@ Text Message(const State &s, bool server, int ticrate)
     }
     else
     {
-        snprintf(buf, sizeof(buf), "START IN %4d", s.wait_tics / ticrate);
+        safe::snprintf(buf, sizeof(buf), "START IN %4d", s.wait_tics / ticrate);
         t.length = 18;
     }
     t.line1 = buf;

@@ -32,6 +32,7 @@
 #include "i_system.h"
 
 #include "qmus2mid.h"
+#include "safe/cstr.h"
 
 // MUS events
 #define MUS_EV_SCOREEND 6
@@ -61,7 +62,7 @@ static byte MUSchannel;
 static byte MIDItrack;
 
 #define fwritemem(p, s, n, f)                                                                      \
-    memcpy(*f, p, n *s);                                                                           \
+    safe::memcpy(*f, p, n *s);                                                                           \
     *f += (s * n)
 
 inline void fwriteshort(Uint16 x, byte **f)
@@ -151,7 +152,7 @@ static void WriteTrack(int tracknum, byte **file)
     {
         /* Empty track-name meta: delta 0, FF 03 1D, then 29 zero name bytes. */
         fwritemem(TRACKMAGIC1, 4, 1, file);
-        memset(*file, '\0', 29);
+        safe::memset(*file, '\0', 29);
         *file += 29;
     }
     quot = (size_t)(track[tracknum].current / 4096);
@@ -172,7 +173,7 @@ static void WriteFirstTrack(byte **file)
     if (qmus_create_program)
     {
         fwritemem(TRACKMAGIC3, 4, 1, file);
-        memset(*file, '\0', 22);
+        safe::memset(*file, '\0', 22);
         *file += 22;
     }
     fwritemem(TRACKMAGIC4, 6, 1, file);
