@@ -10,6 +10,7 @@ How parity is measured, and how to find and fix a divergence: `src/docs/PARITY_M
 Open work: `src/docs/REMAINING_GAPS.md`. Historical parity notes: `src/docs/PARITY_GAPS.md`.
 Tool detail: `src/tests/parity/README.md`.
 Safe C++ ratchet (pinned 0.5.32): `tools/safec/README.md`.
+Safe C++ migration plan: `src/docs/SAFE_CPP_MIGRATION_PLAN.md`.
 
 ## Branch and commits
 
@@ -75,8 +76,11 @@ ctest --output-on-failure -R 'parity_|fsflags|fsfuncs'
 
 Safe C++ 0.5.32 (`safec++` / `safecc`) is an alpha checker. The tree already has
 tens of thousands of unique diagnostic sites, so CI fails a pull request only
-when a `(file, code)` count of unique sites **increases**. Existing sites are
-tolerated. Counts may fall; when they do, lower `tools/safec/baseline.json`.
+when a `(file, code)` count of unique sites **increases**. `SCX0028` and
+`SCX0030` share one bucket, and SDL3 headers are scanned from a non-system
+include path, so a different SDL prefix does not fail the check. Existing
+sites are tolerated. Counts may fall; when they do, lower
+`tools/safec/baseline.json`.
 
 ```bash
 tools/safec/install.sh
