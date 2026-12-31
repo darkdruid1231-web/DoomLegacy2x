@@ -74,7 +74,8 @@ their game because the host left.
      map the others are on.
    - A dedicated server counts the intermission without loading its pictures.
    - With `exitmode 2` (players leave one by one) a netgame has no intermission.
-   - Checks: ctest `enet_worldsync_maps`, `enet_worldsync_warp` and `enet_worldsync_vote`.
+   - Checks: ctest `enet_worldsync_maps`, `enet_worldsync_warp`, `enet_worldsync_vote` and
+     `enet_worldsync_vote_late`.
    - Not tried: the story screens between Doom 2 clusters, and hubs (step 5).
 4. **Loss, delay and failure.** Test with packet loss and jitter. Turn the consistency check into a
    test: no faults over a long game. Then decide whether `sv_netrepair_enforce` can default to on.
@@ -85,7 +86,9 @@ their game because the host left.
      tics; ENet gave up on a lossy link after five lost resends (now 10 to 30 s of silence);
      headless netgames ran on a virtual clock, so their timeouts meant nothing; a clump of inputs
      kept only the last one, losing taps (now queued, `cmdqueue.h`); and presses still waiting
-     from the level counted as votes to skip.
+     from the level counted as votes to skip.  So did, now and then, the shots of a player who heard
+     more than 7 s late that the level had ended: a repeated input says how old it is in one byte,
+     and "255 tics or more" was read as 255.
    - Long game: `enet_worldsync_long` (three clients, 3000 tics, several maps) and every other
      worldsync run fail on a consistency fault. None so far, also run by hand at 150/80/10 and
      400/20/2. Breaking a game on purpose (`kill 1`, server only) does raise faults.

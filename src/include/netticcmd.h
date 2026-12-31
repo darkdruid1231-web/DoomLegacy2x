@@ -35,6 +35,13 @@ namespace netticcmd
 struct Earlier : ticcmd_t
 {
     uint8_t age = 0; ///< how many tics before Packet::tic it was made (255: that or more)
+
+    /// The tic its player saw when making it, in a packet made after `tic`.  0, before any other,
+    /// when it is too old to say: such an input must not pass for one made since the level ended.
+    uint32_t SeenTic(uint32_t tic) const
+    {
+        return age < 255 && tic > age ? tic - age : 0;
+    }
 };
 
 struct Packet

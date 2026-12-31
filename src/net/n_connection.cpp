@@ -918,7 +918,7 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 for (size_t k = pk.earlier.size(); k-- > 0;)
                     netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.earlier[k],
                                                   uint16_t(pk.seq - (k + 1)),
-                                                  pk.tic > pk.earlier[k].age ? pk.tic - pk.earlier[k].age : 0);
+                                                  pk.earlier[k].SeenTic(pk.tic));
                 netInterface->OnReceiveTiccmd(this, pk.pnum, &pk.cmd, pk.seq, pk.tic);
             }
         }

@@ -90,6 +90,18 @@ TEST(NetTiccmd, EarlierInputsRideAlong)
     EXPECT_FALSE(Decode(cut, out));
 }
 
+TEST(NetTiccmd, AnInputTooOldToDateIsOlderThanAnyTic)
+{
+    netticcmd::Earlier e;
+    e.age = 3;
+    EXPECT_EQ(e.SeenTic(1000), 997u);
+    EXPECT_EQ(e.SeenTic(2), 0u);
+    e.age = 254;
+    EXPECT_EQ(e.SeenTic(1000), 746u);
+    e.age = 255; // that or more: it may have been made long before tic 745
+    EXPECT_EQ(e.SeenTic(1000), 0u);
+}
+
 TEST(NetTiccmd, TruncatedPacketIsRejected)
 {
     Packet in;
