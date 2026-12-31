@@ -103,6 +103,8 @@ static bool MeetsLine(intercept_t *in)
             walk.needs = IsLift(to) ? to->tag : walk.in->tag;
         }
     }
+    else if (rise > 24)
+        walk.cost += 600; // a jump: they often take several tries, so any other way is better
     const int room = (std::min(to->ceilingheight, walk.in->ceilingheight) - std::max(to->floorheight, walk.in->floorheight)).floor();
     if (room < TALL && !IsLift(to) && !IsLift(walk.in))
     {
@@ -338,7 +340,7 @@ BotNav::BotNav(Map *m)
 
 int BotNav::SpotAt(const vec_t<fixed_t> &pos) const
 {
-    int best = NOWHERE, near = FAR_AWAY;
+    int best = NOWHERE, closest = FAR_AWAY;
     const int px = pos.x.floor(), py = pos.y.floor(), gx = (px - left) / GRID, gy = (py - bottom) / GRID;
     for (int i = gx - 2; i <= gx + 3; i++)
         for (int j = gy - 2; j <= gy + 3; j++)
@@ -348,11 +350,11 @@ int BotNav::SpotAt(const vec_t<fixed_t> &pos) const
                 continue;
             const int dx = left + i * GRID - px, dy = bottom + j * GRID - py;
             int away = dx * dx + dy * dy;
-            if (away < near && !CanWalk(mp, spots[grid[c]].x, spots[grid[c]].y, pos.x, pos.y, false))
+            if (away < closest && !CanWalk(mp, spots[grid[c]].x, spots[grid[c]].y, pos.x, pos.y, false))
                 away += 1000000; // rather one it can be reached from
-            if (away < near)
+            if (away < closest)
             {
-                near = away;
+                closest = away;
                 best = grid[c];
             }
         }

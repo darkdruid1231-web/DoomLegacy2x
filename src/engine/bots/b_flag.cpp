@@ -28,13 +28,13 @@ static bool Counts(const PlayerInfo *p)
 }
 
 /// Where to go now, and how near is near enough.  False: do as in any game.
-bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &near) const
+bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) const
 {
     const int own = p->team, other = ctf::Other(own);
     const ctf::Flag &mine = mp->flags[own], &theirs = mp->flags[other];
     const mapthing_t *home = mp->flagspots[own];
     const vec_t<fixed_t> home_pos(fixed_t(home->x), fixed_t(home->y), 0);
-    near = 0;
+    within = 0;
     // whoever has it has to bring it there
     const mapthing_t *base = mp->flagspots[other];
     const vec_t<fixed_t> thief = flag_seen > 0 ? mine.mo->pos : vec_t<fixed_t>(fixed_t(base->x), fixed_t(base->y), 0);
@@ -66,23 +66,23 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &near) con
             return true;
         }
         to = home_pos;
-        near = mine.state == ctf::HOME ? 0 : 200;
+        within = mine.state == ctf::HOME ? 0 : 200;
         return true;
     }
     if (mine.state == ctf::CARRIED && (keeper || theirs.state == ctf::CARRIED || (flag_seen > 0 && away(mine.mo->pos) < 1000)))
     {
         to = thief;
-        near = flag_seen > 0 ? 0 : 300;
+        within = flag_seen > 0 ? 0 : 300;
         return true;
     }
     if (keeper)
     {
         to = home_pos;
-        near = 400;
+        within = 400;
         return true;
     }
     to = theirs.mo->pos;
-    near = theirs.state == ctf::CARRIED ? 200 : 0; // goes along with the carrier
+    within = theirs.state == ctf::CARRIED ? 200 : 0; // goes along with the carrier
     return true;
 }
 
@@ -121,8 +121,8 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
             flag_seen = 3 * TICRATE;
         else
             flag_seen = max(0, flag_seen - 8);
-        fixed_t near;
-        flag_going = FlagGoal(p, flag_goal, near) && P_XYdist(pawn->pos, flag_goal) > near;
+        fixed_t within;
+        flag_going = FlagGoal(p, flag_goal, within) && P_XYdist(pawn->pos, flag_goal) > within;
         if (flag_going)
         {
             if (!mp->botnav)

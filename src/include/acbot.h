@@ -112,7 +112,7 @@ class ACBot : public BotAI
     void BuildTiccmd(PlayerInfo *p);
     /// Capture the flag: overrides where BuildTiccmd goes, when there is a flag to go for (b_flag.cpp).
     void GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel);
-    bool FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &near) const;
+    bool FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) const;
     vec_t<fixed_t> flag_goal; ///< where to, looked up now and then
     vec_t<fixed_t> flag_last; ///< where it was a tic ago
     vec_t<fixed_t> flag_step; ///< on the way there
