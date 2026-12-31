@@ -39,6 +39,7 @@
 
 #include "g_game.h"
 #include "i_system.h"
+#include "interp.h"
 #include "m_argv.h"
 #include "g_pawn.h"
 #include "g_player.h"
@@ -138,16 +139,28 @@ void LConnection::sendPacket(const void *data, size_t size)
     netInterface->sendPacketTo(this, data, size);
 }
 
-void LConnection::Drain()
+/// Client: run the server's tics on an even beat (playout.h), not as they happen to arrive.
+consvar_t cv_smoothnet = {"smoothnet", "On", CV_SAVE, CV_OnOff};
+
+void LConnection::Drain(bool at_once)
 {
     LNetInterface *net = netInterface;
     ticstream::Item item;
     // what is applied may end the connection (a kick), which deletes it
-    while (net && net->server_con == this && stream_in.Next(item))
+    while (net && net->server_con == this)
     {
+        const bool on_the_beat = cv_smoothnet.value && !at_once;
+        const double due = playout.Due(stream_in.Applied() + 1), now = I_GetTime();
+        if (!stream_in.Next(item, !on_the_beat || due <= now))
+            return;
         lnet::BitStream bs(item.data.data(), item.data.size());
         if (item.is_tic)
+        {
+            playout.Ran();
             net->CL_HandleTic(&bs);
+            if (on_the_beat)
+                Interp_TicWasDue(now - due);
+        }
         else
             handlePacket(PacketType(item.type), &bs);
     }
@@ -932,6 +945,8 @@ void LConnection::handlePacket(PacketType type, lnet::BitStream *stream)
                 if (!stream_in.Add(stream->getBuffer() + stream->getBitPosition() / 8,
                                    stream->getRemainingBits() / 8))
                     last_decode_failed = true;
+                else
+                    playout.Arrived(stream_in.Received(), I_GetTime());
                 Drain();
             }
             break;

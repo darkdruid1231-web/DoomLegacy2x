@@ -156,7 +156,7 @@ bool Receiver::Hold(uint32_t after, int type, const Bytes &data)
     return true;
 }
 
-bool Receiver::Next(Item &out)
+bool Receiver::Next(Item &out, bool tics_too)
 {
     if (!active || paused)
         return false;
@@ -168,6 +168,8 @@ bool Receiver::Next(Item &out)
         events.pop_front();
         return true;
     }
+    if (!tics_too)
+        return false;
     std::map<uint32_t, Tic>::iterator t = tics.find(applied + 1);
     if (t == tics.end() || t->second.needs > arrived)
         return false;

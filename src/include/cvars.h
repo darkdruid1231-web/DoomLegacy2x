@@ -31,6 +31,7 @@ extern consvar_t cv_server1; ///< LAN search addresses, d_clisrv.c:391
 extern consvar_t cv_server2;
 extern consvar_t cv_server3;
 extern consvar_t cv_sv_nexthost;
+extern consvar_t cv_smoothnet;
 extern consvar_t cv_netstat;
 
 // server info

@@ -15,6 +15,8 @@ vote    two clients; one presses fire between the levels and one never does, so 
         comes when the intermission's time is up and not before.
 vote_late  as vote, but word that the level has ended reaches the second one 8.5 s late, and it
         shoots on until then: none of that is a vote.
+smooth  two clients on an uneven connection; the first one runs the tics on an even beat (smoothnet),
+        the second one as they arrive.  The first must halt and jump far less.
 repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
         player moved, or every monster killed) and the server has to put it right.
 dm      three clients in a deathmatch: dying, respawning and frags.
@@ -112,6 +114,8 @@ elif SCENARIO == "maps":
              ATTIC="150 exitlevel", JOIN_AT=(150,), JOIN_TICS=200)
 elif SCENARIO in ("vote", "vote_late"):
     s.update(TICS=250, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="150 intermissiontime 6; exitlevel")
+elif SCENARIO == "smooth":
+    NETSIM = NETSIM or "60 60 2"
 elif SCENARIO in ("repair_nudge", "repair_massacre"):
     s.update(TICS=900, LIMIT=200)  # repair is on by default
 elif SCENARIO == "dm":
@@ -307,6 +311,8 @@ def client(number, tics, extra=()):
     # vote: the second player never presses anything between the levels
     if SCENARIO in ("vote", "vote_late") and number == 2:
         args = ["-interwait", "999999"] + args
+    if SCENARIO == "smooth":
+        args = ["-tictimes", path("times%d.txt" % number), "+smoothnet", "Off" if number == 2 else "On"] + args
     if REPAIR and number == 2:
         args = ["-desync", "150", REPAIR] + args
     if CLASSES:
@@ -621,6 +627,21 @@ def logged(text):
 
 if SCENARIO == "maps" and not logged("everyone wants to skip"):
     dltest.fail("the players did not vote to skip")
+
+def stutters(number):
+    """How often a client's game stood still for well over a tic, or ran two tics almost at once."""
+    times = [int(x) for x in dltest.lines(path("times%d.txt" % number))][150:]
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    return sum(gap > 45 or gap < 12 for gap in gaps), len(gaps)
+
+
+if SCENARIO == "smooth":
+    (even, tics), (uneven, _) = stutters(1), stutters(2)
+    print("stutters in %d tics: %d with smoothnet, %d without" % (tics, even, uneven))
+    if uneven < 30:
+        dltest.fail("the connection was not uneven")
+    if even * 3 > uneven:
+        dltest.fail("smoothnet did not help")
 if SCENARIO in ("vote", "vote_late"):
     if level_starts(1) < 2:
         dltest.fail("client 1 never got to the next level")

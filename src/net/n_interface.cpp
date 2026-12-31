@@ -755,6 +755,9 @@ void LNetInterface::Update()
     if (netstate == CL_Connected && server_con && adapter &&
         (!adapter->isConnected() || adapter->ServerSilent()))
     {
+        server_con->Drain(true); // what is still waiting for its time may say why
+        if (netstate != CL_Connected || !server_con)
+            return;
         server_con->onConnectionTerminated(ReasonConnectionLost, "Connection lost");
         return;
     }
@@ -792,6 +795,24 @@ void LNetInterface::Update()
             handleInfoPacket(Address(host, port), type, &bs);
         }
     }
+
+    Receive(reap_disconnects);
+    CL_SendTicAck();
+}
+
+bool LNetInterface::CL_RunDue()
+{
+    if (netstate != CL_Connected || !server_con || !adapter)
+        return false;
+    const tic_t before = game.tic;
+    Receive([]() {});
+    return game.tic != before;
+}
+
+void LNetInterface::Receive(const std::function<void()> &reap_disconnects)
+{
+    if (netstate == CL_Connected && server_con)
+        server_con->playout.Looked(I_GetTime());
 
     // Every datagram waiting on the socket. One packet per Update left two of three clients'
     // ticcmds sitting in ENet until later tics, and the single pending-cmd slot kept only the
@@ -866,7 +887,9 @@ void LNetInterface::Update()
         }
     }
 
-    CL_SendTicAck();
+    // tics that arrived earlier and whose time has come
+    if (netstate == CL_Connected && server_con)
+        server_con->Drain();
 }
 
 // Client: tell the server which tics it need not send again.  Inputs cannot carry this, as none

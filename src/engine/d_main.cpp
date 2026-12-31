@@ -28,6 +28,7 @@
 #include "m_random.h"
 #include "p_fab.h"
 #include "headless.h"
+#include "n_interface.h"
 #include "frame_dump.h"
 #include "m_statedump.h"
 #include <sys/stat.h>
@@ -325,7 +326,9 @@ void D_DoomLoop()
         if (elapsed == 0 && !between)
         {
             I_Sleep(1);
-            continue;
+            // a server's tics come when they are due, not on this machine's own beat
+            if (!game.net || !game.net->CL_RunDue() || headless::Active())
+                continue;
         }
 
 #ifdef HW3SOUND
@@ -333,13 +336,14 @@ void D_DoomLoop()
 #endif
 
         // A headless client has nothing to wait on and would flood the server with input
-        if (headless::Active() && !game.server)
+        // (one in a netgame has a real clock, and its input goes out once a tic)
+        if (headless::Active() && !game.server && !(game.net && game.net->server_con))
             I_Sleep(1000 / TICRATE);
 
         // run tickers, advance game state
         if (elapsed)
             game.TryRunTics(elapsed);
-        else
+        else if (!game.net || !game.net->CL_RunDue())
             I_Sleep(1); // do not take a whole core when nothing limits the frame rate
 
         if (!game.dedicated && !headless::Active())
