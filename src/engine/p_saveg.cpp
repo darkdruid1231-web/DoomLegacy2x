@@ -2357,7 +2357,12 @@ void Map::SerializeExact(LArchive &a)
     extra_dog_count = dogs & 0xffff;
     posts.resize(dogs >> 16 & 0xff);
     for (dom::Post &p : posts)
+    {
         a << p.pos.x << p.pos.y << p.pos.z << p.owner << p.taker << p.work << p.pay;
+        Ptr(a, p.mo);
+        for (DActor *&l : p.lamp)
+            Ptr(a, l);
+    }
     if (!posts.empty())
         for (auto &i : game.Players)
             a << i.second->captures;

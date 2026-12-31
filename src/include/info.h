@@ -624,6 +624,7 @@ enum spritenum_t
 
     SPR_BLUEFLAG, // capture the flag, filled in by engine/ctf.cpp
     SPR_REDFLAG,
+    SPR_DOMPOST, // domination, filled in by engine/dom.cpp
 
     NUMSPRITES
 };
@@ -5859,7 +5860,11 @@ enum statenum_t
     S_REDFLAG_CARRIED = S_REDFLAG + 4,
     S_REDFLAG_DROPPED,
 
-    NUMSTATES
+    // Domination (engine/dom.cpp): the post as nobody's, blue's and red's, then a lamp in the same
+    S_DOMPOST,
+    S_DOMLAMP = S_DOMPOST + 3,
+
+    NUMSTATES = S_DOMLAMP + 3
 };
 
 /// \brief Enumeration for THING (mobj) types.
@@ -6612,6 +6617,7 @@ enum mobjtype_t
     // Capture the flag
     MT_BLUEFLAG,
     MT_REDFLAG,
+    MT_DOMPOST,
 
     NUMMOBJTYPES
 };

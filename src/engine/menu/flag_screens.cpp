@@ -4,9 +4,9 @@
 // GNU General Public License v2 or later.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief Capture the flag: where the flags are, and what just happened to them.
+/// \brief Capture the flag and domination: where the flags and posts are, and what just happened to them.
 ///
-/// Read off the flags of the map whenever a view is drawn; the rules (ctf.cpp) know nothing of it.
+/// Read off the map whenever a view is drawn; the rules (ctf.cpp, dom.cpp) know nothing of it.
 
 #include "match_screens.h"
 
@@ -16,6 +16,7 @@
 #include "doomdef.h"
 #include "chat.h"
 #include "ctf.h"
+#include "dom.h"
 #include "command.h"
 #include "cvars.h"
 #include "g_game.h"
@@ -25,6 +26,7 @@
 #include "g_player.h"
 #include "g_team.h"
 #include "i_pad.h"
+#include "p_maputl.h"
 #include "modern_draw.h"
 #include "padbind.h"
 #include "padextras.h"
@@ -45,6 +47,9 @@ struct Mark
     int edge;   ///< -1 left, 1 right, 0 it is in the view
     int side;
     std::string text;
+    int post;   ///< -1, or a post of domination, which <side> has
+    int taker;  ///< who is taking that
+    float part; ///< and how far they are
 };
 static std::vector<Mark> marks;
 
@@ -54,7 +59,10 @@ struct News
     const Map *map = NULL;
     int state[sides::NUM_SIDES] = {}, carrier[sides::NUM_SIDES] = {}, score[sides::NUM_SIDES] = {};
     int captures = 0;
-    int side = 0; ///< whose color it has
+    int owner[dom::MOST] = {};
+    int all = sides::EITHER; ///< who has every post
+    int post = -1;           ///< the one it is about
+    int side = 0;            ///< whose color it has
     std::string head, sub;
     int until = 0, hint = 0; ///< maptic
 };
@@ -63,6 +71,104 @@ static std::map<int, News> news;
 static int Seconds(int tics)
 {
     return (tics + TICRATE - 1) / TICRATE;
+}
+
+/// How far the one who takes a post is.
+static float Part(const dom::Post &p)
+{
+    return p.taker == sides::EITHER ? 0 : min(1.0f, float(p.work) / dom::Whole(cv_domtake.value));
+}
+
+static const char *Count(size_t n)
+{
+    static const char *const words[] = {"both", "three", "four", "five"};
+    return words[max(size_t(2), min(n, size_t(dom::MOST))) - 2];
+}
+
+static void WatchPosts(const PlayerInfo *p)
+{
+    const Map *m = p->mp;
+    News &n = news[p->number];
+    const int now = m->maptic, own = p->team;
+    const bool first = n.map != m || n.until > now + 10 * TICRATE;
+    if (first)
+        n = News();
+    auto tell = [&](int side, int post, const std::string &head, const std::string &sub) {
+        n.side = side;
+        n.post = post;
+        n.head = head;
+        n.sub = sub;
+        n.until = now + 4 * TICRATE;
+    };
+    int all = m->posts.front().owner;
+    for (size_t i = 0; i < m->posts.size(); i++)
+    {
+        const int owner = m->posts[i].owner;
+        if (owner != all)
+            all = sides::EITHER;
+        if (!first && owner != n.owner[i])
+        {
+            const std::string name = std::string("post ") + dom::Letter(i);
+            if (owner == own && p->captures > n.captures)
+                tell(own, i, "You took " + name, "It scores for your side as long as you hold it");
+            else if (n.owner[i] == own)
+                tell(owner, i, "You lost " + name, std::string(sides::Name(owner)) + " has it now");
+        }
+        n.owner[i] = owner;
+    }
+    if (!first && all != n.all && all != sides::EITHER)
+    {
+        const std::string posts = std::string("all ") + Count(m->posts.size()) + " posts";
+        if (all == own)
+            tell(all, 0, "Your side holds " + posts, "Keep them");
+        else
+            tell(all, 0, std::string(sides::Name(all)) + " holds " + posts, "Take one back");
+    }
+    n.all = all;
+    n.map = m;
+    n.captures = p->captures;
+}
+
+/// Standing in the ring, as the rules see it.
+static bool In(const PlayerInfo *p, const dom::Post &post)
+{
+    const int up = (p->pawn->pos.z - post.pos.z).floor();
+    return P_XYdist(p->pawn->pos, post.pos) <= dom::RING && up >= -dom::LOW && up <= dom::HIGH;
+}
+
+/// The signs to the posts: a place is no secret, so both sides see them through walls.
+static void LookForPosts(const PlayerInfo *p)
+{
+    WatchPosts(p);
+    if (Dead(p))
+        return;
+    for (size_t i = 0; i < p->mp->posts.size(); i++)
+    {
+        const dom::Post &post = p->mp->posts[i];
+        if (In(p, post))
+            continue;
+        const float dx = (post.pos.x - p->pov->pos.x).Float(), dy = (post.pos.y - p->pov->pos.y).Float();
+        const std::string meters = std::to_string(int(sqrtf(dx * dx + dy * dy) / 32)) + " m";
+        vec_t<fixed_t> at = post.pos;
+        at.z += 72;
+        const Spot s = InView(p, at);
+        std::string text;
+        if (post.taker != sides::EITHER)
+            text = std::string(sides::Name(post.taker)) + " is taking it";
+        else if (post.owner == p->team)
+            text = "Yours, " + meters;
+        else if (post.owner != sides::EITHER)
+            text = std::string(sides::Name(post.owner)) + ", " + meters;
+        else
+            text = s.shown ? "Take it" : "Nobody's, " + meters;
+        Mark k = {s.cell, s.x, s.y, 0, post.owner, text, int(i), post.taker, Part(post)};
+        if (!s.shown)
+        {
+            const float yaw = float(p->pov->yaw) * float(M_PI / 2147483648.0);
+            k.edge = dx * sinf(yaw) - dy * cosf(yaw) < 0 ? -1 : 1;
+        }
+        marks.push_back(k);
+    }
 }
 
 static void Watch(const PlayerInfo *p)
@@ -119,8 +225,13 @@ static void Watch(const PlayerInfo *p)
 
 void LookForFlags(const PlayerInfo *p)
 {
-    if (!Active() || !Flags(p) || !p->pov || !p->pawn || !sides::Real(p->team))
+    if (!Active() || !(Flags(p) || Posts(p)) || !p->pov || !p->pawn || !sides::Real(p->team))
         return;
+    if (Posts(p))
+    {
+        LookForPosts(p);
+        return;
+    }
     Watch(p);
     if (Dead(p))
         return;
@@ -168,7 +279,7 @@ void LookForFlags(const PlayerInfo *p)
         const Spot s = InView(p, at);
         if (seen && (!s.shown || !p->mp->CheckSight(p->pov, seen)))
             continue;
-        Mark k = {s.cell, s.x, s.y, 0, side, text};
+        Mark k = {s.cell, s.x, s.y, 0, side, text, -1, sides::EITHER, 0};
         if (!s.shown)
         {
             // which way to turn
@@ -197,6 +308,46 @@ static void Box(const SplitCell &c, float &x, float &y, float &w, float &h)
     canvas::ToPage(w, h);
 }
 
+/// A square, a diamond or a disc, <s> high; below <level> in <fill> and above it in <back>.
+static void Shape(int side, float x, float y, float s, float level, Rgb back, Rgb fill)
+{
+    if (side == sides::BLUE)
+    {
+        const float in = s * 0.06f, top = y + in, high = s - 2 * in, split = max(top, min(top + high, level));
+        canvas::Fill(x + in, top, high, split - top, back);
+        canvas::Fill(x + in, split, high, top + high - split, fill);
+        return;
+    }
+    const int rows = max(12, int(s / 1.5f));
+    for (int i = 0; i < rows; i++)
+    {
+        const float h = s / rows, at = (i + 0.5f) * h - s / 2;
+        const float half = side == sides::RED ? s / 2 - fabsf(at) : sqrtf(max(0.0f, s * s * 0.22f - at * at));
+        canvas::Fill(x + s / 2 - half, y + i * h, 2 * half, h + 0.3f, y + (i + 0.5f) * h < level ? back : fill);
+    }
+}
+
+/// The sign of a post: blue is a square, red a diamond, nobody's a dashed circle, so that the color
+/// is not all that tells them apart.  It fills from below in the color of who is taking it.
+void DrawPost(float x, float y, float s, int post, int owner, int taker, float part)
+{
+    const Rgb none = {52, 44, 38};
+    const Rgb back = owner == sides::EITHER ? none : ColorOf(sides::Color(owner));
+    const Rgb fill = taker == sides::EITHER ? back : ColorOf(sides::Color(taker));
+    const float level = y + s * (1 - (taker == sides::EITHER ? 0 : part));
+    if (owner != sides::EITHER)
+        Shape(owner, x, y, s, y + s, WHITE, WHITE); // the rim
+    const float rim = owner == sides::EITHER ? 0 : max(1.5f, s * 0.06f);
+    Shape(owner, x + rim, y + rim, s - 2 * rim, level, back, fill);
+    if (owner == sides::EITHER)
+        for (int i = 0; i < 12; i++)
+        {
+            const float a = i * float(M_PI) / 6, d = max(2.0f, s * 0.09f);
+            canvas::Fill(x + s / 2 + cosf(a) * s * 0.46f - d / 2, y + s / 2 + sinf(a) * s * 0.46f - d / 2, d, d, WHITE);
+        }
+    Centred(BODY, s * 0.56f, x + s / 2, y + s / 2, WHITE, std::string(1, dom::Letter(post)));
+}
+
 void DrawFlagMarks()
 {
     for (const Mark &m : marks)
@@ -204,32 +355,83 @@ void DrawFlagMarks()
         float left, top, w, h;
         Box(m.cell, left, top, w, h);
         const bool small = cv_splitscreen.value > 0;
-        const float size = small ? 17 : 20, bh = size * 1.5f, k = bh / 48;
-        const float bw = canvas::TextWidth(BODY, size, m.text) + 34 * k + 22;
+        const float size = small ? 17 : 20, bh = size * (m.post < 0 ? 1.5f : 1.8f), k = bh / 48;
+        const float bw = canvas::TextWidth(BODY, size, m.text) + (m.post < 0 ? 34 * k + 22 : bh + 18);
         float x = m.x, y = m.y;
         canvas::ToPage(x, y);
         if (m.edge)
         {
             x = m.edge < 0 ? left + 10 : left + w - bw - 10;
-            y = top + h * (m.side == sides::BLUE ? 0.52f : 0.6f);
+            y = top + h * (m.post >= 0 ? 0.4f : m.side == sides::BLUE ? 0.52f : 0.6f);
+            if (m.post >= 0)
+                y += m.post * (bh + 4);
         }
         else
         {
             x = max(left + 4, min(left + w - bw - 4, x - bw / 2));
             y = max(top + 4, y - bh - 8);
         }
-        const Rgb c = ColorOf(sides::Color(m.side));
+        const int of = m.taker == sides::EITHER ? m.side : m.taker;
+        const Rgb c = of == sides::EITHER ? PAPER : ColorOf(sides::Color(of));
         canvas::Fill(x, y, bw, bh, BLACK, 0.8f);
-        canvas::Fill(x, y, bw, bh, c, 0.75f);
+        if (m.post < 0)
+            canvas::Fill(x, y, bw, bh, c, 0.75f);
+        else
+            canvas::Fill(x, y + bh - 4, bw, 4, c);
         for (int i = 0; i < 4; i++) // the tip
             if (m.edge)
                 canvas::Fill(m.edge < 0 ? x - 2 * (i + 1) : x + bw + 2 * i, y + bh / 2 - (8 - 2 * i), 2, 2 * (8 - 2 * i), c, 0.9f);
             else
                 canvas::Fill(x + bw / 2 - (8 - 2 * i), y + bh + 2 * i, 2 * (8 - 2 * i), 2, c, 0.9f);
-        DrawFlag(x + 9, y + bh / 2 - 16 * k, true, k);
-        canvas::Text(BODY, size, x + 34 * k + 12, y + bh / 2, WHITE, m.text);
+        if (m.post < 0)
+            DrawFlag(x + 9, y + bh / 2 - 16 * k, true, k);
+        else
+            DrawPost(x + 6, y + 3, bh - 10, m.post, m.side, m.taker, m.part);
+        canvas::Text(BODY, size, x + (m.post < 0 ? 34 * k + 12 : bh + 6), y + bh / 2, WHITE, m.text);
     }
     marks.clear();
+}
+
+/// The post one stands at while it changes hands, or while the others are there.
+static void DrawTaking(const PlayerInfo *p, float x, float y, float w, float h, bool split)
+{
+    for (size_t i = 0; i < p->mp->posts.size(); i++)
+    {
+        const dom::Post &post = p->mp->posts[i];
+        if (!In(p, post))
+            continue;
+        const PlayerInfo *other = NULL;
+        for (const PlayerInfo *o : p->mp->players)
+            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && In(o, post))
+                other = o;
+        if (!other && post.owner == p->team && post.taker == sides::EITHER)
+            return;
+        const std::string head = other ? other->name + " is here too"
+                                 : post.taker == p->team ? std::string("Taking post ") + dom::Letter(i)
+                                                         : std::string("Post ") + dom::Letter(i);
+        const std::string sub = other ? "Nobody gets it" : "Stay in the ring";
+        const float size = split ? 17 : 22, s = size * 2.4f, pad = 12;
+        const float bw = min(w - 16, max(split ? 280.0f : 440.0f, s + 3 * pad + canvas::TextWidth(BODY, size, head) +
+                                                                      canvas::TextWidth(BODY, size, sub) + 24));
+        const float bh = s + 2 * pad, bx = x + (w - bw) / 2, by = y + h - bh - (split ? 8 : 24);
+        canvas::Fill(bx, by, bw, bh, BLACK, 0.85f);
+        const float part = Part(post);
+        DrawPost(bx + pad, by + pad, s, i, post.owner, post.taker, part);
+        const float tx = bx + s + 2 * pad, tw = bw - s - 3 * pad;
+        canvas::Text(BODY, size, tx, by + pad + size * 0.6f, WHITE, head);
+        canvas::Text(BODY, size, tx + tw - canvas::TextWidth(BODY, size, sub), by + pad + size * 0.6f, PAPER, sub);
+        const float bar = by + bh - pad - size * 0.7f;
+        canvas::Fill(tx, bar, tw, size * 0.6f, Rgb{58, 50, 45});
+        if (post.taker != sides::EITHER)
+        {
+            const Rgb c = ColorOf(sides::Color(post.taker));
+            canvas::Fill(tx, bar, tw * part, size * 0.6f, c);
+            if (other) // held up
+                for (float at = 0; at + 6 < tw * part; at += 16)
+                    canvas::Fill(tx + at, bar, 6, size * 0.6f, BLACK, 0.5f);
+        }
+        return;
+    }
 }
 
 /// The button or key that puts the flag down.
@@ -262,12 +464,15 @@ void DrawFlagNews()
     const bool split = cv_splitscreen.value > 0;
     for (const PlayerInfo *p : ViewPlayers)
     {
-        if (!Active() || !Flags(p) || Dead(p))
+        if (!Active() || !(Flags(p) || Posts(p)) || Dead(p))
             continue;
         const News &n = news[p->number];
         float x, y, w, h;
         Box(InView(p, p->pawn ? p->pawn->pos : vec_t<fixed_t>(0, 0, 0)).cell, x, y, w, h);
         const int now = p->mp->maptic;
+        const bool posts = Posts(p);
+        if (posts)
+            DrawTaking(p, x, y, w, h, split);
         if (const int side = p->mp->CarriedFlag(p))
         {
             const float t = split ? 4 : 7;
@@ -303,8 +508,16 @@ void DrawFlagNews()
         canvas::Fill(bx, by, bw, 3, ColorOf(sides::Color(n.side)), gone);
         if (gone < 0.5f)
             continue;
-        canvas::Fill(bx + pad - 5, by + bh / 2 - 19 * k, 34 * k, 38 * k, ColorOf(sides::Color(n.side)), 0.75f);
-        DrawFlag(bx + pad, by + bh / 2 - 16 * k, p->mp->flags[n.side].state == ctf::HOME, k);
+        if (posts)
+        {
+            const dom::Post &post = p->mp->posts[n.post];
+            DrawPost(bx + pad - 5, by + bh / 2 - 17 * k, 34 * k, n.post, post.owner, post.taker, Part(post));
+        }
+        else
+        {
+            canvas::Fill(bx + pad - 5, by + bh / 2 - 19 * k, 34 * k, 38 * k, ColorOf(sides::Color(n.side)), 0.75f);
+            DrawFlag(bx + pad, by + bh / 2 - 16 * k, p->mp->flags[n.side].state == ctf::HOME, k);
+        }
         const float tx = bx + pad + 34 * k + 6;
         canvas::Text(HEAD, big, tx, by + (sub.empty() ? bh / 2 : big * 0.95f), WHITE, n.head);
         if (!sub.empty())

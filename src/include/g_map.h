@@ -237,6 +237,7 @@ class Map
     mapthing_t *postspots[dom::MOST] = {}; ///< where the level wants them
     vector<dom::Post> posts;               ///< empty when it is not played here
     void ChoosePosts();
+    void SpawnPosts();
     void PostTicker();
     //@}
 

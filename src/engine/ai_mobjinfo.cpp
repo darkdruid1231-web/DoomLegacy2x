@@ -20058,7 +20058,12 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
     {-1, 1000, 8, 0, 0, 20, 56, 100, 0, 0, MF2_NOTELEPORT,
      sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
      &states[S_REDFLAG], NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-     "LegacyRedFlag"}};
+     "LegacyRedFlag"},
+    //  MT_DOMPOST: the posts of domination and their lamps (dom.cpp)
+    {-1, 1000, 8, 0, 0, 8, 56, 100, 0, MF_NOBLOCKMAP | MF_NOGRAVITY, MF2_NOTELEPORT,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_DOMPOST], NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     "LegacyDomPost"}};
 
 
 /// Default MBF21 thing flags of the Doom monsters (1x info.c MBF21FLAGS(), after DSDA-Doom).
