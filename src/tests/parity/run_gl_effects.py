@@ -16,7 +16,7 @@ BAR = 340  # the status bar is from here down
 # these are on by default
 PLAIN = ["gr_redraw 0", "gr_solid 0", "gr_grain 0", "gr_shadows 1", "gr_soft 0", "gr_blocks 0"]
 EFFECTS = {
-    "as delivered": ["gr_redraw 2", "gr_solid 1", "gr_grain 20", "gr_shadows 2", "gr_soft 1", "gr_blocks 1"],
+    "as delivered": ["gr_redraw 2", "gr_solid 1", "gr_grain 20", "gr_shadows 2", "gr_soft 1", "gr_blocks 0"],
     "none": [],
     "bloom": ["gr_bloom 1"],
     "occlusion": ["gr_ssao 1"],
