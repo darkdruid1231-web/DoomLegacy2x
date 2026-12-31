@@ -4,10 +4,11 @@
 rules   a post is taken by standing in its ring, not while the other side is there too; it scores for
         who has it, and frags do not.
 limit   the level ends when a side has enough, and the next one starts from nothing.
+bots    bots go for the posts, in the room and on a level that marks none: both sides take some and score.
 save    a game saved while a post is being taken goes on from there.
 levels  on a level that marks no posts the game finds places: the same ones each time, and not close together.
 
-Usage: run_domination.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save|levels>
+Usage: run_domination.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save|levels|bots>
 """
 import os
 
@@ -106,6 +107,17 @@ elif HOW == "levels":
         _, again = play(["-warp", str(number), "-maxtics", "3", "+domposts", "4" if number == 902 else "3"], "again.txt")
         if again[-1] != tics[-1]:
             dltest.fail("other posts the second time")
+elif HOW == "bots":
+    bots = [x for n in range(5) for x in ("-attic", str(5 + n), "addbot")]
+    for where, args in (("room", [room, "-warp", "1"]), ("own level", ["-warp", "901"])):
+        said, tics = play(args + ["-maxtics", "6000", "+domscore", "0"] + bots)
+        score = tics[-1][0][7:]
+        # how often each post went to a side
+        took = [sum(1 for x in changes([t[i][1] for t in tics]) if x != NOBODY) for i in range(len(tics[-1]))]
+        held = [sum(1 for t in tics for p in t if p[1] == side) for side in (BLUE, RED)]
+        print(where, "score", score, "taken", took, "held", held)
+        if min(score) < 10 or min(took) < 1 or sum(took) < 6:
+            dltest.fail("the bots do not fight for the posts")
 else:
     dltest.fail("unknown test " + HOW)
 print("PASS: " + HOW)

@@ -110,15 +110,17 @@ class ACBot : public BotAI
 
     /// 1x B_BuildTiccmd: the whole bot AI of one tic (Doom and Heretic)
     void BuildTiccmd(PlayerInfo *p);
-    /// Capture the flag: overrides where BuildTiccmd goes, when there is a flag to go for (b_flag.cpp).
+    /// Capture the flag and domination: overrides where BuildTiccmd goes (b_flag.cpp).
     void GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel);
     bool FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) const;
+    bool PostGoal(const PlayerInfo *p, vec_t<fixed_t> &to) const;
     vec_t<fixed_t> flag_goal; ///< where to, looked up now and then
     vec_t<fixed_t> flag_last; ///< where it was a tic ago
     vec_t<fixed_t> flag_step; ///< on the way there
     bool flag_going;
     const void *flag_switch;  ///< the BotNav::Switch it goes to first, or NULL
     int flag_tries;           ///< how many times that was no use
+    int flag_post;            ///< the post it has chosen
     int flag_seen, flag_look, flag_stuck, flag_rest, flag_items, flag_push; ///< tics
     bool LookForSpecialLine1x(fixed_t *x, fixed_t *y);
     bool FindNextNode();

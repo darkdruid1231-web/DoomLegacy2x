@@ -231,7 +231,7 @@ void ACBot::ResetState()
     speed_mom = 0;
     flag_going = false;
     flag_switch = NULL;
-    flag_tries = flag_push = 0;
+    flag_tries = flag_push = flag_post = 0;
     flag_seen = flag_look = flag_stuck = flag_rest = flag_items = 0;
     look_timer = 0;
     prev_attn = 0;
