@@ -29,6 +29,7 @@ struct Profile
     std::string name;
     int colour = 0;
     int skin = 0;
+    int side = 0; ///< 1 blue, 2 red (sides.h); 0: the game has no sides
     int pclass = 0; ///< index into the game's player classes
     int crosshair = 0;
     bool autoaim = true;
@@ -56,6 +57,7 @@ class Panel
     {
         NAME,
         COLOUR,
+        SIDE,
         SKIN,
         CLASS,
         CROSSHAIR,
@@ -74,6 +76,8 @@ class Panel
     Panel(const Profile &p, int skins, int classes, bool has_gyro = false) : now(p), num_skins(skins), num_classes(classes)
     {
         rows = {NAME, COLOUR};
+        if (p.side)
+            rows.push_back(SIDE);
         if (skins > 1)
             rows.push_back(SKIN);
         if (classes > 1)
@@ -206,6 +210,9 @@ class Panel
         }
         case COLOUR:
             now.colour = Round(now.colour, d, COLOURS);
+            break;
+        case SIDE:
+            now.side = 3 - now.side;
             break;
         case SKIN:
             now.skin = Round(now.skin, d, num_skins);

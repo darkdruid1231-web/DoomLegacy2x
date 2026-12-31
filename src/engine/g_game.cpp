@@ -1016,6 +1016,8 @@ PlayerInfo *GameInfo::AddPlayer(PlayerInfo *p)
     p->number = pnum;
     Players[pnum] = p;
     multiplayer = (Players.size() > 1);
+    if (server)
+        GiveSides();
 
     return p;
 }

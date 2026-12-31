@@ -24,6 +24,7 @@
 #ifndef g_player_h
 #define g_player_h 1
 
+#include "sides.h"
 #include "padbind.h"
 #include "padsetup.h"
 #include "cmdqueue.h"
@@ -71,6 +72,7 @@ class PlayerOptions
     int ptype; ///< what kind of pawn are we playing?
     int color; ///< skin color to be copied to each pawn
     int skin;  ///< skin to be copied to each pawn
+    int side = 0; ///< blue or red (sides.h), where a game has the two; the server settles "either"
 
     // Weapon preferences
     bool autoaim;                         ///< using autoaim?
@@ -288,6 +290,8 @@ class PlayerInfo : public NetConnection
 
     void SavePawn();
     void LoadPawn();
+    int Color() const; ///< the one they are seen in: that of their side, or their own
+    void SetOptions(const PlayerOptions &o);
     void ApplyLook(); ///< the pawn takes on the colour and skin of the options
 
     // Stub method for networking disabled builds

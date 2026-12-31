@@ -152,14 +152,9 @@ bool ACBot::ReachablePoint(fixed_t x, fixed_t y)
 /// 1x player_to_team_bot: the team of a player for the bots
 static byte TeamOf(const PlayerInfo *p)
 {
-    switch (cv_teamplay.value)
-    {
-    case 1:
-        return p->options.skin; // teams by skin
-    case 2:
-        return p->options.color; // teams by color
-    }
-    return 0xFF; // no teams
+    // 1x looks at the skin in a game of teams by color and the other way round, so its bots take
+    // everybody with the same skin for a friend.  That is not repeated.
+    return cv_teamplay.value ? p->team : 0xFF;
 }
 
 /// Periodic value: 0..255, individualized for each id and mobj. 1x uses the address of the mobj

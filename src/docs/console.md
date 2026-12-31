@@ -193,7 +193,8 @@ Using these variables you can change many aspects of the game itself. For obviou
 | Variable | Type | Definition |
 |---|---|---|
 | `deathmatch <0\|1\|2\|3>` | int | Set the game type: 0=coop, 1/2/3=different kinds of deathmatch. |
-| `teamplay <0\|1\|2>` | int | 0: no teams, free-for-all. 1: teamplay, use color to identify teams. 2: teamskin, using skins to identify teams. |
+| `teamplay <0\|1\|2\|3>` | int | 0: no teams, free-for-all. 1: teamplay, use color to identify teams. 2: teamskin, using skins to identify teams. 3 (`Sides`): blue against red; everybody picks a side and bots even them out. |
+| `side <blue\|red>` | - | With `teamplay Sides`, go over to that side. Without an argument, lists who is on which. |
 | `teamdamage` | bool | Whether members of the same team can hurt one another. |
 | `hiddenplayers` | bool | Are the other players visible in the automap? Also determines if you can switch to their POV using spy mode. Usually enabled in deathmatch. |
 | `exitmode` | int | How map exits work: 0=disabled, 1=everyone exits when first activated, 2=only activating player exits, 3=nobody exits until EVERYONE has reached an exit. |

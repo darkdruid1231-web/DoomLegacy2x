@@ -295,8 +295,9 @@ byte *spritepres_t::Translation(const Actor *p) const
     {
         if (pp->player)
         {
-            if (pp->player->options.color > 0 && pp->player->options.color < MAXSKINCOLORS)
-                drawcolor = pp->player->options.color;
+            const int seen = pp->player->Color();
+            if (seen > 0 && seen < MAXSKINCOLORS)
+                drawcolor = seen;
             sk = R_SkinByIndex(pp->player->options.skin);
         }
         if (!sk)

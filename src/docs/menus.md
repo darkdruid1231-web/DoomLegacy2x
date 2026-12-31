@@ -107,6 +107,7 @@ shows who is there already; `S` or A starts at once.
 | Join | Start or A on a controller without a player | `+` adds a player without one |
 | Ready | A | Enter |
 | Color | left and right | `Y`, then Color |
+| Side, in blue against red | left and right | `S` |
 | Name, skin and the rest | Y, in your own part of the picture; everybody at once | `Y` |
 | Leave | B | `X` removes the chosen player |
 | Start | Start | `P` |
@@ -119,6 +120,12 @@ the title menu is again for one, with the rules as they were. Joining during a l
 There are 19 colors. The first 11 are those of Doom Legacy 1.x, with their numbers; the others
 are made from the closest colors in the palette of the game (`include/skincolors.h`). In team
 play by color each is a team.
+
+**Blue against red** (Teams on the page with the rules, `teamplay Sides`) has two sides. In "Who is
+playing?" left is blue and right is red, and the middle leaves it to the game, which puts you where
+fewer are. Bots fill up the smaller side, and change over when people come or go. Marines, names and
+lists have the color of the side; your own color is kept for other games. During a game, change
+sides in your player page or with `side red`. `include/sides.h` has the rule for who goes where.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the

@@ -464,6 +464,7 @@ TEST(PlayerOptionsWire, RoundTripAndACutOffTail)
     PlayerOptions a("Alpha");
     a.color = 4;
     a.skin = 2;
+    a.side = sides::RED;
     a.messagefilter = 1;
     uint8_t buf[256];
     lnet::BitStream w(buf, sizeof(buf));
@@ -474,6 +475,7 @@ TEST(PlayerOptionsWire, RoundTripAndACutOffTail)
     EXPECT_EQ("Alpha", b.name);
     EXPECT_EQ(4, b.color);
     EXPECT_EQ(2, b.skin);
+    EXPECT_EQ(int(sides::RED), b.side);
     EXPECT_EQ(1, b.messagefilter);
 
     uint8_t shortb[4] = {'A', 0}; // name only

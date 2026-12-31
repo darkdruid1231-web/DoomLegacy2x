@@ -20,6 +20,8 @@ smooth  two clients on an uneven connection; the first one runs the tics on an e
 repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
         player moved, or every monster killed) and the server has to put it right.
 dm      three clients in a deathmatch: dying, respawning and frags.
+sides   as dm with one client, two bots and blue against red.  Another client joins the running game,
+        and the first one changes sides: all must agree on who is where, by their dumps and by name.
 bots    two clients, and the server adds two bots.
 split   two clients, the first with two players on one screen.
 orders  two clients; the server kills a player, then every monster.
@@ -120,6 +122,9 @@ elif SCENARIO in ("repair_nudge", "repair_massacre"):
     s.update(TICS=900, LIMIT=200)  # repair is on by default
 elif SCENARIO == "dm":
     s.update(CLIENTS=3, TICS=1200, SERVER_ARGS="-warp 11 -skill 4 -deathmatch -debug game")
+elif SCENARIO == "sides":
+    s.update(CLIENTS=1, TICS=1100, SERVER_ARGS="-warp 11 -skill 4 -deathmatch -debug game +teamplay Sides", ATTIC="700 side",
+             JOIN_AT=(200,), JOIN_TICS=600)
 elif SCENARIO == "bots":
     s.update(TICS=900, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="5 addbot; addbot")
 elif SCENARIO == "split":
@@ -270,7 +275,8 @@ def server_args():
             hosted += ["+sv_nexthost", str(NEXT_HOST)]
     return (["-statedump", path("server.txt")] + hosted
             + ["-server", str(players), "-port", str(PORT), "-netpace", "28", "-maxtics", str(TICS * 3)]
-            + SERVER_ARGS.split() + attic)
+            + SERVER_ARGS.split() + attic
+            + (["-attic", "5", "addbot; addbot"] if SCENARIO == "sides" else []))
 
 
 server = start("server", server_args(), "server.log")
@@ -317,6 +323,8 @@ def client(number, tics, extra=()):
         args = ["-desync", "150", REPAIR] + args
     if CLASSES:
         args = ["-pclass", str((number - 1) % 3)] + args
+    if SCENARIO == "sides" and number == 1:
+        args = ["-attic", "300", "side red", "-attic", "330", "side blue", "-attic", "700", "side"] + args
     if SCENARIO == "split" and number == 1:
         args = ["-splitscreen"] + args
     # the first one in will be the next host: it listens here, and stays to the end
@@ -624,6 +632,13 @@ def logged(text):
     """Did the server and the first client both write it?"""
     return text in dltest.read(path("server.log")) and told(1, text)
 
+
+if SCENARIO == "sides":
+    where = grep(server_log(), ": Blue", ": Red")
+    if len(where) != 4 or where != grep(client_log(1), ": Blue", ": Red"):
+        dltest.fail("who is on which side:\n%s\nclient 1:\n%s" % ("\n".join(where), "\n".join(grep(client_log(1), ": Blue", ": Red"))))
+    if sum(": Blue" in x for x in where) != 2:
+        dltest.fail("the sides are not even")
 
 if SCENARIO == "maps" and not logged("everyone wants to skip"):
     dltest.fail("the players did not vote to skip")

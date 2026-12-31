@@ -101,7 +101,7 @@ enum LobbyKey
     LOBBY_READY,
     LOBBY_BACK, ///< not ready after all, or leaves
     LOBBY_START,
-    LOBBY_LEFT, ///< another color
+    LOBBY_LEFT, ///< another color, or side
     LOBBY_RIGHT
 };
 /// It is on the screen, and no question over it.
@@ -110,6 +110,8 @@ int LobbyPlayers();
 /// One more player.  Returns their number from 0, or -1 when it is full.
 int LobbyAdd();
 void LobbyPress(int seat, LobbyKey key);
+/// Which color the player of a seat will have in the game that is being set up.
+int LobbyColor(int seat);
 //@}
 
 std::string Describe();

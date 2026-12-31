@@ -160,6 +160,29 @@ void Command_Frags_f()
         CONS_Printf("%s\n", lines[i].c_str());
 }
 
+// changes over in a game of blue against red, or says who is where
+void Command_Side_f()
+{
+    if (cv_teamplay.value != sides::TEAMPLAY)
+    {
+        CONS_Printf("side blue|red : change sides, in a game with teamplay Sides\n");
+        return;
+    }
+    const std::string to = COM.Argc() > 1 ? COM.Argv(1) : "";
+    if (to != "blue" && to != "red")
+    {
+        for (auto &i : game.Players)
+            CONS_Printf("%s: %s\n", i.second->name.c_str(), i.second->team ? sides::Name(i.second->team) : "no side");
+        return;
+    }
+    for (int i = 0; i < NUM_LOCALHUMANS; i++)
+        if (com_player && LocalPlayers[i].info == com_player)
+        {
+            LocalPlayers[i].side = to == "blue" ? sides::BLUE : sides::RED;
+            LocalPlayers[i].UpdatePreferences();
+        }
+}
+
 // prints the frag table of the teams (1x d_netcmd.c:895 Command_TeamFrags_f, hu_stuff.c:1184)
 void Command_TeamFrags_f()
 {

@@ -205,6 +205,11 @@ class GameInfo
     /// Builds the team table for the teamplay mode and puts each player in his team (team 0 =
     /// unteamed). 1x derives the team from the player color (teamplay 1) or skin (2).
     void AssignTeams();
+    /// In a game of blue against red the server gives a side to everyone without one and lets bots
+    /// even them out.  Puts all in their teams at once: every machine calls it for the same tic.
+    void GiveSides();
+    /// A new level or game begins, for the teams too.
+    void ClearTeamScores();
 
     // in g_mapinfo.cpp
     int Read_MAPINFO();

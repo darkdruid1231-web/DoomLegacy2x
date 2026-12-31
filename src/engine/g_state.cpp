@@ -55,7 +55,8 @@
 void GameInfo::AssignTeams()
 {
     int mode = cv_teamplay.value;
-    size_t n = mode ? TeamInfo::NUM_COLORS + 1 : 0;
+    const bool two = mode == sides::TEAMPLAY;
+    size_t n = two ? sides::NUM_SIDES : mode ? TeamInfo::NUM_COLORS + 1 : 0;
 
     if (teams.size() != n)
     {
@@ -69,23 +70,51 @@ void GameInfo::AssignTeams()
     {
         if (!teams[i])
             teams[i] = new TeamInfo;
-        teams[i]->color = (i > 0) ? int(i) - 1 : 0;
-        teams[i]->name = (i == 0) ? "Unteamed" : TeamInfo::ColorName(int(i) - 1);
+        teams[i]->color = i == 0 ? 0 : two ? sides::Color(int(i)) : int(i) - 1;
+        teams[i]->name = i == 0 ? "Unteamed" : TeamInfo::ColorName(teams[i]->color);
     }
 
     for (player_iter_t it = Players.begin(); it != Players.end(); it++)
     {
         PlayerInfo *p = it->second;
         if (!mode)
-        {
             p->team = 0;
-            continue;
-        }
-        int id = (mode == 1) ? p->options.color : p->options.skin;
-        if (id < 0)
-            id = 0;
-        p->team = 1 + id % TeamInfo::NUM_COLORS;
+        else if (two)
+            p->team = sides::Real(p->options.side) ? p->options.side : 0;
+        else
+            p->team = 1 + max(0, mode == 1 ? p->options.color : p->options.skin) % TeamInfo::NUM_COLORS;
+        if (p->pawn)
+            p->pawn->team = p->team;
     }
+}
+
+void GameInfo::GiveSides()
+{
+    if (server && cv_teamplay.value == sides::TEAMPLAY && !demoplayback)
+    {
+        std::vector<sides::Member> all;
+        std::vector<PlayerInfo *> who;
+        for (auto &i : Players)
+            if (i.second && i.second->playerstate != PST_REMOVE && !i.second->spectator)
+            {
+                all.push_back({i.second->options.side, i.second->bot});
+                who.push_back(i.second);
+            }
+        sides::Fill(all);
+        for (size_t i = 0; i < all.size(); i++)
+            who[i]->options.side = all[i].side;
+    }
+    AssignTeams();
+    for (auto &i : Players)
+        if (i.second)
+            i.second->ApplyLook();
+}
+
+void GameInfo::ClearTeamScores()
+{
+    for (TeamInfo *t : teams)
+        if (t)
+            t->score = 0;
 }
 
 // WARNING : check cv_fraglimit>0 before call this function !
@@ -213,7 +242,7 @@ int GameInfo::GetFrags(fragsort_t **fragtab, int type)
         {
             PlayerInfo *p = u->second;
             ft[i].num = p->number;
-            ft[i].color = p->options.color;
+            ft[i].color = p->Color();
             ft[i].name = p->name.c_str();
         }
 
@@ -448,6 +477,8 @@ void GameInfo::Ticker()
             p->Reset(!currentcluster->keepstuff, true);
 
             // normal individual mapchange
+            if (m->state == MapInfo::MAP_UNLOADED)
+                ClearTeamScores();
             if (!m->Activate(p))
                 I_Error("Darn!\n");
         }

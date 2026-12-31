@@ -129,6 +129,7 @@ void PlayerOptions::Write(BitStream *stream)
     stream->write(ptype);
     stream->write(color);
     stream->write(skin);
+    stream->write(uint8_t(side));
 
     // bool would be widened to a 32 bit int by write() while Read() takes one byte
     stream->write(uint8_t(autoaim));
@@ -151,14 +152,16 @@ bool PlayerOptions::Read(BitStream *stream)
         return false;
     name = temp;
 
-    // ptype, color, skin, autoaim, weapon switch, one byte per weapon, message filter
-    const size_t tail = (4 + 4 + 4 + 1 + 1 + NUMWEAPONS + 4) * 8;
+    // ptype, color, skin, side, autoaim, weapon switch, one byte per weapon, message filter
+    const size_t tail = (4 + 4 + 4 + 1 + 1 + 1 + NUMWEAPONS + 4) * 8;
     if (stream->getRemainingBits() < tail)
         return false;
 
     stream->read(&ptype);
     stream->read(&color);
     stream->read(&skin);
+    const uint8_t s = stream->readUInt8();
+    side = sides::Real(s) ? s : int(sides::EITHER);
 
     stream->read(&autoaim);
     stream->read(&originalweaponswitch);
@@ -176,6 +179,7 @@ void PlayerOptions::Write(DoomLegacy::ISerializer &s)
     s.write(static_cast<int32_t>(ptype));
     s.write(static_cast<int32_t>(color));
     s.write(static_cast<int32_t>(skin));
+    s.write(static_cast<int32_t>(side));
 
     s.writeBool(autoaim);
     s.writeBool(originalweaponswitch);
@@ -197,6 +201,7 @@ void PlayerOptions::Read(DoomLegacy::ISerializer &s)
     ptype = static_cast<int>(s.readInt32());
     color = static_cast<int>(s.readInt32());
     skin = static_cast<int>(s.readInt32());
+    side = static_cast<int>(s.readInt32());
 
     autoaim = s.readBool();
     originalweaponswitch = s.readBool();
@@ -273,12 +278,14 @@ void LocalPlayerInfo::UpdatePreferences()
 
     if (game.server)
     {
-        info->options = *this;
+        info->SetOptions(*this);
         info->name = name;
-        info->ApplyLook();
         info->setMaskBits(PlayerInfo::M_IDENTITY);
         if (game.netgame && game.net)
             game.net->SV_SendRoster(); // everybody learns what they look like
+        else
+            game.GiveSides();
+        info->ApplyLook();
     }
     else
         game.net->SendPlayerOptions(info->number, *this);
@@ -861,11 +868,25 @@ void PlayerInfo::LoadPawn()
     ApplyLook();
 }
 
+int PlayerInfo::Color() const
+{
+    return cv_teamplay.value == sides::TEAMPLAY && sides::Real(team) ? sides::Color(team) : options.color;
+}
+
+/// What a player asks for.  Who does not care for a side keeps the one they were given.
+void PlayerInfo::SetOptions(const PlayerOptions &o)
+{
+    const int side = options.side;
+    options = o;
+    if (!sides::Real(options.side))
+        options.side = side;
+}
+
 /// The pawn takes on the player's colour and skin (the latter for the status bar face).
 void PlayerInfo::ApplyLook()
 {
     if (!pawn || !pawn->pres)
         return;
-    pawn->pres->color = options.color;
+    pawn->pres->color = Color();
     pawn->skin = R_SkinByIndex(options.skin);
 }

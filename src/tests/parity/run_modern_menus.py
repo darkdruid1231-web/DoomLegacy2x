@@ -19,6 +19,7 @@ Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|
 """
 import glob
 import os
+import re
 import struct
 
 import dltest
@@ -185,6 +186,17 @@ elif HOW == "lobby":
            "type:p -> closed", "esc -> Paused / Resume", "look -> Player 3 / Name = Sarge")
     if '"deathmatch" is "1"' not in open(os.path.join(T, "stdout.txt"), errors="replace").read():
         dltest.fail("it is no deathmatch")
+    # blue against red: left and right are the sides, and a side can also be "either"
+    said = play(to + "right enter wait:3 pgdn " + "down " * 6 + "right look up up up up up up enter wait:3 " + three +
+                "pad:2:dpright wait:9 pad:3:dpleft wait:9 type:s type:s pad:3:dpright wait:9 pad:2:dpright wait:9 "
+                "pad:3:dpright wait:9 pad:2:a wait:9 pad:3:a wait:9 enter type:p wait:60 do:side", args=["-attic", "20", "teamplay"])
+    expect(said, "look -> Play on this screen: Deathmatch / Teams = Blue against red",
+           "pad:2:dpright -> Who is playing? 1- 2r- 3- / Doomguy", "pad:3:dpleft -> Who is playing? 1- 2r- 3b- / Doomguy",
+           "type:s -> Who is playing? 1b- 2r- 3b- / Doomguy", "type:s -> Who is playing? 1r- 2r- 3b- / Doomguy",
+           "pad:3:dpright -> Who is playing? 1r- 2r- 3- / Doomguy", "pad:2:dpright -> Who is playing? 1r- 2r- 3- / Doomguy")
+    log = dltest.read(os.path.join(T, "stdout.txt"))
+    if '"teamplay" is "3"' not in log and '"teamplay" is "Sides"' not in log or "Ranger: Red" not in log or "Sarge: Red" not in log:
+        dltest.fail("the game does not have the sides that were chosen")
     # somebody who comes late still gets in, as this is no network game
     said = play(to + "enter wait:3 enter wait:3 " + "type:+ enter right enter type:p wait:60 pad:2:on wait:5 pad:2:start wait:9 pad:3:on "
                 "wait:5 pad:3:start wait:20 esc down down down enter pgup look")
@@ -208,7 +220,7 @@ elif HOW == "hosting":
     expect(said, "enter -> What will you play? / Co-op", "enter -> Host on your network: Co-op / Who is playing?",
            "down -> Host on your network: Co-op / Skill = Bring on the pain.", "down -> Host on your network: Co-op / Friendly fire = Off",
            "right -> What will you play? / Deathmatch", "down -> Host on your network: Deathmatch / Monsters = Off",
-           "down -> Host on your network: Deathmatch / Frag limit = 0", "right -> Host on your network: Deathmatch / Teams = Same color",
+           "down -> Host on your network: Deathmatch / Frag limit = 0", "right -> Host on your network: Deathmatch / Teams = Blue against red",
            "down -> Host on your network: Deathmatch / Friendly fire = Off",
            "enter -> Host on your network: Network / Name = Doom Legacy server!!",
            "left -> Host on your network: Network / Wait for = Nobody", "enter -> Play on this screen: Co-op / Who is playing?",
@@ -233,6 +245,16 @@ elif HOW == "match":
     play("wait:20 do:deathmatch=1 do:fraglimit=1 " + "do:addbot wait:3 " * 7 + "wait:9000", args=["-warp", "1", "1", "-nomonsters"])
     if "StartMusic: D_INTER" not in log():
         dltest.fail("no frags, or the frag limit does not end the level")
+    # blue against red: bots go after the other side, and both begin the next level with nothing, so
+    # that a limit they had reached does not end it at once
+    play("wait:20 do:deathmatch=1 do:teamplay=Sides " + "do:addbot wait:3 " * 5 + "do:side wait:6000 do:teamfrags do:exitlevel wait:90 "
+         "do:fraglimit=1 enter wait:9 enter wait:25", args=["-warp", "1", "1", "-nomonsters"])
+    if log().count(": Blue") != 3 or log().count(": Red") != 3:
+        dltest.fail("the sides are not even")
+    if not re.search(r"^Blue +\d+ +[1-9]|^Red +[1-9]", log(), re.M):
+        dltest.fail("no frags for a side")
+    if log().count("StartMusic: D_INTER") != 1:
+        dltest.fail("the frags of one level count in the next one")
     for wait, ends in (600, 0), (9000, 1):
         play("wait:20 do:deathmatch=1 do:fraglimit=50 do:timelimit=1 wait:%d" % wait, args=["-warp", "1", "1"])
         if ("StartMusic: D_INTER" in log()) != ends:

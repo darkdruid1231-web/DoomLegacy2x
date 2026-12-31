@@ -235,7 +235,7 @@ void Notice(const std::string &text)
         {
             // the number is for the console
             const std::string what = text.substr(0, text.find(" (player "));
-            Tell({{p.second->name, p.second->options.color}, {Plain(what.substr(min(what.size(), p.second->name.size()))), -1}});
+            Tell({{p.second->name, p.second->Color()}, {Plain(what.substr(min(what.size(), p.second->name.size()))), -1}});
             return;
         }
     Tell({{Plain(text), -1}});

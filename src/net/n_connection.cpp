@@ -359,7 +359,7 @@ bool LConnection::readConnectRequest(lnet::BitStream *stream, const char **error
         PlayerInfo *p = slot[i];
         if (p)
         {
-            p->options = opts[i];
+            p->SetOptions(opts[i]);
             p->name = opts[i].name;
             p->connection = this;
             p->client_hash = remoteAddress.hash();
