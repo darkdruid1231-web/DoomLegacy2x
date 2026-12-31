@@ -153,8 +153,9 @@ and while both sides are there nothing moves. Each post gives its side a point e
 give none; the first to 100 wins. The top corner shows both scores and the posts: blue is a square, red a
 diamond, nobody's a dashed circle. Signs show the way to every post, through walls for both sides, but
 never who is there. It is played on any level: where none are marked, the game picks places far from each
-other (`Map::ChoosePosts` in `engine/dom.cpp`). The end screen says who held which post when. Bots do not
-go for posts yet.
+other (`Map::ChoosePosts` in `engine/dom.cpp`). The end screen says who held which post when. Bots play
+it too (`engine/bots/b_flag.cpp`): they spread out over the posts that are not theirs or are being taken,
+and stay in the ring of the one they guard.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the

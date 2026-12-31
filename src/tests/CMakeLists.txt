@@ -700,7 +700,7 @@ foreach(_s rules drop limit save bots own)
 endforeach()
 
 # Domination: taking and holding posts, the end of a level, a saved game, and where posts are on any level.
-foreach(_s rules limit save levels)
+foreach(_s rules limit save levels bots)
   add_test(NAME domination_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_domination.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

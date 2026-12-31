@@ -4,15 +4,16 @@
 // GNU General Public License v2 or later.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief Bots in capture the flag: where they go.
+/// \brief Bots in capture the flag and domination: where they go.
 ///
 /// The old AI goes on looking around, choosing weapons and shooting.  Here only its walking is
-/// replaced, when there is a flag to take, bring home, protect or get back.
+/// replaced, when there is a flag to take, bring home, protect or get back, or a post to take or hold.
 
 #include "acbot.h"
 #include "b_nav.h"
 #include "ctf.h"
 #include "cvars.h"
+#include "dom.h"
 #include "command.h"
 #include "d_ticcmd.h"
 #include "g_game.h"
@@ -25,6 +26,42 @@
 static bool Counts(const PlayerInfo *p)
 {
     return p->pawn && !p->spectator && p->pawn->health > 0;
+}
+
+/// Which post to go to.  The bots of a side choose one after the other, so that they spread out.
+bool ACBot::PostGoal(const PlayerInfo *p, vec_t<fixed_t> &to) const
+{
+    const int own = p->team;
+    std::vector<int> going(mp->posts.size());
+    for (const PlayerInfo *o : mp->players)
+    {
+        if (!o->bot || o->team != own || o->spectator || !o->pawn)
+            continue;
+        size_t best = 0;
+        fixed_t least = fixed_t::FMAX;
+        for (size_t i = 0; i < mp->posts.size(); i++)
+        {
+            const dom::Post &post = mp->posts[i];
+            // one that is ours and left alone is only worth a guard
+            const bool wanted = post.owner != own || post.taker != sides::EITHER;
+            fixed_t cost = P_XYdist(o->pawn->pos, post.pos) + fixed_t((wanted ? 0 : 3000) + 1200 * going[i]);
+            // not changing its mind half way
+            if (o == p && flag_going && flag_post == int(i))
+                cost -= 300;
+            if (cost < least)
+            {
+                least = cost;
+                best = i;
+            }
+        }
+        going[best]++;
+        if (o == p)
+        {
+            to = mp->posts[best].pos;
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Where to go now, and how near is near enough.  False: do as in any game.
@@ -88,7 +125,8 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) c
 
 void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
 {
-    if (mp->flags.empty() || !sides::Real(p->team) || !Counts(p))
+    const bool posts = !mp->posts.empty();
+    if ((mp->flags.empty() && !posts) || !sides::Real(p->team) || !Counts(p))
         return;
 
     if (flag_rest > 0)
@@ -96,7 +134,7 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         flag_rest--; // it was stuck: the old way for a moment
         return;
     }
-    const bool carrying = mp->CarriedFlag(p) != 0;
+    const bool carrying = !posts && mp->CarriedFlag(p) != 0;
 
     // what lies near the way is worth it, but not for ever
     const Actor *item = tic_task == BB_get_item && best_item ? best_item : NULL;
@@ -112,17 +150,27 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     if (--flag_look < 0)
     {
         flag_look = 7;
-        // it has to spot who has its flag, and forgets them after three seconds
-        const ctf::Flag &mine = mp->flags[p->team];
-        const PlayerInfo *thief = mine.state == ctf::CARRIED ? game.FindPlayer(mine.carrier) : NULL;
-        if (!thief || !thief->pawn)
-            flag_seen = 0;
-        else if (mp->CheckSight(pawn, thief->pawn))
-            flag_seen = 3 * TICRATE;
+        fixed_t within = 0;
+        if (posts)
+        {
+            flag_going = PostGoal(p, flag_goal);
+            for (size_t i = 0; flag_going && i < mp->posts.size(); i++)
+                if (mp->posts[i].pos.x == flag_goal.x && mp->posts[i].pos.y == flag_goal.y)
+                    flag_post = int(i);
+        }
         else
-            flag_seen = max(0, flag_seen - 8);
-        fixed_t within;
-        flag_going = FlagGoal(p, flag_goal, within) && P_XYdist(pawn->pos, flag_goal) > within;
+        {
+            // it has to spot who has its flag, and forgets them after three seconds
+            const ctf::Flag &mine = mp->flags[p->team];
+            const PlayerInfo *thief = mine.state == ctf::CARRIED ? game.FindPlayer(mine.carrier) : NULL;
+            if (!thief || !thief->pawn)
+                flag_seen = 0;
+            else if (mp->CheckSight(pawn, thief->pawn))
+                flag_seen = 3 * TICRATE;
+            else
+                flag_seen = max(0, flag_seen - 8);
+            flag_going = FlagGoal(p, flag_goal, within) && P_XYdist(pawn->pos, flag_goal) > within;
+        }
         if (flag_going)
         {
             if (!mp->botnav)
@@ -211,6 +259,17 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
             flag_stuck = 0;
             flag_rest = 3 * TICRATE;
         }
+    }
+
+    // at a post it stays in the ring, and only steps from side to side when somebody is there to hit it
+    if (posts && !flag_switch && P_XYdist(pawn->pos, flag_goal) < dom::RING / 2 &&
+        abs((pawn->pos.z - flag_goal.z).floor()) <= dom::LOW)
+    {
+        cmd->forward = 0;
+        cmd->side = fights ? ((mp->maptic / 12 + p->number) & 1 ? 25 : -25) : 0;
+        cmd->buttons &= ~(ticcmd_t::BT_JUMP | ticcmd_t::BT_USE);
+        flag_stuck = 0;
+        return;
     }
 
     // walks where it must while it looks at whom it fights
