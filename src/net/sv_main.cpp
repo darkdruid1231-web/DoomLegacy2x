@@ -183,7 +183,7 @@ static void Legacy_allownewplayers() { Legacy_Set(cv_allownewplayers); }
 static void Legacy_maxplayers() { Legacy_Set(cv_maxplayers); }
 
 // game rules
-CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, NULL}};
+CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, "Sides"}, {4, NULL}};
 CV_PossibleValue_t deathmatch_cons_t[] = {{0, "Coop"}, {1, "1"}, {2, "2"}, {3, "3"}, {0, NULL}};
 CV_PossibleValue_t fraglimit_cons_t[] = {{0, "MIN"}, {1000, "MAX"}, {0, NULL}};
 CV_PossibleValue_t exitmode_cons_t[] = {
@@ -392,7 +392,10 @@ static void MBF_OnChange()
 void TeamPlay_OnChange()
 {
     // 1x d_netcmd.c TeamPlay_OnChange: the team names follow the mode (color or skin).
-    game.AssignTeams();
+    if (game.server && game.netgame && game.net)
+        game.net->SV_SendRoster(); // everybody learns who plays for which side
+    else
+        game.GiveSides();
 }
 
 void Deathmatch_OnChange()
@@ -690,6 +693,7 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
 
     for (player_iter_t i = Players.begin(); i != Players.end(); i++)
         i->second->Reset(true, true);
+    ClearTeamScores();
     // TODO need we nuke pawns too?
 
     initial_map = FindMapInfo(mapnumber);
@@ -860,6 +864,7 @@ void Command_MapInfo_f();
 void Command_Players_f();
 void Command_Frags_f();
 void Command_TeamFrags_f();
+void Command_Side_f();
 void Command_PlayerInfo_f();
 
 void Command_Pause_f();
@@ -975,6 +980,7 @@ void SV_Init()
     COM.AddCommand("exitlevel", Command_ExitLevel_f);
     COM.AddCommand("turbo", Command_Turbo_f);
     COM.AddCommand("teamfrags", Command_TeamFrags_f);
+    COM.AddCommand("side", Command_Side_f);
     COM.AddCommand("playerinfo", Command_PlayerInfo_f);
 
     // game management (server only)

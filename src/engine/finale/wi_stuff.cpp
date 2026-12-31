@@ -1123,7 +1123,7 @@ void Intermission::DrawCoopStats()
         for (int i = 0; i < n; i++, y += spacing)
         {
             // a square of the player's colour, then the name
-            V_DrawFill(20, int(y), 6, 6, translationtables[plrs[i]->options.color % MAXSKINCOLORS][116]);
+            V_DrawFill(20, int(y), 6, 6, translationtables[plrs[i]->Color() % MAXSKINCOLORS][116]);
             font_t::GetMenuFont()->DrawString(30, y, plrs[i]->options.name.c_str(), FB);
 
             number(right[0], y, va("%d%%", cnt[i].kills));

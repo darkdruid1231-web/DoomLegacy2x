@@ -665,7 +665,7 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
-foreach(_s vote_late smooth repair_nudge repair_massacre dm bots split orders hosted_bots crowd
+foreach(_s vote_late smooth repair_nudge repair_massacre dm sides bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
            migrate_ping migrate_prefer migrate_unreachable migrate_unheard
            migrate_handover migrate_halfway)
@@ -767,7 +767,7 @@ foreach(_g heretic hexen)
 endforeach()
 
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
-foreach(_s combat join kick maps vote repair_massacre dm bots hosted_bots crowd
+foreach(_s combat join kick maps vote repair_massacre dm sides bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   add_test(NAME enet_netsim_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
@@ -1242,6 +1242,14 @@ target_include_directories(test_fragtable_gtest PRIVATE
 )
 target_link_libraries(test_fragtable_gtest PRIVATE gtest)
 add_test(NAME fragtable_gtest COMMAND test_fragtable_gtest)
+
+# test_sides_gtest — who plays for blue and who for red.
+add_executable(test_sides_gtest unit/test_sides_gtest.cpp)
+target_include_directories(test_sides_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_sides_gtest PRIVATE gtest gtest_main)
+add_test(NAME sides_gtest COMMAND test_sides_gtest)
 
 # test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
 add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)

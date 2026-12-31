@@ -990,7 +990,7 @@ void LNetInterface::DeliverChat(int from, int to, const std::string &msg)
                                 TeamOf(LocalPlayers[j].info->number)))
         {
             std::string line = netchat::Format(f->second->name, target, text);
-            if (!chat::Heard(f->second->name, f->second->options.color, target != 0, text))
+            if (!chat::Heard(f->second->name, f->second->Color(), target != 0, text))
                 CONS_Message("%s", line.c_str());
             if (chat_hook)
                 chat_hook(line);
@@ -1116,6 +1116,7 @@ void LNetInterface::SV_HandleConnectRequest(ENetPeer *peer, BitStream *stream)
 
 void LNetInterface::SV_SendRoster(LConnection *only)
 {
+    game.GiveSides(); // everyone learns the same teams
     uint8_t buf[4096];
     lnet::BitStream bs(buf, sizeof(buf));
     bs.write(U8(PKT_ROSTER_S2C));
@@ -1179,6 +1180,7 @@ void LNetInterface::CL_HandleGameStart(BitStream *stream)
     for (GameInfo::player_iter_t i = game.Players.begin(); i != game.Players.end(); i++)
         if (i->second)
             i->second->Reset(true, true);
+    game.ClearTeamScores();
     for (int j = 0; j < NUM_LOCALPLAYERS; j++)
         LocalPlayers[j].view_valid = false;
     game.SV_ResetScripting();
@@ -1277,6 +1279,7 @@ void LNetInterface::CL_HandleRoster(BitStream *stream)
             it->second->playerstate = PST_REMOVE;
         }
     }
+    game.GiveSides();
 }
 
 void LNetInterface::SendNetVar(U16 netid, const char *str)
@@ -1317,7 +1320,7 @@ void LNetInterface::SV_GotOptions(LConnection *c, int pnum, const PlayerOptions 
     if (o.name.empty() || o.name.size() > 32)
         return;
     std::string oldname = p->name;
-    p->options = o;
+    p->SetOptions(o);
     p->name = o.name;
     p->ApplyLook();
     if (oldname != p->name)

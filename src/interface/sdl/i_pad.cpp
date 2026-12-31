@@ -176,7 +176,7 @@ void Extras(Device &d, int seat)
         return;
     }
 
-    const int colour = p ? p->options.color : LocalPlayers[seat].color;
+    const int colour = p ? p->Color() : modern::LobbyColor(seat);
     if (colour != d.light)
     {
         const padextras::Rgb l = padextras::Light(colour);
@@ -221,6 +221,8 @@ void OpenPanel(Device &d, int seat)
     // the colour they are seen in, which may not be the saved one (two alike)
     p.colour = lp.info ? lp.info->options.color : lp.color;
     p.skin = lp.skin;
+    if (lp.info && cv_teamplay.value == sides::TEAMPLAY)
+        p.side = lp.info->team;
     p.crosshair = lp.crosshair;
     p.autoaim = lp.autoaim;
     p.rumble = lp.pad_rumble;
@@ -244,6 +246,8 @@ void ApplyPanel(const Device &d, int seat)
     lp.name = p.name;
     lp.color = p.colour;
     lp.skin = p.skin;
+    if (p.side)
+        lp.side = p.side;
     lp.crosshair = p.crosshair;
     lp.autoaim = p.autoaim;
     lp.pad_rumble = p.rumble;
@@ -804,6 +808,7 @@ bool I_PadPanel(int seat, std::vector<std::string> &lines, int &cursor)
                 case Panel::COLOUR:
                     lines.push_back(std::string("Color: ") + GetSkinColor(now.colour).name);
                     break;
+                case Panel::SIDE: lines.push_back(std::string("Side: ") + sides::Name(now.side)); break;
                 case Panel::SKIN: lines.push_back(std::string("Skin: ") + R_SkinName(now.skin)); break;
                 case Panel::CLASS:
                     lines.push_back(std::string("Species: ") +

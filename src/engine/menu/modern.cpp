@@ -1175,6 +1175,10 @@ static std::vector<Item> PlayerItems(int n)
     else
         colour.help = colour.value + ". " + colour.help;
     r.push_back(colour);
+    if (p.info && cv_teamplay.value == sides::TEAMPLAY)
+        r.push_back(Choice("Side", "Which side you are on in this game. While it lasts you wear its color.",
+                           p.info->team == sides::RED, {"Blue", "Red"}, -1,
+                           [=](int v) { set(&PlayerOptions::side, v ? sides::RED : sides::BLUE); }));
 
     if (R_NumSkins() > 1)
     {
@@ -1283,6 +1287,19 @@ static struct
 
 static int lobby = 1; ///< players
 static bool ready[NUM_LOCALHUMANS];
+
+/// The game that is being set up has a blue and a red side.
+static bool Sided()
+{
+    return !target.there && match.kind && match.teams == sides::TEAMPLAY;
+}
+
+int LobbyColor(int seat)
+{
+    const LocalPlayerInfo &p = LocalPlayers[seat];
+    return Sided() && sides::Real(p.side) ? sides::Color(p.side) : p.color;
+}
+
 static const char *const KINDS[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
 
 /// How many can play on this screen, in the game that is being set up.
@@ -1419,8 +1436,13 @@ static std::vector<Item> MatchItems(int tab)
                            [](int v) { match.frags = v; }));
         r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
                            [](int v) { match.minutes = v; }));
-        r.push_back(Choice("Teams", "Those who look alike in this way play together.", match.teams,
-                           {"Off", "Same color", "Same skin"}, 0, [](int v) { match.teams = v; }));
+        static const int kinds[] = {0, sides::TEAMPLAY, 1, 2};
+        static const char *const tell[] = {"Everyone for themselves.",
+                                           "Two sides. Everyone picks one on the next page, and bots even them out.",
+                                           "Those who chose the same color play together.", "Those who chose the same skin play together."};
+        const int now = int(std::find(kinds, kinds + 3, match.teams) - kinds);
+        r.push_back(Choice("Teams", tell[now], now, {"Off", "Blue against red", "Same color", "Same skin"}, 0,
+                           [](int v) { match.teams = kinds[v]; }));
     }
     if (!match.kind || match.teams)
         r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
@@ -1750,7 +1772,16 @@ void LobbyPress(int seat, LobbyKey key)
             break;
         case LOBBY_LEFT:
         case LOBBY_RIGHT:
-            NextColor(seat, key == LOBBY_LEFT ? -1 : 1);
+            if (Sided())
+            {
+                // as they stand on the screen: blue, either, red
+                int &side = LocalPlayers[seat].side;
+                const int at = side == sides::BLUE ? 0 : side == sides::RED ? 2 : 1;
+                static const int order[] = {sides::BLUE, sides::EITHER, sides::RED};
+                side = order[max(0, min(2, at + (key == LOBBY_LEFT ? -1 : 1)))];
+            }
+            else
+                NextColor(seat, key == LOBBY_LEFT ? -1 : 1);
             S_StartLocalAmbSound(sfx_menu_adjust);
             break;
     }
@@ -2053,7 +2084,8 @@ std::string Describe()
     const std::vector<Item> items = Items();
     if (t.page == LOBBY)
         for (int i = 0; i < lobby; i++)
-            s += " " + std::to_string(i + 1) + (ready[i] ? "+" : "-");
+            s += " " + std::to_string(i + 1) + (Sided() && LocalPlayers[i].side ? LocalPlayers[i].side == sides::BLUE ? "b" : "r" : "") +
+                 (ready[i] ? "+" : "-");
     if (t.row < int(items.size()))
     {
         s += " / " + items[t.row].name;
@@ -2362,7 +2394,7 @@ static void DrawSpeed(const std::vector<Item> &items)
 static void DrawHero(int player, float x, float y, float w, float h)
 {
     const LocalPlayerInfo &p = LocalPlayers[player];
-    DrawMarine(p.ptype, p.color, x, y, w, h);
+    DrawMarine(p.ptype, p.info ? p.info->Color() : Lobby() ? LobbyColor(player) : p.color, x, y, w, h);
 }
 
 void DrawMarine(int ptype, int color, float x, float y, float w, float h)
@@ -2955,7 +2987,7 @@ void DrawWaiting(int here, int wanted, bool host)
             all.push_back({LocalPlayers[i].name, LocalPlayers[i].color});
     for (auto &p : game.Players)
         if (p.second && p.second->playerstate != PST_REMOVE)
-            all.push_back({p.second->name, p.second->options.color});
+            all.push_back({p.second->name, p.second->Color()});
     const int places = min(16, max(int(all.size()), host ? wanted : 0));
     const float w = 574, h = min(68.0f, 540.0f / max(1, (places + 1) / 2));
     for (int i = 0; i < places; i++)
@@ -3004,8 +3036,8 @@ static void DrawLobby()
             continue;
         }
         const LocalPlayerInfo &p = LocalPlayers[i];
-        const padextras::Rgb l = padextras::Light(p.color);
-        const Rgb c = {l.r, l.g, l.b};
+        const padextras::Rgb l = padextras::Light(LobbyColor(i));
+        const Rgb c = Sided() && !p.side ? Rgb{120, 110, 100} : Rgb{l.r, l.g, l.b};
         // the keyboard and mouse go from one to the other
         if (!pad && i == Top().row && lobby > 1)
             canvas::Fill(x - 2, y - 2, cw + 4, ch + 4, MARK);
@@ -3016,6 +3048,14 @@ static void DrawLobby()
         const std::string number = "P" + std::to_string(i + 1);
         canvas::Text(HEAD, 26, x + cw - 14 - canvas::TextWidth(HEAD, 26, number), y + 32, WHITE, number, 0.7f);
 
+        if (Sided())
+        {
+            const std::string word = p.side ? std::string(sides::Name(p.side)) + " side" : "Either side";
+            const float bw = canvas::TextWidth(BODY, 22, word) + 28;
+            canvas::Pill(x + 12, y + 17, bw, 32, p.side ? c : Rgb{70, 62, 56});
+            Centred(BODY, 22, x + 12 + bw / 2, y + 33, WHITE, word);
+            AddSpot(x + 12, y + 17, bw, 32, i, 's');
+        }
         const bool wide = cw > 500;
         const float body = wide ? 190 : cw, tx = wide ? x + body + 10 : x + 14, tw = wide ? cw - body - 80 : cw - 28;
         std::vector<std::string> lines;
@@ -3087,7 +3127,7 @@ static void DrawLobby()
         Fit(BODY, 24, x + 22, y, pw - 44, Look().accent, KINDS[match.kind]);
         if (const MapInfo *m = MatchMap())
             Fit(BODY, 21, x + 22, y + 32, pw - 44, PAPER, MapTitle(m));
-        std::string rules = match.kind && match.frags ? "First to " + std::to_string(match.frags) + " frags"
+        std::string rules = match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
                                                        : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
         if (match.kind && match.minutes)
             rules += ", " + std::to_string(match.minutes) + " minutes";
@@ -3098,6 +3138,15 @@ static void DrawLobby()
             Fit(BODY, 21, x + 22, y + 88, pw - 44, PAPER,
                 std::string(match.where == LAN ? "On your network" : "Online") +
                     (match.wait ? ", waits for " + std::to_string(match.wait) + " more" : ""));
+        if (Sided())
+        {
+            int count[sides::NUM_SIDES] = {};
+            for (int i = 0; i < lobby; i++)
+                count[LocalPlayers[i].side]++;
+            Fit(BODY, 21, x + 22, y + (elsewhere ? 116 : 88), pw - 44, PAPER,
+                "Blue " + std::to_string(count[sides::BLUE]) + ", red " + std::to_string(count[sides::RED]) +
+                    (count[sides::EITHER] ? ", either " + std::to_string(count[sides::EITHER]) : ""));
+        }
     }
 
     int count = 0;
@@ -3268,10 +3317,12 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
     if (t.page == LOBBY)
     {
         if (pad)
-            return {{I_PadButtonName(A), "Ready", 0}, {"\xe2\x80\xb9 \xe2\x80\xba", "Color", 0},
+            return {{I_PadButtonName(A), "Ready", 0}, {"\xe2\x80\xb9 \xe2\x80\xba", Sided() ? "Side" : "Color", 0},
                     {I_PadButtonName(padextras::Y), "Your look", 0}, {I_PadButtonName(B), "Leave", 0},
                     {I_PadButtonName(START), target.there ? "Join" : "Start the game", 'p'}};
         h = {{"Enter", "Ready", KEY_ENTER}, {"Y", "Name, color, skin", 'y'}, {"+", "Add a player", '+'}};
+        if (Sided())
+            h.push_back({"S", "Side", 's'});
         if (t.row > 0)
             h.push_back({"X", "Remove", 'x'});
         h.push_back({"P", target.there ? "Join" : "Start", 'p'});
@@ -3763,6 +3814,14 @@ void Key(int key, int typed)
             case 'x':
             case KEY_DELETE: LobbyRemove(Top().row); return;
             case 'p': LobbyPress(0, LOBBY_START); return;
+            case 's':
+                if (Sided())
+                {
+                    int &side = LocalPlayers[Top().row].side;
+                    side = (side + 1) % sides::NUM_SIDES;
+                    S_StartLocalAmbSound(sfx_menu_adjust);
+                }
+                return;
             case 'y':
                 S_StartLocalAmbSound(sfx_menu_choose);
                 Go(PLAYER, Top().row);

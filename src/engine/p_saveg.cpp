@@ -2061,6 +2061,8 @@ int PlayerInfo::Unserialize(LArchive &a)
     a << score << kills << items << secrets << time;
 
     options.Unserialize(a);
+    // the side is not saved by itself: it is the team
+    options.side = game.teams.size() == sides::NUM_SIDES ? team : int(sides::EITHER);
 
     pawn = static_cast<PlayerPawn *>(Thinker::Unserialize(a));
     pov = static_cast<Actor *>(Thinker::Unserialize(a));
