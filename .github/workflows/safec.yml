@@ -1,0 +1,99 @@
+name: Safe C++ ratchet
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**/*.c'
+      - 'src/**/*.cc'
+      - 'src/**/*.cpp'
+      - 'src/**/*.cxx'
+      - 'src/**/*.h'
+      - 'src/**/*.hh'
+      - 'src/**/*.hpp'
+      - 'src/**/*.hxx'
+      - 'src/**/CMakeLists.txt'
+      - 'src/CMakeLists.txt'
+      - 'src/grammars/**'
+      - 'tools/safec/**'
+      - '.github/workflows/safec.yml'
+      - '.github/actions/linux-deps/**'
+  workflow_dispatch:
+
+concurrency:
+  group: safec-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ratchet:
+    name: Safe C++ ratchet
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+
+    - name: Libraries
+      uses: ./.github/actions/linux-deps
+
+    - name: Cache Safe C toolchain
+      id: safec-cache
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/.safe-c
+          ~/.local/bin/safecc
+          ~/.local/bin/safec++
+        key: ${{ runner.os }}-24.04-safec-0.5.32
+
+    - name: Install Safe C 0.5.32
+      id: safec
+      continue-on-error: true
+      run: |
+        export PATH="$HOME/.local/bin:$PATH"
+        tools/safec/install.sh
+        safec++ --version | head -2
+
+    - name: Toolchain download failed
+      if: steps.safec.outcome != 'success'
+      run: |
+        echo "::warning::Safe C 0.5.32 could not be installed (alpha toolchain). Skipping the ratchet; this does not block the pull request."
+        exit 0
+
+    - name: Configure CMake
+      if: steps.safec.outcome == 'success'
+      run: |
+        mkdir -p src/build
+        cd src/build
+        cmake -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+          -DBUILD_TESTING=OFF \
+          -DCMAKE_C_COMPILER=gcc \
+          -DCMAKE_CXX_COMPILER=g++ \
+          ..
+
+    - name: Generate grammar sources
+      if: steps.safec.outcome == 'success'
+      run: |
+        cmake --build src/build --target grammars
+
+    - name: Fetch pull request base
+      if: steps.safec.outcome == 'success' && github.event_name == 'pull_request'
+      run: git fetch origin "${{ github.base_ref }}"
+
+    - name: Check Safe C++ ratchet
+      if: steps.safec.outcome == 'success'
+      env:
+        SAFEC_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      run: |
+        export PATH="$HOME/.local/bin:$PATH"
+        extra=()
+        if [ "${{ github.event_name }}" != "pull_request" ]; then
+          extra+=(--full)
+        fi
+        python3 tools/safec/safec_ratchet.py check --base "${SAFEC_BASE:-origin/main}" "${extra[@]}"
