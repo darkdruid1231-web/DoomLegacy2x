@@ -235,12 +235,13 @@ elif HOW == "hosting":
         dltest.fail("it is no deathmatch, or waits")
 elif HOW == "flags":
     to = "wait:20 esc down down enter wait:3 enter wait:3 right right "
-    said = play(to + "enter look")  # Doom's own levels have none
-    expect(said, "right -> What will you play? / Capture the flag", "look -> What will you play? / Capture the flag")
+    said = play(to + "enter wait:3 down down look right left left look")  # Doom's own levels have none, legacy.wad brings some
+    level = "look -> Play on this screen: Capture the flag / Level = "
+    expect(said, "right -> What will you play? / Capture the flag", level + "Crossfire", level + "Two Keeps")
     room = os.path.join(T, "room.wad")
     if dltest.run(dltest.script("mk_ctf_wad.py", room, "E1M3")) != 0:
         dltest.fail("no map with flags")
-    # the only level with flags is in the list, and comes again after itself
+    # the level with flags of another file comes first, and again after itself
     said = play(to + "enter wait:3 down down down left down right down down down down right look up up up up up up up up enter wait:3 enter "
                 "type:p wait:60 do:exitlevel wait:3500",
                 args=["-file", room, "-attic", "20", "ctf; capturelimit; flagreturn; teamplay; fraglimit"])

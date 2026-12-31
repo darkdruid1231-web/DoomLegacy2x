@@ -95,6 +95,7 @@ class MapInfo
     mapstate_e state;
     class Map *me; ///< the actual running Map instance corresponding to this MapInfo
     bool found;    ///< present in the resource pool (WAD files etc.)
+    bool own_flags; ///< a capture the flag level of legacy.wad: only offered for that
 
     vector<acs_deferred_t> ACS_deferred; ///< Deferred ACS scripts for this map. Will be started
                                          ///< when the Map is launched.

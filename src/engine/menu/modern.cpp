@@ -1355,7 +1355,7 @@ static void PlayAlone()
 /// The level is there, and fits the kind of game.
 static bool Playable(const MapInfo *m)
 {
-    return m && m->found && (!match.flags || ctf::HasFlags(m));
+    return m && m->found && (match.flags ? ctf::HasFlags(m) : !m->own_flags);
 }
 
 static MapInfo *MatchMap()
@@ -2055,6 +2055,8 @@ std::string MapTitle(const MapInfo *m)
 {
     if (!m)
         return "";
+    if (m->own_flags)
+        return m->nicename;
     std::string name = m->nicename, lump = m->lumpname;
     // Doom II says "level 1: entryway"
     const std::string level = "level ";
