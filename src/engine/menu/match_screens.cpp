@@ -118,6 +118,12 @@ static int TeamScore(const PlayerInfo *p)
     return cv_teamplay.value && p->team > 0 && p->team < int(game.teams.size()) ? game.teams[p->team]->score : 0;
 }
 
+/// It is about flags: captures and returns count, not frags.
+static bool ForFlags()
+{
+    return Sides() && ctf::story.played;
+}
+
 /// The best first.
 static std::vector<const PlayerInfo *> Order(bool dm)
 {
@@ -129,6 +135,10 @@ static std::vector<const PlayerInfo *> Order(bool dm)
             return TeamScore(a) > TeamScore(b);
         if (a->team != b->team && cv_teamplay.value)
             return a->team < b->team;
+        if (ForFlags() && a->captures != b->captures)
+            return a->captures > b->captures;
+        if (ForFlags() && a->returns != b->returns)
+            return a->returns > b->returns;
         if (a->score != b->score)
             return a->score > b->score;
         return Deaths(a) < Deaths(b);
@@ -152,7 +162,7 @@ static int Place(const PlayerInfo *p)
 
 std::string PlaceAfterName(const PlayerInfo *p)
 {
-    return Active() && cv_deathmatch.value && !p->spectator ? ", " + Nth(Place(p)) : "";
+    return Active() && cv_deathmatch.value && !ForFlags() && !p->spectator ? ", " + Nth(Place(p)) : "";
 }
 
 bool Dead(const PlayerInfo *p)
@@ -525,6 +535,9 @@ static bool OnThisScreen(const PlayerInfo *p)
 static std::vector<Row> Rows(bool dm, std::vector<std::string> &heads)
 {
     heads = dm ? std::vector<std::string>{"Frags", "Deaths"} : std::vector<std::string>{"Health", "Kills", "Items"};
+    const bool flags = dm && ForFlags();
+    if (flags)
+        heads.insert(heads.begin(), {"Captures", "Returns"});
     std::vector<Row> rows;
     int side = 0;
     for (const PlayerInfo *p : Order(dm))
@@ -533,6 +546,18 @@ static std::vector<Row> Rows(bool dm, std::vector<std::string> &heads)
         {
             side = p->team;
             rows.push_back({std::string(sides::Name(side)) + " side", ColorOf(p), false, {std::to_string(TeamScore(p)), ""}, true});
+            if (flags)
+            {
+                int returns = 0, frags = 0, died = 0;
+                for (const PlayerInfo *o : Playing())
+                    if (o->team == side)
+                    {
+                        returns += o->returns;
+                        frags += o->score;
+                        died += Deaths(o);
+                    }
+                rows.back().cells = {std::to_string(TeamScore(p)), std::to_string(returns), std::to_string(frags), std::to_string(died)};
+            }
         }
         Row r = {p->name, ColorOf(p), OnThisScreen(p), {}, false};
         if (dm)
@@ -540,6 +565,8 @@ static std::vector<Row> Rows(bool dm, std::vector<std::string> &heads)
         else
             r.cells = {Dead(p) ? "down" : std::to_string(p->pawn ? max(0, p->pawn->health) : 0),
                        std::to_string(p->kills), std::to_string(p->items)};
+        if (flags)
+            r.cells.insert(r.cells.begin(), {std::to_string(p->captures), std::to_string(p->returns)});
         rows.push_back(r);
     }
     return rows;
@@ -549,7 +576,7 @@ static std::vector<Row> Rows(bool dm, std::vector<std::string> &heads)
 static float Table(float x, float y, float w, float pitch, const std::vector<std::string> &heads,
                    const std::vector<Row> &rows)
 {
-    const float size = min(25.0f, pitch * 0.62f), column = min(96.0f, w * (heads.size() > 2 ? 0.18f : 0.22f));
+    const float size = min(25.0f, pitch * 0.62f), column = min(96.0f, w * (heads.size() > 3 ? 0.145f : heads.size() > 2 ? 0.18f : 0.22f));
     auto right = [&](size_t i, float at, Rgb c, float s, const std::string &t) {
         const float edge = x + w - 12 - (heads.size() - 1 - i) * column;
         canvas::Text(BODY, s, edge - canvas::TextWidth(BODY, s, t), at, c, t);
@@ -565,7 +592,10 @@ static float Table(float x, float y, float w, float pitch, const std::vector<std
             canvas::Fill(x, y, w, pitch - 2, r.color, 0.45f);
         else if (r.mine) // red would be taken for the red side
             canvas::Fill(x, y, w, pitch - 2, two ? PAPER : Look().a, two ? 0.2f : 0.55f);
-        canvas::Fill(x + 12, y + pitch / 2 - size * 0.4f, size * 0.7f, size * 0.75f, r.color);
+        if (r.team && ForFlags())
+            DrawFlag(x + 12, y + pitch / 2 - size * 0.4f, true, size * 0.75f / 32);
+        else
+            canvas::Fill(x + 12, y + pitch / 2 - size * 0.4f, size * 0.7f, size * 0.75f, r.color);
         Fit(BODY, size, x + 20 + size * 0.8f, y + pitch / 2, w - 32 - size - heads.size() * column, r.mine || r.team ? WHITE : PAPER, r.name);
         for (size_t i = 0; i < r.cells.size() && i < heads.size(); i++)
             right(i, y + pitch / 2, r.mine || r.team ? WHITE : PAPER, size, r.cells[i]);
@@ -763,6 +793,11 @@ static void Podium(const std::vector<const PlayerInfo *> &order, float x, float 
         canvas::Fill(px + 3, top, each - 6, 5, c);
         Centred(HEAD, 44, px + each / 2, top + 38, WHITE, std::to_string(place));
         Fit(BODY, 21, px + max(8.0f, (each - canvas::TextWidth(BODY, 21, p->name)) / 2), y + h + 20, each - 14, PAPER, p->name);
+        if (!ForFlags())
+            continue;
+        const int count = p->captures ? p->captures : p->returns ? p->returns : p->score;
+        const std::string what = std::to_string(count) + (p->captures ? " capture" : p->returns ? " return" : " frag") + (count == 1 ? "" : "s");
+        Centred(BODY, 18, px + each / 2, y + h + 46, DIM, what);
     }
 }
 
@@ -1257,10 +1292,20 @@ void DrawTally(const Tally &t)
     std::string title = t.going ? "Entering " + t.next : (!dm && Hub().size() > 1 ? "Hub" : t.map) + " finished";
     if (dm)
     {
-        const bool even = order.size() > 1 && (cv_teamplay.value ? TeamScore(order[0]) == TeamScore(order[1]) && order[0]->team != order[1]->team
-                                                                  : order[0]->score == order[1]->score);
+        // the best of the others
+        const PlayerInfo *second = NULL;
+        for (const PlayerInfo *p : order)
+            if (!second && p != order[0] && (!cv_teamplay.value || p->team != order[0]->team))
+                second = p;
+        const bool even = second && (cv_teamplay.value ? TeamScore(order[0]) == TeamScore(second) : order[0]->score == second->score);
         const int team = cv_teamplay.value ? order[0]->team : 0;
         title = even ? "It is a draw" : (team > 0 && team < int(game.teams.size()) ? game.teams[team]->name : order[0]->name) + " wins";
+        if (ForFlags())
+        {
+            const int blue = game.teams[sides::BLUE]->score, red = game.teams[sides::RED]->score;
+            title = (blue == red ? "It is a draw, " : std::string(sides::Name(blue > red ? sides::BLUE : sides::RED)) + " wins ") +
+                    std::to_string(max(blue, red)) + " to " + std::to_string(min(blue, red));
+        }
         won = Sides() && !even && sides::Real(team) ? team : sides::EITHER;
     }
     float size = 54;
@@ -1279,7 +1324,8 @@ void DrawTally(const Tally &t)
         Panel(x, y, w, h, 0.9f);
         Fit(HEAD, 27, x + 22, y + 38, w - 44, Look().accent, t.map);
         const float end = Table(x + 10, y + 66, w - 20, pitch, heads, rows);
-        Fit(BODY, 22, x + 22, end + 32, w - 44, DIM, Rivals(order));
+        Fit(BODY, 22, x + 22, end + 32, w - 44, DIM, ForFlags() && !ctf::story.last.empty()
+            ? ctf::story.last + " brought the last flag home with " + std::to_string(ctf::story.health) + " health left." : Rivals(order));
     }
     else
         DrawTogether(t, order, X);

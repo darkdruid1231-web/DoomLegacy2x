@@ -31,6 +31,8 @@ extern char orig_sprnames[NUMSPRITES][5];
 namespace ctf
 {
 
+Story story;
+
 bool On()
 {
     return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value;
@@ -231,6 +233,9 @@ bool Map::CaptureLimitReached() const
 
 void Map::FlagTicker()
 {
+    if (maptic <= 1)
+        story = Story();
+    story.played = !flags.empty();
     if (flags.empty())
         return;
     for (int side : {sides::BLUE, sides::RED})
@@ -273,6 +278,8 @@ void Map::FlagTicker()
             if (own.state == HOME && Touches(w, own.mo))
             {
                 p->captures++;
+                story.last = p->name;
+                story.health = w->health;
                 if (size_t(p->team) < game.teams.size())
                     game.teams[p->team]->score++;
                 FlagHome(side);

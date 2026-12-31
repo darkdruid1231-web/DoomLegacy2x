@@ -12,6 +12,8 @@
 #ifndef ctf_h
 #define ctf_h 1
 
+#include <string>
+
 #include "sides.h"
 
 class DActor;
@@ -52,6 +54,15 @@ struct Flag
     bool may_drop = false; ///< the carrier has let go of the button since taking it
     ::DActor *mo = nullptr;
 };
+
+/// For the scores, also those at the end of a level, when its map may be gone.  Not part of the game's state.
+struct Story
+{
+    bool played = false; ///< this level is about flags
+    std::string last;    ///< who brought home the last flag, or nothing
+    int health = 0;      ///< and with how much
+};
+extern Story story;
 
 /// What happens when somebody touches a flag that nobody carries.
 enum Touch
