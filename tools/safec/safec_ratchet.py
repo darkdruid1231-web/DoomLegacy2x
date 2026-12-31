@@ -16,7 +16,6 @@ import re
 import shlex
 import subprocess
 import sys
-import tempfile
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -622,7 +621,13 @@ def examples_for(
             by_fc.get((inc["file"], inc["code"]), []),
             key=lambda d: (d["line"], d["col"]),
         )
-        for d in rows[:limit_per]:
+        chosen = rows[:limit_per]
+        # Counts ignore line numbers, so also show the last sites: a newly
+        # added index often lands at the end of the file.
+        for d in rows[-limit_per:]:
+            if d not in chosen:
+                chosen.append(d)
+        for d in chosen:
             msg = d["msg"]
             if len(msg) > 100:
                 msg = msg[:97] + "..."
