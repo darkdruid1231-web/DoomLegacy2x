@@ -119,7 +119,7 @@ class ACBot : public BotAI
     bool flag_going;
     const void *flag_switch;  ///< the BotNav::Switch it goes to first, or NULL
     int flag_tries;           ///< how many times that was no use
-    int flag_look, flag_stuck, flag_rest, flag_items, flag_push; ///< tics
+    int flag_seen, flag_look, flag_stuck, flag_rest, flag_items, flag_push; ///< tics
     bool LookForSpecialLine1x(fixed_t *x, fixed_t *y);
     bool FindNextNode();
     int TurnTowardsAngle(angle_t angle, angle_t thresh_angle);

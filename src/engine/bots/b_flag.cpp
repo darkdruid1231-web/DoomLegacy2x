@@ -35,6 +35,9 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &near) con
     const mapthing_t *home = mp->flagspots[own];
     const vec_t<fixed_t> home_pos(fixed_t(home->x), fixed_t(home->y), 0);
     near = 0;
+    // whoever has it has to bring it there
+    const mapthing_t *base = mp->flagspots[other];
+    const vec_t<fixed_t> thief = flag_seen > 0 ? mine.mo->pos : vec_t<fixed_t>(fixed_t(base->x), fixed_t(base->y), 0);
 
     // one in three stays at home; people do as they like
     int side = 0, bots = 0, me = 0;
@@ -59,16 +62,17 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &near) con
         // with nobody else to get the own flag back
         if (mine.state == ctf::CARRIED && side < 2)
         {
-            to = mine.mo->pos;
+            to = thief;
             return true;
         }
         to = home_pos;
         near = mine.state == ctf::HOME ? 0 : 200;
         return true;
     }
-    if (mine.state == ctf::CARRIED && (keeper || theirs.state == ctf::CARRIED || away(mine.mo->pos) < 1000))
+    if (mine.state == ctf::CARRIED && (keeper || theirs.state == ctf::CARRIED || (flag_seen > 0 && away(mine.mo->pos) < 1000)))
     {
-        to = mine.mo->pos;
+        to = thief;
+        near = flag_seen > 0 ? 0 : 300;
         return true;
     }
     if (keeper)
@@ -108,6 +112,15 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     if (--flag_look < 0)
     {
         flag_look = 7;
+        // it has to spot who has its flag, and forgets them after three seconds
+        const ctf::Flag &mine = mp->flags[p->team];
+        const PlayerInfo *thief = mine.state == ctf::CARRIED ? game.FindPlayer(mine.carrier) : NULL;
+        if (!thief || !thief->pawn)
+            flag_seen = 0;
+        else if (mp->CheckSight(pawn, thief->pawn))
+            flag_seen = 3 * TICRATE;
+        else
+            flag_seen = max(0, flag_seen - 8);
         fixed_t near;
         flag_going = FlagGoal(p, flag_goal, near) && P_XYdist(pawn->pos, flag_goal) > near;
         if (flag_going)

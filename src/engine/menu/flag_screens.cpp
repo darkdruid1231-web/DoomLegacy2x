@@ -134,13 +134,18 @@ void LookForFlags(const PlayerInfo *p)
         const std::string meters = std::to_string(int(away / 32)) + " m";
         vec_t<fixed_t> at = f.mo->pos;
         std::string text;
-        bool only_seen = false;
+        Actor *seen = NULL; // only while this is in sight
         if (f.state == ctf::HOME)
         {
             if (own && !carrying)
                 continue;
             text = own ? "Home, " + meters : "Take it";
-            only_seen = !own;
+            if (!own)
+            {
+                if (away > 1500)
+                    continue;
+                seen = f.mo;
+            }
             at.z += 64;
         }
         else if (f.state == ctf::DROPPED)
@@ -156,9 +161,12 @@ void LookForFlags(const PlayerInfo *p)
             text = c->name + ", " + (c->team == p->team ? std::to_string(max(0, c->pawn->health)) + " health" : meters);
             at = c->pawn->pos;
             at.z += c->pawn->height + 8;
+            // a side knows where its own carrier is; the others have to spot them
+            if (c->team != p->team)
+                seen = c->pawn;
         }
         const Spot s = InView(p, at);
-        if (only_seen && (!s.shown || away > 1500 || !p->mp->CheckSight(p->pov, f.mo)))
+        if (seen && (!s.shown || !p->mp->CheckSight(p->pov, seen)))
             continue;
         Mark k = {s.cell, s.x, s.y, 0, side, text};
         if (!s.shown)
