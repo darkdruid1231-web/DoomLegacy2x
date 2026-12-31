@@ -17,6 +17,7 @@ g_pawn.cpp
 g_decorate.cpp
 g_decorate_read.cpp
 p_tick.cpp
+ctf.cpp
 headless.cpp
 frame_dump.cpp
 interp.cpp

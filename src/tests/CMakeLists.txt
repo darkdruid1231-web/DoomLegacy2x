@@ -665,7 +665,7 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
-foreach(_s vote_late smooth repair_nudge repair_massacre dm sides bots split orders hosted_bots crowd
+foreach(_s vote_late smooth repair_nudge repair_massacre dm sides flags bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
            migrate_ping migrate_prefer migrate_unreachable migrate_unheard
            migrate_handover migrate_halfway)
@@ -689,6 +689,14 @@ foreach(_s keys mouse pad style small demo look episodes lobby hosting match but
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(modern_menus_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
+
+# Capture the flag: taking, dropping, returning and scoring, and a saved game while a flag is away.
+foreach(_s rules limit save)
+  add_test(NAME ctf_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_ctf.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(ctf_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
 
 # choose_game - several games on one computer, changing between them, saved games for each.
@@ -767,7 +775,7 @@ foreach(_g heretic hexen)
 endforeach()
 
 # The same over a bad connection (parity/udp_proxy.py): delay ms, jitter ms, loss % each way.
-foreach(_s combat join kick maps vote repair_massacre dm sides bots hosted_bots crowd
+foreach(_s combat join kick maps vote repair_massacre dm sides flags bots hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow)
   add_test(NAME enet_netsim_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_enet_worldsync.py
@@ -1250,6 +1258,14 @@ target_include_directories(test_sides_gtest PRIVATE
 )
 target_link_libraries(test_sides_gtest PRIVATE gtest gtest_main)
 add_test(NAME sides_gtest COMMAND test_sides_gtest)
+
+# test_ctf_gtest — who takes a flag and who returns it.
+add_executable(test_ctf_gtest unit/test_ctf_gtest.cpp)
+target_include_directories(test_ctf_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_ctf_gtest PRIVATE gtest gtest_main)
+add_test(NAME ctf_gtest COMMAND test_ctf_gtest)
 
 # test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
 add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)

@@ -127,6 +127,13 @@ fewer are. Bots fill up the smaller side, and change over when people come or go
 lists have the color of the side; your own color is kept for other games. During a game, change
 sides in your player page or with `side red`. `include/sides.h` has the rule for who goes where.
 
+**Capture the flag** (`ctf 1`, still without a menu entry) is played with these sides on levels that
+have a flag for each. Walk over the other side's flag to take it, and over your own, at home, to
+score. That does not count while your own flag is away. Who dies drops the flag; its own side
+returns it by walking over it, or it goes home by itself after 20 seconds. The corner of the screen
+says where both flags are, and the messages who took, dropped, returned or brought home which.
+`engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
+
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the
 first color, green, a monster keeps its own. Artwork that has its colors elsewhere in the palette

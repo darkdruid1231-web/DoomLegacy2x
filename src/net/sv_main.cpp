@@ -258,6 +258,10 @@ consvar_t cv_intermission = {"intermission", "1", CV_NETVAR, CV_OnOff};
 consvar_t cv_intermissiontime = {"intermissiontime", "15", CV_NETVAR, CV_Unsigned};
 consvar_t cv_fraglimit = {
     "fraglimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, fraglimit_cons_t, FragLimit_OnChange};
+// capture the flag, in a deathmatch of blue against red on a map with flags
+consvar_t cv_ctf = {"ctf", "0", CV_NETVAR, CV_OnOff};
+consvar_t cv_capturelimit = {"capturelimit", "5", CV_NETVAR, CV_Unsigned}; // 0: no limit
+consvar_t cv_flagreturn = {"flagreturn", "20", CV_NETVAR, CV_Unsigned};    // seconds on the floor
 consvar_t cv_timelimit = {
     "timelimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, CV_Unsigned, TimeLimit_OnChange};
 
@@ -723,6 +727,7 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     cv_deathmatch.Set(0);
     cv_timelimit.Set(0);
     cv_fraglimit.Set(0);
+    cv_ctf.Set(0);
 
     SV_ResetScripting();
 
@@ -1067,6 +1072,9 @@ void SV_Init()
     cv_allowjump.Reg();
     cv_doordelay.Reg();
     cv_fraglimit.Reg();
+    cv_ctf.Reg();
+    cv_capturelimit.Reg();
+    cv_flagreturn.Reg();
     cv_timelimit.Reg();
 
     cv_jumpspeed.Reg();

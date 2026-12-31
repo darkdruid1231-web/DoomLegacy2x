@@ -23,6 +23,7 @@
 #include <set>
 #include "g_decorate.h"
 #include "compat.h"
+#include "ctf.h"
 #include "doomdef.h"
 #include "dstrings.h"
 #include "g_actor.h"
@@ -406,6 +407,7 @@ void PrepareGameData()
     int i;
     ActorInfo *ai;
 
+    ctf::PrepareSprites();
     // prepare spritename mapping
     spritenames.resize(NUMSPRITES);
     for (i = 0; i < NUMSPRITES; i++)
@@ -466,6 +468,9 @@ void PrepareGameData()
         aid.Insert(ai);
         aid.InsertDoomEd(ai, true);
     }
+
+    for (i = MT_BLUEFLAG; i <= MT_REDFLAG; i++)
+        aid.Insert(new ActorInfo(mobjinfo[i], gm_none));
 
     static ActorInfo *NativeAIs[3] = {
         new SkyboxCameraAI("SkyViewpoint", 9080),

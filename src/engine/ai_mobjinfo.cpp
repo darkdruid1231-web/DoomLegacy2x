@@ -20049,7 +20049,16 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
      sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
      &states[S_HOSV_STND], &states[S_HOSV_RUN1], &states[S_HOSV_PANIC1], NULL, &states[S_HOSV_PAIN1],
      &states[S_HOSV_DIE1], &states[S_HOSV_XDIE1], NULL, NULL, NULL,
-     "Hostagev"}};
+     "Hostagev"},
+    //  MT_BLUEFLAG, MT_REDFLAG: the map spawns them (ctf.cpp), so they have no editor number
+    {-1, 1000, 8, 0, 0, 20, 56, 100, 0, 0, MF2_NOTELEPORT,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_BLUEFLAG], NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     "LegacyBlueFlag"},
+    {-1, 1000, 8, 0, 0, 20, 56, 100, 0, 0, MF2_NOTELEPORT,
+     sfx_None, sfx_None, sfx_None, sfx_None, sfx_None,
+     &states[S_REDFLAG], NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     "LegacyRedFlag"}};
 
 
 /// Default MBF21 thing flags of the Doom monsters (1x info.c MBF21FLAGS(), after DSDA-Doom).

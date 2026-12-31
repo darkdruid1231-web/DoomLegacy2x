@@ -31,6 +31,7 @@
 #include "compat.h"
 #include "dehacked.h"
 #include "command.h"
+#include "ctf.h"
 #include "console.h"
 #include "cvars.h"
 #include "doomdata.h"
@@ -558,6 +559,20 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 GetSubsector(t->x, t->y)->sector->seqType = ednum - EN_HEXEN_SNDSEQ1;
                 continue;
             }
+        }
+
+        // capture the flag, with the numbers most maps for it use
+        if (ednum == ctf::EN_BLUE_START || ednum == ctf::EN_RED_START)
+        {
+            t->tid = -100; // see EN_DM_START
+            teamstarts[ednum == ctf::EN_RED_START ? sides::RED : sides::BLUE].push_back(t);
+            continue;
+        }
+        if (ednum == ctf::EN_BLUE_FLAG || ednum == ctf::EN_RED_FLAG)
+        {
+            flagspots[ednum == ctf::EN_RED_FLAG ? sides::RED : sides::BLUE] = t;
+            if (ctf::On() || !aid.FindDoomEdNum(ednum)) // else a thing of a DECORATE lump
+                continue;
         }
 
         //======== then some more common things not affected by spawning flags ========
@@ -2128,6 +2143,7 @@ bool Map::Setup(tic_t start, bool spawnthings)
                 mapthings[i].ai->Spawn(this, &mapthings[i], true);
         }
 
+        SpawnFlags();
         PlaceWeapons(); // Heretic mace
         if (game.mode >= gm_heretic && cv_deathmatch.value)
             RavenDMSetup();

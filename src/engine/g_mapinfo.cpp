@@ -101,7 +101,7 @@ void MapInfo::Ticker()
         me->Ticker();
 
         // check fraglimit cvar TODO how does this work? when are the scores (or teamscores) zeroed?
-        if (cv_fraglimit.value && game.CheckScoreLimit())
+        if (me->flags.empty() ? cv_fraglimit.value && game.CheckScoreLimit() : me->CaptureLimitReached())
         {
             // go on to the next map
             Close(-1);

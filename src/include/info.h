@@ -622,6 +622,9 @@ enum spritenum_t
     SPR_DEH_FIRST,
     SPR_DEH_LAST = SPR_DEH_FIRST + 127,
 
+    SPR_BLUEFLAG, // capture the flag, filled in by engine/ctf.cpp
+    SPR_REDFLAG,
+
     NUMSPRITES
 };
 
@@ -5848,6 +5851,14 @@ enum statenum_t
     S_DEH_FIRST,
     S_DEH_LAST = S_DEH_FIRST + 511,
 
+    // Capture the flag (engine/ctf.cpp).  At the end, so that no other number changes.
+    S_BLUEFLAG, ///< 4 frames that wave, carried, on the floor
+    S_BLUEFLAG_CARRIED = S_BLUEFLAG + 4,
+    S_BLUEFLAG_DROPPED,
+    S_REDFLAG,
+    S_REDFLAG_CARRIED = S_REDFLAG + 4,
+    S_REDFLAG_DROPPED,
+
     NUMSTATES
 };
 
@@ -6597,6 +6608,10 @@ enum mobjtype_t
     MT_HOSTAGEA,
     MT_HOSTAGEB,
     MT_HOSTAGEV,
+
+    // Capture the flag
+    MT_BLUEFLAG,
+    MT_REDFLAG,
 
     NUMMOBJTYPES
 };

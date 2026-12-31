@@ -199,6 +199,7 @@ void Map::Ticker()
         i = RespawnPlayers();
 
     UpdateSpecials();
+    FlagTicker();
     R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
     // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
     if (info->lightning)

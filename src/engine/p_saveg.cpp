@@ -2369,6 +2369,22 @@ void Map::SerializeExact(LArchive &a)
         if (!storing)
             dm_spot[k] = spot < 0 ? NULL : &mapthings[spot];
     }
+
+    // a map without flags has nothing here, as in older savegames
+    if (flagspots[sides::BLUE] && flagspots[sides::RED])
+    {
+        bool on = !flags.empty();
+        a << on;
+        flags.resize(on ? sides::NUM_SIDES : 0);
+        for (ctf::Flag &f : flags)
+        {
+            a << f.state << f.carrier << f.tics;
+            Ptr(a, f.mo);
+        }
+        for (auto &i : game.Players)
+            if (on)
+                a << i.second->captures << i.second->returns;
+    }
 }
 
 /// The parts of a player that PlayerInfo::Serialize leaves out and the game logic reads.

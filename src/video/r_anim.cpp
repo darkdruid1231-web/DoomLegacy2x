@@ -89,7 +89,6 @@ static ANIMATED_t HereticAnims[] = {
     {true, "WATRWAL3", "WATRWAL1", 4},  // Texture: Waterfall
     {-1}};
 
-#define MAX_ANIM_DEFS 20
 #define MAX_FRAME_DEFS 20
 
 /// \brief Class for keeping track of animated Materials
@@ -488,9 +487,6 @@ int R_Read_ANIMDEFS(int lump)
 
     if (state != PS_NONE && !frames.empty())
         finish_record();
-
-    if (count >= MAX_ANIM_DEFS)
-        I_Error("Too many AnimDefs.");
 
     CONS_Printf(" ...done. %d animations found.\n", count);
     return count;
