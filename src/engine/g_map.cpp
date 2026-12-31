@@ -40,6 +40,7 @@
 #include "command.h"
 #include "cvars.h"
 
+#include "b_nav.h"
 #include "b_path.h"
 
 #include "p_effects.h"
@@ -176,6 +177,7 @@ Map::~Map()
 
     if (botnodes)
         delete botnodes;
+    delete botnav;
 
     Thinker *t, *next;
     for (t = thinkercap.next; t != &thinkercap; t = next)

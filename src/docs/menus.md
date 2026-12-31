@@ -137,6 +137,9 @@ Signs show the way (`engine/menu/flag_screens.cpp`): to whoever carries a flag, 
 flag on the floor, and home for a carrier, whose view gets a frame. What happens to your own flag, or to
 the one you carry, is told in large letters. The button for flying down (X, `G` or `.` on the keypad)
 puts the flag down for a team mate; you cannot pick it up again yourself for two seconds.
+Bots play it (`engine/bots/b_flag.cpp`): one in three stays at home, the others go for the flag, go along with
+whoever carries it, and get their own back. `b_nav.cpp` finds their way, with doors, lifts, teleporters and the
+switches that open something elsewhere.
 `engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color

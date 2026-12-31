@@ -692,7 +692,7 @@ foreach(_s keys mouse pad style small demo look episodes lobby hosting flags mat
 endforeach()
 
 # Capture the flag: taking, dropping, returning and scoring, and a saved game while a flag is away.
-foreach(_s rules drop limit save)
+foreach(_s rules drop limit save bots)
   add_test(NAME ctf_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_ctf.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
