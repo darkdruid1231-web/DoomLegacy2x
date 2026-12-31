@@ -130,6 +130,8 @@ class ACBot : public BotAI
     int RelAngleToMobj(Actor *mo);
     void AimWeapon1x(Actor *enemy, int enemy_i_dist);
     void ChangeWeapon1x();
+    /// Rockets are not fired at somebody close by, so it takes something else.
+    void PutAwayRockets();
     byte SectorDamage(struct sector_t *sec);
 
     /// 1x B_LookForThings: choose item, enemy, teammate and missile of interest.

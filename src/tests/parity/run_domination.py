@@ -4,9 +4,10 @@
 rules   a post is taken by standing in its ring, not while the other side is there too; it scores for
         who has it, and frags do not.
 limit   the level ends when a side has enough, and the next one starts from nothing.
-bots    bots go for the posts, in the room and on a level that marks none: both sides take some and score.
+bots    bots go for the posts, in the room and on our own levels: both sides take some and score.
 save    a game saved while a post is being taken goes on from there.
 levels  on a level that marks no posts the game finds places: the same ones each time, and not close together.
+        Our own levels mark theirs, the same for both sides however many are asked for.
 
 Usage: run_domination.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save|levels|bots>
 """
@@ -107,9 +108,16 @@ elif HOW == "levels":
         _, again = play(["-warp", str(number), "-maxtics", "3", "+domposts", "4" if number == 902 else "3"], "again.txt")
         if again[-1] != tics[-1]:
             dltest.fail("other posts the second time")
+    for number in (901, 902, 903):
+        for want in (2, 3, 4, 5):
+            _, tics = play(["-warp", str(number), "-maxtics", "3", "+domposts", str(want)])
+            spots = [p[4:6] for p in tics[-1]]
+            print(number, want, spots)
+            if len(spots) != want or sorted(spots) != sorted((-x, -y) for x, y in spots):
+                dltest.fail("the posts are not the same for both sides")
 elif HOW == "bots":
     bots = [x for n in range(5) for x in ("-attic", str(5 + n), "addbot")]
-    for where, args in (("room", [room, "-warp", "1"]), ("own level", ["-warp", "901"])):
+    for where, args in (("room", [room, "-warp", "1"]), ("901", ["-warp", "901"]), ("902", ["-warp", "902"]), ("903", ["-warp", "903"])):
         said, tics = play(args + ["-maxtics", "6000", "+domscore", "0"] + bots)
         score = tics[-1][0][7:]
         # how often each post went to a side

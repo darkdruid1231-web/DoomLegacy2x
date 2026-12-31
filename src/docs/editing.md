@@ -133,6 +133,7 @@ The Doom (and Hexen) map format refers to different types of THINGs (a.k.a. mapt
 | 500x | TODO Teamstartsec | |
 | 5080, 5081 | Start for a player of the blue / red side. A side without any uses the deathmatch starts | ZDoom |
 | 5130, 5131 | The flag of the blue / red side, for capture the flag. A level needs both | ZDoom |
+| 5140 to 5144 | Posts A to E of domination. A level with at least two is played with them; asked for fewer, the game takes the two ends and evenly between. Without any it picks places | |
 | 8090 | Skybox Viewpoint | ZDoom |
 | 8091 | Skybox Picker | ZDoom |
 | 9300 | Polyobj anchor | ZDoom |
