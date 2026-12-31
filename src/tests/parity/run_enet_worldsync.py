@@ -13,6 +13,8 @@ maps    two clients from E1M1; the server exits each level at its tic 150, so ev
         through intermission after intermission.  A third joins during the first one.
 vote    two clients; one presses fire between the levels and one never does, so the next level
         comes when the intermission's time is up and not before.
+vote_late  as vote, but word that the level has ended reaches the second one 8.5 s late, and it
+        shoots on until then: none of that is a vote.
 repair_nudge, repair_massacre   two clients; the second one's game is spoiled at tic 150 (its
         player moved, or every monster killed) and the server has to put it right.
 dm      three clients in a deathmatch: dying, respawning and frags.
@@ -60,6 +62,8 @@ import dltest
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 SCENARIO = dltest.arg(3, "patrol")
 NETSIM = os.environ.get("DL_NETSIM", "")
+if SCENARIO == "vote_late" and not NETSIM:
+    NETSIM = "40 150 10"  # inputs that change places, so that some arrive only as repeats
 MIGRATIONS = ("migrate", "migrate_crash", "migrate_bots", "migrate_twice", "migrate_exit",
               "migrate_slow", "migrate_ping", "migrate_prefer", "migrate_unreachable", "migrate_unheard",
               "migrate_handover", "migrate_halfway")
@@ -106,7 +110,7 @@ elif SCENARIO == "maps":
              # game goes on by itself after intermissiontime (15 s)
              CLIENT_ARGS=MOVE_DEBUG + " -interwait 12000",
              ATTIC="150 exitlevel", JOIN_AT=(150,), JOIN_TICS=200)
-elif SCENARIO == "vote":
+elif SCENARIO in ("vote", "vote_late"):
     s.update(TICS=250, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="150 intermissiontime 6; exitlevel")
 elif SCENARIO in ("repair_nudge", "repair_massacre"):
     s.update(TICS=900, LIMIT=200)  # repair is on by default
@@ -278,7 +282,7 @@ if "ENet server initialized" not in server_log():
 connect_port = PORT
 if NETSIM:
     connect_port = PORT + 1
-    proxy = dltest.Game(dltest.script("udp_proxy.py", connect_port, PORT, *NETSIM.split()), log=path("proxy.log"))
+    proxy = dltest.Game(dltest.script("udp_proxy.py", connect_port, PORT, *NETSIM.split(), 1, path("hold")), log=path("proxy.log"))
     for _ in range(80):
         if "ready" in dltest.read(path("proxy.log")) or not proxy.alive():
             break
@@ -301,7 +305,7 @@ def client(number, tics, extra=()):
     """Start client <number>, which runs <tics> map tics before it quits."""
     args = list(extra)
     # vote: the second player never presses anything between the levels
-    if SCENARIO == "vote" and number == 2:
+    if SCENARIO in ("vote", "vote_late") and number == 2:
         args = ["-interwait", "999999"] + args
     if REPAIR and number == 2:
         args = ["-desync", "150", REPAIR] + args
@@ -330,8 +334,8 @@ def client(number, tics, extra=()):
 
 
 players = []
-if KICKED_AT:
-    players.append(client(1, TICS, ["-attic", "100", "kill me"]))
+if KICKED_AT or SCENARIO == "vote_late":
+    players.append(client(1, TICS, ["-attic", "100", "kill me"] if KICKED_AT else []))
     # the second one must be player 2
     for _ in range(80):
         if "(player 1)" in dltest.read(path("server.log")):
@@ -370,6 +374,16 @@ elif HOSTQUIT:
 else:
     for n in range(1, CLIENTS + 1):
         players.append(client(n, TICS))
+
+if SCENARIO == "vote_late":
+    for _ in range(600):
+        if reached(140) or not server.alive():
+            break
+        time.sleep(0.05)
+    open(path("hold"), "w").close()
+    # longer than an input's age can say (255 tics), and gone before the next level comes
+    time.sleep(8.5)
+    os.remove(path("hold"))
 
 number = CLIENTS
 for at in JOIN_AT:
@@ -607,7 +621,7 @@ def logged(text):
 
 if SCENARIO == "maps" and not logged("everyone wants to skip"):
     dltest.fail("the players did not vote to skip")
-if SCENARIO == "vote":
+if SCENARIO in ("vote", "vote_late"):
     if level_starts(1) < 2:
         dltest.fail("client 1 never got to the next level")
     if not logged("1 of 2 want to skip"):
