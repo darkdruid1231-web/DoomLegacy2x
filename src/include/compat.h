@@ -220,6 +220,8 @@ bool CheckTag(int tag, int special);
 bool ZeroTagCheckApplies(const State &s, ZeroTagContext ctx);
 
 /// True when the line must be ignored: the check applies and CheckTag fails.
+/// The doors of Doom that open at the line itself.
+bool IsManualDoor(int doomspecial);
 bool ZeroTagBlocks(const State &s, ZeroTagContext ctx, int tag, int special);
 
 // ---------------------------------------------------------------------------

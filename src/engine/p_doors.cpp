@@ -305,7 +305,9 @@ int Map::EV_DoDoor(unsigned tag, line_t *line, Actor *mo, byte type, fixed_t spe
         else
         {
             // new door thinker
-            new vdoor_t(this, type, sec, speed, delay);
+            vdoor_t *door = new vdoor_t(this, type, sec, speed, delay);
+            if (line->doomspecial)
+                door->boomlighttag = line->tag;
         }
 
         return 1;

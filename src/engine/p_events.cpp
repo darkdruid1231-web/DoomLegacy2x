@@ -79,7 +79,8 @@ bool Map::ActivateLine(line_t *line, Actor *thing, int side, int atype, bool as_
         spechit_player = p->player;
 
     // Boom zero-tag rule (1x P_CheckTag): lines with tag 0 only work for whitelisted types.
-    if (line->doomspecial && !line->tag)
+    // Boom and 1x look at the generalized types before that: a door of theirs needs no tag.
+    if (line->doomspecial && !line->tag && !(compat::Get().boom && spec >= GenCrusherBase))
     {
         compat::ZeroTagContext ctx = compat::ZEROTAG_USE;
         if (atype == SPAC_CROSS || atype == SPAC_MCROSS || atype == SPAC_PCROSS)
@@ -278,6 +279,9 @@ bool Map::ExecuteLineSpecial(unsigned special, byte *args, line_t *line, int sid
     // and use it instead of args[0] when a tag is needed.
     // If line == NULL (thing actions, ACS), we must use args[0].
     int tag = line ? line->tag : args[0];
+    // The manual doors of Doom open what is behind them, whatever their tag (it is for the light).
+    if (line && compat::IsManualDoor(line->doomspecial))
+        tag = 0;
 
     if (dbg::Enabled(dbg::CAT_SPECIAL))
         CONS_Debug(dbg::CAT_SPECIAL, "ExeSpecial (%d), tag %d (%d,%d,%d,%d,%d)\n",
