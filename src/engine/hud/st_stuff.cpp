@@ -1476,7 +1476,7 @@ static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool perc
     }
 }
 
-void HUD::DrawMinimal(int vp)
+void HUD::DrawMinimal()
 {
     const bool numbered = !strcasecmp(cv_hud_scale.str, "auto") || !cv_hud_scale.str[0];
     ui_scale_t sc = numbered ? UI_PickAspectScale(vid.width, vid.height, BASEVIDWIDTH, BASEVIDHEIGHT)
@@ -1492,12 +1492,17 @@ void HUD::DrawMinimal(int vp)
         oglrenderer->Setup2DMode_Full();
     }
 
+    // Hexen fighter fists occupy the bottom corners. Lift the number plates above them.
+    const int lift = (game.mode == gm_hexen) ? vid.height / 5 : 0;
+
     // Ammo and health, bottom left.
     const int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
     const int left_w = left_inner + margin * 2;
     const int left_h = dh * 2 + margin * 3;
     const int left_x = margin;
-    const int left_y = vid.height - margin - left_h;
+    int left_y = vid.height - margin - left_h - lift;
+    if (left_y < margin)
+        left_y = margin;
     DrawHudPlate(left_x, left_y, left_w, left_h);
     DrawHudNumber(left_x + margin + left_inner, left_y + margin, st_readywp_ammo, sx, sy, false);
     DrawHudNumber(left_x + margin + left_inner, left_y + margin * 2 + dh, st_health, sx, sy, true);
@@ -1506,24 +1511,11 @@ void HUD::DrawMinimal(int vp)
     const int right_inner = max(dw, HudNumberWidth(st_armor, sx, true));
     const int right_w = right_inner + margin * 2;
     const int right_x = vid.width - margin - right_w;
-    const int right_y = vid.height - margin - dh - margin * 2;
+    int right_y = vid.height - margin - dh - margin * 2 - lift;
+    if (right_y < margin)
+        right_y = margin;
     DrawHudPlate(right_x, right_y, right_w, dh + margin * 2);
     DrawHudNumber(right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
-
-    // Face, bottom center, above the weapon.
-    if (game.mode < gm_heretic && faces[vp])
-    {
-        const int fw = 24 * sx, fh = 29 * sy;
-        const int fx = (vid.width - fw) / 2;
-        const int fy = vid.height - margin - fh - max(80 * sy, vid.height / 8);
-        DrawHudPlate(fx - margin / 2, fy - margin / 2, fw + margin, fh + margin);
-        PlayerInfo *who = (vp >= 0 && vp < int(ViewPlayers.size())) ? ViewPlayers[vp] : LocalPlayers[0].info;
-        if (who && who->pawn)
-            faces[vp]->updateFaceWidget(who);
-        V_BeginUIScale(sx, sy, fx, fy);
-        faces[vp]->DrawAt(0, 0);
-        V_EndUIScale();
-    }
 
     // Keys, top right.
     int keys = 0;
@@ -1559,7 +1551,7 @@ void HUD::ST_Drawer(int vp)
     // is either statusbar or overlay on?
     if (cv_hud_style.value == 1 && !cv_splitscreen.value && !automap.active)
     {
-        DrawMinimal(vp);
+        DrawMinimal();
     }
     else if (statusbar_on)
     {

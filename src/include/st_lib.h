@@ -170,8 +170,6 @@ class HudFace : public HudWidget
     HudFace(float x, float y);
     void updateFaceWidget(const class PlayerInfo *p);
     virtual void Update(bool force);
-    /// Draw the current face at Doom coordinates, for the minimal HUD.
-    void DrawAt(float nx, float ny);
 };
 
 /// \brief Horizontal "slow" slider widget (Heretic health bar)
