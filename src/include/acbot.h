@@ -111,10 +111,16 @@ class ACBot : public BotAI
 
     /// 1x B_BuildTiccmd: the whole bot AI of one tic (Doom and Heretic)
     void BuildTiccmd(PlayerInfo *p);
-    /// Capture the flag and domination: overrides where BuildTiccmd goes (b_flag.cpp).
+    /// Capture the flag, domination and assault: overrides where BuildTiccmd goes (b_flag.cpp).
     void GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel);
     bool FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) const;
     bool PostGoal(const PlayerInfo *p, vec_t<fixed_t> &to) const;
+    /// Assault (b_assault.cpp).
+    bool AssaultCalls(const PlayerInfo *p) const;
+    vec_t<fixed_t> AssaultGoal(const PlayerInfo *p) const;
+    vec_t<fixed_t> AssaultWatch(const PlayerInfo *p) const;
+    void LookOut(const PlayerInfo *p);
+    bool DoorMoves(angle_t way) const;
     vec_t<fixed_t> flag_goal; ///< where to, looked up now and then
     vec_t<fixed_t> flag_last; ///< where it was a tic ago
     vec_t<fixed_t> flag_step; ///< on the way there

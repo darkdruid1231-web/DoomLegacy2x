@@ -864,7 +864,8 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
         // 1x b_game.c:3003: a bot waits botrespawntime seconds after dying before it respawns
         bool just_died;
         bool corpse = subject->pawn && (subject->pawn->flags & MF_CORPSE);
-        bool use = respawn.Step(subject->pawn != NULL, corpse, B_RespawnTics(), &just_died);
+        // in assault its rules say when
+        bool use = respawn.Step(subject->pawn != NULL, corpse, mp && mp->match.On() ? 1 : B_RespawnTics(), &just_died);
         if (just_died)
             ClearPath(); // the dead bot forgets where it was going
         if (use)

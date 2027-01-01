@@ -14,6 +14,7 @@
 #define b_nav_h 1
 
 #include <list>
+#include <set>
 #include <vector>
 
 #include "m_fixed.h"
@@ -98,7 +99,9 @@ class BotNav
     std::list<Field> fields;                            ///< the last used first
 
     std::vector<Switch> switches;
+    std::set<int> opens; ///< tags that somebody can move: a line for them can be walked to
 
+    void FindOpens();
     int Cell(int gx, int gy) const;
     int Add(int gx, int gy);
     int AddNear(fixed_t x, fixed_t y);

@@ -4,7 +4,7 @@
 // GNU General Public License v2 or later.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief Bots in capture the flag and domination: where they go.
+/// \brief Bots in capture the flag, domination and assault (b_assault.cpp): how they get there.
 ///
 /// The old AI goes on looking around, choosing weapons and shooting.  Here only its walking is
 /// replaced, when there is a flag to take, bring home, protect or get back, or a post to take or hold.
@@ -132,7 +132,7 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) c
 
 void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
 {
-    const bool posts = !mp->posts.empty() && !mp->match.On(); // nothing for assault yet
+    const bool posts = !mp->posts.empty(), assault = mp->match.On();
     if ((mp->flags.empty() && !posts) || !sides::Real(p->team) || !Counts(p))
         return;
 
@@ -141,7 +141,9 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         flag_rest--; // it was stuck: the old way for a moment
         return;
     }
-    const bool carrying = !posts && mp->CarriedFlag(p) != 0;
+    // it does not leave the goal of assault for an item either
+    const bool carrying = assault ? mp->match.next < mp->match.goals && mp->InRing(p, mp->posts.at(mp->match.next).pos)
+                                  : !posts && mp->CarriedFlag(p) != 0;
 
     // what lies near the way is worth it, but not for ever
     const Actor *item = tic_task == BB_get_item && best_item ? best_item : NULL;
@@ -158,7 +160,13 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     {
         flag_look = 7;
         fixed_t within = 0;
-        if (posts)
+        if (assault)
+        {
+            flag_going = AssaultCalls(p);
+            if (flag_going)
+                flag_goal = AssaultGoal(p);
+        }
+        else if (posts)
         {
             flag_going = PostGoal(p, flag_goal);
             for (size_t i = 0; flag_going && i < mp->posts.size(); i++)
@@ -248,13 +256,15 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     }
 
     // doors, ledges, and whatever is in the way
-    const bool slow = P_XYdist(pawn->pos, flag_last) < 2;
+    const fixed_t on = (pawn->pos.x - flag_last.x) * Cos(way) + (pawn->pos.y - flag_last.y) * Sin(way);
+    // sliding to and fro along a door is no way through it
+    const bool slow = on < 2 || on < P_XYdist(pawn->pos, flag_last) / 2;
     flag_last = pawn->pos;
     flag_stuck = slow ? flag_stuck + 1 : max(0, flag_stuck - 2);
     int aside = 0;
     if (flag_stuck > 5)
     {
-        if (flag_stuck % 8 == 0)
+        if ((flag_stuck + p->number) % 8 == 0 && !DoorMoves(way))
             cmd->buttons |= ticcmd_t::BT_USE;
         if (cv_allowjump.value && flag_stuck % 16 < 3)
             cmd->buttons |= ticcmd_t::BT_JUMP;
@@ -275,6 +285,8 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         cmd->side = fights ? ((mp->maptic / 12 + p->number) & 1 ? 25 : -25) : 0;
         cmd->buttons &= ~(ticcmd_t::BT_JUMP | ticcmd_t::BT_USE);
         flag_stuck = 0;
+        if (assault && !fights)
+            LookOut(p);
         if (near_enemy)
             PutAwayRockets();
         return;
