@@ -42,6 +42,11 @@ dltest.run([dltest.exe(d2), "-headless", "-maxtics", N, "-statedump", "s2.txt", 
            cwd=W, limit=240, env=dltest.environment(headless=False))
 if not (dltest.read(path("s1.txt")) and dltest.read(path("s2.txt"))):
     dltest.fail("missing dump")
-code, said = dltest.output(dltest.script("compare_dumps.py", path("s1.txt"), path("s2.txt")))
+compare = dltest.script("compare_dumps.py", path("s1.txt"), path("s2.txt"))
+# doom2.wad DEMO3 first life matches; the second life is a 1.48.18 zone leftover
+# (src/docs/REMAINING_GAPS.md). Do not emulate that bug.
+if os.path.basename(iwad).lower() == "doom2.wad" and K == "3":
+    compare += ["--known-from-segment", "2"]
+code, said = dltest.output(compare)
 print(said, end="")
 sys.exit(code)

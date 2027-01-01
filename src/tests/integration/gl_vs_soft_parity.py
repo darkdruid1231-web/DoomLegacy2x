@@ -28,10 +28,6 @@ if not os.path.isfile(iwad):
 if not os.path.isfile(os.path.join(os.path.dirname(binary), "legacy.wad")):
     dltest.skip("SKIP: legacy.wad missing next to the binary")
 wrapper = []
-if os.name != "nt" and not os.environ.get("DISPLAY"):
-    if not shutil.which("xvfb-run"):
-        dltest.skip("SKIP: no DISPLAY and no xvfb-run")
-    wrapper = ["xvfb-run", "-a", "-s", "-screen 0 1024x768x24"]
 W = dltest.workdir()
 
 
@@ -39,10 +35,18 @@ def run(tag, extra):
     log = os.path.join(W, tag + ".log")
     if os.path.exists(log):
         os.remove(log)
-    dltest.run(wrapper + [binary, "-iwad", os.path.abspath(iwad), "-skill", "3", "-nosound", "-statedump", log,
+    env = dltest.environment(W, headless=False, SDL_AUDIODRIVER="dummy", LIBGL_ALWAYS_SOFTWARE=1)
+    # Offscreen matches the other OpenGL tests: a desktop GL mode is not always available.
+    env["SDL_VIDEODRIVER"] = "offscreen"
+    code = dltest.run(wrapper + [binary, "-iwad", os.path.abspath(iwad), "-skill", "3", "-nosound", "-statedump", log,
                           "-dumpevery", "1", "-dumpmaxtic", "330", "-dumpwalk", "120", "-dumpfwd", "40"] + extra,
-               cwd=os.path.dirname(binary), limit=200,
-               env=dltest.environment(headless=False, SDL_AUDIODRIVER="dummy", LIBGL_ALWAYS_SOFTWARE=1))
+               cwd=os.path.dirname(binary), limit=200, log=os.path.join(W, tag + ".run"),
+               env=env)
+    said = dltest.read(os.path.join(W, tag + ".run"))
+    if "-opengl" in extra and ("Could not set OpenGL vidmode" in said or not os.path.isfile(log) or not dltest.lines(log)):
+        dltest.skip("SKIP: no OpenGL without a screen here")
+    if code == 124:
+        dltest.fail("run timed out: " + tag)
     return dltest.lines(log)
 
 

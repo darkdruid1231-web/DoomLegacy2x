@@ -12,6 +12,9 @@ import ref1x
 
 EP, MAP = dltest.arg(1), dltest.arg(2)
 iwad, d1, d2 = ref1x.need(dltest.arg(3), dltest.arg(4))
-_, said = dltest.output(dltest.script("run_botpath_compare.py", iwad, d1, d2, EP, MAP))
+ref1x.need_hook(d1, "DL_BOTPATH")
+code, said = dltest.output(dltest.script("run_botpath_compare.py", iwad, d1, d2, EP, MAP))
 print("\n".join(said.splitlines()[-5:]))
+if code == 77:
+    sys.exit(77)
 sys.exit(0 if "bot paths agree" in said else 1)

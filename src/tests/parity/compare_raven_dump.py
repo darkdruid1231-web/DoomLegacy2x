@@ -54,13 +54,17 @@ for tic in sorted(rng):
         print('RNG diverges at tic %d: 2x %d vanilla %d' % (tic[1], rng[tic], r[4]) + (' (run %d)' % tic[0] if tic[0] else ''))
         sys.exit(1)
     ps = player.get(tic)
-    if ps and not any(abs(p[0] - r[0]) <= TOL and abs(p[1] - r[1]) <= TOL and abs(p[2] - r[2]) <= TOL and p[3] == r[3]
+    # Last tic of a reference run that 2.x follows with another map: vanilla ends the demo on
+    # the level exit, 2.x has already loaded the next map, so player positions on that tic
+    # are not comparable. RNG on that tic is still required to match.
+    level_exit = tic[1] == rmax[tic[0]] and any(k[0] > tic[0] for k in rng)
+    if ps and not level_exit and not any(abs(p[0] - r[0]) <= TOL and abs(p[1] - r[1]) <= TOL and abs(p[2] - r[2]) <= TOL and p[3] == r[3]
                       for p in ps):
         print('player diverges at tic %d: 2x %s vanilla %s' % (tic[1], ps, r[:4]))
         sys.exit(1)
     # the other players of a cooperative demo are only M lines in the reference dump
     for p in (ps or []):
-        if tic[1] == rmax[tic[0]] and tic[0] == max(rmax):
+        if level_exit or (tic[1] == rmax[tic[0]] and tic[0] == max(rmax)):
             break  # the reference demo ends here (a level exit): 2.x already started the next map
         if p[3] <= 0:
             continue  # a dead player: the reference dump leaves the corpse out
