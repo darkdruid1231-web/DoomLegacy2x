@@ -162,6 +162,10 @@ other (`Map::ChoosePosts` in `engine/dom.cpp`). The end screen says who held whi
 it too (`engine/bots/b_flag.cpp`): they spread out over the posts that are not theirs or are being taken,
 and stay in the ring of the one they guard.
 
+**Assault** (`assault 1`) can only be started from the console so far. One side takes goals on the way to
+the exit, one after the other, and the other side holds it off; then they change places. `engine/assault.cpp`
+has the rules, [console.md](console.md) the settings, [editing.md](editing.md#new-thing-types) what a level can mark.
+
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the
 first color, green, a monster keeps its own. Artwork that has its colors elsewhere in the palette

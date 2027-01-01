@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #if defined(_WIN32)
 #include <string.h>
@@ -128,6 +129,12 @@ template <size_t N, size_t F, typename... Args>
 DL_UNSAFE inline int snprintf(char (&buf)[N], const char (&fmt)[F], const Args &... args)
 {
     return ::snprintf(buf, N, fmt, args...);
+}
+
+// A copy of a C string. A null pointer gives an empty one.
+DL_UNSAFE inline std::string text(const char *s)
+{
+    return s ? std::string(s) : std::string();
 }
 
 } // namespace safe

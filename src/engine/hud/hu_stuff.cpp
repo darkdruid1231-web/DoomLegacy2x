@@ -82,7 +82,7 @@ consvar_t cv_framerate    = {"framerate", "0", CV_SAVE, CV_OnOff};
 static consvar_t hud_ui_cvars[3] = {
     {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange},
     {"menu_scale", "auto", CV_SAVE | CV_FLOAT | CV_CALL, NULL, HUD_Scale_OnChange},
-    {"hud_style", "Bar", CV_SAVE | CV_CALL, const_cast<CV_PossibleValue_t *>(hud_style_cons_t), HUD_Scale_OnChange},
+    {"hud_style", "Bar", CV_SAVE | CV_CALL, hud_style_cons_t, HUD_Scale_OnChange},
 };
 
 // The table exists before main, so menu rows can take these addresses during

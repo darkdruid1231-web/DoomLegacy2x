@@ -32,6 +32,7 @@
 #include "doomdef.h"
 #include "ctf.h"
 #include "dom.h"
+#include "assault.h"
 #include "g_think.h"
 #include "info.h" // mobjtype_t
 #include "m_bbox.h"
@@ -235,13 +236,30 @@ class Map
     /// \name Domination (dom.cpp)
     //@{
     mapthing_t *postspots[dom::MOST] = {}; ///< where the level wants them
-    vector<dom::Post> posts;               ///< empty when it is not played here
+    vector<dom::Post> posts;               ///< empty when it is not played here; also the goals of assault
     void ChoosePosts();
     void SpawnPosts();
     void PostTicker();
     //@}
 
+    /// \name Assault (assault.cpp)
+    //@{
+    std::vector<assault::Mark> marks; ///< what the level marks for it, and the players' starts
+    assault::Match match;             ///< the goals are posts
+    void StartAssault(); ///< before anybody comes in
+    void AssaultTicker();
+    bool AssaultRespawn(PlayerInfo *p);
+    /// Whoever has fallen waits for a moment.
+    bool MayComeBack(const PlayerInfo *p) const;
+    void AssaultFell(const PlayerInfo *p, PlayerInfo *by);
+    /// Attackers stay at their start until the attack begins, also where no gate is in the way.
+    bool AssaultHolds(const class PlayerPawn *w) const;
+    bool InRing(const PlayerInfo *p, const vec_t<fixed_t> &post) const;
+    //@}
+
   private:
+    void AssaultRound(int round);
+    bool MoveGates(int goal, bool open);
     void FlagHome(int side);
     void FlagDrop(int side, const class Actor *where);
     void FlagSetPosition(class DActor *mo, const struct vec_t<fixed_t> &to);
@@ -263,7 +281,8 @@ class Map
     //-----------------------------------
     class MapEffect *effects; ///< Hexen lightning effect
     class BotNodes *botnodes; // TEST
-    class BotNav *botnav = NULL; ///< for bots in capture the flag and domination, made when the first one thinks
+    class BotNav *botnav = NULL; ///< for bots in capture the flag and domination, made when somebody needs it
+    BotNav *Nav();
 
     //------------------------------------
     // TODO: from this line on it's badly designed stuff to be fixed someday
@@ -352,6 +371,8 @@ class Map
     bool RavenSpotFree(mapthing_t *m, mapthing_t *from); ///< vanilla G_CheckSpot's teleport fog
     bool CoopRespawn(PlayerInfo *p);
     bool CrowdRespawn(PlayerInfo *p); ///< no start is free: more players than starts
+    /// At a place that is none of the starts, if somebody can stand there, or else if \p anyhow.
+    bool SpawnPlayerAt(PlayerInfo *p, const assault::Start &at, bool anyhow);
     bool StartUsable(PlayerInfo *p, struct mapthing_t *spot);
     void SpawnTargetVoodoos(PlayerInfo *p); // voodoo_mode Target
     bool CheckRespawnSpot(PlayerInfo *p, mapthing_t *mthing);
@@ -542,6 +563,7 @@ class Map
     void EV_OpenDoor(unsigned tag, int speed, int wait_time);
     void EV_CloseDoor(unsigned tag, int speed);
     int EV_DoDoor(unsigned tag, line_t *line, Actor *mo, byte type, fixed_t speed, int delay);
+    void MoveDoor(sector_t *sec, int type, fixed_t speed, int delay);
     void SpawnDoorCloseIn30(sector_t *sec);
     void SpawnDoorRaiseIn5Mins(sector_t *sec);
 

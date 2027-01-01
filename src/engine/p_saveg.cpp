@@ -2352,7 +2352,7 @@ void Map::SerializeExact(LArchive &a)
         bodyqueue.assign(v.begin(), v.end());
 
     // how many posts there are for domination hides above the dogs, so that older savegames have none
-    int dogs = extra_dog_count | int(posts.size()) << 16;
+    int dogs = extra_dog_count | int(posts.size()) << 16 | (match.On() ? 1 << 24 : 0);
     a << come_here << come_here_pnum << teleport_delay << dogs << extra_dog_respawn;
     extra_dog_count = dogs & 0xffff;
     posts.resize(dogs >> 16 & 0xff);
@@ -2365,7 +2365,30 @@ void Map::SerializeExact(LArchive &a)
     }
     if (!posts.empty())
         for (auto &i : game.Players)
+        {
             a << i.second->captures;
+            if (dogs >> 24 & 1)
+                a << i.second->returns;
+        }
+    if (dogs >> 24 & 1)
+    {
+        // the match of assault; its goals are the posts
+        int places = match.defend.size(), back = match.back.size();
+        a << places << back << match.goals << match.gate << match.phase << match.round << match.next << match.clock << match.used << match.result;
+        match.defend.resize(places);
+        match.back.resize(back);
+        for (int &tic : match.back)
+            a << tic;
+        a << match.begin.x << match.begin.y << match.begin.height << match.begin.angle;
+        for (assault::Start &t : match.defend)
+            a << t.x << t.y << t.height << t.angle;
+        for (assault::Done &d : match.done)
+        {
+            a << d.goals;
+            for (int &tic : d.at)
+                a << tic;
+        }
+    }
     a << braintargeton;
     for (int k = 0; k < 4; k++)
     {

@@ -57,4 +57,13 @@ DL_UNSAFE inline void store_flag(bool *p, size_t n, size_t i, bool v)
     p[i] = v;
 }
 
+/// The item i of an array of n.
+template <typename T>
+DL_UNSAFE inline const T *item(const T *p DL_BORROWED, size_t n, size_t i)
+{
+    if (p == 0 || i >= n)
+        std::abort();
+    return p + i;
+}
+
 } // namespace safe

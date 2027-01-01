@@ -19,6 +19,7 @@ g_decorate_read.cpp
 p_tick.cpp
 ctf.cpp
 dom.cpp
+assault.cpp
 headless.cpp
 frame_dump.cpp
 interp.cpp
