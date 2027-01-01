@@ -545,29 +545,19 @@ void R_MakeSpans(int x, int t1, int b1, int t2, int b2)
     }
 }
 
-// 1.x R_DrawWaterSpan_8: the water flat's texel selects how much to lighten
-// the already-drawn view, sampled from the screen copy with a ripple offset.
+// 1.x R_DrawWaterSpan_8: the water over the already-drawn view, which is
+// sampled from the screen copy with a ripple offset.
 // There is no screens[2] (NUMSCREENS is 2); the copy lives in water_screen.
 void R_SetWaterScreen(byte *copy)
 {
     water_screen = copy;
 }
 
-int R_OldWaterShade(int screenpix, int flatpix)
-{
-    int v = screenpix + ((flatpix - 128) >> 3);
-    if (v < 0)
-        v = 0;
-    if (v > 255)
-        v = 255;
-    return v;
-}
-
 void R_DrawWaterSpan_8(void)
 {
     if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= vid.width || ds_y < 0 || ds_y >= vid.height)
         return;
-    if (!water_screen || !ds_source || !ylookup)
+    if (!water_screen || !ds_source || !ylookup || !ds_transmap || !ds_colormap)
         return;
 
     int bpp = vid.BytesPerPixel < 1 ? 1 : vid.BytesPerPixel;
@@ -582,7 +572,7 @@ void R_DrawWaterSpan_8(void)
     fixed_t yfrac = ds_yfrac;
     int count = ds_x2 - ds_x1 + 1;
     byte *dest = ylookup[ds_y] + columnofs[ds_x1];
-    byte *src = water_screen + sy * rowbytes + columnofs[ds_x1];
+    byte *src = water_screen + (sy * rowbytes + columnofs[ds_x1]);
     unsigned xmask = ((1u << ds_xbits) - 1u) << 16;
     unsigned ymask = (1u << ds_ybits) - 1u;
     int xshift = 16 - ds_ybits;
@@ -592,7 +582,7 @@ void R_DrawWaterSpan_8(void)
         int spot = (int)(((xfrac.value() & xmask) >> xshift) | (yfrac.floor() & (int)ymask));
         int flat = ds_source[spot];
         if (bpp == 1)
-            *dest = (byte)R_OldWaterShade(*src, flat);
+            *dest = ds_colormap[ds_transmap[(flat << 8) + *src]];
         else if (bpp == 2)
         {
             unsigned short pix = *(unsigned short *)src;
@@ -629,6 +619,7 @@ void Rend::R_DrawPlanes()
     int x, i;
     Material *skytex = m->skytexture;
     sw_water_phase = (int)(game.tic * 40);
+    wtofs += 75;
 
     //
     // DRAW NON-WATER VISPLANES FIRST
@@ -709,7 +700,7 @@ void Rend::R_DrawPlanes()
             R_DrawSinglePlane(pl, true);
         }
 
-        // Screen-copy water is drawn later, after sprites, by R_DrawDeferredWater.
+        // Water is drawn with the other 3D floors, by R_DrawWater.
 }
 
 void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
@@ -796,7 +787,7 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
     if (light < 0)
         light = 0;
 
-    if (itswater)
+    if (itswater && spanfunc == R_DrawTranslucentSpan_8)
         spanfunc = R_DrawWaterSpan_8;
 
     planezlight = zlight[light];
@@ -836,28 +827,27 @@ void R_PlaneBounds(visplane_t *plane)
     plane->low = low;
 }
 
-void R_DrawDeferredWater(visplane_t **planes, int n)
+void R_DrawWater(visplane_t *plane)
 {
-    if (!planes || n <= 0 || !vid.screens[0])
+    // only the rows of the plane (R_PlaneBounds), and those beside them for the ripple
+    const int top = max(0, plane->high - 2);
+    const int rows = min(viewheight - 1, plane->low + 2) + 1 - top;
+    const int rowbytes = vid.width * max(1, int(vid.BytesPerPixel));
+    if (rows <= 0 || rowbytes <= 0)
         return;
-    int bpp = vid.BytesPerPixel < 1 ? 1 : vid.BytesPerPixel;
-    int bytes = vid.width * vid.height * bpp;
-    if (bytes <= 0)
-        return;
-    if (water_screen_bytes < bytes)
+    if (water_screen_bytes < rowbytes * vid.height)
     {
         free(water_screen);
-        water_screen = (byte *)malloc(bytes);
-        water_screen_bytes = water_screen ? bytes : 0;
+        water_screen_bytes = rowbytes * vid.height;
+        water_screen = (byte *)malloc(water_screen_bytes);
     }
     if (!water_screen)
+    {
+        water_screen_bytes = 0;
         return;
-    VID_BlitLinearScreen(vid.screens[0], water_screen, vid.width * bpp, vid.height, vid.width * bpp,
-                         vid.width * bpp);
+    }
+    VID_BlitLinearScreen(ylookup[top], water_screen + top * rowbytes, rowbytes, rows, rowbytes, rowbytes);
     itswater = true;
-    wtofs += 75;
-    for (int i = 0; i < n; i++)
-        if (planes[i])
-            R.R_DrawSinglePlane(planes[i], true);
+    R.R_DrawSinglePlane(plane, true);
     itswater = false;
 }

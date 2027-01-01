@@ -93,9 +93,9 @@ for lump, data in [x for name in names for x in [(name, b"")] + lumps]:
     table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())
     body += data
 if storeys:
-    # 64 wide and 128 high, each column one post
-    column = b"\0\x80\0" + b"\x60" * 128 + b"\0\xff"
-    picture = struct.pack("<4h", 64, 128, 0, 0) + b"".join(struct.pack("<i", 8 + 4 * 64 + i * len(column)) for i in range(64)) + column * 64
+    # 64 wide and 256 high, each column two posts
+    column = b"".join(bytes([top, 128, 0]) + b"\x60" * 128 + b"\0" for top in (0, 128)) + b"\xff"
+    picture = struct.pack("<4h", 64, 256, 0, 0) + b"".join(struct.pack("<i", 8 + 4 * 64 + i * len(column)) for i in range(64)) + column * 64
     for lump, data in (("P_START", b""), ("OWNWALL", picture), ("P_END", b"")):
         table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())
         body += data
