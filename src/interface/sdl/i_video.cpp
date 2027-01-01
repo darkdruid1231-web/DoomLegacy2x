@@ -27,6 +27,14 @@
 #include <string.h>
 #include <vector>
 #include <algorithm>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#undef far
+#undef near
+#endif
+
 #include <limits.h>
 #include <math.h>
 
@@ -594,6 +602,50 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h)
         SDL_SetWindowFullscreenMode(win, NULL);
     SDL_SetWindowFullscreen(win, true);
     SDL_SyncWindow(win);
+}
+
+/// How far the window reaches over the top of its screen, see I_StayOnDesktop().
+static const int OVER_THE_TOP = 1;
+
+#ifdef _WIN32
+/// The window and the screen it is on, in pixels.  False if it does not fill the screen.
+static bool FullscreenRects(SDL_Window *win, HWND &hwnd, RECT &window, RECT &monitor)
+{
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(win);
+    if (!(flags & SDL_WINDOW_FULLSCREEN) || (flags & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)))
+        return false;
+    hwnd = HWND(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL));
+    MONITORINFO info;
+    info.cbSize = sizeof(info);
+    if (!hwnd || IsIconic(hwnd) || !GetWindowRect(hwnd, &window) ||
+        !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info))
+        return false;
+    monitor = info.rcMonitor;
+    return true;
+}
+#endif
+
+void I_StayOnDesktop(SDL_Window *win)
+{
+#ifdef _WIN32
+    HWND hwnd;
+    RECT w, m;
+    if (!FullscreenRects(win, hwnd, w, m) || !EqualRect(&w, &m))
+        return;
+    SetWindowPos(hwnd, NULL, m.left, m.top - OVER_THE_TOP, m.right - m.left, m.bottom - m.top + OVER_THE_TOP,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+#endif
+}
+
+int I_RowsOffScreen(SDL_Window *win)
+{
+#ifdef _WIN32
+    HWND hwnd;
+    RECT w, m;
+    if (FullscreenRects(win, hwnd, w, m) && w.top == m.top - OVER_THE_TOP && w.bottom == m.bottom)
+        return OVER_THE_TOP;
+#endif
+    return 0;
 }
 
 // Makes the software mode window and what draws into it, at vid.width x vid.height.

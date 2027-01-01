@@ -25,6 +25,7 @@
 #include <GL/glext.h>
 #include <GL/glu.h>
 
+#include "i_video.h"
 #include "hardware/hw_postfx.h"
 #include "hardware/hw_gbuffer.h"
 #include "hardware/oglshaders.h"
@@ -1271,6 +1272,7 @@ void DrawStretchPass(const float gamma[3], int width, int height)
 
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+    h -= I_RowsOffScreen(SDL_GL_GetCurrentWindow());
     const bool stretch = width > 0 && height > 0 && (width != w || height != h);
     if (!stretch)
     {
