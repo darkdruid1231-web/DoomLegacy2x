@@ -27,6 +27,7 @@
 #ifndef COMPAT_H
 #define COMPAT_H
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -90,62 +91,62 @@ enum Family
 struct State
 {
     // Master enables (EN_doom_etc, EN_boom, EN_mbf, EN_mbf21 ...)
-    int doom_etc;
-    int boom;
-    int mbf;
-    int mbf21;
-    int heretic;
-    int hexen;
-    int strife;
-    int heretic_hexen;
-    int inventory;
+    int doom_etc = 0;
+    int boom = 0;
+    int mbf = 0;
+    int mbf21 = 0;
+    int heretic = 0;
+    int hexen = 0;
+    int strife = 0;
+    int heretic_hexen = 0;
+    int inventory = 0;
 
     // Boom
-    int variable_friction;
-    int pushers;
-    int skull_bounce_fix;
-    int skull_bounce_floor;
-    int catch_respawn_0;
-    int boom_physics;
-    int blazing_double_sound;
-    int vile_revive_bug;
-    int sleeping_sarg_bug;
-    int skull_limit;
-    int old_pain_spawn;
-    int doorlight;
-    int invul_god;
-    int invul_skymap;
-    int boom_floor;
-    int doom_movestep_bug;
-    int zerotags;
-    int rndsoundpitch;
-    int doorstuck; ///< 0 = vanilla, 1 = Boom, 2 = MBF
+    int variable_friction = 0;
+    int pushers = 0;
+    int skull_bounce_fix = 0;
+    int skull_bounce_floor = 0;
+    int catch_respawn_0 = 0;
+    int boom_physics = 0;
+    int blazing_double_sound = 0;
+    int vile_revive_bug = 0;
+    int sleeping_sarg_bug = 0;
+    int skull_limit = 0;
+    int old_pain_spawn = 0;
+    int doorlight = 0;
+    int invul_god = 0;
+    int invul_skymap = 0;
+    int boom_floor = 0;
+    int doom_movestep_bug = 0;
+    int zerotags = 0;
+    int rndsoundpitch = 0;
+    int doorstuck = 0; ///< 0 = vanilla, 1 = Boom, 2 = MBF
 
     // MBF
-    int mbf_telefrag;
-    int mbf_dropoff;
-    int mbf_falloff;
-    int mbf_avoid_hazard;
-    int mbf_backing;
-    int mbf_pursuit;
-    int mbf_staylift;
-    int mbf_help_friend;
-    int mbf_monkeys;
-    int mbf_dogs;
-    int mbf_dog_jumping;
-    int enable_friend;
-    int friend_enabled; ///< 1x EN_friend
+    int mbf_telefrag = 0;
+    int mbf_dropoff = 0;
+    int mbf_falloff = 0;
+    int mbf_avoid_hazard = 0;
+    int mbf_backing = 0;
+    int mbf_pursuit = 0;
+    int mbf_staylift = 0;
+    int mbf_help_friend = 0;
+    int mbf_monkeys = 0;
+    int mbf_dogs = 0;
+    int mbf_dog_jumping = 0;
+    int enable_friend = 0;
+    int friend_enabled = 0; ///< 1x EN_friend
 
     // MBF21
-    int ledgeblock;
-    int friendlyspawn;
-    int voodooscroller;
-    int reserved_line_flag;
-    int mbf21_action;
+    int ledgeblock = 0;
+    int friendlyspawn = 0;
+    int voodooscroller = 0;
+    int reserved_line_flag = 0;
+    int mbf21_action = 0;
 
     // Detected standards (DET_xxx bits), 1x all_detect / deh_detect
-    unsigned all_detect;
-    unsigned deh_detect;
+    unsigned all_detect = 0;
+    unsigned deh_detect = 0;
 
     State();
 };
@@ -167,9 +168,9 @@ void SetFamily(Family family);
 /// Result of reading a Boom/MBF/PrBoom demo header.
 struct BoomHeaderResult
 {
-    int compat_level; ///< boom_compatibility_level
-    int demoversion;  ///< demoversion after the header (110 when imitating Doom 2)
-    int max_players;  ///< 4 before level 200, else 32
+    int compat_level = 0; ///< boom_compatibility_level
+    int demoversion = 0; ///< demoversion after the header (110 when imitating Doom 2)
+    int max_players = 0; ///< 4 before level 200, else 32
 };
 
 /// G_set_gamemode + G_gamemode_EN_defaults: master enables from the game
@@ -242,10 +243,10 @@ enum DropoffKind
 /// Values derived from the dropoff and dogjump cvars (1x DemoAdapt_p_map).
 struct DropoffSetup
 {
-    int mbf_dropoff;
-    int ledgeblock_dog_immune;
-    float dog_step_max;
-    float dog_jumpdown_max;
+    int mbf_dropoff = 0;
+    int ledgeblock_dog_immune = 0;
+    float dog_step_max = 0;
+    float dog_jumpdown_max = 0;
 };
 
 /// \p dropoff_cvar: 0 Off, 1 On, 2 Auto, 3 (set by demos: dogs immune to
@@ -256,19 +257,19 @@ DropoffSetup SetupDropoff(const State &s, int dropoff_cvar, int dogjump_cvar, in
 /// Facts about a move that crosses a dropoff line.
 struct DropoffInput
 {
-    DropoffKind kind;
-    float floorz;         ///< tmr_floorz: floor at the destination
-    float dropoffz;       ///< tmr_dropoffz: lowest point at the destination
-    float thing_z;
-    float thing_floorz;   ///< the mover's current floorz
-    float thing_dropoffz; ///< the mover's current dropoffz
-    bool has_target;
-    float target_z;
-    bool ignores_dropoff; ///< mover has MF_DROPOFF or MF_FLOAT
-    bool no_gravity;      ///< MF_NOGRAVITY
-    bool standing_on_thing;
-    bool scrolling;       ///< MFE_SCROLLING
-    int demoversion;
+    DropoffKind kind = DROPOFF_NONE;
+    float floorz = 0; ///< tmr_floorz: floor at the destination
+    float dropoffz = 0; ///< tmr_dropoffz: lowest point at the destination
+    float thing_z = 0;
+    float thing_floorz = 0; ///< the mover's current floorz
+    float thing_dropoffz = 0; ///< the mover's current dropoffz
+    bool has_target = false;
+    float target_z = 0;
+    bool ignores_dropoff = false; ///< mover has MF_DROPOFF or MF_FLOAT
+    bool no_gravity = false; ///< MF_NOGRAVITY
+    bool standing_on_thing = false;
+    bool scrolling = false; ///< MFE_SCROLLING
+    int demoversion = 0;
 };
 
 enum DropoffOutcome
@@ -280,8 +281,8 @@ enum DropoffOutcome
 
 struct DropoffResult
 {
-    DropoffOutcome result;
-    bool felldown; ///< 1x tmr_felldown
+    DropoffOutcome result = DROPOFF_RESULT_IGNORE;
+    bool felldown = false; ///< 1x tmr_felldown
 };
 
 /// The decision in P_TryMove once a dropoff line has been found.
@@ -426,12 +427,12 @@ inline bool Sentient(int health, bool has_seestate) { return health > 0 && has_s
 /// and not be a Pain Elemental / Lost Soul pair.
 struct TouchyTouch
 {
-    bool thing_touchy, thing_alive, thing_armed, thing_sentient;
-    bool toucher_solid;
-    bool same_type;        ///< thing->type == toucher->type
-    bool players;          ///< the type is MT_PLAYER
-    bool pain_skull_pair;  ///< PE touching skull or the other way round
-    float thing_top, thing_z, toucher_top, toucher_z;
+    bool thing_touchy = false, thing_alive = false, thing_armed = false, thing_sentient = false;
+    bool toucher_solid = false;
+    bool same_type = false; ///< thing->type == toucher->type
+    bool players = false; ///< the type is MT_PLAYER
+    bool pain_skull_pair = false; ///< PE touching skull or the other way round
+    float thing_top = 0, thing_z = 0, toucher_top = 0, toucher_z = 0;
 };
 bool TouchyKills(const TouchyTouch &t);
 
@@ -483,11 +484,11 @@ bool BouncerStepTooHigh(bool bounces, bool missile_or_nogravity, bool sentient, 
 /// translucent when the thing also sets one of the flags that translucent things have.
 struct DehMbfBits
 {
-    bool touchy;      ///< 0x10000000
-    bool bounces;     ///< 0x20000000
-    bool friendly;    ///< 0x40000000
-    bool translucent; ///< 0x80000000, guessed
-    bool floorhugger; ///< 0x80000000, guessed the other way
+    bool touchy = false; ///< 0x10000000
+    bool bounces = false; ///< 0x20000000
+    bool friendly = false; ///< 0x40000000
+    bool translucent = false; ///< 0x80000000, guessed
+    bool floorhugger = false; ///< 0x80000000, guessed the other way
 };
 DehMbfBits ConvertDehNumericMbfBits(unsigned bits);
 
@@ -644,9 +645,9 @@ enum DehSpriteKind
 
 struct DehSprite
 {
-    DehSpriteKind kind;
-    int index;
-    char name[5]; ///< lump name to give an extra sprite, "" when it keeps no name
+    DehSpriteKind kind = DSK_NULL;
+    int index = 0;
+    char name[5] = {}; ///< lump name to give an extra sprite, "" when it keeps no name
 };
 
 /// 1x DEH_sprite_remapping (dehacked.c:936).  \p heretic selects the Heretic table.
@@ -665,8 +666,8 @@ enum DehFrameKind
 };
 struct DehFrame
 {
-    DehFrameKind kind;
-    int index;
+    DehFrameKind kind = DFK_NULL;
+    int index = 0;
 };
 DehFrame ClassifyDoomFrame(int deh_frame);
 
@@ -683,10 +684,10 @@ enum DehSfxKind
 };
 struct DehSfx
 {
-    DehSfxKind kind;
-    int index;
-    char name[9]; ///< lump name without the DS prefix (DSX_NEW)
-    int priority;
+    DehSfxKind kind = DSX_NULL;
+    int index = 0;
+    char name[9] = {}; ///< lump name without the DS prefix (DSX_NEW)
+    int priority = 0;
 };
 
 /// Sound numbers 114..120 (sfx_dgpain+1 ..) are the DSDA/MBF21 extension sounds, 500..699 are
@@ -729,10 +730,10 @@ bool AllFlagsSet(unsigned flags, unsigned flags2, unsigned flags3, unsigned req1
 /// Legacy words: three go to flags2, the rest are flags3 in the same order as the spec.
 struct Mbf21ArgFlags
 {
-    bool lograv; ///< 0x00001 -> MF2_LOGRAV
-    bool boss;   ///< 0x00200 -> MF2_BOSS
-    bool rip;    ///< 0x20000 -> MF2_RIP
-    unsigned mf3; ///< everything else, as MF3_xxx bits
+    bool lograv = false; ///< 0x00001 -> MF2_LOGRAV
+    bool boss = false; ///< 0x00200 -> MF2_BOSS
+    bool rip = false; ///< 0x20000 -> MF2_RIP
+    unsigned mf3 = 0; ///< everything else, as MF3_xxx bits
 };
 Mbf21ArgFlags ConvertMbf21ArgFlags(unsigned bits);
 
@@ -746,6 +747,20 @@ int FixedDegreesToSlope(int fixed_degrees);
 /// MBF21: parameter defaulting; 1x only defaults an argument that was not set by DeHackEd
 /// (dehacked.c:1450-1458).
 inline int ArgOrDefault(bool was_set, int value, int def) { return was_set ? value : def; }
+
+// Default member initializers must not change the layout these values are copied and compared as.
+static_assert(sizeof(State) == 192, "compat::State layout");
+static_assert(offsetof(State, doom_etc) == 0 && offsetof(State, deh_detect) == 188, "compat::State layout");
+static_assert(sizeof(BoomHeaderResult) == 12 && offsetof(BoomHeaderResult, max_players) == 8, "BoomHeaderResult layout");
+static_assert(sizeof(DropoffSetup) == 16 && offsetof(DropoffSetup, dog_jumpdown_max) == 12, "DropoffSetup layout");
+static_assert(sizeof(DropoffInput) == 40 && offsetof(DropoffInput, demoversion) == 36, "DropoffInput layout");
+static_assert(sizeof(DropoffResult) == 8 && offsetof(DropoffResult, felldown) == 4, "DropoffResult layout");
+static_assert(sizeof(TouchyTouch) == 24 && offsetof(TouchyTouch, toucher_z) == 20, "TouchyTouch layout");
+static_assert(sizeof(DehMbfBits) == 5, "DehMbfBits layout");
+static_assert(sizeof(DehSprite) == 16 && offsetof(DehSprite, name) == 8, "DehSprite layout");
+static_assert(sizeof(DehFrame) == 8, "DehFrame layout");
+static_assert(sizeof(DehSfx) == 24 && offsetof(DehSfx, priority) == 20, "DehSfx layout");
+static_assert(sizeof(Mbf21ArgFlags) == 8 && offsetof(Mbf21ArgFlags, mf3) == 4, "Mbf21ArgFlags layout");
 
 } // namespace compat
 

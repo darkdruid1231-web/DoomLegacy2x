@@ -118,7 +118,7 @@
     },
     "src/engine/bots/acbot.cpp": {
       "SCX0014": 1,
-      "SCX0016": 9,
+      "SCX0016": 8,
       "SCX0024": 21,
       "SCX0026": 1,
       "SCX0036": 55,
@@ -567,7 +567,6 @@
     "src/engine/g_player.cpp": {
       "SCX0001": 4,
       "SCX0004": 1,
-      "SCX0016": 3,
       "SCX0024": 3,
       "SCX0026": 3,
       "SCX0030": 4,
@@ -1652,8 +1651,7 @@
       "SCX0186": 1
     },
     "src/include/acbot.h": {
-      "SCX0014": 13,
-      "SCX0016": 54
+      "SCX0014": 13
     },
     "src/include/am_map.h": {
       "SCX0014": 5,
@@ -1694,9 +1692,6 @@
       "SCX0036": 1,
       "SCX0194": 6,
       "SCX0215": 1
-    },
-    "src/include/compat.h": {
-      "SCX0016": 100
     },
     "src/include/console.h": {
       "SCX0014": 5,
@@ -1901,7 +1896,6 @@
     },
     "src/include/game/g_player.h": {
       "SCX0014": 7,
-      "SCX0016": 52,
       "SCX0024": 2,
       "SCX0194": 2
     },
@@ -1975,7 +1969,6 @@
     },
     "src/include/hardware/oglrenderer.hpp": {
       "SCX0014": 21,
-      "SCX0016": 123,
       "SCX0024": 1,
       "SCX0188": 48,
       "SCX0194": 1
@@ -3084,7 +3077,6 @@
       "SCX0228": 5
     },
     "src/util_base/compat.cpp": {
-      "SCX0016": 1,
       "SCX0024": 2,
       "SCX0036": 49
     },
@@ -3438,7 +3430,7 @@
       "SCX0002": 1,
       "SCX0004": 13,
       "SCX0014": 1,
-      "SCX0016": 21,
+      "SCX0016": 20,
       "SCX0019": 5,
       "SCX0022": 9,
       "SCX0024": 55,
@@ -3860,5 +3852,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 33151
+  "unique_sites": 32816
 }
