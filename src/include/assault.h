@@ -192,6 +192,9 @@ struct Story
 /// What a level marks, without the map's own thing.
 Mark MarkOf(int kind, const ::mapthing_t *t);
 
+/// A start on the map, with its height.
+vec_t<fixed_t> PlaceOf(class ::Map *m, const Start &s);
+
 /// The rules ask for it.  Whether it is played on a map: Match::On.
 bool On();
 

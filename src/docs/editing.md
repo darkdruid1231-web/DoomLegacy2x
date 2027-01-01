@@ -134,7 +134,7 @@ The Doom (and Hexen) map format refers to different types of THINGs (a.k.a. mapt
 | 5080, 5081 | Start for a player of the blue / red side. A side without any uses the deathmatch starts | ZDoom |
 | 5130, 5131 | The flag of the blue / red side, for capture the flag. A level needs both | ZDoom |
 | 5140 to 5144 | Posts A to E of domination. A level with at least two is played with them; asked for fewer, the game takes the two ends and evenly between. Without any it picks places | |
-| 5150 to 5155 | Goals 1 to 6 of assault, in the order they are taken; the last belongs at the exit. Without any the game puts them on the way from player 1's start to the exit | |
+| 5150 to 5155 | Goals 1 to 6 of assault, in the order they are taken; the last belongs at the exit. Without any the game puts them on the way from player 1's start to the exit. Above a 3D floor, by the height of the thing, a goal is on that floor; the same goes for 5140 to 5144 and 5170 to 5175 | |
 | 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and so on. Draw the sector open; the game shuts it. Without a 5160 the attackers are kept near their start | |
 | 5170 to 5175 | Where the defenders come back while goal 1 to 6 is fought for. If one is missing, the game looks for places of its own | |
 | 8090 | Skybox Viewpoint | ZDoom |

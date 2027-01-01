@@ -41,6 +41,9 @@ static std::set<int> lifts;
 /// What moves only when somebody does something elsewhere is the last thing to count on.
 static const int ELSEWHERE = 4000;
 
+/// A jump often takes several tries, so any other way is better, and none is made from farther than one step.
+static const int JUMP = 600;
+
 /// A walk in progress: PathTraverse meets the lines in their order.
 static struct Walk
 {
@@ -50,7 +53,47 @@ static struct Walk
     const line_t *teleport;
     int needs;             ///< the tag of what must be moved from elsewhere
     bool now;              ///< as it is at the moment, and not as it could be
+    bool storeys = false;  ///< there are floors above floors: z and top count
+    int z = 0;             ///< the floor it is on
+    int top = 0;           ///< what is above it
 } walk;
+
+/// How far apart two heights in one cell can be and still are the same floor: a lift, or a floor that leans.
+static const int SAME = 40;
+
+/// From a floor to what is above it.
+struct Storey
+{
+    int low = 0, high = 0;
+};
+
+/// Where somebody is who steps into a sector from this height, or falls.
+static Storey StoreyAt(const sector_t *s, int z, int step)
+{
+    Storey in;
+    in.low = s->floorheight.floor();
+    in.high = s->ceilingheight.floor();
+    for (const ffloor_t *f = s->ffloors; f; f = f->next)
+    {
+        if (!(f->flags & FF_SOLID) || !(f->flags & FF_EXISTS))
+            continue;
+        if (f->topheight->floor() <= z + step)
+            in.low = std::max(in.low, f->topheight->floor());
+        else
+            in.high = std::min(in.high, f->bottomheight->floor());
+    }
+    return in;
+}
+
+/// How high somebody can swim who is there.
+static int Surface(const sector_t *s, int z, int top)
+{
+    int up = z;
+    for (const ffloor_t *f = s->ffloors; f; f = f->next)
+        if ((f->flags & FF_SWIMMABLE) && !(f->flags & FF_SOLID) && f->bottomheight->floor() <= z + TALL)
+            up = std::max(up, std::min(f->topheight->floor(), top) - TALL / 2);
+    return std::max(z, std::min(up, top - TALL));
+}
 
 static bool MovesLift(const line_t *l)
 {
@@ -75,6 +118,8 @@ static bool MeetsLine(intercept_t *in)
     {
         // a column or a torch, not somebody
         const Actor *a = in->thing;
+        if (walk.storeys && (a->Feet().floor() >= walk.z + TALL || a->Top().floor() <= walk.z))
+            return true;
         return !(a->flags & MF_SOLID) || (a->flags & MF_SHOOTABLE);
     }
     const line_t *l = in->line;
@@ -89,6 +134,29 @@ static bool MeetsLine(intercept_t *in)
     {
         walk.teleport = l;
         return false; // the walk ends here
+    }
+    if (walk.storeys)
+    {
+        const int z = Surface(walk.in, walk.z, walk.top);
+        const Storey in = StoreyAt(to, z, walk.step);
+        const int low = in.low, high = in.high;
+        if (low != to->floorheight.floor() || high != to->ceilingheight.floor() || z != walk.in->floorheight.floor() ||
+            walk.top != walk.in->ceilingheight.floor())
+        {
+            // a floor in the air is on one side or the other, or water to swim up in, and those do not move
+            if (low > z + walk.step || std::min(high, walk.top) - std::max(low, z) < TALL)
+                return false;
+            if (low > z + 24)
+                walk.cost += JUMP;
+            if (Surface(to, low, high) > low)
+                walk.cost += 64; // rather not through water
+            walk.in = to;
+            walk.z = low;
+            walk.top = high;
+            return true;
+        }
+        walk.z = low;
+        walk.top = high;
     }
     const int rise = (to->floorheight - walk.in->floorheight).floor();
     if (rise > walk.step)
@@ -106,7 +174,7 @@ static bool MeetsLine(intercept_t *in)
         }
     }
     else if (rise > 24)
-        walk.cost += 600; // a jump: they often take several tries, so any other way is better
+        walk.cost += JUMP;
     const int room = (std::min(to->ceilingheight, walk.in->ceilingheight) - std::max(to->floorheight, walk.in->floorheight)).floor();
     if (room < TALL && !IsLift(to) && !IsLift(walk.in))
     {
@@ -128,9 +196,10 @@ static bool MeetsLine(intercept_t *in)
     return true;
 }
 
-/// Down the middle and at both shoulders.  \p things: columns too.
-static bool CanWalk(Map *m, fixed_t x, fixed_t y, fixed_t tx, fixed_t ty, bool things, int *cost = NULL, bool now = false)
+/// Down the middle and at both shoulders.  \p things: columns too.  walk.z is the height where it ends.
+static bool CanWalk(Map *m, fixed_t x, fixed_t y, int z, fixed_t tx, fixed_t ty, bool things, int *cost = NULL, bool now = false)
 {
+    walk.z = z;
     walk.now = now;
     walk.needs = 0;
     const float dx = (tx - x).Float(), dy = (ty - y).Float(), len = sqrtf(dx * dx + dy * dy);
@@ -140,7 +209,7 @@ static bool CanWalk(Map *m, fixed_t x, fixed_t y, fixed_t tx, fixed_t ty, bool t
     walk.cost = 0;
     walk.teleport = NULL;
     walk.step = cv_allowjump.value ? 40 : 24;
-    int most = 0;
+    int most = 0, end = z;
     for (int side : {0, 1, -1})
     {
         // the grid lies on the borders of the blockmap, where a trace can miss a line
@@ -148,16 +217,36 @@ static bool CanWalk(Map *m, fixed_t x, fixed_t y, fixed_t tx, fixed_t ty, bool t
         const vec_t<fixed_t> a(x + sx * side + ox, y + sy * side + oy, 0), b(tx + sx * side + ox, ty + sy * side + oy, 0);
         walk.in = m->GetSubsector(a.x, a.y)->sector;
         walk.cost = 0;
+        if (walk.storeys)
+        {
+            const Storey in = StoreyAt(walk.in, z, side ? walk.step : 24);
+            walk.z = in.low;
+            walk.top = in.high;
+            if (walk.top - walk.z < TALL && (walk.in->ffloors || !walk.in->tag))
+                return false;
+        }
         if (!m->blockmap->PathTraverse(a, b, things ? PT_ADDLINES | PT_ADDTHINGS : PT_ADDLINES, MeetsLine))
             return false;
         most = std::max(most, walk.cost);
+        if (!side)
+            end = walk.z;
+        else if (walk.storeys && abs(walk.z - end) > SAME)
+            return false; // one shoulder is on another floor
     }
     // nothing between the shoulders at the end
     walk.in = m->GetSubsector(tx + sx, ty + sy)->sector;
+    if (walk.storeys)
+    {
+        const Storey in = StoreyAt(walk.in, end, walk.step);
+        walk.z = in.low;
+        walk.top = in.high;
+    }
     if (!m->blockmap->PathTraverse(vec_t<fixed_t>(tx + sx, ty + sy, 0), vec_t<fixed_t>(tx - sx, ty - sy, 0), PT_ADDLINES, MeetsLine) &&
         !walk.teleport)
         return false;
     walk.teleport = NULL;
+    walk.z = end;
+    walk.cost = most;
     if (cost)
         *cost = most;
     return true;
@@ -172,29 +261,41 @@ int BotNav::Cell(int gx, int gy) const
     return gx < 0 || gy < 0 || gx >= columns || gy >= rows ? int(NOWHERE) : gx * rows + gy;
 }
 
-int BotNav::Add(int gx, int gy)
+int BotNav::Add(int gx, int gy, int z)
 {
     const int c = Cell(gx, gy);
     if (c == NOWHERE)
         return NOWHERE;
-    if (grid[c] == NOWHERE)
+    int last = NOWHERE;
+    for (int s = grid[c]; s != NOWHERE; s = spots[s].above)
     {
-        grid[c] = int(spots.size());
-        spots.push_back(Spot{gx, gy, fixed_t(left + gx * GRID), fixed_t(bottom + gy * GRID), {}});
+        if (!storeys || abs(spots[s].z - z) <= SAME)
+            return s;
+        last = s;
     }
-    return grid[c];
+    const int n = int(spots.size());
+    (last == NOWHERE ? grid[c] : spots[last].above) = n;
+    Spot spot;
+    spot.gx = gx;
+    spot.gy = gy;
+    spot.x = fixed_t(left + gx * GRID);
+    spot.y = fixed_t(bottom + gy * GRID);
+    spot.z = z;
+    spots.push_back(spot);
+    return n;
 }
 
 /// The first spot around a place that can be walked to.
-int BotNav::AddNear(fixed_t x, fixed_t y)
+int BotNav::AddNear(const vec_t<fixed_t> &pos)
 {
-    const int gx = (x.floor() - left) / GRID, gy = (y.floor() - bottom) / GRID;
+    const fixed_t x = pos.x, y = pos.y;
+    const int z = FloorUnder(mp, pos).floor(), gx = (x.floor() - left) / GRID, gy = (y.floor() - bottom) / GRID;
     for (int i : {0, 1})
         for (int j : {0, 1})
             if (Cell(gx + i, gy + j) != NOWHERE &&
-                CanWalk(mp, x, y, fixed_t(left + (gx + i) * GRID), fixed_t(bottom + (gy + j) * GRID), false))
-                return Add(gx + i, gy + j);
-    return Add(gx, gy);
+                CanWalk(mp, x, y, z, fixed_t(left + (gx + i) * GRID), fixed_t(bottom + (gy + j) * GRID), false))
+                return Add(gx + i, gy + j, walk.z);
+    return Add(gx, gy, z);
 }
 
 /// Where a teleporter leads.
@@ -234,7 +335,7 @@ static bool Exit(Map *m, const line_t *l, vec_t<fixed_t> &to)
     while (const line_t *o = m->FindLineFromID(tag, &n))
         if (o != l)
         {
-            to = vec_t<fixed_t>((o->v1->x + o->v2->x) / 2, (o->v1->y + o->v2->y) / 2, 0);
+            to = vec_t<fixed_t>((o->v1->x + o->v2->x) / 2, (o->v1->y + o->v2->y) / 2, o->frontsector->floorheight);
             return true;
         }
     return false;
@@ -251,11 +352,12 @@ void BotNav::Explore(size_t from)
                 continue;
             const fixed_t x = fixed_t(left + gx * GRID), y = fixed_t(bottom + gy * GRID);
             int cost = 0, to = NOWHERE, through = -1, needs = 0;
-            if (CanWalk(mp, s.x, s.y, x, y, true, &cost))
+            if (CanWalk(mp, s.x, s.y, s.z, x, y, true, &cost))
             {
                 needs = walk.needs;
-                to = Add(gx, gy);
-                const int hurts = mp->GetSubsector(x, y)->sector->damage & dt_DAMAGEMASK;
+                const sector_t *on = mp->GetSubsector(x, y)->sector;
+                const int hurts = storeys && walk.z > on->floorheight.floor() ? 0 : on->damage & dt_DAMAGEMASK;
+                to = Add(gx, gy, walk.z);
                 cost += (d & 1 ? 45 : 32) + (hurts ? 100 : 0);
             }
             else if (walk.teleport)
@@ -263,7 +365,7 @@ void BotNav::Explore(size_t from)
                 vec_t<fixed_t> exit;
                 if (Exit(mp, walk.teleport, exit))
                 {
-                    to = AddNear(exit.x, exit.y);
+                    to = AddNear(exit);
                     cost = 64;
                     through = d;
                 }
@@ -292,6 +394,9 @@ BotNav::BotNav(Map *m)
     rows = (top - bottom) / GRID + 2;
     grid.assign(size_t(columns) * rows, int(NOWHERE));
 
+    for (int i = 0; i < m->numsectors; i++)
+        storeys = storeys || safe::item(m->sectors, m->numsectors, i)->ffloors;
+    walk.storeys = storeys;
     lifts.clear();
     for (int i = 0; i < m->numlines; i++)
     {
@@ -302,7 +407,9 @@ BotNav::BotNav(Map *m)
 
     auto start = [&](const mapthing_t *t) {
         const size_t n = spots.size();
-        AddNear(fixed_t(t->x), fixed_t(t->y));
+        vec_t<fixed_t> at(fixed_t(t->x), fixed_t(t->y), 0);
+        at.z = m->GetSubsector(at.x, at.y)->sector->floorheight + fixed_t(int(t->height));
+        AddNear(at);
         Explore(n);
     };
     for (int side : {sides::BLUE, sides::RED})
@@ -328,7 +435,7 @@ BotNav::BotNav(Map *m)
         s.tag = l.tag;
         s.at = vec_t<fixed_t>((l.v1->x + l.v2->x) / 2, (l.v1->y + l.v2->y) / 2, 0);
         // the front is at the right hand
-        s.before = vec_t<fixed_t>(s.at.x + fixed_t(dy / len * 28), s.at.y - fixed_t(dx / len * 28), 0);
+        s.before = vec_t<fixed_t>(s.at.x + fixed_t(dy / len * 28), s.at.y - fixed_t(dx / len * 28), l.frontsector->floorheight);
         s.spot = SpotAt(s.before);
         if (s.spot != NOWHERE)
             switches.push_back(s);
@@ -349,16 +456,19 @@ int BotNav::SpotAt(const vec_t<fixed_t> &pos) const
         for (int j = gy - 2; j <= gy + 3; j++)
         {
             const int c = Cell(i, j);
-            if (c == NOWHERE || grid[c] == NOWHERE)
-                continue;
             const int dx = left + i * GRID - px, dy = bottom + j * GRID - py;
-            int away = dx * dx + dy * dy;
-            if (away < closest && !CanWalk(mp, spots[grid[c]].x, spots[grid[c]].y, pos.x, pos.y, false))
-                away += 1000000; // rather one it can be reached from
-            if (away < closest)
+            for (int s = c == NOWHERE ? int(NOWHERE) : grid[c]; s != NOWHERE; s = spots[s].above)
             {
-                closest = away;
-                best = grid[c];
+                int away = dx * dx + dy * dy;
+                if (away < closest && !CanWalk(mp, spots[s].x, spots[s].y, spots[s].z, pos.x, pos.y, false))
+                    away += 1000000; // rather one it can be reached from
+                if (storeys && away < 1000000 && abs(walk.z - pos.z.floor()) > SAME)
+                    away += 2000000 + abs(walk.z - pos.z.floor());
+                if (away < closest)
+                {
+                    closest = away;
+                    best = s;
+                }
             }
         }
     return best;
@@ -412,7 +522,7 @@ void BotNav::FindOpens()
             const line_t *l = safe::item(mp->lines, mp->numlines, i);
             if (!l->special || !l->tag || opens.count(l->tag))
                 continue;
-            const int at = SpotAt(vec_t<fixed_t>((l->v1->x + l->v2->x) / 2, (l->v1->y + l->v2->y) / 2, 0));
+            const int at = SpotAt(vec_t<fixed_t>((l->v1->x + l->v2->x) / 2, (l->v1->y + l->v2->y) / 2, l->frontsector->floorheight));
             if (at == NOWHERE || dist.at(at) != FAR_AWAY)
                 opens.insert(l->tag);
         }
@@ -449,7 +559,8 @@ std::vector<int> BotNav::Walks(int from, bool backwards, bool elsewhere) const
 
 bool BotNav::Reaches(Map *m, const vec_t<fixed_t> &from, const vec_t<fixed_t> &to)
 {
-    return CanWalk(m, from.x, from.y, to.x, to.y, true, NULL, true);
+    return CanWalk(m, from.x, from.y, FloorUnder(m, from).floor(), to.x, to.y, true, NULL, true) &&
+           (!walk.storeys || abs(walk.z - to.z.floor()) <= SAME);
 }
 
 std::vector<int> BotNav::Way(int from, int to)
@@ -474,22 +585,40 @@ std::vector<int> BotNav::Way(int from, int to)
 vec_t<fixed_t> BotNav::Pos(int spot) const
 {
     const fixed_t x = spots.at(spot).x, y = spots.at(spot).y;
+    if (storeys)
+        return vec_t<fixed_t>(x, y, FloorUnder(mp, vec_t<fixed_t>(x, y, fixed_t(spots.at(spot).z))));
     return vec_t<fixed_t>(x, y, mp->GetSubsector(x, y)->sector->FloorAt(x, y));
+}
+
+fixed_t BotNav::FloorUnder(Map *m, const vec_t<fixed_t> &pos)
+{
+    const sector_t *s = m->GetSubsector(pos.x, pos.y)->sector;
+    if (!s->ffloors)
+        return s->FloorAt(pos.x, pos.y);
+    const int low = StoreyAt(s, pos.z.floor(), 24).low;
+    return low == s->floorheight.floor() ? s->FloorAt(pos.x, pos.y) : fixed_t(low);
 }
 
 int BotNav::Room(Map *m, const vec_t<fixed_t> &pos, int reach)
 {
-    const sector_t *s = m->GetSubsector(pos.x, pos.y)->sector;
+    const int z = FloorUnder(m, pos).floor();
     int n = 0;
     for (int d = 0; d < 8; d++)
     {
         const int away = d & 1 ? reach * 7 / 10 : reach;
         const fixed_t x = pos.x + fixed_t(DX[d] * away), y = pos.y + fixed_t(DY[d] * away);
         const sector_t *t = m->GetSubsector(x, y)->sector;
-        const int rise = (t->floorheight - s->floorheight).floor();
-        n += rise >= -24 && rise <= 24 && !(t->damage & dt_DAMAGEMASK) && CanWalk(m, pos.x, pos.y, x, y, true, NULL, true);
+        const int there = FloorUnder(m, vec_t<fixed_t>(x, y, fixed_t(z))).floor();
+        n += there >= z - 24 && there <= z + 24 && (!(t->damage & dt_DAMAGEMASK) || there > t->floorheight.floor()) &&
+             CanWalk(m, pos.x, pos.y, z, x, y, true, NULL, true);
     }
     return n;
+}
+
+bool BotNav::Leads(const vec_t<fixed_t> &from, const Spot &to, bool things) const
+{
+    return CanWalk(mp, from.x, from.y, from.z.floor(), to.x, to.y, things) && walk.cost < JUMP &&
+           (!storeys || abs(walk.z - to.z) <= SAME);
 }
 
 int BotNav::First(const vec_t<fixed_t> &from, const std::vector<int> &dist) const
@@ -501,16 +630,19 @@ int BotNav::First(const vec_t<fixed_t> &from, const std::vector<int> &dist) cons
         for (int j = gy - 1; j <= gy + 2; j++)
         {
             const int c = Cell(i, j);
-            if (c == NOWHERE || grid[c] == NOWHERE || dist[grid[c]] == FAR_AWAY)
-                continue;
-            const Spot &s = spots[grid[c]];
-            int d = dist[grid[c]] + int(hypotf(float(left + i * GRID - px), float(bottom + j * GRID - py)));
-            if (d < least && !CanWalk(mp, from.x, from.y, s.x, s.y, false))
-                d += 100000; // only if there is nothing better
-            if (d < least)
+            for (int n = c == NOWHERE ? int(NOWHERE) : grid[c]; n != NOWHERE; n = spots[n].above)
             {
-                least = d;
-                at = grid[c];
+                if (dist[n] == FAR_AWAY)
+                    continue;
+                const Spot &s = spots[n];
+                int d = dist[n] + int(hypotf(float(left + i * GRID - px), float(bottom + j * GRID - py)));
+                if (d < least && !Leads(from, s))
+                    d += 100000; // only if there is nothing better
+                if (d < least)
+                {
+                    least = d;
+                    at = n;
+                }
             }
         }
     return at;
@@ -534,7 +666,7 @@ int BotNav::Closed(const vec_t<fixed_t> &from, const std::vector<int> &dist) con
         if (!l)
             break;
         const Spot &a = spots[at], &b = spots[l->to];
-        if (l->needs && !CanWalk(mp, a.x, a.y, b.x, b.y, false, NULL, true))
+        if (l->needs && !CanWalk(mp, a.x, a.y, a.z, b.x, b.y, false, NULL, true))
             return l->needs;
         at = l->to;
     }
@@ -564,7 +696,7 @@ bool BotNav::Next(const vec_t<fixed_t> &from, const std::vector<int> &dist, vec_
     int at = First(from, dist);
     if (at == NOWHERE)
         return false;
-    to = vec_t<fixed_t>(spots[at].x, spots[at].y, 0);
+    to = vec_t<fixed_t>(spots[at].x, spots[at].y, fixed_t(spots[at].z));
     for (int n = 0; n < 12; n++)
     {
         const Link *next = Best(at, dist);
@@ -574,26 +706,26 @@ bool BotNav::Next(const vec_t<fixed_t> &from, const std::vector<int> &dist, vec_
         if (next->through >= 0)
         {
             // stand before it, then go through
-            if (P_XYdist(from, to) < 24 || CanWalk(mp, from.x, from.y, s.x, s.y, false))
+            if (P_XYdist(from, to) < 24 || Leads(from, s))
             {
                 const vec_t<fixed_t> in(fixed_t(left + (s.gx + 2 * DX[next->through]) * GRID), fixed_t(bottom + (s.gy + 2 * DY[next->through]) * GRID), 0);
                 if (P_XYdist(from, vec_t<fixed_t>(s.x, s.y, 0)) < 40)
                     to = in;
                 else
-                    to = vec_t<fixed_t>(s.x, s.y, 0);
+                    to = vec_t<fixed_t>(s.x, s.y, fixed_t(s.z));
             }
             break;
         }
         const Spot &e = spots[next->to];
-        if (!CanWalk(mp, from.x, from.y, e.x, e.y, true))
+        if (!Leads(from, e, true))
         {
             // the link is good, though perhaps not from a step beside the spot
             if (n == 0 && P_XYdist(from, to) < 20)
-                to = vec_t<fixed_t>(e.x, e.y, 0);
+                to = vec_t<fixed_t>(e.x, e.y, fixed_t(e.z));
             break;
         }
         at = next->to;
-        to = vec_t<fixed_t>(e.x, e.y, 0);
+        to = vec_t<fixed_t>(e.x, e.y, fixed_t(e.z));
     }
     return true;
 }

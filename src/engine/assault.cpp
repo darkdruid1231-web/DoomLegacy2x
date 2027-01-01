@@ -48,7 +48,7 @@ static vec_t<fixed_t> Floor(Map *m, fixed_t x, fixed_t y)
     return vec_t<fixed_t>(x, y, m->GetSubsector(x, y)->sector->FloorAt(x, y));
 }
 
-static vec_t<fixed_t> PlaceOf(Map *m, const Start &s)
+vec_t<fixed_t> PlaceOf(Map *m, const Start &s)
 {
     vec_t<fixed_t> p = Floor(m, fixed_t(s.x), fixed_t(s.y));
     p.z += fixed_t(s.height);
@@ -66,10 +66,11 @@ Mark MarkOf(int kind, const mapthing_t *t)
     return m;
 }
 
-/// On dry ground, looking at a place.
-static Start StartAt(const vec_t<fixed_t> &pos, const vec_t<fixed_t> &at)
+/// A place with a floor, looking at another.
+static Start StartAt(Map *m, const vec_t<fixed_t> &pos, const vec_t<fixed_t> &at)
 {
     Start s;
+    s.height = max(0, (pos.z - Floor(m, pos.x, pos.y).z).floor());
     s.x = pos.x.floor();
     s.y = pos.y.floor();
     s.angle = int((R_PointToAngle2(pos.x, pos.y, at.x, at.y) >> 16) * 45 / 8192) / 45 * 45;
@@ -116,7 +117,8 @@ static int Exit(const BotNav *nav, const std::vector<int> &away)
 static int Room(const BotNav *nav, const vec_t<fixed_t> &pos)
 {
     Map *const m = nav->GetMap();
-    return (m->GetSubsector(pos.x, pos.y)->sector->damage & dt_DAMAGEMASK) ? -1 : BotNav::Room(m, pos, 64);
+    const sector_t *s = m->GetSubsector(pos.x, pos.y)->sector;
+    return (s->damage & dt_DAMAGEMASK) && pos.z < s->floorheight + 8 ? -1 : BotNav::Room(m, pos, 64);
 }
 
 /// The goals of a level that does not mark any: along the way to its exit.
@@ -203,7 +205,7 @@ static Start FindDefence(BotNav *nav, const vec_t<fixed_t> &from, const vec_t<fi
 {
     const int there = nav->SpotAt(goal), attack = nav->SpotAt(from);
     if (there == BotNav::NOWHERE || attack == BotNav::NOWHERE)
-        return StartAt(goal, from);
+        return StartAt(nav->GetMap(), goal, from);
     const std::vector<int> to = nav->Walks(there, true, false), away = nav->Walks(attack, false, true);
     int best = there, least = INT_MAX;
     for (int i = 0; i < nav->NumSpots(); i++)
@@ -224,7 +226,7 @@ static Start FindDefence(BotNav *nav, const vec_t<fixed_t> &from, const vec_t<fi
             best = i;
         }
     }
-    return StartAt(nav->Pos(best), goal);
+    return StartAt(nav->GetMap(), nav->Pos(best), goal);
 }
 
 static std::string GoalName(int n)
@@ -420,9 +422,11 @@ bool Map::AssaultRespawn(PlayerInfo *p)
     if (p->team == match.Defender())
         base = match.defend.at(min(match.next, match.goals - 1));
     else if (match.next > 0)
-        base = StartAt(posts.at(match.next - 1).pos, posts.at(min(match.next, match.goals - 1)).pos);
-    const vec_t<fixed_t> middle(fixed_t(base.x), fixed_t(base.y), 0);
-    const int ground = GetSubsector(middle.x, middle.y)->sector->floorheight.floor();
+    {
+        const vec_t<fixed_t> won = posts.at(match.next - 1).pos, ahead = posts.at(min(match.next, match.goals - 1)).pos;
+        base = StartAt(this, won, ahead);
+    }
+    const vec_t<fixed_t> middle = PlaceOf(this, base);
     for (int i = 0; i < 49; i++)
     {
         // a square that grows, 40 from one to the next
@@ -441,9 +445,11 @@ bool Map::AssaultRespawn(PlayerInfo *p)
         Start at = base;
         at.x += dx * 40;
         at.y += dy * 40;
-        const vec_t<fixed_t> there(fixed_t(at.x), fixed_t(at.y), 0);
+        vec_t<fixed_t> there(fixed_t(at.x), fixed_t(at.y), middle.z);
+        there.z = BotNav::FloorUnder(this, there);
         const sector_t *sec = GetSubsector(there.x, there.y)->sector;
-        if (i && (abs(sec->floorheight.floor() - ground) > 24 || (sec->damage & dt_DAMAGEMASK) || !BotNav::Reaches(this, middle, there)))
+        at.height = max(0, (there.z - sec->FloorAt(there.x, there.y)).floor());
+        if (i && (abs((there.z - middle.z).floor()) > 24 || ((sec->damage & dt_DAMAGEMASK) && !at.height) || !BotNav::Reaches(this, middle, there)))
             continue;
         if (SpawnPlayerAt(p, at, false))
             return true;

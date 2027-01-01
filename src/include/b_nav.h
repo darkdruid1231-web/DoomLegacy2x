@@ -33,7 +33,7 @@ class BotNav
     /// Finds everything that can be reached from the starts and the flags.
     explicit BotNav(class Map *m);
 
-    /// The spot closest to a place, or NOWHERE.
+    /// The spot closest to a place, or NOWHERE.  With floors above floors the one on the floor at its height.
     int SpotAt(const vec_t<fixed_t> &pos) const;
 
     /// How far it is from every spot to this one.  Kept for the places asked for last.
@@ -72,6 +72,9 @@ class BotNav
     int NumSpots() const { return int(spots.size()); }
     vec_t<fixed_t> Pos(int spot) const; ///< on the floor
 
+    /// The floor under a height, also if it is one in the air.
+    static fixed_t FloorUnder(class Map *m, const vec_t<fixed_t> &pos);
+
   private:
     struct Link
     {
@@ -83,6 +86,8 @@ class BotNav
     {
         int gx, gy;
         fixed_t x, y;
+        int z = 0;           ///< of the floor
+        int above = NOWHERE; ///< the next one in this cell, or NOWHERE
         std::vector<Link> links;
     };
     struct Field
@@ -93,7 +98,8 @@ class BotNav
 
     class Map *mp;
     int left, bottom, columns, rows;
-    std::vector<int> grid; ///< the spot in each cell, or NOWHERE
+    std::vector<int> grid; ///< the first spot in each cell, or NOWHERE
+    bool storeys = false;  ///< there are floors above floors
     std::vector<Spot> spots;
     std::vector<std::vector<std::pair<int, int>>> back; ///< the links the other way: from, cost
     std::list<Field> fields;                            ///< the last used first
@@ -102,9 +108,11 @@ class BotNav
     std::set<int> opens; ///< tags that somebody can move: a line for them can be walked to
 
     void FindOpens();
+    /// Can somebody walk straight to a spot, or fall there?
+    bool Leads(const vec_t<fixed_t> &from, const Spot &to, bool things = false) const;
     int Cell(int gx, int gy) const;
-    int Add(int gx, int gy);
-    int AddNear(fixed_t x, fixed_t y);
+    int Add(int gx, int gy, int z);
+    int AddNear(const vec_t<fixed_t> &pos);
     void Explore(size_t from);
     /// Where the way from a place begins, or NOWHERE.
     int First(const vec_t<fixed_t> &from, const std::vector<int> &dist) const;

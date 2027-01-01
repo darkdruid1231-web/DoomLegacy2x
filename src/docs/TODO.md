@@ -13,7 +13,7 @@ Known gaps and open decisions, as of the 1x parity work. See `BUGS.md` for probl
 
 ## Not ported from 1x
 
-- Capture the flag, domination and assault game modes (planning stage), and bots as DLLs.
+- Bots as DLLs (planning stage).
 
 ## Deliberate deviations and open decisions
 

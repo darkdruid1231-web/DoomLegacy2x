@@ -72,7 +72,8 @@ void Paint(const Post &p, int whole)
 static vec_t<fixed_t> PlaceOf(Map *m, const mapthing_t *t)
 {
     const fixed_t x = t->x, y = t->y;
-    return vec_t<fixed_t>(x, y, m->GetSubsector(x, y)->sector->FloorAt(x, y));
+    const vec_t<fixed_t> at(x, y, m->GetSubsector(x, y)->sector->FloorAt(x, y) + fixed_t(int(t->height)));
+    return vec_t<fixed_t>(x, y, BotNav::FloorUnder(m, at));
 }
 
 /// A place where a post could be: things lie where players come by, and where there is something to walk on.
@@ -249,7 +250,7 @@ void Map::SpawnPosts()
             const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
             const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
             // on the floor there, and none where the floor is another storey
-            const fixed_t z = GetSubsector(x, y)->sector->FloorAt(x, y);
+            const fixed_t z = BotNav::FloorUnder(this, vec_t<fixed_t>(x, y, p.pos.z));
             const int up = (z - p.pos.z).floor();
             if (up < -LOW || up > LOW)
                 continue;

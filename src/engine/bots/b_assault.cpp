@@ -25,11 +25,6 @@
 namespace assault
 {
 
-static vec_t<fixed_t> Ground(const Start &s)
-{
-    return vec_t<fixed_t>(fixed_t(s.x), fixed_t(s.y), 0);
-}
-
 /// One of the places around a goal from which it can be walked to directly, another for each <n>.
 static vec_t<fixed_t> Guard(const BotNav *nav, const vec_t<fixed_t> &goal, int n)
 {
@@ -59,11 +54,10 @@ using namespace assault;
 vec_t<fixed_t> ACBot::AssaultWatch(const PlayerInfo *p) const
 {
     const Match &m = mp->match;
-    vec_t<fixed_t> ahead;
-    if (p->team == m.Attacker())
-        ahead = Ground(m.defend.at(min(m.next, m.goals - 1)));
-    else
-        ahead = m.next ? mp->posts.at(m.next - 1).pos : Ground(m.begin);
+    const Start there = p->team == m.Attacker() ? m.defend.at(min(m.next, m.goals - 1)) : m.begin;
+    vec_t<fixed_t> ahead = PlaceOf(mp, there);
+    if (p->team != m.Attacker() && m.next)
+        ahead = mp->posts.at(m.next - 1).pos;
     BotNav *const nav = mp->Nav();
     const int from = nav->SpotAt(ahead);
     if (from == BotNav::NOWHERE)
