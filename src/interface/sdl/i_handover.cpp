@@ -38,10 +38,11 @@
 #include "i_video.h"
 #include "m_argv.h"
 #include "m_misc.h"
+#include "modern.h"
 
 static const unsigned PATIENCE = 60000; ///< milliseconds for the other one to load
 
-static SDL_Window *TheWindow()
+SDL_Window *I_TheWindow()
 {
     int n = 0;
     SDL_Window **all = SDL_GetWindows(&n);
@@ -74,7 +75,7 @@ static bool Exists(const std::string &file)
 
 bool I_HandOver(const std::vector<std::string> &args, void (*draw)(unsigned ms))
 {
-    SDL_Window *window = TheWindow();
+    SDL_Window *window = I_TheWindow();
     if (headless::Active() || game.dedicated || !window)
         return false;
 
@@ -152,34 +153,126 @@ bool I_HandOver(const std::vector<std::string> &args, void (*draw)(unsigned ms))
 }
 
 //===========================================================================
+//  One program for all games
+//===========================================================================
+
+bool &I_InLibrary()
+{
+    static bool in_library = false;
+    return in_library;
+}
+
+void I_NextGame(std::vector<std::string> args, const std::string &before, void (*draw)(unsigned ms))
+{
+    // as in I_Quit
+    game.RestoreDemoSettings();
+    game.SV_Reset(true);
+    M_SaveConfig(NULL);
+    I_ShutdownSound();
+    I_ShutdownCD();
+    if (!headless::Active() && !game.dedicated && I_TheWindow())
+    {
+        // the last of these pictures stays until the game is there
+        const Uint64 start = SDL_GetTicks();
+        for (unsigned ms = 0; ms < 400; ms = unsigned(SDL_GetTicks() - start))
+        {
+            SDL_PumpEvents();
+            draw(ms);
+            SDL_Delay(5);
+        }
+    }
+    args.push_back("-samewindow");
+    args.push_back(before);
+    throw NextGame{args};
+}
+
+/// The word after \p name on the command line, or nothing.
+static std::string After(const std::vector<std::string> &words, const std::string &name)
+{
+    bool next = false;
+    for (const std::string &w : words)
+    {
+        if (next)
+            return w;
+        next = w == name;
+    }
+    return std::string();
+}
+
+void I_BackToGameBefore()
+{
+    if (!I_InLibrary() || !I_HandoverPending() || !SDL_IsMainThread())
+        return;
+    const std::vector<std::string> now = GameList_Words();
+    const std::string before = After(now, "-samewindow");
+    GameList_Choose(before);
+    throw NextGame{GameList_Arguments(now, before)};
+}
+
+bool I_HandoverLoading()
+{
+    static struct
+    {
+        bool drawing = false, started = false;
+        Uint64 first = 0, shown = 0;
+    } loading;
+    if (!I_InLibrary() || !I_HandoverPending())
+        return false;
+    const Uint64 now = SDL_GetTicks();
+    if (loading.drawing || (loading.started && now - loading.shown < 30) || headless::Active())
+        return true;
+    loading.drawing = true;
+    if (!loading.started)
+    {
+        modern::StartLoading(After(GameList_Words(), "-iwad"));
+        loading.first = now;
+        loading.started = true;
+    }
+    SDL_PumpEvents();
+    modern::DrawLoading(unsigned(now - loading.first) + 400); // 400: it has come up already
+    loading.shown = now;
+    loading.drawing = false;
+    return true;
+}
+
+//===========================================================================
 //  The program that comes
 //===========================================================================
 
-static bool looked = false, pending = false;
-static std::string mark;
-static int at_x = 0, at_y = 0;
+static struct
+{
+    bool looked = false, pending = false;
+    std::string mark;
+    int x = 0, y = 0;
+} coming;
 
 bool I_HandoverPending()
 {
-    if (!looked)
+    if (!coming.looked)
     {
-        looked = true;
+        coming.looked = true;
         const int p = M_CheckParm("-handover");
         if (p && p + 3 < myargc)
         {
-            pending = true;
-            mark = myargv[p + 1];
-            at_x = atoi(myargv[p + 2]);
-            at_y = atoi(myargv[p + 3]);
+            coming.pending = true;
+            coming.mark = myargv[p + 1];
+            coming.x = atoi(myargv[p + 2]);
+            coming.y = atoi(myargv[p + 3]);
         }
+        coming.pending = coming.pending || M_CheckParm("-samewindow");
     }
-    return pending;
+    return coming.pending;
+}
+
+bool I_HandoverHidden()
+{
+    return I_HandoverPending() && !coming.mark.empty();
 }
 
 void I_HandoverPlace(SDL_Window *window)
 {
-    if (I_HandoverPending())
-        SDL_SetWindowPosition(window, at_x, at_y);
+    if (I_HandoverHidden())
+        SDL_SetWindowPosition(window, coming.x, coming.y);
 }
 
 bool I_HandoverFrame()
@@ -191,7 +284,7 @@ bool I_HandoverFrame()
     {
         case 1: return true;
         case 4:
-            if (SDL_Window *w = TheWindow())
+            if (SDL_Window *w = I_HandoverHidden() ? I_TheWindow() : NULL)
             {
                 SDL_ShowWindow(w);
                 SDL_RaiseWindow(w);
@@ -199,8 +292,8 @@ bool I_HandoverFrame()
             }
             break;
         case 8: // it has been drawn some times since
-            pending = false;
-            if (FILE *f = fopen(mark.c_str(), "w"))
+            coming.pending = false;
+            if (FILE *f = coming.mark.empty() ? NULL : fopen(coming.mark.c_str(), "w"))
                 fclose(f);
             break;
         default: break;

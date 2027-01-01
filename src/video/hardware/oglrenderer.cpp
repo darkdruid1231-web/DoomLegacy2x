@@ -73,7 +73,6 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "hardware/hw_soft.h"
 #include "hardware/hw_solid.h"
 #include "hardware/hw_postfx.h"
-#include "i_handover.h"
 #include "interp.h"
 #include "i_video.h"
 #include "hardware/hw_gbuffer.h"
@@ -1915,6 +1914,14 @@ OGLRenderer::~OGLRenderer()
     }
 }
 
+void OGLRenderer::LeaveWindow()
+{
+    if (glCtx)
+        SDL_GL_DestroyContext(glCtx);
+    glCtx = NULL;
+    screen = NULL;
+}
+
 /// Sets up those GL states that never change during rendering.
 void OGLRenderer::InitGLState()
 {
@@ -2258,17 +2265,11 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         SDL_GL_DestroyContext(glCtx);
         glCtx = NULL;
     }
-    if (screen)
-    {
-        SDL_DestroyWindow(screen);
-        screen = NULL;
-    }
+    screen = NULL; // I_OpenWindow finds it
 
-    surfaceflags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    surfaceflags = SDL_WINDOW_OPENGL;
     if (displaymode == 0)
         surfaceflags |= SDL_WINDOW_RESIZABLE;
-    if (I_HandoverPending())
-        surfaceflags |= SDL_WINDOW_HIDDEN;
 
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 8 let Windows drivers pick a 16-bit buffer: z-fighting, lost floors
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -2330,7 +2331,11 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         int across = w, down = h;
         if (displaymode == 2)
             I_GetDesktopResolution(across, down);
-        screen = SDL_CreateWindow("Doom Legacy", across, down, surfaceflags);
+        // the format is what was asked for: a next game asks for the same, and gets the same less
+        screen = I_OpenWindow(displaymode, across, down, surfaceflags,
+                              cv_scr_depth.value ? "opengl " + std::to_string(cv_scr_depth.value) + " " +
+                                                       std::to_string(cv_msaa.value)
+                                                 : "opengl"); // the settings are not read yet
         glCtx = screen ? SDL_GL_CreateContext(screen) : NULL;
         if (glCtx)
             break;
@@ -2345,8 +2350,6 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
             SDL_DestroyWindow(screen);
         screen = NULL;
     }
-    SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    I_HandoverPlace(screen);
     I_SetWindowFullscreen(screen, displaymode, w, h);
     I_StayOnDesktop(screen);
 

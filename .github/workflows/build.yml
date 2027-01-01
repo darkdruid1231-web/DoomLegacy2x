@@ -135,9 +135,9 @@ jobs:
       shell: msys2 {0}
       run: |
         mkdir -p src/release
-        cp src/build-windows/doomlegacy.exe src/release/
+        cp src/build-windows/{doomlegacy.exe,doomlegacy-game.dll} src/release/
         cp src/build-windows/TimGM6mb.sf2 src/resources/TimGM6mb-license.txt src/release/
-        ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
+        ldd src/build-windows/doomlegacy-game.dll | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} src/release/
         # SDL_mixer loads its music decoders while running, so ldd does not list them
         for dll in /ucrt64/bin/{libfluidsynth,libvorbisfile,libFLAC,libmpg123,libopusfile,libwavpack,libxmp,libgme}*.dll; do
           [ -f "$dll" ] || continue

@@ -723,6 +723,12 @@ add_test(NAME choose_game
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(choose_game PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# same_window - on Windows the window stays from one game to the next, for those who share it.
+add_test(NAME same_window
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_same_window.py
+        ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(same_window PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240 RUN_SERIAL TRUE)
+
 # Game controllers on a split screen, with virtual ones.
 foreach(_s join solo maps setup extras eight deck dock quit gyro)
   add_test(NAME pad_splitscreen_${_s}

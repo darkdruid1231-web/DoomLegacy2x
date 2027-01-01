@@ -32,7 +32,7 @@ bash src/build_wad.sh "$REPO/src/release/legacy.wad"
 test -f src/release/legacy.wad
 
 mkdir -p "$DEST"
-cp src/build-windows/doomlegacy.exe "$DEST/"
+cp src/build-windows/{doomlegacy.exe,doomlegacy-game.dll} "$DEST/"
 cp src/release/legacy.wad "$DEST/"
-ldd src/build-windows/doomlegacy.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp -u {} "$DEST/"
+ldd src/build-windows/doomlegacy-game.dll | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp -u {} "$DEST/"
 echo "Installed to $DEST (exe, legacy.wad, DLLs). Done."
