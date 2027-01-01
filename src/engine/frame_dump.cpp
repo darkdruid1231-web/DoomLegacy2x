@@ -45,7 +45,8 @@ static void Parse()
 /// textures apart while the sound thread and each other still use them.
 static void Leave(int status)
 {
-    fflush(NULL);
+    fflush(stdout);
+    fflush(stderr);
     _exit(status);
 }
 

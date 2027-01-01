@@ -248,15 +248,16 @@ void PlayerPawn::BringUpWeapon()
 
 bool PlayerPawn::HasAmmoFor(int w) const
 {
-    const int count = weaponinfo[w].ammopershoot; // varies
-    switch (weaponinfo[w].ammo)
+    const weaponinfo_t &wi = weaponinfo[w];
+    const int count = wi.ammopershoot; // varies
+    switch (wi.ammo)
     {
         case am_noammo: // not a slot of ammo[]
             return true;
         case am_manaboth:
             return ammo[am_mana1] >= count && ammo[am_mana2] >= count;
         default:
-            return ammo[weaponinfo[w].ammo] >= count;
+            return ammo[wi.ammo] >= count;
     }
 }
 
