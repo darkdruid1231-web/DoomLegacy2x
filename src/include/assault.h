@@ -165,6 +165,8 @@ struct Match
     int result = OPEN;
     std::array<Done, 2> done; ///< by round
     std::vector<Man> men;     ///< by player number
+    std::vector<vec_t<fixed_t>> places; ///< of the goals, while the map is loaded again for the second round
+    int map = 0;                        ///< its number, for that
 
     bool On() const { return goals > 0; }
     Man Of(int player) const { return player >= 0 && size_t(player) < men.size() ? men.at(player) : Man(); }
@@ -189,6 +191,8 @@ struct Match
     int Winner() const { return result == FIRST ? sides::BLUE : result == SECOND ? sides::RED : sides::EITHER; }
     /// Tics until this player can come back.
     int BackIn(int player, int maptic) const { return std::max(0, Of(player).back - maptic); }
+    /// The second round needs the map as it was at the beginning.
+    bool Again() const { return On() && phase == CHANGE && clock <= 0; }
     /// Nobody can hurt anybody.
     bool Peace() const { return On() && phase != FIGHT; }
 };

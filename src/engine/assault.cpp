@@ -23,6 +23,7 @@
 #include "g_actor.h"
 #include "g_game.h"
 #include "g_map.h"
+#include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
@@ -285,8 +286,24 @@ using namespace assault;
 
 void Map::StartAssault()
 {
-    game.assault_story = Story();
+    const Match before = game.assault_again;
+    game.assault_again = Match();
     match = Match();
+    if (assault::On() && before.map == info->mapnumber)
+    {
+        // the second round, with everything else as it was at the beginning
+        match = before;
+        match.map = 0;
+        match.places.clear();
+        posts.clear();
+        posts.resize(match.goals);
+        for (size_t i = 0; i < posts.size(); i++)
+            posts.at(i).pos = before.places.at(i);
+        SpawnPosts();
+        AssaultRound(1);
+        return;
+    }
+    game.assault_story = Story();
     if (!assault::On())
         return;
 
@@ -420,22 +437,29 @@ void Map::AssaultRound(int round)
         MoveGates(i, false);
     if (cv_assaultarms.value == SUPPLIES)
     {
-        // what is left of the round before
-        for (int i = 0; i < match.goals; i++)
-            for (int side : {int(sides::BLUE), int(sides::RED)})
-                AssaultSupplies(AssaultBase(side, i), false);
         for (int side : {int(sides::BLUE), int(sides::RED)})
             AssaultSupplies(AssaultBase(side, 0), true);
     }
-    if (!round)
-        return;
+}
+
+void Map::AssaultLeave()
+{
+    match.map = info->mapnumber;
+    for (size_t i = 0; i < posts.size(); i++)
+        match.places.push_back(posts.at(i).pos);
+    game.assault_again = match;
     for (size_t i = 0; i < players.size(); i++)
-        AssaultAfresh(players.at(i));
-    for (size_t i = 0; i < itemrespawnqueue.size(); i++)
-        if (mapthing_t *t = itemrespawnqueue.at(i))
-            t->ai->Spawn(this, t, false);
-    itemrespawnqueue.clear();
-    itemrespawntime.clear();
+    {
+        PlayerInfo *p = players.at(i);
+        if (p->pawn)
+            p->pawn->player = NULL; // it goes with the map
+        p->pawn = NULL;
+        p->pov = NULL;
+        p->mp = NULL;
+        p->requestmap = info->mapnumber;
+        p->playerstate = PST_NEEDMAP;
+    }
+    players.clear();
 }
 
 void Map::AssaultAfresh(PlayerInfo *p)
@@ -728,9 +752,7 @@ void Map::AssaultTicker()
             }
         }
     }
-    else if (match.phase == CHANGE && --match.clock <= 0)
-        AssaultRound(1);
-    else if (match.phase == OVER)
+    else if (match.phase == CHANGE || match.phase == OVER)
         match.clock = max(0, match.clock - 1);
 
     for (size_t i = 0; i < posts.size(); i++)

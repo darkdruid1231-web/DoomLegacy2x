@@ -282,6 +282,9 @@ static void CommandAtTic(Map *m)
             if (!strcasecmp(myargv[i], "-attic"))
                 commands.push_back({atoi(myargv[i + 1]), myargv[i + 2]});
     }
+    // not once more in the second round of assault, for which the map is loaded again
+    if (m->match.round)
+        return;
     for (const std::pair<int, const char *> &c : commands)
         if (int(m->maptic) == c.first)
             COM.AppendText(va("%s\n", c.second));

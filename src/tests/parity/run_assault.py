@@ -36,7 +36,7 @@ OPEN, FIRST, SECOND, DRAW = range(4)
 # blue is player 1
 JOIN = "wait:20 pad:1:on wait:5 pad:1:a wait:3 pad:2:on wait:5 pad:2:start wait:20 do:side=blue wait:10 "
 SHORT = ["+assaultready", "3", "+assaulttake", "2", "+assaulttime", "1"]
-Tic = namedtuple("Tic", "phase round next clock used work result goals defend men arms")
+Tic = namedtuple("Tic", "phase round next clock used work result goals defend men arms things")
 
 
 def go(player, tics, rest=0):
@@ -56,7 +56,7 @@ def play(args, name="dump.txt"):
         dltest.fail("the game ended with %d" % code)
     tics = []
     for block in dltest.blocks(dump):
-        men, goals, arms, found = [], [], [], None
+        men, goals, arms, things, found = [], [], [], [], None
         for line in block.splitlines():
             f = line.split()
             if line.startswith("M assault "):
@@ -67,13 +67,15 @@ def play(args, name="dump.txt"):
                 arms.append([int(v) for v in f[2:]])  # player, side, health, weapon, its ammunition, all weapons as bits
             elif f[0] == "M" and f[1].isdigit():
                 men.append((float(f[2]), float(f[3]), int(f[5]), float(f[4])))
+                if f[1] != "1":
+                    things.append(line)
         if not found:
             dltest.fail("no match on the map")
         phase, rnd, now, clock, used, result, n = found[:7]
         if len(goals) != n:
             dltest.fail("not as many posts as goals")
         tics.append(Tic(phase, rnd, now, clock, used, goals[now][2] if now < n else 0, result, [tuple(g[3:]) for g in goals],
-                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men, arms))
+                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men, arms, things))
     return said, tics
 
 
@@ -111,11 +113,12 @@ if HOW == "rules":
     late = [t for t in tics if t.phase == FIGHT and not t.clock]
     print("red had", clock, "and", len(late), "more")
     expect(10 < len(late) < 75 and late[-1].used - clock == len(late) - 1, "no last chance")
+    expect([t.things for t in tics if t.round == 0][2] == [t.things for t in tics if t.round == 1][2], "the map is not as it was")
     first = next(t for t in tics if t.round == 1 and len(t.men) == 2)
     expect(sorted((m[0], m[1]) for m in first.men) == [(64, 256), (740, 400)], "they begin the second round at " + str(first.men))
     for line in ("Blue attacks", "took goal 1", "took goal 2", "Blue took every goal", "Red attacks", "Blue wins"):
         expect(line in said, "no news: " + line)
-    expect(said.count("Loading map") == 2 and story[8] == (READY, 0, 0, 0), "the next level did not start from nothing")
+    expect(said.count("Loading map") == 3 and story[8] == (READY, 0, 0, 0), "the next level did not start from nothing")
 elif HOW == "fight":
     said, tics = corridor_with(
         # a part of the first goal, and out of the ring again; then both fall and want to come back
