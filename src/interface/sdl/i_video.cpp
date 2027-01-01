@@ -637,15 +637,15 @@ void I_StayOnDesktop(SDL_Window *win)
 #endif
 }
 
-void I_WindowPixels(SDL_Window *win, int &w, int &h)
+int I_RowsOffScreen(SDL_Window *win)
 {
-    SDL_GetWindowSizeInPixels(win, &w, &h);
 #ifdef _WIN32
     HWND hwnd;
-    RECT r, m;
-    if (FullscreenRects(win, hwnd, r, m) && r.top == m.top - OVER_THE_TOP && r.bottom == m.bottom)
-        h = m.bottom - m.top;
+    RECT w, m;
+    if (FullscreenRects(win, hwnd, w, m) && w.top == m.top - OVER_THE_TOP && w.bottom == m.bottom)
+        return OVER_THE_TOP;
 #endif
+    return 0;
 }
 
 // Makes the software mode window and what draws into it, at vid.width x vid.height.

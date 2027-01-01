@@ -36,7 +36,8 @@ TEST(DesktopWindow, ReachesOverTheTopOfTheScreen)
     I_StayOnDesktop(win); // not a window that fills the screen
     GetWindowRect(hwnd, &r);
     EXPECT_TRUE(EqualRect(&r, &before));
-    I_WindowPixels(win, w, h);
+    SDL_GetWindowSizeInPixels(win, &w, &h);
+    h -= I_RowsOffScreen(win);
     EXPECT_EQ(w, 640);
     EXPECT_EQ(h, 480);
 
@@ -59,12 +60,14 @@ TEST(DesktopWindow, ReachesOverTheTopOfTheScreen)
         EXPECT_EQ(r.right, m.right);
         EXPECT_EQ(r.top, m.top - 1);
         EXPECT_EQ(r.bottom, m.bottom);
-        I_WindowPixels(win, w, h);
+        SDL_GetWindowSizeInPixels(win, &w, &h);
+        h -= I_RowsOffScreen(win);
         EXPECT_EQ(w, m.right - m.left);
         EXPECT_EQ(h, m.bottom - m.top);
         SDL_SetWindowFullscreen(win, false);
         SDL_SyncWindow(win);
-        I_WindowPixels(win, w, h);
+        SDL_GetWindowSizeInPixels(win, &w, &h);
+        h -= I_RowsOffScreen(win);
         EXPECT_EQ(w, 640);
         EXPECT_EQ(h, 480);
     }

@@ -1271,7 +1271,8 @@ void DrawStretchPass(const float gamma[3], int width, int height)
     }
 
     int w = 0, h = 0;
-    I_WindowPixels(SDL_GL_GetCurrentWindow(), w, h);
+    SDL_GetWindowSizeInPixels(SDL_GL_GetCurrentWindow(), &w, &h);
+    h -= I_RowsOffScreen(SDL_GL_GetCurrentWindow());
     const bool stretch = width > 0 && height > 0 && (width != w || height != h);
     if (!stretch)
     {

@@ -57,8 +57,8 @@ void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h);
 /// window that covers a screen exactly straight to the screen, past the desktop.  Programs that share or
 /// record the window (Discord, OBS) then see none of them.  So it reaches one row over the top.
 void I_StayOnDesktop(SDL_Window *win);
-/// The pixels of the window that are on the screen: without that row, which GL counts last.
-void I_WindowPixels(SDL_Window *win, int &w, int &h);
+/// How many rows that is now.  They are the last ones for GL, and nothing is drawn there.
+int I_RowsOffScreen(SDL_Window *win);
 
 int I_SetVideoMode(int modenum);
 void I_SetGLVSync(); ///< as cv_vsync says

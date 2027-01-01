@@ -2498,7 +2498,10 @@ void OGLRenderer::PictureSize(int &w, int &h) const
         h = vid.height;
     }
     else // pixels, which on a high-density screen are more than the window's size
-        I_WindowPixels(screen, w, h);
+    {
+        SDL_GetWindowSizeInPixels(screen, &w, &h);
+        h -= I_RowsOffScreen(screen);
+    }
 }
 
 // Set up viewport projection matrix, and 2D mode using the new aspect ratio.
