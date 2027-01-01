@@ -239,27 +239,24 @@ void Map::ChoosePosts()
     }
 }
 
-void dom::Stand(Map *m, Post &p)
-{
-    p.mo = m->SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
-    for (int i = 0; i < LAMPS; i++)
-    {
-        const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
-        const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
-        // on the floor there, and none where the floor is another storey
-        const fixed_t z = m->GetSubsector(x, y)->sector->FloorAt(x, y);
-        const int up = (z - p.pos.z).floor();
-        if (up < -LOW || up > LOW)
-            continue;
-        p.lamp[i] = m->SpawnDActor(x, y, z, MT_DOMPOST);
-        p.lamp[i]->SetState(&states[S_DOMLAMP]);
-    }
-}
-
 void Map::SpawnPosts()
 {
     for (Post &p : posts)
-        Stand(this, p);
+    {
+        p.mo = SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
+        for (int i = 0; i < LAMPS; i++)
+        {
+            const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
+            const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
+            // on the floor there, and none where the floor is another storey
+            const fixed_t z = GetSubsector(x, y)->sector->FloorAt(x, y);
+            const int up = (z - p.pos.z).floor();
+            if (up < -LOW || up > LOW)
+                continue;
+            p.lamp[i] = SpawnDActor(x, y, z, MT_DOMPOST);
+            p.lamp[i]->SetState(&states[S_DOMLAMP]);
+        }
+    }
 }
 
 void Map::PostTicker()
@@ -273,6 +270,8 @@ void Map::PostTicker()
     }
     if (maptic <= 1)
         story = Story();
+    if (match.On())
+        return; // they are its goals
     story.played = !posts.empty();
     story.held.resize(posts.size());
     for (size_t i = 0; i < posts.size(); i++)

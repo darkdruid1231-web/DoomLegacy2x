@@ -62,8 +62,8 @@ static CV_PossibleValue_t numChannels_cons_t[] = {{1, "MIN"}, {MAX_SOUND_CHANNEL
 consvar_t cv_numChannels = {"snd_channels", "64", CV_SAVE, numChannels_cons_t};
 // On once a saved "snd_channels 16" is known to be a choice, not the old default
 static consvar_t cv_numChannels_upgraded = {"snd_channels_upgraded", "0", CV_SAVE, CV_OnOff};
-consvar_t cv_stereoreverse = {"stereoreverse", "0", CV_SAVE, CV_OnOff};
-consvar_t cv_surround = {"surround", "0", CV_SAVE, CV_OnOff};
+static consvar_t cv_stereoreverse = {"stereoreverse", "0", CV_SAVE, CV_OnOff};
+static consvar_t cv_surround = {"surround", "0", CV_SAVE, CV_OnOff};
 consvar_t cv_precachesound = {"precachesound", "0", CV_SAVE, CV_OnOff};
 
 bool nomusic = false, nosound = false;
@@ -71,7 +71,7 @@ bool nomusic = false, nosound = false;
 SoundSystem S;
 
 // 1x rndsoundpitch: vary the pitch of the sounds (Off by default)
-consvar_t cv_rndsoundpitch = {"rndsoundpitch", "Off", CV_SAVE, CV_OnOff};
+static consvar_t cv_rndsoundpitch = {"rndsoundpitch", "Off", CV_SAVE, CV_OnOff};
 
 // The music that is playing is started again to apply a changed music option.
 static void RestartMusic()

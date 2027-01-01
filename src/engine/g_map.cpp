@@ -1637,9 +1637,23 @@ static bool CrossesBlockingLine(Map *mp, fixed_t x1, fixed_t y1, fixed_t x2, fix
 bool Map::StartUsable(PlayerInfo *p, mapthing_t *spot)
 {
     subsector_t *ss = GetSubsector(fixed_t(spot->x), fixed_t(spot->y));
-    if (cv_teamplay.value && ss->sector->teamstartsec && p->team != ss->sector->teamstartsec)
+    if (cv_teamplay.value && !match.On() && ss->sector->teamstartsec && p->team != ss->sector->teamstartsec)
         return false;
     return RavenSpotFree(spot, spot);
+}
+
+bool Map::SpawnPlayerAt(PlayerInfo *p, const assault::Start &at, bool anyhow)
+{
+    mapthing_t spot;
+    spot.x = at.x;
+    spot.y = at.y;
+    spot.height = at.height;
+    spot.angle = at.angle;
+    if (!anyhow && !StartUsable(p, &spot))
+        return false;
+    SpawnPlayer(p, &spot);
+    p->pawn->spawnpoint = NULL; // not one of the map's starts
+    return true;
 }
 
 // 1x G_CoopSpawnPlayer (g_game.c:2429): a free start, else a free place near the player's own start
@@ -1683,15 +1697,13 @@ bool Map::CrowdRespawn(PlayerInfo *p)
         for (int i = 255; i > 0; i--)
         {
             spind += 83;
-            mapthing_t cand = *base;
-            cand.x = base->x + (((spind & 0x0F) - 8) * 18);
-            cand.y = base->y + ((((spind >> 4) & 0x0F) - 8) * 18);
-            if (CrossesBlockingLine(this, base->x, base->y, cand.x, cand.y) || !StartUsable(p, &cand))
-                continue;
-            cand.mobj = NULL;
-            SpawnPlayer(p, &cand);
-            p->pawn->spawnpoint = NULL; // cand is a temporary, not one of the map's starts
-            return true;
+            assault::Start at;
+            at.x = base->x + (((spind & 0x0F) - 8) * 18);
+            at.y = base->y + ((((spind >> 4) & 0x0F) - 8) * 18);
+            at.height = base->height;
+            at.angle = base->angle;
+            if (!CrossesBlockingLine(this, base->x, base->y, at.x, at.y) && SpawnPlayerAt(p, at, false))
+                return true;
         }
 
         if (!cv_deathmatch.value)

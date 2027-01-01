@@ -144,11 +144,11 @@ void G_SetTurbo(int scale); // engine/g_input.cpp
 //        Server consvars
 //========================================================================
 
-consvar_t cv_playdemospeed = {"playdemospeed", "0", 0, CV_Unsigned};
+static consvar_t cv_playdemospeed = {"playdemospeed", "0", 0, CV_Unsigned};
 
 #define MS_PORT "28910"
 consvar_t cv_masterserver = {"masterserver", netserver::DEFAULT_MASTER, CV_SAVE, NULL}; // mserv.c:245
-consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
+static consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
 
 // server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
 // used before are kept as commands that set the new variables, so old config files still work
@@ -158,7 +158,7 @@ consvar_t cv_server3 = {"server3", "", CV_SAVE, NULL};
 consvar_t cv_publicserver = {"sv_public", "No", CV_SAVE, CV_YesNo};
 consvar_t cv_servername = {"sv_name", "Doom Legacy server", CV_SAVE, NULL};
 consvar_t cv_allownewplayers = {"sv_allownewplayers", "1", 0, CV_OnOff};
-CV_PossibleValue_t maxplayers_cons_t[] = {
+static const CV_PossibleValue_t maxplayers_cons_t[] = {
     {netserver::MIN_MAXPLAYERS, "MIN"}, {netserver::MAX_MAXPLAYERS, "MAX"}, {0, NULL}};
 
 /// The game's own limit follows the cvar.  Players already in the game stay: like in 1x the
@@ -183,10 +183,10 @@ static void Legacy_allownewplayers() { Legacy_Set(cv_allownewplayers); }
 static void Legacy_maxplayers() { Legacy_Set(cv_maxplayers); }
 
 // game rules
-CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, "Sides"}, {4, NULL}};
-CV_PossibleValue_t deathmatch_cons_t[] = {{0, "Coop"}, {1, "1"}, {2, "2"}, {3, "3"}, {0, NULL}};
-CV_PossibleValue_t fraglimit_cons_t[] = {{0, "MIN"}, {1000, "MAX"}, {0, NULL}};
-CV_PossibleValue_t exitmode_cons_t[] = {
+static const CV_PossibleValue_t teamplay_cons_t[] = {{0, "Off"}, {1, "Color"}, {2, "Skin"}, {3, "Sides"}, {4, NULL}};
+static const CV_PossibleValue_t deathmatch_cons_t[] = {{0, "Coop"}, {1, "1"}, {2, "2"}, {3, "3"}, {0, NULL}};
+static const CV_PossibleValue_t fraglimit_cons_t[] = {{0, "MIN"}, {1000, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t exitmode_cons_t[] = {
     {0, "no"}, {1, "any"}, {2, "personal"}, {3, "all"}, {4, NULL}};
 
 void TeamPlay_OnChange();
@@ -208,7 +208,7 @@ consvar_t cv_teamdamage = {"teamdamage", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_hiddenplayers = {"hiddenplayers", "0", CV_NETVAR, CV_YesNo};
 consvar_t cv_exitmode = {"exitmode", "1", CV_NETVAR | CV_CALL, exitmode_cons_t, ExitMode_OnChange};
 // 1x p_fab.c:54: door and platform delay control.
-CV_PossibleValue_t doordelay_cons_t[] = {{0, "0.9x Fast"}, {1, "Normal"},   {2, "1.2x Slow"},
+static const CV_PossibleValue_t doordelay_cons_t[] = {{0, "0.9x Fast"}, {1, "Normal"},   {2, "1.2x Slow"},
                                          {3, "1.6x Slow"}, {4, "2x Slow"}, {5, "3x Slow"},
                                          {0, NULL}};
 static void DoorDelay_OnChange()
@@ -220,15 +220,15 @@ consvar_t cv_doordelay = {"doordelay", "1", CV_NETVAR | CV_CALL | CV_SAVE, doord
 // 1x g_game.c:583: jumping is allowed, default on.
 consvar_t cv_allowjump = {"allowjump", "1", CV_NETVAR, CV_YesNo};
 // 1x g_game.c:554: pickup flash of the screen palette.
-CV_PossibleValue_t pickupflash_cons_t[] = {{0, "Off"}, {1, "Status"}, {2, "Half"}, {3, "Vanilla"}, {0, NULL}};
+static const CV_PossibleValue_t pickupflash_cons_t[] = {{0, "Off"}, {1, "Status"}, {2, "Half"}, {3, "Vanilla"}, {0, NULL}};
 consvar_t cv_pickupflash = {"pickupflash", "1", CV_SAVE, pickupflash_cons_t};
 // 1x g_game.c:619: tired run and drown (ENABLE_TIRED_RUN).
-CV_PossibleValue_t tired_cons_t[] = {{0, "Off"}, {1, "easy"}, {2, "half"}, {3, "med"}, {4, "heavy"}, {0, NULL}};
-CV_PossibleValue_t drown_cons_t[] = {{0, "Off"}, {1, "Legacy"}, {2, "Boom"}, {0, NULL}};
+static const CV_PossibleValue_t tired_cons_t[] = {{0, "Off"}, {1, "easy"}, {2, "half"}, {3, "med"}, {4, "heavy"}, {0, NULL}};
+static const CV_PossibleValue_t drown_cons_t[] = {{0, "Off"}, {1, "Legacy"}, {2, "Boom"}, {0, NULL}};
 consvar_t cv_tired_run = {"tiredrun", "0", CV_SAVE | CV_NETVAR, tired_cons_t};
 consvar_t cv_drown = {"drown", "0", CV_SAVE | CV_NETVAR, drown_cons_t};
 // 1x r_main.c:300: invulnerability colormap on the sky, Vanilla keeps the sky unchanged.
-CV_PossibleValue_t invul_skymap_cons_t[] = {{0, "Vanilla"}, {1, "Boom"}, {0, NULL}};
+static const CV_PossibleValue_t invul_skymap_cons_t[] = {{0, "Vanilla"}, {1, "Boom"}, {0, NULL}};
 static void InvulSkymap_OnChange()
 {
     compat::Get().invul_skymap = cv_invul_skymap.value;
@@ -236,14 +236,14 @@ static void InvulSkymap_OnChange()
 consvar_t cv_invul_skymap = {"invul_skymap", "1", CV_SAVE | CV_CALL, invul_skymap_cons_t,
                              InvulSkymap_OnChange};
 // 1x r_main.c:271 boomcolormap: how the colormaps of Boom deep water (linedef 242) are shown.
-CV_PossibleValue_t boom_colormap_cons_t[] = {{0, "Sector visible"}, {1, "Boom visible"},
+static const CV_PossibleValue_t boom_colormap_cons_t[] = {{0, "Sector visible"}, {1, "Boom visible"},
                                              {2, "Boom normal"}, {3, "Boom detect"}, {0, NULL}};
 consvar_t cv_boom_colormap = {"boomcolormap", "1", CV_SAVE, boom_colormap_cons_t};
 // 1x g_game.c:588: exit lines, boss deaths and the E1M8 damage floor only end the level when set.
 // 1x p_fab.c:70: voodoo doll insta-death and voodoo mode.
-CV_PossibleValue_t instadeath_cons_t[] = {{0, "Die"}, {1, "Damage"}, {2, "Zap"}, {0, NULL}};
+static const CV_PossibleValue_t instadeath_cons_t[] = {{0, "Die"}, {1, "Damage"}, {2, "Zap"}, {0, NULL}};
 consvar_t cv_instadeath = {"instadeath", "0", CV_SAVE | CV_NETVAR, instadeath_cons_t};
-CV_PossibleValue_t voodoo_mode_cons_t[] = {
+static const CV_PossibleValue_t voodoo_mode_cons_t[] = {
     {0, "Vanilla"}, {1, "Multispawn"}, {2, "Target"}, {3, "Auto"}, {0, NULL}};
 static void VoodooMode_OnChange()
 {
@@ -263,18 +263,18 @@ consvar_t cv_ctf = {"ctf", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_capturelimit = {"capturelimit", "5", CV_NETVAR, CV_Unsigned}; // 0: no limit
 consvar_t cv_flagreturn = {"flagreturn", "20", CV_NETVAR, CV_Unsigned};    // seconds on the floor
 // domination: posts instead of flags, on any map
-static CV_PossibleValue_t domposts_cons_t[] = {{2, "MIN"}, {dom::MOST, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t domtake_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t domposts_cons_t[] = {{2, "MIN"}, {dom::MOST, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t domtake_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
 consvar_t cv_domination = {"domination", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_domscore = {"domscore", "100", CV_NETVAR, CV_Unsigned}; // 0: no limit
 consvar_t cv_domposts = {"domposts", "3", CV_NETVAR, domposts_cons_t};
 consvar_t cv_domtake = {"domtake", "2", CV_NETVAR, domtake_cons_t}; // seconds in the ring
 // assault: goals on the way to the exit, for one side after the other
-static CV_PossibleValue_t assaultgoals_cons_t[] = {{1, "MIN"}, {assault::MOST, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t assaulttake_cons_t[] = {{1, "MIN"}, {60, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t assaultready_cons_t[] = {{1, "MIN"}, {120, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t assaulttime_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t assaultwait_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaultgoals_cons_t[] = {{1, "MIN"}, {assault::MOST, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaulttake_cons_t[] = {{1, "MIN"}, {60, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaultready_cons_t[] = {{1, "MIN"}, {120, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaulttime_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaultwait_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
 consvar_t cv_assault = {"assault", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_assaultgoals = {"assaultgoals", "3", CV_NETVAR, assaultgoals_cons_t}; // where the level marks none
 consvar_t cv_assaulttake = {"assaulttake", "20", CV_NETVAR, assaulttake_cons_t};   // seconds in the ring, alone
@@ -306,7 +306,7 @@ consvar_t cv_fastmonsters = {
 consvar_t cv_solidcorpse = {"solidcorpse", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_voodoodolls = {"voodoodolls", "1", CV_NETVAR, CV_OnOff};
 // DarkWolf95: Monster Behavior (1x p_enemy.c:205-232).  Values are saved in demos, do not renumber.
-CV_PossibleValue_t monbehavior_cons_t[] = {
+static const CV_PossibleValue_t monbehavior_cons_t[] = {
     {0, "Normal"},      {1, "Coop"},        {8, "No Infight"},         {2, "Infight"},
     {6, "Full Infight"}, {3, "Force Coop"}, {5, "Force No Infight"}, {4, "Force Infight"},
     {7, "Force Full Infight"}, {0, NULL}};
@@ -333,7 +333,7 @@ void P_LevelInfighting(const MapInfo *info)
 
 // 1x p_enemy.c:475: Boom monsters_remember, default on, netvar+saved.
 // 1x g_game.c:625: DoomLegacy telecontrol, monster behaviour at teleporters.
-CV_PossibleValue_t tele_control_cons_t[] = {
+static const CV_PossibleValue_t tele_control_cons_t[] = {
     {0, "Norm"},     {1, "easy2"},    {2, "easy1"},    {3, "any"},      {4, "hard1"},
     {5, "hard2"},    {6, "stun2"},    {7, "stun4"},    {8, "stun6"},    {9, "rate2"},
     {10, "rate4"},   {11, "rate6"},   {12, "scatter1"}, {13, "scatter2"}, {14, "scatter3"},
@@ -351,40 +351,40 @@ static void ZeroTag_OnChange()
 }
 
 // MBF controls (1x p_enemy.c:479-507). The cvars feed compat::Get().
-CV_PossibleValue_t dropoff_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
+static const CV_PossibleValue_t dropoff_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Auto"}, {0, NULL}};
 consvar_t cv_mbf_dropoff = {
     "dropoff", "1", CV_NETVAR | CV_SAVE | CV_CALL, dropoff_cons_t, MBF_OnChange};
 consvar_t cv_mbf_falloff = {"falloff", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_pursuit = {"pursuit", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_staylift = {"staylift", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
-CV_PossibleValue_t mongravity_cons_t[] = {{0, "Off"}, {1, "MBF"}, {2, "On"}, {0, NULL}};
+static const CV_PossibleValue_t mongravity_cons_t[] = {{0, "Off"}, {1, "MBF"}, {2, "On"}, {0, NULL}};
 consvar_t cv_monstergravity = {"monstergravity", "2", CV_NETVAR | CV_SAVE, mongravity_cons_t};
 consvar_t cv_mbf_monster_avoid_hazard = {"mon_avoidhazard", "1", CV_NETVAR | CV_SAVE, CV_OnOff};
 consvar_t cv_mbf_monster_backing = {"mon_backing", "0", CV_NETVAR | CV_SAVE, CV_OnOff};
 consvar_t cv_mbf_help_friend = {
     "helpfriend", "1", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
 consvar_t cv_mbf_monkeys = {"monkeys", "0", CV_NETVAR | CV_SAVE | CV_CALL, CV_OnOff, MBF_OnChange};
-CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
-CV_PossibleValue_t slow_react_cons_t[] = {{0, "MIN"}, {15, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t dogs_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t slow_react_cons_t[] = {{0, "MIN"}, {15, "MAX"}, {0, NULL}};
 // 1x p_enemy.c:164: slow_react, idle monster reaction delay.
 consvar_t cv_slow_react = {"slow_react", "0", CV_NETVAR | CV_SAVE, slow_react_cons_t};
 // 1x p_enemy.c ENABLE_HOSTAGE: hostages added per map (percent of the monsters) and their behaviour.
-CV_PossibleValue_t add_hostage_cons_t[] = {{0, "MIN"}, {10, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t add_hostage_cons_t[] = {{0, "MIN"}, {10, "MAX"}, {0, NULL}};
 consvar_t cv_add_hostage = {"add_hostage", "0", CV_NETVAR | CV_SAVE, add_hostage_cons_t};
-CV_PossibleValue_t hostage_action_cons_t[] = {
+static const CV_PossibleValue_t hostage_action_cons_t[] = {
     {0, "Bystander"}, {1, "Work"}, {2, "Escape"}, {3, "Rescue"}, {0, NULL}};
 consvar_t cv_hostage_action = {"hostage_action", "0", CV_NETVAR | CV_SAVE, hostage_action_cons_t};
 consvar_t cv_mbf_dogs = {"dogs_cnt", "0", CV_NETVAR | CV_SAVE, dogs_cons_t};
-CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
+static const CV_PossibleValue_t dogjump_cons_t[] = {{0, "Off"}, {1, "On"}, {4, "Extra"}, {0, NULL}};
 consvar_t cv_mbf_dog_jumping = {"dogjump", "1", CV_NETVAR | CV_SAVE, dogjump_cons_t};
-CV_PossibleValue_t monsterfriction_cons_t[] = {
+static const CV_PossibleValue_t monsterfriction_cons_t[] = {
     {0, "None"}, {1, "MBF"}, {2, "Momentum"}, {3, "Heretic"}, {20, "Normal"}, {0, NULL}};
 consvar_t cv_monsterfriction = {"monsterfriction", "2", CV_NETVAR | CV_SAVE, monsterfriction_cons_t};
-CV_PossibleValue_t doorstuck_cons_t[] = {{0, "None"}, {1, "MBF"}, {2, "Boom"}, {0, NULL}};
+static const CV_PossibleValue_t doorstuck_cons_t[] = {{0, "None"}, {1, "MBF"}, {2, "Boom"}, {0, NULL}};
 consvar_t cv_doorstuck = {"doorstuck", "2", CV_NETVAR | CV_SAVE, doorstuck_cons_t};
 consvar_t cv_mbf_distfriend = {"distfriend", "128", CV_NETVAR | CV_SAVE, CV_Unsigned};
 
-CV_PossibleValue_t enable_friend_cons_t[] = {
+static const CV_PossibleValue_t enable_friend_cons_t[] = {
     {0, "Off"}, {1, "On"}, {2, "MBF"}, {3, "Auto"}, {0, NULL}};
 consvar_t cv_enable_friend = {
     "enable_friend", "2", CV_NETVAR | CV_SAVE | CV_CALL, enable_friend_cons_t, Friend_OnChange};

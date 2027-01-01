@@ -70,7 +70,7 @@ static void Command_GrStats_f();
 CV_PossibleValue_t grcrappymlook_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Full"}, {0, NULL}};
 CV_PossibleValue_t grfov_cons_t[] = {{0, "MIN"}, {179, "MAX"}, {0, NULL}};
 
-consvar_t cv_grrounddown = {"gr_rounddown", "Off", 0, CV_OnOff};
+static consvar_t cv_grrounddown = {"gr_rounddown", "Off", 0, CV_OnOff};
 consvar_t cv_grcrappymlook = {"gr_mlook", "Full", CV_SAVE, grcrappymlook_cons_t};
 
 consvar_t cv_grsky = {"gr_sky", "On", 0, CV_OnOff};

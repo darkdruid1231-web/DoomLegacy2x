@@ -67,6 +67,7 @@ class BotNav
     /// The spots from one to another, both included.  Empty: no way.
     std::vector<int> Way(int from, int to);
 
+    class Map *GetMap() const { return mp; }
     int NumSpots() const { return int(spots.size()); }
     vec_t<fixed_t> Pos(int spot) const; ///< on the floor
 

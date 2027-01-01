@@ -51,19 +51,22 @@ def play(args, name="dump.txt"):
         dltest.fail("the game ended with %d" % code)
     tics = []
     for block in dltest.blocks(dump):
-        men, found = [], None
+        men, goals, found = [], [], None
         for line in block.splitlines():
             f = line.split()
             if line.startswith("M assault "):
                 found = [int(v) for v in f[2:]]
+            elif line.startswith("M post "):
+                goals.append([int(v) for v in f[3:9]])  # owner, taker, work, x, y, z
             elif f[0] == "M" and f[1].isdigit():
                 men.append((float(f[2]), float(f[3]), int(f[5])))
         if not found:
             dltest.fail("no match on the map")
-        n = found[7]
-        places = found[8:]
-        tics.append(Tic(*found[:7], [tuple(places[3 * i:3 * i + 3]) for i in range(n)],
-                        [tuple(places[3 * n + 2 * i:3 * n + 2 * i + 2]) for i in range(n)], men))
+        phase, rnd, now, clock, used, result, n = found[:7]
+        if len(goals) != n:
+            dltest.fail("not as many posts as goals")
+        tics.append(Tic(phase, rnd, now, clock, used, goals[now][2] if now < n else 0, result, [tuple(g[3:]) for g in goals],
+                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men))
     return said, tics
 
 

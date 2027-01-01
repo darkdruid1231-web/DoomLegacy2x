@@ -23,6 +23,13 @@
 #include "p_maputl.h"
 #include "tables.h"
 
+BotNav *Map::Nav()
+{
+    if (!botnav)
+        botnav = new BotNav(this);
+    return botnav;
+}
+
 static bool Counts(const PlayerInfo *p)
 {
     return p->pawn && !p->spectator && p->pawn->health > 0;
@@ -125,7 +132,7 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) c
 
 void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
 {
-    const bool posts = !mp->posts.empty();
+    const bool posts = !mp->posts.empty() && !mp->match.On(); // nothing for assault yet
     if ((mp->flags.empty() && !posts) || !sides::Real(p->team) || !Counts(p))
         return;
 
@@ -173,9 +180,7 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         }
         if (flag_going)
         {
-            if (!mp->botnav)
-                mp->botnav = new BotNav(mp);
-            BotNav &nav = *mp->botnav;
+            BotNav &nav = *mp->Nav();
             int spot = nav.SpotAt(flag_goal);
             flag_switch = NULL;
             if (const int closed = spot != BotNav::NOWHERE ? nav.Closed(pawn->pos, nav.Distances(spot)) : 0)

@@ -8,6 +8,8 @@
 
 #if defined(__SAFE_CXX__)
 #define DL_UNSAFE __unsafe
+#define DL_BORROWED [[clang::lifetimebound]] ///< what is returned lives in this parameter
 #else
 #define DL_UNSAFE
+#define DL_BORROWED
 #endif

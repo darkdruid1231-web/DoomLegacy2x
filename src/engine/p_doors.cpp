@@ -238,6 +238,11 @@ void vdoor_t::MakeSound(bool open) const
     S_StartSound(&sector->soundorg, s);
 }
 
+void Map::MoveDoor(sector_t *sec, int type, fixed_t speed, int delay)
+{
+    new vdoor_t(this, type, sec, speed, delay);
+}
+
 // operate a door
 int Map::EV_DoDoor(unsigned tag, line_t *line, Actor *mo, byte type, fixed_t speed, int delay)
 {
@@ -258,7 +263,7 @@ int Map::EV_DoDoor(unsigned tag, line_t *line, Actor *mo, byte type, fixed_t spe
 
             // new door thinker
             rtn++;
-            new vdoor_t(this, type, sec, speed, delay);
+            MoveDoor(sec, type, speed, delay);
         }
         return rtn;
     }

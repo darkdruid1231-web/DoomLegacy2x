@@ -439,22 +439,24 @@ std::vector<int> BotNav::Way(int from, int to)
 {
     const std::vector<int> &dist = Distances(to);
     std::vector<int> way;
-    if (dist[from] == FAR_AWAY)
+    if (dist.at(from) == FAR_AWAY)
         return way;
-    way.push_back(from);
-    while (way.back() != to && way.size() <= spots.size())
+    int at = from;
+    way.push_back(at);
+    while (at != to && way.size() <= spots.size())
     {
-        const Link *l = Best(way.back(), dist);
+        const Link *l = Best(at, dist);
         if (!l)
             break;
-        way.push_back(l->to);
+        at = l->to;
+        way.push_back(at);
     }
     return way;
 }
 
 vec_t<fixed_t> BotNav::Pos(int spot) const
 {
-    const fixed_t x = spots[spot].x, y = spots[spot].y;
+    const fixed_t x = spots.at(spot).x, y = spots.at(spot).y;
     return vec_t<fixed_t>(x, y, mp->GetSubsector(x, y)->sector->FloorAt(x, y));
 }
 

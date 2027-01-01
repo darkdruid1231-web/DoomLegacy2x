@@ -558,6 +558,11 @@ static void Arm(Map *m)
     }
 }
 
+static int SideScore(int side)
+{
+    return size_t(side) < game.teams.size() ? game.teams.at(side)->score : 0;
+}
+
 void OnTic(Map *m)
 {
     if (!active)
@@ -592,25 +597,27 @@ void OnTic(Map *m)
         fprintf(out, "M flag %u %d %d %d %d %d %d\n", unsigned(i), f.state, f.carrier, f.tics,
                 int(f.mo->pos.x.value()), int(f.mo->pos.y.value()), i < game.teams.size() ? game.teams[i]->score : 0);
     }
+    std::string said;
     for (size_t i = 0; i < m->posts.size(); i++)
     {
-        const dom::Post &p = m->posts[i];
-        fprintf(out, "M post %c %d %d %d %d %d %d %d %d\n", dom::Letter(i), p.owner, p.taker, p.work, p.pos.x.floor(), p.pos.y.floor(),
-                p.pos.z.floor(), game.teams.size() > sides::BLUE ? game.teams[sides::BLUE]->score : 0,
-                game.teams.size() > sides::RED ? game.teams[sides::RED]->score : 0);
+        const vec_t<fixed_t> at = m->posts.at(i).pos;
+        said += std::string("M post ") + dom::Letter(i);
+        for (int v : {m->posts.at(i).owner, m->posts.at(i).taker, m->posts.at(i).work, at.x.floor(), at.y.floor(), at.z.floor(),
+                      SideScore(sides::BLUE), SideScore(sides::RED)})
+            said += " " + std::to_string(v);
+        said += "\n";
     }
     if (m->match.On())
     {
-        // the phase, the round, the goal that is fought for, the clocks and the work
-        const assault::Match &a = m->match;
-        fprintf(out, "M assault %d %d %d %d %d %d %d %d", a.phase, a.round, a.next, a.clock, a.used, a.next < int(a.goals.size()) ? a.goals[a.next].work : 0,
-                a.result, int(a.goals.size()));
-        for (const dom::Post &g : a.goals)
-            fprintf(out, " %d %d %d", g.pos.x.floor(), g.pos.y.floor(), g.pos.z.floor());
-        for (const assault::Start &s : a.defend)
-            fprintf(out, " %d %d", s.x, s.y);
-        fputc('\n', out);
+        // the phase, the round, the goal that is fought for, the clocks, the result, how many goals, and where the defenders come back
+        said += "M assault";
+        for (int v : {m->match.phase, m->match.round, m->match.next, m->match.clock, m->match.used, m->match.result, m->match.goals})
+            said += " " + std::to_string(v);
+        for (const assault::Start &s : m->match.defend)
+            said += " " + std::to_string(s.x) + " " + std::to_string(s.y);
+        said += "\n";
     }
+    fputs(said.c_str(), out);
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)

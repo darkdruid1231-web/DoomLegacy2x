@@ -166,7 +166,7 @@ struct consvar_t
     const char *name;
     const char *defaultvalue;
     int flags;                         ///< flags from cvflags_t
-    CV_PossibleValue_t *PossibleValue; ///< array of possible values
+    const CV_PossibleValue_t *PossibleValue; ///< array of possible values
     void (*func)();                    ///< called on change, if CV_CALL is set
     int value;                         ///< int/fixed_t value
     char str[CV_STRLEN];               ///< value in string format

@@ -14,10 +14,11 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
 #include <vector>
 
 #include "dom.h"
+
+struct mapthing_t;
 
 namespace assault
 {
@@ -79,6 +80,10 @@ struct Done
 {
     int goals = 0;
     std::array<int, MOST> at{}; ///< the tics it took to each of them
+
+    /// When the last of them was taken.
+    int Last() const { return goals > 0 ? at.at(goals - 1) : 0; }
+    void Take(int tics) { at.at(goals++) = tics; }
 };
 
 enum Result
@@ -95,13 +100,13 @@ inline Result Decide(const Done &first, const Done &second, int goals, bool over
 {
     if (second.goals > first.goals || (second.goals == goals && goals))
         return SECOND;
-    if (second.goals == first.goals && second.goals && second.at[second.goals - 1] < first.at[first.goals - 1])
+    if (second.goals == first.goals && second.goals && second.Last() < first.Last())
         return SECOND;
     if (!over)
         return OPEN;
     if (second.goals < first.goals)
         return FIRST;
-    return !first.goals || second.at[second.goals - 1] == first.at[first.goals - 1] ? DRAW : FIRST;
+    return second.Last() == first.Last() ? DRAW : FIRST;
 }
 
 enum Phase
@@ -118,11 +123,18 @@ struct Start
     int x = 0, y = 0, height = 0, angle = 0;
 };
 
-/// The state of a match on a map.
+/// What a level marks for it, or where a player starts: <kind> is the number in the editor, or that of the player.
+struct Mark
+{
+    int kind = 0;
+    Start at;
+};
+
+/// The state of a match on a map.  Its goals are Map::posts.
 struct Match
 {
-    std::vector<dom::Post> goals; ///< empty when it is not played here
-    std::vector<Start> defend;    ///< for each goal
+    int goals = 0;             ///< none when it is not played here
+    std::vector<Start> defend; ///< for each goal
     Start begin;
     bool gate = false; ///< the level has one for the start of the attackers
     int phase = READY;
@@ -132,9 +144,18 @@ struct Match
     int used = 0;  ///< tics since the gate has opened
     int result = OPEN;
     std::array<Done, 2> done; ///< by round
-    std::map<int, int> back; ///< player number: when they can come back, a tic of the map
+    std::vector<int> back;    ///< by player number: when they can come back, a tic of the map
 
-    bool On() const { return !goals.empty(); }
+    bool On() const { return goals > 0; }
+    int BackAt(int player) const { return player >= 0 && size_t(player) < back.size() ? back.at(player) : 0; }
+    void Wait(int player, int until)
+    {
+        if (player < 0)
+            return;
+        if (size_t(player) >= back.size())
+            back.resize(player + 1);
+        back.at(player) = until;
+    }
     /// Blue begins.
     int Attacker() const { return round ? sides::RED : sides::BLUE; }
     int Defender() const { return round ? sides::BLUE : sides::RED; }
@@ -144,7 +165,7 @@ struct Match
     bool Peace() const { return On() && phase != FIGHT; }
 };
 
-/// For the end of a level, when its map may be gone.  Not part of the game's state.
+/// For the end of a level, when its map may be gone: GameInfo::assault_story.  Not part of the game's state.
 struct Story
 {
     bool played = false;
@@ -152,7 +173,9 @@ struct Story
     int result = OPEN;
     std::array<Done, 2> done;
 };
-extern Story story;
+
+/// What a level marks, without the map's own thing.
+Mark MarkOf(int kind, const ::mapthing_t *t);
 
 /// The rules ask for it.  Whether it is played on a map: Match::On.
 bool On();

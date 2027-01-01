@@ -1013,7 +1013,8 @@ void PlayerPawn::Move()
         }
     }
 
-    mp->AssaultHold(this);
+    if (mp->AssaultHolds(this))
+        vel.x = vel.y = 0;
 
     if (tired) // 1x p_user.c:562
         tired--;

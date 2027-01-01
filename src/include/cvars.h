@@ -32,7 +32,6 @@ extern consvar_t cv_server2;
 extern consvar_t cv_server3;
 extern consvar_t cv_sv_nexthost;
 extern consvar_t cv_smoothnet;
-extern consvar_t cv_netstat;
 
 // server info
 extern consvar_t cv_servername;
@@ -42,7 +41,6 @@ extern consvar_t cv_maxplayers;
 // extern consvar_t cv_maxteams;
 
 // server demo
-extern consvar_t cv_playdemospeed;
 
 // server rules
 extern consvar_t cv_deathmatch;
@@ -179,10 +177,7 @@ extern consvar_t cv_soundvolume;
 extern consvar_t cv_musicvolume;
 extern consvar_t cd_volume;
 extern consvar_t cv_numChannels;
-extern consvar_t cv_stereoreverse;
-extern consvar_t cv_surround;
 extern consvar_t cv_precachesound;
-extern consvar_t cv_rndsoundpitch;
 extern consvar_t cv_midi_compress;
 extern consvar_t cv_midi_create_program;
 extern consvar_t cv_music_source;
@@ -199,7 +194,6 @@ extern consvar_t cv_aspectratio;
 extern consvar_t cv_video_gamma;
 
 extern consvar_t cv_viewsize;
-extern consvar_t cv_detaillevel;
 extern consvar_t cv_scalestatusbar;
 extern consvar_t cv_stretchstatusbar;
 extern consvar_t cv_fov;
@@ -218,7 +212,6 @@ extern consvar_t cv_psprites;
 
 // client opengl renderer
 extern consvar_t cv_grsolvetjoin;
-extern consvar_t cv_grrounddown;
 extern consvar_t cv_grcrappymlook;
 extern consvar_t cv_grdynamiclighting;
 extern consvar_t cv_grstaticlighting;
@@ -226,7 +219,6 @@ extern consvar_t cv_grshadows;
 extern consvar_t cv_grmblighting;
 extern consvar_t cv_grcoronas;
 extern consvar_t cv_grcoronasize;
-extern consvar_t cv_monball_light;
 extern consvar_t cv_granisotropy;
 extern consvar_t cv_grpolygonsmooth;
 extern consvar_t cv_grmd2;

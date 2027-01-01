@@ -2146,45 +2146,6 @@ template <class T> static void Ptr(LArchive &a, T *&p)
         p = static_cast<T *>(Thinker::Unserialize(a));
 }
 
-/// A post of domination or a goal of assault.
-static void PostExact(LArchive &a, dom::Post &p)
-{
-    a << p.pos.x << p.pos.y << p.pos.z << p.owner << p.taker << p.work << p.pay;
-    Ptr(a, p.mo);
-    for (DActor *&l : p.lamp)
-        Ptr(a, l);
-}
-
-/// The match of assault on a map.
-static void AssaultExact(LArchive &a, Map &m)
-{
-    assault::Match &s = m.match;
-    auto start = [&a](assault::Start &t) { a << t.x << t.y << t.height << t.angle; };
-    int goals = s.goals.size(), back = s.back.size();
-    a << goals << back;
-    s.goals.resize(goals);
-    s.defend.resize(goals);
-    for (dom::Post &p : s.goals)
-        PostExact(a, p);
-    for (assault::Start &t : s.defend)
-        start(t);
-    start(s.begin);
-    a << s.gate << s.phase << s.round << s.next << s.clock << s.used << s.result;
-    for (assault::Done &d : s.done)
-    {
-        a << d.goals;
-        for (int &t : d.at)
-            a << t;
-    }
-    std::vector<std::pair<int, int>> waits(s.back.begin(), s.back.end());
-    waits.resize(back);
-    for (auto &w : waits)
-        a << w.first << w.second;
-    s.back = std::map<int, int>(waits.begin(), waits.end());
-    for (auto &i : game.Players)
-        a << i.second->captures << i.second->returns;
-}
-
 /// A list of actors, in order.
 static void ActorList(LArchive &a, std::vector<Actor *> &v)
 {
@@ -2396,12 +2357,38 @@ void Map::SerializeExact(LArchive &a)
     extra_dog_count = dogs & 0xffff;
     posts.resize(dogs >> 16 & 0xff);
     for (dom::Post &p : posts)
-        PostExact(a, p);
+    {
+        a << p.pos.x << p.pos.y << p.pos.z << p.owner << p.taker << p.work << p.pay;
+        Ptr(a, p.mo);
+        for (DActor *&l : p.lamp)
+            Ptr(a, l);
+    }
     if (!posts.empty())
         for (auto &i : game.Players)
+        {
             a << i.second->captures;
+            if (dogs >> 24 & 1)
+                a << i.second->returns;
+        }
     if (dogs >> 24 & 1)
-        AssaultExact(a, *this);
+    {
+        // the match of assault; its goals are the posts
+        int places = match.defend.size(), back = match.back.size();
+        a << places << back << match.goals << match.gate << match.phase << match.round << match.next << match.clock << match.used << match.result;
+        match.defend.resize(places);
+        match.back.resize(back);
+        for (int &tic : match.back)
+            a << tic;
+        a << match.begin.x << match.begin.y << match.begin.height << match.begin.angle;
+        for (assault::Start &t : match.defend)
+            a << t.x << t.y << t.height << t.angle;
+        for (assault::Done &d : match.done)
+        {
+            a << d.goals;
+            for (int &tic : d.at)
+                a << tic;
+        }
+    }
     a << braintargeton;
     for (int k = 0; k < 4; k++)
     {
