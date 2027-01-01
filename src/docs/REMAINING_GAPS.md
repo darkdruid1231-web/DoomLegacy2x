@@ -116,7 +116,7 @@ Audited against Doom Legacy 1.48.18 (`P_CrossSpecialLine`, `P_UseSpecialLine`, `
 | Menu parity test (122) | Open | Automated cvar exposure check |
 | Polyobjects / morph | Done | Move, rotate, crush, block, mirror, subsector and blockmap relink, morph/unmorph. `polyobj_morph_gtest`. Edge cases below. |
 | Network protocol | Out of scope | ENet vs 1x UDP (lockstep as in 1x, see `NETPLAY.md`) |
-| Safe C++ migration | Plan in `SAFE_CPP_MIGRATION_PLAN.md` | Ratchet is in `tools/safec/`. Phase 0 ratchet stability (SDL include path / `SCX0028`–`SCX0030` swaps) is addressed; engine cleanup stays open |
+| Safe C++ migration | Plan in `SAFE_CPP_MIGRATION_PLAN.md` | Ratchet is in `tools/safec/`. C library wrappers cover util_base and audio. OpenGL wrappers and the later phases stay open |
 
 ## Deliberate deviations (not bugs)
 

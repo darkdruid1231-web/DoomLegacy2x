@@ -15,8 +15,9 @@
 #include "netfile_core.h"
 
 #include <string.h>
-#include <strings.h>
 #include <unistd.h>
+
+#include "safe/cstr.h"
 
 #include "lnet.h"
 
@@ -107,7 +108,7 @@ bool Client::AlreadyLoaded(const Need &n)
         uint8_t md5[16];
         if (!env->LoadedInfo(i, path, &size, md5))
             continue;
-        if (!strcasecmp(NameOnly(path).c_str(), n.f.name.c_str()) && !memcmp(md5, n.f.md5, 16))
+        if (!safe::strcasecmp(NameOnly(path).c_str(), n.f.name.c_str()) && !memcmp(md5, n.f.md5, 16))
             return true;
     }
     return false;
@@ -248,7 +249,7 @@ Result Client::SaveFragment(const netfile::Fragment &f, std::string &err)
     if (savedata.size() < (size_t)f.position + f.size)
         savedata.resize((size_t)f.position + f.size);
     if (f.size)
-        memcpy(&savedata[f.position], f.data, f.size);
+        safe::copy(&savedata[f.position], savedata.size() - f.position, f.data, f.size, f.size);
     if (done)
     {
         want_save = false;
@@ -389,7 +390,7 @@ bool Server::Find(const std::string &name, std::string &path)
         std::string p;
         uint32_t size;
         uint8_t md5[16];
-        if (env->LoadedInfo(i, p, &size, md5) && !strcasecmp(NameOnly(p).c_str(), name.c_str()))
+        if (env->LoadedInfo(i, p, &size, md5) && !safe::strcasecmp(NameOnly(p).c_str(), name.c_str()))
         {
             path = p;
             return true;
@@ -495,7 +496,7 @@ void Server::Tick()
             if (n > fragment_data)
                 n = fragment_data;
             if (t.memory)
-                memcpy(&data[0], &t.data[t.pos], n);
+                safe::copy(&data[0], data.size(), &t.data[t.pos], t.data.size() - t.pos, n);
             else if (n && fread(&data[0], n, 1, t.fp) != 1)
             {
                 env->Print("FileTx: read error on " + t.path + "\n");

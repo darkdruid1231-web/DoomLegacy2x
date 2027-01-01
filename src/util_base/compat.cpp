@@ -14,14 +14,14 @@
 
 #include "compat.h"
 
-#include <cstring>
+#include "safe/cstr.h"
 
 namespace compat
 {
 
 State::State()
 {
-    std::memset(this, 0, sizeof(*this));
+    safe::fill(this, sizeof(*this), 0, sizeof(*this));
 }
 
 State &Get()

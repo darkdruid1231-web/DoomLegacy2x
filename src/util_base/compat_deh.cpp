@@ -12,9 +12,9 @@
 /// \file
 /// \brief DeHackEd sprite / frame remapping rules (1x dehacked.c, infoext.c).
 
-#include <stdio.h>
-
 #include "compat.h"
+
+#include "safe/cstr.h"
 
 namespace compat
 {
@@ -80,11 +80,11 @@ DehSprite ClassifySprite(bool heretic, unsigned all_detect, int deh_value)
 
     // DSDA sprites 140..144 get their DSDA names (dehacked.c:985)
     if ((all_detect & DET_DSDA) && deh_value >= 140 && deh_value <= 144)
-        snprintf(r.name, sizeof(r.name), "%s", dsda_sprite_names[deh_value - 140]);
+        safe::snprintf(r.name, "%s", dsda_sprite_names[deh_value - 140]);
     // DEHEXTRA sprites 145..244 are SP00..SP99 (docs/whatsnew.html 1.48.18; the 1x code tests
     // <= 245, one too many, which would build "SP10" for 245)
     else if ((all_detect & (DET_DEHEXTRA | DET_DSDA)) && deh_value >= 145 && deh_value <= 244)
-        snprintf(r.name, sizeof(r.name), "SP%02d", deh_value - 145);
+        safe::snprintf(r.name, "SP%02d", deh_value - 145);
     return r;
 }
 
@@ -137,17 +137,17 @@ DehSfx ClassifySfx(unsigned all_detect, int deh_value)
     r.priority = 64;
     if (deh_value >= 114 && deh_value <= 120 && (all_detect & (DET_DSDA | DET_MBF21)))
     {
-        snprintf(r.name, sizeof(r.name), "%s", sfx_extensions[deh_value - 114].name);
+        safe::snprintf(r.name, "%s", sfx_extensions[deh_value - 114].name);
         r.priority = sfx_extensions[deh_value - 114].priority;
     }
     else if (deh_value >= 500 && deh_value <= 699 &&
              (all_detect & (DET_DEHEXTRA | DET_DSDA | DET_MBF21)))
     {
-        snprintf(r.name, sizeof(r.name), "FRE%03d", deh_value - 500);
+        safe::snprintf(r.name, "FRE%03d", deh_value - 500);
         r.priority = 127;
     }
     else
-        snprintf(r.name, sizeof(r.name), "SFX%03d", deh_value % 1000);
+        safe::snprintf(r.name, "SFX%03d", deh_value % 1000);
     return r;
 }
 

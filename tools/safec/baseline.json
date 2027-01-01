@@ -4,11 +4,11 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 34458,
+  "unique_sites": 34402,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
-      "SCX0028": 16,
+      "SCX0028": 3,
       "SCX0036": 39,
       "SCX0054": 3,
       "SCX0055": 30,
@@ -25,7 +25,6 @@
       "SCX0022": 1,
       "SCX0024": 3,
       "SCX0026": 16,
-      "SCX0028": 1,
       "SCX0030": 4,
       "SCX0036": 7,
       "SCX0048": 5,
@@ -67,7 +66,7 @@
       "SCX0024": 14,
       "SCX0025": 1,
       "SCX0026": 4,
-      "SCX0028": 14,
+      "SCX0028": 5,
       "SCX0030": 15,
       "SCX0036": 19,
       "SCX0048": 4,
@@ -2140,7 +2139,6 @@
     "src/include/netfile_core.h": {
       "SCX0014": 6,
       "SCX0016": 13,
-      "SCX0028": 1,
       "SCX0228": 1
     },
     "src/include/netprobe.h": {
@@ -3092,14 +3090,12 @@
     "src/util_base/compat.cpp": {
       "SCX0016": 1,
       "SCX0024": 2,
-      "SCX0028": 1,
       "SCX0036": 49
     },
     "src/util_base/compat_deh.cpp": {
       "SCX0014": 1,
       "SCX0016": 2,
       "SCX0024": 1,
-      "SCX0028": 5,
       "SCX0036": 1,
       "SCX0194": 1
     },
@@ -3107,7 +3103,6 @@
       "SCX0014": 3,
       "SCX0016": 6,
       "SCX0026": 4,
-      "SCX0028": 2,
       "SCX0030": 3,
       "SCX0036": 4
     },
@@ -3120,7 +3115,6 @@
       "SCX0014": 2,
       "SCX0016": 2,
       "SCX0024": 1,
-      "SCX0028": 3,
       "SCX0030": 1,
       "SCX0036": 6,
       "SCX0055": 2,
@@ -3130,7 +3124,6 @@
     "src/util_base/demo_format.cpp": {
       "SCX0022": 1,
       "SCX0026": 1,
-      "SCX0028": 1,
       "SCX0036": 75,
       "SCX0055": 116,
       "SCX0215": 1
@@ -3140,7 +3133,6 @@
       "SCX0199": 1
     },
     "src/util_base/mserv.cpp": {
-      "SCX0028": 4,
       "SCX0030": 4,
       "SCX0036": 9,
       "SCX0050": 1,
@@ -3158,7 +3150,7 @@
       "SCX0022": 1,
       "SCX0024": 1,
       "SCX0026": 1,
-      "SCX0028": 8,
+      "SCX0028": 1,
       "SCX0030": 1,
       "SCX0036": 18,
       "SCX0054": 2,
@@ -3173,7 +3165,7 @@
       "SCX0004": 2,
       "SCX0022": 2,
       "SCX0026": 11,
-      "SCX0028": 22,
+      "SCX0028": 18,
       "SCX0030": 7,
       "SCX0036": 2,
       "SCX0055": 1,
@@ -3195,7 +3187,6 @@
       "SCX0228": 10
     },
     "src/util_base/netserver.cpp": {
-      "SCX0028": 1,
       "SCX0030": 1,
       "SCX0218": 1
     },
@@ -3206,13 +3197,11 @@
       "SCX0177": 4
     },
     "src/util_base/netwait.cpp": {
-      "SCX0028": 3,
       "SCX0030": 1,
       "SCX0036": 10,
       "SCX0218": 1
     },
     "src/util_base/palettecopy.cpp": {
-      "SCX0028": 1,
       "SCX0056": 1,
       "SCX0228": 1
     },
@@ -3883,6 +3872,6 @@
       "SCX0228": 7
     }
   },
-  "tu_count": 204,
-  "elapsed_s": 52.264
+  "tu_count": 205,
+  "elapsed_s": 49.345
 }

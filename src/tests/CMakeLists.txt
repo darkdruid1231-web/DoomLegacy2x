@@ -99,6 +99,18 @@ target_link_libraries(test_compat_gtest PRIVATE
 )
 add_test(NAME compat_gtest COMMAND test_compat_gtest)
 
+# test_safe_cstr_gtest — bounds-checked C library wrappers (safe/cstr.h).
+add_executable(test_safe_cstr_gtest unit/test_safe_cstr_gtest.cpp)
+target_include_directories(test_safe_cstr_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/core
+)
+target_link_libraries(test_safe_cstr_gtest PRIVATE
+    gtest
+    gtest_main
+)
+add_test(NAME safe_cstr_gtest COMMAND test_safe_cstr_gtest)
+
 # Which sound gives way when all sound channels are taken.
 add_executable(test_sound_channels_gtest unit/test_sound_channels_gtest.cpp)
 target_include_directories(test_sound_channels_gtest PRIVATE
