@@ -801,15 +801,14 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
 
     planezlight = zlight[light];
 
-    // set the MAXIMUM value for unsigned
-    pl->top[pl->maxx + 1] = 0xffff;
-    pl->top[pl->minx - 1] = 0xffff;
-
     stop = pl->maxx + 1;
 
     for (x = pl->minx; x <= stop; x++)
     {
-        R_MakeSpans(x, pl->top[x - 1], pl->bottom[x - 1], pl->top[x], pl->bottom[x]);
+        // the columns beside the plane are empty: their top is the largest unsigned value
+        const bool before = x > pl->minx, here = x < stop;
+        R_MakeSpans(x, before ? pl->top[x - 1] : 0xffff, before ? pl->bottom[x - 1] : 0,
+                    here ? pl->top[x] : 0xffff, here ? pl->bottom[x] : 0);
     }
 
     /*

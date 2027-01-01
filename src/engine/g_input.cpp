@@ -157,7 +157,7 @@ static byte NextWeapon(PlayerPawn *p, int step)
     do
     {
         w = (w + step + NUMWEAPONS) % NUMWEAPONS;
-        if (p->weaponowned[w] && p->ammo[p->weaponinfo[w].ammo] >= p->weaponinfo[w].ammopershoot)
+        if (p->weaponowned[w] && p->HasAmmoFor(w))
             return w;
     } while (w != w0);
 

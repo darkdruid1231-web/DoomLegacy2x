@@ -1810,3 +1810,20 @@ foreach(_s dm repair_massacre maps migrate migrate_crash migrate_bots migrate_tw
     set_tests_properties(enet_netsim_${_s} PROPERTIES RUN_SERIAL TRUE)
   endif()
 endforeach()
+
+# More time for a build that runs slower, such as one with sanitizers.
+set(TEST_TIME_FACTOR 1 CACHE STRING "Multiplies the time limits of the tests (a whole number)")
+if(NOT TEST_TIME_FACTOR EQUAL 1)
+  foreach(_t ${_all})
+    set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "DL_TEST_SLOW=${TEST_TIME_FACTOR}")
+    get_test_property(${_t} TIMEOUT _limit)
+    if(_limit)
+      math(EXPR _limit "${_limit} * ${TEST_TIME_FACTOR}")
+      set_property(TEST ${_t} PROPERTY TIMEOUT ${_limit})
+    endif()
+  endforeach()
+  # it counts late pictures, which a busy machine makes late by itself
+  if(TEST enet_worldsync_smooth)
+    set_tests_properties(enet_worldsync_smooth PROPERTIES RUN_SERIAL TRUE)
+  endif()
+endif()

@@ -293,6 +293,8 @@ class PlayerPawn : public Pawn
 
     void DropWeapon();
     void FireWeapon();
+    /// Whether there is ammo for one shot of weapon w.
+    bool HasAmmoFor(int w) const;
     bool CheckAmmo();
     void BringUpWeapon();
 

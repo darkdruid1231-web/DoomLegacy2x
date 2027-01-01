@@ -47,16 +47,10 @@ struct visplane_t
     // SoM: 4/3/2000: Colormaps per sector!
     class fadetable_t *extra_colormap;
 
-    // leave pads for [minx-1]/[maxx+1]
-
     // faB: words sucks .. should get rid of that.. but eats memory
     // added:08-02-98: THIS IS UNSIGNED! VERY IMPORTANT!!
-    unsigned short pad1;
     unsigned short top[MAXVIDWIDTH];
-    unsigned short pad2;
-    unsigned short pad3;
     unsigned short bottom[MAXVIDWIDTH];
-    unsigned short pad4;
 
     int high, low; // SoM: R_PlaneBounds should set these.
 

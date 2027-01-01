@@ -243,7 +243,7 @@ The three real bug fixes landed in PR #183, ahead of these.
 - **clang -Wunsafe-buffer-usage.** Measured locally with the clang 24 bundled in Safe C, project TUs only, -w removed from the build flags (the Release build passes -w, which silences it). Result: **7,232 unique project warnings** (6,159 unsafe buffer access, 1,070 unsafe pointer arithmetic, 3 unsafe .data()). 5,776 of 5,869 warned lines are also Safe C++ SCX0036/SCX0055/SCX0228 lines, so it largely agrees and is cheaper to run. It could be a report-only CI artifact.
 - **_GLIBCXX_ASSERTIONS** in debug and CI builds: turns on bounds checks in libstdc++ operator[] and similar. Cheap; GCC only.
 - **_FORTIFY_SOURCE=2** is already in the Release flags.
-- **ASan + UBSan** already run daily on main (.github/workflows/build.yml, sanitizer-check). They catch the overflow and shift issues Safe C++ analysis mode missed (m_fixed.h:156, negative shifts).
+- **ASan + UBSan** already run daily on main (.github/workflows/build.yml, sanitizer-check). They catch the overflow and shift issues Safe C++ analysis mode missed (m_fixed.h:156, negative shifts). Both are defined since the game is built with `-fwrapv`, so UBSan no longer reports them.
 - **Cppcheck** already runs weekly (.github/workflows/static-analysis.yml).
 
 ## 12. Files

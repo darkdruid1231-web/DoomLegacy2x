@@ -80,6 +80,11 @@ bool LArchive::Open(byte *buffer, size_t length)
 {
     storing = false;
 
+    if (length < sizeof(savegame_header_t))
+    {
+        M_StartMessage("Unknown savegame format\n\nPress ESC\n");
+        return false;
+    }
     memcpy(&header, buffer, sizeof(savegame_header_t));
 
     // check the magic string
@@ -111,6 +116,13 @@ bool LArchive::Open(byte *buffer, size_t length)
     if (LONG(header.compression_method) == 0)
     {
         // no compression
+        if (size > length)
+        {
+            CONS_Printf("Savegame archive is corrupted\n");
+            Z_Free(m_buf);
+            m_buf = NULL;
+            return false;
+        }
         memcpy(m_buf, buffer, size);
     }
     else
