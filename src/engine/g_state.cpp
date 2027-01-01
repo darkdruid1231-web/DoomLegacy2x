@@ -474,11 +474,15 @@ void GameInfo::Ticker()
                 break; // this is important! no need to check the other players.
             }
 
-            p->Reset(!currentcluster->keepstuff, true);
+            // the second round of assault goes on with what the first has given
+            if (assault_again.map != m->mapnumber)
+            {
+                p->Reset(!currentcluster->keepstuff, true);
 
-            // normal individual mapchange
-            if (m->state == MapInfo::MAP_UNLOADED)
-                ClearTeamScores();
+                // normal individual mapchange
+                if (m->state == MapInfo::MAP_UNLOADED)
+                    ClearTeamScores();
+            }
             if (!m->Activate(p))
                 I_Error("Darn!\n");
         }

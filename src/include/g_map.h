@@ -248,6 +248,7 @@ class Map
     assault::Match match;             ///< the goals are posts
     void StartAssault(); ///< before anybody comes in
     void AssaultTicker();
+    void AssaultLeave(); ///< everybody goes, and comes back when the map has been loaded again
     bool AssaultRespawn(PlayerInfo *p);
     /// Whoever has fallen waits for a moment.
     bool MayComeBack(const PlayerInfo *p) const;

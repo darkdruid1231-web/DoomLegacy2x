@@ -129,6 +129,7 @@ class GameInfo
 
     vector<class TeamInfo *> teams; ///< the teams in the game
     assault::Story assault_story;   ///< of the level, also after its end
+    assault::Match assault_again; ///< what goes on in the second round, between the map and the new one
 
     /// \name MAPINFO data
     //@{
