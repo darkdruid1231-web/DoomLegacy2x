@@ -25,7 +25,7 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | Tool | What it does |
 |---|---|
 | `chocolate_raven_dump.patch` | Patch for chocolate-doom: `HX_DUMP=file` writes `P tic x y z health angle prndindex` per tic. Apply with `patch -p1` in the chocolate-doom tree, build `chocolate-heretic` and `chocolate-hexen`. |
-| `chocolate_raven_actors.patch` | Apply after the dump patch: adds `M tic x y z health` for every shootable thing to the dump. The cooperative tests and `actor_diff.py` need it. |
+| `chocolate_raven_actors.patch` | Apply after the dump patch: adds `M tic x y z health` for every shootable thing to the dump (`player` at the end for the other players). The cooperative tests and `actor_diff.py` need it. |
 | `chocolate_raven_rng_callers.patch` | Apply after the dump patch: `HX_W=<tic>` or `<lo>-<hi>` prints every `P_Random` call with the caller's address. |
 | `gen_raven_demo.py`, `gen_hexen_demo.py` | Write a seeded random-input demo as a PWAD (`demo.wad`, lump `XDEMO`). Players 1 to 4, skill, class (Hexen). |
 | `run_raven_synth_test.py`, `run_hexen_synth_test.py` | Generate a demo, play it in chocolate and in headless 2.x, compare. Exit 77 = skipped (inputs missing). `KEEP_DIR=<dir>` keeps `demo.wad`, `ref.txt` and `s2.txt`. |
@@ -33,7 +33,7 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | `actor_diff.py` | The first tic where *any* shootable thing differs, which is usually several tics before the RNG index does, and which thing and which field (`z 191.92 -> 223.20`). `actor_diff.py <s2.txt> <ref.txt>`; the synth scripts already ask 2.x for the full list (`DL_DUMP_SHOOTABLE=1`). |
 | `parity_sweep.py` | Runs many cases in parallel and prints one table (in sync, or first bad tic and first bad actor). Vanilla dumps are cached, so the second sweep after a 2.x change only reruns 2.x. |
 | `raven_callers.py` | Side by side list of vanilla and 2.x `P_Random` callers at one tic. This is how you find *which* call is missing or extra. |
-| `run_raven_demo_test.py` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate. |
+| `run_raven_demo_test.py` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate (`DL_RAVEN_REF`), or for the shareware Heretic against the recordings in `recorded/`. |
 | `diff_trace.py`, `compare_dumps.py`, ... | The Doom (1.x) side; see the README. |
 
 2.x switches used: `-headless -nosound -statedump FILE -maxtics N -playdemo XDEMO -demoextend`, plus

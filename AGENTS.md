@@ -58,7 +58,7 @@ A pull request runs one netgame of each main kind; the other netgames (label `ni
 
 WAD and 1.48.18 tests exit **77** when their inputs are missing (`SKIP_RETURN_CODE 77`). That is a skip, not a failure. CTest passes `${CMAKE_BINARY_DIR}/DOOM1.WAD` and the build directory. To run them instead of skipping:
 
-1. Run `sh src/get_test_data.sh src/build`. It puts Freedoom in the build directory as `DOOM1.WAD` and the shareware Doom in `shareware/DOOM1.WAD`, where the comparisons with 1.48.18 look for it (a shareware `src/build/DOOM1.WAD` works too). Do not commit either.
+1. Run `sh src/get_test_data.sh src/build`. It puts Freedoom in the build directory as `DOOM1.WAD` and the shareware Doom in `shareware/DOOM1.WAD`, where the comparisons with 1.48.18 look for it (a shareware `src/build/DOOM1.WAD` works too), and the shareware Heretic in `shareware/HERETIC1.WAD`. Do not commit any of them.
 2. Put 2.x `legacy.wad` next to the binary (`src/build/legacy.wad`, from `src/resources/legacy.wad` or `src/build_wad.sh`). `doomlegacy` is already there after `ninja`.
 3. Nothing more for the comparisons with 1.48.18: what it does is recorded in `src/tests/parity/recorded`. To run 1.x itself beside 2.x, point `DL_1X_DIR` at a build that contains `doomlegacy` and the real 1.x `legacy.wad`; 1.x needs a display (`DISPLAY`, or Xvfb). `DL_1X_RECORD=1` then replaces the recordings. Do that only when a test itself changed, or a new one was added: never to make a failing test pass.
 
@@ -68,7 +68,7 @@ export DISPLAY=:77
 ctest --output-on-failure -R 'parity_|fsflags|fsfuncs'
 ```
 
-`fsflags_system` and `fsfuncs_system` need only the IWAD, `doomlegacy`, and `legacy.wad` in the build directory. `parity_patrol`, `parity_combat`, `parity_mbf_*`, `parity_demo1`–`parity_demo3`, `parity_botnodes_*`, `parity_botpath_*`, and `parity_botcmd*` compare with the recordings and need the shareware IWAD; `parity_doom_demo*` and `parity_doom2_demo*` need `doom.wad` and `doom2.wad` in the build directory. `MBF_ONLY` selects an MBF subset (`parity_mbf_enemies` is `2,3`, `parity_mbf_friends` is `4,5`, `parity_mbf_slide` is `1,2,3`, `parity_mbf_corpse` is `1,2,4`). `BOT_SCENARIO` selects the bot map (`combat`, `missile`, `weapons`, `doors`).
+`fsflags_system` and `fsfuncs_system` need only the IWAD, `doomlegacy`, and `legacy.wad` in the build directory. `parity_patrol`, `parity_combat`, `parity_mbf_*`, `parity_demo1`–`parity_demo3`, `parity_botnodes_*`, `parity_botpath_*`, and `parity_botcmd*` compare with the recordings and need the shareware IWAD; `parity_heretic_demo*` and the `parity_heretic_synth_*` of episode 1 do so with the shareware Heretic, the other episodes need `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC`; `parity_doom_demo*` and `parity_doom2_demo*` need `doom.wad` and `doom2.wad` in the build directory. `MBF_ONLY` selects an MBF subset (`parity_mbf_enemies` is `2,3`, `parity_mbf_friends` is `4,5`, `parity_mbf_slide` is `1,2,3`, `parity_mbf_corpse` is `1,2,4`). `BOT_SCENARIO` selects the bot map (`combat`, `missile`, `weapons`, `doors`).
 
 `phobia_regression` skips unless `DOOMLEGACY_IWAD` and `DOOMLEGACY_PHOBIA` are set. The script tests are Python (`parity/dltest.py` holds what they share), so they run on Windows too.
 

@@ -568,15 +568,21 @@ static void CheatArtifact3Func(PlayerPawn *p, const byte *arg)
     int j;
     artitype_t type = artitype_t(arg[0] - 'a' + 1);
     int count = arg[1] - '0';
+    const bool shareware = G_HereticShareware();
     if (type == 26 && count == 0)
     { // All artifacts
         for (i = arti_none + 1; i < NUMARTIFACTS; i++)
+        {
+            if (shareware && (i == arti_superhealth || i == arti_teleport))
+                continue;
             for (j = 0; j < 16; j++)
                 p->GiveArtifact(artitype_t(i), NULL);
+        }
 
         p->player->SetMessage(CHEAT_ARTIFACTS3, false);
     }
-    else if (type > arti_none && type < NUMARTIFACTS && count > 0 && count < 10)
+    else if (type > arti_none && type < NUMARTIFACTS && count > 0 && count < 10 &&
+             !(shareware && (type == arti_superhealth || type == arti_teleport)))
     {
         for (i = 0; i < count; i++)
             p->GiveArtifact(type, NULL);

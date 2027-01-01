@@ -1504,7 +1504,8 @@ add_test(NAME parity_doom_crusher
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
 # Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
-# state every tic. Skip (77) without DL_HERETIC_WAD / DL_HEXEN_WAD and DL_RAVEN_REF.
+# state every tic. Heretic compares the demos of the shareware version with recordings (parity/recorded); Hexen
+# skips (77) without DL_HEXEN_WAD and DL_RAVEN_REF.
 foreach(game heretic hexen)
     foreach(k 1 2 3)
         add_test(NAME parity_${game}_demo${k}
@@ -1513,7 +1514,8 @@ foreach(game heretic hexen)
     endforeach()
 endforeach()
 # Random-input Heretic demos against chocolate-heretic, one per map and seed (maps and play the demos never reach).
-# Skips with 77 without DL_HERETIC_WAD and DL_CHOCOLATE_HERETIC (a chocolate-heretic built with chocolate_raven_dump.patch).
+# Episode 1 compares with recordings made with the shareware Heretic (parity/recorded), here and in the runs below.
+# The others skip with 77 without DL_HERETIC_WAD and DL_CHOCOLATE_HERETIC (built with chocolate_raven_dump.patch).
 foreach(spec 1_1_1 1_2_1 1_3_2 1_4_1 1_5_2 1_6_2 1_8_1 1_9_1 2_1_1 2_3_1 2_3_2 2_5_1 2_6_2 2_7_1 2_8_1 3_1_1 3_4_1 3_5_2 3_2_2 3_3_2 3_7_1 3_8_1 3_8_2 3_9_2 1_7_1 1_7_2 2_4_1 2_4_2 2_9_1 2_9_2 1_7_4 2_2_4 2_4_4 2_8_4 2_5_4 3_3_3 3_9_4 2_3_3 2_2_1 2_7_6 1_3_5 1_7_6 1_8_8 4_9_8 4_3_8 4_3_7 4_4_7 4_2_8 4_8_7 5_6_8 5_6_7 3_3_7 1_9_8 2_3_8 2_9_10 2_9_11 5_2_13 5_8_13 5_1_16 4_6_16 4_3_15 2_7_17)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 ep)

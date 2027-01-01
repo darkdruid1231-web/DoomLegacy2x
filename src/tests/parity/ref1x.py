@@ -104,7 +104,7 @@ def restore(name, about, files):
     """Put the files of a recording where 1.x would have written them."""
     path = os.path.join(RECORDINGS, name + ".tar.xz")
     if not os.path.isfile(path):
-        dltest.skip("skipped: no recording %s, and no DL_1X_DIR" % name)
+        dltest.skip("skipped: no recording %s, and no reference build to run" % name)
     with tarfile.open(path, "r:xz") as tar:
         known = json.load(tar.extractfile("about.json"))
         if known["iwad"] != about["iwad"]:

@@ -323,6 +323,12 @@ void D_PageDrawer(const char *lumpname)
     vid.scaledofs = 0;
 }
 
+/// Vanilla Heretic tells its shareware version the same way, by the second episode.
+bool G_HereticShareware()
+{
+    return game.mode == gm_heretic && fc.FindNumForName("E2M1") == -1;
+}
+
 /// Starts one of the demos in the IWAD, or, if it is not there, shows the title for a while.
 void GameInfo::PlayAttractDemo(const char *lumpname)
 {
@@ -394,7 +400,7 @@ void GameInfo::AdvanceIntro()
                     S_StartMusic(mus_dm2ttl);
                     break;
                 case gm_heretic:
-                    if (fc.FindNumForName("E2M1") == -1)
+                    if (G_HereticShareware())
                         pagename = "ORDER";
                     else
                         pagename = "CREDIT";

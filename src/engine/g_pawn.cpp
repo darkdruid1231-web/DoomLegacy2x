@@ -602,7 +602,8 @@ void PlayerPawn::PlayerThink()
         // request for the weapon in hand is ignored (Doom would lower and raise it)
         if (game.mode == gm_heretic && w == wp_staff && weaponowned[wp_gauntlets] && readyweapon != wp_gauntlets)
             w = wp_gauntlets;
-        if (w < NUMWEAPONS && weaponowned[w] && !(game.mode >= gm_heretic && w == readyweapon))
+        const bool left_out = (w == wp_skullrod || w == wp_phoenixrod || w == wp_mace) && G_HereticShareware();
+        if (w < NUMWEAPONS && weaponowned[w] && !left_out && !(game.mode >= gm_heretic && w == readyweapon))
             pendingweapon = weapontype_t(w);
     }
 
@@ -1257,6 +1258,15 @@ weapontype_t PlayerPawn::FindWeapon(int g)
     return wp_none;
 }
 
+/// The slope of an aim that P_BulletSlope or AimLineAttack gave as a sine.
+float P_SlopeOfSine(float sine)
+{
+    float c2 = 1.f - sine * sine;
+    if (c2 < 1.0e-6f)
+        c2 = 1.0e-6f;
+    return sine / sqrtf(c2);
+}
+
 // Tries to aim at a nearby monster
 /// The autoaim target of the last SPMAngle (1x lar_linetarget), NULL when nothing was aimed at.
 Actor *P_SPMAutoaimTarget = NULL;
@@ -1329,10 +1339,7 @@ DActor *PlayerPawn::SPMAngle(mobjtype_t type, angle_t ang)
     // slope so hitscans can use it. A missile wants the slope itself: full
     // horizontal speed and momz = slope * speed. From v1.28 the horizontal
     // speed is also scaled by the cosine of the player's look angle.
-    float c2 = 1.f - sine * sine;
-    if (c2 < 1.0e-6f)
-        c2 = 1.0e-6f;
-    float slope = sine / sqrtf(c2);
+    float slope = P_SlopeOfSine(sine);
     if (hexen_aim && !P_SPMAutoaimTarget)
         slope = float(double((lookdir * 65536) / 173) / 65536.0);
     fixed_t xyspeed = th->info->speed;

@@ -441,8 +441,13 @@ void A_FireGoldWandPL2(PlayerPawn *p, pspdef_t *psp)
 
     float sine = P_BulletSlope(p);
 
-    p->SPMAngle(MT_GOLDWANDFX2, p->yaw - (ANG45 / 8));
-    p->SPMAngle(MT_GOLDWANDFX2, p->yaw + (ANG45 / 8));
+    // vanilla Heretic: the two bolts always spread. Only their height follows the aim, in fixed point.
+    // (SPMAngle turns both to the same monster, so that they fly as one.)
+    const int speed = int(aid[MT_GOLDWANDFX2]->speed);
+    const fixed_t slope(int(P_SlopeOfSine(sine) * 65536.0f), true);
+    const fixed_t momz(int((int64_t(speed * 65536) * slope.value()) >> 16), true);
+    p->SpawnMissileAngle(MT_GOLDWANDFX2, p->yaw - (ANG45 / 8), 32, momz, speed);
+    p->SpawnMissileAngle(MT_GOLDWANDFX2, p->yaw + (ANG45 / 8), 32, momz, speed);
 
     angle_t angle = p->yaw - (ANG45 / 8);
     for (int i = 0; i < 5; i++)
