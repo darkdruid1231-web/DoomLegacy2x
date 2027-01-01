@@ -1378,7 +1378,7 @@ static void PlayAlone()
 static bool Playable(const MapInfo *m)
 {
     // posts go on any level, those made for flags too
-    return m && m->found && (match.flags ? ctf::HasFlags(m) : match.posts || !m->own_flags);
+    return m && m->found && (match.flags ? ctf::HasFlags(m) : match.posts || !m->own_flags) && (match.goals || !m->own_goals);
 }
 
 static MapInfo *MatchMap()
@@ -1392,6 +1392,12 @@ static MapInfo *MatchMap()
             return m.second;
         }
     return NULL;
+}
+
+static int NumGoals()
+{
+    const MapInfo *m = MatchMap();
+    return m && m->own_goals ? m->own_goals : match.num_goals;
 }
 
 static void OpenLobby()
@@ -1416,8 +1422,13 @@ static std::vector<Item> KindItems()
         Go(MATCH, 0);
     }));
     bool any = false;
+    int made = 0; // a level that is made for assault
     for (auto &m : game.mapinfo)
+    {
         any |= ctf::HasFlags(m.second);
+        if (m.second->own_goals && !made)
+            made = m.first;
+    }
     r.push_back(Needs(Link("Capture the flag", "Take their flag and bring it to your own.", [] {
         match.kind = match.flag_items;
         match.flags = true;
@@ -1430,8 +1441,10 @@ static std::vector<Item> KindItems()
         match.flags = match.goals = false;
         Go(MATCH, 0);
     }));
-    r.push_back(Link("Assault", "One side fights its way to the exit, the other holds it off. Then you change places.", [] {
+    r.push_back(Link("Assault", "One side fights its way to the exit, the other holds it off. Then you change places.", [made] {
         match.kind = match.flag_items;
+        if (made && !match.goals)
+            match.map = made;
         match.goals = true;
         match.flags = match.posts = false;
         Go(MATCH, 0);
@@ -1476,14 +1489,16 @@ static std::vector<Item> MatchItems(int tab)
     std::vector<int> maps;
     int at = 0;
     MatchMap();
-    for (auto &m : game.mapinfo)
-        if (Playable(m.second))
-        {
-            if (m.first == match.map)
-                at = int(maps.size());
-            maps.push_back(m.first);
-            names.push_back(MapTitle(m.second));
-        }
+    // those made for assault first
+    for (int own = 1; own >= 0; own--)
+        for (auto &m : game.mapinfo)
+            if (Playable(m.second) && int(m.second->own_goals > 0) == own)
+            {
+                if (m.first == match.map)
+                    at = int(maps.size());
+                maps.push_back(m.first);
+                names.push_back(MapTitle(m.second));
+            }
     r.push_back(Choice("Level", match.flags ? "Where the game begins. Only levels with a flag for each side are in this list."
                                             : "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
     if (match.flags)
@@ -1507,7 +1522,9 @@ static std::vector<Item> MatchItems(int tab)
     }
     if (match.goals)
     {
-        r.Add("Goals on the way", "How many the attackers have to take, the last one at the exit. Where a level marks none, "
+        const MapInfo *m = MatchMap();
+        if (!m || !m->own_goals)
+            r.Add("Goals on the way", "How many the attackers have to take, the last one at the exit. Where a level marks none, "
                                                "the game puts them along the way. Big levels play best.",
                            match.num_goals, 1, assault::MOST, 1, 3, [](int v) { match.num_goals = v; });
         r.Add("Taking a goal", "Seconds in its ring, for one player; more are faster. Each third that is done stays done.",
@@ -2133,7 +2150,7 @@ std::string MapTitle(const MapInfo *m)
 {
     if (!m)
         return "";
-    if (m->own_flags)
+    if (m->own_flags || m->own_goals)
         return m->nicename;
     std::string name = m->nicename, lump = m->lumpname;
     // Doom II says "level 1: entryway"
@@ -3310,7 +3327,7 @@ static void DrawLobby()
         std::string rules = match.flags ? match.captures ? "First side to " + std::to_string(match.captures) + (match.captures == 1 ? " flag" : " flags")
                                                          : "No limit"
                             : match.posts ? match.score ? "First side to " + std::to_string(match.score) + " points" : "No limit"
-                            : match.goals ? std::to_string(match.num_goals) + (match.num_goals == 1 ? " goal, " : " goals, ") + std::to_string(match.num_goals * match.time) + " minutes"
+                            : match.goals ? std::to_string(NumGoals()) + (NumGoals() == 1 ? " goal, " : " goals, ") + std::to_string(NumGoals() * match.time) + " minutes"
                             : match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
                                                        : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
         if (match.kind && match.minutes && !match.goals)

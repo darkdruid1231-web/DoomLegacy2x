@@ -11,10 +11,13 @@ save    a game saved while a goal is being taken goes on from there.
 bots    bots play it alone: the defenders stand around the goal when the attack begins, both sides take some.
 storeys bots swim through deep water, climb to a goal on a floor in the air, and take the one right below it.
 levels  the game finds goals on any level, the same ones each time and not close together.
+dam     our own level (tools/assault_maps): the gates hold everybody until the attack, all pictures are there, bots of both
+        sides take goals, and it is played again after the match.
 
-Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|storeys|levels>
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|storeys|levels|dam>
 """
 import os
+import re
 from collections import namedtuple
 
 import dltest
@@ -182,6 +185,17 @@ elif HOW == "levels":
             expect(all(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 320 for b in goals[:i]), "two goals are next to one another")
         _, again = play(["-warp", str(number), "-maxtics", "3"], "again.txt")
         expect(again[-1] == tics[-1], "other goals the second time")
+elif HOW == "dam":
+    bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
+    said, tics = play(["-warp", "911", "-maxtics", "45000"] + bots)
+    over = next((i for i, t in enumerate(tics) if t.phase == OVER), len(tics) - 1)
+    print(tics[0].goals, changes([(t.round, t.next) for t in tics[:over + 1]]))
+    expect(len(tics[0].goals) == 5, "not its own five goals")
+    expect(not re.search(r"\b(DL[A-Z]|SKYDAM)", said), "a picture is missing")
+    waiting = [t for t in tics[:over] if t.phase == READY and not t.round and t.clock < 35]
+    expect(waiting and all(max(m[0] for m in t.men if m[0] < 5000) < 2750 for t in waiting), "somebody is out of the gate")
+    expect(all(max([t.next for t in tics[:over + 1] if t.round == n] + [0]) >= 1 for n in (0, 1)), "bots did not take a goal")
+    expect(said.count("DAM") >= 2, "the level does not come again")
 else:
     dltest.fail("unknown test " + HOW)
 print("PASS: " + HOW)

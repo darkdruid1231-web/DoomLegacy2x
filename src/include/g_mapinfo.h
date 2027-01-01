@@ -96,6 +96,7 @@ class MapInfo
     class Map *me; ///< the actual running Map instance corresponding to this MapInfo
     bool found;    ///< present in the resource pool (WAD files etc.)
     bool own_flags; ///< a capture the flag level of legacy.wad: only offered for that
+    int own_goals = 0; ///< how many goals an assault level of legacy.wad has: only offered for that
 
     vector<acs_deferred_t> ACS_deferred; ///< Deferred ACS scripts for this map. Will be started
                                          ///< when the Map is launched.
