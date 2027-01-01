@@ -129,6 +129,12 @@ static bool ForPosts()
     return Sides() && dom::story.played;
 }
 
+/// Or about the goals of assault.
+static bool ForGoals()
+{
+    return Sides() && game.assault_story.played;
+}
+
 /// The best first.
 static std::vector<const PlayerInfo *> Order(bool dm)
 {
@@ -140,9 +146,9 @@ static std::vector<const PlayerInfo *> Order(bool dm)
             return TeamScore(a) > TeamScore(b);
         if (a->team != b->team && cv_teamplay.value)
             return a->team < b->team;
-        if ((ForFlags() || ForPosts()) && a->captures != b->captures)
+        if ((ForFlags() || ForPosts() || ForGoals()) && a->captures != b->captures)
             return a->captures > b->captures;
-        if (ForFlags() && a->returns != b->returns)
+        if ((ForFlags() || ForGoals()) && a->returns != b->returns)
             return a->returns > b->returns;
         if (a->score != b->score)
             return a->score > b->score;
@@ -438,7 +444,7 @@ bool Flags(const PlayerInfo *p)
 
 bool Posts(const PlayerInfo *p)
 {
-    return Sides() && p && p->mp && !p->mp->posts.empty();
+    return Sides() && p && p->mp && !p->mp->match.On() && !p->mp->posts.empty();
 }
 
 bool Goals(const PlayerInfo *p)
@@ -625,10 +631,10 @@ static bool OnThisScreen(const PlayerInfo *p)
 static std::vector<Row> Rows(bool dm, std::vector<std::string> &heads)
 {
     heads = dm ? std::vector<std::string>{"Frags", "Deaths"} : std::vector<std::string>{"Health", "Kills", "Items"};
-    const bool flags = dm && ForFlags();
+    const bool goals = dm && ForGoals(), flags = dm && (ForFlags() || goals); // returns: an attacker stopped in a ring
     const bool posts = dm && ForPosts();
     if (flags)
-        heads.insert(heads.begin(), {"Captures", "Returns"});
+        heads.insert(heads.begin(), {goals ? "Goals" : "Captures", goals ? "Stopped" : "Returns"});
     if (posts)
         heads.insert(heads.begin(), "Posts taken");
     std::vector<Row> rows;
@@ -941,6 +947,13 @@ static void Podium(const std::vector<const PlayerInfo *> &order, float x, float 
         canvas::Fill(px + 3, top, each - 6, 5, c);
         Centred(HEAD, 44, px + each / 2, top + 38, WHITE, std::to_string(place));
         Fit(BODY, 21, px + max(8.0f, (each - canvas::TextWidth(BODY, 21, p->name)) / 2), y + h + 20, each - 14, PAPER, p->name);
+        if (ForGoals())
+        {
+            const bool stopped = p->returns > p->captures;
+            const int count = stopped ? p->returns : p->captures ? p->captures : p->score;
+            const std::string what = stopped ? std::to_string(count) + " stopped" : std::to_string(count) + (p->captures ? " goal" : " frag") + (count == 1 ? "" : "s");
+            Centred(BODY, 18, px + each / 2, y + h + 46, DIM, what);
+        }
         if (ForPosts())
         {
             const std::string what = std::to_string(p->captures) + (p->captures == 1 ? " post" : " posts");
@@ -1459,6 +1472,14 @@ void DrawTally(const Tally &t)
                     std::to_string(max(blue, red)) + " to " + std::to_string(min(blue, red));
         }
         won = Sides() && !even && sides::Real(team) ? team : sides::EITHER;
+        if (ForGoals() && game.assault_story.result != assault::OPEN)
+        {
+            // as many goals in less time win too
+            const assault::Story &s = game.assault_story;
+            const int blue = s.done.at(0).goals, red = s.done.at(1).goals;
+            won = s.result == assault::FIRST ? sides::BLUE : s.result == assault::SECOND ? sides::RED : sides::EITHER;
+            title = !won ? "It is a draw" : SideName(won) + (blue == red ? " was faster" : " wins " + std::to_string(max(blue, red)) + " to " + std::to_string(min(blue, red)));
+        }
     }
     float size = 54;
     while (size > 24 && canvas::TextWidth(HEAD, size, title) > 1160)
@@ -1471,7 +1492,7 @@ void DrawTally(const Tally &t)
         std::vector<std::string> heads;
         const std::vector<Row> rows = Rows(true, heads);
         // with posts there is a strip for each, who had it when
-        const float strips = ForPosts() ? 26.0f * dom::story.held.size() + 2 : 0;
+        const float strips = ForPosts() ? 26.0f * dom::story.held.size() + 2 : ForGoals() ? 120.0f : 0;
         const float x = X + 590, w = 640, pitch = min(46.0f, (400.0f - strips) / (rows.size() + 1));
         const float h = 66 + pitch * (rows.size() + 1) + 66 + strips;
         const float y = 120 + max(0.0f, (520 - h) / 2);
@@ -1480,6 +1501,8 @@ void DrawTally(const Tally &t)
         const float end = Table(x + 10, y + 66, w - 20, pitch, heads, rows);
         if (ForPosts())
             Strips(x + 22, end + 20, w - 44);
+        else if (ForGoals())
+            DrawRounds(x + 22, end + 14, w - 44);
         else
             Fit(BODY, 22, x + 22, end + 32, w - 44, DIM, ForFlags() && !ctf::story.last.empty()
                 ? ctf::story.last + " brought the last flag home with " + std::to_string(ctf::story.health) + " health left." : Rivals(order));

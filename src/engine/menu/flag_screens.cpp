@@ -22,6 +22,7 @@
 #include "g_game.h"
 #include "g_input.h"
 #include "g_map.h"
+#include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
@@ -57,7 +58,7 @@ static std::vector<Mark> marks;
 /// What one player saw of the flags last, and what they are told about it.
 struct News
 {
-    const Map *map = NULL;
+    int map = -1, seen = 0; ///< the number of the level, and the last maptic
     int state[sides::NUM_SIDES] = {}, carrier[sides::NUM_SIDES] = {}, score[sides::NUM_SIDES] = {};
     int captures = 0;
     int owner[dom::MOST] = {};
@@ -88,21 +89,26 @@ static const char *Count(size_t n)
     return words[max(size_t(2), min(n, size_t(dom::MOST))) - 2];
 }
 
+/// Something new in large letters, for one player.
+static void Announce(int player, int now, int side, int post, const std::string &head, const std::string &sub)
+{
+    News n = news[player];
+    n.side = side;
+    n.post = post;
+    n.head = head;
+    n.sub = sub;
+    n.until = now + 4 * TICRATE;
+    news[player] = n;
+}
+
 static void WatchPosts(const PlayerInfo *p)
 {
     const Map *m = p->mp;
     News &n = news[p->number];
     const int now = m->maptic, own = p->team;
-    const bool first = n.map != m || n.until > now + 10 * TICRATE;
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE;
     if (first)
         n = News();
-    auto tell = [&](int side, int post, const std::string &head, const std::string &sub) {
-        n.side = side;
-        n.post = post;
-        n.head = head;
-        n.sub = sub;
-        n.until = now + 4 * TICRATE;
-    };
     int all = m->posts.front().owner;
     for (size_t i = 0; i < m->posts.size(); i++)
     {
@@ -113,9 +119,9 @@ static void WatchPosts(const PlayerInfo *p)
         {
             const std::string name = std::string("post ") + dom::Letter(i);
             if (owner == own && p->captures > n.captures)
-                tell(own, i, "You took " + name, "It scores for your side as long as you hold it");
+                Announce(p->number, now, own, i, "You took " + name, "It scores for your side as long as you hold it");
             else if (n.owner[i] == own)
-                tell(owner, i, "You lost " + name, std::string(sides::Name(owner)) + " has it now");
+                Announce(p->number, now, owner, i, "You lost " + name, std::string(sides::Name(owner)) + " has it now");
         }
         n.owner[i] = owner;
     }
@@ -123,24 +129,25 @@ static void WatchPosts(const PlayerInfo *p)
     {
         const std::string posts = std::string("all ") + Count(m->posts.size()) + " posts";
         if (all == own)
-            tell(all, 0, "Your side holds " + posts, "Keep them");
+            Announce(p->number, now, all, 0, "Your side holds " + posts, "Keep them");
         else
-            tell(all, 0, std::string(sides::Name(all)) + " holds " + posts, "Take one back");
+            Announce(p->number, now, all, 0, std::string(sides::Name(all)) + " holds " + posts, "Take one back");
     }
     n.all = all;
-    n.map = m;
+    n.map = m->info->mapnumber;
+    n.seen = now;
     n.captures = p->captures;
 }
 
 /// Puts a sign where a post is, or at the edge towards it.  \p text: what it says if it is in the view or not.
-static void PointTo(const PlayerInfo *p, const dom::Post &post, int number, const std::string &name, float part, const std::string &seen,
-                    const std::string &unseen)
+static void PointTo(const PlayerInfo *p, const vec_t<fixed_t> &place, int owner, int taker, int number, const std::string &name, float part,
+                    const std::string &seen, const std::string &unseen)
 {
-    const float dx = (post.pos.x - p->pov->pos.x).Float(), dy = (post.pos.y - p->pov->pos.y).Float();
-    vec_t<fixed_t> at = post.pos;
+    const float dx = (place.x - p->pov->pos.x).Float(), dy = (place.y - p->pov->pos.y).Float();
+    vec_t<fixed_t> at = place;
     at.z += 72;
     const Spot s = InView(p, at);
-    Mark k = {s.cell, s.x, s.y, 0, post.owner, s.shown ? seen : unseen, number, post.taker, part, name};
+    Mark k = {s.cell, s.x, s.y, 0, owner, s.shown ? seen : unseen, number, taker, part, name};
     if (!s.shown)
     {
         const float yaw = float(p->pov->yaw) * float(M_PI / 2147483648.0);
@@ -149,10 +156,10 @@ static void PointTo(const PlayerInfo *p, const dom::Post &post, int number, cons
     marks.push_back(k);
 }
 
-static std::string Meters(const PlayerInfo *p, const dom::Post &post)
+static std::string Meters(const PlayerInfo *p, const vec_t<fixed_t> &place)
 {
-    const float dx = (post.pos.x - p->pov->pos.x).Float(), dy = (post.pos.y - p->pov->pos.y).Float();
-    return std::to_string(int(sqrtf(dx * dx + dy * dy) / 32)) + " m";
+    const float dx = (place.x - p->pov->pos.x).Float(), dy = (place.y - p->pov->pos.y).Float();
+    return std::to_string(int(std::sqrt(dx * dx + dy * dy) / 32)) + " m";
 }
 
 /// The signs to the posts: a place is no secret, so both sides see them through walls.
@@ -164,9 +171,9 @@ static void LookForPosts(const PlayerInfo *p)
     for (size_t i = 0; i < p->mp->posts.size(); i++)
     {
         const dom::Post &post = p->mp->posts[i];
-        if (p->mp->InRing(p, post))
+        if (p->mp->InRing(p, post.pos))
             continue;
-        const std::string meters = Meters(p, post);
+        const std::string meters = Meters(p, post.pos);
         std::string text;
         if (post.taker != sides::EITHER)
             text = std::string(sides::Name(post.taker)) + " is taking it";
@@ -176,7 +183,7 @@ static void LookForPosts(const PlayerInfo *p)
             text = std::string(sides::Name(post.owner)) + ", " + meters;
         else
             text = "Nobody's, " + meters;
-        PointTo(p, post, i, std::string(1, dom::Letter(i)), Part(post), post.owner == sides::EITHER && post.taker == sides::EITHER ? "Take it" : text, text);
+        PointTo(p, post.pos, post.owner, post.taker, i, std::string(1, dom::Letter(i)), Part(post), post.owner == sides::EITHER && post.taker == sides::EITHER ? "Take it" : text, text);
     }
 }
 
@@ -186,45 +193,39 @@ static void WatchGoals(const PlayerInfo *p)
     const assault::Match &a = m->match;
     News &n = news[p->number];
     const int now = m->maptic;
-    const bool first = n.map != m || n.until > now + 10 * TICRATE, attacks = p->team == a.Attacker();
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE, attacks = p->team == a.Attacker();
     if (first)
         n = News();
-    auto tell = [&](int side, int goal, const std::string &head, const std::string &sub) {
-        n.side = side;
-        n.post = goal;
-        n.head = head;
-        n.sub = sub;
-        n.until = now + 4 * TICRATE;
-    };
-    const std::string attacker = sides::Name(a.Attacker());
-    const int goals = a.goals.size(), next = min(a.next, goals - 1);
+    const std::string attacker = SideName(a.Attacker());
+    const int goals = a.goals, next = min(a.next, goals - 1);
     const std::string on = "goal " + std::to_string(next + 1);
     const bool last = a.phase == assault::FIGHT && !a.clock;
     if (!first)
     {
         if (a.phase == assault::FIGHT && n.phase == assault::READY)
-            tell(a.Attacker(), next, attacks ? "Attack!" : attacker + " attacks", attacks ? "Take " + on + ": stand in its ring" : "Keep them out of the ring of " + on);
+            Announce(p->number, now, a.Attacker(), next, attacks ? "Attack!" : attacker + " attacks", attacks ? "Take " + on + ": stand in its ring" : "Keep them out of the ring of " + on);
         else if (a.phase == assault::FIGHT && a.next > n.next)
         {
             const std::string fell = "oal " + std::to_string(a.next);
-            tell(a.Attacker(), a.next - 1, !attacks ? "G" + fell + " is lost" : p->captures > n.captures ? "You took g" + fell : "G" + fell + " is done",
+            Announce(p->number, now, a.Attacker(), a.next - 1, !attacks ? "G" + fell + " is lost" : p->captures > n.captures ? "You took g" + fell : "G" + fell + " is done",
                  attacks ? "On to " + on + ". Your side comes back here now" : "Fall back to " + on + (a.next == goals - 1 ? ", the last one" : ""));
         }
         else if (last && !n.last)
-            tell(a.Defender(), next, attacks ? "Time is up" : attacker + " is in the ring",
+            Announce(p->number, now, a.Defender(), next, attacks ? "Time is up" : attacker + " is in the ring",
                  attacks ? "Stay in the ring: it goes on until it is empty" : "Time is up, but it goes on until the ring is empty");
         if (a.phase == assault::OVER && n.phase != assault::OVER)
         {
-            const assault::Done &d = a.done[0], &e = a.done[1];
-            const std::string score = std::string(sides::Name(sides::BLUE)) + " " + std::to_string(d.goals) + ", " + sides::Name(sides::RED) + " " +
+            const assault::Done d = a.done.at(0), e = a.done.at(1);
+            const std::string score = SideName(sides::BLUE) + " " + std::to_string(d.goals) + ", " + SideName(sides::RED) + " " +
                                       std::to_string(e.goals);
             const int won = a.Winner();
-            tell(won, max(0, a.next - 1), won == sides::EITHER ? std::string("It is a draw") : won == p->team ? std::string("Your side wins")
-                                                                                                          : std::string(sides::Name(won)) + " wins",
+            Announce(p->number, now, won, max(0, a.next - 1), won == sides::EITHER ? std::string("It is a draw") : won == p->team ? std::string("Your side wins")
+                                                                                                          : SideName(won) + " wins",
                  d.goals == e.goals && won != sides::EITHER ? "As many goals, but faster" : "Goals: " + score);
         }
     }
-    n.map = m;
+    n.map = m->info->mapnumber;
+    n.seen = now;
     n.phase = a.phase;
     n.next = a.next;
     n.last = last;
@@ -238,15 +239,16 @@ static void LookForGoals(const PlayerInfo *p)
     const assault::Match &a = p->mp->match;
     if (Dead(p) || a.phase > assault::FIGHT)
         return;
-    const dom::Post &g = a.goals[a.next];
-    if (p->mp->InRing(p, g))
+    const vec_t<fixed_t> place = p->mp->posts.at(a.next).pos;
+    const int taker = p->mp->posts.at(a.next).taker;
+    if (p->mp->InRing(p, place))
         return;
-    const std::string meters = Meters(p, g);
-    const std::string text = g.taker != sides::EITHER          ? std::string(sides::Name(g.taker)) + " is taking it, " + meters
+    const std::string meters = Meters(p, place);
+    const std::string text = taker != sides::EITHER          ? SideName(taker) + " is taking it, " + meters
                              : a.phase == assault::READY       ? "First goal, " + meters
                              : p->team == a.Attacker()         ? "Take it, " + meters
                                                                : "Defend it, " + meters;
-    PointTo(p, g, a.next, std::to_string(a.next + 1), GoalPart(p->mp, a.next), text, text);
+    PointTo(p, place, p->mp->posts.at(a.next).owner, taker, a.next, std::to_string(a.next + 1), GoalPart(p->mp, a.next), text, text);
 }
 
 static void Watch(const PlayerInfo *p)
@@ -255,21 +257,15 @@ static void Watch(const PlayerInfo *p)
     News &n = news[p->number];
     const int now = m->maptic, own = p->team, other = ctf::Other(own);
     // the first look, also after loading a game
-    const bool first = n.map != m || n.until > now + 10 * TICRATE;
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE;
     if (first)
         n = News();
-    auto tell = [&](int side, const std::string &head, const std::string &sub) {
-        n.side = side;
-        n.head = head;
-        n.sub = sub;
-        n.until = now + 4 * TICRATE;
-    };
     if (!first)
     {
         const ctf::Flag &mine = m->flags[own], &theirs = m->flags[other];
         if (theirs.state == ctf::CARRIED && theirs.carrier == p->number && n.carrier[other] != p->number)
         {
-            tell(other, std::string("You have the ") + (other == sides::RED ? "red" : "blue") + " flag",
+            Announce(p->number, now, other, -1, std::string("You have the ") + (other == sides::RED ? "red" : "blue") + " flag",
                  mine.state == ctf::HOME ? "Bring it to your own flag" : "Your own flag is away: it must be home before you can score");
             n.hint = now + 8 * TICRATE;
         }
@@ -278,20 +274,21 @@ static void Watch(const PlayerInfo *p)
         if (mine.state == ctf::CARRIED && mine.carrier != n.carrier[own])
         {
             const PlayerInfo *c = game.FindPlayer(mine.carrier);
-            tell(own, "Your flag is gone", (c ? c->name : std::string("Somebody")) + " has it");
+            Announce(p->number, now, own, -1, "Your flag is gone", (c ? c->name : std::string("Somebody")) + " has it");
         }
         if (mine.state == ctf::DROPPED && n.state[own] != ctf::DROPPED)
-            tell(own, "Your flag is on the floor",
+            Announce(p->number, now, own, -1, "Your flag is on the floor",
                  "Touch it to send it home. By itself it goes in " + std::to_string(Seconds(mine.tics)) + " seconds.");
         if (mine.state == ctf::HOME && n.state[own] != ctf::HOME)
-            tell(own, "Your flag is home again", "");
-        const std::string score = std::string(sides::Name(sides::BLUE)) + " " + std::to_string(game.teams[sides::BLUE]->score) + ", " +
+            Announce(p->number, now, own, -1, "Your flag is home again", "");
+        const std::string score = SideName(sides::BLUE) + " " + std::to_string(game.teams[sides::BLUE]->score) + ", " +
                                   sides::Name(sides::RED) + " " + std::to_string(game.teams[sides::RED]->score);
         for (int s : {sides::BLUE, sides::RED})
             if (game.teams[s]->score > n.score[s])
-                tell(s, p->captures > n.captures ? "You brought it home" : std::string(sides::Name(s)) + " scores", score);
+                Announce(p->number, now, s, -1, p->captures > n.captures ? "You brought it home" : std::string(sides::Name(s)) + " scores", score);
     }
-    n.map = m;
+    n.map = m->info->mapnumber;
+    n.seen = now;
     n.captures = p->captures;
     for (int s : {sides::BLUE, sides::RED})
     {
@@ -487,16 +484,16 @@ static void DrawTaking(const PlayerInfo *p, float x, float y, float w, float h, 
     const bool goals = a.On();
     if (goals && a.phase != assault::FIGHT)
         return;
-    const std::vector<dom::Post> &posts = goals ? a.goals : p->mp->posts;
+    const std::vector<dom::Post> &posts = p->mp->posts;
     for (size_t i = goals ? a.next : 0; i < (goals ? size_t(a.next + 1) : posts.size()); i++)
     {
         const dom::Post &post = posts[i];
-        if (!p->mp->InRing(p, post))
+        if (!p->mp->InRing(p, post.pos))
             continue;
         const std::string letter = goals ? std::to_string(i + 1) : std::string(1, dom::Letter(i)), name = (goals ? "goal " : "post ") + letter;
         const PlayerInfo *other = NULL;
         for (const PlayerInfo *o : p->mp->players)
-            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && p->mp->InRing(o, post))
+            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && p->mp->InRing(o, post.pos))
                 other = o;
         if (!other && post.owner == p->team && post.taker == sides::EITHER)
             return;

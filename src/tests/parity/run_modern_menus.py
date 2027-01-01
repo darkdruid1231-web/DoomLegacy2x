@@ -12,13 +12,14 @@
   hosting  co-op or deathmatch first, then the rules that count there, for others on the network
   lobby    "Who is playing?": joining, colors, leaving, starting, and playing alone afterwards
   posts    domination, with its own rules, starts with them
+  goals    assault the same way, and up and down between the two rows of kinds
   flags    capture the flag is offered when a level has flags, with its own rules, and the level after it
            is one with flags too
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   video    every video setting has its page; a new resolution goes away again unless it is kept
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|posts|match|buttons|video
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|posts|goals|match|buttons|video
 """
 import glob
 import os
@@ -280,6 +281,22 @@ elif HOW == "posts":
     log = dltest.read(os.path.join(T, "stdout.txt"))
     for line in ('"domination" is "On"', '"domscore" is "125"', '"domposts" is "4"', '"domtake" is "1"', '"ctf" is "Off"',
                  '"teamplay" is "Sides"', '"fraglimit" is "0"', "Post D is at"):
+        if line not in log:
+            dltest.fail("not " + line)
+elif HOW == "goals":
+    # assault: the fifth kind, in the second row
+    said = play("wait:20 esc down down enter wait:3 enter wait:3 down up right down look left left down up look down right right enter wait:3 "
+                "down down down right down right down right down right down left down down down right look "
+                "up up up up up up up up up up enter wait:3 enter type:p wait:60",
+                args=["-attic", "20", "assault; assaultgoals; assaulttake; assaultready; assaulttime; assaultwait; domination; ctf; teamplay; timelimit"])
+    kinds, here = "What will you play? / ", "Play on this screen: Assault / "
+    expect(said, "down -> " + kinds + "Capture the flag", "up -> " + kinds + "Co-op", "look -> " + kinds + "Assault",
+           "look -> " + kinds + "Co-op", "right -> " + here + "Goals on the way = 4", "right -> " + here + "Taking a goal = 25",
+           "right -> " + here + "Defenders get ready = 25", "right -> " + here + "Minutes for each goal = 3",
+           "left -> " + here + "Defenders come back = 7", "look -> " + here + "Bots = 1", "type:p -> closed")
+    log = dltest.read(os.path.join(T, "stdout.txt"))
+    for line in ('"assault" is "On"', '"assaultgoals" is "4"', '"assaulttake" is "25"', '"assaultready" is "25"', '"assaulttime" is "3"',
+                 '"assaultwait" is "7"', '"domination" is "Off"', '"ctf" is "Off"', '"teamplay" is "Sides"', '"timelimit" is "0"'):
         if line not in log:
             dltest.fail("not " + line)
 elif HOW == "match":
