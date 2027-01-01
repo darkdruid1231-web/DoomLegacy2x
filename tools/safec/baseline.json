@@ -3765,7 +3765,7 @@
     "src/video/v_video.cpp": {
       "SCX0024": 12,
       "SCX0026": 3,
-      "SCX0028": 39,
+      "SCX0028": 3,
       "SCX0036": 46,
       "SCX0050": 8,
       "SCX0051": 1,
@@ -3783,5 +3783,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32150
+  "unique_sites": 32114
 }
