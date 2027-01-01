@@ -42,6 +42,12 @@ PLAY = "wait:20 esc wait:3 enter wait:3 enter wait:3 enter wait:40 "  # first ep
 os.makedirs(os.path.join(T, "home"))
 
 
+def game_log():
+    """What the last game said."""
+    with open(os.path.join(T, "stdout.txt"), errors="replace") as said:
+        return said.read()
+
+
 def play(keys, size=(1024, 768), args=()):
     """What each key led to, in order."""
     log = os.path.join(T, "log.txt")
@@ -300,32 +306,33 @@ elif HOW == "goals":
         if line not in log:
             dltest.fail("not " + line)
 elif HOW == "match":
-    # bots play on after the end of a level, everybody dies and comes back, and a minute is a minute
-    def log():
-        return open(os.path.join(T, "stdout.txt"), errors="replace").read()
+    # bots play on after the end of a level, everybody dies and comes back
     bots = "do:addbot wait:3 do:addbot wait:3 do:addbot wait:3 "
     for dm in "0", "1":
         play("wait:20 do:deathmatch=%s %swait:200 do:kill=me wait:40 do:exitlevel wait:90 " % (dm, bots) +
              "enter wait:9 enter wait:60 enter wait:7000 do:exitlevel wait:90", args=["-warp", "1", "1"])
-        if log().count("StartMusic: D_INTER") != 2:
+        if game_log().count("StartMusic: D_INTER") != 2:
             dltest.fail("two levels were to end")
+elif HOW == "frags":
     # everybody is on their own without teams: bots get each other until the frag limit ends the level
     play("wait:20 do:deathmatch=1 do:fraglimit=1 " + "do:addbot wait:3 " * 7 + "wait:9000", args=["-warp", "1", "1", "-nomonsters"])
-    if "StartMusic: D_INTER" not in log():
+    if "StartMusic: D_INTER" not in game_log():
         dltest.fail("no frags, or the frag limit does not end the level")
     # blue against red: bots go after the other side, and both begin the next level with nothing, so
     # that a limit they had reached does not end it at once
     play("wait:20 do:deathmatch=1 do:teamplay=Sides " + "do:addbot wait:3 " * 5 + "do:side wait:6000 do:teamfrags do:exitlevel wait:90 "
          "do:fraglimit=1 enter wait:9 enter wait:25", args=["-warp", "1", "1", "-nomonsters"])
-    if log().count(": Blue") != 3 or log().count(": Red") != 3:
+    if game_log().count(": Blue") != 3 or game_log().count(": Red") != 3:
         dltest.fail("the sides are not even")
-    if not re.search(r"^Blue +\d+ +[1-9]|^Red +[1-9]", log(), re.M):
+    if not re.search(r"^Blue +\d+ +[1-9]|^Red +[1-9]", game_log(), re.M):
         dltest.fail("no frags for a side")
-    if log().count("StartMusic: D_INTER") != 1:
+    if game_log().count("StartMusic: D_INTER") != 1:
         dltest.fail("the frags of one level count in the next one")
+elif HOW == "minute":
+    # a minute is a minute
     for wait, ends in (600, 0), (9000, 1):
         play("wait:20 do:deathmatch=1 do:fraglimit=50 do:timelimit=1 wait:%d" % wait, args=["-warp", "1", "1"])
-        if ("StartMusic: D_INTER" in log()) != ends:
+        if ("StartMusic: D_INTER" in game_log()) != ends:
             dltest.fail("a level of one minute " + ("goes on and on" if ends else "ended early"))
 elif HOW == "buttons":
     options = "wait:20 esc down down down enter wait:3 "
