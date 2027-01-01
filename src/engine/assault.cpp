@@ -43,6 +43,19 @@ bool On()
     return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_assault.value;
 }
 
+const ffloor_t *Portcullis(const sector_t *s)
+{
+    int lowest = INT_MAX;
+    const ffloor_t *gate = NULL;
+    for (const ffloor_t *f = s->ffloors; f; f = f->next)
+        if ((f->flags & FF_SOLID) && (f->flags & FF_EXISTS) && f->topheight->floor() < lowest)
+        {
+            lowest = f->topheight->floor();
+            gate = f;
+        }
+    return gate;
+}
+
 static vec_t<fixed_t> Floor(Map *m, fixed_t x, fixed_t y)
 {
     return vec_t<fixed_t>(x, y, m->GetSubsector(x, y)->sector->FloorAt(x, y));
@@ -339,6 +352,14 @@ bool Map::MoveGates(int goal, bool open)
             continue;
         any = true;
         sector_t *s = GetSubsector(fixed_t(gate.at.x), fixed_t(gate.at.y))->sector;
+        if (const ffloor_t *hangs = Portcullis(s))
+        {
+            sector_t *p = hangs->master->frontsector;
+            const fixed_t to = open ? p->ceilingheight - BEAM : s->floorheight;
+            if (!p->Active(sector_t::floor_special) && p->floorheight != to)
+                MoveFloor(p, fixed_t(open ? 4 : 64), 0, to);
+            continue;
+        }
         if (s->Active(sector_t::ceiling_special) || (!open && s->ceilingheight <= s->floorheight))
             continue;
         if (open && s->ceilingheight >= s->FindLowestCeilingSurrounding() - 4)

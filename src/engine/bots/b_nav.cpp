@@ -14,6 +14,7 @@
 
 #include "b_nav.h"
 
+#include "assault.h"
 #include "command.h"
 #include "cvars.h"
 #include "g_actor.h"
@@ -56,6 +57,7 @@ static struct Walk
     bool storeys = false;  ///< there are floors above floors: z and top count
     int z = 0;             ///< the floor it is on
     int top = 0;           ///< what is above it
+    std::set<int> gates;   ///< 3D floors that go up when it is time
 } walk;
 
 /// How far apart two heights in one cell can be and still are the same floor: a lift, or a floor that leans.
@@ -80,7 +82,7 @@ static Storey StoreyAt(const sector_t *s, int z, int step)
         if (f->topheight->floor() <= z + step)
             in.low = std::max(in.low, f->topheight->floor());
         else
-            in.high = std::min(in.high, f->bottomheight->floor());
+            in.high = std::min(in.high, !walk.now && walk.gates.count(f->secnum) ? f->topheight->floor() - assault::BEAM : f->bottomheight->floor());
     }
     return in;
 }
@@ -397,6 +399,14 @@ BotNav::BotNav(Map *m)
     for (int i = 0; i < m->numsectors; i++)
         storeys = storeys || safe::item(m->sectors, m->numsectors, i)->ffloors;
     walk.storeys = storeys;
+    walk.gates.clear();
+    for (size_t i = 0; i < m->marks.size(); i++)
+    {
+        const assault::Mark g = m->marks.at(i);
+        if (g.kind >= assault::EN_GATE && g.kind < assault::EN_DEFENDERS)
+            if (const ffloor_t *f = assault::Portcullis(m->GetSubsector(fixed_t(g.at.x), fixed_t(g.at.y))->sector))
+                walk.gates.insert(f->secnum);
+    }
     lifts.clear();
     for (int i = 0; i < m->numlines; i++)
     {
