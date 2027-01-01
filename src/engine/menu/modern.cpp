@@ -17,6 +17,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdlib.h>
 #include <string.h>
 #include <vector>
 
@@ -2216,9 +2217,17 @@ static int Tics()
     return int(I_GetTics());
 }
 
+static const float HINT_H = 56; ///< canvas units of the bar at the bottom
+
 static float AtX(float x)
 {
-    return left_edge + x;
+    // The old pages were laid out on a 1280-wide card.  Stretch that card across the screen.
+    return left_edge + x * canvas::Width() / 1280.0f;
+}
+
+static float PageX(float x)
+{
+    return x * canvas::Width() / 1280.0f;
 }
 
 void Panel(float x, float y, float w, float h, float alpha)
@@ -2283,7 +2292,10 @@ static float Paragraph(float size, float x, float y, float w, Rgb c, const std::
 
 static void Title(const std::string &s)
 {
-    canvas::Text(HEAD, 50, AtX(56), 56, Look().title, s);
+    const float W = canvas::Width();
+    canvas::Fill(0, 0, W, 60, Look().panel, 0.92f);
+    canvas::Fill(0, 59, W, 1, Rgb{110, 91, 77});
+    canvas::Text(HEAD, 34, 40, 30, Look().title, s);
 }
 
 static Material *Find(const char *name)
@@ -2317,9 +2329,9 @@ static void BigList(const std::vector<Item> &items, float y, float pitch, float 
             Pointer(AtX(62), y + (pitch - 8) / 2);
         }
         Rgb c = on ? WHITE : t.list;
-        if (items[i].off)
+        if (items.at(std::size_t(i)).off)
             c = Rgb{110, 92, 84};
-        canvas::Text(HEAD, size, AtX(132), y + (pitch - 8) / 2, c, items[i].name);
+        canvas::Text(HEAD, size, AtX(132), y + (pitch - 8) / 2, c, items.at(std::size_t(i)).name);
         AddSpot(AtX(56), y, w, pitch - 8, i, KEY_ENTER);
     }
 }
@@ -2344,18 +2356,20 @@ static void Tabs(const std::vector<std::string> &names)
     const int now = Top().tab;
     const bool pad = PadNames();
     const std::string l = pad ? I_PadButtonName(padextras::L1) : "Q", r = pad ? I_PadButtonName(padextras::R1) : "E";
+    const float left = 40, right = canvas::Width() - 40;
     for (int i = 0; i < 2; i++)
     {
-        const float x = i ? AtX(1174) : AtX(56);
+        const float x = i ? right - 50 : left;
         canvas::Fill(x, 108, 50, 44, Rgb{14, 10, 9});
         canvas::Frame(x, 108, 50, 44, 2, Rgb{95, 80, 70}, Rgb{60, 48, 42});
         Centred(BODY, 22, x + 25, 130, WHITE, i ? r : l);
         AddSpot(x, 108, 50, 44, -1, i ? KEY_PGDN : KEY_PGUP);
     }
-    const float w = 1056.0f / names.size();
+    const float tab0 = left + 56;
+    const float w = (right - 56 - tab0) / names.size();
     for (int i = 0; i < int(names.size()); i++)
     {
-        const float x = AtX(112) + i * w;
+        const float x = tab0 + i * w;
         if (i == now)
             Chosen(x, 102, w - 4, 56, false);
         else
@@ -2372,7 +2386,7 @@ static void Tabs(const std::vector<std::string> &names)
 static void Rows(const std::vector<Item> &items)
 {
     const Theme &t = Look();
-    const float x = AtX(56), w = 700, room = canvas::Height() - 76 - 176;
+    const float x = AtX(56), w = AtX(756) - x, room = canvas::Height() - HINT_H - 176;
     const int n = int(items.size());
     const float pitch = min(66.0f, room / max(1, n)), h = pitch - 4; // nine rows are a little lower
     float y = 176;
@@ -2439,7 +2453,7 @@ static void HelpBox(const std::vector<Item> &items, float y, float h)
     if (Top().row >= int(items.size()))
         return;
     const Item &it = items[Top().row];
-    const float x = AtX(780), w = 444;
+    const float w = canvas::Width() - AtX(780) - 40, x = canvas::Width() - 40 - w;
     Panel(x, y, w, h);
     Fit(HEAD, 28, x + 24, y + 38, w - 48, Look().title, it.name);
     float at = Paragraph(24, x + 24, y + 82, w - 48, PAPER, it.help);
@@ -2921,7 +2935,7 @@ static void DrawPlayer(const std::vector<Item> &items)
         names.push_back("P" + std::to_string(i + 1) + " " + LocalPlayers[i].name);
     Tabs(names);
     Rows(items);
-    const float x = AtX(780), w = 444;
+    const float w = canvas::Width() - AtX(780) - 40, x = canvas::Width() - 40 - w;
     Panel(x, 176, w, 310, 0.75f);
     const padextras::Rgb c = padextras::Light(LocalPlayers[n].color);
     canvas::Shade(x + 3, 366, w - 6, 117, Rgb{c.r, c.g, c.b}, 0, 0.35f, true);
@@ -3036,7 +3050,7 @@ static void DrawJoin(const std::vector<Item> &items)
 {
     Title("Join a game");
     Rows(items);
-    const float x = AtX(780), w = 444;
+    const float w = canvas::Width() - AtX(780) - 40, x = canvas::Width() - 40 - w;
     const serverinfo_t *s = GameInRow();
     if (!s)
     {
@@ -3082,7 +3096,7 @@ void DrawWaiting(int here, int wanted, bool host)
     canvas::Begin();
     spots.clear();
     const float W = canvas::Width(), H = canvas::Height();
-    left_edge = (W - 1280) / 2;
+    left_edge = 0;
     canvas::Fill(0, 0, W, H, Look().shade, 0.78f);
     Title("Waiting for players");
     canvas::Text(BODY, 26, AtX(56), 116, PAPER,
@@ -3333,7 +3347,7 @@ static void DrawInfo()
         r.push_back({KeyNames(commoncontrols[gk_scores]), "Scores"});
     }
     // closer together when there are many
-    const float pitch = min(66.0f, (canvas::Height() - 76 - 184) / ((r.size() + 1) / 2));
+    const float pitch = min(66.0f, (canvas::Height() - HINT_H - 184) / ((r.size() + 1) / 2));
     for (int i = 0; i < int(r.size()); i++)
     {
         const float x = AtX(56) + i % 2 * 594, y = 184 + i / 2 * pitch;
@@ -3397,25 +3411,66 @@ static void DrawTitle(const std::vector<Item> &items)
 
 static void DrawPause(const std::vector<Item> &items)
 {
-    Title(game.netgame ? "Menu" : "Paused");
-    BigList(items, 126, 66, 36, 520);
+    const Theme &t = Look();
+    const float W = canvas::Width(), H = canvas::Height();
+    const float pad = 40;
     PlayerInfo *p = LocalPlayers[0].info;
-    if (!p || !p->mp || game.state != GameInfo::GS_LEVEL)
-        return;
-    const Map *m = p->mp;
-    const float x = AtX(776), y = 126, w = 448;
-    Panel(x, y, w, 250);
-    Fit(HEAD, 26, x + 24, y + 38, w - 48, Look().title, MapTitle(m->info));
-    canvas::Text(BODY, 23, x + 24, y + 78, PAPER, SkillName(game.skill) + ", " + Clock(m->maptic / TICRATE));
-    const struct
+    const bool level = p && p->mp && game.state == GameInfo::GS_LEVEL;
+
+    Title(game.netgame ? "Menu" : "Paused");
+    if (level)
     {
-        const char *name;
-        int have, all;
-    } rows[3] = {{"Kills", p->kills, m->kills}, {"Items", p->items, m->items}, {"Secrets", p->secrets, m->secrets}};
+        std::string map = MapTitle(p->mp->info);
+        canvas::Text(BODY, 22, W - pad - canvas::TextWidth(BODY, 22, map), 30, PAPER, map);
+    }
+
+    const float pitch = 50;
+    const float total = items.size() * pitch + 28;
+    const float start = (H - HINT_H - total) / 2;
+    canvas::Fill(0, start, W, total, t.panel, 0.72f);
+    canvas::Fill(0, start, W, 1, Rgb{110, 91, 77});
+    canvas::Fill(0, start + total - 1, W, 1, Rgb{110, 91, 77});
+    const float split = W * 0.52f;
+    canvas::Fill(split, start + 20, 1, total - 40, Rgb{110, 91, 77}, 0.8f);
+
+    for (int i = 0; i < int(items.size()); i++)
+    {
+        const float y = start + 14 + i * pitch;
+        const bool on = i == Top().row;
+        if (on)
+        {
+            Chosen(0, y, split - 24, pitch - 4, true);
+            Pointer(pad - 4, y + (pitch - 4) / 2);
+        }
+        Rgb col = on ? WHITE : t.list;
+        if (items[i].off)
+            col = Rgb{110, 92, 84};
+        canvas::Text(HEAD, 32, pad + 68, y + (pitch - 4) / 2, col, items[i].name);
+        AddSpot(0, y, split - 24, pitch - 4, i, KEY_ENTER);
+    }
+
+    if (!level)
+        return;
+    const Map *mp = p->mp;
+    const float x = split + 48, w = W - pad - x;
+    Fit(HEAD, 30, x, start + 52, w, t.title, MapTitle(mp->info));
+    canvas::Text(BODY, 23, x, start + 94, PAPER, SkillName(game.skill) + ", " + Clock(mp->maptic / TICRATE));
+    canvas::Fill(x, start + 126, w, 1, Rgb{110, 91, 77}, 0.7f);
+    const char *names[3] = {"Kills", "Items", "Secrets"};
+    const int have[3] = {p->kills, p->items, p->secrets};
+    const int all[3] = {mp->kills, mp->items, mp->secrets};
     for (int i = 0; i < 3; i++)
-        Meter(x + 24, y + 126 + i * 40, w - 48,
-              std::string(rows[i].name) + " " + std::to_string(rows[i].have) + "/" + std::to_string(rows[i].all),
-              rows[i].all > 0 ? min(1.0f, rows[i].have / float(rows[i].all)) : 1);
+    {
+        const float mid = start + 174 + i * 72;
+        canvas::Text(BODY, 23, x, mid, PAPER, names[i]);
+        std::string count = std::to_string(have[i]) + "/" + std::to_string(all[i]);
+        canvas::Text(BODY, 23, x + w - canvas::TextWidth(BODY, 23, count), mid, PAPER, count);
+        const float bx = x + 140, bw = w - 250;
+        const float seg = (bw - 11 * 5) / 12;
+        const float part = all[i] > 0 ? min(1.0f, float(have[i]) / all[i]) : 1;
+        for (int k = 0; k < 12; k++)
+            canvas::Fill(bx + k * (seg + 5), mid - 7, seg, 14, t.accent, k < int(part * 12 + 0.5f) ? 1 : 0.22f);
+    }
 }
 
 static std::vector<Hint> Hints(const std::vector<Item> &items)
@@ -3491,10 +3546,11 @@ static void HintBar(const std::vector<Hint> &hints)
                     stone.rgb.push_back(byte(max(0, min(255, v * t.stone[c] / 100))));
             }
     }
-    const float W = canvas::Width(), top = canvas::Height() - 76;
-    canvas::Picture(stone, 0, top, W, 76);
-    float x = AtX(24);
-    const float mid = top + 40;
+    const float W = canvas::Width(), top = canvas::Height() - HINT_H;
+    canvas::Fill(0, top, W, HINT_H, t.panel, 0.94f);
+    canvas::Fill(0, top, W, 1, Rgb{125, 104, 88});
+    float x = 40;
+    const float mid = top + HINT_H / 2;
     for (const Hint &h : hints)
     {
         const float start = x, bw = canvas::TextWidth(BODY, 21, h.button);
@@ -3504,13 +3560,13 @@ static void HintBar(const std::vector<Hint> &hints)
         x += pw + 10;
         canvas::Text(BODY, 25, x + 1, mid + 1, BLACK, h.what, 0.8f);
         x += canvas::Text(BODY, 25, x, mid, WHITE, h.what) + 18;
-        canvas::Fill(x, top + 8, 2, 62, BLACK, 0.35f);
-        AddSpot(start, top, x - start, 76, -1, h.key);
-        x += 18;
+        canvas::Fill(x, mid - 14, 1, 28, Rgb{125, 104, 88}, 0.8f);
+        AddSpot(start, top, x - start, HINT_H, -1, h.key);
+        x += 16;
     }
     // who plays on this screen
     const int players = Top().page == LOBBY ? 0 : min(cv_splitscreen.value + 1, int(NUM_LOCALHUMANS));
-    float px = AtX(1256) - players * 62;
+    float px = W - 36 - players * 58;
     for (int i = 0; i < players; i++, px += 62)
     {
         const padextras::Rgb c = padextras::Light(LocalPlayers[i].color);
@@ -3525,7 +3581,7 @@ void Draw()
     canvas::Begin();
     spots.clear();
     const float W = canvas::Width(), H = canvas::Height();
-    left_edge = (W - 1280) / 2;
+    left_edge = 0;
     const Theme &t = Look();
     Place &at = Top();
     at.tab = min(at.tab, NumTabs(at.page) - 1);
@@ -3541,9 +3597,7 @@ void Draw()
     else
     {
         // the game or the title, held and shaded
-        canvas::Fill(0, 0, W, H, t.shade, at.page == HOME ? 0.45f : InGame() ? 0.6f : 0.78f);
-        if (at.page == HOME)
-            canvas::Shade(0, 0, W * 0.6f, H, t.shade, 0.8f, 0);
+        canvas::Fill(0, 0, W, H, t.shade, 0.65f);
         switch (at.page)
         {
             case HOME: DrawPause(items); break;
@@ -3666,7 +3720,7 @@ void DrawMessage(const char *text, int kind)
     canvas::Begin();
     spots.clear();
     const float W = canvas::Width(), H = canvas::Height();
-    const float w = 740, h = 70 + lines.size() * 38 + (kind == 2 ? 0 : 76), x = (W - w) / 2, y = (H - 76 - h) / 2;
+    const float w = 740, h = 70 + lines.size() * 38 + (kind == 2 ? 0 : HINT_H), x = (W - w) / 2, y = (H - HINT_H - h) / 2;
     canvas::Fill(0, 0, W, H, BLACK, 0.5f);
     Panel(x, y, w, h, 1);
     canvas::Fill(x, y, w, 4, Look().hi);

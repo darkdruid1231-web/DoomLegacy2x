@@ -2,6 +2,7 @@ set(SRC_FILES
 png.cpp
 jpeg.cpp
 screen.cpp
+ui_scale.cpp
 v_video.cpp
 v_canvas.cpp
 r_font.cpp

@@ -64,6 +64,15 @@ class Video
     int dupx, dupy;     ///< integer scaling value (1,2,3) for menus & overlays
     float fdupx, fdupy; ///< same as dupx,dupy but exact value when aspect ratio isn't 320/200
 
+    int hudx = 1, hudy = 1;   ///< aspect-correct whole-pixel scale of the status bar and overlay
+    int menux = 1, menuy = 1; ///< aspect-correct whole-pixel scale of the classic menus
+    int hud_ofsx = 0;         ///< left edge of the centered status bar, in screen pixels
+    int menu_ofsx = 0;        ///< left edge of the centered classic menu, in screen pixels
+    int menu_ofsy = 0;        ///< top edge of the centered classic menu, in screen pixels
+    bool ui_scale_on = false; ///< status bar and menus are drawing at the UI scale
+    int ui_sx = 1, ui_sy = 1, ui_ofsx = 0, ui_ofsy = 0;
+    int ui_saved_dupx = 1, ui_saved_dupy = 1, ui_saved_scaledofs = 0;
+
     int centerofs; ///< centering for the scaled menu gfx
     int scaledofs; ///< centering offset for the scaled graphics,
 
@@ -80,6 +89,9 @@ class Video
     void Recalc();
 
   public:
+    /// Recompute hudx/hudy and menux/menuy from the screen size and the scale cvars.
+    void RefreshUIScale();
+
     /// constructor
     Video();
 

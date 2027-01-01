@@ -52,6 +52,11 @@
 #include "z_zone.h"
 
 #include "i_video.h" //rendermode
+#include "hud.h"
+#include "screen.h"
+#include "am_map.h"
+
+#include <array>
 
 #define MINZ (4)
 #define BASEYCENTER (BASEVIDHEIGHT / 2)
@@ -865,6 +870,27 @@ void Rend::R_AddSprites(sector_t *sec, int lightlevel)
     }
 }
 
+// Heretic fullscreen offsets, in this engine's weapon order.
+static const std::array<int, 9> heretic_psprite_sy{{
+    0,  // staff
+    15, // gauntlets
+    5,  // gold wand
+    15, // crossbow
+    15, // dragon claw
+    15, // phoenix rod
+    15, // hellstaff
+    15, // firemace
+    15  // beak
+}};
+
+// Hexen fullscreen offsets, indexed by class then weapon slot.
+static const std::array<std::array<int, 4>, 4> hexen_psprite_sy{{
+    {{0, -12, -10, 10}},   // Fighter
+    {{-8, 10, 10, 0}},     // Cleric
+    {{9, 20, 20, 20}},     // Mage
+    {{10, 10, 10, 10}}     // Pig
+}};
+
 const fixed_t PSpriteSY[NUMWEAPONS] = {
     0,  // staff
     5,  // goldwand
@@ -876,16 +902,52 @@ const fixed_t PSpriteSY[NUMWEAPONS] = {
     15, // gauntlets
     15  // beak
 };
-/*
-// TODO Hexen weaponsprite y adjustments...
-int PSpriteSY[NUMCLASSES][NUMWEAPONS] =
+
+/// True when the status bar is not drawn, which is when vanilla lowers the weapon.
+static bool PSpriteBarHidden()
 {
-  { 0, -12, -10, 10 }, // Fighter
-  { -8, 10, 10, 0 }, // Cleric
-  { 9, 20, 20, 20 }, // Mage
-  { 10, 10, 10, 10 } // Pig
-};
-*/
+    if (cv_splitscreen.value)
+        return false;
+    if (HudStyleCvar() && HudStyleCvar()->value == 1 && !automap.active)
+        return true;
+    return cv_viewsize.value > 10;
+}
+
+int PSpriteFullscreenSY(PlayerPawn *pawn)
+{
+    if (!pawn || !PSpriteBarHidden())
+        return 0;
+
+    if (game.mode == gm_heretic)
+    {
+        const int weapon = pawn->readyweapon - wp_heretic;
+        if (weapon < 0 || weapon >= int(heretic_psprite_sy.size()))
+            return 0;
+        return heretic_psprite_sy[std::size_t(weapon)];
+    }
+
+    if (game.mode == gm_hexen)
+    {
+        int cls = pawn->pclass - PCLASS_FIGHTER;
+        if (pawn->pclass == PCLASS_PIG)
+            cls = 3;
+        if (cls < 0 || cls >= int(hexen_psprite_sy.size()))
+            return 0;
+        int slot = 0;
+        if (pawn->readyweapon != wp_snout)
+        {
+            const int rel = pawn->readyweapon - wp_hexen;
+            if (rel < 0)
+                return 0;
+            slot = rel / 3;
+        }
+        if (slot < 0 || slot >= 4)
+            return 0;
+        return hexen_psprite_sy[std::size_t(cls)][std::size_t(slot)];
+    }
+
+    return 0;
+}
 //
 // R_DrawPSprite
 //
@@ -933,11 +995,9 @@ void Rend::R_DrawPSprite(pspdef_t *psp)
     vis->sprite_top += -psp->sy + mat->topoffs + 0.5f;
     vis->floorclip = 0;
 
-    /*
-    if (game.mode >= gm_heretic)
-      if (viewheight == vid.height || (!cv_scalestatusbar.value && vid.dupy>1))
-        vis->sprite_top -= PSpriteSY[viewplayer->readyweapon];
-    */
+    // Vanilla Heretic and Hexen lower the weapon in fullscreen. Do the same
+    // whenever the status bar is not drawn, including the Minimal HUD.
+    vis->sprite_top -= PSpriteFullscreenSY(viewplayer);
 
     // vis->sprite_top += 0.5f;
 

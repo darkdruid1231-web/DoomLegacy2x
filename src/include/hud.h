@@ -30,6 +30,9 @@
 
 using namespace std;
 
+class Material;
+struct consvar_t;
+
 /// \brief Struct for scoreboard listings
 struct fragsort_t
 {
@@ -99,6 +102,8 @@ class HUD
     int st_palette; ///< current palette
 
     bool chat_on; ///< player is currently typing a chat msg
+    char hu_tick = 0; ///< chat cursor blink
+    int oldclearlines = 0; ///< previous message-line clear count
   protected:
     string chat_msg;
     void SendChat();
@@ -127,6 +132,7 @@ class HUD
     void DrawCommon();
 
     void ST_Drawer(int vp);
+    void DrawMinimal();
     void ST_Start();
     void ST_Stop();
 
@@ -146,5 +152,10 @@ class HUD
 };
 
 extern HUD hud;
+
+/// HUD scale, menu scale, and HUD style. Defined with the other HUD console variables.
+consvar_t *HudScaleCvar();
+consvar_t *MenuScaleCvar();
+consvar_t *HudStyleCvar();
 
 #endif

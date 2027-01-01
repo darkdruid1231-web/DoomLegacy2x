@@ -7,6 +7,10 @@
 /// \brief Drawing for the modern menus, see v_canvas.h.
 
 #include "v_canvas.h"
+#include "command.h"
+#include "cvars.h"
+#include "ui_scale.h"
+#include "hud.h"
 
 #include <GL/glew.h>
 
@@ -49,7 +53,9 @@ static bool GL()
 
 static void Measure()
 {
-    scale = min(vid.width / 1280.0f, vid.height / 800.0f);
+    const fixed_t menu_fixed = MenuScaleCvar()->Get();
+    scale = menu_fixed > 0 ? UI_ModernMenuScale(std::to_string(menu_fixed.Float()), vid.width, vid.height)
+                           : UI_ModernMenuScale(std::string(), vid.width, vid.height);
     if (scale <= 0)
         scale = 1;
     page_w = vid.width / scale;

@@ -24,7 +24,9 @@
 #include "doomdef.h"
 
 #include "screen.h"
+#include "ui_scale.h"
 #include "v_video.h"
+#include "cvars.h"
 
 #include "am_map.h"
 #include "command.h"
@@ -148,6 +150,8 @@ Video::Video()
     buffer = direct = NULL;
     palette = NULL;
     currentpalette = 0;
+    hudx = hudy = menux = menuy = 1;
+    hud_ofsx = menu_ofsx = menu_ofsy = 0;
 }
 
 //  The video mode change is delayed until the start of the next refresh
@@ -265,6 +269,30 @@ void Video::Startup()
 // added:27-01-98: tell asm code the new rowbytes value.
 void ASMCALL ASM_PatchRowBytes(int rowbytes);
 
+void Video::RefreshUIScale()
+{
+    ui_scale_t hs = HudScaleCvar()->value > 0
+                        ? UI_ScaleFromCvar(std::to_string(HudScaleCvar()->value), width, height, BASEVIDWIDTH, 42)
+                        : UI_PickAspectScale(width, height, BASEVIDWIDTH, 42);
+    const fixed_t menu_fixed = MenuScaleCvar()->Get();
+    ui_scale_t ms = menu_fixed > 0
+                        ? UI_ScaleFromCvar(std::to_string(menu_fixed.Float()), width, height, BASEVIDWIDTH, BASEVIDHEIGHT)
+                        : UI_PickAspectScale(width, height, BASEVIDWIDTH, BASEVIDHEIGHT);
+    hudx = hs.x > 0 ? hs.x : 1;
+    hudy = hs.y > 0 ? hs.y : 1;
+    menux = ms.x > 0 ? ms.x : 1;
+    menuy = ms.y > 0 ? ms.y : 1;
+    hud_ofsx = (width - BASEVIDWIDTH * hudx) / 2;
+    menu_ofsx = (width - BASEVIDWIDTH * menux) / 2;
+    menu_ofsy = (height - BASEVIDHEIGHT * menuy) / 2;
+    if (hud_ofsx < 0)
+        hud_ofsx = 0;
+    if (menu_ofsx < 0)
+        menu_ofsx = 0;
+    if (menu_ofsy < 0)
+        menu_ofsy = 0;
+}
+
 // Called after the video mode has changed
 void Video::Recalc()
 {
@@ -287,6 +315,8 @@ void Video::Recalc()
         // baseratio = FixedDiv(height << FRACBITS, BASEVIDHEIGHT << FRACBITS); //Hurdler: not used
         // anymore
     }
+
+    RefreshUIScale();
 
     // calculate centering offset for the scaled menu
     scaledofs = 0;

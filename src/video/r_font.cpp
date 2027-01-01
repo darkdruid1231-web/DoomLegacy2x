@@ -222,14 +222,14 @@ float font_t::DrawString(float x, float y, const char *str, int flags)
     {
         if (flags & V_SSIZE)
         {
-            dupx = vid.dupx;
-            dupy = vid.dupy;
+            dupx = V_UIScaleX();
+            dupy = V_UIScaleY();
         }
 
         if (flags & V_SLOC)
         {
-            x *= vid.dupx;
-            y *= vid.dupy;
+            x = V_UIOfsX() + x * V_UIScaleX();
+            y = V_UIOfsY() + y * V_UIScaleY();
             flags &= ~V_SLOC; // not passed on to Texture::Draw
         }
     }

@@ -24,6 +24,10 @@ endif()
 # test_sprite_logic — pure-math replicas of sprite rendering formulas.
 # Tests: rotation index, Z-clamp, frame-clamp (no game/GL deps).
 # ---------------------------------------------------------------------------
+add_executable(test_ui_scale unit/test_ui_scale.cpp ${CMAKE_SOURCE_DIR}/video/ui_scale.cpp)
+target_include_directories(test_ui_scale PRIVATE ${CMAKE_SOURCE_DIR}/include)
+add_test(NAME ui_scale COMMAND test_ui_scale)
+
 add_executable(test_sprite_logic unit/test_sprite_logic.cpp)
 target_include_directories(test_sprite_logic PRIVATE
     ${CMAKE_SOURCE_DIR}/include

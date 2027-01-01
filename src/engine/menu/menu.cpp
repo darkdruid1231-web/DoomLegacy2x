@@ -28,6 +28,7 @@
 #include <ctype.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <array>
 
 #include "interp.h"
 #include "command.h"
@@ -2621,7 +2622,7 @@ static void M_OpenGLOption(int choice)
         mbox.Set("You are in software mode.\n", NULL, MsgBox::NOTHING);
 }
 
-static menuitem_t VideoOptions_MI[] = {
+static std::array<menuitem_t, 26> VideoOptions_MI{{
     menuitem_t(IT_HEADER, NULL, "DISPLAY"),
     menuitem_t(IT_CVAR_DROPDOWN, NULL, "Renderer", &cv_renderer, 0),
     menuitem_t(IT_LINK, NULL, "Video modes...", &VidModeDef, 0),
@@ -2635,6 +2636,9 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CV_SLIDER | IT_STRING, NULL, "Screen size", &cv_viewsize, 0),
     menuitem_t(IT_CVAR, NULL, "Scale status bar", &cv_scalestatusbar, 0),
     menuitem_t(IT_CVAR, NULL, "Stretch status bar", &cv_stretchstatusbar, 0),
+    menuitem_t(IT_CVAR, NULL, "HUD style", HudStyleCvar(), 0),
+    menuitem_t(IT_CVAR | IT_STRING, NULL, "HUD scale", HudScaleCvar(), 0),
+    menuitem_t(IT_CVAR | IT_STRING, NULL, "Menu scale", MenuScaleCvar(), 0),
     menuitem_t(IT_HEADER, NULL, "EFFECTS"),
     menuitem_t(IT_CVAR, NULL, "Translucency", &cv_translucency, 0),
     menuitem_t(IT_CVAR, NULL, "Splats", &cv_splats, 0),
@@ -2645,9 +2649,9 @@ static menuitem_t VideoOptions_MI[] = {
     menuitem_t(IT_CVAR, NULL, "Screenslink effect", &cv_screenslink, 0),
     menuitem_t(IT_LINK | IT_DY, NULL, "Quality Settings...", &QualitySettingsDef, 10),
     menuitem_t(IT_CALL | IT_WHITE | IT_DY, NULL, "Advanced GL...", M_OpenGLOption, 10),
-};
+}};
 
-Menu VideoOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, ITEMS(VideoOptions_MI), 60, 40);
+Menu VideoOptionsDef("M_OPTTTL", "OPTIONS", &OptionsDef, int(VideoOptions_MI.size()), &VideoOptions_MI[0], 60, 40);
 
 //===========================================================================
 //                           VIDEO MODE MENU
@@ -3979,7 +3983,9 @@ void Menu::Drawer()
         // added:18-02-98:
         //  center the scaled graphics for the menu,
         //   set it 0 again before return!!!
+        vid.RefreshUIScale();
         vid.scaledofs = vid.centerofs;
+        V_BeginUIScale(vid.menux, vid.menuy, vid.menu_ofsx, vid.menu_ofsy);
 
         // now that's more readable with a faded background (yeah like Quake...)
         V_DrawFadeScreen();
@@ -3999,6 +4005,7 @@ void Menu::Drawer()
         }
 
         // added:18-02-98: it should always be 0 for non-menu scaled graphics.
+        V_EndUIScale();
         vid.scaledofs = 0;
 
         if (con.IsOpen())

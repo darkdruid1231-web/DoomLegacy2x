@@ -68,14 +68,33 @@ void V_ResetSplitHud()
 static bool wide_bar = false; // see V_BeginWideBar
 static float wide_left = 0;
 
+
 static float ScaledX(float x)
 {
+    if (vid.ui_scale_on)
+        return vid.ui_ofsx + x * vid.ui_sx;
     return wide_bar ? (x - wide_left) * vid.fdupx : x * vid.dupx;
+}
+
+static float ScaledY(float y)
+{
+    if (vid.ui_scale_on)
+        return vid.ui_ofsy + y * vid.ui_sy;
+    return y * vid.dupy;
 }
 
 static float ScaledWidth(float w)
 {
+    if (vid.ui_scale_on)
+        return w * vid.ui_sx;
     return w * (wide_bar ? vid.fdupx : vid.dupx);
+}
+
+static float ScaledHeight(float h)
+{
+    if (vid.ui_scale_on)
+        return h * vid.ui_sy;
+    return h * vid.dupy;
 }
 
 static float box_scale = 0; // 0: no text box
@@ -223,6 +242,13 @@ void Material::Draw(float x, float y, int scrn)
             Material *m = (scrn & V_MAP) && current_colormap
                               ? R_TranslatedMaterial(this, current_colormap)
                               : this;
+            if (vid.ui_scale_on && (scrn & V_SLOC) && (scrn & V_SSIZE))
+            {
+                DrawStretched(vid.ui_ofsx + (x - leftoffs) * vid.ui_sx, vid.ui_ofsy + (y - topoffs) * vid.ui_sy,
+                              worldwidth * vid.ui_sx, worldheight * vid.ui_sy,
+                              (scrn & V_MAP) ? current_colormap : NULL);
+                return;
+            }
             oglrenderer->Draw2DGraphic_Doom(x, y, m, scrn & V_FLAGMASK);
         }
         return;
@@ -237,7 +263,7 @@ void Material::Draw(float x, float y, int scrn)
     if (flags & V_SLOC)
     {
         x = ScaledX(x);
-        y *= vid.dupy;
+        y = ScaledY(y);
     }
 
     // size scaling
@@ -248,7 +274,7 @@ void Material::Draw(float x, float y, int scrn)
     int x2, y2; // clipped past-the-end coords of the lower right corner in LFB
 
     float scalex = flags & V_SSIZE ? ScaledWidth(1) : 1;
-    float scaley = flags & V_SSIZE ? vid.dupy : 1;
+    float scaley = flags & V_SSIZE ? (vid.ui_scale_on ? vid.ui_sy : vid.dupy) : 1;
     if (split_shrink > 1)
     {
         SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, x, y);
@@ -611,7 +637,12 @@ void Material::DrawFill(int x, int y, int w, int h)
     if (rendermode == render_opengl)
     {
         if (oglrenderer && oglrenderer->ReadyToDraw())
-            oglrenderer->Draw2DGraphicFill_Doom(x, y, w, h, this);
+        {
+            if (vid.ui_scale_on)
+                DrawStretched(ScaledX(x), ScaledY(y), ScaledWidth(w), ScaledHeight(h));
+            else
+                oglrenderer->Draw2DGraphicFill_Doom(x, y, w, h, this);
+        }
         return;
     }
 
@@ -624,13 +655,15 @@ void LumpTexture::DrawFill(int x, int y, int w, int h)
 {
     byte *flat = GetData(); // in col-major order
     const int bpp = swpixel::Bpp(), rb = swpixel::RowBytes();
-    byte *base_dest = swpixel::At(0, x * vid.dupx, y * vid.dupy);
+    const int sx = vid.ui_scale_on ? vid.ui_sx : vid.dupx;
+    const int sy = vid.ui_scale_on ? vid.ui_sy : vid.dupy;
+    byte *base_dest = swpixel::At(0, ScaledX(x), ScaledY(y));
 
-    w *= vid.dupx;
-    h *= vid.dupy;
+    w *= sx;
+    h *= sy;
 
-    fixed_t dx = fixed_t(1) / vid.dupx;
-    fixed_t dy = fixed_t(1) / vid.dupy;
+    fixed_t dx = fixed_t(1) / sx;
+    fixed_t dy = fixed_t(1) / sy;
 
     fixed_t xfrac = 0;
     for (int u = 0; u < w; u++, xfrac += dx, base_dest += bpp)
@@ -668,11 +701,11 @@ void V_CopyRect(float srcx,
     if ((srcscrn & V_SLOC) || (destscrn & V_SLOC))
     {
         srcx = ScaledX(srcx);
-        srcy *= vid.dupy;
+        srcy = ScaledY(srcy);
         width = ScaledWidth(width);
-        height *= vid.dupy;
+        height = ScaledHeight(height);
         destx = ScaledX(destx);
-        desty *= vid.dupy;
+        desty = ScaledY(desty);
     }
     srcscrn &= 0xffff;
     destscrn &= 0xffff;
@@ -739,8 +772,21 @@ void V_DrawFill(int x, int y, int w, int h, int c)
     if (rendermode != render_soft)
     {
         const RGB_t &rgb = vid.palette[c & 255];
-        float l = x / float(BASEVIDWIDTH), r = (x + w) / float(BASEVIDWIDTH);
-        float t = 1 - y / float(BASEVIDHEIGHT), b = 1 - (y + h) / float(BASEVIDHEIGHT);
+        float l, r, t, b;
+        if (vid.ui_scale_on)
+        {
+            l = ScaledX(x) / float(vid.width);
+            r = ScaledX(x + w) / float(vid.width);
+            t = 1 - ScaledY(y) / float(vid.height);
+            b = 1 - ScaledY(y + h) / float(vid.height);
+        }
+        else
+        {
+            l = x / float(BASEVIDWIDTH);
+            r = (x + w) / float(BASEVIDWIDTH);
+            t = 1 - y / float(BASEVIDHEIGHT);
+            b = 1 - (y + h) / float(BASEVIDHEIGHT);
+        }
         glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
         glDisable(GL_TEXTURE_2D);
         glDisable(GL_ALPHA_TEST);
@@ -751,9 +797,9 @@ void V_DrawFill(int x, int y, int w, int h, int c)
         return;
     }
 
-    float px = ScaledX(x), py = y * vid.dupy;
+    float px = ScaledX(x), py = ScaledY(y);
     w = ScaledWidth(w);
-    h *= vid.dupy;
+    h = ScaledHeight(h);
     if (split_shrink > 1)
     {
         SplitMapPoint(split_cell, split_shrink, vid.width, vid.height, px, py);
@@ -761,10 +807,21 @@ void V_DrawFill(int x, int y, int w, int h, int c)
         h /= split_shrink;
     }
 
-    byte *dest = swpixel::At(0, px, py);
+    int x1 = int(px), y1 = int(py), x2 = int(px + w), y2 = int(py + h);
+    if (x1 < 0)
+        x1 = 0;
+    if (y1 < 0)
+        y1 = 0;
+    if (x2 > vid.width)
+        x2 = vid.width;
+    if (y2 > vid.height)
+        y2 = vid.height;
+    if (x1 >= x2 || y1 >= y2)
+        return;
 
-    for (int v = 0; v < h; v++, dest += swpixel::RowBytes())
-        swpixel::Fill(dest, w, byte(c));
+    byte *dest = swpixel::At(0, x1, y1);
+    for (int v = y1; v < y2; v++, dest += swpixel::RowBytes())
+        swpixel::Fill(dest, x2 - x1, byte(c));
 }
 
 //
@@ -912,6 +969,62 @@ void V_EndWideBar()
 {
     wide_bar = false;
     V_RestoreHUDDraw();
+}
+
+void V_BeginUIScale(int sx, int sy, int ofsx, int ofsy)
+{
+    vid.ui_saved_dupx = vid.dupx;
+    vid.ui_saved_dupy = vid.dupy;
+    vid.ui_saved_scaledofs = vid.scaledofs;
+    vid.ui_sx = sx > 0 ? sx : 1;
+    vid.ui_sy = sy > 0 ? sy : 1;
+    vid.ui_ofsx = ofsx;
+    vid.ui_ofsy = ofsy;
+    vid.ui_scale_on = true;
+    vid.dupx = vid.ui_sx;
+    vid.dupy = vid.ui_sy;
+    vid.scaledofs = 0; // ScaledX/ScaledY already add the offset
+    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+    {
+        oglrenderer->SetFullScreenViewport();
+        oglrenderer->Setup2DMode_Full();
+    }
+}
+
+void V_EndUIScale()
+{
+    if (!vid.ui_scale_on)
+        return;
+    vid.ui_scale_on = false;
+    vid.dupx = vid.ui_saved_dupx;
+    vid.dupy = vid.ui_saved_dupy;
+    vid.scaledofs = vid.ui_saved_scaledofs;
+    V_RestoreHUDDraw();
+}
+
+bool V_UIScaleOn()
+{
+    return vid.ui_scale_on;
+}
+
+int V_UIScaleX()
+{
+    return vid.ui_scale_on ? vid.ui_sx : vid.dupx;
+}
+
+int V_UIScaleY()
+{
+    return vid.ui_scale_on ? vid.ui_sy : vid.dupy;
+}
+
+int V_UIOfsX()
+{
+    return vid.ui_scale_on ? vid.ui_ofsx : 0;
+}
+
+int V_UIOfsY()
+{
+    return vid.ui_scale_on ? vid.ui_ofsy : 0;
 }
 
 /// Simple translucence with one color, coords are true LFB coords

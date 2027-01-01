@@ -47,6 +47,10 @@
 #include "st_lib.h"
 #include "tables.h"
 #include "v_video.h"
+#include "ui_scale.h"
+
+#include <array>
+#include <string>
 
 #include "w_wad.h"
 #include "z_zone.h"
@@ -126,7 +130,7 @@ static int st_ammo[NUMAMMO];
 static int st_maxammo[NUMAMMO];
 
 // owned keys
-static int st_keyboxes[NUMKEYS];
+static std::array<int, NUMKEYS> st_keyboxes{};
 static int st_armorboxes[NUMARMOR];
 
 // number of frags so far in deathmatch
@@ -237,8 +241,8 @@ static Material *PatchH2BAR;
 static Material *PatchH2TOP;
 static Material *PatchMana1[2];
 static Material *PatchMana2[2];
-static Material *PatchManaVial1[2];
-static Material *PatchManaVial2[2];
+static std::array<Material *, 2> PatchManaVial1{};
+static std::array<Material *, 2> PatchManaVial2{};
 static Material *PatchKILLS;
 
 static const char ArtiPatchName[][10] = {{"ARTIBOX"},  // none
@@ -584,6 +588,57 @@ void ST_unloadData()
             PatchKeys[i]->Release();
 
     PatchSTATBAR->Release();
+}
+
+/// Dark tiled flat in the strips beside a centered status bar.
+static void ST_FillBarSides()
+{
+    if (cv_splitscreen.value || vid.hud_ofsx <= 0 || hud.stbarheight <= 0)
+        return;
+
+    const int top = vid.height - hud.stbarheight;
+    const int side = vid.hud_ofsx;
+    Material *flat = materials.Get("FLAT5_4", TEX_floor);
+    const int tw = 64 * vid.hudx, th = 64 * vid.hudy;
+    if (flat && tw > 0 && th > 0)
+    {
+        // Tiles are wider than the strip: clip them so they do not cover the bar.
+        if (rendermode == render_opengl)
+        {
+            // Tiles are wider than the strip. The caller redraws the bar afterwards
+            // so the spill does not cover it.
+            for (int y = top; y < vid.height; y += th)
+            {
+                for (int x = 0; x < side; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+                for (int x = vid.width - side; x < vid.width; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+            }
+        }
+        else
+        {
+            for (int y = top; y < vid.height; y += th)
+            {
+                for (int x = 0; x < side; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+                for (int x = vid.width - side; x < vid.width; x += tw)
+                    flat->DrawStretched(x, y, tw, th);
+            }
+            // Tiles are wider than the strip and spill onto the bar. Put the bar back.
+            V_CopyRect(side, top, BG, vid.width - 2 * side, hud.stbarheight,
+                       side, top, FG);
+        }
+    }
+    else
+    {
+        V_FillScreenBox(0, top, side, hud.stbarheight, 16, 12, 10);
+        V_FillScreenBox(vid.width - side, top, side, hud.stbarheight, 16, 12, 10);
+        return;
+    }
+
+    // Darken the side strips so the bar stays the bright part of the band.
+    V_FillScreenBox(0, top, side, hud.stbarheight, 16, 12, 10);
+    V_FillScreenBox(vid.width - side, top, side, hud.stbarheight, 16, 12, 10);
 }
 
 // refresh the status bar background
@@ -939,24 +994,40 @@ void HUD::ST_Recalc()
             break;
     }
 
-    if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
+    if (HudStyleCvar()->value == 1 && !cv_splitscreen.value)
+    {
+        // Minimal HUD sits on the fullscreen view; the 3D picture uses the whole height.
+        fgbuffer = FG | V_SCALE;
+        st_x = 0;
+        st_y = 0;
+        stbarheight = 0;
+    }
+    else if (cv_scalestatusbar.value || cv_viewsize.value > 10 || cv_splitscreen.value)
     {
         fgbuffer = FG | V_SCALE; // scale patch by default
 
-        if (rendermode == render_opengl)
+        if (cv_splitscreen.value)
         {
-            st_x = 0;
-            st_y = BASEVIDHEIGHT - stbarheight;
-
-            stbarheight = int(stbarheight * vid.fdupy); // real height
+            if (rendermode == render_opengl)
+            {
+                st_x = 0;
+                st_y = BASEVIDHEIGHT - stbarheight;
+                stbarheight = int(stbarheight * vid.fdupy); // real height
+            }
+            else
+            {
+                st_x = ((vid.width - ST_WIDTH * vid.dupx) / 2 + 0.5f) / vid.dupx;
+                st_y = (vid.height - stbarheight * vid.dupy + 0.5f) / vid.dupy;
+                stbarheight *= vid.dupy; // real height
+            }
         }
         else
         {
-            // Not whole numbers at, say, 1366 columns or 1440 rows; the half keeps rounding from losing one.
-            st_x = ((vid.width - ST_WIDTH * vid.dupx) / 2 + 0.5f) / vid.dupx;
-            st_y = (vid.height - stbarheight * vid.dupy + 0.5f) / vid.dupy;
-
-            stbarheight *= vid.dupy; // real height
+            vid.RefreshUIScale();
+            // Offset is applied when the bar is drawn; widgets stay in 320-wide Doom units.
+            st_x = 0;
+            st_y = (vid.height - stbarheight * vid.hudy + 0.5f) / vid.hudy;
+            stbarheight *= vid.hudy; // real height
         }
     }
     else
@@ -1283,25 +1354,356 @@ void HUD::ST_CreateWidgets()
     st_refresh = true;
 }
 
+static void DrawHudPlate(int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0)
+        return;
+    V_FillScreenBox(x, y, w, h, 16, 12, 10);
+}
+
+
+static Material *HudBigNum(int i)
+{
+    if (i < 0 || i > 10)
+        return NULL;
+    return PatchBNum[std::size_t(i)];
+}
+
+static Material *HudSmallNum(int i)
+{
+    if (i < 0 || i > 10)
+        return NULL;
+    return PatchSNum[std::size_t(i)];
+}
+
+static Material *HudInvBar(int i)
+{
+    if (i < 0 || i > 12)
+        return NULL;
+    return Patch_InvBar[std::size_t(i)];
+}
+
+static Material *HudArtifact(int i)
+{
+    if (i < 0 || i > NUMARTIFACTS)
+        return NULL;
+    return PatchARTI[std::size_t(i)];
+}
+
+static Material *HudMana(int which, int lit)
+{
+    if (lit < 0 || lit > 1)
+        return NULL;
+    if (which == 1)
+        return PatchMana1[std::size_t(lit)];
+    if (which == 2)
+        return PatchMana2[std::size_t(lit)];
+    return NULL;
+}
+
+static int HudNumberWidth(int value, int sx, bool percent)
+{
+    Material *zero = HudBigNum(0);
+    if (!zero)
+        return 0;
+    if (value < 0)
+        value = 0;
+    int digits = 1;
+    for (int v = value; v >= 10; v /= 10)
+        digits++;
+    int w = digits * int(zero->worldwidth * sx + 0.5f);
+    if (percent && tallpercent)
+        w += int(tallpercent->worldwidth * sx + 0.5f);
+    return w;
+}
+
+static int HudPatchW(Material *m, int sx)
+{
+    return m ? int(m->worldwidth * sx + 0.5f) : 0;
+}
+
+static int HudPatchH(Material *m, int sy)
+{
+    return m ? int(m->worldheight * sy + 0.5f) : 0;
+}
+
+static void DrawHudPatch(Material *m, int x, int y, int sx, int sy)
+{
+    if (!m)
+        return;
+    m->DrawStretched(x, y, m->worldwidth * sx, m->worldheight * sy);
+}
+
+// Small yellow inventory digits, right-aligned. Count 1 is shown so the
+// selected artifact always has a readable count.
+static void DrawHudCount(int right, int bottom, int value, int sx, int sy)
+{
+    Material *zero = HudSmallNum(0);
+    if (!zero || value < 1)
+        return;
+    const int dw = HudPatchW(zero, sx);
+    const int dh = HudPatchH(zero, sy);
+    int x = right;
+    const int y = bottom - dh;
+    while (value > 0)
+    {
+        x -= dw;
+        DrawHudPatch(HudSmallNum(value % 10), x, y, sx, sy);
+        value /= 10;
+    }
+}
+
+static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool percent)
+{
+    Material *zero = HudBigNum(0);
+    if (!zero)
+        return;
+    const int dw = int(zero->worldwidth * sx + 0.5f);
+    const int dh = int(zero->worldheight * sy + 0.5f);
+    int x = right;
+    if (percent && tallpercent)
+    {
+        x -= int(tallpercent->worldwidth * sx + 0.5f);
+        tallpercent->DrawStretched(x, y, tallpercent->worldwidth * sx, tallpercent->worldheight * sy);
+    }
+    if (value < 0)
+        value = 0;
+    if (value == 0)
+    {
+        x -= dw;
+        zero->DrawStretched(x, y, dw, dh);
+        return;
+    }
+    while (value > 0)
+    {
+        Material *digit = HudBigNum(value % 10);
+        x -= dw;
+        if (digit)
+            digit->DrawStretched(x, y, dw, dh);
+        value /= 10;
+    }
+}
+
+void HUD::DrawMinimal()
+{
+    const bool numbered = HudScaleCvar()->value <= 0;
+    ui_scale_t sc = UI_PickAspectScale(vid.width, vid.height, BASEVIDWIDTH, BASEVIDHEIGHT);
+    if (!numbered)
+    {
+        sc.x = vid.hudx;
+        sc.y = vid.hudy;
+    }
+    const int sx = sc.x > 0 ? sc.x : 1, sy = sc.y > 0 ? sc.y : 1;
+    const int margin = max(12, 6 * sx);
+    Material *big0 = HudBigNum(0);
+    const int dh = big0 ? int(big0->worldheight * sy + 0.5f) : 16 * sy;
+    const int dw = big0 ? int(big0->worldwidth * sx + 0.5f) : 14 * sx;
+
+    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
+    {
+        oglrenderer->SetFullScreenViewport();
+        oglrenderer->Setup2DMode_Full();
+    }
+
+    // Hexen fighter fists occupy the bottom corners. Lift the number plates above them.
+    const int lift = (game.mode == gm_hexen) ? vid.height / 5 : 0;
+    const bool raven = (game.mode == gm_heretic || game.mode == gm_hexen);
+
+    // Ammo and health, bottom left. Hexen also shows blue and green mana.
+    int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
+    const int mana_icon_w = (game.mode == gm_hexen) ? HudPatchW(HudMana(1, 1), sx) : 0;
+    const int mana_icon_h = (game.mode == gm_hexen) ? HudPatchH(HudMana(1, 1), sy) : 0;
+    if (game.mode == gm_hexen)
+    {
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana1, sx, false));
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana2, sx, false));
+    }
+    const int mana_rows = (game.mode == gm_hexen) ? 2 : 0;
+    const int mana_row_h = max(dh, mana_icon_h);
+    const int left_w = left_inner + margin * 2;
+    const int left_h = dh * 2 + mana_rows * (mana_row_h + margin) + margin * 3;
+    const int left_x = margin;
+    int left_y = vid.height - margin - left_h - lift;
+    if (left_y < margin)
+        left_y = margin;
+    DrawHudPlate(left_x, left_y, left_w, left_h);
+    int row_y = left_y + margin;
+    DrawHudNumber(left_x + margin + left_inner, row_y, st_readywp_ammo, sx, sy, false);
+    row_y += dh + margin;
+    DrawHudNumber(left_x + margin + left_inner, row_y, st_health, sx, sy, true);
+    if (game.mode == gm_hexen)
+    {
+        Material *mana1_icon = HudMana(1, st_mana1 > 0 ? 1 : 0);
+        Material *mana2_icon = HudMana(2, st_mana2 > 0 ? 1 : 0);
+        row_y += dh + margin;
+        if (mana1_icon)
+            DrawHudPatch(mana1_icon, left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
+        DrawHudNumber(left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, st_mana1, sx, sy, false);
+        row_y += mana_row_h + margin;
+        if (mana2_icon)
+            DrawHudPatch(mana2_icon, left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
+        DrawHudNumber(left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, st_mana2, sx, sy, false);
+    }
+
+    // Armor, bottom right. The ready artifact sits just left of it.
+    const int right_inner = max(dw, HudNumberWidth(st_armor, sx, true));
+    const int right_w = right_inner + margin * 2;
+    const int right_x = vid.width - margin - right_w;
+    int right_y = vid.height - margin - dh - margin * 2 - lift;
+    if (right_y < margin)
+        right_y = margin;
+    DrawHudPlate(right_x, right_y, right_w, dh + margin * 2);
+    DrawHudNumber(right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
+
+    if (raven && !invopen)
+    {
+        int sel = st_curpos;
+        if (sel < 0 || sel > 6)
+            sel = 0;
+        const inventory_t &ready = st_invslots[std::size_t(sel)];
+        Material *box = HudInvBar(1) ? HudInvBar(1) : HudArtifact(0);
+        const int box_w = HudPatchW(box, sx);
+        const int box_h = HudPatchH(box, sy);
+        if (box_w > 0 && box_h > 0 && (st_itemuse > 0 || ready.type != arti_none))
+        {
+            const int ax = right_x - margin - box_w;
+            int ay = right_y + (dh + margin * 2 - box_h) / 2;
+            if (ay < margin)
+                ay = margin;
+            DrawHudPlate(ax - margin / 2, ay - margin / 2, box_w + margin, box_h + margin);
+            if (st_itemuse > 0)
+            {
+                int flash = st_itemuse;
+                if (flash < 1)
+                    flash = 1;
+                if (flash > 5)
+                    flash = 5;
+                DrawHudPatch(HudInvBar(7), ax, ay, sx, sy);
+                DrawHudPatch(HudInvBar(7 + flash), ax, ay, sx, sy);
+            }
+            else
+            {
+                DrawHudPatch(box, ax, ay, sx, sy);
+                if (ready.type > arti_none && ready.type < NUMARTIFACTS)
+                    DrawHudPatch(HudArtifact(ready.type), ax, ay, sx, sy);
+                DrawHudCount(ax + box_w - sx, ay + box_h - sy, ready.count, sx, sy);
+            }
+        }
+    }
+
+    // Inventory strip while the player is cycling, centered and above the weapon.
+    if (raven && invopen && HudInvBar(0))
+    {
+        const bool hexen = game.mode == gm_hexen;
+        const int slot_w = 31;
+        const int item_dx = hexen ? 12 : 16;
+        const int item_dy = hexen ? 3 : 1;
+        const int bar_w = HudPatchW(HudInvBar(0), sx);
+        const int bar_h = HudPatchH(HudInvBar(0), sy);
+        const int bar_x = (vid.width - bar_w) / 2;
+        // Near the bottom, above the weapon. Hexen fists fill the bottom corners,
+        // and the mana plate is tall, so the strip shares that band in the center
+        // instead of sitting above the plate.
+        int bar_y;
+        if (hexen)
+        {
+            bar_y = vid.height - margin - bar_h - vid.height / 5;
+            // The mana plate is tall, and on 1080p the centered strip reaches it.
+            // Lift the strip just above the plates so mana, armor, and the
+            // artifact stay readable. While cycling, the ready artifact is hidden,
+            // so the armor plate is the right-hand obstacle.
+            const int plates_top = min(left_y, right_y);
+            const bool hits = bar_x < left_x + left_w + margin
+                           || bar_x + bar_w > right_x - margin;
+            if (hits && bar_y + bar_h + margin > plates_top)
+                bar_y = plates_top - margin - bar_h;
+        }
+        else
+            bar_y = left_y - margin - bar_h;
+        if (bar_y < margin)
+            bar_y = margin;
+        DrawHudPatch(HudInvBar(0), bar_x, bar_y, sx, sy);
+        for (int i = 0; i < 7; i++)
+        {
+            const inventory_t &slot = st_invslots[std::size_t(i)];
+            if (slot.type == arti_none)
+                continue;
+            const int ix = bar_x + (item_dx + i * slot_w) * sx;
+            const int iy = bar_y + item_dy * sy;
+            const int art = slot.type;
+            if (art > arti_none && art < NUMARTIFACTS)
+                DrawHudPatch(HudArtifact(art), ix, iy, sx, sy);
+            DrawHudCount(ix + HudPatchW(HudArtifact(0), sx) - sx, iy + HudPatchH(HudArtifact(0), sy) - sy,
+                         slot.count, sx, sy);
+        }
+        const int sel = (st_curpos >= 0 && st_curpos < 7) ? st_curpos : 0;
+        DrawHudPatch(HudInvBar(2), bar_x + (item_dx + sel * slot_w) * sx, bar_y + item_dy * sy, sx, sy);
+        if (st_invslots[7].type)
+            DrawHudPatch((game.tic & 4) ? HudInvBar(4) : HudInvBar(3),
+                         bar_x + 4 * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
+        if (st_invslots[7].count)
+            DrawHudPatch((game.tic & 4) ? HudInvBar(6) : HudInvBar(5),
+                         bar_x + (hexen ? 231 : 235) * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
+    }
+
+    // Keys, top right.
+    int keys = 0;
+    for (int i = 0; i < NUMKEYS; i++)
+        if (st_keyboxes[std::size_t(i)] >= 0 && PatchKeys[std::size_t(i)])
+            keys++;
+    if (keys)
+    {
+        const int kw = 8 * sx, kh = 10 * sy;
+        const int box_w = keys * (kw + margin / 2) + margin;
+        const int box_h = kh + margin * 2;
+        const int kx0 = vid.width - margin - box_w;
+        const int ky0 = margin;
+        DrawHudPlate(kx0, ky0, box_w, box_h);
+        int kx = kx0 + margin;
+        for (int i = 0; i < NUMKEYS; i++)
+        {
+            Material *key = PatchKeys[std::size_t(i)];
+            if (st_keyboxes[std::size_t(i)] >= 0 && key)
+            {
+                key->DrawStretched(kx, ky0 + margin, key->worldwidth * sx, key->worldheight * sy);
+                kx += kw + margin / 2;
+            }
+        }
+    }
+
+    if (rendermode == render_opengl)
+        V_RestoreHUDDraw();
+}
+
 void HUD::ST_Drawer(int vp)
 {
     int i;
 
     // is either statusbar or overlay on?
-    if (statusbar_on)
+    if (HudStyleCvar()->value == 1 && !cv_splitscreen.value && !automap.active)
+    {
+        DrawMinimal();
+    }
+    else if (statusbar_on)
     {
         bool at_bottom = cv_splitscreen.value && rendermode == render_opengl;
         if (at_bottom)
             oglrenderer->BeginHudAtBottom();
 
+        // Aspect-correct whole pixels, centered.  Split-screen bars keep the old scales.
+        const bool ui = !cv_splitscreen.value && (cv_scalestatusbar.value || cv_viewsize.value > 10);
+        if (ui)
+            V_BeginUIScale(vid.hudx, vid.hudy, vid.hud_ofsx, 0);
+
         // a split screen's bars keep their shape: their views are too wide or too narrow
-        const bool wide =
-            cv_stretchstatusbar.value && cv_scalestatusbar.value && !cv_splitscreen.value;
+        const bool wide = !ui && cv_stretchstatusbar.value && cv_scalestatusbar.value && !cv_splitscreen.value;
         if (wide)
             V_BeginWideBar(st_x);
 
         if (rendermode == render_opengl || cv_splitscreen.value)
             st_refresh = true; // draw always
+        if (ui && vid.hud_ofsx > 0)
+            st_refresh = true; // side fill runs every frame and the bar is put back after it
 
         // The pickup flashes are drawn over the background: redraw it while one is shown and
         // once more when it ends.
@@ -1317,6 +1719,13 @@ void HUD::ST_Drawer(int vp)
         {
             // draw status bar background to off-screen buff
             ST_RefreshBackground();
+        }
+        if (ui)
+        {
+            ST_FillBarSides();
+            // OpenGL side tiles can spill onto the bar. Redraw the bar over that spill.
+            if (rendermode == render_opengl)
+                ST_RefreshBackground();
         }
 
         for (i = always.size() - 1; i >= 0; i--)
@@ -1339,14 +1748,21 @@ void HUD::ST_Drawer(int vp)
 
         if (wide)
             V_EndWideBar();
+        if (ui)
+            V_EndUIScale();
         if (at_bottom)
             oglrenderer->EndHudAtBottom();
     }
     else if (overlay_on)
     {
+        const bool ui = !cv_splitscreen.value;
+        if (ui)
+            V_BeginUIScale(vid.hudx, vid.hudy, vid.hud_ofsx, 0);
         if (!drawscore || cv_splitscreen.value)
             for (i = overlay.size() - 1; i >= 0; i--)
                 overlay[i]->Update(true);
+        if (ui)
+            V_EndUIScale();
     }
 
     // Framerate display (toggled by cv_framerate).

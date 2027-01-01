@@ -67,9 +67,46 @@ void ST_Overlay_OnChange()
     hud.CreateOverlayWidgets();
 }
 
+static void HUD_Scale_OnChange()
+{
+    vid.RefreshUIScale();
+    R_SetViewSize();
+}
+
+static const CV_PossibleValue_t hud_style_cons_t[] = {{0, "Bar"}, {1, "Minimal"}, {0, NULL}};
+
 consvar_t cv_stbaroverlay = {"hud_overlay", "kahmf", CV_SAVE | CV_CALL, NULL, ST_Overlay_OnChange};
 consvar_t cv_framerate    = {"framerate", "0", CV_SAVE, CV_OnOff};
-consvar_t *chat_macros[10];
+// Size-1 arrays decay to pointers, including during static initialization.
+// One table: three console variables, one pointer-holding global.
+static consvar_t hud_ui_cvars[3] = {
+    {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange},
+    {"menu_scale", "auto", CV_SAVE | CV_FLOAT | CV_CALL, NULL, HUD_Scale_OnChange},
+    {"hud_style", "Bar", CV_SAVE | CV_CALL, const_cast<CV_PossibleValue_t *>(hud_style_cons_t), HUD_Scale_OnChange},
+};
+
+// The table exists before main, so menu rows can take these addresses during
+// static initialization. Registration happens later, in HUD::Startup.
+consvar_t *HudScaleCvar() { return hud_ui_cvars; }
+consvar_t *MenuScaleCvar() { return &hud_ui_cvars[1]; }
+consvar_t *HudStyleCvar() { return &hud_ui_cvars[2]; }
+
+static consvar_t *ChatMacro(int i)
+{
+    switch (i)
+    {
+        case 1: return consvar_t::FindVar("_chatmacro1");
+        case 2: return consvar_t::FindVar("_chatmacro2");
+        case 3: return consvar_t::FindVar("_chatmacro3");
+        case 4: return consvar_t::FindVar("_chatmacro4");
+        case 5: return consvar_t::FindVar("_chatmacro5");
+        case 6: return consvar_t::FindVar("_chatmacro6");
+        case 7: return consvar_t::FindVar("_chatmacro7");
+        case 8: return consvar_t::FindVar("_chatmacro8");
+        case 9: return consvar_t::FindVar("_chatmacro9");
+        default: return consvar_t::FindVar("_chatmacro0");
+    }
+}
 
 //======================================================================
 //                          HEADS UP DISPLAY
@@ -90,9 +127,6 @@ class HudTip
     void Draw(int x, int y);
 };
 
-static char hu_tick;
-
-static Material *PatchRankings;
 
 HUD::HUD()
 {
@@ -110,6 +144,9 @@ void HUD::Startup()
     // client hud
     cv_stbaroverlay.Reg();
     cv_framerate.Reg();
+    hud_ui_cvars[0].Reg();
+    hud_ui_cvars[1].Reg();
+    hud_ui_cvars[2].Reg();
 
     // first initialization
     Init();
@@ -124,8 +161,6 @@ void ST_LoadDoomData();
 void HUD::Init()
 {
     //----------- cache all legacy.wad stuff here
-
-    PatchRankings = materials.Get("RANKINGS");
 
     //----------- legacy.wad stuff ends
 
@@ -181,7 +216,7 @@ bool HUD::Responder(event_t *ev)
             SendChat();
 
             // send the macro message
-            chat_msg = chat_macros[k]->str;
+            chat_msg = ChatMacro(k)->str;
             SendChat();
             return true;
         }
@@ -381,8 +416,8 @@ void HUD::Ticker()
         else
             ++i;
 
-    hu_tick++;
-    hu_tick &= 7; // currently only to blink chat input cursor
+    hud.hu_tick++;
+    hud.hu_tick &= 7; // currently only to blink chat input cursor
 
     /*
     if ((game.mode == gm_heretic) && (gametic & 1))
@@ -435,8 +470,7 @@ void HUD::Ticker()
     // deathmatch rankings overlay if press key or while in death view
     if (cv_deathmatch.value || match::Active())
     {
-        extern bool gamekeydown[NUMINPUTS];
-        if (gamekeydown[commoncontrols[gk_scores][0]] || gamekeydown[commoncontrols[gk_scores][1]])
+        if (G_GetKeyState(commoncontrols[gk_scores][0]) || G_GetKeyState(commoncontrols[gk_scores][1]))
             drawscore = !chat_on;
         else if (!cv_deathmatch.value)
             drawscore = false;
@@ -508,7 +542,9 @@ void HU_drawDeathmatchRankings()
     fragsort_t *fragtab;
 
     // draw the ranking title panel
-    PatchRankings->Draw((BASEVIDWIDTH - PatchRankings->worldwidth) / 2, 5, V_SCALE);
+    Material *rankings = materials.Get("RANKINGS");
+    if (rankings)
+        rankings->Draw((BASEVIDWIDTH - rankings->worldwidth) / 2, 5, V_SCALE);
 
     // GetFrags allocates fragtab; caller frees it below
     int scorelines = game.GetFrags(&fragtab, 0);
@@ -579,7 +615,7 @@ void HUD::DrawCommon()
     {
         float cx = HU_INPUTX;
         cx += font_t::GetMenuFont()->DrawString(cx, HU_INPUTY, chat_msg.c_str(), V_SCALE | V_WHITEMAP);
-        if (hu_tick < 4)
+        if (hud.hu_tick < 4)
             font_t::GetMenuFont()->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
     }
 
@@ -793,18 +829,17 @@ void HUD::DrawPics()
 
 void HUD::HU_Erase()
 {
-    static int oldclearlines;
     int y, yoffset;
 
-    if (con_clearlines == oldclearlines && !con_hudupdate && !chat_on)
+    if (con_clearlines == hud.oldclearlines && !con_hudupdate && !chat_on)
         return;
 
     // clear the other frame in double-buffer modes
-    bool secondframe = (con_clearlines != oldclearlines);
+    bool secondframe = (con_clearlines != hud.oldclearlines);
 
-    // clear the message lines that go away, so use _oldclearlines_
-    int bottomline = oldclearlines;
-    oldclearlines = con_clearlines;
+    // clear the message lines that go away, so use _hud.oldclearlines_
+    int bottomline = hud.oldclearlines;
+    hud.oldclearlines = con_clearlines;
     if (chat_on && bottomline < 8)
         bottomline = 8;
 
@@ -870,21 +905,17 @@ void HU_HackChatmacros()
     cv_chatmacro8.defaultvalue = HUSTR_CHATMACRO8;
     cv_chatmacro9.defaultvalue = HUSTR_CHATMACRO9;
 
-    // link chatmacros to cvars
-    chat_macros[0] = &cv_chatmacro0;
-    chat_macros[1] = &cv_chatmacro1;
-    chat_macros[2] = &cv_chatmacro2;
-    chat_macros[3] = &cv_chatmacro3;
-    chat_macros[4] = &cv_chatmacro4;
-    chat_macros[5] = &cv_chatmacro5;
-    chat_macros[6] = &cv_chatmacro6;
-    chat_macros[7] = &cv_chatmacro7;
-    chat_macros[8] = &cv_chatmacro8;
-    chat_macros[9] = &cv_chatmacro9;
-
     // register chatmacro vars ready for config.cfg
-    for (int i = 0; i < 10; i++)
-        chat_macros[i]->Reg();
+    cv_chatmacro0.Reg();
+    cv_chatmacro1.Reg();
+    cv_chatmacro2.Reg();
+    cv_chatmacro3.Reg();
+    cv_chatmacro4.Reg();
+    cv_chatmacro5.Reg();
+    cv_chatmacro6.Reg();
+    cv_chatmacro7.Reg();
+    cv_chatmacro8.Reg();
+    cv_chatmacro9.Reg();
 }
 
 //  chatmacro <0-9> "chat message"
@@ -902,10 +933,10 @@ void Command_Chatmacro_f()
 
     if (COM.Argc() == 2)
     {
-        CONS_Printf("chatmacro %d is \"%s\"\n", i, chat_macros[i]->str);
+        CONS_Printf("chatmacro %d is \"%s\"\n", i, ChatMacro(i)->str);
         return;
     }
 
     // change a chatmacro
-    chat_macros[i]->Set(COM.Argv(2));
+    ChatMacro(i)->Set(COM.Argv(2));
 }
