@@ -21,6 +21,8 @@
 /// \file
 /// \brief Texture blitting, blitting rectangles between buffers.
 
+#include "safe/gl.h"
+
 #include <ctype.h>
 
 #include "command.h"
@@ -127,12 +129,12 @@ void V_FillScreenBox(int x, int y, int w, int h, byte r, byte g, byte b)
 {
     if (rendermode == render_opengl)
     {
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(x, vid.height - y - h, w, h);
-        glClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glClearColor(0, 0, 0, 1.0f);
-        glDisable(GL_SCISSOR_TEST);
+        safe::Enable(GL_SCISSOR_TEST);
+        safe::Scissor(x, vid.height - y - h, w, h);
+        safe::ClearColor(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+        safe::Clear(GL_COLOR_BUFFER_BIT);
+        safe::ClearColor(0, 0, 0, 1.0f);
+        safe::Disable(GL_SCISSOR_TEST);
         return;
     }
 
@@ -172,26 +174,26 @@ void V_TintView(int players, int view, int palette)
 
     if (rendermode == render_opengl)
     {
-        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
-        glDisable(GL_TEXTURE_2D);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_ALPHA_TEST);
-        glDisable(GL_CULL_FACE);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glColor4f(tint[0] / 255, tint[1] / 255, tint[2] / 255, a);
-        glMatrixMode(GL_PROJECTION);
-        glPushMatrix();
-        glLoadIdentity();
-        glMatrixMode(GL_MODELVIEW);
-        glPushMatrix();
-        glLoadIdentity();
-        glRectf(-1, -1, 1, 1); // the whole viewport, which is this view
-        glPopMatrix();
-        glMatrixMode(GL_PROJECTION);
-        glPopMatrix();
-        glMatrixMode(GL_MODELVIEW);
-        glPopAttrib();
+        safe::PushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+        safe::Disable(GL_TEXTURE_2D);
+        safe::Disable(GL_DEPTH_TEST);
+        safe::Disable(GL_ALPHA_TEST);
+        safe::Disable(GL_CULL_FACE);
+        safe::Enable(GL_BLEND);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        safe::Color4f(tint[0] / 255, tint[1] / 255, tint[2] / 255, a);
+        safe::MatrixMode(GL_PROJECTION);
+        safe::PushMatrix();
+        safe::LoadIdentity();
+        safe::MatrixMode(GL_MODELVIEW);
+        safe::PushMatrix();
+        safe::LoadIdentity();
+        safe::Rectf(-1, -1, 1, 1); // the whole viewport, which is this view
+        safe::PopMatrix();
+        safe::MatrixMode(GL_PROJECTION);
+        safe::PopMatrix();
+        safe::MatrixMode(GL_MODELVIEW);
+        safe::PopAttrib();
         return;
     }
 
@@ -514,10 +516,10 @@ void Material::DrawStretchedTop(float x, float y, float w, float draw_h, float f
         float gl_bot = 1.0f - (y + full_h) / vid.height; // full-height quad bottom
 
         // Scissor clips output to the top draw_h rows of the screen slot.
-        glEnable(GL_SCISSOR_TEST);
-        glScissor(0, (int)(vid.height - (y + draw_h)), (int)vid.width, (int)draw_h);
+        safe::Enable(GL_SCISSOR_TEST);
+        safe::Scissor(0, (int)(vid.height - (y + draw_h)), (int)vid.width, (int)draw_h);
         oglrenderer->Draw2DGraphic(l, gl_bot, r, gl_top, this);
-        glDisable(GL_SCISSOR_TEST);
+        safe::Disable(GL_SCISSOR_TEST);
         return;
     }
 
@@ -787,13 +789,13 @@ void V_DrawFill(int x, int y, int w, int h, int c)
             t = 1 - y / float(BASEVIDHEIGHT);
             b = 1 - (y + h) / float(BASEVIDHEIGHT);
         }
-        glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
-        glDisable(GL_TEXTURE_2D);
-        glDisable(GL_ALPHA_TEST);
-        glDisable(GL_CULL_FACE);
-        glColor4ub(rgb.r, rgb.g, rgb.b, 255);
-        glRectf(l, b, r, t);
-        glPopAttrib();
+        safe::PushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+        safe::Disable(GL_TEXTURE_2D);
+        safe::Disable(GL_ALPHA_TEST);
+        safe::Disable(GL_CULL_FACE);
+        safe::Color4ub(rgb.r, rgb.g, rgb.b, 255);
+        safe::Rectf(l, b, r, t);
+        safe::PopAttrib();
         return;
     }
 
