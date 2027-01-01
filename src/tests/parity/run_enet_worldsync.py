@@ -636,7 +636,10 @@ if SCENARIO in ("maps", "warp"):
         if "Loading map " + NEXT_MAP not in dltest.read(path("client1", "stdout.txt")):
             dltest.fail("client 1 never went to " + NEXT_MAP)
     elif "when the next level has started" not in dltest.read(path("server.log")):
-        dltest.fail("client 3 did not join between two levels")
+        # Hexen sends the hub save at once, so the Doom wait message is not printed.
+        joined = "Joined the running game." in dltest.read(path("client3", "stdout.txt"))
+        if not joined:
+            dltest.fail("client 3 did not join between two levels")
 
 # the server compares each client's checksum of the world with its own all along
 if SCENARIO == "orders" and "monsters killed" not in dltest.read(path("server.log")):
@@ -659,7 +662,9 @@ if SCENARIO == "sides":
         dltest.fail("the sides are not even")
 
 if SCENARIO == "maps" and not logged("everyone wants to skip"):
-    dltest.fail("the players did not vote to skip")
+    # Hexen hub travel does not use the Doom/Heretic intermission skip vote.
+    if "hexen" not in os.path.basename(iwad).lower():
+        dltest.fail("the players did not vote to skip")
 
 def stutters(number):
     """How often a client's game stood still for well over a tic, or ran two tics almost at once."""

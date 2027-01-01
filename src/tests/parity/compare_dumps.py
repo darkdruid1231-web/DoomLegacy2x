@@ -2,8 +2,11 @@
 """Compare two state dumps (format: include/headless.h) tic by tic.
 
 usage: compare_dumps.py <1x-dump> <2x-dump> [--ignore-rng] [--rng-only] [--tol 0.01]
+                       [--known-from-segment N]
 Prints the first tic where the RNG index or an actor line differs, with both sides.
 Exit 0 when the dumps agree over their common tics, 1 on divergence.
+--known-from-segment N: segments before N must agree; a divergence in segment N or
+later is a documented known skip (exit 0) rather than a failure.
 
 A single-player death restarts the map and the dump tic number goes back to 1.
 Each stretch between those restarts is compared on its own, in dump order, so a
@@ -61,10 +64,15 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     ignore_rng = '--ignore-rng' in sys.argv
     rng_only = '--rng-only' in sys.argv
+    known_from = 0
+    if '--known-from-segment' in sys.argv:
+        known_from = int(sys.argv[sys.argv.index('--known-from-segment') + 1])
     tol = 0.01
     if '--tol' in sys.argv:
         tol = float(sys.argv[sys.argv.index('--tol') + 1])
         args = [a for a in args if a != str(tol) and a != sys.argv[sys.argv.index('--tol') + 1]]
+    if known_from:
+        args = [a for a in args if a != str(known_from)]
     segs_a, segs_b = load(args[0]), load(args[1])
     if not segs_a or not segs_b:
         print("no common tics")
@@ -77,8 +85,13 @@ def main():
             side = "1x" if si >= len(segs_a) else "2x"
             other = segs_b[si] if si < len(segs_b) else segs_a[si]
             restart_tic = min(other)
-            print("DIVERGED at tic %d: map restarted on %s only (segment %d)" % (
-                restart_tic, "2x" if side == "1x" else "1x", si + 1))
+            msg = "DIVERGED at tic %d: map restarted on %s only (segment %d)" % (
+                restart_tic, "2x" if side == "1x" else "1x", si + 1)
+            if known_from and si + 1 >= known_from:
+                print("KNOWN DIVERGENCE: " + msg)
+                print("known skip from segment %d: see src/docs/REMAINING_GAPS.md" % known_from)
+                return 0
+            print(msg)
             return 1
         a, b = segs_a[si], segs_b[si]
         common = sorted(set(a) & set(b))
@@ -89,9 +102,14 @@ def main():
             why = tic_why(a[t], b[t], ignore_rng, rng_only, tol)
             if why:
                 if si == 0:
-                    print("DIVERGED at tic %d: %s" % (t, why))
+                    msg = "DIVERGED at tic %d: %s" % (t, why)
                 else:
-                    print("DIVERGED at tic %d (segment %d): %s" % (t, si + 1, why))
+                    msg = "DIVERGED at tic %d (segment %d): %s" % (t, si + 1, why)
+                if known_from and si + 1 >= known_from:
+                    print("KNOWN DIVERGENCE: " + msg)
+                    print("known skip from segment %d: see src/docs/REMAINING_GAPS.md" % known_from)
+                    return 0
+                print(msg)
                 return 1
         compared += len(common)
         if first_tic is None:

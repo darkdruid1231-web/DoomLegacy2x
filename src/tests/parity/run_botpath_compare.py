@@ -13,6 +13,7 @@ import dltest
 import ref1x
 
 iwad, d1, d2 = [os.path.abspath(dltest.arg(i)) for i in (1, 2, 3)]
+ref1x.need_hook(d1, "DL_BOTPATH")
 EP, MAP, NQ = int(dltest.arg(4, "1")), int(dltest.arg(5, "1")), int(dltest.arg(6, "40"))
 W = dltest.workdir(keep=tempfile.mkdtemp())
 

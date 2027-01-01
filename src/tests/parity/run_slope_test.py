@@ -14,6 +14,10 @@ import struct
 import dltest
 
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+# The slope is cut out of this IWAD's E1M1. Shareware and registered Doom place the
+# first line north of the start differently from Freedoom, so the walk never climbs.
+if b"FREEDOOM" not in open(iwad, "rb").read() and b"Outpost Outbreak" not in open(iwad, "rb").read():
+    dltest.skip("skipped: slopes is written for Freedoom E1M1 geometry; this IWAD is not Freedoom")
 T = dltest.workdir()
 RISE = 24
 with open(iwad, "rb") as f:

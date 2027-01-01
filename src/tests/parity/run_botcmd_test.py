@@ -12,6 +12,8 @@ import dltest
 import ref1x
 
 iwad, d1, d2 = ref1x.need(dltest.arg(1), dltest.arg(2))
+ref1x.need_hook(d1, "DL_LOOKDUMP")
+ref1x.need_hook(d1, "DL_CMDDUMP")
 TICS = dltest.arg(3, "300")
 # The 1x reference build is occasionally non-deterministic (its bot may start a tic late): a real
 # difference shows in every run, so allow DL_TRIES (default 1) runs.

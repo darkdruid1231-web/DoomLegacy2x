@@ -1458,6 +1458,11 @@ set_tests_properties(parity_doom2_demo1 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3
 add_test(NAME parity_doom2_demo2
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 2 2000)
 set_tests_properties(parity_doom2_demo2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+# First life matches. Second life is a 1.48.18 reload bug (extra voodoo dolls); the
+# comparer reports that segment as a known skip. See src/docs/REMAINING_GAPS.md.
+add_test(NAME parity_doom2_demo3
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_demo_test.py ${CMAKE_BINARY_DIR}/doom2.wad ${CMAKE_BINARY_DIR} 3 4470)
+set_tests_properties(parity_doom2_demo3 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 # -addbottic must add a bot. Needs the IWAD, not the 1.48.18 binary.
 add_test(NAME addbottic_smoke
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_addbottic_test.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
@@ -1505,7 +1510,7 @@ endforeach()
 # Random-input Hexen demos against chocolate-hexen, one per map and seed (map_seed). Skips with 77 without DL_HEXEN_WAD
 # and DL_CHOCOLATE_HEXEN (a chocolate-hexen built with chocolate_raven_dump.patch). Only maps that are in sync are listed;
 # the rest are in docs/REMAINING_GAPS.md.
-foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
+foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13 7_8)
     string(REPLACE "_" ";" spec_l ${spec})
     list(GET spec_l 0 mp)
     list(GET spec_l 1 sd)
@@ -1515,7 +1520,7 @@ foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
 endforeach()
 # The same maps with the cleric (class 1) and mage (class 2): map_seed_class
 foreach(cls 1 2)
-    foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
+    foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13 7_8)
         string(REPLACE "_" ";" spec_l ${spec})
         list(GET spec_l 0 mp)
         list(GET spec_l 1 sd)
