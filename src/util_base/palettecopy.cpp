@@ -14,7 +14,7 @@
 
 #include "palettecopy.h"
 
-#include <string.h>
+#include "safe/cstr.h"
 
 namespace palettecopy
 {
@@ -23,7 +23,7 @@ std::vector<uint8_t> Copy(const void *lump, size_t lump_bytes)
 {
     std::vector<uint8_t> out(BYTES, 0);
     if (lump)
-        memcpy(&out[0], lump, lump_bytes < BYTES ? lump_bytes : BYTES);
+        safe::copy(&out[0], out.size(), lump, lump_bytes, lump_bytes < BYTES ? lump_bytes : BYTES);
     return out;
 }
 

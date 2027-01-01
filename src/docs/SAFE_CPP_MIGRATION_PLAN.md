@@ -207,16 +207,22 @@ Effort is rough developer time for one person or agent, including tests.
 ## 9. First pull requests
 
 1. **Ratchet stability.** **Done.** SDL3 3.4.2 stays pinned in `src/build_sdl3.sh` and CI; the ratchet re-homes SDL headers and buckets `SCX0028`/`SCX0030`. No engine code.
-2. **Library wrappers.** Add checked wrappers for strcasecmp/strncasecmp, memcpy/memset, snprintf, and vouched GL wrappers; convert util_base and audio call sites only. Measure the drop with the ratchet.
+2. **Library wrappers.** **C library part done.** `src/include/safe/cstr.h` adds bounds-checked wrappers for case-insensitive compare, copy/move/fill, and snprintf. util_base and audio call sites use them. OpenGL wrappers are left for the next pull request: a 700-line vouched GL header would dominate this change, and GL call sites stay in the rendering phase.
 3. **Header initialization.** Default member initializers for non-packed data structs in include/compat.h, include/hardware/oglrenderer.hpp, include/game/g_player.h, include/acbot.h, with layout static_asserts.
 4. **util_base pilot.** demo_format.cpp, ticstream.cpp, netrepair.cpp, palettecopy.cpp: spans and indices instead of pointer walking, value-initialized locals.
 5. **Iterator loops and locals.** Range-for for SCX0145 and value-initialization for SCX0218 in video, menu and interface.
 
-The three real bug fixes stay in their own separate PR, ahead of these.
+The three real bug fixes landed in PR #183, ahead of these.
+
+## 9a. Progress
+
+- Ratchet and plan: merged (#181, #184). Scan bugs: merged (#183).
+- C library wrappers: this change. Unique project sites in the committed baseline go from 34,458 to 34,402 (−56), all in the `SCX0028`/`SCX0030` bucket, in util_base, audio, and `include/netfile_core.h`. No `(file, code)` count rose.
+- Next: vouched OpenGL wrappers (`SCX0028` gl* calls and `SCX0047`), without converting rendering call sites yet if that keeps the pull request reviewable. After that, header initialization (plan item 3).
 
 ## 10. Metrics
 
-- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 34,461; the original local scan measured 34,491 before the environment fix).
+- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 34,402 after the util_base/audio C library wrappers; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
 - Sites per code, especially SCX0036, SCX0228, SCX0016, SCX0028, SCX0030, SCX0218, SCX0145.
 - Number of files at zero sites (today: util_base/m_swap.cpp among analyzed project TUs, plus files not built as separate TUs).
 - Open review-queue items in SCX0215, SCX0218, SCX0004, SCX0001 that have a recorded verdict.

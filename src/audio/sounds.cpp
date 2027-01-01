@@ -36,6 +36,7 @@
 #include "sounds.h"
 #include "g_pawn.h"
 #include "r_sprite.h"
+#include "safe/cstr.h"
 
 // Doom/Heretic music names corresponding to musicenum_t
 // NOTE: padded with \0 to stringlen=8, to allow dehacked patching
@@ -810,12 +811,12 @@ static void RegisterDehSound(const dehsfx_t &d)
     if (SoundID.find(d.id) != SoundID.end())
         return;
     char tag[S_TAGLEN + 1];
-    snprintf(tag, sizeof(tag), "DEHSFX%d", d.id);
+    safe::snprintf(tag, "DEHSFX%d", d.id);
     sfxinfo_t *info = new sfxinfo_t(tag, d.id);
     SoundStore.push_back(info);
     SoundInfo[info->tag] = info;
     SoundID[d.id] = info;
-    snprintf(info->lumpname, sizeof(info->lumpname), "DS%s", d.lump);
+    safe::snprintf(info->lumpname, "DS%s", d.lump);
     info->priority = d.priority;
 }
 
@@ -831,12 +832,12 @@ static void RegisterSkinSound(const skinsfx_t &s)
     if (SoundID.find(s.id) != SoundID.end())
         return;
     char tag[S_TAGLEN + 1];
-    snprintf(tag, sizeof(tag), "SKINSFX%d", s.id);
+    safe::snprintf(tag, "SKINSFX%d", s.id);
     sfxinfo_t *info = new sfxinfo_t(tag, s.id);
     SoundStore.push_back(info);
     SoundInfo[info->tag] = info;
     SoundID[s.id] = info;
-    snprintf(info->lumpname, sizeof(info->lumpname), "%s", s.lump);
+    safe::snprintf(info->lumpname, "%s", s.lump);
 }
 
 int S_AddSkinSound(const char *name_without_ds)
@@ -844,15 +845,15 @@ int S_AddSkinSound(const char *name_without_ds)
     if (!name_without_ds || !name_without_ds[0])
         return 0;
     char lump[9];
-    snprintf(lump, sizeof(lump), "DS%.6s", name_without_ds);
+    safe::snprintf(lump, "DS%.6s", name_without_ds);
     for (char *c = lump; *c; c++)
         *c = (char)toupper((unsigned char)*c);
     for (size_t i = 0; i < SkinSounds.size(); i++)
-        if (!strcasecmp(SkinSounds[i].lump, lump))
+        if (!safe::strcasecmp(SkinSounds[i].lump, lump))
             return SkinSounds[i].id;
     skinsfx_t s;
     s.id = 100000 + (int)SkinSounds.size();
-    snprintf(s.lump, sizeof(s.lump), "%s", lump);
+    safe::snprintf(s.lump, "%s", lump);
     SkinSounds.push_back(s);
     RegisterSkinSound(s);
     return s.id;
@@ -889,7 +890,7 @@ void S_AddDehSound(int sfx_id, const char *lump, int priority)
             return;
     dehsfx_t d;
     d.id = sfx_id;
-    snprintf(d.lump, sizeof(d.lump), "%s", lump);
+    safe::snprintf(d.lump, "%s", lump);
     d.priority = priority;
     DehSounds.push_back(d);
     RegisterDehSound(d);
@@ -1162,7 +1163,7 @@ const char *S_MusicLumpName(const char *lumpname)
 {
     // Level music is asked for by name (MapInfo), so the renaming happens here
     for (int i = mus_None + 1; i < NUMMUSIC; i++)
-        if (OriginalMusic[i] && !strcasecmp(lumpname, OriginalMusic[i]))
+        if (OriginalMusic[i] && !safe::strcasecmp(lumpname, OriginalMusic[i]))
             return MusicNames[i];
     return lumpname;
 }

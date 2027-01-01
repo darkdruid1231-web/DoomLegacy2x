@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "netfile.h"
+#include "safe/cstr.h"
 
 namespace lnet
 {
@@ -43,7 +44,7 @@ struct FileListEntry
     uint32_t size;
     uint8_t md5[16];
     bool downloadable;
-    FileListEntry() : size(0), downloadable(false) { memset(md5, 0, 16); }
+    FileListEntry() : size(0), downloadable(false) { safe::fill(md5, 0, 16); }
 };
 
 /// Wire format: S32 count, then per file u8 downloadable, string name, S32 size, 16 md5 bytes.
