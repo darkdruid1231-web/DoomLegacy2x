@@ -33,6 +33,32 @@ class Area:
         self.special = 7 if flat.startswith("NUKAGE") else 0
 
 
+def run_on(faces):
+    """Where the picture starts on each face (number, picture, start, end), so that it runs on round a bend"""
+    begin = {}
+    for n, shown, a, b in faces:
+        begin.setdefault((shown, a), []).append((n, a, b))
+    way = {n: ((b[0] - a[0]) / math.dist(a, b), (b[1] - a[1]) / math.dist(a, b)) for n, _, a, b in faces}
+    after, before = {}, {}
+    for n, shown, a, b in faces:
+        bends = [(way[n][0] * way[k][0] + way[n][1] * way[k][1], k) for k, _, _ in begin.get((shown, b), []) if k not in before]
+        # a sharper corner starts anew, on the grid, as crates need it
+        if bends and max(bends)[0] > 0.6:
+            after[n] = max(bends)[1]
+            before[after[n]] = n
+    size = {n: math.dist(a, b) for n, _, a, b in faces}
+    first = {n: a[0] * way[n][0] + a[1] * way[n][1] for n, _, a, b in faces}
+    x = {}
+    # the ends of a run first, and then what is left: the rings
+    for n in [n for n in first if n not in before] + list(first):
+        at = first[n]
+        while n is not None and n not in x:
+            x[n] = at
+            at += size[n]
+            n = after.get(n)
+    return x
+
+
 def stair_rail(tex, rise, up):
     """the name of a railing's picture for steps so long and so high"""
     return "%s%02d%s" % ({"DLRAIL": "DLS", "DLRAIL2": "DLT"}[tex], rise[0], "U" if up else "D")
@@ -301,7 +327,7 @@ class Level:
         for g in getattr(edges, "geoms", [edges]):
             c = [(round(x), round(y)) for x, y in g.coords]
             S += [(a, b) for a, b in zip(c, c[1:]) if a != b]
-        S = list({tuple(sorted(s)): s for s in S}.values())
+        S = sorted({tuple(sorted(s)) for s in S})  # so that the same level gives the same lumps
         P = np.array(S, float)
         mid = P.mean(1)
         d = P[:, 1] - P[:, 0]
@@ -338,6 +364,7 @@ class Level:
         def sec(k):
             return used.setdefault(k, len(used))
 
+        faces = []
         for m, (a, b) in enumerate(S):
             right, left = key[m], key[m + len(S)]
             rl = rails.get(m)
@@ -346,13 +373,13 @@ class Level:
             if right is None:
                 a, b, right, left = b, a, left, right
             num = []
-            along = round((a[0] * (b[0] - a[0]) + a[1] * (b[1] - a[1])) / L[m]) % 1024
             flags = 1 if left is None else 4
             for me, other, start, end in ((right, left, a, b), (left, right, b, a)):
                 if me is None:
                     num.append(0xFFFF)
                     continue
                 lo = hi = mi = "-"
+                x = None
                 yo = 0
                 M = A[me[0]]
                 if other is None:
@@ -364,7 +391,7 @@ class Level:
                     if O.ceil < M.ceil and O.top != "F_SKY1":
                         hi = M.wall
                     if rl:
-                        mi, x = rl["tex"], along
+                        mi = rl["tex"]
                         if rl.get("decal"):
                             x = 0
                         elif rl["rise"]:
@@ -376,8 +403,14 @@ class Level:
                         yo = rl["z"] - max(M.floor, O.floor)
                         flags |= 16 | (1 if rl["block"] else 0)
                 num.append(len(sides))
-                sides.append((x if other is not None and rl else along, yo, hi, lo, mi, sec(me)))
+                sides.append((x, yo, hi, lo, mi, sec(me)))
+                if x is None:
+                    # what is seen on it: its own picture, or that of a floor in the air
+                    shown = next((t for t in (mi, lo, hi) if t != "-"), None) or (me[1], me[2], other[1], other[2])
+                    faces.append((len(sides) - 1, shown, start, end))
             lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, 0, (0,) * 5, *num))
+        for n, x in run_on(faces).items():
+            sides[n] = (round(x) % 1024, *sides[n][1:])
         # the parts that are somewhere else: one box for each floor in the air, with a line for each tag
         where = {}
         for k in used:
@@ -419,7 +452,7 @@ class Level:
                     ("#%03d" % dk["alpha"] if dk["alpha"] else "-", "-", dk["side"]),
                     (10, dk["kind"] - 281),
                 )
-        for c in {t for _, t in tags if t}:
+        for c in sorted({t for _, t in tags if t}):
             box([n for (h, t), n in tags.items() if t == c], (0, 64, "FLOOR0_1", "FLOOR0_1", 160, 0, 0), (c, "-", "-"), (4, 4))
         assert len(lines) < 32000 and len(sides) < 65000
         th = self.deco
