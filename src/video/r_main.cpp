@@ -457,6 +457,25 @@ void R_ExecuteSetViewSize()
         centerypsp = viewheight - (vid.height - bar) / shrink / 2;
     }
 
+    // A screen wider than 4:3 used to stretch weapon sprites across the whole view.
+    // Edge sprites, such as the Hexen fighter punch, then start nearer the middle
+    // and look too wide. Keep the 320-wide weapon canvas in a centered 4:3 box,
+    // which is what the OpenGL weapon drawer already does. A 320x200-shaped
+    // buffer keeps the old mapping so the parity frames stay the same.
+    if (!cv_splitscreen.value && vid.width > 0 && vid.height > 0
+        && vid.width * BASEVIDHEIGHT != vid.height * BASEVIDWIDTH
+        && vid.width * 3 > vid.height * 4)
+    {
+        int box = (vid.height * 4) / 3;
+        if (viewwidth < vid.width)
+            box = (box * viewwidth) / vid.width;
+        if (box > 0 && box < viewwidth)
+        {
+            pspritescale = fixed_t(box) / BASEVIDWIDTH;
+            pspriteiscale = fixed_t(BASEVIDWIDTH) / box;
+        }
+    }
+
     int i;
 
     // thing clipping

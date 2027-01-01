@@ -1448,6 +1448,41 @@ static int HudNumberWidth(int value, int sx, bool percent)
     return w;
 }
 
+static int HudPatchW(Material *m, int sx)
+{
+    return m ? int(m->worldwidth * sx + 0.5f) : 0;
+}
+
+static int HudPatchH(Material *m, int sy)
+{
+    return m ? int(m->worldheight * sy + 0.5f) : 0;
+}
+
+static void DrawHudPatch(Material *m, int x, int y, int sx, int sy)
+{
+    if (!m)
+        return;
+    m->DrawStretched(x, y, m->worldwidth * sx, m->worldheight * sy);
+}
+
+// Small yellow inventory digits, right-aligned. Count 1 is shown so the
+// selected artifact always has a readable count.
+static void DrawHudCount(int right, int bottom, int value, int sx, int sy)
+{
+    if (!PatchSNum[0] || value < 1)
+        return;
+    const int dw = HudPatchW(PatchSNum[0], sx);
+    const int dh = HudPatchH(PatchSNum[0], sy);
+    int x = right;
+    const int y = bottom - dh;
+    while (value > 0)
+    {
+        x -= dw;
+        DrawHudPatch(PatchSNum[value % 10], x, y, sx, sy);
+        value /= 10;
+    }
+}
+
 static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool percent)
 {
     if (!PatchBNum[0])
@@ -1494,20 +1529,45 @@ void HUD::DrawMinimal()
 
     // Hexen fighter fists occupy the bottom corners. Lift the number plates above them.
     const int lift = (game.mode == gm_hexen) ? vid.height / 5 : 0;
+    const bool raven = (game.mode == gm_heretic || game.mode == gm_hexen);
 
-    // Ammo and health, bottom left.
-    const int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
+    // Ammo and health, bottom left. Hexen also shows blue and green mana.
+    int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
+    const int mana_icon_w = (game.mode == gm_hexen) ? HudPatchW(PatchMana1[1], sx) : 0;
+    const int mana_icon_h = (game.mode == gm_hexen) ? HudPatchH(PatchMana1[1], sy) : 0;
+    if (game.mode == gm_hexen)
+    {
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana1, sx, false));
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana2, sx, false));
+    }
+    const int mana_rows = (game.mode == gm_hexen) ? 2 : 0;
+    const int mana_row_h = max(dh, mana_icon_h);
     const int left_w = left_inner + margin * 2;
-    const int left_h = dh * 2 + margin * 3;
+    const int left_h = dh * 2 + mana_rows * (mana_row_h + margin) + margin * 3;
     const int left_x = margin;
     int left_y = vid.height - margin - left_h - lift;
     if (left_y < margin)
         left_y = margin;
     DrawHudPlate(left_x, left_y, left_w, left_h);
-    DrawHudNumber(left_x + margin + left_inner, left_y + margin, st_readywp_ammo, sx, sy, false);
-    DrawHudNumber(left_x + margin + left_inner, left_y + margin * 2 + dh, st_health, sx, sy, true);
+    int row_y = left_y + margin;
+    DrawHudNumber(left_x + margin + left_inner, row_y, st_readywp_ammo, sx, sy, false);
+    row_y += dh + margin;
+    DrawHudNumber(left_x + margin + left_inner, row_y, st_health, sx, sy, true);
+    if (game.mode == gm_hexen)
+    {
+        const int mana_vals[2] = {st_mana1, st_mana2};
+        Material *mana_icons[2] = {st_mana1 > 0 ? PatchMana1[1] : PatchMana1[0],
+                                   st_mana2 > 0 ? PatchMana2[1] : PatchMana2[0]};
+        for (int i = 0; i < 2; i++)
+        {
+            row_y += (i == 0 ? dh : mana_row_h) + margin;
+            if (mana_icons[i])
+                DrawHudPatch(mana_icons[i], left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
+            DrawHudNumber(left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, mana_vals[i], sx, sy, false);
+        }
+    }
 
-    // Armor, bottom right.
+    // Armor, bottom right. The ready artifact sits just left of it.
     const int right_inner = max(dw, HudNumberWidth(st_armor, sx, true));
     const int right_w = right_inner + margin * 2;
     const int right_x = vid.width - margin - right_w;
@@ -1516,6 +1576,91 @@ void HUD::DrawMinimal()
         right_y = margin;
     DrawHudPlate(right_x, right_y, right_w, dh + margin * 2);
     DrawHudNumber(right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
+
+    if (raven && !invopen)
+    {
+        const int sel = (st_curpos >= 0 && st_curpos < 7) ? st_curpos : 0;
+        const inventory_t &ready = st_invslots[sel];
+        Material *box = Patch_InvBar[1] ? Patch_InvBar[1] : PatchARTI[0];
+        const int box_w = HudPatchW(box, sx);
+        const int box_h = HudPatchH(box, sy);
+        if (box_w > 0 && box_h > 0 && (st_itemuse > 0 || ready.type != arti_none))
+        {
+            const int ax = right_x - margin - box_w;
+            int ay = right_y + (dh + margin * 2 - box_h) / 2;
+            if (ay < margin)
+                ay = margin;
+            DrawHudPlate(ax - margin / 2, ay - margin / 2, box_w + margin, box_h + margin);
+            if (st_itemuse > 0)
+            {
+                int flash = st_itemuse;
+                if (flash > 5)
+                    flash = 5;
+                DrawHudPatch(Patch_InvBar[7], ax, ay, sx, sy);
+                DrawHudPatch(Patch_InvBar[8 + flash - 1], ax, ay, sx, sy);
+            }
+            else
+            {
+                DrawHudPatch(box, ax, ay, sx, sy);
+                if (ready.type > arti_none && ready.type < NUMARTIFACTS)
+                    DrawHudPatch(PatchARTI[ready.type], ax, ay, sx, sy);
+                DrawHudCount(ax + box_w - sx, ay + box_h - sy, ready.count, sx, sy);
+            }
+        }
+    }
+
+    // Inventory strip while the player is cycling, centered and above the weapon.
+    if (raven && invopen && Patch_InvBar[0])
+    {
+        const bool hexen = game.mode == gm_hexen;
+        const int slot_w = 31;
+        const int item_dx = hexen ? 12 : 16;
+        const int item_dy = hexen ? 3 : 1;
+        const int bar_w = HudPatchW(Patch_InvBar[0], sx);
+        const int bar_h = HudPatchH(Patch_InvBar[0], sy);
+        const int bar_x = (vid.width - bar_w) / 2;
+        // Near the bottom, above the weapon. Hexen fists fill the bottom corners,
+        // and the mana plate is tall, so the strip shares that band in the center
+        // instead of sitting above the plate.
+        int bar_y;
+        if (hexen)
+        {
+            bar_y = vid.height - margin - bar_h - vid.height / 5;
+            // The mana plate is tall, and on 1080p the centered strip reaches it.
+            // Lift the strip just above the plates so mana, armor, and the
+            // artifact stay readable. While cycling, the ready artifact is hidden,
+            // so the armor plate is the right-hand obstacle.
+            const int plates_top = min(left_y, right_y);
+            const bool hits = bar_x < left_x + left_w + margin
+                           || bar_x + bar_w > right_x - margin;
+            if (hits && bar_y + bar_h + margin > plates_top)
+                bar_y = plates_top - margin - bar_h;
+        }
+        else
+            bar_y = left_y - margin - bar_h;
+        if (bar_y < margin)
+            bar_y = margin;
+        DrawHudPatch(Patch_InvBar[0], bar_x, bar_y, sx, sy);
+        for (int i = 0; i < 7; i++)
+        {
+            if (st_invslots[i].type == arti_none)
+                continue;
+            const int ix = bar_x + (item_dx + i * slot_w) * sx;
+            const int iy = bar_y + item_dy * sy;
+            if (st_invslots[i].type > arti_none && st_invslots[i].type < NUMARTIFACTS)
+                DrawHudPatch(PatchARTI[st_invslots[i].type], ix, iy, sx, sy);
+            DrawHudCount(ix + HudPatchW(PatchARTI[0], sx) - sx, iy + HudPatchH(PatchARTI[0], sy) - sy,
+                         st_invslots[i].count, sx, sy);
+        }
+        const int sel = (st_curpos >= 0 && st_curpos < 7) ? st_curpos : 0;
+        DrawHudPatch(Patch_InvBar[2], bar_x + (item_dx + sel * slot_w) * sx, bar_y + item_dy * sy, sx, sy);
+        if (st_invslots[7].type)
+            DrawHudPatch((game.tic & 4) ? Patch_InvBar[4] : Patch_InvBar[3],
+                         bar_x + 4 * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
+        if (st_invslots[7].count)
+            DrawHudPatch((game.tic & 4) ? Patch_InvBar[6] : Patch_InvBar[5],
+                         bar_x + (hexen ? 231 : 235) * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
+    }
 
     // Keys, top right.
     int keys = 0;
