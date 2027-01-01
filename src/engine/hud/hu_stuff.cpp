@@ -77,16 +77,36 @@ static const CV_PossibleValue_t hud_style_cons_t[] = {{0, "Bar"}, {1, "Minimal"}
 
 consvar_t cv_stbaroverlay = {"hud_overlay", "kahmf", CV_SAVE | CV_CALL, NULL, ST_Overlay_OnChange};
 consvar_t cv_framerate    = {"framerate", "0", CV_SAVE, CV_OnOff};
-static consvar_t cv_hud_scale    = {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
-static consvar_t cv_menu_scale   = {"menu_scale", "auto", CV_SAVE | CV_FLOAT | CV_CALL, NULL, HUD_Scale_OnChange};
-static consvar_t cv_hud_style    = {"hud_style", "Bar", CV_SAVE | CV_CALL, const_cast<CV_PossibleValue_t *>(hud_style_cons_t), HUD_Scale_OnChange};
+// Size-1 arrays decay to pointers, including during static initialization.
+// One table: three console variables, one pointer-holding global.
+static consvar_t hud_ui_cvars[3] = {
+    {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange},
+    {"menu_scale", "auto", CV_SAVE | CV_FLOAT | CV_CALL, NULL, HUD_Scale_OnChange},
+    {"hud_style", "Bar", CV_SAVE | CV_CALL, const_cast<CV_PossibleValue_t *>(hud_style_cons_t), HUD_Scale_OnChange},
+};
 
-consvar_t &HudScaleCvar() { return cv_hud_scale; }
-consvar_t &MenuScaleCvar() { return cv_menu_scale; }
-consvar_t &HudStyleCvar() { return cv_hud_style; }
-consvar_t *chat_macros[10];
+// The table exists before main, so menu rows can take these addresses during
+// static initialization. Registration happens later, in HUD::Startup.
+consvar_t *HudScaleCvar() { return hud_ui_cvars; }
+consvar_t *MenuScaleCvar() { return &hud_ui_cvars[1]; }
+consvar_t *HudStyleCvar() { return &hud_ui_cvars[2]; }
 
-static Material *PatchRankings;
+static consvar_t *ChatMacro(int i)
+{
+    switch (i)
+    {
+        case 1: return consvar_t::FindVar("_chatmacro1");
+        case 2: return consvar_t::FindVar("_chatmacro2");
+        case 3: return consvar_t::FindVar("_chatmacro3");
+        case 4: return consvar_t::FindVar("_chatmacro4");
+        case 5: return consvar_t::FindVar("_chatmacro5");
+        case 6: return consvar_t::FindVar("_chatmacro6");
+        case 7: return consvar_t::FindVar("_chatmacro7");
+        case 8: return consvar_t::FindVar("_chatmacro8");
+        case 9: return consvar_t::FindVar("_chatmacro9");
+        default: return consvar_t::FindVar("_chatmacro0");
+    }
+}
 
 //======================================================================
 //                          HEADS UP DISPLAY
@@ -124,9 +144,9 @@ void HUD::Startup()
     // client hud
     cv_stbaroverlay.Reg();
     cv_framerate.Reg();
-    HudScaleCvar().Reg();
-    MenuScaleCvar().Reg();
-    HudStyleCvar().Reg();
+    hud_ui_cvars[0].Reg();
+    hud_ui_cvars[1].Reg();
+    hud_ui_cvars[2].Reg();
 
     // first initialization
     Init();
@@ -141,8 +161,6 @@ void ST_LoadDoomData();
 void HUD::Init()
 {
     //----------- cache all legacy.wad stuff here
-
-    PatchRankings = materials.Get("RANKINGS");
 
     //----------- legacy.wad stuff ends
 
@@ -198,7 +216,7 @@ bool HUD::Responder(event_t *ev)
             SendChat();
 
             // send the macro message
-            chat_msg = chat_macros[k]->str;
+            chat_msg = ChatMacro(k)->str;
             SendChat();
             return true;
         }
@@ -524,7 +542,9 @@ void HU_drawDeathmatchRankings()
     fragsort_t *fragtab;
 
     // draw the ranking title panel
-    PatchRankings->Draw((BASEVIDWIDTH - PatchRankings->worldwidth) / 2, 5, V_SCALE);
+    Material *rankings = materials.Get("RANKINGS");
+    if (rankings)
+        rankings->Draw((BASEVIDWIDTH - rankings->worldwidth) / 2, 5, V_SCALE);
 
     // GetFrags allocates fragtab; caller frees it below
     int scorelines = game.GetFrags(&fragtab, 0);
@@ -885,21 +905,17 @@ void HU_HackChatmacros()
     cv_chatmacro8.defaultvalue = HUSTR_CHATMACRO8;
     cv_chatmacro9.defaultvalue = HUSTR_CHATMACRO9;
 
-    // link chatmacros to cvars
-    chat_macros[0] = &cv_chatmacro0;
-    chat_macros[1] = &cv_chatmacro1;
-    chat_macros[2] = &cv_chatmacro2;
-    chat_macros[3] = &cv_chatmacro3;
-    chat_macros[4] = &cv_chatmacro4;
-    chat_macros[5] = &cv_chatmacro5;
-    chat_macros[6] = &cv_chatmacro6;
-    chat_macros[7] = &cv_chatmacro7;
-    chat_macros[8] = &cv_chatmacro8;
-    chat_macros[9] = &cv_chatmacro9;
-
     // register chatmacro vars ready for config.cfg
-    for (int i = 0; i < 10; i++)
-        chat_macros[i]->Reg();
+    cv_chatmacro0.Reg();
+    cv_chatmacro1.Reg();
+    cv_chatmacro2.Reg();
+    cv_chatmacro3.Reg();
+    cv_chatmacro4.Reg();
+    cv_chatmacro5.Reg();
+    cv_chatmacro6.Reg();
+    cv_chatmacro7.Reg();
+    cv_chatmacro8.Reg();
+    cv_chatmacro9.Reg();
 }
 
 //  chatmacro <0-9> "chat message"
@@ -917,10 +933,10 @@ void Command_Chatmacro_f()
 
     if (COM.Argc() == 2)
     {
-        CONS_Printf("chatmacro %d is \"%s\"\n", i, chat_macros[i]->str);
+        CONS_Printf("chatmacro %d is \"%s\"\n", i, ChatMacro(i)->str);
         return;
     }
 
     // change a chatmacro
-    chat_macros[i]->Set(COM.Argv(2));
+    ChatMacro(i)->Set(COM.Argv(2));
 }

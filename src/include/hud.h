@@ -154,8 +154,8 @@ class HUD
 extern HUD hud;
 
 /// HUD scale, menu scale, and HUD style. Defined with the other HUD console variables.
-consvar_t &HudScaleCvar();
-consvar_t &MenuScaleCvar();
-consvar_t &HudStyleCvar();
+consvar_t *HudScaleCvar();
+consvar_t *MenuScaleCvar();
+consvar_t *HudStyleCvar();
 
 #endif

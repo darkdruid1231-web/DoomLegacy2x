@@ -53,7 +53,7 @@ static bool GL()
 
 static void Measure()
 {
-    const fixed_t menu_fixed = MenuScaleCvar().Get();
+    const fixed_t menu_fixed = MenuScaleCvar()->Get();
     scale = menu_fixed > 0 ? UI_ModernMenuScale(std::to_string(menu_fixed.Float()), vid.width, vid.height)
                            : UI_ModernMenuScale(std::string(), vid.width, vid.height);
     if (scale <= 0)
