@@ -8,6 +8,8 @@
 
 #include <stdarg.h>
 
+#include "safe/cstr.h"
+
 #include "d_event.h"
 #include "doomdef.h"
 #include "cvars.h"
@@ -356,7 +358,7 @@ void Console::RecalcSize()
 
     int old_cy = con_cy;
     char tmp_buffer[CON_LINES][CON_MAXLINECHARS + 1];
-    memcpy(tmp_buffer, con_buffer, sizeof(con_buffer));
+    safe::copy(tmp_buffer, con_buffer, sizeof(con_buffer));
 
     // initialize output buffer
     Clear();
@@ -560,7 +562,7 @@ bool Console::Responder(event_t *ev)
         if (n > 0 && input_line[n - 1] != ' ')
         {
             if (n < 80)
-                strcpy(completion, input_line.c_str());
+                safe::copy(completion, sizeof(completion), input_line.c_str(), size_t(n) + 1, size_t(n) + 1);
             else
                 completion[0] = 0;
 
@@ -1095,7 +1097,7 @@ void CONS_Debug(dbg::Cat cat, const char *fmt, ...)
     va_end(ap);
 
     // the category tells where a line comes from, once it is on the screen
-    snprintf(txt, sizeof(txt), "[%s] %s", dbg::Name(cat), body);
+    safe::snprintf(txt, "[%s] %s", dbg::Name(cat), body);
     CONS_PrintText(txt, dbg::Enabled(cat), true); // who turns a category on wants to see it
 }
 
