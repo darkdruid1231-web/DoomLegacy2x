@@ -36,7 +36,7 @@ OPEN, FIRST, SECOND, DRAW = range(4)
 # blue is player 1
 JOIN = "wait:20 pad:1:on wait:5 pad:1:a wait:3 pad:2:on wait:5 pad:2:start wait:20 do:side=blue wait:10 "
 SHORT = ["+assaultready", "3", "+assaulttake", "2", "+assaulttime", "1"]
-Tic = namedtuple("Tic", "phase round next clock used work result goals defend men")
+Tic = namedtuple("Tic", "phase round next clock used work result goals defend men arms")
 
 
 def go(player, tics, rest=0):
@@ -56,13 +56,15 @@ def play(args, name="dump.txt"):
         dltest.fail("the game ended with %d" % code)
     tics = []
     for block in dltest.blocks(dump):
-        men, goals, found = [], [], None
+        men, goals, arms, found = [], [], [], None
         for line in block.splitlines():
             f = line.split()
             if line.startswith("M assault "):
                 found = [int(v) for v in f[2:]]
             elif line.startswith("M post "):
                 goals.append([int(v) for v in f[3:9]])  # owner, taker, work, x, y, z
+            elif line.startswith("M arms "):
+                arms.append([int(v) for v in f[2:]])  # player, side, health, weapon, its ammunition, all weapons as bits
             elif f[0] == "M" and f[1].isdigit():
                 men.append((float(f[2]), float(f[3]), int(f[5]), float(f[4])))
         if not found:
@@ -71,7 +73,7 @@ def play(args, name="dump.txt"):
         if len(goals) != n:
             dltest.fail("not as many posts as goals")
         tics.append(Tic(phase, rnd, now, clock, used, goals[now][2] if now < n else 0, result, [tuple(g[3:]) for g in goals],
-                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men))
+                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men, arms))
     return said, tics
 
 
@@ -158,6 +160,33 @@ elif HOW == "bots":
             expect(len(guards) >= 3, "the defenders are not at the goal")
             expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 450 for m in guards), "a guard is far away")
             expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
+elif HOW == "arms":
+    # what somebody has who comes back: nothing, a shotgun that lies there, one at once, or what they had found
+    SHOTGUN, FIRST = 1 << 3, 0b101
+    bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
+    for arms in range(4):
+        # the corridor has no weapons at all
+        where = [corridor, "-warp", "1"] if arms < 3 else ["-warp", "12" if episodes else "2"]
+        said, tics = play(where + ["-maxtics", "9000" if arms < 3 else "30000", "+assaultready", "3", "+assaultarms", str(arms)] + bots)
+        was, fresh = {}, []
+        for t in tics:
+            for who, side, health, gun, ammo, owns in t.arms:
+                if health > 0 and was.get(who, 0) <= 0:
+                    fresh.append((t.phase, owns, ammo))
+                was[who] = health
+        fresh = fresh[7:]
+        sides = {m[1] for t in tics for m in t.arms if m[5] & SHOTGUN and m[2] > 0}
+        begins = [b for a, b in zip(tics, tics[1:]) if (a.round, b.round) == (0, 1)]
+        print("arms", arms, "came back", len(fresh), "with", sorted({f[1] for f in fresh}), "sides with a shotgun", sides)
+        expect(len(fresh) > 5, "nobody came back")
+        if arms < 2:
+            expect(all(f[1] == FIRST for f in fresh), "they come back with more than the first weapon")
+            expect(sides == (set() if arms == 0 else {1, 2}), "the supplies are not right")
+        elif arms == 2:
+            expect(all(f[1] == FIRST | SHOTGUN for f in fresh), "no shotgun")
+        else:
+            expect(any(f[1] > FIRST for f in fresh), "nobody kept a weapon")
+            expect(begins and all(m[5] == FIRST for m in begins[0].arms if m[2] > 0), "the second round did not begin from nothing")
 elif HOW == "storeys":
     bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
     said, tics = play([corridor, "-warp", "1", "-maxtics", "9000", "+assaultready", "2", "+assaulttake", "3"] + bots)

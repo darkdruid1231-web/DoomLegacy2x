@@ -23,13 +23,13 @@
 #ifndef cvars_h
 #define cvars_h 1
 
+#include <array>
+
 struct consvar_t;
 
 // misc
 extern consvar_t cv_masterserver;
-extern consvar_t cv_server1; ///< LAN search addresses, d_clisrv.c:391
-extern consvar_t cv_server2;
-extern consvar_t cv_server3;
+extern std::array<consvar_t, 3> cv_servers; ///< LAN search addresses, d_clisrv.c:391
 extern consvar_t cv_sv_nexthost;
 extern consvar_t cv_smoothnet;
 
@@ -75,6 +75,7 @@ extern consvar_t cv_assaulttake;
 extern consvar_t cv_assaultready;
 extern consvar_t cv_assaulttime;
 extern consvar_t cv_assaultwait;
+extern consvar_t cv_assaultarms;
 extern consvar_t cv_timelimit;
 
 extern consvar_t cv_jumpspeed;

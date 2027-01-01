@@ -2379,7 +2379,7 @@ void Map::SerializeExact(LArchive &a)
         match.defend.resize(places);
         match.men.resize(men);
         for (assault::Man &m : match.men)
-            a << m.back << m.side;
+            a << m.back << m.side << m.arms;
         a << match.begin.x << match.begin.y << match.begin.height << match.begin.angle;
         for (assault::Start &t : match.defend)
             a << t.x << t.y << t.height << t.angle;
