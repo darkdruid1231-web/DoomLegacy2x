@@ -931,9 +931,6 @@ void PlayerPawn::Move()
     // a on ice = (1-f) * (2*s - v)
     // a on mud = -(1-f)*v + (f-2*n+1)* 2*s
 
-    // in deep water, where the feet touch nothing, arms and legs still push; recorded games had none of it
-    const bool swims = (eflags & MFE_UNDERWATER) && game.demoversion >= LEGACY_VERSION;
-
     if (game.mode != gm_heretic && game.mode != gm_hexen)
     {
         // 1x p_user.c:428-466 P_MovePlayer + P_Thrust_Bob: Doom-family thrust in fixed point.
@@ -955,6 +952,9 @@ void PlayerPawn::Move()
             bobfactor >>= 2;
         else if (eflags & MFE_UNDERWATER)
             bobfactor >>= 1;
+        // 1x p_user.c:299 EN_move_doom: only in an old demo does nobody steer in the air. Otherwise
+        // there is a little control there, see GetMoveFactor.
+        const bool move_doom = game.demoversion < 128;
         auto thrust = [&](int cmdval, angle_t ang)
         {
             int push = (cmdval * movefactor) / 2; // cmd1x * movefactor
@@ -967,10 +967,9 @@ void PlayerPawn::Move()
             bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
-        // 1x p_user.c:367,382: no control while airborne (EN_move_doom)
-        if (cmd->forward && (og || swims))
+        if (cmd->forward && (og || !move_doom))
             movepushforward = thrust(cmd->forward, yaw);
-        if (cmd->side && (og || swims))
+        if (cmd->side && (og || !move_doom))
             movepushside = thrust(cmd->side, yaw - ANG90);
     }
     else
@@ -982,7 +981,9 @@ void PlayerPawn::Move()
         const int raw_s = demoplayback ? player->demo_raw_side : 0;
         // hexen and heretic P_MovePlayer: full thrust only on the ground (or flying)
         const bool og = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND) ||
-                        h_onmobj || swims; // vanilla Heretic: MF2_ONMOBJ is never cleared
+                        h_onmobj || // vanilla Heretic: MF2_ONMOBJ is never cleared
+                        // deep water is Legacy's own: arms and legs push there, as in the Doom games
+                        ((eflags & MFE_UNDERWATER) && game.demoversion >= LEGACY_VERSION);
         const bool hexen = (game.mode == gm_hexen);
         // vanilla P_Thrust looks the direction up in the fine tables (angle >> 19), which quantises it
         auto fine_thrust = [&](angle_t a, fixed_t m)

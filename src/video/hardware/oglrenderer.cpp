@@ -2391,6 +2391,12 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         glversion = str ? strtof(str, NULL) : 0;
         CONS_Printf(" OpenGL version:  %s\n", str);
     }
+    // Windows without a graphics driver offers 1.1, where the functions called below do not exist
+    if (glversion < 2)
+    {
+        CONS_Printf(" OpenGL 2.0 or newer is needed, and the graphics driver has an older one.\n");
+        return false;
+    }
 
     CONS_Printf(" Color depth in bits: ");
     SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &temp);
