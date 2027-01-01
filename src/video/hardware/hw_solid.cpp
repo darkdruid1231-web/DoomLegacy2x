@@ -103,7 +103,7 @@ static field_t Inset(const field_t &inside, int w, int h)
 /// As bright as the eye finds it (the L of Oklab).
 static float Lightness(const unsigned char *p)
 {
-    float c[3];
+    float c[3]{};
     for (int i = 0; i < 3; i++)
         c[i] = std::pow(p[i] / 255.0f, 2.2f);
     const float l = std::cbrt(0.4122f * c[0] + 0.5363f * c[1] + 0.0514f * c[2]);
@@ -198,7 +198,7 @@ std::vector<unsigned char> ReadTexture(unsigned tex, int &w, int &h, int largest
             break;
     }
     std::vector<unsigned char> v(size_t(4) * w * h);
-    GLint pack;
+    GLint pack = 0;
     safe::GetIntegerv(GL_PACK_ALIGNMENT, &pack);
     safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
     safe::GetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, v.data());
@@ -208,17 +208,17 @@ std::vector<unsigned char> ReadTexture(unsigned tex, int &w, int &h, int largest
 
 unsigned MakeTexture(unsigned tex, bool held, float &depth)
 {
-    int w, h;
+    int w = 0, h = 0;
     const std::vector<unsigned char> v = ReadTexture(tex, w, h);
     if (v.empty())
         return 0;
-    GLint unpack;
+    GLint unpack = 0;
     safe::GetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
     safe::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     const shape_t s = MakeShape(v.data(), w, h, held);
     depth = s.depth;
 
-    GLuint t;
+    GLuint t = 0;
     safe::GenTextures(1, &t);
     safe::BindTexture(GL_TEXTURE_2D, t);
     safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, s.rgba.data());

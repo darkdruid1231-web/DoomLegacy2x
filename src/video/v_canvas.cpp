@@ -240,7 +240,7 @@ static void Quad(float x1, float y1, float x2, float y2, float u1, float v1, flo
 
 static GLuint NewTexture(GLint filter)
 {
-    GLuint t;
+    GLuint t = 0;
     glGenTextures(1, &t);
     glBindTexture(GL_TEXTURE_2D, t);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
@@ -405,9 +405,9 @@ static int Pixels(float size)
 
 static const Glyph &GetGlyph(Face &f, int px, int c)
 {
-    auto known = f.glyphs.find(std::make_pair(px, c));
-    if (known != f.glyphs.end())
-        return known->second;
+    const auto glyph_key = std::make_pair(px, c);
+    if (f.glyphs.count(glyph_key))
+        return f.glyphs.at(glyph_key);
     Glyph &g = f.glyphs[std::make_pair(px, c)];
     FT_Set_Pixel_Sizes(f.face, 0, px);
     if (FT_Load_Char(f.face, c, FT_LOAD_RENDER))
@@ -550,7 +550,7 @@ static const byte *Tint(Rgb c)
     std::vector<byte> &t = made[std::make_pair(int(game.mode), c.r << 16 | c.g << 8 | c.b)];
     if (!t.empty())
         return t.data();
-    byte pal[768];
+    byte pal[768]{};
     fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
     const float brightest = game.mode == gm_hexen ? 150 : 125; // of most of a letter
     t.resize(256);
@@ -744,7 +744,7 @@ void Picture(Bitmap &b, float x, float y, float w, float h)
                 if (!a)
                     continue;
                 const int full = 255 * (v2 - v1) * (u2 - u1);
-                int under[3];
+                int under[3]{};
                 if (swpixel::Bpp() == 1)
                 {
                     const RGB_t &p = vid.palette[*d];

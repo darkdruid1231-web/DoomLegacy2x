@@ -478,7 +478,7 @@ static TextBox textbox;
 void M_HandleFogColor(char key)
 {
   int      i, l;
-  char     temp[8];
+  char temp[8]{};
 
   switch (key)
     {
@@ -593,7 +593,7 @@ static int vidm_column_size;
 /// Draws a menu slider (thermometer? thermostat?)
 void M_DrawThermo(int x, int y, consvar_t *cv)
 {
-    const char *leftlump, *rightlump, *centerlump[2], *cursorlump;
+    const char *leftlump = NULL, *rightlump = NULL, *centerlump[2]{}, *cursorlump = NULL;
     bool raven = (game.mode >= gm_heretic);
     int xx = x;
 
@@ -989,11 +989,11 @@ void Menu::DrawMenu()
         else if ((items[i].flags & IT_TYPE_MASK) == IT_CONTROL)
         {
             // control setup: draw the current control keys to the right
-            int keys[2];
+            int keys[2]{};
             keys[0] = setup_gc[items[i].alphaKey][0];
             keys[1] = setup_gc[items[i].alphaKey][1];
 
-            char tmp[50];
+            char tmp[50]{};
             tmp[0] = '\0';
             if (keys[0] == KEY_NULL && keys[1] == KEY_NULL)
                 strcpy(tmp, "---");
@@ -1135,10 +1135,9 @@ static WidgetPanel *MenuToWidgetPanel(menuitem_t *items, int numitems)
         {
             consvar_t *cv = item.GetCV();
             // Check for a registered widget factory override first.
-            auto fit = s_cvar_widget_factories.find(cv);
-            if (fit != s_cvar_widget_factories.end())
+            if (s_cvar_widget_factories.count(cv))
             {
-                w = fit->second();
+                w = s_cvar_widget_factories.at(cv)();
             }
             else if (type == IT_CV_SLIDER || type == IT_CV_BIGSLIDER)
             {
@@ -1282,7 +1281,7 @@ void M_QuitDOOM(int choice)
 {
     // We pick index 0 which is language sensitive,
     //  or one at random, between 1 and maximum number.
-    static char s[200];
+    static char s[200]{};
     sprintf(s, text[TXT_QUIT_OS_Y], text[TXT_QUITMSG + 5]); // FIXME(game.tic % NUM_QUITMESSAGES)]);
     mbox.Set(s, M_QuitResponse, MsgBox::YESNO);
 }
@@ -1592,7 +1591,7 @@ void Menu::DrawLoad()
 //  and put it in savegamestrings global variable
 void M_ReadSaveStrings()
 {
-    char name[256];
+    char name[256]{};
 
     for (int i = 0; i < 6; i++)
     {
@@ -1903,11 +1902,10 @@ class MapListWidget : public ListWidget
   private:
     static void OnSelect(int mapnum, void * /*ud*/)
     {
-        auto it = game.mapinfo.find(mapnum);
-        if (it == game.mapinfo.end() || !it->second)
+        if (!game.mapinfo.count(mapnum) || !game.mapinfo.at(mapnum))
             return;
         cv_menu_startmap.value = mapnum;
-        strncpy(cv_menu_startmap.str, it->second->nicename.c_str(),
+        strncpy(cv_menu_startmap.str, game.mapinfo.at(mapnum)->nicename.c_str(),
                 consvar_t::CV_STRLEN - 1);
         cv_menu_startmap.str[consvar_t::CV_STRLEN - 1] = '\0';
     }
@@ -2305,7 +2303,7 @@ static void SetupPlayer_OnChange()
     cv_menu_skin.Set(p.skin);
     cv_menu_autoaim.Set(p.autoaim);
     cv_menu_owswitch.Set(p.originalweaponswitch);
-    char temp[40];
+    char temp[40]{};
     for (int i = 0; i < NUMWEAPONS; i++)
         temp[i] = p.weaponpref[i] + '0';
     temp[NUMWEAPONS] = '\0';
@@ -2688,7 +2686,7 @@ void Menu::DrawVideoMode()
 {
     int i, j, dup, row, col, nummodes;
     const char *desc;
-    char temp[80];
+    char temp[80]{};
 
     DrawTitle();
 
@@ -3037,7 +3035,7 @@ static bool M_ChangecontrolResponse(event_t *ev)
 
 static void M_ChangeControl(const char *str, int key)
 {
-    static char tmp[55];
+    static char tmp[55]{};
 
     controltochange = key;
     sprintf(tmp, "Hit the new key for\n%s\nESC to cancel", str);
@@ -3904,7 +3902,7 @@ bool Menu::MenuResponder(int key)
                 }
                 if (cv->flags & CV_FLOAT)
                 {
-                    char s[20];
+                    char s[20]{};
                     sprintf(s, "%.4f", cv->Get().Float() + change * (1.0f / 16.0f));
                     cv->Set(s);
                 }
@@ -4190,7 +4188,7 @@ void Menu::SetupNextMenu(Menu *m)
     menu_dropdown_open = false;
     if (m != classic_root && modern::Wanted())
     {
-        int tab;
+        int tab = 0;
         const modern::Page p = ModernPage(m, tab);
         if (p != modern::NONE)
         {

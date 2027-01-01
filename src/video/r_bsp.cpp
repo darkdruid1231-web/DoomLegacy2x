@@ -765,7 +765,7 @@ void Rend::R_Subsector(int num)
     subsector_t *sub = &subsectors[num];
     frontsector = sub->sector;
 
-    int floorlightlevel, ceilinglightlevel;
+    int floorlightlevel = 0, ceilinglightlevel = 0;
     static sector_t tempsec; // SoM: 3/17/2000: Deep water hack
 
     // SoM: 3/17/2000: Deep water/fake ceiling effect.

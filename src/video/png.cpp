@@ -139,6 +139,8 @@ bool PNGTexture::ReadData(bool read_image, bool sw_rend)
     unsigned i, j;
     png_struct *png_p = NULL;
     png_info *info_p = NULL;
+    png_uint_32 w = 0, h = 0;
+    int bit_depth = 0, color_type = 0;
 
     png_p = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, PNG_error, PNG_warning);
     if (!png_p)
@@ -169,8 +171,6 @@ bool PNGTexture::ReadData(bool read_image, bool sw_rend)
     // read the PNG info chunks
     png_read_info(png_p, info_p);
 
-    png_uint_32 w, h;
-    int bit_depth, color_type;
     png_get_IHDR(png_p, info_p, &w, &h, &bit_depth, &color_type, NULL, NULL, NULL);
 
     // I_OutputMsg("PNG header: %s: %ld, %ld, %d, %d, %ld, chan:%d\n", name, w, h, bit_depth,
@@ -187,7 +187,7 @@ bool PNGTexture::ReadData(bool read_image, bool sw_rend)
     }
     else
     {
-        double gamma, screen_gamma;
+        double gamma = 0, screen_gamma = 0;
 
         // gamma (pc monitor in a dark room (as Doom should be played!))
         screen_gamma = 2.0;

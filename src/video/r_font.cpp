@@ -241,7 +241,7 @@ float font_t::DrawString(float x, float y, const char *str, int flags)
 
     while (*str)
     {
-        Uint16 c;
+        Uint16 c = 0;
         int skip = utf8_to_ucs2(str, &c);
         if (!skip) // bad ucs-8 string
             break;
@@ -268,7 +268,7 @@ float rasterfont_t::StringWidth(const char *str)
 
     while (*str)
     {
-        Uint16 c;
+        Uint16 c = 0;
         int skip = utf8_to_ucs2(str, &c);
         if (!skip) // bad ucs-8 string
             return 0;
@@ -292,7 +292,7 @@ float rasterfont_t::StringWidth(const char *str, int n)
 
     for (; *str && n > 0; n--)
     {
-        Uint16 c;
+        Uint16 c = 0;
         int skip = utf8_to_ucs2(str, &c);
         if (!skip) // bad ucs-8 string
             return 0;
@@ -554,7 +554,7 @@ class ttfont_t : public font_t
         int total = 0;
         while (*str)
         {
-            Uint16 c;
+            Uint16 c = 0;
             int skip = utf8_to_ucs2(str, &c);
             if (!skip) break;
             str += skip;
@@ -569,7 +569,7 @@ class ttfont_t : public font_t
         int total = 0;
         while (*str && n > 0)
         {
-            Uint16 c;
+            Uint16 c = 0;
             int skip = utf8_to_ucs2(str, &c);
             if (!skip) break;
             str += skip;
@@ -704,7 +704,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
                 }
 
                 const byte index_here = filled ? shade_index[colour][level] : rim_index;
-                byte rgb[3];
+                byte rgb[3]{};
                 for (int c3 = 0; c3 < 3; c3++)
                     rgb[c3] = !filled                ? rim[colour][c3]
                               : (colour == 0 && c3) ? 0 // red is red alone

@@ -63,7 +63,7 @@ static void Legacy_JPEG_error_exit(j_common_ptr cinfo)
 /// print error messages
 static void Legacy_JPEG_output_message(j_common_ptr cinfo)
 {
-    char buffer[JMSG_LENGTH_MAX];
+    char buffer[JMSG_LENGTH_MAX]{};
 
     cinfo->err->format_message(cinfo, buffer);
     CONS_Printf("JPEG error: %s\n", buffer);

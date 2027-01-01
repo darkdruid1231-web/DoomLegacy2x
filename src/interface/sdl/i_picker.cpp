@@ -241,7 +241,7 @@ int I_PickGame(const std::vector<PickerGame> &games, int current)
         const Uint64 now = SDL_GetTicks() * 35 / 1000;
         for (auto &p : pads)
         {
-            float x, y;
+            float x = 0, y = 0;
             PadStick(0, SDL_GetGamepadAxis(p.second, SDL_GAMEPAD_AXIS_LEFTY), x, y);
             const int push = sticks[p.first].Tic(0, y, now - tics, true);
             step += push == padextras::MenuStick::DOWN ? 1 : push == padextras::MenuStick::UP ? -1 : 0;

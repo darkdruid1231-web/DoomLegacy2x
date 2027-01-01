@@ -133,13 +133,13 @@ void ParseLightDefs(int lump)
             continue;
         }
 
-        char token[64];
+        char token[64]{};
         if (sscanf(p, "%63s", token) != 1) { p = SkipLine(p); linenum++; continue; }
         p += strlen(token);
 
         if (strcasecmp(token, "pointlight") == 0)
         {
-            char lname[64];
+            char lname[64]{};
             if (sscanf(p, " %63s", lname) != 1) { p = SkipLine(p); linenum++; continue; }
             p = SkipWS(p + strlen(lname) + 1);
 
@@ -159,7 +159,7 @@ void ParseLightDefs(int lump)
                 if (!*p || *p == '}') break;
                 if (p[0] == '/' && p[1] == '/') { p = SkipLine(p); linenum++; continue; }
 
-                char key[32];
+                char key[32]{};
                 if (sscanf(p, "%31s", key) != 1) { p = SkipLine(p); linenum++; continue; }
                 p += strlen(key);
 
@@ -180,7 +180,7 @@ void ParseLightDefs(int lump)
         }
         else if (strcasecmp(token, "actor") == 0)
         {
-            char aname[64], keyword[16], lname[64];
+            char aname[64]{}, keyword[16]{}, lname[64]{};
             if (sscanf(p, " %63s %15s %63s", aname, keyword, lname) != 3)
             {
                 p = SkipLine(p); linenum++; continue;
@@ -193,13 +193,12 @@ void ParseLightDefs(int lump)
                     CONS_Printf("LIGHTDEFS line %d: unknown actor '%s'\n", linenum, aname);
                 else
                 {
-                    std::map<std::string, LightEmitterDef>::iterator it =
-                        namedLights.find(std::string(lname));
-                    if (it == namedLights.end())
+                    const std::string light_name(lname);
+                    if (!namedLights.count(light_name))
                         CONS_Printf("LIGHTDEFS line %d: unknown light '%s'\n", linenum, lname);
                     else
                     {
-                        LightEmitterDef def = it->second;
+                        LightEmitterDef def = namedLights.at(light_name);
                         def.type = mt;
                         g_lightEmitters[mt] = def;
                     }
@@ -457,12 +456,10 @@ bool LookupSpriteCorona(int sprite, SpriteCoronaInfo &out)
 
 bool GetActorLight(const DActor *da, FrameLight &out)
 {
-    std::map<mobjtype_t, LightEmitterDef>::const_iterator it =
-        g_lightEmitters.find(da->type);
-    if (it == g_lightEmitters.end())
+    if (!g_lightEmitters.count(da->type))
         return false;
 
-    const LightEmitterDef &def = it->second;
+    const LightEmitterDef &def = g_lightEmitters.at(da->type);
     out.x = da->pos.x.Float();
     out.y = da->pos.y.Float();
     out.z = da->pos.z.Float() + 32.0f;

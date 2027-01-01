@@ -200,7 +200,7 @@ void ShadowMap::BeginPass(float lx, float ly, float lz,
     if (!fbo_ready) return;
 
     // Build light-space view-projection matrix
-    GLfloat view[16], proj[16], vp[16];
+    GLfloat view[16]{}, proj[16]{}, vp[16]{};
     Mat4LookAt(view, lx, ly, lz, tx, ty, tz);
 
     float nearZ = 8.0f;
@@ -507,7 +507,7 @@ void CubeShadowMap::BeginFacePass(int face)
 
     // Build 90° perspective + look-at view for this face.
     float tx = cur_lx + d.dx, ty = cur_ly + d.dy, tz = cur_lz + d.dz;
-    GLfloat view[16], proj[16], vp[16];
+    GLfloat view[16]{}, proj[16]{}, vp[16]{};
     Mat4LookAt(view, cur_lx, cur_ly, cur_lz, tx, ty, tz, d.ux, d.uy, d.uz);
 
     float nearZ = 4.0f;

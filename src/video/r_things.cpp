@@ -1424,8 +1424,8 @@ void R_InitDrawNodes()
 //        don't draw the part of sprites hidden under the console
 void Rend::R_DrawSprite(vissprite_t *spr)
 {
-    short clipbot[MAXVIDWIDTH];
-    short cliptop[MAXVIDWIDTH];
+    short clipbot[MAXVIDWIDTH]{};
+    short cliptop[MAXVIDWIDTH]{};
     int x;
 
     // Initialize ALL columns to defaults first
@@ -1520,7 +1520,7 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     if (spr->heightsec != -1)
     {
         fixed_t mh, temp;
-        int h;
+        int h = 0;
         int phs = viewplayer->subsector->sector->heightsec;
         if ((mh = sectors[spr->heightsec].floorheight) > spr->gz &&
             (temp = centeryfrac - ((mh -= viewz) * spr->yscale)) >= 0 &&
@@ -1560,7 +1560,7 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     }
     if (spr->cut & vissprite_t::SC_TOP && spr->cut & vissprite_t::SC_BOTTOM)
     {
-        int h;
+        int h = 0;
         for (x = spr->x1; x <= spr->x2; x++)
         {
             h = spr->yt;
@@ -1574,7 +1574,7 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     }
     else if (spr->cut & vissprite_t::SC_TOP)
     {
-        int h;
+        int h = 0;
         for (x = spr->x1; x <= spr->x2; x++)
         {
             h = spr->yt;
@@ -1584,7 +1584,7 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     }
     else if (spr->cut & vissprite_t::SC_BOTTOM)
     {
-        int h;
+        int h = 0;
         for (x = spr->x1; x <= spr->x2; x++)
         {
             h = spr->yb;
@@ -1624,7 +1624,7 @@ void Rend::R_DrawMasked()
     // Software coronas are drawn per-sprite in R_DrawSprite.
     // Swimmable water planes are deferred so they can distort a copy of the
     // finished view (1.x OLDWATER: sprites first, then the water span).
-    visplane_t *waterplanes[256];
+    visplane_t *waterplanes[256]{};
     int nwater = 0;
     drawnode_t *r2;
     drawnode_t *next;

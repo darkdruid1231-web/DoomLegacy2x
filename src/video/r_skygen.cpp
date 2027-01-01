@@ -283,7 +283,7 @@ byte *R_SkyGen_FromColumns(const byte *column_major, int tw_in, int th_in, int m
     if (th > SKY_HEIGHT - SKY_HORIZON_OFFSET)
         th = SKY_HEIGHT - SKY_HORIZON_OFFSET;
 
-    byte buf[SKY_WIDTH][SKY_HEIGHT];
+    byte buf[SKY_WIDTH][SKY_HEIGHT]{};
     memset(buf, 0, sizeof(buf));
 
     int sky_top_align = SKY_HEIGHT - SKY_HORIZON_OFFSET - th;
@@ -294,7 +294,7 @@ byte *R_SkyGen_FromColumns(const byte *column_major, int tw_in, int th_in, int m
         sky_bottom_align = SKY_HEIGHT;
     int sky_horizon = sky_bottom_align - SKY_HORIZON_OFFSET;
 
-    unsigned sky_hist[256], gnd_hist[256];
+    unsigned sky_hist[256]{}, gnd_hist[256]{};
     memset(sky_hist, 0, sizeof(sky_hist));
     memset(gnd_hist, 0, sizeof(gnd_hist));
     unsigned sky_dark_cnt = 0, gnd_dark_cnt = 0;
@@ -579,7 +579,7 @@ byte *R_SkyGen_FromColumns(const byte *column_major, int tw_in, int th_in, int m
     }
     else if (mode == 10 || mode == 11)
     {
-        int rst[SKY_WIDTH];
+        int rst[SKY_WIDTH]{};
         memset(rst, 0, sizeof(rst));
         byte ci_black = NearestColor(0, 0, 0);
         byte ci_star1 = NearestColor(80, 80, 80);

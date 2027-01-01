@@ -100,9 +100,8 @@ static int Deaths(const PlayerInfo *p)
     int n = 0;
     for (auto &i : game.Players)
     {
-        auto f = i.second->Frags.find(p->number);
-        if (f != i.second->Frags.end())
-            n += f->second;
+        if (i.second->Frags.count(p->number))
+            n += i.second->Frags.at(p->number);
     }
     return n;
 }
@@ -799,11 +798,11 @@ float DrawInGame(bool scores)
     const float W = canvas::Width(), H = canvas::Height();
     DrawFriends();
     DrawFlagMarks();
-    float x, y, w, h;
+    float x = 0, y = 0, w = 0, h = 0;
     if (cv_splitscreen.value)
     {
         const int players = 1 + cv_splitscreen.value;
-        int cols, rows;
+        int cols = 0, rows = 0;
         SplitGrid(players, cols, rows);
         for (int i = 0; i < players && i < int(ViewPlayers.size()); i++)
             if (Dead(ViewPlayers[i]))
@@ -940,10 +939,9 @@ static std::string Rivals(const std::vector<const PlayerInfo *> &v)
     for (const PlayerInfo *a : v)
         for (const PlayerInfo *b : v)
         {
-            auto f = a->Frags.find(b->number);
-            if (a != b && f != a->Frags.end() && f->second > most)
+            if (a != b && a->Frags.count(b->number) && a->Frags.at(b->number) > most)
             {
-                most = f->second;
+                most = a->Frags.at(b->number);
                 by = a;
                 of = b;
             }
@@ -1130,7 +1128,7 @@ static void DrawRoad(const std::vector<Leg> &legs, Material *back, float x, floa
         px = start + i * step;
         py = y + h * (i % 2 ? 0.36f : 0.62f);
     };
-    float px, py, qx, qy;
+    float px = 0, py = 0, qx = 0, qy = 0;
     if (first > 0)
     {
         at(0, px, py);

@@ -662,7 +662,7 @@ static GLuint s_neutral_white  = 0; // ao=1 (no occlusion)
 
 static GLuint MakeNeutralTex(GLubyte r, GLubyte g, GLubyte b)
 {
-    GLuint id;
+    GLuint id = 0;
     safe::GenTextures(1, &id);
     safe::BindTexture(GL_TEXTURE_2D, id);
     GLubyte px[4] = {r, g, b, 255};
@@ -898,9 +898,8 @@ ShaderProg *CompileFpShader(const char *fp_lump_path)
 {
     // Check cache first
     std::string key(fp_lump_path);
-    std::map<std::string, ShaderProg *>::iterator it = fp_shader_cache.find(key);
-    if (it != fp_shader_cache.end())
-        return it->second;
+    if (fp_shader_cache.count(key))
+        return fp_shader_cache.at(key);
 
     // Find and read the .fp lump
     int lump = -1;

@@ -100,9 +100,9 @@ Texture *texture_cache_t::LoadLump(const char *name, int lump)
 {
     // Because Doom datatypes contain no magic numbers, we have to rely on heuristics to deduce the
     // format...
-    Texture *t;
+    Texture *t = NULL;
 
-    byte data[8];
+    byte data[8]{};
     fc.ReadLumpHeader(lump, &data, sizeof(data));
     int size = fc.LumpLength(lump);
     int name_len = strlen(name);
@@ -421,7 +421,7 @@ GLuint Texture::GLPrepare()
             // Upload at the real size and let the driver build the mip chain.
             // gluBuild2DMipmaps resamples non-power-of-two images up to a power of two
             // (always with Microsoft's GLU), which blurred sprites, weapons and walls.
-            GLint oldalign;
+            GLint oldalign = 0;
             glGetIntegerv(GL_UNPACK_ALIGNMENT, &oldalign);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
@@ -740,9 +740,8 @@ Material *R_TranslatedMaterial(Material *src, const byte *table)
     static map<pair<Material *, const byte *>, Material *> made;
 
     pair<Material *, const byte *> key(src, table);
-    auto found = made.find(key);
-    if (found != made.end())
-        return found->second;
+    if (made.count(key))
+        return made.at(key);
 
     Material *result = src;
     if (PatchTexture *patch = dynamic_cast<PatchTexture *>(src->tex[0].t))
@@ -1152,7 +1151,7 @@ void material_cache_t::NewLevelGL()
 /// reference counts. For NTEXTURE.
 Material *material_cache_t::Edit(const char *name, material_class_t mode, bool create)
 {
-    Material *t;
+    Material *t = NULL;
 
     switch (mode)
     {
@@ -1277,7 +1276,7 @@ void material_cache_t::InitPaletteConversion()
 /// Returns an existing Material, or tries creating it if nonexistant.
 Material *material_cache_t::Get8char(const char *name, material_class_t mode)
 {
-    char name8[9]; // NOTE texture names in Doom map format are max 8 chars long and not always
+    char name8[9]{}; // NOTE texture names in Doom map format are max 8 chars long and not always
                    // NUL-terminated!
 
     strncpy(name8, name, 8);
@@ -1295,7 +1294,7 @@ Material *material_cache_t::Get(const char *name, material_class_t mode)
     if (!name || name[0] == '-')
         return NULL;
 
-    Material *t;
+    Material *t = NULL;
 
     switch (mode)
     {
@@ -1393,7 +1392,7 @@ Material *material_cache_t::GetMaterialOrColormap(const char *name, fadetable_t 
     // which returns 0 on failure. R_FakeFlat then uses extra colormap 0 when
     // one exists. fadetables[0] is the base COLORMAP; extras begin at [1], and
     // the first of those is 1.x's colormap 0 (in colortst, the #FF0000Z sheet).
-    char name8[9];
+    char name8[9]{};
     strncpy(name8, name, 8);
     name8[8] = '\0';
     strupr(name8);
@@ -1562,7 +1561,7 @@ int material_cache_t::ReadTextures()
     int i, lump;
     int num_textures = 0;
 
-    char name8[9];
+    char name8[9]{};
     name8[8] = 0; // NUL-terminated
 
     // TEXTUREx/PNAMES:
@@ -1757,7 +1756,7 @@ int material_cache_t::ReadTextures()
 
         for (; lump < end; lump++)
         {
-            LumpTexture *t;
+            LumpTexture *t = NULL;
 
             const char *name = fc.FindNameForNum(lump); // now always NUL-terminated
             if (flat_tex.Find(name))
@@ -1855,7 +1854,7 @@ int material_cache_t::ReadTextures()
     // hires/                 -> hi-res replacements, scale-preserving (like H_START)
     // Later-loaded files take precedence (iterate nwads-1 down to 0).
     {
-        char stem[64]; // CACHE_NAME_LEN is 63
+        char stem[64]{}; // CACHE_NAME_LEN is 63
 
         for (i = nwads - 1; i >= 0; i--)
         {
@@ -2072,7 +2071,7 @@ int material_cache_t::ReadTextures()
                 }
             };
 
-            char kw[64], dst[64], src[64];
+            char kw[64]{}, dst[64]{}, src[64]{};
             while (p < end) {
                 if (!read_token(kw, sizeof(kw))) break;
                 // We only care about 'graphic' entries.
@@ -2179,7 +2178,7 @@ int material_cache_t::ReadTextures()
                 if (copy_len == 0 || copy_len >= 64)
                     continue;
 
-                char nm_stem[64];
+                char nm_stem[64]{};
                 strncpy(nm_stem, base, copy_len);
                 nm_stem[copy_len] = '\0';
                 strupr(nm_stem);
@@ -2193,7 +2192,7 @@ int material_cache_t::ReadTextures()
                     continue; // already assigned
 
                 // Load the normal map under a prefixed key to avoid cache collision
-                char nmt_key[72];
+                char nmt_key[72]{};
                 snprintf(nmt_key, sizeof(nmt_key), "NM_%s", nm_stem);
                 Texture *nmt = textures.LoadLump(nmt_key, lump);
                 if (!nmt)
@@ -2294,7 +2293,7 @@ static void AttachGLDEFSTex(Material *m, int slot, const char *path,
     const char *dot = strrchr(base, '.');
     size_t blen = dot ? (size_t)(dot - base) : strlen(base);
 
-    char key[128];
+    char key[128]{};
     snprintf(key, sizeof(key), "%s_", prefix);
     size_t plen = strlen(key);
     if (blen + plen >= sizeof(key))
@@ -2385,7 +2384,7 @@ void material_cache_t::ReadGLDEFS()
             size_t name_len = p - name_start;
             p++; // skip closing quote
 
-            char mat_name[64];
+            char mat_name[64]{};
             if (name_len == 0 || name_len >= sizeof(mat_name)) continue;
             strncpy(mat_name, name_start, name_len);
             mat_name[name_len] = '\0';
@@ -2423,7 +2422,7 @@ void material_cache_t::ReadGLDEFS()
                 size_t key_len = p - key_start;
                 if (key_len == 0) continue;
 
-                char key[32];
+                char key[32]{};
                 if (key_len >= sizeof(key)) key_len = sizeof(key) - 1;
                 strncpy(key, key_start, key_len);
                 key[key_len] = '\0';
@@ -2447,7 +2446,7 @@ void material_cache_t::ReadGLDEFS()
                     size_t val_len = p - val_start;
                     if (*p == '"') p++;
 
-                    char val[256];
+                    char val[256]{};
                     if (val_len == 0 || val_len >= sizeof(val)) continue;
                     strncpy(val, val_start, val_len);
                     val[val_len] = '\0';
@@ -2483,7 +2482,7 @@ void material_cache_t::ReadGLDEFS()
                     const char *sub_start = p;
                     while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') p++;
                     size_t sub_len = p - sub_start;
-                    char sub[32];
+                    char sub[32]{};
                     if (sub_len >= sizeof(sub)) sub_len = sizeof(sub) - 1;
                     strncpy(sub, sub_start, sub_len);
                     sub[sub_len] = '\0';
@@ -2496,7 +2495,7 @@ void material_cache_t::ReadGLDEFS()
                     size_t val_len = p - val_start;
                     if (*p == '"') p++;
 
-                    char val[256];
+                    char val[256]{};
                     if (val_len == 0 || val_len >= sizeof(val)) continue;
                     strncpy(val, val_start, val_len);
                     val[val_len] = '\0';
@@ -2876,7 +2875,7 @@ fadetable_t *R_CreateColormap(char *p1, char *p2, char *p3)
     // OpenGL renderer does not need the colormap part
     if (rendermode == render_soft)
     {
-        double deltas[256][3], cmap[256][3];
+        double deltas[256][3]{}, cmap[256][3]{};
 
         for (i = 0; i < 256; i++)
         {

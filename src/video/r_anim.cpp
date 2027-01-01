@@ -248,7 +248,7 @@ void R_Update(tic_t t)
 /// Reads and interprets the Boom ANIMATED lump
 int R_Read_ANIMATED(int lump)
 {
-    int i, count = 0;
+    int i = 0, count = 0;
 
     ANIMATED_t *anims;
     if (lump >= 0)
@@ -263,7 +263,7 @@ int R_Read_ANIMATED(int lump)
 
     for (ANIMATED_t *a = anims; a->istexture != -1; a++)
     {
-        Material *first, *last;
+        Material *first = NULL, *last = NULL;
         if (a->istexture)
         {
             first = materials.Edit(a->startname, TEX_wall);
@@ -329,7 +329,7 @@ int R_Read_ANIMATED(int lump)
 /// Parses the Hexen ANIMDEFS lump, creates the required animated textures
 int R_Read_ANIMDEFS(int lump)
 {
-    int i, count = 0;
+    int i = 0, count = 0;
     Parser p;
 
     if (!p.Open(lump))
@@ -350,7 +350,7 @@ int R_Read_ANIMDEFS(int lump)
     };
     p_state_e state = PS_NONE;
 
-    Material *first;
+    Material *first = NULL;
     int base = 0;
 
     char *name = NULL;

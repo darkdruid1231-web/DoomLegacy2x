@@ -35,8 +35,10 @@ static std::map<std::string, WidgetPanel *> s_menudef_panels;
 
 WidgetPanel *MenuDef_FindPanel(const char *title)
 {
-    auto it = s_menudef_panels.find(title);
-    return (it != s_menudef_panels.end()) ? it->second : nullptr;
+    const std::string key(title ? title : "");
+    if (!s_menudef_panels.count(key))
+        return nullptr;
+    return s_menudef_panels.at(key);
 }
 
 void MenuDef_Clear()
@@ -459,15 +461,15 @@ static WidgetPanel *ParseOptionMenu(Tokeniser &tok)
     }
 
     // Register under the title (replace any existing panel with the same name)
-    auto it = s_menudef_panels.find(title);
-    if (it != s_menudef_panels.end())
+    const std::string key(title);
+    if (s_menudef_panels.count(key))
     {
-        delete it->second;
-        it->second = panel;
+        delete s_menudef_panels.at(key);
+        s_menudef_panels.at(key) = panel;
     }
     else
     {
-        s_menudef_panels[title] = panel;
+        s_menudef_panels[key] = panel;
     }
 
     return panel;

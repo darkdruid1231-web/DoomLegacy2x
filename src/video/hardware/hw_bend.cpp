@@ -173,7 +173,7 @@ static field_t OneWay(const picture_t &pa, const picture_t &pb, float dx, float 
         {
             if (inside[i] <= 0)
                 continue;
-            float c[MOVES], low = 1e9f;
+            float c[MOVES]{}, low = 1e9f;
             for (int m = 0; m < MOVES; m++)
             {
                 const float off = std::fabs(m % (2 * FAR_X + 1) - FAR_X - sx[i]) + std::fabs(m / (2 * FAR_X + 1) - FAR_Y - sy[i]);
@@ -259,7 +259,7 @@ field_t Compare(const picture_t &pa, const picture_t &pb, float dx, float dy)
         for (int x = 0; x < pa.width; x++)
             if (pa.rgba[4 * (size_t(y) * pa.width + x) + 3] > 127)
             {
-                float right, up;
+                float right = 0, up = 0;
                 there.At(float(x) / pa.width, float(y) / pa.height, right, up);
                 moved += std::sqrt(right * right + up * up);
                 count++;
@@ -284,7 +284,7 @@ void field_t::At(float s, float t, float &right, float &up) const
     const float x = std::min(std::max(s, 0.0f), 1.0f) * cells_x, y = std::min(std::max(t, 0.0f), 1.0f) * cells_y;
     const int i = std::min(std::max(int(x), 0), across - 2), j = std::min(std::max(int(y), 0), down - 2);
     const float fx = x - i, fy = y - j;
-    float v[2];
+    float v[2]{};
     for (int k = 0; k < 2; k++)
     {
         const float *a = &move[2 * (j * across + i) + k], *b = a + 2 * across;
@@ -336,9 +336,8 @@ static const picture_t &Picture(unsigned tex)
 const field_t *Between(unsigned a, unsigned b, float width, float dx, float dy)
 {
     const pair_t key(a, b, int(std::floor(4 * dx + 0.5f)), int(std::floor(4 * dy + 0.5f)));
-    const auto it = fields.find(key);
-    if (it != fields.end())
-        return it->second.across ? &it->second : NULL;
+    if (fields.count(key))
+        return fields.at(key).across ? &fields.at(key) : NULL;
     static const bool test = M_CheckParm("-framedump"); // the same picture each time
     if (!Take(test))
         return NULL;
@@ -363,11 +362,12 @@ void Forget(unsigned tex)
     if (!pictures.erase(tex))
         return;
     Take(true);
-    for (auto it = fields.begin(); it != fields.end();)
-        if (std::get<0>(it->first) == tex || std::get<1>(it->first) == tex)
-            it = fields.erase(it);
-        else
-            ++it;
+    std::vector<pair_t> drop;
+    for (const auto &kv : fields)
+        if (std::get<0>(kv.first) == tex || std::get<1>(kv.first) == tex)
+            drop.push_back(kv.first);
+    for (const pair_t &key : drop)
+        fields.erase(key);
 }
 
 void ForgetGL()
