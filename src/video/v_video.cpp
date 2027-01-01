@@ -149,7 +149,7 @@ void V_TintView(int players, int view, int palette)
 
     if (rendermode == render_soft && swpixel::Bpp() == 1)
     {
-        byte map[256];
+        byte map[256]{};
         for (int i = 0; i < 256; i++)
             map[i] = NearestColor(tinted[i].r, tinted[i].g, tinted[i].b);
 
@@ -212,7 +212,7 @@ void V_TintView(int players, int view, int palette)
 
 void V_DrawSplitFrame(int players)
 {
-    int cols, rows;
+    int cols = 0, rows = 0;
     SplitGrid(players, cols, rows);
     int cw = vid.width / cols, ch = vid.height / rows;
 
@@ -927,7 +927,7 @@ void V_DrawFSFade()
     if (!vid.palette)
         return;
 
-    byte table[256];
+    byte table[256]{};
     for (int i = 0; i < 256; i++)
     {
         const RGB_t &c = vid.palette[i];

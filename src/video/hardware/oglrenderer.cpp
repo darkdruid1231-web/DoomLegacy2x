@@ -401,7 +401,7 @@ static GLuint GetDynLightTex()
     if (made_for != SDL_GL_GetCurrentContext())
     {
         made_for = SDL_GL_GetCurrentContext(); // a new window: the old texture went with the old one
-        static unsigned char data[128 * 128 * 4];
+        static unsigned char data[128 * 128 * 4]{};
         for (int i = 0; i < 128; i++)
             for (int j = 0; j < 128; j++)
             {
@@ -492,10 +492,9 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
              fb = (unsigned)(fog_color[2] * 255.0f + 0.5f);
     unsigned long long key = ((unsigned long long)(uintptr_t)m * 1469598103934665603ull) ^
                              (((unsigned long long)fr << 16 | fg << 8 | fb) * 0x9e3779b97f4a7c15ull);
-    auto it = batch_index.find(key);
     size_t idx;
-    if (it == batch_index.end() || batch_list[it->second].m != m || batch_list[it->second].fog[0] != fog_color[0] ||
-        batch_list[it->second].fog[1] != fog_color[1] || batch_list[it->second].fog[2] != fog_color[2])
+    if (!batch_index.count(key) || batch_list[batch_index.at(key)].m != m || batch_list[batch_index.at(key)].fog[0] != fog_color[0] ||
+        batch_list[batch_index.at(key)].fog[1] != fog_color[1] || batch_list[batch_index.at(key)].fog[2] != fog_color[2])
     {
         // hash collision or new bucket: linear fallback search, then create
         idx = batch_list.size();
@@ -515,7 +514,7 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
         batch_index[key] = idx;
     }
     else
-        idx = it->second;
+        idx = batch_index.at(key);
     std::vector<BatchVert> &v = batch_list[idx].v;
     for (int i = 1; i + 1 < n; i++) // triangle fan
     {
@@ -580,7 +579,7 @@ bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
 {
     if (!cv_grsolid.value || m->mode != TEX_sprite || m->shader || m->tex.empty() || !m->tex[0].t)
         return false;
-    float depth;
+    float depth = 0;
     const GLuint shape = m->tex[0].t->GLShape(v == NULL, depth);
     if (!shape)
         return false;
@@ -984,14 +983,14 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
         prog->SetDynamicLights(NULL, NULL, 0);
         return;
     }
-    int order[MAX_SHADER_LIGHTS];
+    int order[MAX_SHADER_LIGHTS]{};
     if (total <= MAX_SHADER_LIGHTS)
     {
         for (int i = 0; i < count; i++) order[i] = i;
     }
     else
     {
-        float bestd[MAX_SHADER_LIGHTS];
+        float bestd[MAX_SHADER_LIGHTS]{};
         int n = 0;
         for (int i = 0; i < total; i++)
         {
@@ -1016,8 +1015,8 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
     // Use cached MV instead of safe::GetFloatv(eliminates per-surface GPU stall)
     const GLfloat *mv = cached_mv;
 
-    float eyePos[MAX_SHADER_LIGHTS * 4];
-    float colors[MAX_SHADER_LIGHTS * 3];
+    float eyePos[MAX_SHADER_LIGHTS * 4]{};
+    float colors[MAX_SHADER_LIGHTS * 3]{};
 
     for (int i = 0; i < count; i++)
     {
@@ -1044,7 +1043,7 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
 void OGLRenderer::InitShadowTexture()
 {
     const int SIZE = 64;
-    unsigned char data[SIZE * SIZE * 4];
+    unsigned char data[SIZE * SIZE * 4]{};
     const float cx = SIZE * 0.5f, cy = SIZE * 0.5f;
     const float maxDist = SIZE * 0.5f;
 
@@ -1085,7 +1084,7 @@ void OGLRenderer::InitCoronaTexture()
     if (lump >= 0 && fc.LumpLength(lump) >= 8 + 256 * 256 * 2)
     {
         const byte *p = static_cast<const byte *>(fc.CacheLumpNum(lump, PU_STATIC));
-        static unsigned char data[256 * 256 * 4];
+        static unsigned char data[256 * 256 * 4]{};
         const byte *src = p + 8;
         for (int i = 0; i < 256 * 256; i++)
         {
@@ -1097,7 +1096,7 @@ void OGLRenderer::InitCoronaTexture()
     else
     {
         const int SIZE = 64;
-        static unsigned char data[SIZE * SIZE * 4];
+        static unsigned char data[SIZE * SIZE * 4]{};
         const float c0 = SIZE * 0.5f, inv2s2 = 1.0f / (2.0f * SIZE * 0.22f * SIZE * 0.22f);
         for (int y = 0; y < SIZE; y++)
             for (int x = 0; x < SIZE; x++)
@@ -1120,7 +1119,7 @@ void OGLRenderer::UploadMatrixUBO()
     if (!matrix_ubo) return;
 
     // Compute MVP = proj * mv (column-major matrix multiply)
-    GLfloat mvp[16];
+    GLfloat mvp[16]{};
     for (int col = 0; col < 4; col++)
         for (int row = 0; row < 4; row++) {
             float sum = 0.0f;
@@ -1170,8 +1169,8 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
     float shadowRadius = thing->radius.Float() * fade;
     if (isThing)
     {
-        bool flip;
-        float turn;
+        bool flip = 0;
+        float turn = 0;
         const spritepres_t *pres = dynamic_cast<const spritepres_t *>(thing->pres);
         const Material *m = pres && heightAbove < 1 ? pres->SeenFrom(thing, x, y, flip, turn) : NULL;
         if (!m)
@@ -1274,7 +1273,7 @@ static bool RayLine(line_t *l)
 static float Reaches(blockmap_t *map, const float from[2], const float to[2])
 {
     ray = {from[0], from[1], to[0] - from[0], to[1] - from[1], 1};
-    int ox, oy, w, h;
+    int ox = 0, oy = 0, w = 0, h = 0;
     map->SightGeometry(ox, oy, w, h);
     const fixed_t ax = from[0], ay = from[1], bx = to[0], by = to[1];
     validcount++;
@@ -1358,7 +1357,7 @@ void OGLRenderer::DrawOutlineShadows() const
             for (int k = 0; k < lights; k++)
             {
                 cast::card_t c;
-                float turn;
+                float turn = 0;
                 const Material *m = pres->SeenFrom(th, light[k].at[0], light[k].at[1], c.flip, turn);
                 if (!m || m->tex.empty() || !m->tex[0].t)
                     continue;
@@ -1405,8 +1404,8 @@ void OGLRenderer::DrawAllBlobShadows() const
         return;
 
     // Set up shadow state once for the whole pass.
-    GLboolean was_blend, was_depth, was_tex2d, was_alpha, was_depth_mask;
-    GLint saved_depth_func, saved_blend_src, saved_blend_dst;
+    GLboolean was_blend = 0, was_depth = 0, was_tex2d = 0, was_alpha = 0, was_depth_mask = 0;
+    GLint saved_depth_func = 0, saved_blend_src = 0, saved_blend_dst = 0;
     safe::GetBooleanv(GL_BLEND,            &was_blend);
     safe::GetBooleanv(GL_DEPTH_TEST,       &was_depth);
     safe::GetBooleanv(GL_TEXTURE_2D,       &was_tex2d);
@@ -1457,9 +1456,8 @@ static GLuint SplatTexture(Material *mat, bool shade)
         made.clear();
     }
     const auto key = std::make_pair(mat, shade);
-    const auto old = made.find(key);
-    if (old != made.end())
-        return old->second;
+    if (made.count(key))
+        return made.at(key);
 
     GLuint id = 0;
     Texture *t = mat->tex[0].t;
@@ -1602,8 +1600,8 @@ void OGLRenderer::DrawAllCoronas() const
     float coronaScale = cv_grcoronasize.Get().Float(); // CV_FLOAT: .value is raw fixed-point
     if (coronaScale <= 0.0f) coronaScale = 1.0f;
 
-    GLboolean c_was_blend, c_was_depth, c_was_tex2d, c_was_alpha, c_was_depth_mask;
-    GLint c_saved_depth_func, c_saved_blend_src, c_saved_blend_dst;
+    GLboolean c_was_blend = 0, c_was_depth = 0, c_was_tex2d = 0, c_was_alpha = 0, c_was_depth_mask = 0;
+    GLint c_saved_depth_func = 0, c_saved_blend_src = 0, c_saved_blend_dst = 0;
     safe::GetBooleanv(GL_BLEND,            &c_was_blend);
     safe::GetBooleanv(GL_DEPTH_TEST,       &c_was_depth);
     safe::GetBooleanv(GL_TEXTURE_2D,       &c_was_tex2d);
@@ -2022,10 +2020,10 @@ void OGLRenderer::FinishFrame()
 {
     {
         // statedump harness: save the frame about to be presented (no external screenshot tool on Windows).
-        char shotpath[600];
+        char shotpath[600]{};
         if (SD_ShotRequest(shotpath, sizeof shotpath))
         {
-            GLint vp[4];
+            GLint vp[4]{};
             safe::GetIntegerv(GL_VIEWPORT, vp);
             int w = vp[2], h = vp[3];
             std::vector<unsigned char> px((size_t)w * h * 3);
@@ -2121,7 +2119,7 @@ void OGLRenderer::FinishFrame()
         }
     }
     {
-        float gamma[3];
+        float gamma[3]{};
         const bool wanted = I_GetGamma(gamma);
         if (I_PictureStretched())
             DrawStretchPass(gamma, vid.width, vid.height);
@@ -2222,7 +2220,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 {
     Uint32 surfaceflags;
     int mindepth = 16;
-    int temp;
+    int temp = 0;
     bool first_init;
 
     first_init = screen ? false : true;
@@ -2523,7 +2521,7 @@ void OGLRenderer::SetViewport(unsigned vp)
 {
     // Splitscreen.
     unsigned players = min(cv_splitscreen.value + 1, MAX_GLVIEWPORTS);
-    int cols, rows;
+    int cols = 0, rows = 0;
     SplitGrid(players, cols, rows);
 
     if (vp >= unsigned(cols * rows)) // cells without a player can be drawn in too
@@ -2952,7 +2950,7 @@ void OGLRenderer::DrawAutomapLine(const fline_t *line, const int color)
 
 bool OGLRenderer::WhereOnScreen(float wx, float wy, float wz, float &x, float &y) const
 {
-    GLdouble sx, sy, sz;
+    GLdouble sx = 0, sy = 0, sz = 0;
     if (!gluProject(wx, wy, wz, seen_model, seen_proj, seen_port, &sx, &sy, &sz) || sz < 0 || sz > 1)
         return false;
     x = float(sx);
@@ -2994,10 +2992,10 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         // probably do something more fancy in the future.
         DrawSimpleSky();
 
-        auto last = stack_last.find(player->number);
-        if (last != stack_last.end() && last->second >= 0 && last->second < int(mp->stacks.size()))
+        if (stack_last.count(player->number) && stack_last.at(player->number) >= 0 &&
+            stack_last.at(player->number) < int(mp->stacks.size()))
         {
-            stack_drawn = last->second;
+            stack_drawn = stack_last.at(player->number);
             in_stack = true;
             Render3DView(player->pov);
             in_stack = false;
@@ -3036,7 +3034,7 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     current_material = NULL;
 
     // render crosshair
-    GLdouble chx, chy, chz; // Last one is a dummy.
+    GLdouble chx = 0, chy = 0, chz = 0; // Last one is a dummy.
     if (player->pawn)
     {
         GLfloat aimsine = 0.0;
@@ -3056,9 +3054,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         //   CONS_Printf("targ: %f, %f, %f, dist %f\n", target.x.Float(), target.y.Float(),
         //   target.z.Float(), trace.frac);
 
-        GLdouble model[16];
-        GLdouble proj[16];
-        GLint vp[4];
+        GLdouble model[16]{};
+        GLdouble proj[16]{};
+        GLint vp[4]{};
         safe::GetDoublev(GL_MODELVIEW_MATRIX, model);
         safe::GetDoublev(GL_PROJECTION_MATRIX, proj);
         safe::GetIntegerv(GL_VIEWPORT, vp);
@@ -3095,7 +3093,7 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         extern Material *crosshair[];
         Material *mat = crosshair[c - 1];
 
-        GLfloat top, left, bottom, right;
+        GLfloat top = 0, left = 0, bottom = 0, right = 0;
 
         left = chx / viewportw - mat->leftoffs / BASEVIDWIDTH;
         right = left + mat->worldwidth / BASEVIDWIDTH;
@@ -3185,7 +3183,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     CollectDynamicLights(pov);
 
     // The shadow passes leave a viewport at the window's corner: in split screen this view is elsewhere.
-    GLint view_port[4];
+    GLint view_port[4]{};
     safe::GetIntegerv(GL_VIEWPORT, view_port);
 
     // --- Shadow pass (Phase 2.3) ---
@@ -3323,17 +3321,17 @@ void OGLRenderer::Render3DView(Actor *pov)
             blk_cam[0] = x; blk_cam[1] = y; blk_cam[2] = z;
             auto LineBlockedCached = [&](float lx, float ly, float lz) -> bool {
                 auto key = std::make_tuple(lx, ly, lz);
-                auto it = blk_persist.find(key);
-                if (it != blk_persist.end())
+                if (blk_persist.count(key))
                 {
-                    unsigned age = blk_frame - it->second.frame;
+                    BlkEntry &entry = blk_persist.at(key);
+                    unsigned age = blk_frame - entry.frame;
                     unsigned h = (unsigned)(lx * 7.0f + ly * 13.0f + lz * 3.0f);
                     unsigned limit = camMoved ? 2 + (h & 3) : 24;
                     if (age < limit)
-                        return it->second.blocked;
-                    it->second.blocked = OccLineBlocked(lx, ly, lz);
-                    it->second.frame = blk_frame;
-                    return it->second.blocked;
+                        return entry.blocked;
+                    entry.blocked = OccLineBlocked(lx, ly, lz);
+                    entry.frame = blk_frame;
+                    return entry.blocked;
                 }
                 bool r = OccLineBlocked(lx, ly, lz);
                 blk_persist.emplace(key, BlkEntry{r, blk_frame});
@@ -3456,12 +3454,12 @@ void OGLRenderer::Render3DView(Actor *pov)
         // Inverse view rotation: for a pure rotation matrix, inv(R) = R^T.
         // cached_mv is column-major, so cached_mv[r*4 + c] = M[r][c].
         // invView is column-major mat3: invView[c*3 + r] = M[r][c] = cached_mv[r*4 + c].
-        GLfloat invView[9];
+        GLfloat invView[9]{};
         for (int c = 0; c < 3; c++)
             for (int r = 0; r < 3; r++)
                 invView[c*3 + r] = cached_mv[r*4 + c];
 
-        GLfloat region[4];
+        GLfloat region[4]{};
         postfx.Region(region);
         g_deferredRenderer->BeginLightingPass(
             postfx.GetSceneDepthTex(),
@@ -3895,7 +3893,7 @@ bool OGLRenderer::OccBBoxOpen(const bbox_t &bb) const
     bool any = false;
     for (int i = 0; i < 4; i++)
     {
-        float c0, c1;
+        float c0 = 0, c1 = 0;
         if (OccProject(ex[i][0], ex[i][1], ex[i + 1][0], ex[i + 1][1], c0, c1))
         {
             any = true;
@@ -3926,7 +3924,7 @@ void OGLRenderer::OccSubsector(int num)
             if ((sg->v2->x.Float() - ax) * (y - ay) - (sg->v2->y.Float() - ay) * (x - ax) > 0.01f)
                 inside = false;
         }
-        float c0, c1;
+        float c0 = 0, c1 = 0;
         if (OccProject(sg->v1->x.Float(), sg->v1->y.Float(), sg->v2->x.Float(), sg->v2->y.Float(), c0, c1))
         {
             any = true;
@@ -3993,7 +3991,7 @@ void OGLRenderer::OccSubsector(int num)
             occ_midwalls.push_back({x1, y1, x2, y2, openlo, openhi}); // opaque middle texture fills the opening
         if (!solid)
             continue;
-        float c0, c1, segd[4];
+        float c0 = 0, c1 = 0, segd[4]{};
         if (OccProject(x1, y1, x2, y2, c0, c1, segd))
             OccFill(c0, c1, segd);
     }
@@ -4154,8 +4152,8 @@ void OGLRenderer::RenderGlSsecPolygon(
 
     // Collect vertices first to build a triangle fan
     // For a convex subsector, this should work better than GL_POLYGON
-    GLfloat vertices[512 * 3]; // Max 512 vertices
-    GLfloat texcoords[512 * 2];
+    GLfloat vertices[512 * 3]{}; // Max 512 vertices
+    GLfloat texcoords[512 * 2]{};
     int numverts = 0;
 
     // Collect vertices - always use v1 for all segs (like GZDoom does)
@@ -4326,7 +4324,7 @@ void OGLRenderer::RenderGLSubsector(int num)
 {
     int curseg;
 
-    ffloor_t *ff;
+    ffloor_t *ff = NULL;
     Material *fmat;
     if (num < 0 || num >= mp->numglsubsectors)
         return;
@@ -4599,7 +4597,7 @@ void OGLRenderer::GetSegQuads(seg_t *s, sector_t *at, quad &u, quad &m, quad &l)
 
     GLfloat rs_floor, rs_ceil, ls_floor, ls_ceil; // Floor and ceiling heights.
     GLfloat textop, texbottom, texleft, texright;
-    GLfloat utexhei, ltexhei;
+    GLfloat utexhei = 0, ltexhei = 0;
     GLfloat ls_height, tex_yoff;
     Material *uppertex, *middletex, *lowertex;
 
@@ -4958,7 +4956,7 @@ void OGLRenderer::SlopeSegQuads(const seg_t *s, quad &u, quad &m, quad &l) const
     if (!side)
         return;
     const vertex_t *end[2] = {s->v1, s->v2};
-    float ff[2], fc[2], bf[2], bc[2];
+    float ff[2]{}, fc[2]{}, bf[2]{}, bc[2]{};
     for (int i = 0; i < 2; i++)
     {
         ff[i] = fs->FloorAt(end[i]->x, end[i]->y).Float();
@@ -5245,7 +5243,7 @@ void OGLRenderer::AddBentQuad(std::vector<BatchVert> &v, const SpriteQuad &q) co
             p.r += fy * (c.r - a.r);
             p.g += fy * (c.g - a.g);
             p.b += fy * (c.b - a.b);
-            float right, up;
+            float right = 0, up = 0;
             q.field->At(p.s, p.t, right, up);
             p.x += q.amount * right * rx;
             p.y += q.amount * right * ry;
@@ -5416,7 +5414,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         safe::Color4f(l, l, l, alpha);
     }
 
-    GLfloat top, bottom, left, right;
+    GLfloat top = 0, bottom = 0, left = 0, right = 0;
     GLfloat texleft, texright, textop, texbottom;
 
     if (flags & FLIP_X)
@@ -5440,7 +5438,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     top = SpriteTop(mat->topoffs, mat->worldheight);
     bottom = top - mat->worldheight;
 
-    GLfloat saved_mv[16];
+    GLfloat saved_mv[16]{};
     memcpy(saved_mv, cached_mv, 64);
 
     safe::MatrixMode(GL_MODELVIEW);
@@ -5454,7 +5452,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         const float px = pos.x.Float(), py = pos.y.Float(), pz = pos.z.Float();
         const float *m = saved_mv;
         float c0[4] = {m[0], m[1], m[2], m[3]}, c1[4] = {m[4], m[5], m[6], m[7]};
-        float c3[4];
+        float c3[4]{};
         for (int r = 0; r < 4; r++)
             c3[r] = m[r] * px + m[4 + r] * py + m[8 + r] * pz + m[12 + r];
         const float a = phi * (float)(M_PI / 180.0), cs = cosf(a), sn = sinf(a);

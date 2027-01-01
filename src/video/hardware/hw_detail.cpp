@@ -260,7 +260,7 @@ bool Possible(int width, int height)
 
 static GLuint Make(GLenum format, int w, int h)
 {
-    GLuint t;
+    GLuint t = 0;
     safe::GenTextures(1, &t);
     safe::BindTexture(GL_TEXTURE_2D, t);
     safe::TexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -296,7 +296,7 @@ GLuint Redraw(GLuint tex, int width, int height, bool tiles)
         return 0;
 
     // This happens in the middle of a frame, when something new comes into view.
-    GLint old_fbo, old_prog, old_vao;
+    GLint old_fbo = 0, old_prog = 0, old_vao = 0;
     safe::GetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
     safe::GetIntegerv(GL_CURRENT_PROGRAM, &old_prog);
     safe::GetIntegerv(GL_VERTEX_ARRAY_BINDING, &old_vao);

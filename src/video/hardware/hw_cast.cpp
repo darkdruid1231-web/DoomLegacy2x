@@ -254,7 +254,7 @@ bool Begin(const view_t &view, bool albedo)
 
 void Draw(const card_t &c)
 {
-    float p[8][3];
+    float p[8][3]{};
     if (!Space(c, p))
         return;
     safe::BindTexture(GL_TEXTURE_2D, c.tex);

@@ -714,7 +714,7 @@ void Rend::R_RenderThickSideRange(drawseg_t *ds, int x1, int x2, ffloor_t *ffloo
     }
     else
     {
-        int lightnum, templight;
+        int lightnum = 0, templight = 0;
         sector_t tempsec;
 
         // SoM: Get correct light level!

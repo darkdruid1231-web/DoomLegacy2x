@@ -302,7 +302,7 @@ void R_InitTranslationTables()
 
     // the newer colours have no ramp in the palette: the closest colour there is for each shade
     const int first = game.mode >= gm_heretic ? 225 : 112;
-    byte pal[768];
+    byte pal[768]{};
     fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
     for (j = 1; j < MAXSKINCOLORS; j++)
     {
@@ -311,7 +311,7 @@ void R_InitTranslationTables()
             continue;
         for (int shade = 0; shade < 16; shade++)
         {
-            int want[3];
+            int want[3]{};
             // Raven's ramps go from dark to light
             const int s = game.mode >= gm_heretic ? 15 - shade : shade;
             for (int k = 0; k < 3; k++)
@@ -332,7 +332,7 @@ void R_InitTranslationTables()
             for (i = RAMP[who][0]; i <= RAMP[who][1]; i++)
             {
                 const int span = RAMP[who][1] - RAMP[who][0], s = i - RAMP[who][0];
-                int want[3];
+                int want[3]{};
                 for (int k = 0; k < 3; k++)
                 {
                     const int light = c.from[0] ? c.from[k] : c.light[k], dark = c.from[0] ? c.to[k] : c.light[k] / 5;

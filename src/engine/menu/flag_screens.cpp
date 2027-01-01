@@ -352,7 +352,7 @@ void DrawFlagMarks()
 {
     for (const Mark &m : marks)
     {
-        float left, top, w, h;
+        float left = 0, top = 0, w = 0, h = 0;
         Box(m.cell, left, top, w, h);
         const bool small = cv_splitscreen.value > 0;
         const float size = small ? 17 : 20, bh = size * (m.post < 0 ? 1.5f : 1.8f), k = bh / 48;
@@ -467,7 +467,7 @@ void DrawFlagNews()
         if (!Active() || !(Flags(p) || Posts(p)) || Dead(p))
             continue;
         const News &n = news[p->number];
-        float x, y, w, h;
+        float x = 0, y = 0, w = 0, h = 0;
         Box(InView(p, p->pawn ? p->pawn->pos : vec_t<fixed_t>(0, 0, 0)).cell, x, y, w, h);
         const int now = p->mp->maptic;
         const bool posts = Posts(p);

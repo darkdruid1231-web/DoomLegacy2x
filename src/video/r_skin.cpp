@@ -40,7 +40,7 @@ static void MapGreen(byte *map, int dest)
 
 static bool ApplyRange(byte *map, const char *spec)
 {
-    int a, b, c, d;
+    int a = 0, b = 0, c = 0, d = 0;
     if (sscanf(spec, "%d:%d=%d:%d", &a, &b, &c, &d) != 4)
         return false;
     if (a < 0 || b > 255 || c < 0 || d > 255 || b < a || d < c)
@@ -69,7 +69,7 @@ byte *R_BuildSkinTranslation(const char *text)
     {
         while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
             p++;
-        char key[32], val[64];
+        char key[32]{}, val[64]{};
         int k = 0, v = 0;
         while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && k < 31)
             key[k++] = *p++;
@@ -173,7 +173,7 @@ bool R_IsSpecies(const char *sprite)
 
 void R_CommonHue(const int *count, const byte *pal, bool *part)
 {
-    int hues[12] = {}, bucket[256], grays = 0, all = 0;
+    int hues[12] = {}, bucket[256]{}, grays = 0, all = 0;
     for (int i = 0; i < 256; i++)
     {
         const int r = pal[i * 3], g = pal[i * 3 + 1], b = pal[i * 3 + 2];
@@ -272,7 +272,7 @@ const byte *R_SpeciesTranslation(int color, const char *sprite)
             all += count[i];
             covered += part[i] ? count[i] : 0;
         }
-        byte pal[768];
+        byte pal[768]{};
         fc.ReadLumpHeader(fc.GetNumForName("PLAYPAL"), pal, sizeof(pal));
         if (covered * 8 < all) // other artwork (a mod, Freedoom) has its colors elsewhere
             R_CommonHue(count, pal, part);

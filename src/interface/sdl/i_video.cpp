@@ -506,7 +506,7 @@ std::vector<videosize_t> I_VideoSizes(int dispmode)
         // the picture is enlarged there: anything that is not larger than the screen
         for (const vidmode_t &m : fullscreenModes)
             AddUniqueMode(list, m.w, m.h);
-        int w, h;
+        int w = 0, h = 0;
         I_GetDesktopResolution(w, h);
         AddUniqueMode(list, w, h);
         list.erase(std::remove_if(list.begin(), list.end(),
@@ -629,7 +629,7 @@ void I_StayOnDesktop(SDL_Window *win)
 {
 #ifdef _WIN32
     HWND hwnd;
-    RECT w, m;
+    RECT w{}, m{};
     if (!FullscreenRects(win, hwnd, w, m) || !EqualRect(&w, &m))
         return;
     SetWindowPos(hwnd, NULL, m.left, m.top - OVER_THE_TOP, m.right - m.left, m.bottom - m.top + OVER_THE_TOP,
@@ -641,7 +641,7 @@ int I_RowsOffScreen(SDL_Window *win)
 {
 #ifdef _WIN32
     HWND hwnd;
-    RECT w, m;
+    RECT w{}, m{};
     if (FullscreenRects(win, hwnd, w, m) && w.top == m.top - OVER_THE_TOP && w.bottom == m.bottom)
         return OVER_THE_TOP;
 #endif

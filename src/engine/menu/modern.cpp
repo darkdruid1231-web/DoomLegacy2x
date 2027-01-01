@@ -539,7 +539,7 @@ static Item Percent(const char *name, consvar_t &cv, const char *help, int hi = 
     Item i = Number(name, help, int(floorf(cv.Get().Float() * 100 + 0.5f)), 0, hi, by,
                     int(atof(cv.defaultvalue) * 100 + 0.5),
                     [v](int to) {
-                        char s[16];
+                        char s[16]{};
                         snprintf(s, sizeof s, "%d.%02d", to / 100, to % 100);
                         v->Set(s);
                     },
@@ -576,7 +576,7 @@ static void UseMode(int width, int height, int window)
         cv_fullscreen.Set(window);
     if (window == 2)
     {
-        int w, h;
+        int w = 0, h = 0;
         I_GetDesktopResolution(w, h);
         if (w == width && h == height)
             cv_borderless_size.Set(cv_borderless_size.defaultvalue);
@@ -726,7 +726,7 @@ static Item ShapeItem()
 {
     const videosize_t at = SizePicked();
     const int shape = I_AspectRatioOf(at.w, at.h);
-    int w, h;
+    int w = 0, h = 0;
     I_GetDesktopResolution(w, h);
     Item i("Aspect ratio", ("The shape of the picture. Your screen is " + ShapeName(I_AspectRatioOf(w, h)) +
                             ". Only shapes that it can show are here.").c_str());
@@ -762,7 +762,7 @@ static Item ShapeItem()
 static Item SizeItem()
 {
     const videosize_t at = SizePicked();
-    int w, h;
+    int w = 0, h = 0;
     I_GetDesktopResolution(w, h);
     Item i("Resolution", ("The size of the picture. Your screen has " + SizeName({w, h}) +
                           ". Smaller ones run faster and look coarser.").c_str());
@@ -821,7 +821,7 @@ static Item FogColorItem()
     }
     Item i = Choice("Fog color", "Both kinds of fog have it. The console takes any color, such as gr_fogcolor 203818.",
                     at, words, 0, [](int v) {
-                        char s[8];
+                        char s[8]{};
                         snprintf(s, sizeof s, "%06x", colors[v].rgb);
                         cv_grfogcolor.Set(s);
                     });
@@ -1371,9 +1371,8 @@ static bool Playable(const MapInfo *m)
 
 static MapInfo *MatchMap()
 {
-    auto i = game.mapinfo.find(match.map);
-    if (i != game.mapinfo.end() && Playable(i->second))
-        return i->second;
+    if (game.mapinfo.count(match.map) && Playable(game.mapinfo.at(match.map)))
+        return game.mapinfo.at(match.map);
     for (auto &m : game.mapinfo)
         if (Playable(m.second))
         {
@@ -1560,7 +1559,7 @@ static std::vector<Item> SpeedItems()
     {
         Item i = Var(row.name, *row.cv, "What it costs here stands beside it, in thousandths of a second for each picture. "
                          "Some share a part of it: two of them together cost less than their sum.");
-        char cost[32];
+        char cost[32]{};
         snprintf(cost, sizeof(cost), "  +%.1f ms", row.ms);
         i.value += cost;
         i.part = -1;
@@ -2056,7 +2055,7 @@ static int Columns()
         case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
         case LOBBY:
         {
-            int cols, rows;
+            int cols = 0, rows = 0;
             SplitGrid(lobby, cols, rows);
             return cols;
         }
@@ -2482,7 +2481,7 @@ static void DrawSpeed(const std::vector<Item> &items)
     const float x = AtX(780), y = 470, w = 444, ms = speed::Current();
     Panel(x, y, w, 176);
     const bool fits = ms <= 1000.0f / aim_fps;
-    char line[80];
+    char line[80]{};
     snprintf(line, sizeof(line), "About %d FPS", int(1000 / max(ms, 0.1f)));
     Fit(HEAD, 28, x + 24, y + 38, w - 48, fits ? Look().title : Look().accent, line);
     snprintf(line, sizeof(line), "%.1f ms for a picture as it is set now,", ms);
@@ -2651,7 +2650,7 @@ static bool DrawnMap(int episode, canvas::Bitmap &b)
     static const float place[9][2] = {{70, 332},  {198, 336}, {328, 328}, {332, 200}, {202, 204},
                                       {72, 196},  {70, 68},   {200, 64},  {330, 70}};
     std::string name = first->lumpname;
-    bool there[9];
+    bool there[9]{};
     for (int m = 0; m < 9; m++)
     {
         name[3] = char('1' + m);
@@ -2691,7 +2690,7 @@ static bool DrawnMap(int episode, canvas::Bitmap &b)
                 const size_t from = uint16_t(number(lines, i * 14)), to = uint16_t(number(lines, i * 14 + 2));
                 if (from >= np || to >= np || walls == (number(lines, i * 14 + 4) >> 2 & 1))
                     continue; // bit 2: there is something behind it
-                float at[4];
+                float at[4]{};
                 for (int e = 0; e < 2; e++)
                 {
                     const size_t p = (e ? to : from) * 4;
@@ -2878,7 +2877,7 @@ static void DrawSkills(const std::vector<Item> &items)
 
 std::string Clock(int seconds)
 {
-    char s[32];
+    char s[32]{};
     if (seconds >= 3600)
         snprintf(s, sizeof(s), "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     else
@@ -3146,7 +3145,7 @@ static void DrawLobby()
     const float X = AtX(56), Y = 126, W = 764, H = 578;
     canvas::Fill(X - 4, Y - 4, W + 8, H + 8, Rgb{70, 58, 50});
     canvas::Fill(X, Y, W, H, BLACK);
-    int cols, rows;
+    int cols = 0, rows = 0;
     SplitGrid(lobby, cols, rows);
     const float w = W / cols, h = H / rows;
     for (int i = 0; i < cols * rows; i++)
@@ -3292,7 +3291,7 @@ static void DrawLobby()
 
 std::string KeyNames(short (&gc)[2])
 {
-    std::string s;
+    std::string s{};
     for (int k : gc)
         if (k)
             s += (s.empty() ? "" : " or ") + std::string(G_KeynumToString(k));

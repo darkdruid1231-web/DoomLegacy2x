@@ -377,7 +377,7 @@ void R_ExecuteSetViewSize()
         return;
 
     // every split-screen view is one cell of the layout
-    int cols, rows;
+    int cols = 0, rows = 0;
     SplitGrid(1 + cv_splitscreen.value, cols, rows);
     int www = vid.width / cols;
     int hhh = vid.height / rows;
@@ -552,7 +552,7 @@ static void TestAnims()
                              "crash  ",
                              "raise  "};
 
-    state_t *seq[9];
+    state_t *seq[9]{};
 
     for (i = 0; i < NUMMOBJTYPES; i++)
     {
@@ -772,7 +772,7 @@ void Rend::R_SetupFrame(PlayerInfo *player)
         dy = AIMINGTODY(aimingangle) * viewheight / BASEVIDHEIGHT;
         if (cv_splitscreen.value)
         {
-            int cols, rows;
+            int cols = 0, rows = 0;
             SplitGrid(1 + cv_splitscreen.value, cols, rows);
             dy *= rows; // look up and down as far as a full-height view does
         }

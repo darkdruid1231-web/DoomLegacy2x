@@ -288,8 +288,8 @@ bool MD3_t::Load(const string &filename)
 // reads the *.skin files and loads the mesh skin textures accordingly
 bool MD3_t::LoadSkinFile(const string &path, const string &filename)
 {
-    char meshname[50]; // enough?
-    char texname[50];
+    char meshname[50]{}; // enough?
+    char texname[50]{};
 
     // cout << "Loading skin file " << path << filename << endl;
     int lump = fc.FindNumForName((path + filename).c_str());
@@ -352,7 +352,7 @@ void MD3_t::Link(const char *tagname, MD3_t *m)
 // interp must be in the range [0, 1]
 void MD3_t::DrawInterpolated(MD3_animstate *st)
 {
-    GLfloat v1[3], v2[3], v[3], n1[3], n2[3], norm[3];
+    GLfloat v1[3]{}, v2[3]{}, v[3]{}, n1[3]{}, n2[3]{}, norm[3]{};
     int theta1, phi1, theta2, phi2;
     float interp = st->interp;
 
@@ -415,10 +415,10 @@ MD3_animstate *MD3_t::DrawRecursive(MD3_animstate *st, float pitch)
     int i, j, k;
     MD3_t *mp;
 
-    GLfloat m[16]; // 4x4 matrix
-    vec3_t trans;
+    GLfloat m[16]{}; // 4x4 matrix
+    vec3_t trans{};
     float *t1, *t2;
-    rotation_t rot;
+    rotation_t rot{};
     float(*r1)[3], (*r2)[3];
 
     DrawInterpolated(st);
@@ -521,8 +521,8 @@ bool MD3_player::Load(const string &path, const string &skin)
 // load animation sequences, *.cfg
 bool MD3_player::LoadAnim(const string &filename)
 {
-    char buf[100];
-    int first, num, loop, fps;
+    char buf[100]{};
+    int first = 0, num = 0, loop = 0, fps = 0;
 
     // cout << "Loading animations file " << filename << endl;
     int lump = fc.FindNumForName(filename.c_str());

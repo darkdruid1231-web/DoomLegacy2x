@@ -44,7 +44,7 @@ namespace
 /// Among the news at the top right of a game, or in the console's lines.
 void Tell(const char *fmt, ...)
 {
-    char text[256];
+    char text[256]{};
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(text, sizeof(text), fmt, ap);
@@ -161,7 +161,7 @@ void MindSensor(Device &d, int tics)
     if (!d.sensing || !d.deck || (d.sensor_tics += tics) < TICRATE)
         return;
     d.sensor_tics = 0;
-    float a[3];
+    float a[3]{};
     if (SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_ACCEL, a, 3) && !a[0] && !a[1] && !a[2])
         DeckSensor(d, true); // even at rest there is gravity
 }
@@ -313,7 +313,7 @@ void Open(SDL_JoystickID which)
     devices[id] = Device{c, 0, false, -1, false, Panel(), NULL, padextras::Shake(), -1, false, deck, padextras::MenuStick(),
                          padextras::MenuStick(), padextras::GyroAim(), false, 0, 0, 0};
 
-    char guid[40];
+    char guid[40]{};
     SDL_GUIDToString(SDL_GetJoystickGUID(joy), guid, sizeof(guid));
     int seat = seats.Connect(id, guid);
     if (seat >= 0)
@@ -329,21 +329,20 @@ void Open(SDL_JoystickID which)
 
 void Close(SDL_JoystickID id)
 {
-    auto i = devices.find(id);
-    if (i == devices.end())
+    if (!devices.count(id))
         return;
     int seat = seats.SeatOf(id);
     if (seat >= 0)
         Tell("Controller of player %d unplugged.", seat + 1);
     seats.Disconnect(id);
-    SDL_CloseGamepad(i->second.handle);
-    devices.erase(i);
+    SDL_CloseGamepad(devices.at(id).handle);
+    devices.erase(id);
 }
 
 /// A controller without a player asks for one.
 void Join(SDL_JoystickID id, bool as_new)
 {
-    bool playing[PAD_SEATS];
+    bool playing[PAD_SEATS]{};
     Playing(playing);
     int seat = -1;
     // nobody new gets into a network game, but who sits here without a controller takes this one
@@ -424,7 +423,7 @@ void LobbyButton(SDL_JoystickID id, int button)
 /// A stick or a trigger is pushed.
 bool Pushed(SDL_Gamepad *c)
 {
-    float x, y;
+    float x = 0, y = 0;
     PadStick(SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(c, SDL_GAMEPAD_AXIS_LEFTY), x, y);
     if (x || y)
         return true;
@@ -529,10 +528,9 @@ void Pressed(Device &d, int seat, int input)
 
 void ButtonDown(SDL_JoystickID id, int button)
 {
-    auto i = devices.find(id);
-    if (i == devices.end())
+    if (!devices.count(id))
         return;
-    button = ByLabel(i->second.handle, button);
+    button = ByLabel(devices.at(id).handle, button);
 
     if (!Menu::active && chat::Open())
     {
@@ -633,28 +631,28 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     }
 
-    if (i->second.panel_open)
+    if (devices.at(id).panel_open)
     {
         if (button == SDL_GAMEPAD_BUTTON_BACK)
-            i->second.back_held = 0; // a tap closes it, holding still leaves
+            devices.at(id).back_held = 0; // a tap closes it, holding still leaves
         else if (button == SDL_GAMEPAD_BUTTON_START)
         {
-            ClosePanel(i->second, seat);
+            ClosePanel(devices.at(id), seat);
             PostKey(KEY_ESCAPE);
         }
         else
-            PanelButton(i->second, seat, button);
+            PanelButton(devices.at(id), seat, button);
         return;
     }
 
     if (start)
         PostKey(KEY_ESCAPE);
     else if (button == SDL_GAMEPAD_BUTTON_BACK)
-        i->second.back_held = 0;
+        devices.at(id).back_held = 0;
     else
         for (int k = 0; k < padbind::NUM_INPUTS; k++)
             if (ButtonOf(k) == button)
-                Pressed(i->second, seat, k);
+                Pressed(devices.at(id), seat, k);
 }
 
 } // namespace
@@ -675,12 +673,11 @@ bool I_PadEvent(const SDL_Event &e)
             return true;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
         {
-            auto i = devices.find(e.gbutton.which);
-            if (i != devices.end() && e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
+            if (devices.count(e.gbutton.which) && e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK)
             {
                 // let go soon enough it was a tap: the player's own set-up panel
                 const int seat = seats.SeatOf(e.gbutton.which);
-                Device &d = i->second;
+                Device &d = devices.at(e.gbutton.which);
                 if (d.back_held >= 0 && seat >= 0 && !Menu::active && game.state == GameInfo::GS_LEVEL)
                 {
                     if (d.panel_open)
@@ -724,12 +721,12 @@ void I_PadLeave(int seat)
 
 std::string I_PadOf(int seat)
 {
-    auto i = devices.find(seats.PadOf(seat));
-    if (i == devices.end())
+    const int id = seats.PadOf(seat);
+    if (!devices.count(id))
         return "";
-    if (i->second.deck)
+    if (devices.at(id).deck)
         return "Steam Deck controls";
-    const char *name = SDL_GetGamepadName(i->second.handle);
+    const char *name = SDL_GetGamepadName(devices.at(id).handle);
     return name ? name : "Controller";
 }
 
@@ -767,11 +764,11 @@ void I_PadDrawPanel(PlayerInfo *p, int vp)
     {
         if (LocalPlayers[seat].info != p)
             continue;
-        auto d = devices.find(seats.PadOf(seat));
+        const int id = seats.PadOf(seat);
         if (I_PadPanel(seat, lines, cursor))
             hud.DrawViewPanel(vp, lines, cursor);
-        else if (d != devices.end() && G_MapOfPlayer(seat) && !Menu::active)
-            hud.DrawViewHint(vp, MapHelp(d->second.handle, seat));
+        else if (devices.count(id) && G_MapOfPlayer(seat) && !Menu::active)
+            hud.DrawViewHint(vp, MapHelp(devices.at(id).handle, seat));
     }
 }
 
@@ -838,7 +835,7 @@ void I_PadTicker(int tics)
 {
     if (game.state == GameInfo::GS_LEVEL)
     {
-        bool playing[PAD_SEATS];
+        bool playing[PAD_SEATS]{};
         Playing(playing);
         seats.Prune(playing);
 
@@ -863,7 +860,7 @@ void I_PadTicker(int tics)
     {
         if (BoundByHand(d.first))
             continue;
-        float x, y;
+        float x = 0, y = 0;
         PadStick(SDL_GetGamepadAxis(d.second.handle, SDL_GAMEPAD_AXIS_LEFTX),
                  SDL_GetGamepadAxis(d.second.handle, SDL_GAMEPAD_AXIS_LEFTY), x, y);
         static const int arrows[] = {0, KEY_UPARROW, KEY_DOWNARROW, KEY_LEFTARROW, KEY_RIGHTARROW};
@@ -914,10 +911,9 @@ void I_PadTicker(int tics)
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
 {
     int id = seats.PadOf(seat);
-    auto i = id < 0 ? devices.end() : devices.find(id);
-    if (i == devices.end() || BoundByHand(id))
+    if (id < 0 || !devices.count(id) || BoundByHand(id))
         return false;
-    Device &d = i->second;
+    Device &d = devices.at(id);
     auto axis = [&d](SDL_GamepadAxis a) { return SDL_GetGamepadAxis(d.handle, a); };
     const unsigned held = HeldButtons(d.handle);
 
@@ -941,7 +937,7 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
     const bool map = G_MapOfPlayer(seat);
     if (map)
     {
-        float x, y;
+        float x = 0, y = 0;
         PadStick(axis(SDL_GAMEPAD_AXIS_RIGHTX), axis(SDL_GAMEPAD_AXIS_RIGHTY), x, y,
                  LocalPlayers[seat].pad_deadzone);
         const float width = 0.02f; // a tic: across the map in a second and a half
@@ -958,10 +954,10 @@ bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out)
                          map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTX), map ? 0 : axis(SDL_GAMEPAD_AXIS_RIGHTY),
                          forward_speed, side_speed, LocalPlayers[seat].pad_deadzone,
                          LocalPlayers[seat].pad_turning);
-    float rates[3];
+    float rates[3]{};
     if (d.sensing && SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_GYRO, rates, 3))
     {
-        float accel[3];
+        float accel[3]{};
         const bool level = SDL_GetGamepadSensorData(d.handle, SDL_SENSOR_ACCEL, accel, 3);
         const padextras::Turn t = d.gyro.Tic(rates, level ? accel : NULL, LocalPlayers[seat].pad_gyroturn,
                                              LocalPlayers[seat].pad_gyrolook);
@@ -1029,10 +1025,9 @@ void I_PadShutdown()
 
 std::string I_PadYesNo()
 {
-    auto i = devices.find(menu_pad);
-    if (i == devices.end())
+    if (!devices.count(menu_pad))
         return "";
-    SDL_Gamepad *c = i->second.handle;
+    SDL_Gamepad *c = devices.at(menu_pad).handle;
     return std::string(Named(c, padextras::A)) + ": yes, " + Named(c, padextras::B) + ": no";
 }
 
@@ -1047,9 +1042,9 @@ std::string I_PadInputName(int input)
 
 bool I_PadFeelsTurning()
 {
-    auto i = devices.find(seats.PadOf(0));
-    if (i != devices.end())
-        return HasGyro(i->second.handle);
+    const int pad0 = seats.PadOf(0);
+    if (devices.count(pad0))
+        return HasGyro(devices.at(pad0).handle);
     bool any = devices.empty();
     for (auto &d : devices)
         any = any || HasGyro(d.second.handle);
@@ -1108,21 +1103,20 @@ bool I_PadScript(const std::string &command)
         return true;
     }
 
-    auto p = pads.find(n);
-    if (p == pads.end())
+    if (!pads.count(n))
         return false;
-    SDL_Joystick *joy = p->second.joy;
+    SDL_Joystick *joy = pads.at(n).joy;
 
     if (what == "off")
     {
-        const SDL_JoystickID id = p->second.id;
+        const SDL_JoystickID id = pads.at(n).id;
         SDL_CloseJoystick(joy);
-        pads.erase(p);
+        pads.erase(n);
         return SDL_DetachVirtualJoystick(id);
     }
 
     // turn:X:Y:Z and accel:X:Y:Z, in thousandths
-    int v[3];
+    int v[3]{};
     const bool turn = sscanf(what.c_str(), "turn:%d:%d:%d", v, v + 1, v + 2) == 3;
     if (turn || sscanf(what.c_str(), "accel:%d:%d:%d", v, v + 1, v + 2) == 3)
     {

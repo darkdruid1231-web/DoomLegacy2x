@@ -107,7 +107,7 @@ skin_t::skin_t(const char *n, const char *spritename, const char *fprefix) : cac
         soundsid[i] = 0;
     sprite = sprites.Get(spritename);
 
-    char lumpname[9];
+    char lumpname[9]{};
     strcpy(lumpname, faceprefix); // copy base name
     char *p = lumpname;
     while (*p > ' ')
@@ -318,7 +318,7 @@ static void AddOneSkin(const char *text)
                 p++;
             continue;
         }
-        char key[32], val[64];
+        char key[32]{}, val[64]{};
         int k = 0, v = 0;
         while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && k < 31)
             key[k++] = *p++;
@@ -361,7 +361,7 @@ static void AddOneSkin(const char *text)
                 p++;
             continue;
         }
-        char key[32], val[64];
+        char key[32]{}, val[64]{};
         int k = 0, v = 0;
         while (*p && *p != '=' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r' && k < 31)
             key[k++] = *p++;
@@ -653,7 +653,7 @@ static Sint32 Sprite_NameWord(const char *p)
         if (n)
             memcpy(word, p, n);
     }
-    Sint32 packed;
+    Sint32 packed = 0;
     memcpy(&packed, word, sizeof(packed));
     return packed;
 }
@@ -698,7 +698,7 @@ sprite_t *spritecache_t::Load(const char *p)
             continue; // no S_END, no sprites accepted
         end &= 0xFFFF;
 
-        const char *fullname;
+        const char *fullname = NULL;
 
         // scan the lumps, filling in the frames for whatever is found
         l = fc.FindPartialName(intname, i, start, &fullname);
@@ -1103,8 +1103,8 @@ bool spritepres_t::Draw(const Actor *p)
     if (!spr)
         return false;
 
-    bool flip;
-    float turn;
+    bool flip = 0;
+    float turn = 0;
     Material *mat = SeenFrom(p, oglrenderer->x, oglrenderer->y, flip, turn);
 
     if (const byte *table = Translation(p))
@@ -1161,8 +1161,8 @@ bool spritepres_t::Draw(const Actor *p)
     if (cv_grbetween.value && alpha == 1 && HasSides())
         if (const state_t *to = Bends(p, amount))
         {
-            bool other_flip;
-            float other_turn;
+            bool other_flip = 0;
+            float other_turn = 0;
             Material *other = SeenFrom(p, oglrenderer->x, oglrenderer->y, other_flip, other_turn, to);
             if (const byte *table = Translation(p))
                 other = R_TranslatedMaterial(other, table);

@@ -223,18 +223,25 @@ static struct
 
 void Forget(unsigned tex)
 {
-    const auto m = models.find(tex);
-    if (m == models.end())
+    if (!models.count(tex))
         return;
-    if (m->second.buffer)
-        safe::DeleteBuffers(1, &m->second.buffer);
-    models.erase(m);
+    if (models.at(tex).buffer)
+        safe::DeleteBuffers(1, &models.at(tex).buffer);
+    models.erase(tex);
 }
 
 void ForgetGL()
 {
     while (!models.empty())
-        Forget(models.begin()->first);
+    {
+        unsigned first = 0;
+        for (const auto &kv : models)
+        {
+            first = kv.first;
+            break;
+        }
+        Forget(first);
+    }
     delete prog;
     prog = NULL;
     tried = false;
@@ -267,7 +274,7 @@ static bool Ready()
 static model_t Make(unsigned tex, kind_t kind)
 {
     model_t m;
-    int height;
+    int height = 0;
     const std::vector<unsigned char> v = solid::ReadTexture(tex, m.width, height);
     if (v.empty())
         return m;
@@ -286,10 +293,9 @@ bool Draw(unsigned tex, kind_t kind, float width, float bright, const solid::lig
 {
     if (!Ready())
         return false;
-    auto it = models.find(tex);
-    if (it == models.end())
-        it = models.insert({tex, Make(tex, kind)}).first;
-    const model_t &m = it->second;
+    if (!models.count(tex))
+        models.insert({tex, Make(tex, kind)});
+    const model_t &m = models.at(tex);
     if (!m.count)
         return false;
 

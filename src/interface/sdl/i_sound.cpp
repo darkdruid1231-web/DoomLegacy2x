@@ -454,7 +454,7 @@ static int I_GetFreeSource()
 {
     for (int i = 0; i < MAX_OPENAL_SOURCES; i++)
     {
-        ALint state;
+        ALint state = 0;
         alGetSourcei(openal_sources[i], AL_SOURCE_STATE, &state);
         if (state == AL_STOPPED || state == AL_INITIAL)
             return i;
@@ -538,11 +538,11 @@ static int I_OpenALStartSound(soundchannel_t *c)
                 bool still_playing = false;
                 for (int j = 0; j < MAX_OPENAL_SOURCES; j++)
                 {
-                    ALint buf;
+                    ALint buf = 0;
                     alGetSourcei(openal_sources[j], AL_BUFFER, &buf);
                     if (buf == (ALint)al_buffers[i].buffer)
                     {
-                        ALint state;
+                        ALint state = 0;
                         alGetSourcei(openal_sources[j], AL_SOURCE_STATE, &state);
                         if (state == AL_PLAYING)
                         {
@@ -556,7 +556,7 @@ static int I_OpenALStartSound(soundchannel_t *c)
                     // Detach from any stopped source before reuse
                     for (int j = 0; j < MAX_OPENAL_SOURCES; j++)
                     {
-                        ALint buf;
+                        ALint buf = 0;
                         alGetSourcei(openal_sources[j], AL_BUFFER, &buf);
                         if (buf == (ALint)al_buffers[i].buffer)
                             alSourcei(openal_sources[j], AL_BUFFER, 0);
@@ -660,7 +660,7 @@ static int I_OpenALStartSound(soundchannel_t *c)
     }
     
     // Verify it's playing
-    ALint state;
+    ALint state = 0;
     alGetSourcei(source, AL_SOURCE_STATE, &state);
     if (openal_debug)
         CONS_Printf("OpenAL: Source state: %d\n", state);
@@ -1212,7 +1212,7 @@ int I_RegisterSong(void *data, int len)
     if (memcmp(data, MUSMAGIC, 4) == 0)
     {
         int err;
-        Uint32 midlength;
+        Uint32 midlength = 0;
         if ((err = qmus2mid(bdata, mus2mid_buffer, 89, 64, 0, len, MIDBUFFERSIZE, &midlength)) != 0)
         {
             CONS_Printf("Cannot convert MUS to MIDI: error %d.\n", err);

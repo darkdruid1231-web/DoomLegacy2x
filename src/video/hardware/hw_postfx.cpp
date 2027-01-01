@@ -880,7 +880,7 @@ void PostFX::BeginView()
     if (!IsActive())
         return;
 
-    GLint vp[4];
+    GLint vp[4]{};
     safe::GetIntegerv(GL_VIEWPORT, vp);
     view_x = vp[0];
     view_y = vp[1];
@@ -921,7 +921,7 @@ void PostFX::RenderFullscreenQuad()
 void PostFX::Start(ShaderProg *p)
 {
     p->Use();
-    GLfloat r[4];
+    GLfloat r[4]{};
     Region(r);
     const GLint l = U(p, "uRegion");
     if (l >= 0) safe::Uniform4fv(l, 1, r);
@@ -971,7 +971,7 @@ static void SetMatrix(ShaderProg *p, const char *name, const GLfloat m[16])
 
 void PostFX::SSAOPass()
 {
-    GLfloat proj[16], inv[16];
+    GLfloat proj[16]{}, inv[16]{};
     safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     InverseProjection(proj, inv);
 
@@ -1020,7 +1020,7 @@ void PostFX::SSAOPass()
 
 void PostFX::SSRPass()
 {
-    GLfloat proj[16], inv[16], mv[16];
+    GLfloat proj[16]{}, inv[16]{}, mv[16]{};
     safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     safe::GetFloatv(GL_MODELVIEW_MATRIX, mv);
     InverseProjection(proj, inv);
@@ -1050,7 +1050,7 @@ void PostFX::VolFogPass()
     if (!(hexcolor & 0xffffff))
         hexcolor = 0x4c5358;
 
-    GLfloat proj[16], inv[16];
+    GLfloat proj[16]{}, inv[16]{};
     safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     InverseProjection(proj, inv);
 
@@ -1074,7 +1074,7 @@ bool PostFX::GodRaysPass()
     const float alt = cv_grsunaltitude.value * (3.14159265f / 180.0f);
     const float w[3] = {cosf(alt) * sinf(az), cosf(alt) * cosf(az), sinf(alt)};
 
-    GLfloat mv[16], proj[16];
+    GLfloat mv[16]{}, proj[16]{};
     safe::GetFloatv(GL_MODELVIEW_MATRIX,  mv);
     safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     const float ex = mv[0]*w[0] + mv[4]*w[1] + mv[8]*w[2];
@@ -1138,7 +1138,7 @@ void PostFX::FXAAPass()
 void PostFX::ApplyEffects()
 {
     // Save the GL state that the passes change.
-    GLint viewport[4];
+    GLint viewport[4]{};
     safe::GetIntegerv(GL_VIEWPORT, viewport);
     safe::PushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
     safe::Disable(GL_DEPTH_TEST);
@@ -1282,7 +1282,7 @@ void DrawStretchPass(const float gamma[3], int width, int height)
         height = h;
     }
 
-    GLint old_program, old_unit, old_texture, viewport[4];
+    GLint old_program = 0, old_unit = 0, old_texture = 0, viewport[4]{};
     safe::GetIntegerv(GL_CURRENT_PROGRAM, &old_program);
     safe::GetIntegerv(GL_ACTIVE_TEXTURE, &old_unit);
     safe::GetIntegerv(GL_VIEWPORT, viewport);
@@ -1306,7 +1306,7 @@ void DrawStretchPass(const float gamma[3], int width, int height)
 
     if (stretch)
     {
-        GLfloat old_clear[4];
+        GLfloat old_clear[4]{};
         safe::GetFloatv(GL_COLOR_CLEAR_VALUE, old_clear);
         safe::ClearColor(0, 0, 0, 1);
         safe::Clear(GL_COLOR_BUFFER_BIT);

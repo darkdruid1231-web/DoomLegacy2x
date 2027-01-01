@@ -959,7 +959,7 @@ void I_ShutdownSystem()
 
 bool I_PointerScript(const std::string &command)
 {
-    float v[4];
+    float v[4]{};
     const char *at = command.c_str();
     const bool swipe = command.compare(0, 6, "swipe:") == 0, tap = command.compare(0, 4, "tap:") == 0;
     const int wanted = swipe ? 4 : 2;
@@ -1043,17 +1043,17 @@ std::string I_ProgramName()
 {
     std::string program;
 #ifdef _WIN32
-    char name[1024];
+    char name[1024]{};
     const DWORD n = GetModuleFileNameA(NULL, name, sizeof(name));
     program.assign(name, n < sizeof(name) ? n : 0);
 #elif defined(__APPLE__)
-    char name[1024];
+    char name[1024]{};
     uint32_t n = sizeof(name);
     if (!_NSGetExecutablePath(name, &n))
         program = name;
 #else
     program = "/proc/self/exe";
-    char name[1024];
+    char name[1024]{};
     const ssize_t n = readlink(program.c_str(), name, sizeof(name)); // so that ps shows its name
     if (n > 0 && n < ssize_t(sizeof(name)))
         program.assign(name, n);
@@ -1176,7 +1176,7 @@ void I_Error(const char *error, ...)
     recursive = true;
 
     // Message first.
-    char message[2048];
+    char message[2048]{};
     va_list argptr;
     va_start(argptr, error);
     vsnprintf(message, sizeof(message), error, argptr);

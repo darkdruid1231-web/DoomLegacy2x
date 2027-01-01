@@ -628,7 +628,7 @@ void DeferredRenderer::RenderLight(float ex, float ey, float ez,
         return;
 
     // Beyond its radius a light adds nothing, and most lights of a level are far away.
-    int box[4];
+    int box[4]{};
     if (!LightBounds(ex, ey, ez, radius, box))
         return;
     safe::Scissor(box[0], box[1], box[2], box[3]);
