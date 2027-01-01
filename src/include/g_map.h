@@ -357,6 +357,7 @@ class Map
     // in g_map.cpp
     void AddPlayer(PlayerInfo *p); // adds a new player to the map (and respawnqueue)
     bool RemovePlayer(PlayerInfo *p);
+    void LeaveRespawnQueue(const PlayerInfo *p);
     void RebornPlayer(PlayerInfo *p); // adds a player to respawnqueue, gets rid of corpse
     PlayerInfo *
     FindPlayer(int number); // returns player 'number' if he is in the map, otherwise NULL

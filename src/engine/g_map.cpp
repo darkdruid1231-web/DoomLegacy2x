@@ -1003,10 +1003,21 @@ void Map::AddPlayer(PlayerInfo *p)
     }
 }
 
+// A player who leaves may still wait to come in, and may be deleted next.
+void Map::LeaveRespawnQueue(const PlayerInfo *p)
+{
+    const int n = respawnqueue.size();
+    for (int i = 0; i < n; i++)
+        if (respawnqueue[i] == p)
+            respawnqueue[i] = NULL;
+}
+
 // removes a player from map (but does not remove the pawn!)
 // used by server in sp games, and by client
 bool Map::RemovePlayer(PlayerInfo *p)
 {
+    LeaveRespawnQueue(p);
+
     vector<PlayerInfo *>::iterator i;
     for (i = players.begin(); i != players.end(); i++)
         if (*i == p)
@@ -1025,12 +1036,6 @@ int Map::HandlePlayers()
     if (info->state == MapInfo::MAP_RESET)
         return 0; // single player, special case
 
-    // Clean respawnqueue from removed players
-    int n = respawnqueue.size();
-    for (int i = 0; i < n; i++)
-        if (respawnqueue[i]->playerstate == PST_REMOVE)
-            respawnqueue[i] = NULL;
-
     unsigned fin = 0;
     int r = 0;
 
@@ -1046,7 +1051,10 @@ int Map::HandlePlayers()
         {
             // with -debug game, on every machine: two of them that part can be compared
             if (p->playerstate == PST_REMOVE)
+            {
+                LeaveRespawnQueue(p);
                 CONS_Debug(dbg::CAT_GAME, "Player %d left the map at tic %u.\n", p->number, unsigned(maptic));
+            }
             r++;
             players.erase(t);
             p->mp = NULL;
