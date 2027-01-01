@@ -19,6 +19,9 @@
 #include "v_video.h"
 #include "z_zone.h"
 
+#include "safe/bytes.h"
+#include "safe/unsafe.h"
+
 extern consvar_t cv_grcoronas;
 extern consvar_t cv_grcoronasize;
 extern short color8to16[256];
@@ -40,7 +43,7 @@ static void InitCoronaImage()
             int d2 = dx * dx + dy * dy;
             int maxd = c * c;
             int v = (d2 >= maxd) ? 0 : 255 - (d2 * 255 / maxd);
-            corona_img[y * CSZ + x] = (byte)v;
+            safe::store_u8(corona_img, size_t(CSZ) * CSZ, size_t(y) * CSZ + x, (byte)v);
         }
     }
 }
@@ -68,16 +71,16 @@ static void Blend8(byte *p, int cr, int cg, int cb, int a)
 {
     if (!vid.palette)
         return;
-    RGB_t src = vid.palette[*p];
+    RGB_t src = vid.palette[safe::load_u8(p, 1, 0)];
     int r = src.r + ((cr - src.r) * a >> 8);
     int g = src.g + ((cg - src.g) * a >> 8);
     int b = src.b + ((cb - src.b) * a >> 8);
-    *p = NearestColor((byte)r, (byte)g, (byte)b);
+    safe::store_u8(p, 1, 0, NearestColor((byte)r, (byte)g, (byte)b));
 }
 
 static void Blend16(unsigned short *p, int cr, int cg, int cb, int a)
 {
-    unsigned dc = *p;
+    unsigned dc = *p; // the caller already bounds the screen pixel
     int dr = (dc >> 10) & 31;
     int dg = (dc >> 5) & 31;
     int db = dc & 31;
@@ -139,12 +142,12 @@ void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t
             if (sx < 0 || sx >= vid.width)
                 continue;
             int ix = x * CSZ / scale;
-            int a = corona_img[iy * CSZ + ix] * alpha / 255;
+            int a = safe::load_u8(corona_img, size_t(CSZ) * CSZ, size_t(iy) * CSZ + ix) * alpha / 255;
             if (a < 8)
                 continue;
             if (bpp == 1)
             {
-                byte *p = vid.screens[0] + sy * vid.width + sx;
+                byte *p = vid.screens[0] + size_t(sy) * vid.width + sx;
                 Blend8(p, info.r, info.g, info.b, a);
             }
             else if (bpp == 2 && ylookup && columnofs)

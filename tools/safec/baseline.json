@@ -3501,7 +3501,7 @@
     },
     "src/video/r_corona.cpp": {
       "SCX0024": 4,
-      "SCX0036": 6,
+      "SCX0036": 4,
       "SCX0054": 2,
       "SCX0055": 3,
       "SCX0194": 3,
@@ -3782,5 +3782,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32027
+  "unique_sites": 32025
 }
