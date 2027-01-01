@@ -48,6 +48,7 @@
 #include "info.h"
 #include "m_argv.h"
 #include "m_random.h"
+#include "safe/bytes.h"
 
 namespace headless
 {
@@ -616,6 +617,22 @@ void OnTic(Map *m)
         for (const assault::Start &s : m->match.defend)
             said += " " + std::to_string(s.x) + " " + std::to_string(s.y);
         said += "\n";
+        // who is in it: the player, the side, the health, the weapon, its ammunition, all they have
+        for (size_t i = 0; i < m->players.size(); i++)
+        {
+            const PlayerInfo *p = m->players.at(i);
+            const PlayerPawn *w = p->pawn;
+            if (!w)
+                continue;
+            const int kind = safe::item(wpnlev1info, NUMWEAPONS, w->readyweapon)->ammo;
+            int all = 0;
+            for (int k = 0; k < NUMWEAPONS; k++)
+                all |= int(*safe::item(w->weaponowned, NUMWEAPONS, k)) << k;
+            said += "M arms";
+            for (int v : {p->number, p->team, w->health, int(w->readyweapon), kind < 0 ? 0 : *safe::item(w->ammo, NUMAMMO, kind), all})
+                said += " " + std::to_string(v);
+            said += "\n";
+        }
     }
     fputs(said.c_str(), out);
     // where the polyobjs are, for the tests that move them

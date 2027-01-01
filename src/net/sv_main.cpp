@@ -152,9 +152,9 @@ static consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
 
 // server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
 // used before are kept as commands that set the new variables, so old config files still work
-consvar_t cv_server1 = {"server1", "192.168.1.255", CV_SAVE, NULL}; // d_clisrv.c:391
-consvar_t cv_server2 = {"server2", "", CV_SAVE, NULL};
-consvar_t cv_server3 = {"server3", "", CV_SAVE, NULL};
+// d_clisrv.c:391
+std::array<consvar_t, 3> cv_servers = {
+    {{"server1", "192.168.1.255", CV_SAVE, NULL}, {"server2", "", CV_SAVE, NULL}, {"server3", "", CV_SAVE, NULL}}};
 consvar_t cv_publicserver = {"sv_public", "No", CV_SAVE, CV_YesNo};
 consvar_t cv_servername = {"sv_name", "Doom Legacy server", CV_SAVE, NULL};
 consvar_t cv_allownewplayers = {"sv_allownewplayers", "1", 0, CV_OnOff};
@@ -275,12 +275,15 @@ static const CV_PossibleValue_t assaulttake_cons_t[] = {{1, "MIN"}, {60, "MAX"},
 static const CV_PossibleValue_t assaultready_cons_t[] = {{1, "MIN"}, {120, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaulttime_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaultwait_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaultarms_cons_t[] = {{assault::CLASSIC, "Classic"}, {assault::SUPPLIES, "Supplies"},
+                                                        {assault::SHOTGUN, "Shotgun"}, {assault::KEEP, "Keep"}, {0, NULL}};
 consvar_t cv_assault = {"assault", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_assaultgoals = {"assaultgoals", "3", CV_NETVAR, assaultgoals_cons_t}; // where the level marks none
 consvar_t cv_assaulttake = {"assaulttake", "20", CV_NETVAR, assaulttake_cons_t};   // seconds in the ring, alone
 consvar_t cv_assaultready = {"assaultready", "20", CV_NETVAR, assaultready_cons_t}; // seconds behind the gate
 consvar_t cv_assaulttime = {"assaulttime", "2", CV_NETVAR, assaulttime_cons_t};    // minutes for each goal
 consvar_t cv_assaultwait = {"assaultwait", "8", CV_NETVAR, assaultwait_cons_t};    // seconds until a defender comes back
+consvar_t cv_assaultarms = {"assaultarms", "0", CV_NETVAR, assaultarms_cons_t};    // what one comes back with
 consvar_t cv_timelimit = {
     "timelimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, CV_Unsigned, TimeLimit_OnChange};
 
@@ -1050,9 +1053,9 @@ void SV_Init()
 
     // register console variables
     cv_publicserver.Reg();
-    cv_server1.Reg();
-    cv_server2.Reg();
-    cv_server3.Reg();
+    cv_servers.at(0).Reg();
+    cv_servers.at(1).Reg();
+    cv_servers.at(2).Reg();
     cv_servername.Reg();
     cv_allownewplayers.Reg();
     cv_sv_hostmigration.Reg();
@@ -1106,6 +1109,7 @@ void SV_Init()
     cv_assaultready.Reg();
     cv_assaulttime.Reg();
     cv_assaultwait.Reg();
+    cv_assaultarms.Reg();
     cv_timelimit.Reg();
 
     cv_jumpspeed.Reg();

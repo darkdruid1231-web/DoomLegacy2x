@@ -1289,7 +1289,7 @@ static struct
     bool posts = false;    ///< or for posts: domination
     int score = 100, num_posts = 3, take = 2;
     bool goals = false;    ///< or for the way to the exit: assault
-    int num_goals = 3, work = 20, ready = 20, time = 2, back = 8;
+    int num_goals = 3, work = 20, ready = 20, time = 2, back = 8, arms = 0;
     int flag_items = 3;    ///< as <items>, for those three
     int where = HERE;
     int teams = 0;         ///< cv_teamplay
@@ -1465,8 +1465,8 @@ static std::vector<Item> MatchItems(int tab)
                               if (!s.empty())
                                   cv_servername.Set(s.c_str());
                           }));
-        r.push_back(Number("Room for", "This many can play, bots and everybody on this screen included.", match.room, 2, 32, 1, 8,
-                           [](int v) { match.room = v; }));
+        r.Add("Room for", "This many can play, bots and everybody on this screen included.", match.room, 2, 32, 1, 8,
+              [](int v) { match.room = v; });
         std::vector<std::string> words = {"Nobody"};
         for (int i = 1; i <= 7; i++)
             words.push_back(std::to_string(i) + (i == 1 ? " player" : " players"));
@@ -1535,6 +1535,12 @@ static std::vector<Item> MatchItems(int tab)
                            match.time, 1, 10, 1, 2, [](int v) { match.time = v; });
         r.Add("Defenders come back", "Seconds until they can. Attackers need 2, and come back at the last goal they took.",
                            match.back, 2, 30, 1, 8, [](int v) { match.back = v; });
+        const std::vector<std::string> arms = {"With the first weapon only. All others have to be found again.",
+                                           "With the first weapon. A shotgun, shells and a medikit lie there for each side.",
+                                           "With a shotgun and shells.",
+                                           "With the weapons found in this round, and a little ammunition."};
+        r.push_back(Choice("Come back", arms.at(match.arms).c_str(), match.arms, {"As usual", "Supplies there", "With a shotgun", "Keep weapons"}, 0,
+                           [](int v) { match.arms = v; }));
     }
     if (match.kind)
         r.push_back(Choice("Monsters", "They are in the way of everyone.", match.monsters, OFF_ON, 0,
@@ -1841,6 +1847,7 @@ static void Launch()
         Change(cv_assaultready, match.ready);
         Change(cv_assaulttime, match.time);
         Change(cv_assaultwait, match.back);
+        Change(cv_assaultarms, match.arms);
     }
     if (match.posts)
     {

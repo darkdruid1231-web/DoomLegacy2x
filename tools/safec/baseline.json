@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 31858,
+  "unique_sites": 31851,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -1729,8 +1729,8 @@
       "SCX0024": 1
     },
     "src/include/cvars.h": {
-      "SCX0024": 203,
-      "SCX0194": 201
+      "SCX0024": 202,
+      "SCX0194": 200
     },
     "src/include/d_main.h": {
       "SCX0024": 12,
@@ -2680,7 +2680,7 @@
       "SCX0049": 17,
       "SCX0050": 1,
       "SCX0055": 2,
-      "SCX0056": 30,
+      "SCX0056": 27,
       "SCX0082": 2,
       "SCX0088": 1,
       "SCX0109": 1,
@@ -2782,7 +2782,7 @@
     "src/net/sv_main.cpp": {
       "SCX0004": 1,
       "SCX0022": 1,
-      "SCX0024": 89,
+      "SCX0024": 88,
       "SCX0026": 2,
       "SCX0028": 1,
       "SCX0030": 4,
@@ -2791,7 +2791,7 @@
       "SCX0082": 1,
       "SCX0145": 6,
       "SCX0177": 1,
-      "SCX0194": 85,
+      "SCX0194": 84,
       "SCX0218": 1,
       "SCX0228": 7
     },
@@ -3777,5 +3777,5 @@
     }
   },
   "tu_count": 208,
-  "elapsed_s": 66.058
+  "elapsed_s": 60.799
 }

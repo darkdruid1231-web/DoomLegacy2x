@@ -1829,6 +1829,17 @@ DActor::DActor() : Actor()
 }
 
 // normal constructor
+DActor *DActor::Placed(const sector_t *s, const vec_t<fixed_t> &at, int type)
+{
+    for (Actor *a = s->thinglist; a; a = a->NextHere())
+    {
+        DActor *d = a->Inherits<DActor>();
+        if (d && d->type == type && d->SpawnedByGame() && P_XYdist(d->pos, at) < 8)
+            return d;
+    }
+    return NULL;
+}
+
 DActor::DActor(fixed_t nx, fixed_t ny, fixed_t nz, const ActorInfo *ai) : Actor(nx, ny, nz)
 {
     info = ai;

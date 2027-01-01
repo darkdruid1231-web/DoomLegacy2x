@@ -11,7 +11,7 @@ The 1x names are kept in 1x_names.txt so the check needs no 1x checkout.
 import os, re, sys
 
 PLATFORM = {"macos", "win32", "djgppdos", "linux_x", "os2"}
-CVAR_DECL = re.compile(r"consvar_t\s+\w+\s*(?:\[[^\]]*\])?\s*=\s*\{(.*?)\n?\}\s*;", re.S)
+CVAR_DECL = re.compile(r"(?:consvar_t|std::array<consvar_t, \d+>)\s+\w+\s*(?:\[[^\]]*\])?\s*=\s*\{(.*?)\n?\}\s*;", re.S)
 CVAR_NAME = re.compile(r'\{\s*"([A-Za-z_0-9]+)"\s*,')
 COMMAND = re.compile(r'(?:COM_AddCommand|AddCommand)\s*\(\s*"([A-Za-z_0-9]+)"')
 OPTION = re.compile(r'"(-[a-z0-9_]+)"')

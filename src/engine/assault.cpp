@@ -242,6 +242,38 @@ static Start FindDefence(BotNav *nav, const vec_t<fixed_t> &from, const vec_t<fi
     return StartAt(nav->GetMap(), nav->Pos(best), goal);
 }
 
+/// A weapon, and the thing in a level, which knows how much ammunition comes with it.
+typedef std::array<int, 2> Gun;
+
+static constexpr Gun GUNS[] = {
+    {{wp_chainsaw, MT_SHAINSAW}},        {{wp_shotgun, MT_SHOTGUN}},          {{wp_supershotgun, MT_SUPERSHOTGUN}},
+    {{wp_chaingun, MT_CHAINGUN}},        {{wp_missile, MT_ROCKETLAUNCH}},     {{wp_plasma, MT_PLASMAGUN}},
+    {{wp_bfg, MT_BFG9000}},              {{wp_gauntlets, MT_WGAUNTLETS}},     {{wp_crossbow, MT_WCROSSBOW}},
+    {{wp_blaster, MT_WBLASTER}},         {{wp_skullrod, MT_WSKULLROD}},       {{wp_phoenixrod, MT_WPHOENIXROD}},
+    {{wp_mace, MT_WMACE}},               {{wp_timons_axe, MT_FW_AXE}},        {{wp_serpent_staff, MT_CW_SERPSTAFF}},
+    {{wp_cone_of_shards, MT_MW_CONE}},   {{wp_hammer_of_retribution, MT_FW_HAMMER}}, {{wp_firestorm, MT_CW_FLAME}},
+    {{wp_arc_of_death, MT_MW_LIGHTNING}}};
+
+/// The first good weapon of whom.
+static weapontype_t FirstGun(const PlayerPawn *w)
+{
+    if (game.mode == gm_heretic)
+        return wp_crossbow;
+    if (game.mode == gm_hexen)
+        return w->pclass == PCLASS_FIGHTER ? wp_timons_axe : w->pclass == PCLASS_CLERIC ? wp_serpent_staff : wp_cone_of_shards;
+    return wp_shotgun;
+}
+
+/// What lies there for a side.
+static std::vector<int> Supplies()
+{
+    if (game.mode == gm_heretic)
+        return {MT_WCROSSBOW, MT_AMCBOWHEFTY, MT_HEALINGBOTTLE};
+    if (game.mode == gm_hexen)
+        return {MT_FW_AXE, MT_CW_SERPSTAFF, MT_MW_CONE, MT_MANA1, MT_HEALINGBOTTLE};
+    return {MT_SHOTGUN, MT_SHELLBOX, MT_MEDI};
+}
+
 static std::string GoalName(int n)
 {
     return "goal " + std::to_string(n + 1);
@@ -377,7 +409,7 @@ void Map::AssaultRound(int round)
     match.next = match.used = 0;
     match.clock = cv_assaultready.value * TICRATE;
     for (Man &m : match.men)
-        m.back = 0;
+        m.back = m.arms = 0;
     for (size_t i = 0; i < posts.size(); i++)
     {
         posts.at(i).owner = match.Defender();
@@ -386,6 +418,15 @@ void Map::AssaultRound(int round)
     }
     for (int i = 0; i <= match.goals; i++)
         MoveGates(i, false);
+    if (cv_assaultarms.value == SUPPLIES)
+    {
+        // what is left of the round before
+        for (int i = 0; i < match.goals; i++)
+            for (int side : {int(sides::BLUE), int(sides::RED)})
+                AssaultSupplies(AssaultBase(side, i), false);
+        for (int side : {int(sides::BLUE), int(sides::RED)})
+            AssaultSupplies(AssaultBase(side, 0), true);
+    }
     if (!round)
         return;
     for (size_t i = 0; i < players.size(); i++)
@@ -420,6 +461,18 @@ void Map::AssaultFell(const PlayerInfo *p, PlayerInfo *by)
 {
     if (!match.On() || match.phase != FIGHT)
         return;
+    if (cv_assaultarms.value == KEEP && p->pawn)
+    {
+        Man m = match.Of(p->number);
+        int bit = 1;
+        for (const Gun &g : GUNS)
+        {
+            if (*safe::item(p->pawn->weaponowned, NUMWEAPONS, g.at(0)))
+                m.arms |= bit;
+            bit <<= 1;
+        }
+        match.Set(p->number, m);
+    }
     match.Wait(p->number, maptic + (p->team == match.Attacker() ? int(BACK) : cv_assaultwait.value * TICRATE));
     // an attacker at work is one that has been stopped
     if (by && by->team != p->team && p->team == match.Attacker() && InRing(p, posts.at(match.next).pos))
@@ -435,18 +488,22 @@ bool Map::InRing(const PlayerInfo *p, const vec_t<fixed_t> &post) const
 }
 
 /// At the place of their side, or somewhere around it that they could walk to.
+Start Map::AssaultBase(int side, int next)
+{
+    const int ahead = min(next, match.goals - 1);
+    if (side == match.Defender())
+        return match.defend.at(ahead);
+    if (next <= 0)
+        return match.begin;
+    const vec_t<fixed_t> won = posts.at(next - 1).pos, to = posts.at(ahead).pos;
+    return StartAt(this, won, to);
+}
+
 bool Map::AssaultRespawn(PlayerInfo *p)
 {
     if (!sides::Real(p->team))
         return false;
-    Start base = match.begin;
-    if (p->team == match.Defender())
-        base = match.defend.at(min(match.next, match.goals - 1));
-    else if (match.next > 0)
-    {
-        const vec_t<fixed_t> won = posts.at(match.next - 1).pos, ahead = posts.at(min(match.next, match.goals - 1)).pos;
-        base = StartAt(this, won, ahead);
-    }
+    const Start base = AssaultBase(p->team, match.next);
     const vec_t<fixed_t> middle = PlaceOf(this, base);
     for (int i = 0; i < 49; i++)
     {
@@ -472,10 +529,76 @@ bool Map::AssaultRespawn(PlayerInfo *p)
         at.height = max(0, (there.z - sec->FloorAt(there.x, there.y)).floor());
         if (i && (abs((there.z - middle.z).floor()) > 24 || ((sec->damage & dt_DAMAGEMASK) && !at.height) || !BotNav::Reaches(this, middle, there)))
             continue;
-        if (SpawnPlayerAt(p, at, false))
-            return true;
+        if (!SpawnPlayerAt(p, at, false))
+            continue;
+        AssaultArm(p);
+        return true;
     }
-    return SpawnPlayerAt(p, base, true); // probably within someone
+    SpawnPlayerAt(p, base, true); // probably within someone
+    AssaultArm(p);
+    return true;
+}
+
+void Map::AssaultArm(PlayerInfo *p)
+{
+    PlayerPawn *w = p->pawn;
+    const int had = match.Of(p->number).arms, arms = cv_assaultarms.value;
+    if (arms != SHOTGUN && arms != KEEP)
+        return;
+    int bit = 1;
+    for (const Gun &g : GUNS)
+    {
+        const int ammo = safe::item(mobjinfo, NUMMOBJTYPES, g.at(1))->spawnhealth;
+        if (arms == SHOTGUN ? g.at(0) == FirstGun(w) : (had & bit) != 0)
+            w->GiveWeapon(weapontype_t(g.at(0)), arms == SHOTGUN ? 2 * ammo : ammo, true);
+        bit <<= 1;
+    }
+}
+
+/// Number <n> of what lies there, in front of who comes back.
+vec_t<fixed_t> Map::SupplyPlace(const Start &base, int n)
+{
+    const vec_t<fixed_t> middle = PlaceOf(this, base);
+    const angle_t a = angle_t(base.angle / 45 + n % 3 - 1) * ANG45;
+    const int ahead = n < 3 ? 112 : 152;
+    vec_t<fixed_t> at(middle.x + Cos(a) * ahead, middle.y + Sin(a) * ahead, middle.z);
+    at.z = BotNav::FloorUnder(this, at);
+    return abs((at.z - middle.z).floor()) > 24 || !BotNav::Reaches(this, middle, at) ? middle : at;
+}
+
+void Map::AssaultSupplies(const Start &base, bool there)
+{
+    const std::vector<int> all = Supplies();
+    for (size_t i = 0; i < all.size(); i++)
+    {
+        const vec_t<fixed_t> at = SupplyPlace(base, int(i));
+        DActor *lies = DActor::Placed(GetSubsector(at.x, at.y)->sector, at, all.at(i));
+        if (lies && !there)
+            lies->Remove();
+        else if (!lies && there)
+            SpawnDActor(at, mobjtype_t(all.at(i)))->flags |= MF_NORESPAWN;
+    }
+}
+
+/// Does the weapon for whoever has just come back still lie there?
+bool Map::AssaultGun(const PlayerInfo *p, vec_t<fixed_t> &at)
+{
+    const weapontype_t gun = FirstGun(p->pawn);
+    if (cv_assaultarms.value != SUPPLIES || *safe::item(p->pawn->weaponowned, NUMWEAPONS, gun))
+        return false;
+    const Start base = AssaultBase(p->team, match.next);
+    if (P_XYdist(p->pawn->pos, PlaceOf(this, base)) > 300)
+        return false;
+    const std::vector<int> all = Supplies();
+    for (size_t i = 0; i < all.size(); i++)
+        for (const Gun &g : GUNS)
+            if (g.at(0) == gun && g.at(1) == all.at(i))
+            {
+                at = SupplyPlace(base, int(i));
+                const DActor *d = DActor::Placed(GetSubsector(at.x, at.y)->sector, at, g.at(1));
+                return d && (d->flags & MF_SPECIAL) && BotNav::Reaches(this, p->pawn->pos, at);
+            }
+    return false;
 }
 
 /// Are they leaving the start of the attackers too early?
@@ -507,11 +630,18 @@ void Map::AssaultTicker()
             continue;
         Man m = match.Of(p->number);
         const bool changed = m.side && m.side != p->team;
+        if (changed)
+            m.arms = 0;
         m.side = p->team;
         match.Set(p->number, m);
         if (changed && match.phase == READY)
             AssaultAfresh(p);
     }
+
+    // what they have used up, and what lies at a new place
+    if (cv_assaultarms.value == SUPPLIES && match.phase == FIGHT && match.used % (SUPPLY * TICRATE) == 0)
+        for (int side : {int(sides::BLUE), int(sides::RED)})
+            AssaultSupplies(AssaultBase(side, match.next), true);
 
     // doors that somebody stood in
     if (match.phase == READY && maptic % TICRATE == 0)
@@ -565,6 +695,12 @@ void Map::AssaultTicker()
                 game.teams.at(attacker)->score = match.done.at(match.round).goals;
             if (taking)
                 ctf::Tell({ctf::Name(taking), {" took " + GoalName(goal), -1}}, sfx_weaponup);
+            if (cv_assaultarms.value == SUPPLIES && match.next + 1 < match.goals)
+                for (int side : {int(sides::BLUE), int(sides::RED)})
+                {
+                    AssaultSupplies(AssaultBase(side, match.next), false);
+                    AssaultSupplies(AssaultBase(side, match.next + 1), true);
+                }
             match.next++;
             MoveGates(match.next, true);
         }
