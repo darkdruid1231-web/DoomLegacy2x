@@ -9,9 +9,10 @@ leash   a level without marks: the goals are on the way to its exit, the last on
         at their start until the attack begins.
 save    a game saved while a goal is being taken goes on from there.
 bots    bots play it alone: the defenders stand around the goal when the attack begins, both sides take some.
+storeys bots swim through deep water, climb to a goal on a floor in the air, and take the one right below it.
 levels  the game finds goals on any level, the same ones each time and not close together.
 
-Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|levels>
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|storeys|levels>
 """
 import os
 from collections import namedtuple
@@ -24,7 +25,7 @@ work = dltest.workdir()
 episodes = b"E1M1\0" in open(iwad, "rb").read()
 corridor = os.path.join(work, "corridor.wad")
 if dltest.run(dltest.script("mk_assault_wad.py", corridor, "E1M1,E1M2" if episodes else "MAP01,MAP02",
-                            *(["plain"] if HOW == "leash" else []))) != 0:
+                            *([{"leash": "plain"}.get(HOW, HOW)] if HOW in ("leash", "storeys") else []))) != 0:
     dltest.fail("no map for assault")
 
 READY, FIGHT, CHANGE, OVER = range(4)
@@ -40,7 +41,7 @@ def go(player, tics, rest=0):
 
 
 def play(args, name="dump.txt"):
-    """What the game said, and every tic: the match, and the men as (x, y, health)."""
+    """What the game said, and every tic: the match, and the men as (x, y, health, z)."""
     dump, home = os.path.join(work, name), os.path.join(work, "home")
     os.makedirs(home, exist_ok=True)
     code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(build)] + args +
@@ -60,7 +61,7 @@ def play(args, name="dump.txt"):
             elif line.startswith("M post "):
                 goals.append([int(v) for v in f[3:9]])  # owner, taker, work, x, y, z
             elif f[0] == "M" and f[1].isdigit():
-                men.append((float(f[2]), float(f[3]), int(f[5])))
+                men.append((float(f[2]), float(f[3]), int(f[5]), float(f[4])))
         if not found:
             dltest.fail("no match on the map")
         phase, rnd, now, clock, used, result, n = found[:7]
@@ -154,6 +155,21 @@ elif HOW == "bots":
             expect(len(guards) >= 3, "the defenders are not at the goal")
             expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 450 for m in guards), "a guard is far away")
             expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
+elif HOW == "storeys":
+    bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
+    said, tics = play([corridor, "-warp", "1", "-maxtics", "9000", "+assaultready", "2", "+assaulttake", "3"] + bots)
+    first = tics[:next(i for i, t in enumerate(tics) if t.phase == OVER) + 1]
+    print(first[-1].goals, changes([(t.round, t.next) for t in first]))
+    expect([g[2] for g in first[0].goals] == [120, 0], "the goals are not one above the other")
+    expect({(0, 2), (1, 1)} <= {(t.round, t.next) for t in first}, "bots did not take the goals")
+    begun = next(t for a, t in zip(first, first[1:]) if t.work > a.work)
+    expect(any(m[0] > 1000 and m[3] >= 120 for m in begun.men), "the goal in the air was taken from below")
+    deep = [sum(256 < m[0] < 512 and m[3] < -100 and m[2] > 0 for m in t.men) for t in first]
+    picture = os.path.join(work, "frame.ppm")
+    play([corridor, "-warp", "1", "-maxtics", "30", "-framedump", picture, "-frametic", "20"], "drawn.txt")
+    expect(os.path.exists(picture), "nothing was drawn")
+    print("deep in the water", sum(deep), "of", len(deep))
+    expect(sum(deep) < len(deep) / 4, "bots stay at the bottom")
 elif HOW == "levels":
     for number in ([11, 12, 13, 15, 17] if episodes else [1, 2, 7, 11, 15]):
         said, tics = play(["-warp", str(number), "-maxtics", "3"])

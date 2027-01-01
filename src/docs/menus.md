@@ -173,6 +173,7 @@ goal and how long defenders stay away. The end screen says who won with how many
 side took which. Bots play both
 sides (`engine/bots/b_assault.cpp`): up to three attackers go into the ring while the others stand guard around it, and the
 defenders stand around the goal, watch the way that the attackers come, and go into the ring when somebody is at work there.
+In a level with 3D floors bots know each floor by its height (`engine/bots/b_nav.cpp`), and swim up out of deep water.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color
 (`video/r_skin.cpp`): the skin of an imp, the brain of a spider, the clothes of a zombie. With the

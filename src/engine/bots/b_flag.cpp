@@ -10,6 +10,7 @@
 /// replaced, when there is a flag to take, bring home, protect or get back, or a post to take or hold.
 
 #include "acbot.h"
+#include "assault.h"
 #include "b_nav.h"
 #include "ctf.h"
 #include "cvars.h"
@@ -77,11 +78,11 @@ bool ACBot::FlagGoal(const PlayerInfo *p, vec_t<fixed_t> &to, fixed_t &within) c
     const int own = p->team, other = ctf::Other(own);
     const ctf::Flag &mine = mp->flags[own], &theirs = mp->flags[other];
     const mapthing_t *home = mp->flagspots[own];
-    const vec_t<fixed_t> home_pos(fixed_t(home->x), fixed_t(home->y), 0);
+    const vec_t<fixed_t> home_pos = assault::PlaceOf(mp, assault::MarkOf(0, home).at);
     within = 0;
     // whoever has it has to bring it there
     const mapthing_t *base = mp->flagspots[other];
-    const vec_t<fixed_t> thief = flag_seen > 0 ? mine.mo->pos : vec_t<fixed_t>(fixed_t(base->x), fixed_t(base->y), 0);
+    const vec_t<fixed_t> thief = flag_seen > 0 ? mine.mo->pos : assault::PlaceOf(mp, assault::MarkOf(0, base).at);
 
     // one in three stays at home; people do as they like
     int side = 0, bots = 0, me = 0;
@@ -206,7 +207,9 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
 
     fixed_t x = flag_step.x, y = flag_step.y;
     // the last bit goes to the flag itself
-    if (P_XYdist(pawn->pos, flag_goal) < 64 && mp->GetSubsector(flag_goal.x, flag_goal.y)->sector->floorheight <= pawn->floorz + 24)
+    const vec_t<fixed_t> there(flag_goal.x, flag_goal.y, pawn->floorz);
+    if (P_XYdist(pawn->pos, flag_goal) < 64 && BotNav::FloorUnder(mp, flag_goal) <= pawn->floorz + 24 &&
+        BotNav::FloorUnder(mp, flag_goal) >= BotNav::FloorUnder(mp, there) - 24)
     {
         x = flag_goal.x;
         y = flag_goal.y;
@@ -254,6 +257,10 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
             flag_stuck = 0;
         }
     }
+
+    // up, where it can get out of the water
+    if ((pawn->eflags & MFE_UNDERWATER) && flag_step.z > pawn->pos.z + 24)
+        cmd->buttons |= ticcmd_t::BT_JUMP;
 
     // doors, ledges, and whatever is in the way
     const fixed_t on = (pawn->pos.x - flag_last.x) * Cos(way) + (pawn->pos.y - flag_last.y) * Sin(way);

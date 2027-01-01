@@ -1,34 +1,46 @@
 #!/usr/bin/env python3
-"""A corridor for assault:  mk_assault_wad.py <out.wad> [E1M1|MAP01 or several, with commas] [plain]
+"""A corridor for assault:  mk_assault_wad.py <out.wad> [E1M1|MAP01 or several, with commas] [plain|storeys]
 
 Five rooms in a row along x, 512 units deep, everybody starts in the first:
   0 start 256 |gate| 288 first goal at 544 | gate | 832 second goal at 1120, the exit at the far wall 1408
 The gates are 32 wide.  The first opens with the attack, the second when the first goal has fallen.
 The defenders have a start for each goal, at y 400.  With "plain" nothing is marked and there are no gates.
+With "storeys" it is another row: 256 deep water across the way, steps up to a floor in the air with the first goal on it,
+and the second goal right below that.
 """
 import struct
 import sys
 
 out, names = sys.argv[1], (sys.argv[2:] or ["MAP01"])[0].split(",")
-plain = "plain" in sys.argv[3:]
+plain, storeys = "plain" in sys.argv[3:], "storeys" in sys.argv[3:]
 H = 512
 walls = [0, 256, 288, 800, 832, 1408]
+floors = [(0, 128 if i % 2 else 160, 0) for i in range(5)]  # and the tag
+apart, tells = (), {}  # walls with nothing behind, and for a room the kind of floor in the air that it is, and where
+if storeys:
+    walls = [0, 256, 512, 640, 704, 768, 832, 896, 1408, 1664, 1728, 1792, 1856]
+    floors = [(0, 400, 0), (-260, 400, 2), (0, 400, 0)] + [(24 * i, 400, 0) for i in (1, 2, 3, 4)] + [(0, 400, 1), (0, 400, 0), (104, 120, 0), (-260, -4, 0), (112, 120, 0)]
+    apart, tells = (9, 10, 11), {9: (0, 1, b"-"), 10: (20, 2, b"#150"), 11: (0, 1, b"-")}  # two end at the same height
 rooms = len(walls) - 1
 points = [(x, y) for x in walls for y in (0, H)]  # 2i below, 2i + 1 above
 lines, sides, segs = [], [], [[] for _ in range(rooms)]
 
 
-def side(room):
-    sides.append(struct.pack("<hh8s8s8sh", 0, 0, *([b"-", b"-", b"STARTAN3"] if room is not None else [b"-"] * 3), room or 0))
+def side(room, upper=b"-"):
+    sides.append(struct.pack("<hh8s8s8sh", 0, 0, *([upper, b"-", b"STARTAN3"] if room is not None else [b"-"] * 3), room or 0))
     return len(sides) - 1
 
 
-def line(a, b, front, back=None, special=0):
+def line(a, b, front, back=None, special=0, air=None):
     """The front is at the right hand."""
     n = len(lines)
-    fs = side(front)
+    fs = side(front, air[2] if air else b"-")
     bs = -1 if back is None else side(back)
-    lines.append(struct.pack("<7h", a, b, 1 if back is None else 4, special, 0, fs, bs))
+    flags = 1 if back is None else 4
+    if storeys:
+        lines.append(struct.pack("<3h6B2h", a, b, flags, 150 if air else 0, *((10, air[0], 0, air[1], 0) if air else (0,) * 5), fs, bs))
+    else:
+        lines.append(struct.pack("<7h", a, b, flags, special, 0, fs, bs))
     dx, dy = (points[b][0] > points[a][0]) - (points[b][0] < points[a][0]), (points[b][1] > points[a][1]) - (points[b][1] < points[a][1])
     turn = {(0, 1): 0x4000, (1, 0): 0, (0, -1): -0x4000, (-1, 0): -0x8000}
     segs[front].append(struct.pack("<hhhhhh", a, b, turn[dx, dy], n, 0, 0))
@@ -37,15 +49,20 @@ def line(a, b, front, back=None, special=0):
 
 
 for i in range(rooms):
-    line(2 * i, 2 * i + 1, i, i - 1 if i else None)
-    line(2 * i + 1, 2 * i + 3, i)
+    if i in apart:
+        line(2 * i + 1, 2 * i, i - 1)
+    line(2 * i, 2 * i + 1, i, i - 1 if i and i not in apart else None)
+    line(2 * i + 1, 2 * i + 3, i, air=tells.get(i))
     line(2 * i + 2, 2 * i, i)
 line(2 * rooms + 1, 2 * rooms, rooms - 1, special=11)
 
+where = (1152, 256)
 things = [(64, 256, 0, 1), (64, 320, 0, 2), (64, 192, 0, 3), (64, 128, 0, 4)]
 things += [(1000, 64 + 96 * i, 180, 11) for i in range(4)]
 things += [(160, 480, 0, 2008)]  # shells
-if not plain:
+if storeys:
+    things += [(*where, 0, 5150, 120), (*where, 0, 5151), (1600, 400, 180, 5170), (1600, 400, 180, 5171)]
+elif not plain:
     things += [(544, 256, 0, 5150), (1120, 256, 0, 5151), (272, 256, 0, 5160), (816, 256, 0, 5161)]
     things += [(740, 400, 180, 5170), (1340, 400, 180, 5171)]
 
@@ -59,17 +76,18 @@ for s in segs:
     subs += struct.pack("<2h", len(s), first)
     first += len(s)
 lumps = [
-    ("THINGS", b"".join(struct.pack("<5h", x, y, a, t, 7) for x, y, a, t in things)),
+    ("THINGS", b"".join(
+        struct.pack("<7h6B", 0, x, y, *(z or [0]), a, t, 0x07E7, *[0] * 6) if storeys else struct.pack("<5h", x, y, a, t, 7) for x, y, a, t, *z in things)),
     ("LINEDEFS", b"".join(lines)),
     ("SIDEDEFS", b"".join(sides)),
     ("VERTEXES", b"".join(struct.pack("<hh", *p) for p in points)),
     ("SEGS", b"".join(s for room in segs for s in room)),
     ("SSECTORS", subs),
     ("NODES", nodes),
-    ("SECTORS", b"".join(struct.pack("<hh8s8shhh", 0, 128 if i % 2 else 160, b"FLOOR4_8", b"CEIL3_5", 200, 0, 0) for i in range(rooms))),
-    ("REJECT", b"\0" * 4),
+    ("SECTORS", b"".join(struct.pack("<hh8s8shhh", low, high, b"FLOOR4_8", b"CEIL3_5", 200, 0, tag) for low, high, tag in floors)),
+    ("REJECT", b"\0" * ((rooms * rooms + 7) // 8)),
     ("BLOCKMAP", b""),
-]
+] + ([("BEHAVIOR", b"ACS\0\x10\0\0\0" + b"\0" * 16)] if storeys else [])
 body, table = b"", b""
 for lump, data in [x for name in names for x in [(name, b"")] + lumps]:
     table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())

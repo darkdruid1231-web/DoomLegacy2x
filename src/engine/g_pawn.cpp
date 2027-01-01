@@ -981,7 +981,9 @@ void PlayerPawn::Move()
         const int raw_s = demoplayback ? player->demo_raw_side : 0;
         // hexen and heretic P_MovePlayer: full thrust only on the ground (or flying)
         const bool og = (pos.z <= floorz) || (eflags & (MFE_ONMOBJ | MFE_FLY)) || (cheats & CF_FLYAROUND) ||
-                        h_onmobj; // vanilla Heretic: MF2_ONMOBJ is never cleared
+                        h_onmobj || // vanilla Heretic: MF2_ONMOBJ is never cleared
+                        // deep water is Legacy's own: arms and legs push there, as in the Doom games
+                        ((eflags & MFE_UNDERWATER) && game.demoversion >= LEGACY_VERSION);
         const bool hexen = (game.mode == gm_hexen);
         // vanilla P_Thrust looks the direction up in the fine tables (angle >> 19), which quantises it
         auto fine_thrust = [&](angle_t a, fixed_t m)

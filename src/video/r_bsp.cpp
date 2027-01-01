@@ -1026,7 +1026,11 @@ void Rend::R_Prep3DFloors(sector_t *sector)
             }
         }
         if (!best)
+        {
+            // two with their tops at the same height share one entry: there are fewer than were counted
+            sector->numlights = i;
             return;
+        }
 
         sector->lightlist[i].height = maxheight = bestheight;
         //    if(best->flags & FF_FOG && *best->topheight == bestheight)
