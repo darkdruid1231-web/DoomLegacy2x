@@ -212,7 +212,6 @@ export util_objects = \
 	$(objdir)/vfile.o \
 	$(objdir)/wad.o \
 	$(objdir)/w_wad.o \
-	$(objdir)/z_ascache.o \
 	$(objdir)/z_cache.o \
 	$(objdir)/z_zone.o
 

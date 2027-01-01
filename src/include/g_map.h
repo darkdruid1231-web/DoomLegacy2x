@@ -601,7 +601,6 @@ class Map
     void ArchiveHereticAmbient(class LArchive &a);
 
     // elsewhere, usually former R_* functions
-    void PrecacheMap();
 
     // in p_polyobj.cpp
     map<unsigned, polyobj_t *> PO_map;
