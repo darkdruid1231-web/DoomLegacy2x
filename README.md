@@ -278,9 +278,9 @@ About 500 tests are registered (unit tests with GoogleTest, engine-level tests t
 
 ### 1x parity tests
 
-Much of the compatibility work is checked against Doom Legacy 1.48.18 ("1x"). A patched reference build of 1x and the 2x engine are run headless on the same scenario PWADs (patrol, combat, MBF monsters, bots with pickups, doors and missiles) and their per-tic state dumps are compared: RNG index, actor positions, bot node graphs, found paths and the ticcmds a bot builds. Set `DL_1X_DIR` to the 1x reference build to enable them; without it they skip. Setup and the list of scenarios are in [`src/tests/parity/README.md`](src/tests/parity/README.md).
+Much of the compatibility work is checked against Doom Legacy 1.48.18 ("1x"). A patched reference build of 1x played a set of demos and scenario PWADs once, and what it did is recorded in `src/tests/parity/recorded`. The tests run the 2x engine headless on the same demos and PWADs (patrol, combat, MBF monsters, bots with pickups, doors and missiles) and compare its per-tic state dumps with the recordings: RNG index, actor positions, bot node graphs, found paths and the ticcmds a bot builds. They need the shareware `DOOM1.WAD`, which `src/get_test_data.sh` fetches, and not 1x itself. Set `DL_1X_DIR` to a 1x reference build to run 1x beside 2x instead. Setup and the list of scenarios are in [`src/tests/parity/README.md`](src/tests/parity/README.md).
 
-These tests are driven by Python scripts, so they run on Windows as well as Linux (the few that need a 1x reference build and an X server skip without them). The Windows build leaves out the tests that need POSIX sockets.
+These tests are driven by Python scripts, so they run on Windows as well as Linux (a test that lacks an input, such as a commercial WAD, skips). The Windows build leaves out the tests that need POSIX sockets.
 
 ## Documentation
 

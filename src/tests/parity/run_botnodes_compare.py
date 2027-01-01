@@ -11,7 +11,7 @@ import tempfile
 import dltest
 import ref1x
 
-iwad, d1, d2 = [os.path.abspath(dltest.arg(i)) for i in (1, 2, 3)]
+iwad, d1, d2 = ref1x.directories()
 ref1x.need_hook(d1, "DL_BOTNODES")
 EP, MAP = int(dltest.arg(4, "1")), int(dltest.arg(5, "1"))
 W = dltest.workdir(keep=tempfile.mkdtemp())
@@ -22,8 +22,8 @@ def path(name):
 
 
 config = ref1x.empty_config(W)
-dltest.run([dltest.exe(d1), "-iwad", iwad, "-nosound", "-warp", EP, MAP, "+exec", config], cwd=d1, limit=120,
-           env=ref1x.env(DL_BOTNODES=path("n1.txt"), DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=3))
+ref1x.play("botnodes-e%dm%d" % (EP, MAP), d1, iwad, ["-nosound", "-warp", EP, MAP, "+exec", config], cwd=W,
+           limit=120, hooks={"DL_MAXTICS": 3}, outputs={"DL_BOTNODES": path("n1.txt")})
 # 2x -warp takes the mapinfo map number (ep*10+map)
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", "3", "-statedump", "s2.txt", "-botnodes", "n2.txt",
             "-iwad", iwad, "-file", dltest.legacy_wad(d2), "-nosound", "-warp", EP * 10 + MAP],

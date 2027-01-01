@@ -2,7 +2,7 @@
 """Replay the stock demo DEMO<k> in 1x (reference build with ref1x.patch) and in headless 2x for N
 tics and require identical state dumps (player position, monsters, RNG index).
 
-Usage: run_demo_test.py <DOOM1.WAD> <2x dir> [demo=1] [tics=730]   (1x reference build: $DL_1X_DIR)
+Usage: run_demo_test.py <DOOM1.WAD> <2x dir> [demo=1] [tics=730]   (1x: see ref1x.py)
 """
 import os
 import struct
@@ -34,9 +34,9 @@ else:
 # -timedemo -nodraw runs 1x as fast as it can and skips the draw.  -playdemo on that build spawns
 # an extra voodoo doll at the origin on a later respawn; -timedemo does not, and that is the run
 # 2x matches.  DEMO1 is 5025 tics.
-dltest.run([dltest.exe(d1), "-iwad", iwad, "-file", dltest.legacy_wad(d1), "-nosound", "-nodraw",
-            "-timedemo", "demo" + K], cwd=W, limit=240,
-           env=ref1x.env(DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=N))
+ref1x.play("%s-demo%s" % (os.path.splitext(os.path.basename(iwad))[0].lower(), K), d1, iwad,
+           ["-file", ref1x.LEGACY, "-nosound", "-nodraw", "-timedemo", "demo" + K], cwd=W, limit=240,
+           hooks={"DL_MAXTICS": N}, outputs={"DL_STATEDUMP": path("s1.txt")})
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", N, "-statedump", "s2.txt", "-iwad", iwad,
             "-file", dltest.legacy_wad(d2), "-nosound", "-playdemo", "demo" + K],
            cwd=W, limit=240, env=dltest.environment(headless=False))

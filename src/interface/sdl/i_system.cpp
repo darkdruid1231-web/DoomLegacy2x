@@ -785,8 +785,7 @@ ticcmd_t *I_BaseTiccmd()
     return &emptycmd;
 }
 
-/// returns time in 1/TICRATE second tics
-tic_t I_GetTics()
+bool I_VirtualClock()
 {
     // headless and -framedump: virtual clock, one tic per call, so the loop never sleeps.  A
     // headless netgame keeps real time, as its timeouts are about the other machines.
@@ -795,7 +794,13 @@ tic_t I_GetTics()
     static const bool netgame_run =
         M_CheckParm("-connect") || M_CheckParm("-server") || M_CheckParm("-dedicated") ||
         M_CheckParm("-keys"); // a netgame can be started from the menus
-    if ((headless::Active() && !netgame_run) || FrameDump_FastClock())
+    return (headless::Active() && !netgame_run) || FrameDump_FastClock();
+}
+
+/// returns time in 1/TICRATE second tics
+tic_t I_GetTics()
+{
+    if (I_VirtualClock())
     {
         static tic_t virt = 0;
         return virt++;

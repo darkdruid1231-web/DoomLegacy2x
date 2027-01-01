@@ -11,7 +11,7 @@ import tempfile
 import dltest
 import ref1x
 
-iwad, d1, d2 = [os.path.abspath(dltest.arg(i)) for i in (1, 2, 3)]
+iwad, d1, d2 = ref1x.directories()
 N = dltest.arg(4, "400")
 W = dltest.workdir(keep=tempfile.mkdtemp())
 
@@ -23,9 +23,10 @@ def path(name):
 if dltest.run(dltest.script("mk_bot_wad.py", iwad, path("b.wad")), log=path("mk.log")) != 0:
     dltest.fail("no test map\n" + dltest.read(path("mk.log")))
 config = ref1x.empty_config(W)
-dltest.run([dltest.exe(d1), "-iwad", iwad, "-file", path("b.wad"), "-nosound", "-warp", "1", "1", "+exec", config],
-           cwd=d1, limit=120, env=ref1x.env(DL_ADDBOT_TIC=6, DL_CMDDUMP=path("c1.txt"), DL_LOOKDUMP=path("k1.txt"),
-                                            DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=N))
+ref1x.play("botcmd-" + (os.environ.get("BOT_SCENARIO") or "pickups"), d1, iwad,
+           ["-file", path("b.wad"), "-nosound", "-warp", "1", "1", "+exec", config], cwd=W, limit=120,
+           hooks={"DL_ADDBOT_TIC": 6, "DL_MAXTICS": N},
+           outputs={"DL_CMDDUMP": path("c1.txt"), "DL_LOOKDUMP": path("k1.txt"), "DL_STATEDUMP": path("s1.txt")})
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", N, "-statedump", "s2.txt", "-cmddump", "c2.txt",
             "-lookdump", "k2.txt", "-stalecost", "-addbottic", "5", "-iwad", iwad, "-file", dltest.legacy_wad(d2),
             "b.wad", "-nosound", "-warp", "1"], cwd=W, limit=120, env=dltest.environment(headless=False))

@@ -12,6 +12,8 @@ the scene fails and --png-on-fail is set.
       --bin1 DIR/doomlegacy --legacy1 DIR/legacy.wad \\
       --bin2 DIR/doomlegacy --legacy2 DIR/legacy.wad [--wads common/wads] [--png out.png]
 
+Without --bin1 and --legacy1 the 1.x frame is the recorded one (ref1x.py).
+
 Exit 0 pass, 1 over tolerance, 2 run error, 77 missing input (ctest skip).
 """
 import argparse
@@ -22,6 +24,8 @@ import subprocess
 import sys
 import tempfile
 import zlib
+
+import ref1x
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STBAR = 32  # status-bar height at 320x200; scaled by height/200
@@ -53,7 +57,7 @@ SCENES = {
         "thr": 8,
         "mae": 2.5,
         "pct": 8.0,
-        "gl_mae": 6.8,
+        "gl_mae": 7.5,  # the weapon stands on the status bar here, 1.x has it 16 rows of 200 lower
         "gl_pct": 55.0,
         "view_only": False,
     },
@@ -496,12 +500,15 @@ def _run(args, sc, scene):
         # 4:3, where the two agree on shape.  In a wider window 2.x widens the view (Hor+) and
         # keeps the HUD 4:3 while 1.x stretches both, which swamped every other difference.
         w, h = 640, 480
-    for label, path in (("iwad", args.iwad), ("1x", args.bin1), ("2x", args.bin2),
-                        ("legacy1", args.legacy1), ("legacy2", args.legacy2)):
+    live = bool(args.bin1 and args.legacy1)
+    needed = [("iwad", args.iwad), ("2x", args.bin2), ("legacy2", args.legacy2)]
+    if live:
+        needed += [("1x", args.bin1), ("legacy1", args.legacy1)]
+    for label, path in needed:
         if not path or not os.path.isfile(path):
             print("skipped: missing %s" % label)
             return 77
-    if not os.access(args.bin1, os.X_OK) or not os.access(args.bin2, os.X_OK):
+    if (live and not os.access(args.bin1, os.X_OK)) or not os.access(args.bin2, os.X_OK):
         print("skipped: engine is not executable")
         return 77
     pwad_src = None
@@ -516,7 +523,7 @@ def _run(args, sc, scene):
         # Loaded before the map, so the spawn frame is not covered by the
         # loading-message overlay and a stray mouse delta cannot turn the player.
         gl = getattr(args, "renderer", "soft") == "gl"
-        if gl and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        if gl and live and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
             print("skipped: OpenGL capture needs a display (Xvfb)")
             return 77
         open(cfg, "w").write(
@@ -525,7 +532,7 @@ def _run(args, sc, scene):
             + (sc.get("cfg") or ""))
         os.mkdir(os.path.join(work, "h1"))
         os.mkdir(os.path.join(work, "h2"))
-        files1 = [args.legacy1]
+        files1 = [args.legacy1] if live else []
         files2 = [args.legacy2]
         if pwad_src:
             pwad = pwad_src
@@ -546,14 +553,14 @@ def _run(args, sc, scene):
                 "-window", "-config", cfg]
         if gl:
             base.append("-opengl")
-        cmd1 = [args.bin1] + base + ["-home", os.path.join(work, "h1"), "-file"] + files1 + extra1
-        cmd1 += ["+gamma", "0", "+viewsize", "10", "+fullscreen", "0"]
+        end1 = extra1 + ["+gamma", "0", "+viewsize", "10", "+fullscreen", "0"]
+        cmd1 = [args.bin1] + base + ["-home", os.path.join(work, "h1"), "-file"] + files1 + end1
         cmd2 = [args.bin2] + base + ["-nomouse", "-home", os.path.join(work, "h2"), "-file"] + files2 + extra2
         cmd2 += ["-framedump", ppm2, "-frametic", str(sc.get("tic2", tic)),
                  "+gamma", "0", "+viewsize", "10", "+scalestatusbar", "0"]  # 1.x's default
-        hook = ensure_hook()
         env1 = os.environ.copy()
-        env1["LD_PRELOAD"] = hook
+        if live:
+            env1["LD_PRELOAD"] = ensure_hook()
         env1["DL_FRAMEFILE"] = ppm1
         env1["DL_FRAMETIC"] = str(sc.get("tic1", tic))
         env1["DL_FAST"] = "1"
@@ -569,21 +576,21 @@ def _run(args, sc, scene):
                 e["LIBGL_ALWAYS_SOFTWARE"] = "1"
                 e["GALLIUM_DRIVER"] = "llvmpipe"
 
-        def attempt(env, cmd, ppm, tag, dummy, quiet):
+        def attempt(env, cmd, ppm, tag, driver, quiet):
             e = env.copy()
-            if dummy:
-                e["SDL_VIDEODRIVER"] = "dummy"
+            if driver:
+                e["SDL_VIDEODRIVER"] = driver
             else:
                 e.pop("SDL_VIDEODRIVER", None)
-            logpath = os.path.join(work, "%s-%s.log" % (tag, "dummy" if dummy else "x"))
+            logpath = os.path.join(work, "%s-%s.log" % (tag, driver or "x"))
             got, _rc = capture_one(tag, cmd, e, work, ppm, args.timeout, quiet=quiet, logpath=logpath)
             return got, logpath
 
-        # OpenGL needs a real GLX context. The dummy video driver cannot provide one.
-        first_dummy = not gl
-        ok2, log2 = attempt(env2, cmd2, ppm2, "2x", first_dummy, True)
+        # The dummy video driver has no OpenGL: SDL 3 (2.x) has the offscreen driver for that,
+        # SDL 1.2 (1.x) needs a display.
+        ok2, log2 = attempt(env2, cmd2, ppm2, "2x", "offscreen" if gl else "dummy", True)
         if not ok2:
-            ok2, log2 = attempt(env2, cmd2, ppm2, "2x", False, False)
+            ok2, log2 = attempt(env2, cmd2, ppm2, "2x", None, False)
             if not ok2:
                 if gl and gl_unavailable(log2):
                     print("skipped: OpenGL context is not available")
@@ -591,9 +598,15 @@ def _run(args, sc, scene):
                 print("capture failed in %s" % work)
                 os.environ["DL_FRAME_KEEP"] = "1"
                 return 2
-        ok1, log1 = attempt(env1, cmd1, ppm1, "1x", first_dummy, True)
+        name = "frame-%s%s" % ("gl-" if gl else "", scene)
+        about = {"iwad": ref1x.sha1(args.iwad),
+                 "recipe": ref1x.recipe([w, h, "gl" if gl else "soft", cfg] + files1[1 if live else 0:] + end1,
+                                        work, {"DL_FRAMETIC": env1["DL_FRAMETIC"]})}
+        if not live:
+            ref1x.restore(name, about, [ppm1, ppm1 + ".meta"])
+        ok1, log1 = (True, None) if not live else attempt(env1, cmd1, ppm1, "1x", None if gl else "dummy", True)
         if not ok1:
-            ok1, log1 = attempt(env1, cmd1, ppm1, "1x", False, False)
+            ok1, log1 = attempt(env1, cmd1, ppm1, "1x", None, False)
             if not ok1:
                 if gl and gl_unavailable(log1):
                     print("skipped: OpenGL context is not available")
@@ -601,7 +614,8 @@ def _run(args, sc, scene):
                 print("capture failed in %s" % work)
                 os.environ["DL_FRAME_KEEP"] = "1"
                 return 2
-        png = args.png
+        if live and os.environ.get("DL_1X_RECORD"):
+            ref1x.save(name, about, [ppm1, ppm1 + ".meta"])
         mae_lim = sc["gl_mae"] if gl else sc["mae"]
         pct_lim = sc["gl_pct"] if gl else sc["pct"]
         title = "%s (%s%s)" % (scene, "GL " if gl else "", sc["blurb"])
@@ -705,8 +719,8 @@ def main(argv):
     u.add_argument("--scene", required=True, choices=sorted(SCENES))
     u.add_argument("--renderer", choices=("soft", "gl"), default="soft")
     u.add_argument("--iwad", required=True)
-    u.add_argument("--bin1", required=True)
-    u.add_argument("--legacy1", required=True)
+    u.add_argument("--bin1", default=None)
+    u.add_argument("--legacy1", default=None)
     u.add_argument("--bin2", required=True)
     u.add_argument("--legacy2", required=True)
     u.add_argument("--wads", default=os.path.join(HERE, "..", "..", "..", "common", "wads"))

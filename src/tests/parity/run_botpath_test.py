@@ -2,8 +2,7 @@
 """Build the bot FindPath result of one map in 1x and 2x and pass only when they agree.
 
 Usage: run_botpath_test.py <episode> <map> <DOOM1.WAD> <2x dir>
-Needs a 1x reference build (see README.md) in $DL_1X_DIR and an X server for it.  Exit 77 (skip)
-otherwise.
+1x is the recording of it, or a reference build in $DL_1X_DIR (see ref1x.py).
 """
 import sys
 

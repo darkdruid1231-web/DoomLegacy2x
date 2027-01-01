@@ -299,9 +299,9 @@ Each skip is narrow and names the reason. CTest skip code is 77; GoogleTest uses
 |------|----------------|-----|
 | `netaddr_gtest` / `NetAddr.UnresolvableNameInvalid` | Some sandboxes resolve every hostname, including `.invalid`. The empty-address case still runs. | this section |
 | `parity_doom2_demo3` second life | 1.48.18 spawns extra voodoo dolls on MAP26 reload. First life must still match. | Registered Doom and Doom II demos, above |
-| `parity_botnodes_*`, `parity_botpath_*`, `parity_botcmd*` | Skip when the 1.48.18 binary has no `DL_BOTNODES` / `DL_BOTPATH` / `DL_LOOKDUMP` hook. Rebuild with `ref1x.patch`. | `src/tests/parity/README.md` |
+| `parity_botnodes_*`, `parity_botpath_*`, `parity_botcmd*` | With `DL_1X_DIR`: skip when that binary has no `DL_BOTNODES` / `DL_BOTPATH` / `DL_LOOKDUMP` hook. Rebuild with `ref1x.patch`. | `src/tests/parity/README.md` |
 | `gl_vs_soft_parity` | Skip when OpenGL cannot start (`Could not set OpenGL vidmode`). | this section |
-| `chex_smoke`, `phobia_regression`, `parity_gl_frame_*` | Skip when the extra WAD, IWAD, 1.48.18 tree, or GL/Xvfb input is missing. | `AGENTS.md` |
+| `chex_smoke`, `phobia_regression`, `parity_gl_frame_*` | Skip when the extra WAD, IWAD, or OpenGL is missing. | `AGENTS.md` |
 | Hexen synth map with no lump after warp resolve | Skip 77 if the IWAD has neither `MAP##` nor a `warptrans` for that number. | Hexen random-input comparison, above |
 | `parity_hexen_synth_c2_m7s8` | Mage MAP13 seed 8 diverges at tic 1062. The case stays registered. | Hexen random-input comparison, above |
 | `modern_menus_episodes`, `slopes` | Skip when the IWAD is not Freedoom: Doom already has episode pictures, and the slope walk is cut from Freedoom E1M1. | this section |

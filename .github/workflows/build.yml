@@ -79,11 +79,12 @@ jobs:
       run: sh src/get_test_data.sh src/build-windows
 
     # The daily run tests this build on other machines, at the same path.  Object files are
-    # only needed for linking, so they stay behind.
+    # only needed for linking, so they stay behind.  So does the shareware Doom, which is not ours to
+    # hand out: the comparisons with 1.48.18 run in pull requests and with the sanitizers.
     - name: Pack the build for the test machines
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       shell: msys2 {0}
-      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' -C src build-windows
+      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' --exclude=shareware -C src build-windows
 
     - name: Hand the build to the test machines
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -238,10 +239,11 @@ jobs:
       run: sh src/get_test_data.sh src/build-linux
 
     # The daily run tests this build on other machines, at the same path.  Object files are
-    # only needed for linking, so they stay behind.
+    # only needed for linking, so they stay behind.  So does the shareware Doom, which is not ours to
+    # hand out: the comparisons with 1.48.18 run in pull requests and with the sanitizers.
     - name: Pack the build for the test machines
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' -C src build-linux
+      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.obj' --exclude='*.a' --exclude=shareware -C src build-linux
 
     - name: Hand the build to the test machines
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

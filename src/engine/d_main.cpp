@@ -319,6 +319,11 @@ void D_DoomLoop()
         tic_t elapsed = now - oldtics;
         oldtics = now;
 
+        // The virtual clock moves on at every look at it, also the network code's: still one tic
+        // at a time, or bots and players would get one command for several tics
+        if (elapsed > 1 && I_VirtualClock())
+            elapsed = 1;
+
         // With smooth motion a level is drawn between tics as well, as often as the frame limit lets it
         const bool between = Interp_Active() && game.state == GameInfo::GS_LEVEL;
 
