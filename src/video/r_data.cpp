@@ -23,6 +23,7 @@
 
 #include "safe/gl.h"
 
+#include <array>
 #include <math.h>
 #include <png.h>
 
@@ -104,18 +105,18 @@ Texture *texture_cache_t::LoadLump(const char *name, int lump)
     // format...
     Texture *t = NULL;
 
-    byte data[8]{};
+    std::array<byte, 12> data{};
     fc.ReadLumpHeader(lump, &data, sizeof(data));
     int size = fc.LumpLength(lump);
     int name_len = strlen(name);
 
     // Good texture formats have magic numbers. First check if they exist.
-    if (!png_sig_cmp(data, 0, sizeof(data)))
+    if (data.at(0) == 0x89 && data.at(1) == 'P' && data.at(2) == 'N' && data.at(3) == 'G')
     {
         // it's PNG
         t = new PNGTexture(name, lump);
     }
-    else if (data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff && data[3] == 0xe0)
+    else if (data.at(0) == 0xff && data.at(1) == 0xd8 && data.at(2) == 0xff && data.at(3) == 0xe0)
     {
         // it's JPEG/JFIF
         t = new JPEGTexture(name, lump);
@@ -144,7 +145,9 @@ Texture *texture_cache_t::LoadLump(const char *name, int lump)
             I_Error("Size of AUTOPAGE (%d bytes) must be a multiple of 320!\n", size);
         t = new LumpTexture(name, lump, 320, size / 320);
     }
-    else if (data[2] == 0 && data[6] == 0 && data[7] == 0)
+    // a patch_t 256 high has the same zeros, but its first column comes right after the table
+    else if (data.at(2) == 0 && data.at(6) == 0 && data.at(7) == 0 &&
+             data.at(8) + (data.at(9) << 8) + (data.at(10) << 16) != 8 + 4 * (data.at(0) + (data.at(1) << 8)))
     {
         // likely a pic_t (the magic number is inadequate)
         CONS_Printf("A pic_t image '%s' was found, but this format is no longer supported.\n",

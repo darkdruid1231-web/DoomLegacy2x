@@ -153,7 +153,7 @@ These were verified by direct comparison of 1x 1.48.18 sources against the curre
 - `r_splats.cpp` matches 1x size and function; `maxsplats` cvar is ignored.
 - `r_skygen.cpp` is the 1.48.18 blob-enclosure generator (merge, enclosure, `edge_by_slope`, star modes). The drawer samples the generated 240-row columns.
 - Software coronas use the per-sprite light table (colour, radius, flicker). `S_SKIN` skins supply a sprite, a colour translation, and the ten player-sound replacements in software mode.
-- `cv_watereffect` / `cv_fogeffect` select 1.x effects. Linedefs 300–304 fill the effect table. Fog uses a fog span; swimmable non-fog floors use the screen-copy water span after sprites.
+- `cv_watereffect` / `cv_fogeffect` select 1.x effects. Linedefs 300–304 fill the effect table. Fog uses a fog span; translucent swimmable floors use the screen-copy water span, far to near with the other 3D floors.
 - See `REMAINING_GAPS.md` Priority 2 for details.
 
 ### Linedef specials
