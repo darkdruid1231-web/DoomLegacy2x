@@ -142,11 +142,15 @@ struct pawn_info_t
                 {MT_PLAYER_FIGHTER, PCLASS_FIGHTER, wp_fpunch, 0, MT_NONE},
                 {MT_PLAYER_CLERIC, PCLASS_CLERIC, wp_cmace, 0, MT_NONE},
                 {MT_PLAYER_MAGE, PCLASS_MAGE, wp_mwand, 0, MT_NONE},
-                {MT_PIGPLAYER, PCLASS_PIG, wp_snout, 0, MT_NONE}};
+                {MT_PIGPLAYER, PCLASS_PIG, wp_snout, 0, MT_NONE}, // 40
+
+                // only for pictures in the menus
+                {MT_ETTIN, PCLASS_NONE, wp_none, 0, MT_NONE},
+                {MT_CENTAUR, PCLASS_NONE, wp_none, 0, MT_NONE}};
 
 void MakePawnAIs()
 {
-    for (int i = 0; i <= 40; i++)
+    for (int i = 0; i <= 42; i++)
     {
         pawn_info_t *x = &pawndata[i];
         ActorInfo *ai = aid[x->mt];

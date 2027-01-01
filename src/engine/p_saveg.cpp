@@ -2373,12 +2373,12 @@ void Map::SerializeExact(LArchive &a)
     if (dogs >> 24 & 1)
     {
         // the match of assault; its goals are the posts
-        int places = match.defend.size(), back = match.back.size();
-        a << places << back << match.goals << match.gate << match.phase << match.round << match.next << match.clock << match.used << match.result;
+        int places = match.defend.size(), men = match.men.size();
+        a << places << men << match.goals << match.gate << match.phase << match.round << match.next << match.clock << match.used << match.result;
         match.defend.resize(places);
-        match.back.resize(back);
-        for (int &tic : match.back)
-            a << tic;
+        match.men.resize(men);
+        for (assault::Man &m : match.men)
+            a << m.back << m.side;
         a << match.begin.x << match.begin.y << match.begin.height << match.begin.angle;
         for (assault::Start &t : match.defend)
             a << t.x << t.y << t.height << t.angle;

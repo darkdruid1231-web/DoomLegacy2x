@@ -130,6 +130,13 @@ struct Mark
     Start at;
 };
 
+/// What is known of a player.
+struct Man
+{
+    int back = 0; ///< when they can come back, a tic of the map
+    int side = 0; ///< for whom they came in
+};
+
 /// The state of a match on a map.  Its goals are Map::posts.
 struct Match
 {
@@ -144,23 +151,31 @@ struct Match
     int used = 0;  ///< tics since the gate has opened
     int result = OPEN;
     std::array<Done, 2> done; ///< by round
-    std::vector<int> back;    ///< by player number: when they can come back, a tic of the map
+    std::vector<Man> men;     ///< by player number
 
     bool On() const { return goals > 0; }
-    int BackAt(int player) const { return player >= 0 && size_t(player) < back.size() ? back.at(player) : 0; }
-    void Wait(int player, int until)
+    Man Of(int player) const { return player >= 0 && size_t(player) < men.size() ? men.at(player) : Man(); }
+    void Set(int player, const Man &m)
     {
         if (player < 0)
             return;
-        if (size_t(player) >= back.size())
-            back.resize(player + 1);
-        back.at(player) = until;
+        if (size_t(player) >= men.size())
+            men.resize(player + 1);
+        men.at(player) = m;
+    }
+    void Wait(int player, int until)
+    {
+        Man m = Of(player);
+        m.back = until;
+        Set(player, m);
     }
     /// Blue begins.
     int Attacker() const { return round ? sides::RED : sides::BLUE; }
     int Defender() const { return round ? sides::BLUE : sides::RED; }
     /// The side that has won, or EITHER.
     int Winner() const { return result == FIRST ? sides::BLUE : result == SECOND ? sides::RED : sides::EITHER; }
+    /// Tics until this player can come back.
+    int BackIn(int player, int maptic) const { return std::max(0, Of(player).back - maptic); }
     /// Nobody can hurt anybody.
     bool Peace() const { return On() && phase != FIGHT; }
 };

@@ -12,6 +12,8 @@
 #include <string>
 
 #include "m_fixed.h"
+#include "safe/cstr.h"
+#include "sides.h"
 #include "vect.h"
 
 #include "splitlayout.h"
@@ -49,7 +51,7 @@ void Chosen(float x, float y, float w, float h, bool fade);
 void Fit(canvas::Font f, float size, float x, float y, float w, Rgb c, std::string s);
 void Centred(canvas::Font f, float size, float mid, float y, Rgb c, const std::string &s);
 /// A player, running on the spot.
-void DrawMarine(int ptype, int color, float x, float y, float w, float h);
+void DrawMarine(int ptype, int color, float x, float y, float w, float h, int turn = 0);
 /// The buttons of a controller are named, not keys.
 bool PadNames();
 std::string KeyNames(short (&gc)[2]);
@@ -74,6 +76,7 @@ struct Spot
 Spot InView(const PlayerInfo *p, const vec_t<fixed_t> &at);
 bool Flags(const PlayerInfo *p); ///< plays for them now
 bool Posts(const PlayerInfo *p); ///< and for those of domination
+bool Goals(const PlayerInfo *p); ///< and for the goals of assault
 bool Dead(const PlayerInfo *p);
 modern::Rgb ColorOf(int color);
 /// A flag of 26 x 32: in white when it stands in its base, else only its outline.
@@ -81,6 +84,24 @@ void DrawFlag(float x, float y, bool home, float size = 1);
 /// Over the views.
 /// The sign of a post of domination, <s> high.
 void DrawPost(float x, float y, float s, int post, int owner, int taker, float part);
+/// The same with any name on it.  \p later: it does not count yet.
+void DrawSign(float x, float y, float s, const std::string &name, int owner, int taker, float part, bool later = false);
+/// A goal of assault: done, fought for, or later.
+void DrawGoal(float x, float y, float s, const class Map *m, int goal);
+/// How much of it is done.
+float GoalPart(const class Map *m, int goal);
+void DrawGoalScores(const PlayerInfo *me, const PlayerInfo *any, float right, float middle, float y);
+/// The name of a side.
+inline std::string SideName(int side)
+{
+    return safe::text(sides::Name(side));
+}
+/// A sword for who attacks, a shield for who defends.
+void DrawRole(bool attacks, float x, float y, float s);
+/// At the end: both rounds, 146 high.
+void DrawRounds(float x, float y, float w);
+void DrawWait(const PlayerInfo *p, float x, float y, float w, bool split);
+void DrawChange(const PlayerInfo *me, const class Map *m, float middle, float y);
 void DrawFlagMarks();
 void DrawFlagNews();
 void ForgetFlagMarks();

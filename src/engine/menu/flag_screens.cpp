@@ -4,9 +4,9 @@
 // GNU General Public License v2 or later.
 //-----------------------------------------------------------------------------
 /// \file
-/// \brief Capture the flag and domination: where the flags and posts are, and what just happened to them.
+/// \brief Capture the flag, domination and assault: where the flags, posts and goals are, and what just happened to them.
 ///
-/// Read off the map whenever a view is drawn; the rules (ctf.cpp, dom.cpp) know nothing of it.
+/// Read off the map whenever a view is drawn; the rules (ctf.cpp, dom.cpp, assault.cpp) know nothing of it.
 
 #include "match_screens.h"
 
@@ -22,6 +22,7 @@
 #include "g_game.h"
 #include "g_input.h"
 #include "g_map.h"
+#include "g_mapinfo.h"
 #include "g_pawn.h"
 #include "g_player.h"
 #include "g_team.h"
@@ -47,21 +48,24 @@ struct Mark
     int edge;   ///< -1 left, 1 right, 0 it is in the view
     int side;
     std::string text;
-    int post;   ///< -1, or a post of domination, which <side> has
+    int post;   ///< -1, or a post of domination or a goal, which <side> has
     int taker;  ///< who is taking that
     float part; ///< and how far they are
+    std::string name; ///< of the post
 };
 static std::vector<Mark> marks;
 
 /// What one player saw of the flags last, and what they are told about it.
 struct News
 {
-    const Map *map = NULL;
+    int map = -1, seen = 0; ///< the number of the level, and the last maptic
     int state[sides::NUM_SIDES] = {}, carrier[sides::NUM_SIDES] = {}, score[sides::NUM_SIDES] = {};
     int captures = 0;
     int owner[dom::MOST] = {};
     int all = sides::EITHER; ///< who has every post
     int post = -1;           ///< the one it is about
+    int phase = 0, next = 0; ///< assault
+    bool last = false;       ///< the time is up
     int side = 0;            ///< whose color it has
     std::string head, sub;
     int until = 0, hint = 0; ///< maptic
@@ -85,21 +89,26 @@ static const char *Count(size_t n)
     return words[max(size_t(2), min(n, size_t(dom::MOST))) - 2];
 }
 
+/// Something new in large letters, for one player.
+static void Announce(int player, int now, int side, int post, const std::string &head, const std::string &sub)
+{
+    News n = news[player];
+    n.side = side;
+    n.post = post;
+    n.head = head;
+    n.sub = sub;
+    n.until = now + 4 * TICRATE;
+    news[player] = n;
+}
+
 static void WatchPosts(const PlayerInfo *p)
 {
     const Map *m = p->mp;
     News &n = news[p->number];
     const int now = m->maptic, own = p->team;
-    const bool first = n.map != m || n.until > now + 10 * TICRATE;
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE;
     if (first)
         n = News();
-    auto tell = [&](int side, int post, const std::string &head, const std::string &sub) {
-        n.side = side;
-        n.post = post;
-        n.head = head;
-        n.sub = sub;
-        n.until = now + 4 * TICRATE;
-    };
     int all = m->posts.front().owner;
     for (size_t i = 0; i < m->posts.size(); i++)
     {
@@ -110,9 +119,9 @@ static void WatchPosts(const PlayerInfo *p)
         {
             const std::string name = std::string("post ") + dom::Letter(i);
             if (owner == own && p->captures > n.captures)
-                tell(own, i, "You took " + name, "It scores for your side as long as you hold it");
+                Announce(p->number, now, own, i, "You took " + name, "It scores for your side as long as you hold it");
             else if (n.owner[i] == own)
-                tell(owner, i, "You lost " + name, std::string(sides::Name(owner)) + " has it now");
+                Announce(p->number, now, owner, i, "You lost " + name, std::string(sides::Name(owner)) + " has it now");
         }
         n.owner[i] = owner;
     }
@@ -120,20 +129,37 @@ static void WatchPosts(const PlayerInfo *p)
     {
         const std::string posts = std::string("all ") + Count(m->posts.size()) + " posts";
         if (all == own)
-            tell(all, 0, "Your side holds " + posts, "Keep them");
+            Announce(p->number, now, all, 0, "Your side holds " + posts, "Keep them");
         else
-            tell(all, 0, std::string(sides::Name(all)) + " holds " + posts, "Take one back");
+            Announce(p->number, now, all, 0, std::string(sides::Name(all)) + " holds " + posts, "Take one back");
     }
     n.all = all;
-    n.map = m;
+    n.map = m->info->mapnumber;
+    n.seen = now;
     n.captures = p->captures;
 }
 
-/// Standing in the ring, as the rules see it.
-static bool In(const PlayerInfo *p, const dom::Post &post)
+/// Puts a sign where a post is, or at the edge towards it.  \p text: what it says if it is in the view or not.
+static void PointTo(const PlayerInfo *p, const vec_t<fixed_t> &place, int owner, int taker, int number, const std::string &name, float part,
+                    const std::string &seen, const std::string &unseen)
 {
-    const int up = (p->pawn->pos.z - post.pos.z).floor();
-    return P_XYdist(p->pawn->pos, post.pos) <= dom::RING && up >= -dom::LOW && up <= dom::HIGH;
+    const float dx = (place.x - p->pov->pos.x).Float(), dy = (place.y - p->pov->pos.y).Float();
+    vec_t<fixed_t> at = place;
+    at.z += 72;
+    const Spot s = InView(p, at);
+    Mark k = {s.cell, s.x, s.y, 0, owner, s.shown ? seen : unseen, number, taker, part, name};
+    if (!s.shown)
+    {
+        const float yaw = float(p->pov->yaw) * float(M_PI / 2147483648.0);
+        k.edge = dx * sinf(yaw) - dy * cosf(yaw) < 0 ? -1 : 1;
+    }
+    marks.push_back(k);
+}
+
+static std::string Meters(const PlayerInfo *p, const vec_t<fixed_t> &place)
+{
+    const float dx = (place.x - p->pov->pos.x).Float(), dy = (place.y - p->pov->pos.y).Float();
+    return std::to_string(int(std::sqrt(dx * dx + dy * dy) / 32)) + " m";
 }
 
 /// The signs to the posts: a place is no secret, so both sides see them through walls.
@@ -145,13 +171,9 @@ static void LookForPosts(const PlayerInfo *p)
     for (size_t i = 0; i < p->mp->posts.size(); i++)
     {
         const dom::Post &post = p->mp->posts[i];
-        if (In(p, post))
+        if (p->mp->InRing(p, post.pos))
             continue;
-        const float dx = (post.pos.x - p->pov->pos.x).Float(), dy = (post.pos.y - p->pov->pos.y).Float();
-        const std::string meters = std::to_string(int(sqrtf(dx * dx + dy * dy) / 32)) + " m";
-        vec_t<fixed_t> at = post.pos;
-        at.z += 72;
-        const Spot s = InView(p, at);
+        const std::string meters = Meters(p, post.pos);
         std::string text;
         if (post.taker != sides::EITHER)
             text = std::string(sides::Name(post.taker)) + " is taking it";
@@ -160,15 +182,73 @@ static void LookForPosts(const PlayerInfo *p)
         else if (post.owner != sides::EITHER)
             text = std::string(sides::Name(post.owner)) + ", " + meters;
         else
-            text = s.shown ? "Take it" : "Nobody's, " + meters;
-        Mark k = {s.cell, s.x, s.y, 0, post.owner, text, int(i), post.taker, Part(post)};
-        if (!s.shown)
-        {
-            const float yaw = float(p->pov->yaw) * float(M_PI / 2147483648.0);
-            k.edge = dx * sinf(yaw) - dy * cosf(yaw) < 0 ? -1 : 1;
-        }
-        marks.push_back(k);
+            text = "Nobody's, " + meters;
+        PointTo(p, post.pos, post.owner, post.taker, i, std::string(1, dom::Letter(i)), Part(post), post.owner == sides::EITHER && post.taker == sides::EITHER ? "Take it" : text, text);
     }
+}
+
+static void WatchGoals(const PlayerInfo *p)
+{
+    const Map *m = p->mp;
+    const assault::Match &a = m->match;
+    News &n = news[p->number];
+    const int now = m->maptic;
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE, attacks = p->team == a.Attacker();
+    if (first)
+        n = News();
+    const std::string attacker = SideName(a.Attacker());
+    const int goals = a.goals, next = min(a.next, goals - 1);
+    const std::string on = "goal " + std::to_string(next + 1);
+    const bool last = a.phase == assault::FIGHT && !a.clock;
+    if (!first)
+    {
+        if (a.phase == assault::FIGHT && n.phase == assault::READY)
+            Announce(p->number, now, a.Attacker(), next, attacks ? "Attack!" : attacker + " attacks", attacks ? "Take " + on + ": stand in its ring" : "Keep them out of the ring of " + on);
+        else if (a.phase == assault::FIGHT && a.next > n.next)
+        {
+            const std::string fell = "oal " + std::to_string(a.next);
+            Announce(p->number, now, a.Attacker(), a.next - 1, !attacks ? "G" + fell + " is lost" : p->captures > n.captures ? "You took g" + fell : "G" + fell + " is done",
+                 attacks ? "On to " + on + ". Your side comes back here now" : "Fall back to " + on + (a.next == goals - 1 ? ", the last one" : ""));
+        }
+        else if (last && !n.last)
+            Announce(p->number, now, a.Defender(), next, attacks ? "Time is up" : attacker + " is in the ring",
+                 attacks ? "Stay in the ring: it goes on until it is empty" : "Time is up, but it goes on until the ring is empty");
+        if (a.phase == assault::OVER && n.phase != assault::OVER)
+        {
+            const assault::Done d = a.done.at(0), e = a.done.at(1);
+            const std::string score = SideName(sides::BLUE) + " " + std::to_string(d.goals) + ", " + SideName(sides::RED) + " " +
+                                      std::to_string(e.goals);
+            const int won = a.Winner();
+            Announce(p->number, now, won, max(0, a.next - 1), won == sides::EITHER ? std::string("It is a draw") : won == p->team ? std::string("Your side wins")
+                                                                                                          : SideName(won) + " wins",
+                 d.goals == e.goals && won != sides::EITHER ? "As many goals, but faster" : "Goals: " + score);
+        }
+    }
+    n.map = m->info->mapnumber;
+    n.seen = now;
+    n.phase = a.phase;
+    n.next = a.next;
+    n.last = last;
+    n.captures = p->captures;
+}
+
+/// The sign to the goal that is fought for, through walls for both sides.
+static void LookForGoals(const PlayerInfo *p)
+{
+    WatchGoals(p);
+    const assault::Match &a = p->mp->match;
+    if (Dead(p) || a.phase > assault::FIGHT)
+        return;
+    const vec_t<fixed_t> place = p->mp->posts.at(a.next).pos;
+    const int taker = p->mp->posts.at(a.next).taker;
+    if (p->mp->InRing(p, place))
+        return;
+    const std::string meters = Meters(p, place);
+    const std::string text = taker != sides::EITHER          ? SideName(taker) + " is taking it, " + meters
+                             : a.phase == assault::READY       ? "First goal, " + meters
+                             : p->team == a.Attacker()         ? "Take it, " + meters
+                                                               : "Defend it, " + meters;
+    PointTo(p, place, p->mp->posts.at(a.next).owner, taker, a.next, std::to_string(a.next + 1), GoalPart(p->mp, a.next), text, text);
 }
 
 static void Watch(const PlayerInfo *p)
@@ -177,21 +257,15 @@ static void Watch(const PlayerInfo *p)
     News &n = news[p->number];
     const int now = m->maptic, own = p->team, other = ctf::Other(own);
     // the first look, also after loading a game
-    const bool first = n.map != m || n.until > now + 10 * TICRATE;
+    const bool first = n.map != m->info->mapnumber || now < n.seen || now > n.seen + TICRATE;
     if (first)
         n = News();
-    auto tell = [&](int side, const std::string &head, const std::string &sub) {
-        n.side = side;
-        n.head = head;
-        n.sub = sub;
-        n.until = now + 4 * TICRATE;
-    };
     if (!first)
     {
         const ctf::Flag &mine = m->flags[own], &theirs = m->flags[other];
         if (theirs.state == ctf::CARRIED && theirs.carrier == p->number && n.carrier[other] != p->number)
         {
-            tell(other, std::string("You have the ") + (other == sides::RED ? "red" : "blue") + " flag",
+            Announce(p->number, now, other, -1, std::string("You have the ") + (other == sides::RED ? "red" : "blue") + " flag",
                  mine.state == ctf::HOME ? "Bring it to your own flag" : "Your own flag is away: it must be home before you can score");
             n.hint = now + 8 * TICRATE;
         }
@@ -200,20 +274,21 @@ static void Watch(const PlayerInfo *p)
         if (mine.state == ctf::CARRIED && mine.carrier != n.carrier[own])
         {
             const PlayerInfo *c = game.FindPlayer(mine.carrier);
-            tell(own, "Your flag is gone", (c ? c->name : std::string("Somebody")) + " has it");
+            Announce(p->number, now, own, -1, "Your flag is gone", (c ? c->name : std::string("Somebody")) + " has it");
         }
         if (mine.state == ctf::DROPPED && n.state[own] != ctf::DROPPED)
-            tell(own, "Your flag is on the floor",
+            Announce(p->number, now, own, -1, "Your flag is on the floor",
                  "Touch it to send it home. By itself it goes in " + std::to_string(Seconds(mine.tics)) + " seconds.");
         if (mine.state == ctf::HOME && n.state[own] != ctf::HOME)
-            tell(own, "Your flag is home again", "");
-        const std::string score = std::string(sides::Name(sides::BLUE)) + " " + std::to_string(game.teams[sides::BLUE]->score) + ", " +
+            Announce(p->number, now, own, -1, "Your flag is home again", "");
+        const std::string score = SideName(sides::BLUE) + " " + std::to_string(game.teams[sides::BLUE]->score) + ", " +
                                   sides::Name(sides::RED) + " " + std::to_string(game.teams[sides::RED]->score);
         for (int s : {sides::BLUE, sides::RED})
             if (game.teams[s]->score > n.score[s])
-                tell(s, p->captures > n.captures ? "You brought it home" : std::string(sides::Name(s)) + " scores", score);
+                Announce(p->number, now, s, -1, p->captures > n.captures ? "You brought it home" : std::string(sides::Name(s)) + " scores", score);
     }
-    n.map = m;
+    n.map = m->info->mapnumber;
+    n.seen = now;
     n.captures = p->captures;
     for (int s : {sides::BLUE, sides::RED})
     {
@@ -225,11 +300,16 @@ static void Watch(const PlayerInfo *p)
 
 void LookForFlags(const PlayerInfo *p)
 {
-    if (!Active() || !(Flags(p) || Posts(p)) || !p->pov || !p->pawn || !sides::Real(p->team))
+    if (!Active() || !(Flags(p) || Posts(p) || Goals(p)) || !p->pov || !p->pawn || !sides::Real(p->team))
         return;
     if (Posts(p))
     {
         LookForPosts(p);
+        return;
+    }
+    if (Goals(p))
+    {
+        LookForGoals(p);
         return;
     }
     Watch(p);
@@ -279,7 +359,7 @@ void LookForFlags(const PlayerInfo *p)
         const Spot s = InView(p, at);
         if (seen && (!s.shown || !p->mp->CheckSight(p->pov, seen)))
             continue;
-        Mark k = {s.cell, s.x, s.y, 0, side, text, -1, sides::EITHER, 0};
+        Mark k = {s.cell, s.x, s.y, 0, side, text, -1, sides::EITHER, 0, ""};
         if (!s.shown)
         {
             // which way to turn
@@ -331,12 +411,17 @@ static void Shape(int side, float x, float y, float s, float level, Rgb back, Rg
 /// is not all that tells them apart.  It fills from below in the color of who is taking it.
 void DrawPost(float x, float y, float s, int post, int owner, int taker, float part)
 {
+    DrawSign(x, y, s, std::string(1, dom::Letter(post)), owner, taker, part);
+}
+
+void DrawSign(float x, float y, float s, const std::string &name, int owner, int taker, float part, bool later)
+{
     const Rgb none = {52, 44, 38};
-    const Rgb back = owner == sides::EITHER ? none : ColorOf(sides::Color(owner));
+    const Rgb back = owner == sides::EITHER || later ? none : ColorOf(sides::Color(owner));
     const Rgb fill = taker == sides::EITHER ? back : ColorOf(sides::Color(taker));
     const float level = y + s * (1 - (taker == sides::EITHER ? 0 : part));
     if (owner != sides::EITHER)
-        Shape(owner, x, y, s, y + s, WHITE, WHITE); // the rim
+        Shape(owner, x, y, s, y + s, later ? DIM : WHITE, later ? DIM : WHITE); // the rim
     const float rim = owner == sides::EITHER ? 0 : max(1.5f, s * 0.06f);
     Shape(owner, x + rim, y + rim, s - 2 * rim, level, back, fill);
     if (owner == sides::EITHER)
@@ -345,7 +430,7 @@ void DrawPost(float x, float y, float s, int post, int owner, int taker, float p
             const float a = i * float(M_PI) / 6, d = max(2.0f, s * 0.09f);
             canvas::Fill(x + s / 2 + cosf(a) * s * 0.46f - d / 2, y + s / 2 + sinf(a) * s * 0.46f - d / 2, d, d, WHITE);
         }
-    Centred(BODY, s * 0.56f, x + s / 2, y + s / 2, WHITE, std::string(1, dom::Letter(post)));
+    Centred(BODY, s * 0.56f, x + s / 2, y + s / 2, later ? DIM : WHITE, name);
 }
 
 void DrawFlagMarks()
@@ -386,7 +471,7 @@ void DrawFlagMarks()
         if (m.post < 0)
             DrawFlag(x + 9, y + bh / 2 - 16 * k, true, k);
         else
-            DrawPost(x + 6, y + 3, bh - 10, m.post, m.side, m.taker, m.part);
+            DrawSign(x + 6, y + 3, bh - 10, m.name, m.side, m.taker, m.part);
         canvas::Text(BODY, size, x + (m.post < 0 ? 34 * k + 12 : bh + 6), y + bh / 2, WHITE, m.text);
     }
     marks.clear();
@@ -395,33 +480,42 @@ void DrawFlagMarks()
 /// The post one stands at while it changes hands, or while the others are there.
 static void DrawTaking(const PlayerInfo *p, float x, float y, float w, float h, bool split)
 {
-    for (size_t i = 0; i < p->mp->posts.size(); i++)
+    const assault::Match &a = p->mp->match;
+    const bool goals = a.On();
+    if (goals && a.phase != assault::FIGHT)
+        return;
+    const std::vector<dom::Post> &posts = p->mp->posts;
+    for (size_t i = goals ? a.next : 0; i < (goals ? size_t(a.next + 1) : posts.size()); i++)
     {
-        const dom::Post &post = p->mp->posts[i];
-        if (!In(p, post))
+        const dom::Post &post = posts[i];
+        if (!p->mp->InRing(p, post.pos))
             continue;
+        const std::string letter = goals ? std::to_string(i + 1) : std::string(1, dom::Letter(i)), name = (goals ? "goal " : "post ") + letter;
         const PlayerInfo *other = NULL;
         for (const PlayerInfo *o : p->mp->players)
-            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && In(o, post))
+            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && p->mp->InRing(o, post.pos))
                 other = o;
         if (!other && post.owner == p->team && post.taker == sides::EITHER)
             return;
         const std::string head = other ? other->name + " is here too"
-                                 : post.taker == p->team ? std::string("Taking post ") + dom::Letter(i)
-                                                         : std::string("Post ") + dom::Letter(i);
-        const std::string sub = other ? "Nobody gets it" : "Stay in the ring";
+                                 : post.taker == p->team ? "Taking " + name
+                                                         : (goals ? "Goal " : "Post ") + letter;
+        const std::string sub = other ? (goals ? "It stands still" : "Nobody gets it") : "Stay in the ring";
         const float size = split ? 17 : 22, s = size * 2.4f, pad = 12;
         const float bw = min(w - 16, max(split ? 280.0f : 440.0f, s + 3 * pad + canvas::TextWidth(BODY, size, head) +
                                                                       canvas::TextWidth(BODY, size, sub) + 24));
         const float bh = s + 2 * pad, bx = x + (w - bw) / 2, by = y + h - bh - (split ? 8 : 24);
         canvas::Fill(bx, by, bw, bh, BLACK, 0.85f);
-        const float part = Part(post);
-        DrawPost(bx + pad, by + pad, s, i, post.owner, post.taker, part);
+        const float part = goals ? GoalPart(p->mp, i) : Part(post);
+        DrawSign(bx + pad, by + pad, s, letter, post.owner, post.taker, part);
         const float tx = bx + s + 2 * pad, tw = bw - s - 3 * pad;
         canvas::Text(BODY, size, tx, by + pad + size * 0.6f, WHITE, head);
         canvas::Text(BODY, size, tx + tw - canvas::TextWidth(BODY, size, sub), by + pad + size * 0.6f, PAPER, sub);
         const float bar = by + bh - pad - size * 0.7f;
         canvas::Fill(tx, bar, tw, size * 0.6f, Rgb{58, 50, 45});
+        if (goals) // where it stays
+            for (int k = 1; k < assault::PARTS; k++)
+                canvas::Fill(tx + tw * k / assault::PARTS - 1, bar - 4, 2, size * 0.6f + 8, DIM);
         if (post.taker != sides::EITHER)
         {
             const Rgb c = ColorOf(sides::Color(post.taker));
@@ -464,15 +558,17 @@ void DrawFlagNews()
     const bool split = cv_splitscreen.value > 0;
     for (const PlayerInfo *p : ViewPlayers)
     {
-        if (!Active() || !(Flags(p) || Posts(p)) || Dead(p))
+        if (!Active() || !(Flags(p) || Posts(p) || Goals(p)) || Dead(p))
             continue;
         const News &n = news[p->number];
         float x = 0, y = 0, w = 0, h = 0;
         Box(InView(p, p->pawn ? p->pawn->pos : vec_t<fixed_t>(0, 0, 0)).cell, x, y, w, h);
         const int now = p->mp->maptic;
-        const bool posts = Posts(p);
-        if (posts)
+        const bool posts = Posts(p), goals = Goals(p);
+        if (posts || goals)
             DrawTaking(p, x, y, w, h, split);
+        if (goals)
+            DrawWait(p, x, y + (split ? 34 : 112), w, split);
         if (const int side = p->mp->CarriedFlag(p))
         {
             const float t = split ? 4 : 7;
@@ -494,7 +590,7 @@ void DrawFlagNews()
                 canvas::Text(BODY, size, bx + pw + 20, by + bh / 2, WHITE, what);
             }
         }
-        if (now >= n.until || n.head.empty())
+        if (now >= n.until || n.head.empty() || (goals && p->mp->match.phase == assault::CHANGE))
             continue;
         const float big = split ? 20 : 30, small = split ? 15 : 21, pad = big * 0.6f, k = split ? 0.9f : 1.5f;
         const std::string sub = split && canvas::TextWidth(BODY, small, n.sub) > w - 90 ? "" : n.sub;
@@ -513,6 +609,8 @@ void DrawFlagNews()
             const dom::Post &post = p->mp->posts[n.post];
             DrawPost(bx + pad - 5, by + bh / 2 - 17 * k, 34 * k, n.post, post.owner, post.taker, Part(post));
         }
+        else if (goals)
+            DrawGoal(bx + pad - 5, by + bh / 2 - 17 * k, 34 * k, p->mp, n.post);
         else
         {
             canvas::Fill(bx + pad - 5, by + bh / 2 - 19 * k, 34 * k, 38 * k, ColorOf(sides::Color(n.side)), 0.75f);
