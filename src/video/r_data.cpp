@@ -23,6 +23,7 @@
 
 #include "safe/gl.h"
 
+#include <array>
 #include <math.h>
 #include <png.h>
 
@@ -104,18 +105,18 @@ Texture *texture_cache_t::LoadLump(const char *name, int lump)
     // format...
     Texture *t = NULL;
 
-    byte data[8]{};
+    std::array<byte, 12> data{};
     fc.ReadLumpHeader(lump, &data, sizeof(data));
     int size = fc.LumpLength(lump);
     int name_len = strlen(name);
 
     // Good texture formats have magic numbers. First check if they exist.
-    if (!png_sig_cmp(data, 0, sizeof(data)))
+    if (data.at(0) == 0x89 && data.at(1) == 'P' && data.at(2) == 'N' && data.at(3) == 'G')
     {
         // it's PNG
         t = new PNGTexture(name, lump);
     }
-    else if (data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff && data[3] == 0xe0)
+    else if (data.at(0) == 0xff && data.at(1) == 0xd8 && data.at(2) == 0xff && data.at(3) == 0xe0)
     {
         // it's JPEG/JFIF
         t = new JPEGTexture(name, lump);
@@ -144,7 +145,9 @@ Texture *texture_cache_t::LoadLump(const char *name, int lump)
             I_Error("Size of AUTOPAGE (%d bytes) must be a multiple of 320!\n", size);
         t = new LumpTexture(name, lump, 320, size / 320);
     }
-    else if (data[2] == 0 && data[6] == 0 && data[7] == 0)
+    // a patch_t 256 high has the same zeros, but its first column comes right after the table
+    else if (data.at(2) == 0 && data.at(6) == 0 && data.at(7) == 0 &&
+             data.at(8) + (data.at(9) << 8) + (data.at(10) << 16) != 8 + 4 * (data.at(0) + (data.at(1) << 8)))
     {
         // likely a pic_t (the magic number is inadequate)
         CONS_Printf("A pic_t image '%s' was found, but this format is no longer supported.\n",
@@ -1710,27 +1713,36 @@ int material_cache_t::ReadTextures()
 
     int nwads = fc.Size();
 
-    // TX_START
+    // TX_START, and then P_START: patches that no PNAMES lump names are walls by themselves, as in ZDoom, and repeat.
     // later files override earlier ones
-    for (i = nwads - 1; i >= 0; i--)
-    {
-        int lump = fc.FindNumForNameFile("TX_START", i, 0);
-        if (lump == -1)
-            continue;
-        else
-            lump++;
-
-        int end = fc.FindNumForNameFile("TX_END", i, 0);
-        if (end == -1)
+    for (const bool walls : {false, true})
+        for (i = nwads - 1; i >= 0; i--)
         {
-            CONS_Printf(" TX_END missing in file '%s'.\n", fc.Name(i));
-            continue; // no TX_END, nothing accepted
-        }
+            int lump = fc.FindNumForNameFile(walls ? "P_START" : "TX_START", i, 0);
+            if (lump == -1 && walls)
+                lump = fc.FindNumForNameFile("PP_START", i, 0); // deutex compatib.
+            if (lump == -1)
+                continue;
+            else
+                lump++;
 
-        for (; lump < end; lump++)
-            if (BuildMaterial(textures.LoadLump(fc.FindNameForNum(lump), lump), new_tex, TEX_lod))
-                num_textures++;
-    }
+            int end = fc.FindNumForNameFile(walls ? "P_END" : "TX_END", i, 0);
+            if (end == -1 && walls)
+                end = fc.FindNumForNameFile("PP_END", i, 0);
+            if (end == -1)
+            {
+                CONS_Printf(" %s missing in file '%s'.\n", walls ? "P_END" : "TX_END", fc.Name(i));
+                continue; // no TX_END, nothing accepted
+            }
+
+            for (; lump < end; lump++)
+            {
+                if (walls && (!fc.LumpLength(lump) || doom_tex.Find(fc.FindNameForNum(lump))))
+                    continue; // a marker, or known already
+                if (BuildMaterial(textures.LoadLump(fc.FindNameForNum(lump), lump), walls ? doom_tex : new_tex, walls ? TEX_wall : TEX_lod))
+                    num_textures++;
+            }
+        }
 
     // F_START, FF_START
     for (i = nwads - 1; i >= 0; i--)

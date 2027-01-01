@@ -135,7 +135,7 @@ The Doom (and Hexen) map format refers to different types of THINGs (a.k.a. mapt
 | 5130, 5131 | The flag of the blue / red side, for capture the flag. A level needs both | ZDoom |
 | 5140 to 5144 | Posts A to E of domination. A level with at least two is played with them; asked for fewer, the game takes the two ends and evenly between. Without any it picks places | |
 | 5150 to 5155 | Goals 1 to 6 of assault, in the order they are taken; the last belongs at the exit. Without any the game puts them on the way from player 1's start to the exit. Above a 3D floor, by the height of the thing, a goal is on that floor; the same goes for 5140 to 5144 and 5170 to 5175 | |
-| 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and so on. Draw the sector open; the game shuts it. Without a 5160 the attackers are kept near their start | |
+| 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and so on. Draw the sector open; the game shuts it. With a solid 3D floor in the sector, the lowest one is the gate instead: its underside comes down to the floor and goes up again until 24 units are left, so that one can walk over it. Without a 5160 the attackers are kept near their start | |
 | 5170 to 5175 | Where the defenders come back while goal 1 to 6 is fought for. If one is missing, the game looks for places of its own | |
 | 8090 | Skybox Viewpoint | ZDoom |
 | 8091 | Skybox Picker | ZDoom |
@@ -288,6 +288,8 @@ The `maptexture_t` struct:
 **S_START textures** are textures consisting of a single patch or an image with magic numbers. Each lump between **S_START** and **S_END** markers is converted into a S_START texture with the same name as the lump. Used exclusively for sprite frames.
 
 **TX_START textures** are built out of lumps residing between **TX_START** and **TX_END** markers. Each of these lumps must contain a single graphic in a known image format that has magic numbers. TX_START is the quickest and easiest way to add high-color textures to your WAD.
+
+**P_START textures** are patches or PNG files between **P_START** and **P_END** (or **PP_START** and **PP_END**) that no PNAMES lump names. Each is a wall texture by its own name and repeats like the ones of TEXTURE1, so a level can bring its own walls without a PNAMES and a TEXTURE1 lump for each game.
 
 **H_START textures** are single-lump textures which must have magic numbers and reside between **H_START** and **H_END** markers. They work just like TX_START textures, except the texture is scaled so that its worldsize matches a Doom Texture or F_START texture with the same name. H_START textures are meant for hi-res texture packs.
 

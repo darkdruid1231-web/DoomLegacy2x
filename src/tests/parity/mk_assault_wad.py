@@ -6,7 +6,7 @@ Five rooms in a row along x, 512 units deep, everybody starts in the first:
 The gates are 32 wide.  The first opens with the attack, the second when the first goal has fallen.
 The defenders have a start for each goal, at y 400.  With "plain" nothing is marked and there are no gates.
 With "storeys" it is another row: 256 deep water across the way, steps up to a floor in the air with the first goal on it,
-and the second goal right below that.
+and the second goal right below that.  The gate there is a 3D floor, and its picture is a patch that only this file has.
 """
 import struct
 import sys
@@ -18,16 +18,16 @@ walls = [0, 256, 288, 800, 832, 1408]
 floors = [(0, 128 if i % 2 else 160, 0) for i in range(5)]  # and the tag
 apart, tells = (), {}  # walls with nothing behind, and for a room the kind of floor in the air that it is, and where
 if storeys:
-    walls = [0, 256, 512, 640, 704, 768, 832, 896, 1408, 1664, 1728, 1792, 1856]
-    floors = [(0, 400, 0), (-260, 400, 2), (0, 400, 0)] + [(24 * i, 400, 0) for i in (1, 2, 3, 4)] + [(0, 400, 1), (0, 400, 0), (104, 120, 0), (-260, -4, 0), (112, 120, 0)]
-    apart, tells = (9, 10, 11), {9: (0, 1, b"-"), 10: (20, 2, b"#150"), 11: (0, 1, b"-")}  # two end at the same height
+    walls = [0, 224, 256, 512, 640, 704, 768, 832, 896, 1408, 1664, 1728, 1792, 1856, 1920]
+    floors = [(0, 400, 0), (0, 400, 3), (-260, 400, 2), (0, 400, 0)] + [(24 * i, 400, 0) for i in (1, 2, 3, 4)] + [(0, 400, 1), (0, 400, 0), (104, 120, 0), (-260, -4, 0), (112, 120, 0), (120, 144, 0)]
+    apart, tells = (10, 11, 12, 13), {10: (0, 1, b"-"), 11: (20, 2, b"#150"), 12: (0, 1, b"-"), 13: (0, 3, b"-")}  # two end at the same height
 rooms = len(walls) - 1
 points = [(x, y) for x in walls for y in (0, H)]  # 2i below, 2i + 1 above
 lines, sides, segs = [], [], [[] for _ in range(rooms)]
 
 
 def side(room, upper=b"-"):
-    sides.append(struct.pack("<hh8s8s8sh", 0, 0, *([upper, b"-", b"STARTAN3"] if room is not None else [b"-"] * 3), room or 0))
+    sides.append(struct.pack("<hh8s8s8sh", 0, 0, *([upper, b"-", b"OWNWALL" if storeys else b"STARTAN3"] if room is not None else [b"-"] * 3), room or 0))
     return len(sides) - 1
 
 
@@ -61,7 +61,7 @@ things = [(64, 256, 0, 1), (64, 320, 0, 2), (64, 192, 0, 3), (64, 128, 0, 4)]
 things += [(1000, 64 + 96 * i, 180, 11) for i in range(4)]
 things += [(160, 480, 0, 2008)]  # shells
 if storeys:
-    things += [(*where, 0, 5150, 120), (*where, 0, 5151), (1600, 400, 180, 5170), (1600, 400, 180, 5171)]
+    things += [(*where, 0, 5150, 120), (*where, 0, 5151), (240, 256, 0, 5160), (1600, 400, 180, 5170), (1600, 400, 180, 5171)]
 elif not plain:
     things += [(544, 256, 0, 5150), (1120, 256, 0, 5151), (272, 256, 0, 5160), (816, 256, 0, 5161)]
     things += [(740, 400, 180, 5170), (1340, 400, 180, 5171)]
@@ -92,5 +92,12 @@ body, table = b"", b""
 for lump, data in [x for name in names for x in [(name, b"")] + lumps]:
     table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())
     body += data
+if storeys:
+    # 64 wide and 256 high, each column two posts
+    column = b"".join(bytes([top, 128, 0]) + b"\x60" * 128 + b"\0" for top in (0, 128)) + b"\xff"
+    picture = struct.pack("<4h", 64, 256, 0, 0) + b"".join(struct.pack("<i", 8 + 4 * 64 + i * len(column)) for i in range(64)) + column * 64
+    for lump, data in (("P_START", b""), ("OWNWALL", picture), ("P_END", b"")):
+        table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())
+        body += data
 with open(out, "wb") as f:
     f.write(b"PWAD" + struct.pack("<ii", len(table) // 16, 12 + len(body)) + body + table)

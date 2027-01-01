@@ -19,6 +19,8 @@
 #include "dom.h"
 
 struct mapthing_t;
+struct sector_t;
+struct ffloor_t;
 
 namespace assault
 {
@@ -194,6 +196,12 @@ Mark MarkOf(int kind, const ::mapthing_t *t);
 
 /// A start on the map, with its height.
 vec_t<fixed_t> PlaceOf(class ::Map *m, const Start &s);
+
+/// A gate that one can walk over is the lowest solid 3D floor in its sector: that, or NULL.
+const ::ffloor_t *Portcullis(const ::sector_t *s);
+
+/// How much of such a gate still hangs there when it is open.
+constexpr int BEAM = 24;
 
 /// The rules ask for it.  Whether it is played on a map: Match::On.
 bool On();

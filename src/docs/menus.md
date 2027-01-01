@@ -148,7 +148,7 @@ switches that open something elsewhere. They too have to spot a thief: without t
 the thief's base.
 Three levels come with the game, for Doom and Doom II: Crossfire (small), Poison Canal and Two Keeps
 (large). They are in `legacy.wad`, are only offered for capture the flag, and follow one another. Levels
-of other files come before them. `tools/ctf_maps/make_ctf_maps.py` draws them; `AddFlagLevels` in
+of other files come before them. `tools/ctf_maps/make_ctf_maps.py` draws them; `AddOwnLevels` in
 `g_mapinfo.cpp` puts them in the list.
 `engine/ctf.cpp` has the rules, [editing.md](editing.md#new-thing-types) what a level needs.
 
@@ -173,6 +173,9 @@ goal and how long defenders stay away. The end screen says who won with how many
 side took which. Bots play both
 sides (`engine/bots/b_assault.cpp`): up to three attackers go into the ring while the others stand guard around it, and the
 defenders stand around the goal, watch the way that the attackers come, and go into the ring when somebody is at work there.
+The Dam comes with the game, for Doom and Doom II. It is a big level with five goals, map number 911, and is only offered for assault; the
+page with the rules starts with it. Its goals are marked, so the page does not ask for their number. `tools/assault_maps/make_assault_maps.py`
+draws it and its pictures into `src/resources`; it takes a Doom WAD for the palette, needs Python with shapely and numpy, and zdbsp.
 In a level with 3D floors bots know each floor by its height (`engine/bots/b_nav.cpp`), and swim up out of deep water.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color

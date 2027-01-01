@@ -559,6 +559,7 @@ class Map
     int EV_DoCrusher(
         unsigned tag, int type, fixed_t upspeed, fixed_t downspeed, int crush, fixed_t height);
     int EV_StopCeiling(unsigned tag);
+    class floor_t *MoveFloor(sector_t *sec, fixed_t speed, int crush, fixed_t height);
 
     // in p_doors.cpp
     void EV_OpenDoor(unsigned tag, int speed, int wait_time);

@@ -467,16 +467,7 @@ TEST_F(SkySetup, OpenGLFindsNoSoftwareDataInTheTexture)
     EXPECT_EQ(200, skytexturemid);
 }
 
-TEST(OldWater, FlatModulatesTheCopiedPixel)
-{
-    EXPECT_EQ(100, R_OldWaterShade(100, 128));
-    EXPECT_EQ(105, R_OldWaterShade(100, 128 + 40));
-    EXPECT_EQ(95, R_OldWaterShade(100, 128 - 40));
-    EXPECT_EQ(0, R_OldWaterShade(0, 0));
-    EXPECT_EQ(255, R_OldWaterShade(255, 255));
-}
-
-TEST(OldWater, SpanReadsTheScreenCopy)
+TEST(OldWater, SpanMixesTheScreenCopyWithTheFlat)
 {
     const int W = 8, H = 4;
     byte view[W * H];
@@ -489,7 +480,13 @@ TEST(OldWater, SpanReadsTheScreenCopy)
     memset(view, 0, sizeof(view));
     memset(copy, 100, sizeof(copy));
     byte flat[64 * 64];
-    memset(flat, 168, sizeof(flat)); // 128+40 -> +5
+    memset(flat, 168, sizeof(flat));
+    std::vector<byte> mix(256 * 256, 7), shade(256, 9);
+    mix[(168 << 8) + 100] = 42;
+    shade[42] = 105;
+    byte *saved_mix = ds_transmap, *saved_shade = ds_colormap;
+    ds_transmap = mix.data();
+    ds_colormap = shade.data();
     for (int y = 0; y < H; y++)
         rows[y] = view + y * W;
     ylookup = rows;
@@ -514,6 +511,8 @@ TEST(OldWater, SpanReadsTheScreenCopy)
     EXPECT_EQ(105, view[2 * W + 3]);
     EXPECT_EQ(0, view[2 * W + 0]);
     R_SetWaterScreen(NULL);
+    ds_transmap = saved_mix;
+    ds_colormap = saved_shade;
     ylookup = saved_ylookup;
     vid.width = saved_w;
     vid.height = saved_h;

@@ -286,12 +286,12 @@ elif HOW == "posts":
 elif HOW == "goals":
     # assault: the fifth kind, in the second row
     said = play("wait:20 esc down down enter wait:3 enter wait:3 down up right down look left left down up look down right right enter wait:3 "
-                "down down down right down right down right down right down left down down down right look "
+                "down down look right down right down right down right down right down left down down down right look "
                 "up up up up up up up up up up enter wait:3 enter type:p wait:60",
                 args=["-attic", "20", "assault; assaultgoals; assaulttake; assaultready; assaulttime; assaultwait; domination; ctf; teamplay; timelimit"])
     kinds, here = "What will you play? / ", "Play on this screen: Assault / "
     expect(said, "down -> " + kinds + "Capture the flag", "up -> " + kinds + "Co-op", "look -> " + kinds + "Assault",
-           "look -> " + kinds + "Co-op", "right -> " + here + "Goals on the way = 4", "right -> " + here + "Taking a goal = 25",
+           "look -> " + kinds + "Co-op", "look -> " + here + "Level = The Dam", "right -> " + here + "Goals on the way = 4", "right -> " + here + "Taking a goal = 25",
            "right -> " + here + "Defenders get ready = 25", "right -> " + here + "Minutes for each goal = 3",
            "left -> " + here + "Defenders come back = 7", "look -> " + here + "Bots = 1", "type:p -> closed")
     log = dltest.read(os.path.join(T, "stdout.txt"))
