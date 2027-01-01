@@ -94,6 +94,7 @@ inline int SDL_GetWindowHeight_wrapper(SDL_Window *w) { int width, height; SDL_G
 #include "r_presentation.h"
 #include "r_sky.h"
 #include "r_sprite.h"
+#include "r_things.h"
 #include "hud.h"
 #include "screen.h"
 #include "tables.h"
@@ -3596,7 +3597,7 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
             draw2d_turn = std::min(std::max(0.028f * (tx - 1) - 0.02f * lag, -0.5f), 0.5f);
             tx += 0.4f * lag;
         }
-        GLfloat ty = psp->sy.Float() - up; // - t->topoffs;
+        GLfloat ty = psp->sy.Float() - up + GLfloat(PSpriteFullscreenSY(p)); // - t->topoffs;
 
         // lots of TODOs for psprites
         /*

@@ -51,6 +51,9 @@ extern fixed_t proj_tx;
 extern int *spritelights; // current sector's scale-light table (set by R_AddSprites)
 
 extern const int PSpriteSY[];
+class PlayerPawn;
+/// Vertical weapon offset, in 320x200 pixels, used when the status bar is not drawn.
+int PSpriteFullscreenSY(PlayerPawn *pawn);
 
 typedef struct post_t column_t;
 void R_DrawMaskedColumn(column_t *column);
