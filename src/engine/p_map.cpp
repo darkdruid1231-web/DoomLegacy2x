@@ -783,8 +783,10 @@ static bool PIT_CheckThing(Actor *thing)
 
     // things overlap geometrically
 
-    // two players who are in one another, or one on top of the other, could never get away again (1x and its demos)
-    if (game.demoversion >= LEGACY_VERSION && tmthing->Inherits<PlayerPawn>() && thing->Inherits<PlayerPawn>())
+    // two players who are in one another, or one on top of the other, could never get away again (1x and its demos,
+    // vanilla Heretic and Hexen and theirs)
+    if (game.demoversion >= LEGACY_VERSION && !(demoplayback && demo_raven) &&
+        tmthing->Inherits<PlayerPawn>() && thing->Inherits<PlayerPawn>())
     {
         const fixed_t had = max(abs(thing->pos.x - tmthing->pos.x), abs(thing->pos.y - tmthing->pos.y));
         if (had < blockdist && max(abs(thing->pos.x - tmx), abs(thing->pos.y - tmy)) > had)

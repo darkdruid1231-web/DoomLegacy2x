@@ -683,7 +683,7 @@ void F_HereticDrawer(int dummy)
     switch (gameepisode)
     {
         case 1:
-            if (fc.FindNumForName("E2M1") == -1)
+            if (G_HereticShareware())
                 materials.Get("ORDER")->Draw(0, 0, V_SCALE);
             else
                 materials.Get("CREDIT")->Draw(0, 0, V_SCALE);

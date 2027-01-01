@@ -281,6 +281,9 @@ struct RavenDemoState
 void RavenDemoToTiccmd(const demofmt::DemoCmd &d, gamemode_t mode, int pclass, RavenDemoState &st,
                        short facing, ticcmd_t &c);
 
+/// The game is the shareware Heretic, which leaves out some weapons and items (g_game.cpp).
+bool G_HereticShareware();
+
 // demos, in g_demo.cpp
 extern bool demorecording;
 extern bool demoplayback;

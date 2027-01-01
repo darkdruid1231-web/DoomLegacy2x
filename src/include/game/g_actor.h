@@ -446,6 +446,7 @@ class Actor : public Thinker, public NetObject
     // in p_inter.cpp
     void ApplyTorque(); ///< MBF: push an object hanging over a ledge off it (1x P_ApplyTorque)
     virtual bool Touch(Actor *a); ///< Actor touches another Actor
+    class DActor *SpawnMissileAngle(mobjtype_t type, angle_t angle, fixed_t h = 32, fixed_t vz = 0, int speed = 0);
     bool TouchSolid(Actor *p) const; ///< 1x PIT_CheckThing tail: does solid p block this?
     virtual void Die(Actor *inflictor, Actor *source, int dtype);
     virtual void Killed(class PlayerPawn *victim, Actor *inflictor);
@@ -584,8 +585,6 @@ class DActor : public Actor
 
     /// set by A_TreeDeath while the killing blow is still being dealt
     bool revived = false;
-
-    DActor *SpawnMissileAngle(mobjtype_t type, angle_t angle, fixed_t h = 32, fixed_t vz = 0, int speed = 0);
 
     // in p_enemy.cpp
     bool CheckMeleeRange();

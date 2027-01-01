@@ -2198,7 +2198,7 @@ DActor *DActor::SpawnMissileToPoint(const vec_t<fixed_t> &dest_pos, bool fuzzy, 
 }
 
 /// Send a missile towards the given angle
-DActor *DActor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz, int speed)
+DActor *Actor::SpawnMissileAngle(mobjtype_t t, angle_t angle, fixed_t h, fixed_t vz, int speed)
 {
     h += Feet() - floorclip;
 

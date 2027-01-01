@@ -5,7 +5,7 @@ down in `src/docs/PARITY_METHOD.md`. Start there.
 
 ## Recordings
 
-1x ran each comparison once, and what it wrote is in `recorded/<test>.tar.xz` (2.3 MB together). `ref1x.py`
+1x ran each comparison once, and what it wrote is in `recorded/<test>.tar.xz` (3 MB together). `ref1x.py`
 unpacks that instead of running 1x, so the tests need the shareware `DOOM1.WAD` (`src/get_test_data.sh`) and no
 1x, display or compiler. Each recording holds the SHA-1 of its IWAD, and of everything else that decides the
 outcome (test map, demo, arguments). With another IWAD the test skips; when the test changed, it fails until it
@@ -19,6 +19,12 @@ DL_1X_RECORD=1 ctest -R parity_patrol         # and saves what it wrote
 Record again only because a test changed, never to make one pass. The release (1.48.18, svn r1749) made all of them
 except `botcmd-*`, `botnodes-*` and `botpath-*`, whose hooks need svn trunk r1790. That revision agrees with the
 release on the shareware demos and the patrol, combat, MBF and order maps.
+
+`recorded/heretic-*` are the same for Heretic: what chocolate-heretic wrote with the shareware Heretic 1.2
+(`shareware/HERETIC1.WAD`, also from `src/get_test_data.sh`), for its three demos and the random-input demos on
+E1M1 to E1M9. A netgame keeps the lines of the players and leaves out the monsters, which the test does not compare.
+To record: `DL_CHOCOLATE_HERETIC=/path/to/chocolate-heretic DL_1X_RECORD=1 ctest -R 'parity_heretic_.*e1m'`, with
+chocolate-heretic built with the dump and the actors patch. Hexen has no recordings.
 
 Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
 `console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
@@ -242,7 +248,8 @@ chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
 `HX_DUMP=heretic_demo1.txt SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy chocolate-heretic -iwad heretic.wad -nosound -nomusic -timedemo demo1`
 (the same for the other demos; name the files `<game>_demo<N>.txt`). Run the ctests with
 `DL_HERETIC_WAD`, `DL_HEXEN_WAD` and `DL_RAVEN_REF` (the directory of dumps) set, and with a
-`legacy.wad` rebuilt by `src/build_wad.sh` next to `doomlegacy`; without them they skip (77).
+`legacy.wad` rebuilt by `src/build_wad.sh` next to `doomlegacy`. Without them the Heretic demos compare the
+shareware Heretic's own three demos with the recordings, and the Hexen ones skip (77).
 `parity_heretic_demo1`–`3` and `parity_hexen_demo1`–`3`.
 
 ### Heretic random-input demos against chocolate-heretic
@@ -251,8 +258,8 @@ chocolate-doom, build `chocolate-heretic` / `chocolate-hexen`, and run
 inputs (`gen_raven_demo.py`: movement, turning, fire, use, weapon changes), plays it in headless 2.x and in
 chocolate-heretic (built with `chocolate_raven_dump.patch`, run live with `HX_DUMP`), and compares RNG index and
 player state on every tic with `compare_raven_dump.py`. It reaches maps, monsters, lava and sludge, volcanoes and
-weapons that the three shipped demos never use. Needs `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC` (the patched
-binary), else it skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
+weapons that the three shipped demos never use. Episode 1 compares with the recordings (see above); the other
+episodes need `DL_HERETIC_WAD` and `DL_CHOCOLATE_HERETIC` (the patched binary), else the test skips with 77. ctest names: `parity_heretic_synth_e<E>m<M>s<seed>`. Maps and seeds not in
 `tests/CMakeLists.txt` still diverge: see `docs/REMAINING_GAPS.md`.
 
 ### Finding the missing roll: `raven_callers.py`

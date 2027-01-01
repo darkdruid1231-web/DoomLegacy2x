@@ -308,6 +308,29 @@ void Map::LoadNodes(int lump)
     Z_Free(data);
 }
 
+/// Vanilla Heretic P_SpawnMapThing: these do not appear in the shareware version, which has no
+/// pictures for some of them. (The Firemace is not a thing of this kind, see EN_HERETIC_MACESPOT.)
+static bool NotInHereticShareware(mobjtype_t type)
+{
+    switch (type)
+    {
+        case MT_WSKULLROD:
+        case MT_WPHOENIXROD:
+        case MT_AMSKRDWIMPY:
+        case MT_AMSKRDHEFTY:
+        case MT_AMPHRDWIMPY:
+        case MT_AMPHRDHEFTY:
+        case MT_AMMACEWIMPY:
+        case MT_AMMACEHEFTY:
+        case MT_ARTISUPERHEAL:
+        case MT_ARTITELEPORT:
+        case MT_ITEMSHIELD2:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /// Index of the thing whose position the single player's lastlook roll belongs to (vanilla spawns the player
 /// in thing order), or -1.
 static int player_roll_index[4] = {-1, -1, -1, -1}; ///< thing index of each player's start whose spawn roll comes in thing order
@@ -401,6 +424,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
 
     for (int k = 0; k < 4; k++)
         player_roll_index[k] = -1;
+    const bool shareware = G_HereticShareware();
     int i, ednum;
     for (i = 0; i < nummapthings; i++, t++)
     {
@@ -519,6 +543,8 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             // Mace spot (no Actor spawned)
             if (ednum == EN_HERETIC_MACESPOT)
             {
+                if (shareware)
+                    continue;
                 // vanilla P_SpawnMapThing checks skill and netgame only for things after the
                 // ambient sound and boss spot cases, so a mace spot is registered only when it
                 // would have been spawned. Otherwise P_CloseWeapons' random rolls differ.
@@ -623,6 +649,9 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 continue;
 
         //======== finally things affected by spawning flags ========
+
+        if (ai && shareware && NotInHereticShareware(ai->GetMobjType()))
+            continue;
 
         if (ai)
         {
