@@ -110,7 +110,7 @@ Each layer catches things the one before it cannot.
 2. **Demo replay (task 112).** Play `demo1` to `demo4` from `DOOM1.WAD`, plus demos recorded in 1x, in both engines headless, and compare the per-tic state dump. This exercises the whole game.
 3. **One scenario per special, weapon and attack (task 113).** Extend `src/tests/parity` with generated maps. Run `gcov` on the 1x reference to show which 1x lines no scenario reaches.
 4. **Round trips (task 114).** `config.cfg`, `.deh` and `.bex` patches, FS scripts. Savegames are task 118.
-5. **Image comparison (task 115).** `tests/parity/compare_frames.py` grabs the same software frame from both engines. The existing `-dumpshotdir` path shells out to ImageMagick, so 2.x has `-framedump file -frametic N` instead. ctest: `parity_frame_*` (exit 77 without `DOOM1.WAD` or `DL_1X_DIR`).
+5. **Image comparison (task 115).** `tests/parity/compare_frames.py` grabs the same software frame from both engines. The existing `-dumpshotdir` path shells out to ImageMagick, so 2.x has `-framedump file -frametic N` instead. ctest: `parity_frame_*` (exit 77 without the shareware `DOOM1.WAD`).
 6. **Heretic and Hexen (task 116).** All of the above needs their IWADs.
 
 ## Defining "backwards compatible"

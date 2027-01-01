@@ -12,7 +12,7 @@ import tempfile
 import dltest
 import ref1x
 
-iwad, d1, d2 = [os.path.abspath(dltest.arg(i)) for i in (1, 2, 3)]
+iwad, d1, d2 = ref1x.directories()
 ref1x.need_hook(d1, "DL_BOTPATH")
 EP, MAP, NQ = int(dltest.arg(4, "1")), int(dltest.arg(5, "1")), int(dltest.arg(6, "40"))
 W = dltest.workdir(keep=tempfile.mkdtemp())
@@ -44,8 +44,8 @@ queries.insert(1, queries[0])  # the same route twice: 1x's stale total_cost mus
 queries.append("%d,%d,%d,%d" % (nodes[0] + nodes[0]))  # start == destination
 Q = ";".join(queries)
 
-dltest.run([dltest.exe(d1), "-iwad", iwad, "-nosound", "-warp", EP, MAP, "+exec", config], cwd=d1, limit=120,
-           env=ref1x.env(DL_BOTPATH=path("p1.txt"), DL_BOTPATHQ=Q, DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=3))
+ref1x.play("botpath-e%dm%d" % (EP, MAP), d1, iwad, ["-nosound", "-warp", EP, MAP, "+exec", config], cwd=W,
+           limit=120, hooks={"DL_BOTPATHQ": Q, "DL_MAXTICS": 3}, outputs={"DL_BOTPATH": path("p1.txt")})
 two("-statedump", "s2.txt", "-botpath", "p2.txt", "-botpathq", "q" + Q)
 print("path dumps in", W)
 first, second = dltest.lines(path("p1.txt")), dltest.lines(path("p2.txt"))

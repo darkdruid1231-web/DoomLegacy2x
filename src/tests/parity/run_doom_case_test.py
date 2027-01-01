@@ -3,7 +3,7 @@
 player start, deathmatch starts, a version 148 demo, and crusher blood.
 
 Usage: run_doom_case_test.py <order-sp|order-coop|order-dm|order-148|crush> <DOOM1.WAD> <2x dir>
-Needs DL_1X_DIR (1.48.18 with the state-dump hook) and a display for 1.x.
+Compares with the recording of 1.48.18, or runs it (see ref1x.py).
 """
 import os
 import sys
@@ -37,18 +37,19 @@ dltest.write(path("casedemo.lmp"), header + tic * (TICS * len(players)) + bytes(
 if dltest.run(dltest.script("mk_doom_case_wad.py", iwad, kind, path("map.wad")), log=path("mk.log")) != 0:
     dltest.fail("no test map\n" + dltest.read(path("mk.log")))
 
-one = [dltest.exe(d1), "-iwad", iwad, "-file", dltest.legacy_wad(d1), "map.wad"]
+one = ["-file", ref1x.LEGACY, "map.wad"]
 DEMO = "casedemo"
 if CASE == "order-148":
     # 1.48.18 writes the version 148 header.  DL_MAXTICS ends the recording.
-    dltest.run(one + ["-warp", "1", "1", "-skill", "3", "-record", "order148", "-nosound", "-nodraw"],
-               cwd=W, limit=20, env=ref1x.env(DL_MAXTICS=12))
+    ref1x.play("order-148-lump", d1, iwad,
+               one + ["-warp", "1", "1", "-skill", "3", "-record", "order148", "-nosound", "-nodraw"],
+               cwd=W, limit=20, hooks={"DL_MAXTICS": 12}, files=[path("order148.lmp")])
     if not dltest.read(path("order148.lmp")):
         dltest.fail("version 148 demo was not recorded")
     DEMO = "order148"
 
-dltest.run(one + ["-nosound", "-nodraw", "-timedemo", DEMO], cwd=W, limit=40,
-           env=ref1x.env(DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=TICS))
+ref1x.play(CASE, d1, iwad, one + ["-nosound", "-nodraw", "-timedemo", DEMO], cwd=W, limit=40,
+           hooks={"DL_MAXTICS": TICS}, outputs={"DL_STATEDUMP": path("s1.txt")})
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", TICS, "-statedump", "s2.txt", "-iwad", iwad,
             "-file", dltest.legacy_wad(d2), "map.wad", "-nosound", "-playdemo", DEMO],
            cwd=W, limit=40, env=dltest.environment(headless=False))

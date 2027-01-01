@@ -952,6 +952,9 @@ void PlayerPawn::Move()
             bobfactor >>= 2;
         else if (eflags & MFE_UNDERWATER)
             bobfactor >>= 1;
+        // 1x p_user.c:299 EN_move_doom: only in an old demo does nobody steer in the air. Otherwise
+        // there is a little control there, see GetMoveFactor.
+        const bool move_doom = game.demoversion < 128;
         auto thrust = [&](int cmdval, angle_t ang)
         {
             int push = (cmdval * movefactor) / 2; // cmd1x * movefactor
@@ -964,10 +967,9 @@ void PlayerPawn::Move()
             bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
-        // 1x p_user.c:367,382: no control while airborne (EN_move_doom)
-        if (cmd->forward && og)
+        if (cmd->forward && (og || !move_doom))
             movepushforward = thrust(cmd->forward, yaw);
-        if (cmd->side && og)
+        if (cmd->side && (og || !move_doom))
             movepushside = thrust(cmd->side, yaw - ANG90);
     }
     else

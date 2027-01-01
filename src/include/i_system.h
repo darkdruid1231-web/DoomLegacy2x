@@ -35,6 +35,9 @@ void I_SysInit();
 /// returns current time in 1/TICRATE second tics
 tic_t I_GetTics();
 
+/// true if the time above is not real: it moves on by one tic at every call (headless, -framedump)
+bool I_VirtualClock();
+
 /// returns current time in ms
 unsigned int I_GetTime();
 

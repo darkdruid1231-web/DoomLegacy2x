@@ -12,7 +12,7 @@ import tempfile
 import dltest
 import ref1x
 
-iwad, d1, d2 = [os.path.abspath(dltest.arg(i)) for i in (1, 2, 3)]
+iwad, d1, d2 = ref1x.directories()
 N = dltest.arg(4, "300")
 options = sys.argv[5:]
 scenario = os.environ.get("SCENARIO") or "patrol"
@@ -28,8 +28,9 @@ for actor_type, name in ((147, "p1.wad"), (148, "p2.wad")):
     if dltest.run(dltest.script("mk_%s_wad.py" % scenario, iwad, actor_type, path(name)), log=path("mk.log")) != 0:
         dltest.fail("no test map\n" + dltest.read(path("mk.log")))
 config = ref1x.empty_config(W)
-dltest.run([dltest.exe(d1), "-iwad", iwad, "-file", path("p1.wad"), "-nosound", "-warp", "1", "1", "+exec", config],
-           cwd=d1, limit=120, env=ref1x.env(DL_STATEDUMP=path("s1.txt"), DL_MAXTICS=N))
+name = "-".join([scenario, os.environ.get("MBF_ONLY", "").replace(",", ""), N]).replace("--", "-")
+ref1x.play(name, d1, iwad, ["-file", path("p1.wad"), "-nosound", "-warp", "1", "1", "+exec", config],
+           cwd=W, limit=120, hooks={"DL_MAXTICS": N}, outputs={"DL_STATEDUMP": path("s1.txt")})
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", N, "-statedump", "s2.txt", "-iwad", iwad,
             "-file", dltest.legacy_wad(d2), "p2.wad", "-nosound", "-warp", "1"],
            cwd=W, limit=120, env=dltest.environment(headless=False))

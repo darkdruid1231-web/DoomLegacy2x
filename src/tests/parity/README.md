@@ -3,6 +3,23 @@
 The method behind these tools (compare both engines tic by tic, find the first difference, fix, add a test) is written
 down in `src/docs/PARITY_METHOD.md`. Start there.
 
+## Recordings
+
+1x ran each comparison once, and what it wrote is in `recorded/<test>.tar.xz` (2.3 MB together). `ref1x.py`
+unpacks that instead of running 1x, so the tests need the shareware `DOOM1.WAD` (`src/get_test_data.sh`) and no
+1x, display or compiler. Each recording holds the SHA-1 of its IWAD, and of everything else that decides the
+outcome (test map, demo, arguments). With another IWAD the test skips; when the test changed, it fails until it
+is recorded again:
+
+```
+export DL_1X_DIR=/path/to/ref1x DISPLAY=:77   # runs 1x itself, beside 2x
+DL_1X_RECORD=1 ctest -R parity_patrol         # and saves what it wrote
+```
+
+Record again only because a test changed, never to make one pass. The release (1.48.18, svn r1749) made all of them
+except `botcmd-*`, `botnodes-*` and `botpath-*`, whose hooks need svn trunk r1790. That revision agrees with the
+release on the shareware demos and the patrol, combat, MBF and order maps.
+
 Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
 `console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
 (`DL_STATEDUMP=file DL_MAXTICS=N`).  Apply with `patch -p1 -d <1x>/ < ref1x.patch`, build with
@@ -64,7 +81,7 @@ MAE ≤ 2.5, ≤ 8%), `e1m1_corona` (same spawn with software coronas forced on;
 `e1m1_skygen` (same spawn with `skygen 12`; MAE ≤ 3, ≤ 10% of the view). `fogtst.zip` and
 `waterfail.wad` do not run in 1.48.18 against shareware `DOOM1.WAD` (Doom II texture names, then
 a segfault), so the fog and water coverage is the colortst frame.
-ctest `parity_frame_*` skips with exit 77 when `DOOM1.WAD` or `DL_1X_DIR` is missing, same
+ctest `parity_frame_*` skips with exit 77 when the shareware `DOOM1.WAD` is missing, same
 as `parity_demo*`. `frame_compare_script` checks the report math and needs neither.
 
 ### OpenGL frames
@@ -77,8 +94,8 @@ The report and the 3-panel PNG are the same as software: `1.x GL | 2.x GL | ampl
 
 The matched config uses 1.48.18's default filter value 1 (Bilinear there, LN here), dynamic
 and static light on, fog on, coronas at each engine's default, and the 2.x-only post effects
-off. ctest `parity_gl_frame_*` skips with exit 77 when `DOOM1.WAD`, `DL_1X_DIR`, or a display
-(Xvfb) is missing. E1M1 at tic 15 is MAE 14.3 (43% of pixels over 8). DEMO1 at tic 250 is
+off. ctest `parity_gl_frame_*` skips with exit 77 when the shareware `DOOM1.WAD` or
+OpenGL is missing. 2.x uses SDL's offscreen driver; only 1.x itself needs a display. E1M1 at tic 15 is MAE 14.3 (43% of pixels over 8). DEMO1 at tic 250 is
 MAE 19.8. colortst at tic 8 is view MAE 11.2. The E1M1 opening has no sky and no torch in
 frame, so the corona and skygen shots match that frame.
 
@@ -147,14 +164,13 @@ rules, `pursuecount` reset in `A_Look`, and the MBF `MF_JUSTHIT` memory of a mel
 `ctest` has three optional system tests that skip (exit 77) when their inputs are missing:
 
 - `fsflags_system` needs `DOOM1.WAD` and `legacy.wad` in the build directory.
-- `parity_patrol`, `parity_combat`, `parity_mbf_all`, `parity_mbf_enemies` and `parity_mbf_friends` also need `DL_1X_DIR` (a 1x reference build, see above) and an X server for 1x (`DISPLAY`).
-
-Example: `DL_1X_DIR=/path/to/ref1x DISPLAY=:77 ctest -R "parity_|fsflags"`.
+- `parity_*` of Doom compare with the recordings (see above) and need the shareware `DOOM1.WAD`, or `doom.wad` or
+  `doom2.wad`, in the build directory.
 
 ### Missile scenario (`BOT_SCENARIO=missile`)
 
-Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with 1x for the whole run
-(`parity_botcmd_missile`). Notes:
+Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with r1790 for 215 tics
+(`parity_botcmd_missile`), then a slide leaves the bot 0.01 units off; the cause is open. Notes:
 
 - `ref1x.patch` makes 1x's `regulate()` use the player number instead of the mobj address (ASLR made the
   1x reference non-deterministic). 2x's `Regulate` does the same.
@@ -165,7 +181,7 @@ Two imps, a demon, a cacodemon and a barrel. Bot ticcmds agree with 1x for the w
 ### Weapons scenario (`BOT_SCENARIO=weapons`)
 
 An arsenal and ammo beside the bot's start and a baron, an arachnotron, a cacodemon and a lost soul. The bot
-fights, dies under the baron and respawns; ticcmds agree with 1x for all 693 tics (`parity_botcmd_weapons`).
+fights, dies under the baron and respawns; ticcmds agree with r1790 for 655 tics (`parity_botcmd_weapons`).
 What it needed:
 
 - A Doom skull that slams a non-shootable thing (an item) still rolls `P_Random` and damages it
@@ -258,6 +274,5 @@ E1M1 PWAD and a demo. `order-*` lists a zombieman before the player start, so th
 lastlook roll are visible. `order-dm` is a deathmatch demo: the player starts on a deathmatch spot, and
 the dumps are checked for thinker order and spawn RNG. `order-148` records a version 148 demo with
 1.48.18 and compares through tic 50, including the tic 9 wake. `crush` walks backward onto a W1 fast
-crusher; the dumps are compared through tic 150, past the rising stroke where crushing pauses. Needs
-`DL_1X_DIR`.
+crusher; the dumps are compared through tic 150, past the rising stroke where crushing pauses.
 `run_addbottic_test.py <DOOM1.WAD> <2x dir>` checks that `-addbottic` adds a bot and needs no 1.48.18 binary.
