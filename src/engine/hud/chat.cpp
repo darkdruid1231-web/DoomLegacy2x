@@ -354,11 +354,11 @@ static void DrawWindow()
     const bool pad = PadNames();
     std::vector<std::pair<std::string, std::string>> hints;
     if (Teams())
-        hints.push_back({pad ? I_PadButtonName(padextras::Y) : "Tab", to_team ? "to all" : "to the team"});
-    hints.push_back({pad ? I_PadButtonName(padextras::A) : "Enter", "send"});
-    hints.push_back({pad ? I_PadButtonName(padextras::B) : "Esc", "close"});
+        hints.push_back({std::string(pad ? I_PadButtonName(padextras::Y) : "Tab"), std::string(to_team ? "to all" : "to the team")});
+    hints.push_back({std::string(pad ? I_PadButtonName(padextras::A) : "Enter"), std::string("send")});
+    hints.push_back({std::string(pad ? I_PadButtonName(padextras::B) : "Esc"), std::string("close")});
     if (n > room)
-        hints.push_back({pad ? "Up, down" : "PgUp", "older"});
+        hints.push_back({std::string(pad ? "Up, down" : "PgUp"), std::string("older")});
     at = x + 14;
     for (auto &h : hints)
     {
