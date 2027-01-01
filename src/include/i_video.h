@@ -24,6 +24,9 @@
 #ifndef i_video_h
 #define i_video_h 1
 
+#include <stdint.h>
+
+#include <string>
 #include <vector>
 #include "doomtype.h"
 
@@ -41,7 +44,8 @@ bool I_WantOpenGL();
 /// The renderer chosen in the menu has a file of its own: it decides which config file is read.
 void I_LoadRendererChoice(const char *filename);
 bool I_StartupGraphics();
-void I_ShutdownGraphics();
+/// \p keep_window: for the next game, see i_engine.h.
+void I_ShutdownGraphics(bool keep_window = false);
 
 void I_SetPalette(RGB_t *palette);          // Takes full 8 bit values.
 void I_SetGamma(float r, float g, float b); // Set display gamma exponents.
@@ -53,6 +57,9 @@ void I_WindowToMenu(float &x, float &y);
 struct SDL_Window;
 /// 0 windowed, 1 fullscreen at w x h, 2 borderless at the desktop resolution.
 void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h);
+/// A window for the picture: the one that is there, if its format begins with \p format, else a new one
+/// with \p flags.  Programs that share or record the window lose it when it is another one.
+SDL_Window *I_OpenWindow(int dispmode, int w, int h, uint64_t flags, std::string format);
 /// For a window with OpenGL, before each picture is shown.  Windows drivers send the pictures of an OpenGL
 /// window that covers a screen exactly straight to the screen, past the desktop.  Programs that share or
 /// record the window (Discord, OBS) then see none of them.  So it reaches one row over the top.

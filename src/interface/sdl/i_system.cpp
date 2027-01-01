@@ -107,6 +107,7 @@ extern SDL_Window* GetSDLWindow();
 #include "d_ticcmd.h"
 #include "m_misc.h"
 
+#include "i_handover.h"
 #include "i_pad.h"
 #include "i_sound.h"
 #include "i_system.h"
@@ -1182,6 +1183,7 @@ void I_Error(const char *error, ...)
     va_end(argptr);
     fprintf(stderr, "Error: %s\n", message);
     fflush(stderr);
+    I_BackToGameBefore();
 
     // stderr is a log file by now, which nobody is told about
     if (console_fd >= 0)

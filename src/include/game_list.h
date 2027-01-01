@@ -51,6 +51,9 @@ void GameList_AdoptSaves();
 /// If it does not load, the game that was running starts again.
 void GameList_Switch(const std::string &file);
 
+/// The command line, without the name of the program.
+std::vector<std::string> GameList_Words();
+
 /// The arguments for starting again with another IWAD: those that belong to one game are left out.
 std::vector<std::string> GameList_Arguments(const std::vector<std::string> &args, const std::string &iwad);
 
