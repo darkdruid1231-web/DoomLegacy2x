@@ -20,6 +20,8 @@
 /// \file
 /// \brief Font system.
 
+#include "safe/gl.h"
+
 #include "console.h"
 #include "g_game.h"
 
@@ -359,12 +361,12 @@ class FTTexture : public LumpTexture
         // after a GL context recreation. pixels_rgba is kept alive for re-upload.
         if (gl_id == NOTEXTURE)
         {
-            glGenTextures(1, &gl_id);
-            glBindTexture(GL_TEXTURE_2D, gl_id);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            safe::GenTextures(1, &gl_id);
+            safe::BindTexture(GL_TEXTURE_2D, gl_id);
+            safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
             // pixels_rgba is stored column-major by BuildGlyph (pixel[row,col] at rgba[col*h+row]).
             // glTexImage2D expects row-major, so transpose: column-major → row-major.
@@ -383,7 +385,7 @@ class FTTexture : public LumpTexture
                     dst[3] = src[3]; // A
                 }
             }
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
+            safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
                          GL_RGBA, GL_UNSIGNED_BYTE, rgba_rowmajor);
             delete[] rgba_rowmajor;
         }

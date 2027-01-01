@@ -3579,7 +3579,7 @@
       "SCX0022": 1,
       "SCX0024": 5,
       "SCX0026": 13,
-      "SCX0028": 8,
+      "SCX0028": 1,
       "SCX0030": 1,
       "SCX0036": 36,
       "SCX0048": 10,
@@ -3783,5 +3783,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32045
+  "unique_sites": 32038
 }
