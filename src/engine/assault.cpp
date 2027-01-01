@@ -560,8 +560,8 @@ vec_t<fixed_t> Map::SupplyPlace(const Start &base, int n)
 {
     const vec_t<fixed_t> middle = PlaceOf(this, base);
     const angle_t a = angle_t(base.angle / 45 + n % 3 - 1) * ANG45;
-    const int far = n < 3 ? 112 : 152;
-    vec_t<fixed_t> at(middle.x + Cos(a) * far, middle.y + Sin(a) * far, middle.z);
+    const int ahead = n < 3 ? 112 : 152;
+    vec_t<fixed_t> at(middle.x + Cos(a) * ahead, middle.y + Sin(a) * ahead, middle.z);
     at.z = BotNav::FloorUnder(this, at);
     return abs((at.z - middle.z).floor()) > 24 || !BotNav::Reaches(this, middle, at) ? middle : at;
 }
