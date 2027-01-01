@@ -308,6 +308,9 @@ static void CommandAtTic(Map *m)
             }
         }
     }
+    // not once more in the second round of assault, for which the map is loaded again
+    if (m->match.round)
+        return;
     const int now = m->maptic;
     bool carried = false;
     for (const ctf::Flag &f : m->flags)
@@ -322,15 +325,6 @@ static void CommandAtTic(Map *m)
         if (due && o.carry)
             o = Order();
     }
-<<<<<<< HEAD
-=======
-    // not once more in the second round of assault, for which the map is loaded again
-    if (m->match.round)
-        return;
-    for (const std::pair<int, const char *> &c : commands)
-        if (int(m->maptic) == c.first)
-            COM.AppendText(va("%s\n", c.second));
->>>>>>> origin/main
 }
 
 static int Arg(const char *name);
