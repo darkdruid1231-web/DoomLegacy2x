@@ -255,11 +255,10 @@ void LNetInterface::CL_StartPinging(bool connectany, bool internet)
 
     // d_clisrv.c:3042: the broadcast addresses server1..3 are searched as well as the LAN
     extra_pings.clear();
-    consvar_t *servers[] = {&cv_server1, &cv_server2, &cv_server3};
-    for (consvar_t *cv : servers)
-        if (cv->str[0])
+    for (const consvar_t &cv : cv_servers)
+        if (cv.str[0])
         {
-            Address a(std::string(cv->str), game_port);
+            Address a(std::string(cv.str), game_port);
             if (a.valid)
                 extra_pings.push_back(a);
         }

@@ -348,6 +348,8 @@ class Actor : public Thinker, public NetObject
 
 
     /// quick z positions
+    Actor *NextHere() const { return snext; } ///< in the same sector
+    bool SpawnedByGame() const { return !spawnpoint && !(flags & MF_DROPPED); }
     inline fixed_t Top() const
     {
         return pos.z + height;
@@ -555,6 +557,9 @@ class DActor : public Actor
     // DActor(mobjtype_t t);
     /// create a new DActor
     DActor(fixed_t nx, fixed_t ny, fixed_t nz, const class ActorInfo *ai);
+
+    /// The thing of this type that the game itself has put at a place in that sector: not dropped, and not the level's own.
+    static DActor *Placed(const struct sector_t *s, const vec_t<fixed_t> &at, int type);
 
     virtual void Think();
 

@@ -208,6 +208,7 @@ Using these variables you can change many aspects of the game itself. For obviou
 | `assaultready` | int | Seconds until the attack begins (20). Until then the gate is shut, or the attackers stay at their start, and nobody is hurt. |
 | `assaulttime` | int | Minutes to attack for each goal (2). When the first side has taken them all, the second has the time the first needed. With an attacker in the ring at the end, it goes on until the ring is empty. |
 | `assaultwait` | int | Seconds until a fallen defender can come back (8). Attackers need 2. |
+| `assaultarms` | choice | What somebody has who comes back in assault. `Classic` (0): the first weapon only. `Supplies` (1): that too, and a shotgun, a box of shells and a medikit lie where each side comes back; what was taken lies there again after 30 seconds at most. `Shotgun` (2): a shotgun and 16 shells. `Keep` (3): the weapons they have found in this round, each with the ammunition that lies with it. Heretic has the crossbow instead, Hexen the second weapon of each class. |
 | `teamdamage` | bool | Whether members of the same team can hurt one another. |
 | `hiddenplayers` | bool | Are the other players visible in the automap? Also determines if you can switch to their POV using spy mode. Usually enabled in deathmatch. |
 | `exitmode` | int | How map exits work: 0=disabled, 1=everyone exits when first activated, 2=only activating player exits, 3=nobody exits until EVERYONE has reached an exit. |

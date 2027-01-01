@@ -2453,9 +2453,9 @@ static menuitem_t ServerOptions_MI[] = {
     menuitem_t(IT_TEXTBOX, NULL, "Server name", &cv_servername, 0),
     menuitem_t(IT_TEXTBOX, NULL, "Master server", &cv_masterserver, 0),
     // 1x m_menu.c:2759 LAN search addresses
-    menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_server1, 0),
-    menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_server2, 0),
-    menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_server3, 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 1", &cv_servers[0], 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 2", &cv_servers[1], 0),
+    menuitem_t(IT_TEXTBOX, NULL, "Search address 3", &cv_servers[2], 0),
     // who takes over if we leave: a player's name or number (n_migrate.cpp)
     menuitem_t(IT_TEXTBOX, NULL, "Next host", &cv_sv_nexthost, 0),
 };

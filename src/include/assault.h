@@ -41,7 +41,17 @@ enum
     REST = 15 * 35, ///< tics between the rounds
     LAST = 4 * 35, ///< tics until the level ends after the last
     BACK = 2 * 35, ///< tics until an attacker can come back
+    SUPPLY = 30,   ///< seconds until what was taken where a side comes back lies there again
     LEASH = 96     ///< how far attackers get from their start before the attack where there is no gate
+};
+
+/// What somebody has who comes back: cv_assaultarms.
+enum Arms
+{
+    CLASSIC,  ///< what everybody begins with
+    SUPPLIES, ///< that, and a weapon, ammunition and a medikit lie where each side comes back
+    SHOTGUN,  ///< the first good weapon at once
+    KEEP      ///< the weapons they have found in this round, with a little ammunition
 };
 
 /// 20 seconds alone are 13 with two and 11 with three or more.
@@ -137,6 +147,7 @@ struct Man
 {
     int back = 0; ///< when they can come back, a tic of the map
     int side = 0; ///< for whom they came in
+    int arms = 0; ///< the weapons they found in this round, a bit for each
 };
 
 /// The state of a match on a map.  Its goals are Map::posts.

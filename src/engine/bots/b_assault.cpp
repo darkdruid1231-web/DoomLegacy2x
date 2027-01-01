@@ -77,6 +77,9 @@ bool ACBot::AssaultCalls(const PlayerInfo *p) const
 /// Where to go: into the ring, or to a place around it.
 vec_t<fixed_t> ACBot::AssaultGoal(const PlayerInfo *p) const
 {
+    vec_t<fixed_t> gun;
+    if (mp->AssaultGun(p, gun))
+        return gun;
     const int next = mp->match.next, taker = mp->posts.at(next).taker;
     const vec_t<fixed_t> goal = mp->posts.at(next).pos;
     int me = 0, others = 0, foes = 0;

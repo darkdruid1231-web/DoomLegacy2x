@@ -45,9 +45,9 @@ class Discovery : public ::testing::Test
         cv_allownewplayers.Set(1);
         cv_maxplayers.Set(32);
         cv_servername.Set("Loopback test server");
-        cv_server1.Set("127.0.0.1");
-        cv_server2.Set("");
-        cv_server3.Set("");
+        cv_servers[0].Set("127.0.0.1");
+        cv_servers[1].Set("");
+        cv_servers[2].Set("");
         server = new LNetInterface(Address(IPProtocol, Address::Any, PORT));
         server->game_port = PORT;
         server->SV_Open(false);
@@ -145,7 +145,7 @@ TEST_F(Discovery, InternetSearchPingsTheServersTheMasterLists)
         send(c, end.data(), end.size(), 0);
         close(c);
     });
-    cv_server1.Set(""); // no LAN search address
+    cv_servers[0].Set(""); // no LAN search address
     cv_masterserver.Set(master_address.c_str());
     client->ping_address = Address("127.0.0.1", 47799); // nobody there
 
