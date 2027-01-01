@@ -33,6 +33,11 @@ class Area:
         self.special = 7 if flat.startswith("NUKAGE") else 0
 
 
+def stair_rail(tex, rise, up):
+    """the name of a railing's picture for steps so long and so high"""
+    return "%s%02d%s" % ({"DLRAIL": "DLS", "DLRAIL2": "DLT"}[tex], rise[0], "U" if up else "D")
+
+
 class Level:
     def __init__(self):
         self.areas, self.decks, self.tints, self.rails, self.deco = [], [], [], [], []
@@ -118,8 +123,9 @@ class Level:
     def tint(self, shape, color):
         self.tints.append((Polygon(shape) if not hasattr(shape, "area") else shape, color))
 
-    def rail(self, pts, z, tex="DLRAIL", h=40, block=False):
-        self.rails.append(dict(line=LineString(pts), z=z, tex=tex, h=h, block=block))
+    def rail(self, pts, z, tex="DLRAIL", h=40, block=False, rise=None):
+        """rise: (how long a step is, how high), for a railing that goes up from the first point to the second"""
+        self.rails.append(dict(line=LineString(pts), z=z, tex=tex, h=h, block=block, rise=rise))
 
     def decal(self, x0, y0, x1, y1, z, tex, h=128):
         self.rails.append(dict(line=LineString([(x0, y0), (x1, y1)]), z=z, tex=tex, h=h, block=False, decal=True))
@@ -145,7 +151,8 @@ class Level:
         return d
 
     def steps(self, x0, y0, x1, y1, way, low, high, n, thick=12, flat="DLGRATE", side="DLGIRD", rail=None):
-        """open stairs in the air, up towards `way`"""
+        """open stairs in the air, up towards `way`; the railing runs through the edges of the steps"""
+        rise = (round(math.dist((x0,), (x1,)) / n if way in "ew" else math.dist((y0,), (y1,)) / n), round((high - low) / n))
         for i in range(n):
             a, b = i / n, (i + 1) / n
             if way in "ws":
@@ -160,7 +167,7 @@ class Level:
                     if way in "ew"
                     else (((x[0], y[0]), (x[0], y[1])), ((x[1], y[0]), (x[1], y[1])))
                 ):
-                    self.rail(l, z, rail)
+                    self.rail(l if way in "en" else l[::-1], z - rise[1], rail, rise=rise)
 
     def rough(self, shapes, amp=46, step=230, seed=1, keep=()):
         """one outline around the shapes, with walls as uneven as rock; near `keep` they stay straight"""
@@ -341,7 +348,7 @@ class Level:
             num = []
             along = round((a[0] * (b[0] - a[0]) + a[1] * (b[1] - a[1])) / L[m]) % 1024
             flags = 1 if left is None else 4
-            for me, other in ((right, left), (left, right)):
+            for me, other, start, end in ((right, left, a, b), (left, right, b, a)):
                 if me is None:
                     num.append(0xFFFF)
                     continue
@@ -357,11 +364,19 @@ class Level:
                     if O.ceil < M.ceil and O.top != "F_SKY1":
                         hi = M.wall
                     if rl:
-                        mi = rl["tex"]
+                        mi, x = rl["tex"], along
+                        if rl.get("decal"):
+                            x = 0
+                        elif rl["rise"]:
+                            # one picture for each step, and another for who sees it go down
+                            low, top = rl["line"].coords
+                            up = math.dist(start, low) < math.dist(end, low)
+                            mi = stair_rail(mi, rl["rise"], up)
+                            x = round(math.dist(start, low if up else top))
                         yo = rl["z"] - max(M.floor, O.floor)
                         flags |= 16 | (1 if rl["block"] else 0)
                 num.append(len(sides))
-                sides.append((0 if rl and rl.get("decal") else along, yo, hi, lo, mi, sec(me)))
+                sides.append((x if other is not None and rl else along, yo, hi, lo, mi, sec(me)))
             lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, 0, (0,) * 5, *num))
         # the parts that are somewhere else: one box for each floor in the air, with a line for each tag
         where = {}
