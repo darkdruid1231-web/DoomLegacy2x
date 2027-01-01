@@ -526,7 +526,7 @@ def _run(args, sc, scene):
         if gl and live and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
             print("skipped: OpenGL capture needs a display (Xvfb)")
             return 77
-        open(cfg, "w").write(
+        open(cfg, "w", newline="\n").write(
             "con_hudtime 0\nuse_mouse 0\ngrabinput 0\ngamma 0\nviewsize 10\nfullscreen 0\n"
             + (GL_CFG if gl else "")
             + (sc.get("cfg") or ""))
