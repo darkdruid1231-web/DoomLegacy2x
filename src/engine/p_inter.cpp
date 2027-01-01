@@ -1091,6 +1091,10 @@ void PlayerPawn::PoisonDamage(Actor *poisoner, int damage)
 
 bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
 {
+    // assault, while the sides get ready or change places
+    if (mp->match.Peace() && source && (source->flags & MF_PLAYER))
+        return false;
+
     if (dtype & dt_always)
     {
         // unavoidable damage
@@ -1571,6 +1575,11 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     if (!was_corpse && player)
         player->feats.died++;
     Actor::Die(inflictor, source, dtype);
+    if (!was_corpse && player && player->mp == mp)
+    {
+        const PlayerPawn *by = source ? source->Inherits<PlayerPawn>() : NULL;
+        mp->AssaultFell(player, by ? by->player : NULL);
+    }
 
     // 1x p_inter.c:2365: P_KillMobj randomises the death state tics for every victim, the player
     // included. The player's death animation is not state driven here, but the roll stays.

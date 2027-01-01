@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "assault.h"
 #include "doomtype.h"
 #include "demo_format.h"
 
@@ -127,6 +128,7 @@ class GameInfo
     map<int, PlayerInfo *> Players; ///< mapping from player number to PlayerInfo
 
     vector<class TeamInfo *> teams; ///< the teams in the game
+    assault::Story assault_story;   ///< of the level, also after its end
 
     /// \name MAPINFO data
     //@{

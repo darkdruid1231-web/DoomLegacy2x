@@ -170,6 +170,9 @@ void Map::Ticker()
     // that happen now are tagged with the number the dump will write.
     ParityTrace_BeginTic(maptic + 1);
 
+    if (maptic == 0)
+        StartAssault();
+
     // 1x spawns the players, then runs the level script, then ticks (p_setup.c:2640-2693)
     if (FS_levelscript_pending)
     {
@@ -201,6 +204,7 @@ void Map::Ticker()
     UpdateSpecials();
     FlagTicker();
     PostTicker();
+    AssaultTicker();
     R_Update(game.tic); // animated textures, hexen p_tick.c P_AnimateSurfaces: its random lengths use P_Random
     // vanilla Hexen runs the lightning at the end of P_AnimateSurfaces, after the animations
     if (info->lightning)

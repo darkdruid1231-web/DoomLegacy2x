@@ -1,6 +1,10 @@
 {
+  "safec_version": "0.5.32",
+  "safec_tag": "safe-c-v0.5.32",
+  "scope": "project sources (tests, thirdparty, generated grammars excluded)",
+  "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "elapsed_s": 49.345,
+  "unique_sites": 31889,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -352,7 +356,7 @@
     },
     "src/engine/frame_dump.cpp": {
       "SCX0024": 5,
-      "SCX0028": 17,
+      "SCX0028": 13,
       "SCX0030": 6,
       "SCX0036": 11,
       "SCX0050": 1,
@@ -474,7 +478,7 @@
       "SCX0024": 26,
       "SCX0028": 4,
       "SCX0030": 35,
-      "SCX0036": 175,
+      "SCX0036": 172,
       "SCX0055": 1,
       "SCX0056": 5,
       "SCX0194": 12,
@@ -549,7 +553,7 @@
       "SCX0026": 8,
       "SCX0028": 3,
       "SCX0030": 1,
-      "SCX0036": 145,
+      "SCX0036": 142,
       "SCX0048": 4,
       "SCX0049": 1,
       "SCX0055": 1,
@@ -687,7 +691,7 @@
     "src/engine/headless.cpp": {
       "SCX0016": 5,
       "SCX0024": 25,
-      "SCX0026": 12,
+      "SCX0026": 11,
       "SCX0028": 16,
       "SCX0030": 37,
       "SCX0036": 21,
@@ -701,7 +705,7 @@
       "SCX0194": 4,
       "SCX0199": 1,
       "SCX0218": 1,
-      "SCX0228": 15
+      "SCX0228": 12
     },
     "src/engine/hud/chat.cpp": {
       "SCX0016": 6,
@@ -719,23 +723,23 @@
       "SCX0004": 1,
       "SCX0014": 1,
       "SCX0016": 8,
-      "SCX0024": 18,
+      "SCX0024": 14,
       "SCX0026": 3,
       "SCX0028": 1,
       "SCX0030": 4,
-      "SCX0036": 36,
+      "SCX0036": 25,
       "SCX0048": 3,
       "SCX0049": 3,
-      "SCX0056": 12,
+      "SCX0056": 4,
       "SCX0088": 2,
       "SCX0135": 1,
       "SCX0144": 3,
       "SCX0145": 10,
-      "SCX0194": 15,
+      "SCX0194": 14,
       "SCX0199": 1,
       "SCX0215": 1,
       "SCX0218": 2,
-      "SCX0228": 48
+      "SCX0228": 44
     },
     "src/engine/hud/st_lib.cpp": {
       "SCX0016": 9,
@@ -751,7 +755,7 @@
       "SCX0026": 62,
       "SCX0028": 5,
       "SCX0030": 57,
-      "SCX0036": 170,
+      "SCX0036": 167,
       "SCX0048": 62,
       "SCX0049": 7,
       "SCX0055": 2,
@@ -823,18 +827,16 @@
       "SCX0014": 1
     },
     "src/engine/menu/flag_screens.cpp": {
-      "SCX0014": 1,
       "SCX0016": 7,
       "SCX0024": 3,
-      "SCX0026": 15,
-      "SCX0028": 10,
-      "SCX0030": 9,
+      "SCX0026": 9,
+      "SCX0028": 9,
+      "SCX0030": 8,
       "SCX0036": 17,
-      "SCX0082": 3,
-      "SCX0177": 2,
-      "SCX0194": 2,
+      "SCX0082": 1,
+      "SCX0177": 1,
+      "SCX0194": 1,
       "SCX0199": 2,
-      "SCX0215": 2,
       "SCX0228": 17
     },
     "src/engine/menu/match_screens.cpp": {
@@ -915,7 +917,7 @@
       "SCX0022": 3,
       "SCX0024": 52,
       "SCX0025": 2,
-      "SCX0026": 419,
+      "SCX0026": 413,
       "SCX0028": 20,
       "SCX0030": 81,
       "SCX0036": 148,
@@ -1250,7 +1252,7 @@
       "SCX0004": 4,
       "SCX0024": 1,
       "SCX0028": 5,
-      "SCX0036": 87,
+      "SCX0036": 86,
       "SCX0051": 4,
       "SCX0055": 3,
       "SCX0056": 7,
@@ -1729,8 +1731,8 @@
       "SCX0024": 1
     },
     "src/include/cvars.h": {
-      "SCX0024": 205,
-      "SCX0194": 203
+      "SCX0024": 203,
+      "SCX0194": 201
     },
     "src/include/d_main.h": {
       "SCX0024": 12,
@@ -2259,7 +2261,7 @@
     },
     "src/include/r_defs.h": {
       "SCX0014": 75,
-      "SCX0016": 153,
+      "SCX0016": 143,
       "SCX0024": 1,
       "SCX0036": 2,
       "SCX0194": 1
@@ -2279,7 +2281,7 @@
     },
     "src/include/r_plane.h": {
       "SCX0014": 6,
-      "SCX0016": 24,
+      "SCX0016": 20,
       "SCX0024": 14,
       "SCX0194": 5
     },
@@ -2500,7 +2502,7 @@
       "SCX0154": 1
     },
     "src/interface/sdl/i_handover.cpp": {
-      "SCX0024": 7,
+      "SCX0024": 5,
       "SCX0026": 2,
       "SCX0028": 9,
       "SCX0030": 8,
@@ -2782,7 +2784,7 @@
     "src/net/sv_main.cpp": {
       "SCX0004": 1,
       "SCX0022": 1,
-      "SCX0024": 110,
+      "SCX0024": 89,
       "SCX0026": 2,
       "SCX0028": 1,
       "SCX0030": 4,
@@ -2791,7 +2793,7 @@
       "SCX0082": 1,
       "SCX0145": 6,
       "SCX0177": 1,
-      "SCX0194": 106,
+      "SCX0194": 85,
       "SCX0218": 1,
       "SCX0228": 7
     },
@@ -3563,7 +3565,7 @@
     "src/video/r_fogwater.cpp": {
       "SCX0016": 4,
       "SCX0024": 3,
-      "SCX0028": 4,
+      "SCX0028": 2,
       "SCX0036": 45,
       "SCX0054": 1,
       "SCX0055": 2,
@@ -3607,7 +3609,7 @@
     "src/video/r_plane.cpp": {
       "SCX0024": 40,
       "SCX0028": 7,
-      "SCX0036": 64,
+      "SCX0036": 62,
       "SCX0054": 4,
       "SCX0055": 9,
       "SCX0056": 2,
@@ -3776,10 +3778,6 @@
       "SCX0228": 7
     }
   },
-  "safec_tag": "safe-c-v0.5.32",
-  "safec_version": "0.5.32",
-  "scope": "project sources (tests, thirdparty, generated grammars excluded)",
-  "tu_count": 205,
-  "unique_site": "file:line:col:code",
-  "unique_sites": 32022
+  "tu_count": 207,
+  "elapsed_s": 71.203
 }

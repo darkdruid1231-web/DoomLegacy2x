@@ -660,15 +660,15 @@ struct node_t : public divline_t
 /// \ingroup g_mapgeometry
 struct mapthing_t
 {
-    short tid;          ///< Thing ID (from Hexen)
-    short x, y, height; ///< coordinates, z = floorz + height (because floors may move during game)
-    short angle;        ///< orientation
-    short flags;        ///< see mapthing_flags_e
-    byte special;       ///< thing action
-    byte args[5];       ///< arguments for the thing action
+    short tid = 0;                  ///< Thing ID (from Hexen)
+    short x = 0, y = 0, height = 0; ///< coordinates, z = floorz + height (because floors may move during game)
+    short angle = 0;                ///< orientation
+    short flags = 0;                ///< see mapthing_flags_e
+    byte special = 0;               ///< thing action
+    byte args[5] = {};              ///< arguments for the thing action
 
-    class ActorInfo *ai; ///< replaces type
-    class Actor *mobj;   ///< last Actor spawned from this mapthing_t
+    class ActorInfo *ai = nullptr; ///< replaces type
+    class Actor *mobj = nullptr;   ///< last Actor spawned from this mapthing_t
 };
 
 /// \brief mapthing_t flags

@@ -681,7 +681,7 @@ add_test(NAME enet_worldsync_long
         ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} long)
 set_tests_properties(enet_worldsync_long PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 400)
 
-foreach(_s vote_late smooth repair_nudge repair_massacre dm sides flags posts bots split orders hosted_bots crowd
+foreach(_s vote_late smooth repair_nudge repair_massacre dm sides flags posts assault bots split orders hosted_bots crowd
            migrate migrate_crash migrate_bots migrate_twice migrate_exit migrate_slow
            migrate_ping migrate_prefer migrate_unreachable migrate_unheard
            migrate_handover migrate_halfway)
@@ -700,7 +700,7 @@ foreach(_s lan address noanswer screen modern modern_noanswer)
 endforeach()
 
 # The modern menus: keyboard, mouse, controller, the switch to the classic ones.
-foreach(_s keys mouse pad style small demo look episodes lobby hosting flags posts match buttons video)
+foreach(_s keys mouse pad style small demo look episodes lobby hosting flags posts goals match buttons video)
   add_test(NAME modern_menus_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -721,6 +721,14 @@ foreach(_s rules limit save levels bots)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_domination.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
   set_tests_properties(domination_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endforeach()
+
+# Assault: the goals, the gate, both rounds and who wins, a saved game, and where the goals are on any level.
+foreach(_s rules fight leash save levels)
+  add_test(NAME assault_${_s}
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_assault.py
+          ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
+  set_tests_properties(assault_${_s} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
 
 # doors - those that open at the line, with a tag that is for something else and without one.
@@ -1310,6 +1318,14 @@ target_include_directories(test_dom_gtest PRIVATE
 )
 target_link_libraries(test_dom_gtest PRIVATE gtest gtest_main)
 add_test(NAME dom_gtest COMMAND test_dom_gtest)
+
+# test_assault_gtest — how the goals of assault are taken, and who wins.
+add_executable(test_assault_gtest unit/test_assault_gtest.cpp)
+target_include_directories(test_assault_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_assault_gtest PRIVATE gtest gtest_main)
+add_test(NAME assault_gtest COMMAND test_assault_gtest)
 
 # test_playerinfo_gtest — the playerinfo line.  1x d_clisrv.c:3514.
 add_executable(test_playerinfo_gtest unit/test_playerinfo_gtest.cpp)

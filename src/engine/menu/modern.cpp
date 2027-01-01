@@ -38,6 +38,7 @@
 #include "g_player.h"
 #include "ctf.h"
 #include "dom.h"
+#include "assault.h"
 #include "d_event.h"
 #include "i_pad.h"
 #include "i_system.h"
@@ -392,6 +393,15 @@ static Item Number(const char *name, const char *help, int now, int lo, int hi, 
     i.reset = [=] { set(standard); };
     return i;
 }
+
+/// Rows that are mostly numbers.
+struct ManyRows : std::vector<Item>
+{
+    void Add(const char *name, const char *help, int now, int lo, int hi, int by, int standard, std::function<void(int)> set)
+    {
+        push_back(Number(name, help, now, lo, hi, by, standard, set));
+    }
+};
 
 /// ... one of a few words.
 static Item Choice(const char *name, const char *help, int now, const std::vector<std::string> &words, int standard,
@@ -1278,7 +1288,9 @@ static struct
     int captures = 5, floor = 20;
     bool posts = false;    ///< or for posts: domination
     int score = 100, num_posts = 3, take = 2;
-    int flag_items = 3;    ///< as <items>, for those two
+    bool goals = false;    ///< or for the way to the exit: assault
+    int num_goals = 3, work = 20, ready = 20, time = 2, back = 8;
+    int flag_items = 3;    ///< as <items>, for those three
     int where = HERE;
     int teams = 0;         ///< cv_teamplay
     bool hurt = false;     ///< friends, or the own team
@@ -1298,10 +1310,10 @@ static struct
 static int lobby = 1; ///< players
 static bool ready[NUM_LOCALHUMANS];
 
-/// Blue against red for flags or posts: frags do not count.
+/// Blue against red for flags, posts or goals: frags do not count.
 static bool Objective()
 {
-    return match.flags || match.posts;
+    return match.flags || match.posts || match.goals;
 }
 
 static int Teams()
@@ -1312,7 +1324,7 @@ static int Teams()
 static const char *KindName()
 {
     static const char *const items[] = {"Co-op", "Deathmatch", "Deathmatch, items return", "Deathmatch, all returns"};
-    return match.flags ? "Capture the flag" : match.posts ? "Domination" : items[match.kind];
+    return match.flags ? "Capture the flag" : match.posts ? "Domination" : match.goals ? "Assault" : items[match.kind];
 }
 
 /// The game that is being set up has a blue and a red side.
@@ -1395,27 +1407,33 @@ static std::vector<Item> KindItems()
     std::vector<Item> r;
     r.push_back(Link("Co-op", "Together against the monsters, level after level.", [] {
         match.kind = 0;
-        match.flags = match.posts = false;
+        match.flags = match.posts = match.goals = false;
         Go(MATCH, 0);
     }));
     r.push_back(Link("Deathmatch", "Against each other, alone or in teams. Whoever has the most frags wins.", [] {
         match.kind = match.items;
-        match.flags = match.posts = false;
+        match.flags = match.posts = match.goals = false;
         Go(MATCH, 0);
     }));
     bool any = false;
     for (auto &m : game.mapinfo)
         any |= ctf::HasFlags(m.second);
-    r.push_back(Needs(Link("Capture the flag", "Blue against red. Take their flag and bring it to your own.", [] {
+    r.push_back(Needs(Link("Capture the flag", "Take their flag and bring it to your own.", [] {
         match.kind = match.flag_items;
         match.flags = true;
-        match.posts = false;
+        match.posts = match.goals = false;
         Go(MATCH, 0);
     }), any, "None of the levels here has flags. Add a WAD that is made for it."));
-    r.push_back(Link("Domination", "Blue against red. Hold the posts: each one scores for your side, all the time.", [] {
+    r.push_back(Link("Domination", "Hold the posts: each one scores for your side, all the time.", [] {
         match.kind = match.flag_items;
         match.posts = true;
-        match.flags = false;
+        match.flags = match.goals = false;
+        Go(MATCH, 0);
+    }));
+    r.push_back(Link("Assault", "One side fights its way to the exit, the other holds it off. Then you change places.", [] {
+        match.kind = match.flag_items;
+        match.goals = true;
+        match.flags = match.posts = false;
         Go(MATCH, 0);
     }));
     return r;
@@ -1424,7 +1442,7 @@ static std::vector<Item> KindItems()
 /// The rules: only those that count in this kind of game.
 static std::vector<Item> MatchItems(int tab)
 {
-    std::vector<Item> r;
+    ManyRows r;
     r.push_back(Link("Who is playing?", "The last step. Everyone on this screen joins there with a controller, and sees "
                                         "which part of it will be theirs.", [] { OpenLobby(); }));
     if (tab == 1)
@@ -1470,22 +1488,36 @@ static std::vector<Item> MatchItems(int tab)
                                             : "Where the game begins.", at, names, 0, [maps](int v) { match.map = maps[v]; }));
     if (match.flags)
     {
-        r.push_back(Number("Captures to win", "The level ends when a side has brought home so many flags. 0: no limit.",
-                           match.captures, 0, 20, 1, 5, [](int v) { match.captures = v; }));
-        r.push_back(Number("A dropped flag", "Seconds that it waits on the floor before it goes home by itself. Its own side "
+        r.Add("Captures to win", "The level ends when a side has brought home so many flags. 0: no limit.",
+                           match.captures, 0, 20, 1, 5, [](int v) { match.captures = v; });
+        r.Add("A dropped flag", "Seconds that it waits on the floor before it goes home by itself. Its own side "
                                              "can touch it to send it home at once.",
-                           match.floor, 5, 60, 5, 20, [](int v) { match.floor = v; }));
+                           match.floor, 5, 60, 5, 20, [](int v) { match.floor = v; });
     }
     if (match.posts)
     {
-        r.push_back(Number("Score to win", "The level ends when a side has so many points. Each post it holds gives one every "
+        r.Add("Score to win", "The level ends when a side has so many points. Each post it holds gives one every "
                                            "5 seconds. 0: no limit.",
-                           match.score, 0, 500, 25, 100, [](int v) { match.score = v; }));
-        r.push_back(Number("Posts", "How many there are. Where a level marks none, the game picks places far from each other.",
-                           match.num_posts, 2, dom::MOST, 1, 3, [](int v) { match.num_posts = v; }));
-        r.push_back(Number("Taking a post", "Seconds in its ring until it is yours, for one player; more are faster. 0: a touch "
+                           match.score, 0, 500, 25, 100, [](int v) { match.score = v; });
+        r.Add("Posts", "How many there are. Where a level marks none, the game picks places far from each other.",
+                           match.num_posts, 2, dom::MOST, 1, 3, [](int v) { match.num_posts = v; });
+        r.Add("Taking a post", "Seconds in its ring until it is yours, for one player; more are faster. 0: a touch "
                                             "in passing.",
-                           match.take, 0, 10, 1, 2, [](int v) { match.take = v; }));
+                           match.take, 0, 10, 1, 2, [](int v) { match.take = v; });
+    }
+    if (match.goals)
+    {
+        r.Add("Goals on the way", "How many the attackers have to take, the last one at the exit. Where a level marks none, "
+                                               "the game puts them along the way. Big levels play best.",
+                           match.num_goals, 1, assault::MOST, 1, 3, [](int v) { match.num_goals = v; });
+        r.Add("Taking a goal", "Seconds in its ring, for one player; more are faster. Each third that is done stays done.",
+                           match.work, 5, 60, 5, 20, [](int v) { match.work = v; });
+        r.Add("Defenders get ready", "For so many seconds the attackers cannot leave their start.",
+                           match.ready, 5, 60, 5, 20, [](int v) { match.ready = v; });
+        r.Add("Minutes for each goal", "How long the first side has. If it takes every goal, the second has the time the first needed.",
+                           match.time, 1, 10, 1, 2, [](int v) { match.time = v; });
+        r.Add("Defenders come back", "Seconds until they can. Attackers need 2, and come back at the last goal they took.",
+                           match.back, 2, 30, 1, 8, [](int v) { match.back = v; });
     }
     if (match.kind)
         r.push_back(Choice("Monsters", "They are in the way of everyone.", match.monsters, OFF_ON, 0,
@@ -1501,10 +1533,11 @@ static std::vector<Item> MatchItems(int tab)
     if (match.kind)
     {
         if (!Objective())
-            r.push_back(Number("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
-                           [](int v) { match.frags = v; }));
-        r.push_back(Number("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
-                           [](int v) { match.minutes = v; }));
+            r.Add("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
+                           [](int v) { match.frags = v; });
+        if (!match.goals)
+            r.Add("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
+                           [](int v) { match.minutes = v; });
     }
     if (match.kind && !Objective())
     {
@@ -1519,7 +1552,7 @@ static std::vector<Item> MatchItems(int tab)
     if (!match.kind || Teams())
         r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
                            match.hurt, OFF_ON, 0, [](int v) { match.hurt = v != 0; }));
-    r.push_back(Number("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; }));
+    r.Add("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; });
     r.push_back(Link("More rules", "Exits, what comes back, what players may do, and how well the bots play.", [] { Go(RULES); }));
     return r;
 }
@@ -1628,7 +1661,8 @@ static void ChooseGame(const std::string &address, const std::string &name, cons
 
 static std::string AboutGame(const serverinfo_t &s)
 {
-    return s.kind < 0 ? "" : s.kind == serverinfo_t::CTF ? "Capture the flag" : s.kind == serverinfo_t::DOMINATION ? "Domination" : s.kind ? "Deathmatch" : "Co-op";
+    return s.kind < 0 ? "" : s.kind == serverinfo_t::CTF ? "Capture the flag" : s.kind == serverinfo_t::DOMINATION ? "Domination"
+           : s.kind == serverinfo_t::ASSAULT ? "Assault" : s.kind ? "Deathmatch" : "Co-op";
 }
 
 static std::vector<Item> JoinItems()
@@ -1782,6 +1816,15 @@ static void Launch()
     Change(cv_fraglimit, match.kind && !Objective() ? match.frags : 0);
     Change(cv_ctf, match.flags);
     Change(cv_domination, match.posts);
+    Change(cv_assault, match.goals);
+    if (match.goals)
+    {
+        Change(cv_assaultgoals, match.num_goals);
+        Change(cv_assaulttake, match.work);
+        Change(cv_assaultready, match.ready);
+        Change(cv_assaulttime, match.time);
+        Change(cv_assaultwait, match.back);
+    }
     if (match.posts)
     {
         Change(cv_domscore, match.score);
@@ -2051,7 +2094,7 @@ static int Columns()
         case LOAD:
         case SAVE:
         case CLASS: return 3;
-        case KIND: return 4;
+        case KIND: return 3; // below the first two
         case GAMES: return GameList_Find().size() < 10 ? 5 : 6; // and one to add more
         case LOBBY:
         {
@@ -2164,7 +2207,7 @@ std::string Describe()
         s += std::string(": ") + tabs[t.tab];
     else if (t.page == MATCH)
         s = std::string(WHERE[match.where]) +
-            (t.tab ? ": Network" : match.flags ? ": Capture the flag" : match.posts ? ": Domination" : match.kind ? ": Deathmatch" : ": Co-op");
+            (t.tab ? ": Network" : match.flags ? ": Capture the flag" : match.posts ? ": Domination" : match.goals ? ": Assault" : match.kind ? ": Deathmatch" : ": Co-op");
     else if (t.page == GRAPHICS)
         s += std::string(": ") + GFX_NAMES[t.tab];
     else if (t.page == PLAYER || t.page == BUTTONS)
@@ -2498,7 +2541,7 @@ static void DrawHero(int player, float x, float y, float w, float h)
     DrawMarine(p.ptype, p.info ? p.info->Color() : Lobby() ? LobbyColor(player) : p.color, x, y, w, h);
 }
 
-void DrawMarine(int ptype, int color, float x, float y, float w, float h)
+void DrawMarine(int ptype, int color, float x, float y, float w, float h, int turn)
 {
     // each kind walks by itself: there can be several on one page
     struct Walker
@@ -2533,14 +2576,14 @@ void DrawMarine(int ptype, int color, float x, float y, float w, float h)
         pres->Update(1);
     walker.last = now;
     spriteframe_t *f = pres->GetFrame();
-    if (!f || !f->tex[0])
+    if (!f || !f->tex[turn])
         return;
-    Material *m = f->tex[0];
+    Material *m = f->tex[turn];
     // feet on one line, whatever the frame
     const float k = min(min(h / 74, w / walker.wide), (h - 14) / walker.high);
     const byte *remap = R_PlayerTranslation(color, pawn_aid[type]->pclass, false, pres->SpriteName());
     canvas::Picture(m, x + w / 2 - m->leftoffs * k, y + h - 14 - m->worldheight * k, m->worldwidth * k,
-                    m->worldheight * k, remap, f->flip[0]);
+                    m->worldheight * k, remap, f->flip[turn]);
 }
 
 static void Card(float x, float y, float w, float h, bool on)
@@ -2961,42 +3004,56 @@ static void DrawFlag(int side, float x, float y, float h)
     }
 }
 
-/// Co-op: side by side.  Deathmatch: face to face.  Capture the flag and domination: what they are about.
+/// Co-op: together against monsters.  Deathmatch: face to face.  Below them blue against red: what it is about.
 static void DrawKinds(const std::vector<Item> &items)
 {
     Title("What will you play?");
     canvas::Text(BODY, 24, AtX(56), 104, Look().accent, WHERE[match.where]);
-    for (int i = 0; i < 4; i++)
+    canvas::Text(BODY, 24, AtX(56), 404, Look().accent, "Blue against red");
+    for (int i = 0; i < int(items.size()); i++)
     {
-        const bool on = i == Top().row;
-        const float w = 277, x = AtX(56) + i * (w + 20), y = 130, h = 540;
+        const bool on = i == Top().row, below = i > 1;
+        const float w = below ? 376 : 574, x = AtX(56) + (below ? i - 2 : i) * (w + 20), y = below ? 424 : 126, h = below ? 264 : 254;
+        const float ph = below ? 110 : 148; // the picture
         Card(x, y, w, h, on);
-        canvas::Fill(x + 4, y + 4, w - 8, 300, BLACK, 0.45f);
+        canvas::Fill(x + 4, y + 4, w - 8, ph, BLACK, 0.45f);
         if (i == 2)
         {
-            DrawFlag(sides::BLUE, x + w / 2 - 92, y + 252, 180);
-            DrawFlag(sides::RED, x + w / 2 + 14, y + 252, 180);
+            DrawFlag(sides::BLUE, x + w / 2 - 70, y + 100, 88);
+            DrawFlag(sides::RED, x + w / 2 + 26, y + 100, 88);
         }
         if (i == 3)
         {
             static const int has[] = {sides::BLUE, sides::EITHER, sides::RED};
             for (int k = 0; k < 3; k++)
-                match::DrawPost(x + w / 2 - 114 + k * 80, y + 122, 68, k, has[k], sides::EITHER, 0);
+                match::DrawPost(x + w / 2 - 110 + k * 78, y + 27, 64, k, has[k], sides::EITHER, 0);
         }
-        for (int k = 0; k < (i < 2 ? 3 : 0); k++)
+        if (i == 4)
         {
-            static const int others[] = {0, 3, 7, 9};
-            int color = LocalPlayers[0].color;
-            if (k)
-                color = others[k] == color ? others[0] : others[k];
-            const float side = 156;
-            // friends stand close, the others each on their own spot
-            const float hx = i ? x + 4 + k * (w - 8 - side) / 2 : x + w / 2 - side / 2 + (k - 1) * 56;
-            const float hy = y + (i ? (k & 1 ? 8 : 92) : (k == 1 ? 74 : 44));
-            DrawMarine(LocalPlayers[0].ptype, color, hx, hy, side, 200);
+            match::DrawRole(true, x + w / 2 - 156, y + 29, 60);
+            match::DrawSign(x + w / 2 - 70, y + 29, 60, "1", sides::RED, sides::BLUE, 0.55f);
+            match::DrawSign(x + w / 2 + 10, y + 29, 60, "2", sides::RED, sides::EITHER, 0);
+            match::DrawRole(false, x + w / 2 + 96, y + 29, 60);
         }
-        Fit(HEAD, 20, x + 16, y + 346, w - 32, items[i].off ? DIM : on ? WHITE : Look().title, items[i].name);
-        Paragraph(22, x + 16, y + 388, w - 32, items[i].off ? DIM : on ? WHITE : PAPER, items[i].help);
+        if (!below)
+        {
+            // friends side by side against monsters, or face to face with each other
+            const int mine = LocalPlayers[0].color, other = mine == 3 ? 0 : 3, type = LocalPlayers[0].ptype;
+            // two monsters of this game, see pawndata
+            const int foe = game.mode == gm_hexen ? 41 : game.mode == gm_heretic ? 21 : 3, other_foe = game.mode == gm_heretic ? 25 : foe + 1;
+            const float side = 120, mid = x + w / 2 - side / 2, top = y + 12;
+            DrawMarine(type, mine, mid - (i ? 110 : 190), top, side, 138, 6);
+            if (i)
+                DrawMarine(type, other, mid + 110, top, side, 138, 2);
+            else
+            {
+                DrawMarine(type, other, mid - 100, top, side, 138, 6);
+                DrawMarine(foe, 0, mid + 90, top, side, 138, 2);
+                DrawMarine(other_foe, 0, mid + 190, top, side, 138, 2);
+            }
+        }
+        Fit(HEAD, 24, x + 18, y + ph + 28, w - 36, items[i].off ? DIM : on ? WHITE : Look().title, items[i].name);
+        Paragraph(21, x + 18, y + ph + 60, w - 36, items[i].off ? DIM : on ? WHITE : PAPER, items[i].help);
         AddSpot(x, y, w, h, i, KEY_ENTER);
     }
 }
@@ -3004,7 +3061,7 @@ static void DrawKinds(const std::vector<Item> &items)
 static void DrawMatch(const std::vector<Item> &items)
 {
     const bool tabs = match.where != HERE;
-    Title(std::string(match.flags ? "Capture the flag" : match.posts ? "Domination" : match.kind ? "Deathmatch" : "Co-op") + (match.where == HERE ? " on this screen"
+    Title(std::string(match.flags ? "Capture the flag" : match.posts ? "Domination" : match.goals ? "Assault" : match.kind ? "Deathmatch" : "Co-op") + (match.where == HERE ? " on this screen"
                                                               : match.where == LAN ? " on your network" : " online"));
     if (tabs)
         Tabs({"Rules", "Network"});
@@ -3253,9 +3310,10 @@ static void DrawLobby()
         std::string rules = match.flags ? match.captures ? "First side to " + std::to_string(match.captures) + (match.captures == 1 ? " flag" : " flags")
                                                          : "No limit"
                             : match.posts ? match.score ? "First side to " + std::to_string(match.score) + " points" : "No limit"
+                            : match.goals ? std::to_string(match.num_goals) + (match.num_goals == 1 ? " goal, " : " goals, ") + std::to_string(match.num_goals * match.time) + " minutes"
                             : match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
                                                        : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
-        if (match.kind && match.minutes)
+        if (match.kind && match.minutes && !match.goals)
             rules += ", " + std::to_string(match.minutes) + " minutes";
         if (match.bots)
             rules += ", " + std::to_string(match.bots) + (match.bots == 1 ? " bot" : " bots");
@@ -3874,7 +3932,11 @@ static void Step(int by)
     int to = t.row;
     if (cols > 1)
     {
-        to += by;
+        if (t.page == KIND && abs(by) > 1)
+            // two above three
+            to = by > 0 ? t.row > 1 ? n : t.row ? 4 : 2 : t.row < 2 ? -1 : t.row > 2;
+        else
+            to += by;
         if (to < 0 || to >= n)
             return;
         // from one with nothing behind it to the next that has

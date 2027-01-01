@@ -202,6 +202,12 @@ Using these variables you can change many aspects of the game itself. For obviou
 | `domscore` | int | The level is exited when a side has this many points in domination (100). Use 0 to disable. |
 | `domposts` | int | How many posts there are, 2 to 5 (3). |
 | `domtake` | int | How many seconds one player needs to take a post (2); two are half as fast again, three twice as fast. 0: at once. |
+| `assault` | bool | Assault: in a deathmatch with `teamplay Sides`, one side fights its way along a few goals to the exit and the other holds it off; then they change places. Blue attacks first. Stand in the ring of a goal to take it. More goals win, then the faster side; frags count nothing. Works on every level: where no goals are marked (things 5150 to 5155), the game puts them on the way to the exit. Each new game starts with it off. |
+| `assaultgoals` | int | How many goals a level gets that marks none, 1 to 6 (3); a short way gets fewer. |
+| `assaulttake` | int | How many seconds one attacker needs to take a goal (20); two are half as fast again, three or more nearly twice as fast. Each finished third stays done, and nothing moves while a defender is there too. |
+| `assaultready` | int | Seconds until the attack begins (20). Until then the gate is shut, or the attackers stay at their start, and nobody is hurt. |
+| `assaulttime` | int | Minutes to attack for each goal (2). When the first side has taken them all, the second has the time the first needed. With an attacker in the ring at the end, it goes on until the ring is empty. |
+| `assaultwait` | int | Seconds until a fallen defender can come back (8). Attackers need 2. |
 | `teamdamage` | bool | Whether members of the same team can hurt one another. |
 | `hiddenplayers` | bool | Are the other players visible in the automap? Also determines if you can switch to their POV using spy mode. Usually enabled in deathmatch. |
 | `exitmode` | int | How map exits work: 0=disabled, 1=everyone exits when first activated, 2=only activating player exits, 3=nobody exits until EVERYONE has reached an exit. |

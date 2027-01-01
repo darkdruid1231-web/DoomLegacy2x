@@ -95,6 +95,31 @@ The scan uses each TU's `compile_commands.json` flags plus
 `file:line:col:code`. Tests, thirdparty, GoogleTest, and generated
 `ntexture.*.c` are excluded. Detail: `tools/safec/README.md`.
 
+### Writing code that passes it
+
+Run `check` on your change before the first commit, not after the pull request. Never raise the
+baseline, and never mark engine code `DL_UNSAFE`, to get a pull request through.
+
+- A new file has no baseline: it must have **zero** findings. In an old file, each finding you add has
+  to be made up for by fixing one of the same code there.
+- No new globals or mutable statics. State belongs to `Map`, `PlayerInfo` or `GameInfo`. Tables are
+  `static const`.
+- A new cvar is a global, so it adds `SCX0024` and `SCX0194` in `cvars.h` and in the file that defines
+  it. Fix as many there: a cvar that one file uses is `static` in it and not in `cvars.h`, and its
+  `CV_PossibleValue_t` table is `const`.
+- New structs hold plain values (numbers, `vec_t`, `std::vector` of them), not pointers to actors, map
+  things or sectors. A struct with a pointer in it is flagged wherever it is a local, a field or a
+  reference parameter. Give every field a starting value.
+- `.at(i)` instead of `[i]`, `.front()` and `.back()`. For the raw arrays of a map use `safe::item`,
+  for bytes the rest of `safe/bytes.h`, for C functions and C strings `safe/cstr.h`.
+- Do not keep a reference or a range-`for` into a member list while calling something that may change
+  the map. Loop by index and copy what you need: `const Mark m = marks.at(k);`.
+- No `new`, no `&local`, no iterators of `std::map`, `std::list` or `std::deque`. Call the function that
+  already makes the thing (`Map::MoveDoor`, `Map::SpawnPlayerAt`, `Map::Nav`), or make one from the code
+  that does it now, so that its count stays the same.
+- Do not pass `this` and something inside it to the same call. Ask a `const` question and change your own
+  fields: `if (mp->AssaultHolds(this)) vel.x = vel.y = 0;`.
+
 ## Parity tools (`src/tests/parity/`)
 
 ### Windowed demo / gameplay trace

@@ -127,7 +127,7 @@ consvar_t cv_grshadows        = {"gr_shadows",        "Outline", CV_SAVE, shadow
 // cv_grcoronas / cv_grcoronasize defined in oglhelpers.cpp
 consvar_t cv_grdebugwall      = {"gr_debugwall",     "0",   CV_SAVE, NULL, NULL, 1};
 consvar_t cv_grbatchquads     = {"gr_batchquads",    "Off", CV_SAVE, CV_OnOff, NULL, 1};
-consvar_t cv_monball_light    = {"monball_light",     "On", CV_SAVE, CV_OnOff, NULL, 1};
+static consvar_t cv_monball_light    = {"monball_light",     "On", CV_SAVE, CV_OnOff, NULL, 1};
 
 // Software R_FakeFlat copies midmap onto extra_colormap while it draws, and a Boom
 // 242 control sector's colormap rides on heightsec. OpenGL never calls R_FakeFlat, so

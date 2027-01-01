@@ -102,6 +102,9 @@ extern Story story;
 /// The name of the sprites for the game that runs, and the states that show them.
 void PrepareSprites();
 
+/// Shows who has a post: its head, and the ring, where the lamps go over to who is taking it.
+void Paint(const Post &p, int whole);
+
 /// The rules ask for it.  Whether it is played on a map: Map::posts is not empty.
 bool On();
 

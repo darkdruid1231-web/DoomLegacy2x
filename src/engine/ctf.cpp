@@ -35,7 +35,7 @@ Story story;
 
 bool On()
 {
-    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value && !cv_domination.value;
+    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_ctf.value && !cv_domination.value && !cv_assault.value;
 }
 
 /// "flags" once for each side
@@ -224,6 +224,8 @@ int Map::CarriedFlag(const PlayerInfo *p) const
 
 bool Map::CaptureLimitReached() const
 {
+    if (match.On())
+        return match.phase == assault::OVER && !match.clock;
     const int limit = posts.empty() ? cv_capturelimit.value : cv_domscore.value;
     if (limit > 0)
         for (int side : {sides::BLUE, sides::RED})

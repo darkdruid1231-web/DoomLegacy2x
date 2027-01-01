@@ -455,6 +455,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 ednum += 5 - EN_START5;
 
             playerstarts.insert(pair<int, mapthing_t *>(ednum, t));
+            marks.push_back(assault::MarkOf(ednum, t));
 
             // 1x spawns the player where its start is in the thing list, and demos older than
             // version 129 roll lastlook for every mobj (p_mobj.c:2727), so that one roll comes here, in
@@ -550,6 +551,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             {
                 ednum += 5 - EN_HEXEN_START5;
                 playerstarts.insert(pair<int, mapthing_t *>(ednum, t));
+                marks.push_back(assault::MarkOf(ednum, t));
                 continue;
             }
 
@@ -580,6 +582,13 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
             postspots[ednum - dom::EN_POST] = t;
             if (dom::On() || !aid.FindDoomEdNum(ednum))
                 continue;
+        }
+
+        if (ednum >= assault::EN_GOAL && ednum < assault::EN_DEFENDERS + assault::MOST &&
+            (assault::On() || !aid.FindDoomEdNum(ednum)))
+        {
+            marks.push_back(assault::MarkOf(ednum, t));
+            continue;
         }
 
         //======== then some more common things not affected by spawning flags ========

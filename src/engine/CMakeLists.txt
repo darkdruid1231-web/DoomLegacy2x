@@ -19,6 +19,7 @@ g_decorate_read.cpp
 p_tick.cpp
 ctf.cpp
 dom.cpp
+assault.cpp
 headless.cpp
 frame_dump.cpp
 interp.cpp
@@ -84,6 +85,7 @@ menu/menu.cpp
 menu/modern.cpp
 menu/match_screens.cpp
   menu/flag_screens.cpp
+  menu/assault_screens.cpp
 save_info.cpp
 game_list.cpp
 scenery.cpp

@@ -38,7 +38,7 @@ Story story;
 
 bool On()
 {
-    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value;
+    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value && !cv_assault.value;
 }
 
 void PrepareSprites()
@@ -57,8 +57,7 @@ void PrepareSprites()
     }
 }
 
-/// Shows who has a post: its head, and the ring, where the lamps go over to who is taking it.
-static void Paint(const Post &p, int whole)
+void Paint(const Post &p, int whole)
 {
     auto set = [](DActor *a, int state) {
         if (a && a->state != &states[state])
@@ -271,6 +270,8 @@ void Map::PostTicker()
     }
     if (maptic <= 1)
         story = Story();
+    if (match.On())
+        return; // they are its goals
     story.played = !posts.empty();
     story.held.resize(posts.size());
     for (size_t i = 0; i < posts.size(); i++)
