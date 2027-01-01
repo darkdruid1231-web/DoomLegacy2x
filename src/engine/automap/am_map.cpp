@@ -21,6 +21,8 @@
 /// \file
 /// \brief The automap code
 
+#include "safe/gl.h"
+
 #include "am_map.h"
 
 #include "d_event.h"
@@ -1437,13 +1439,13 @@ void AutoMap::DrawView(int seat, const PlayerPawn *p, MapLook &look, int x, int 
         // the viewport is the player's whole cell: lines are placed as parts of that
         oglrenderer->automap_width = w;
         oglrenderer->automap_height = vid.height / 2;
-        glMatrixMode(GL_PROJECTION);
-        glPushMatrix();
-        glLoadIdentity();
-        glOrtho(0, 1, 0, 1, -1, 1);
-        glMatrixMode(GL_MODELVIEW);
-        glPushMatrix();
-        glLoadIdentity();
+        safe::MatrixMode(GL_PROJECTION);
+        safe::PushMatrix();
+        safe::LoadIdentity();
+        safe::Ortho(0, 1, 0, 1, -1, 1);
+        safe::MatrixMode(GL_MODELVIEW);
+        safe::PushMatrix();
+        safe::LoadIdentity();
     }
 
     drawWalls();
@@ -1452,10 +1454,10 @@ void AutoMap::DrawView(int seat, const PlayerPawn *p, MapLook &look, int x, int 
 
     if (rendermode == render_opengl)
     {
-        glMatrixMode(GL_PROJECTION);
-        glPopMatrix();
-        glMatrixMode(GL_MODELVIEW);
-        glPopMatrix();
+        safe::MatrixMode(GL_PROJECTION);
+        safe::PopMatrix();
+        safe::MatrixMode(GL_MODELVIEW);
+        safe::PopMatrix();
         oglrenderer->automap_width = oglrenderer->automap_height = 0;
         oglrenderer->ClearDrawColorAndLights();
     }
