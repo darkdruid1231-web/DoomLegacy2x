@@ -29,6 +29,13 @@ import dltest
 
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 HOW = dltest.arg(3)
+# Freedoom renames the first episode, skill 4, and the quit prompt. Pick the strings
+# from the IWAD that was loaded so shareware DOOM1.WAD and Freedoom both run.
+_IWAD = open(iwad, "rb").read()
+FREEDOOM = b"Outpost Outbreak" in _IWAD or b"FREEDOOM" in _IWAD
+QUIT = "(Press Y to exit the program.)" if FREEDOOM else "don't leave yet -- there's a"
+EPISODE = "Outpost Outbreak" if FREEDOOM else "Knee-Deep in the Dead"
+SKILL = "Bring on the pain." if FREEDOOM else "Hurt me plenty."
 T = dltest.workdir()
 PLAY = "wait:20 esc wait:3 enter wait:3 enter wait:3 enter wait:40 "  # first episode, usual skill
 os.makedirs(os.path.join(T, "home"))
@@ -108,7 +115,7 @@ elif HOW == "mouse":
         said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
                     "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
         expect(said, how + ":156:408 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
-               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: (Press Y to exit the program.)",
+               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: " + QUIT,
                "look -> Main menu / Quit game")
         if "message" in said[-1]:
             dltest.fail("a finger that slides chooses nothing: %s" % said[-1])
@@ -119,7 +126,7 @@ elif HOW == "pad":
              ("dpdown", "Multiplayer / Your marine"), ("a", "Player 1 / Name = "),
              ("rightshoulder", "Player 2 / Name = Ranger"), ("b", "Multiplayer / Your marine"),
              ("b", "Main menu / Multiplayer"),
-             ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / Outpost Outbreak"), ("a", "Choose your skill / Bring on the pain."),
+             ("start", "closed"), ("start", "Main menu / New game"), ("a", "Which episode? / " + EPISODE), ("a", "Choose your skill / " + SKILL),
              ("a", "closed"), ("start", "Paused / Resume"), ("start", "closed")]
     said = play("wait:20 " + " ".join("pad:0:%s wait:%d look" % (what, 4 if what[0] == "l" else 9) for what, _ in steps))
     said = [x for x in said if x.startswith("KEY look")]
@@ -150,6 +157,10 @@ elif HOW == "look":
     expect(said, "right -> Player 1 / Color = Gray",
            "down -> Paused / Your marine", "down -> Player 1 / Color = Brown", "left -> Player 1 / Color = Gray")
 elif HOW == "episodes":
+    # Freedoom has no picture for its episodes: views of their first levels are made, once.
+    # Shareware and registered Doom already have WIMAP pictures, so this check does not apply.
+    if not FREEDOOM:
+        dltest.skip("skipped: episode pictures are generated only for Freedoom; this IWAD already has them")
     # Freedoom has no picture for its episodes: views of their first levels are made, once
     def pictures():
         return sorted(glob.glob(os.path.join(T, "home", "legacy", "pictures", "*.ppm")))
@@ -223,7 +234,7 @@ elif HOW == "hosting":
     said = play(to + "enter wait:3 " + "down " * 5 + "esc wait:3 right enter wait:3 " + "down " * 6 + "right down down down pgdn "
                 "down enter type:!! enter down down left esc esc wait:3 up enter wait:3 enter wait:3 enter wait:3")
     expect(said, "enter -> What will you play? / Co-op", "enter -> Host on your network: Co-op / Who is playing?",
-           "down -> Host on your network: Co-op / Skill = Bring on the pain.", "down -> Host on your network: Co-op / Friendly fire = Off",
+           "down -> Host on your network: Co-op / Skill = " + SKILL, "down -> Host on your network: Co-op / Friendly fire = Off",
            "right -> What will you play? / Deathmatch", "down -> Host on your network: Deathmatch / Monsters = Off",
            "down -> Host on your network: Deathmatch / Frag limit = 0", "right -> Host on your network: Deathmatch / Teams = Blue against red",
            "down -> Host on your network: Deathmatch / Friendly fire = Off",

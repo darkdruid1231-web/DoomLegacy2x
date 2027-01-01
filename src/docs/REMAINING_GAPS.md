@@ -288,7 +288,8 @@ headless, then runs `compare_raven_dump.py`. ctest runs `parity_hexen_synth_m<ma
   The second is reproduced for spirits only; vanilla's shared "mover" variables can be overwritten this way by any
   nested position check.
 - Deathmatch is not measured.
-- `compare_raven_dump.py` does not compare player positions on the last tic of a run when 2.x has already loaded the next map. Vanilla ends the demo on that level exit. RNG on that tic is still compared. This is what the two-player pieces runs on maps 4 and 12, and `parity_hexen_synth_coop2_m5s6`, needed.
+- `compare_raven_dump.py` skips player positions on one tic only: the last tic of a run, and only when both dumps then start another run. That tic is the Hexen level exit. Vanilla ends the demo there; 2.x has already loaded the next map. RNG on that tic is still compared. A position mismatch on any earlier tic still fails. This is what the two-player pieces runs on maps 4 and 12, and `parity_hexen_synth_coop2_m5s6`, needed.
+- Mage MAP13 seed 8 (registered as `parity_hexen_synth_c2_m7s8`, warp 7) diverges at tic 1062, RNG 146 vs 145. The test stays registered and skips with that reason.
 
 ## Known skipped tests
 
@@ -302,3 +303,6 @@ Each skip is narrow and names the reason. CTest skip code is 77; GoogleTest uses
 | `gl_vs_soft_parity` | Skip when OpenGL cannot start (`Could not set OpenGL vidmode`). | this section |
 | `chex_smoke`, `phobia_regression`, `parity_gl_frame_*` | Skip when the extra WAD, IWAD, 1.48.18 tree, or GL/Xvfb input is missing. | `AGENTS.md` |
 | Hexen synth map with no lump after warp resolve | Skip 77 if the IWAD has neither `MAP##` nor a `warptrans` for that number. | Hexen random-input comparison, above |
+| `parity_hexen_synth_c2_m7s8` | Mage MAP13 seed 8 diverges at tic 1062. The case stays registered. | Hexen random-input comparison, above |
+| `modern_menus_episodes`, `slopes` | Skip when the IWAD is not Freedoom: Doom already has episode pictures, and the slope walk is cut from Freedoom E1M1. | this section |
+| `gl_smoke_railing` | Skip when the IWAD has no `MIDGRATE` texture (shareware `DOOM1.WAD`). | this section |

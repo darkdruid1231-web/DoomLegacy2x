@@ -1520,7 +1520,7 @@ foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13 7_8)
 endforeach()
 # The same maps with the cleric (class 1) and mage (class 2): map_seed_class
 foreach(cls 1 2)
-    foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13)
+    foreach(spec 3_4 8_9 2_3 1_1 1_2 6_7 5_6 9_10 10_11 13_14 11_12 12_13 7_8)
         string(REPLACE "_" ";" spec_l ${spec})
         list(GET spec_l 0 mp)
         list(GET spec_l 1 sd)
