@@ -33,6 +33,7 @@
 #include "d_ticcmd.h"
 #include "doomtype.h"
 #include "tnl_stub.h"
+#include <cstddef>
 #include <deque>
 #include <map>
 #include <string>
@@ -69,18 +70,18 @@ class PlayerOptions
     string name;
 
     // Pawn preferences. Can be changed during the game, take effect at next respawn.
-    int ptype; ///< what kind of pawn are we playing?
-    int color; ///< skin color to be copied to each pawn
-    int skin;  ///< skin to be copied to each pawn
+    int ptype = -1; ///< what kind of pawn are we playing?
+    int color = 0; ///< skin color to be copied to each pawn
+    int skin = 0; ///< skin to be copied to each pawn
     int side = 0; ///< blue or red (sides.h), where a game has the two; the server settles "either"
 
     // Weapon preferences
-    bool autoaim;                         ///< using autoaim?
-    bool originalweaponswitch;            ///<
-    unsigned char weaponpref[NUMWEAPONS]; ///<
+    bool autoaim = true; ///< using autoaim?
+    bool originalweaponswitch = true; ///<
+    unsigned char weaponpref[NUMWEAPONS] = {}; ///<
 
     // Message preferences
-    int messagefilter; ///< minimum message priority the player wants to receive
+    int messagefilter = 2; ///< minimum message priority the player wants to receive
 
     // TODO chasecam prefs
 
@@ -107,9 +108,9 @@ class LocalPlayerInfo : public PlayerOptions
 {
   public:
     bool wait_release = false; ///< netgame, between levels: fire or use still held from the level
-    int controlkeyset;
-    bool autorun;
-    int crosshair; // TODO problem
+    int controlkeyset = 0;
+    bool autorun = false;
+    int crosshair = 0; // TODO problem
 
     /// @name This player's controller
     //@{
@@ -122,17 +123,17 @@ class LocalPlayerInfo : public PlayerOptions
     padbind::Layout pad_buttons;
     //@}
 
-    int pnumber;            ///< player number the server sent during joining
-    class PlayerInfo *info; ///< Pointer to the corresponding (ghosted) PlayerInfo object.
-    class BotAI *ai;        ///< possible bot AI controlling the player
+    int pnumber = 0; ///< player number the server sent during joining
+    class PlayerInfo *info = nullptr; ///< Pointer to the corresponding (ghosted) PlayerInfo object.
+    class BotAI *ai = nullptr; ///< possible bot AI controlling the player
 
     /// Netgame client: the view angles last asked for, ahead of the simulated pawn.
-    bool view_valid;
-    short view_yaw, view_pitch;
+    bool view_valid = false;
+    short view_yaw = 0, view_pitch = 0;
 
     // Ticcmd sequence numbers for reliable delivery
-    uint16_t ticcmd_seq;        ///< Current ticcmd sequence number
-    uint16_t last_acked_seq;    ///< Last sequence number acked by server
+    uint16_t ticcmd_seq = 0; ///< Current ticcmd sequence number
+    uint16_t last_acked_seq = 0; ///< Last sequence number acked by server
 
   public:
     LocalPlayerInfo(const string &n = "bot", int keyset = 0);
@@ -187,32 +188,32 @@ class PlayerInfo : public NetConnection
 
   public:
     string name; ///< name of the player
-    int number;  ///< player number
-    int team;    ///< player's team
+    int number = 0; ///< player number
+    int team = 0; ///< player's team
 
-    class LConnection *connection; ///< network connection
-    unsigned client_hash;          ///< hash of the client network address
+    class LConnection *connection = nullptr; ///< network connection
+    unsigned client_hash = 0; ///< hash of the client network address
 
-    playerstate_t playerstate; ///< current state of the player
-    bool spectator;            ///< TEST incorporeal, invisible spectator in a map?
-    bool bot;                  ///< a computer player; the server runs its AI, clients only know it exists
+    playerstate_t playerstate = PST_NEEDMAP; ///< current state of the player
+    bool spectator = false; ///< TEST incorporeal, invisible spectator in a map?
+    bool bot = false; ///< a computer player; the server runs its AI, clients only know it exists
 
-    int requestmap; ///< the map which we wish to enter
-    int entrypoint; ///< which spawning point to use
+    int requestmap = 0; ///< the map which we wish to enter
+    int entrypoint = 0; ///< which spawning point to use
 
-    class Map *mp; ///< the map with which the player is currently associated
+    class Map *mp = nullptr; ///< the map with which the player is currently associated
     class PlayerPawn
-        *pawn; ///< the thing that is being controlled by this player (marine, imp, whatever)
+        *pawn = nullptr; ///< the thing that is being controlled by this player (marine, imp, whatever)
     class Actor
-        *pov; ///< the POV of the player. usually same as pawn, but can also be a chasecam etc...
+        *pov = nullptr; ///< the POV of the player. usually same as pawn, but can also be a chasecam etc...
 
-    PlayerPawn *hubsavepawn; ///< copy of the pawn made when entering a map within a hub
+    PlayerPawn *hubsavepawn = nullptr; ///< copy of the pawn made when entering a map within a hub
 
     /// \name Scoring
     //@{
     map<int, int> Frags; ///< mapping from player number to how many times you have fragged him
-    int score;           ///< game-type dependent scoring based on frags, updated in real time
-    int kills, items, secrets, time; ///< accomplishments in the current Map
+    int score = 0; ///< game-type dependent scoring based on frags, updated in real time
+    int kills = 0, items = 0, secrets = 0, time = 0; ///< accomplishments in the current Map
     int captures = 0, returns = 0;   ///< flags brought home: theirs, and the own one
     struct Feats
     {
@@ -231,9 +232,9 @@ class PlayerInfo : public NetConnection
     struct message_t
     {
         string msg;
-        int priority;
-        int type;
-        int extradata;
+        int priority = 0;
+        int type = 0;
+        int extradata = 0;
     };
 
     deque<message_t> messages; ///< local message queue
@@ -247,13 +248,13 @@ class PlayerInfo : public NetConnection
     fixed_t deltaviewheight; ///< bob/squat speed.
 
     // HUD flashes
-    int palette;
+    int palette = -1;
     int shots = 0; ///< shots fired so far, for the rumble of their controller
-    int damagecount;
-    int bonuscount;
+    int damagecount = 0;
+    int bonuscount = 0;
     /// 1x d_player.h:216: status bar pickup flash timers (cvar pickupflash), counted down in Ticker.
-    Uint8 key_pickup, health_pickup, armor_pickup, ammo_pickup, weapon_pickup;
-    int itemuse;
+    Uint8 key_pickup = 0, health_pickup = 0, armor_pickup = 0, ammo_pickup = 0, weapon_pickup = 0;
+    int itemuse = 0;
     int item_wanted = 0; ///< artifact type + 1 to use in the next ticcmd, 0 none
     //@}
 
@@ -267,15 +268,15 @@ class PlayerInfo : public NetConnection
     int demo_raw_forward = 0, demo_raw_side = 0;
     int demo_raw_turn = 0;       ///< Hexen demo angleturn, added to the full-precision yaw
     bool demo_raw_turn_valid = false;
-    int invTics;  ///< When >0, show inventory in HUD
-    int invSlot;  ///< Active inventory slot is pawn->inventory[invSlot]
-    int invPos;   ///< Position of the active slot on HUD, always 0-6
+    int invTics = 0; ///< When >0, show inventory in HUD
+    int invSlot = 0; ///< Active inventory slot is pawn->inventory[invSlot]
+    int invPos = 0; ///< Position of the active slot on HUD, always 0-6
                   //@}
 
     /// \name Network controls (for multiplayer)
     //@{
     CmdQueue pendingCmds;    ///< netgame server: received from the network, not yet used
-    uint16_t last_seq;      ///< Last ticcmd sequence number received from client
+    uint16_t last_seq = 0; ///< Last ticcmd sequence number received from client
 
     //@}
 
@@ -355,5 +356,13 @@ extern LocalPlayerInfo LocalPlayers[NUM_LOCALPLAYERS];
 extern vector<PlayerInfo *> ViewPlayers;
 
 bool G_RemoveLocalPlayer(PlayerInfo *p);
+
+// These types hold library strings and containers, whose size differs between
+// the production library and the Safe C++ checker. Field order is the layout check.
+static_assert(offsetof(PlayerOptions, color) > offsetof(PlayerOptions, ptype), "PlayerOptions field order");
+static_assert(offsetof(PlayerOptions, messagefilter) > offsetof(PlayerOptions, weaponpref), "PlayerOptions field order");
+static_assert(offsetof(LocalPlayerInfo, last_acked_seq) > offsetof(LocalPlayerInfo, pnumber), "LocalPlayerInfo field order");
+static_assert(offsetof(PlayerInfo, last_seq) > offsetof(PlayerInfo, number), "PlayerInfo field order");
+static_assert(offsetof(PlayerInfo::message_t, extradata) > offsetof(PlayerInfo::message_t, priority), "message_t field order");
 
 #endif

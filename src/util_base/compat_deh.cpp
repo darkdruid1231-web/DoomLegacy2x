@@ -24,7 +24,7 @@ static const char *dsda_sprite_names[] = {"PLS1", "PLS2", "BON3", "BON4", "BLD2"
 
 DehSprite ClassifySprite(bool heretic, unsigned all_detect, int deh_value)
 {
-    DehSprite r = {DSK_NULL, 0, {0, 0, 0, 0, 0}};
+    DehSprite r{};
     if (deh_value < 0)
         return r;
 
@@ -90,7 +90,7 @@ DehSprite ClassifySprite(bool heretic, unsigned all_detect, int deh_value)
 
 DehFrame ClassifyDoomFrame(int deh_frame)
 {
-    DehFrame r = {DFK_NULL, 0};
+    DehFrame r{};
     if (deh_frame <= 0)
         return r;
     r.index = deh_frame;
@@ -118,7 +118,7 @@ static const struct
 
 DehSfx ClassifySfx(unsigned all_detect, int deh_value)
 {
-    DehSfx r = {DSX_NULL, 0, {0}, 0};
+    DehSfx r{};
     if (deh_value < 0)
         return r;
     r.index = deh_value;

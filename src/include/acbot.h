@@ -28,6 +28,7 @@
 #include "botcfg.h"
 #include "m_fixed.h"
 #include "vect.h"
+#include <cstddef>
 #include <list>
 
 class SearchNode_t;
@@ -36,20 +37,20 @@ class SearchNode_t;
 class ACBot : public BotAI
 {
   protected:
-    int skill;     ///< skill level of the bot, 0..4 (the AI's tables)
-    int bot_skill; ///< 1x bot skill 0..5, for the speed
+    int skill = 0; ///< skill level of the bot, 0..4 (the AI's tables)
+    int bot_skill = 0; ///< 1x bot skill 0..5, for the speed
     botcfg::Respawn respawn; ///< waits botrespawntime after death
 
-    byte num_weapons; // used to check if got a new weapon
+    byte num_weapons = 0; // used to check if got a new weapon
 
-    bool straferight;
+    bool straferight = false;
 
     // timers
-    int avoidtimer;
-    int blockedcount; // if blocked by something like a barrel, will reverse and try to get around
+    int avoidtimer = 0;
+    int blockedcount = 0; // if blocked by something like a barrel, will reverse and try to get around
                       // it
-    int strafetimer;
-    int weaponchangetimer;
+    int strafetimer = 0;
+    int weaponchangetimer = 0;
 
     // ---- 1x bot_t (b_bot.h): what the bot has found and its timers ----
     // The Actor pointers are cleared by CheckPointers when the Actor is removed.
@@ -65,21 +66,21 @@ class ACBot : public BotAI
         ATTN_enemy = 0x20
     };
 
-    class Actor *best_item;           ///< best item seen
-    class Actor *closest_enemy;       ///< best enemy seen
-    class Actor *closest_missile;     ///< a missile to dodge
-    class Actor *teammate;            ///< best reachable teammate
-    class Actor *best_other_item;     ///< best item on the map, not necessarily seen
-    class Actor *closest_other_enemy; ///< goes towards this enemy if there is nothing else to do
-    class Actor *closest_other_teammate;
-    class Actor *lastMobj;            ///< last enemy, item
+    class Actor *best_item = nullptr; ///< best item seen
+    class Actor *closest_enemy = nullptr; ///< best enemy seen
+    class Actor *closest_missile = nullptr; ///< a missile to dodge
+    class Actor *teammate = nullptr; ///< best reachable teammate
+    class Actor *best_other_item = nullptr; ///< best item on the map, not necessarily seen
+    class Actor *closest_other_enemy = nullptr; ///< goes towards this enemy if there is nothing else to do
+    class Actor *closest_other_teammate = nullptr;
+    class Actor *lastMobj = nullptr; ///< last enemy, item
 
-    unsigned cannot_reach_sector; ///< sector number, or 0xFFFF
-    unsigned cannot_reach_timer;
-    unsigned look_timer;
-    byte prev_attn;
-    byte item_weight, enemy_weight, teammate_weight;
-    byte other_item_weight, other_enemy_weight, other_teammate_weight;
+    unsigned cannot_reach_sector = 0xFFFF; ///< sector number, or 0xFFFF
+    unsigned cannot_reach_timer = 0;
+    unsigned look_timer = 0;
+    byte prev_attn = 0;
+    byte item_weight = 0, enemy_weight = 0, teammate_weight = 0;
+    byte other_item_weight = 0, other_enemy_weight = 0, other_teammate_weight = 0;
 
     // 1x bot_t task machine (b_game.c B_BuildTiccmd)
     enum botflags_t
@@ -102,11 +103,11 @@ class ACBot : public BotAI
     };
     // The field types are those of 1x bot_t, so that the timers wrap the same way.
     fixed_t last_x, last_y;      ///< position of door or Actor
-    unsigned short flags;        ///< BF_*
-    unsigned short weapon_mask;  ///< to check if got a new weapon
-    unsigned short avoid_timer, weapon_change_timer, run_timer, task_timer;
-    byte blocked_count, turn_timer, strafe_timer, turn_angle, come_here_count;
-    byte prime_task, tic_task, speed_mom;
+    unsigned short flags = 0; ///< BF_*
+    unsigned short weapon_mask = 0; ///< to check if got a new weapon
+    unsigned short avoid_timer = 0, weapon_change_timer = 0, run_timer = 0, task_timer = 0;
+    byte blocked_count = 0, turn_timer = 0, strafe_timer = 0, turn_angle = 0, come_here_count = 0;
+    byte prime_task = 0, tic_task = 0, speed_mom = 0;
 
     /// 1x B_BuildTiccmd: the whole bot AI of one tic (Doom and Heretic)
     void BuildTiccmd(PlayerInfo *p);
@@ -117,11 +118,11 @@ class ACBot : public BotAI
     vec_t<fixed_t> flag_goal; ///< where to, looked up now and then
     vec_t<fixed_t> flag_last; ///< where it was a tic ago
     vec_t<fixed_t> flag_step; ///< on the way there
-    bool flag_going;
-    const void *flag_switch;  ///< the BotNav::Switch it goes to first, or NULL
-    int flag_tries;           ///< how many times that was no use
-    int flag_post;            ///< the post it has chosen
-    int flag_seen, flag_look, flag_stuck, flag_rest, flag_items, flag_push; ///< tics
+    bool flag_going = false;
+    const void *flag_switch = nullptr; ///< the BotNav::Switch it goes to first, or NULL
+    int flag_tries = 0; ///< how many times that was no use
+    int flag_post = 0; ///< the post it has chosen
+    int flag_seen = 0, flag_look = 0, flag_stuck = 0, flag_rest = 0, flag_items = 0, flag_push = 0; ///< tics
     bool LookForSpecialLine1x(fixed_t *x, fixed_t *y);
     bool FindNextNode();
     int TurnTowardsAngle(angle_t angle, angle_t thresh_angle);
@@ -148,23 +149,23 @@ class ACBot : public BotAI
     void DumpLook();
 
   protected:
-    class Actor *lastTarget;          // last moving target, either enemy or teammate
+    class Actor *lastTarget = nullptr; // last moving target, either enemy or teammate
     fixed_t lastTargetX, lastTargetY; // where the last target was last seen
 
     std::list<SearchNode_t *> path; // path to the best item on the map
-    SearchNode_t *destination;             // the closest node to where wants to go
+    SearchNode_t *destination = nullptr; // the closest node to where wants to go
 
   public:
     ACBot(int skill);
     int Skill() const { return skill; }         ///< the AI's skill 0..4
     int BotSkill() const { return bot_skill; }  ///< 1x bot skill 0..5
     virtual ~ACBot(){}; // shut up compiler
-    class Actor *held_item;           ///< removed best_item that is still referenced (1x keeps it alive)
+    class Actor *held_item = nullptr; ///< removed best_item that is still referenced (1x keeps it alive)
 
     virtual void BuildInput(PlayerInfo *p, int elapsed_tics);
     void ClearPath();
     void ResetState();      // 1x B_SpawnBot memset
-    bool was_dead;          // the bot has had no live pawn since its last reset
+    bool was_dead = false; // the bot has had no live pawn since its last reset
 
     void AvoidMissile(const Actor *missile);
     void ChangeWeapon();
@@ -177,5 +178,8 @@ class ACBot : public BotAI
     bool QuickReachable(Actor *a);
     bool QuickReachable(fixed_t x, fixed_t y);
 };
+
+// Default member initializers must not move these fields.
+static_assert(sizeof(ACBot) == 336 && offsetof(ACBot, was_dead) == 328, "ACBot layout");
 
 #endif

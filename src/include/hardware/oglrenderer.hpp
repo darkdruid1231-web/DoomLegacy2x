@@ -66,6 +66,7 @@
 // Don't define a dummy - rely on SDL headers being present.
 #include<GL/glu.h>
 
+#include <cstddef>
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -83,30 +84,30 @@ class Actor;
 struct fline_t;
 
 struct quadtexcoord {
-  GLfloat l;
-  GLfloat r;
-  GLfloat t;
-  GLfloat b;
+  GLfloat l = 0;
+  GLfloat r = 0;
+  GLfloat t = 0;
+  GLfloat b = 0;
 };
 
 struct quad {
-  Material *m;
+  Material *m = nullptr;
   struct quadtexcoord t;
-  vertex_t *v1;
-  vertex_t *v2;
-  GLfloat bottom;
-  GLfloat top;
-  int lightlevel;  // Sector light level for this quad
-  float cmr, cmg, cmb;  // Sector colormap tint multipliers (1.0 = no tint)
+  vertex_t *v1 = nullptr;
+  vertex_t *v2 = nullptr;
+  GLfloat bottom = 0;
+  GLfloat top = 0;
+  int lightlevel = 0; // Sector light level for this quad
+  float cmr = 0, cmg = 0, cmb = 0; // Sector colormap tint multipliers (1.0 = no tint)
   GLfloat bottom2 = 0, top2 = 0; // what the end at v2 has more than the one at v1 (slopes)
 };
 
 /// A single dynamic light valid for one rendered frame.
 struct FrameLight {
-  float x, y, z;        ///< World position
-  float r, g, b;        ///< Light color (0-1)
-  float radius;         ///< Attenuation radius in world units
-  bool  isProjectile;   ///< True for missile/explosion sprites — enables corona flicker
+  float x = 0, y = 0, z = 0; ///< World position
+  float r = 0, g = 0, b = 0; ///< Light color (0-1)
+  float radius = 0; ///< Attenuation radius in world units
+  bool  isProjectile = false; ///< True for missile/explosion sprites — enables corona flicker
   // --- setcorona() style control (defaults keep the old behaviour) ---
   bool  corona = true;     ///< Emit a corona billboard (SPLGT_corona)
   bool  dynamic = true;    ///< Light the surroundings (SPLGT_dynamic)
@@ -136,40 +137,40 @@ struct FrameLight {
 */
 class OGLRenderer
 {
-  double seen_model[16], seen_proj[16]; ///< of the view drawn last
-  GLint seen_port[4];
+  double seen_model[16] = {}, seen_proj[16] = {}; ///< of the view drawn last
+  GLint seen_port[4] = {};
 
   friend class spritepres_t;
   friend class ShaderProg;
 private:
-  bool  workinggl;  ///< Do we have a working OpenGL context?
-  GLfloat glversion;  ///< Current (runtime) OpenGL version (major.minor).
+  bool  workinggl = false; ///< Do we have a working OpenGL context?
+  GLfloat glversion = 0; ///< Current (runtime) OpenGL version (major.minor).
 
-  SDL_Window *screen;    ///< Main screen window (SDL2)
+  SDL_Window *screen = nullptr; ///< Main screen window (SDL2)
   void PictureSize(int &w, int &h) const;
-  SDL_GLContext glCtx;   ///< OpenGL context (SDL2)
-  GLint viewportw; ///< Width of current viewport in pixels.
-  GLint viewporth; ///< Height of current viewport in pixels.
+  SDL_GLContext glCtx = nullptr; ///< OpenGL context (SDL2)
+  GLint viewportw = 0; ///< Width of current viewport in pixels.
+  GLint viewporth = 0; ///< Height of current viewport in pixels.
 
-  bool consolemode; ///< Are we drawing 3D level graphics or 2D console graphics.
+  bool consolemode = true; ///< Are we drawing 3D level graphics or 2D console graphics.
 
-  class Map *mp;  ///< Map to be rendered
-  subsector_t *curssec; ///< The gl subsector the camera is in.
-  GLfloat x, y, z; ///< Location of camera.
-  GLfloat theta;   ///< Rotation angle of camera in degrees.
-  GLfloat phi;     ///< Up-down rotation angle of camera in degrees.
+  class Map *mp = nullptr; ///< Map to be rendered
+  subsector_t *curssec = nullptr; ///< The gl subsector the camera is in.
+  GLfloat x = 0, y = 0, z = 0; ///< Location of camera.
+  GLfloat theta = 0; ///< Rotation angle of camera in degrees.
+  GLfloat phi = 0; ///< Up-down rotation angle of camera in degrees.
 
-  GLfloat fov;     ///< Field of view in degrees.
+  GLfloat fov = 90.0f; ///< Field of view in degrees.
 
   fixed_t fr_cx, fr_cy; // Tip of current viewing frustum.
   fixed_t fr_lx, fr_ly; // Left edge of frustum.
   fixed_t fr_rx, fr_ry; // Right edge of frustum.
 
-  GLfloat hudar;      ///< HUD aspect ratio.
-  GLfloat screenar;   ///< Aspect ratio of the physical screen (monitor).
-  GLfloat viewportar; ///< Aspect ratio of current viewport.
+  GLfloat hudar = 4.0f / 3.0f; ///< HUD aspect ratio.
+  GLfloat screenar = 1.0f; ///< Aspect ratio of the physical screen (monitor).
+  GLfloat viewportar = 1.0f; ///< Aspect ratio of current viewport.
 
-  RGB_t *palette;  ///< Converting palette data to OGL colors.
+  RGB_t *palette = nullptr; ///< Converting palette data to OGL colors.
 
   // Dynamic lights collected at the start of each 3D frame.
   std::vector<FrameLight> framelights;   ///< lights that illuminate geometry (dynamic)
@@ -184,7 +185,12 @@ private:
   mutable unsigned lg_cur = 0;
   void BuildLightGrid();
   // Light-to-camera line-of-sight results kept across frames (see the visibility loop in Render3DView).
-  struct BlkEntry { bool blocked; unsigned frame; };
+  struct BlkEntry {
+      bool blocked = false;
+      unsigned frame = 0;
+      BlkEntry() = default;
+      BlkEntry(bool blocked_, unsigned frame_) : blocked(blocked_), frame(frame_) {}
+  };
   mutable std::map<std::tuple<float, float, float>, BlkEntry> blk_persist;
   mutable unsigned blk_frame = 0;
   mutable float blk_cam[3] = {1e30f, 1e30f, 1e30f};
@@ -197,41 +203,51 @@ private:
   void SetShaderDynamicLights(class ShaderProg *prog) const;
 
   // Blob shadow system.
-  GLuint shadowTex;         ///< Circular gradient texture for blob shadows.
+  GLuint shadowTex = 0; ///< Circular gradient texture for blob shadows.
   void InitShadowTexture();
 
   // Corona system.
-  GLuint coronaTex;         ///< Wide Gaussian glow texture for corona halos.
+  GLuint coronaTex = 0; ///< Wide Gaussian glow texture for corona halos.
   void InitCoronaTexture();
 
   // Matrix UBO (GL 3.1+) — eliminates per-surface glGetFloatv stalls
-  GLuint matrix_ubo;
-  GLfloat cached_mv[16];    ///< Cached modelview matrix (column-major)
-  GLfloat cached_proj[16];  ///< Cached projection matrix (column-major)
+  GLuint matrix_ubo = 0;
+  GLfloat cached_mv[16] = {}; ///< Cached modelview matrix (column-major)
+  GLfloat cached_proj[16] = {}; ///< Cached projection matrix (column-major)
 
   // Shadow map state (Phase 2.3)
-  bool  shadow_active;          ///< True when a shadow caster was found this frame.
-  int   shadow_caster_idx;      ///< Index into framelights[] of the shadow caster (-1 = none).
+  bool  shadow_active = false; ///< True when a shadow caster was found this frame.
+  int   shadow_caster_idx = -1; ///< Index into framelights[] of the shadow caster (-1 = none).
 
   // Per-subsector fog parameters cached for shader use
-  GLfloat fog_color[3];
-  GLfloat fog_start, fog_end;
+  GLfloat fog_color[3] = {};
+  GLfloat fog_start = 0, fog_end = 0;
 
   // Fog state caching to skip redundant glEnable/Disable per subsector
-  GLboolean last_fog_enabled;
-  int last_fog_lightlevel;
-  GLfloat last_fog_start, last_fog_end;
+  GLboolean last_fog_enabled = 0;
+  int last_fog_lightlevel = -1;
+  GLfloat last_fog_start = 0, last_fog_end = 0;
 
   // Texture bind tracking to skip redundant GLUse() calls
-  mutable Material *current_material;
+  mutable Material *current_material = nullptr;
 
   /// \name Static world geometry batching
   /// During the BSP walk, plain (shader-less) flat and wall draws are collected per
   /// material and issued as a few large draws afterwards, which is far cheaper for the
   /// driver than one immediate-mode draw per polygon.
   //@{
-  struct BatchVert { float x, y, z, r, g, b, a, s, t, turn; }; ///< \a turn is for sprites, see solid::Use()
-  struct OvlVert { float x, y, z, r, g, b, a, s, t; };
+  struct BatchVert {
+      float x = 0, y = 0, z = 0, r = 0, g = 0, b = 0, a = 0, s = 0, t = 0, turn = 0; ///< \a turn is for sprites, see solid::Use()
+      BatchVert() = default;
+      BatchVert(float x_, float y_, float z_, float r_, float g_, float b_, float a_, float s_, float t_, float turn_ = 0)
+          : x(x_), y(y_), z(z_), r(r_), g(g_), b(b_), a(a_), s(s_), t(t_), turn(turn_) {}
+  };
+  struct OvlVert {
+      float x = 0, y = 0, z = 0, r = 0, g = 0, b = 0, a = 0, s = 0, t = 0;
+      OvlVert() = default;
+      OvlVert(float x_, float y_, float z_, float r_, float g_, float b_, float a_, float s_, float t_)
+          : x(x_), y(y_), z(z_), r(r_), g(g_), b(b_), a(a_), s(s_), t(t_) {}
+  };
   struct BatchBucket
   {
       Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
@@ -256,14 +272,21 @@ private:
   /// While sprite_collect is set, DrawSpriteItem() only records the quad; SpriteFlush()
   /// then draws opaque sprites per material and translucent ones far to near.
   //@{
-  struct SpriteQuad { Material *m; float alpha; float depth; BatchVert v[4]; float x, y, z; bool soft;
-                      const bend::field_t *field; float amount; }; ///< bent that far towards another picture
+  struct SpriteQuad { Material *m = nullptr; float alpha = 0; float depth = 0; BatchVert v[4]; float x = 0, y = 0, z = 0; bool soft = false;
+                      const bend::field_t *field = nullptr; float amount = 0; }; ///< bent that far towards another picture
   mutable bool sprite_collect = false;
   mutable std::vector<SpriteQuad> sprite_quads;
   void SpriteFlush();
   void AddBentQuad(std::vector<BatchVert> &v, const SpriteQuad &q) const;
   /// Items that are drawn as models of blocks, see hw_block.h.
-  struct BlockItem { Material *m; float x, y, z, yaw, bright; int kind; };
+  struct BlockItem {
+      Material *m = nullptr;
+      float x = 0, y = 0, z = 0, yaw = 0, bright = 0;
+      int kind = 0;
+      BlockItem() = default;
+      BlockItem(Material *m_, float x_, float y_, float z_, float yaw_, float bright_, int kind_)
+          : m(m_), x(x_), y(y_), z(z_), yaw(yaw_), bright(bright_), kind(kind_) {}
+  };
   std::vector<BlockItem> block_items;
   void DrawBlockItems();
   typedef std::vector<std::pair<float, const FrameLight *>> near_t;
@@ -279,7 +302,13 @@ private:
 
   // See-through sprites have to be drawn among the see-through surfaces, far to near.
   // The surfaces are collected in BSP order, so a sprite's place is where its subsector was.
-  struct MaskedPoly { size_t run, first; bool flat; float z; }; ///< its first vertex in masked_runs
+  struct MaskedPoly {
+      size_t run = 0, first = 0;
+      bool flat = false;
+      float z = 0; ///< its first vertex in masked_runs
+      MaskedPoly() = default;
+      MaskedPoly(size_t run_, size_t first_, bool flat_, float z_) : run(run_), first(first_), flat(flat_), z(z_) {}
+  };
   mutable std::vector<MaskedPoly> masked_polys;                 ///< in draw order
   std::vector<int> node_at, leaf_at, leaf_end; ///< masked_polys.size() when the BSP walk got there, -1 = not visited
   std::vector<SpriteQuad> trans_quads;         ///< see-through sprites, waiting for BatchFlush(true)
@@ -296,7 +325,12 @@ private:
   void RenderBSPNode(int nodenum); ///< Render level using BSP.
   void RenderGLSubsector(int num);
   /// Where the light of a shadow map is, how far it reaches, and the side of the cube, or -1.
-  struct ShadowReach { float x, y, radius; int face; } shadow_reach;
+  struct ShadowReach {
+      float x = 0, y = 0, radius = 0;
+      int face = -1;
+      ShadowReach() = default;
+      ShadowReach(float x_, float y_, float radius_, int face_) : x(x_), y(y_), radius(radius_), face(face_) {}
+  } shadow_reach;
   bool ShadowReaches(const bbox_t &box) const;
   void RenderShadowBSPNode(int nodenum);
   void RenderShadowSubsector(int num);
@@ -331,14 +365,19 @@ private:
   // Occlusion culling (1.x HWR_ClipSolidWallSegment style): a front-to-back
   // pre-pass over the BSP marks the nodes/subsectors that are not hidden behind
   // solid walls; the back-to-front draw pass then skips everything else.
-  bool occ_on;                          ///< Occlusion pre-pass active this frame.
-  float occ_fx, occ_fy, occ_scale;      ///< View direction and column scale.
-  int occ_margin;                       ///< Column shrink for solid fills (pitch error).
-  int occ_uncovered;                    ///< Screen columns not yet covered.
+  bool occ_on = false; ///< Occlusion pre-pass active this frame.
+  float occ_fx = 0, occ_fy = 0, occ_scale = 0; ///< View direction and column scale.
+  int occ_margin = 0; ///< Column shrink for solid fills (pitch error).
+  int occ_uncovered = 0; ///< Screen columns not yet covered.
   mutable int dbg_ovl_calls = 0, dbg_ovl_floor = 0, dbg_ovl_polys = 0, dbg_ovl_noframe = 0, dbg_ovl_rejd = 0, dbg_flat_draws = 0, dbg_flat_dyn = 0, dbg_flat_shader = 0, dbg_rb_occrej = 0, dbg_rb_frustrej = 0, dbg_rb_visrej = 0, dbg_rb_drawn = 0;
   mutable double dbg_t_overlay = 0, dbg_t_bsp = 0, dbg_t_occ = 0, dbg_t_shadow = 0, dbg_t_flat = 0, dbg_t_wall = 0, dbg_t_ff = 0, dbg_t_flush = 0, dbg_t_frame = 0, dbg_t_vis = 0, dbg_t_actors = 0, dbg_t_blob = 0, dbg_t_corona = 0, dbg_t_pre = 0;  ///< ms per frame
   ///<  per-frame diagnostics for the statedump harness
-  struct OccWall { float x1, y1, x2, y2, lo, hi; };
+  struct OccWall {
+      float x1 = 0, y1 = 0, x2 = 0, y2 = 0, lo = 0, hi = 0;
+      OccWall() = default;
+      OccWall(float x1_, float y1_, float x2_, float y2_, float lo_, float hi_)
+          : x1(x1_), y1(y1_), x2(x2_), y2(y2_), lo(lo_), hi(hi_) {}
+  };
   std::vector<OccWall> occ_midwalls;    ///< two-sided walls with an opaque middle texture: lo..hi is the covered height range
   std::vector<OccWall> occ_walls;       ///< front-facing walls of visited subsectors with their open height range
   std::vector<float> occ_coldepth;      ///< depth of the nearest solid wall per covered column
@@ -374,15 +413,15 @@ public:
   bool WriteScreenshot(const char *fname = NULL);
 
   // Profiling counters (reset each frame in StartFrame)
-  mutable int frame_wall_quads;
-  mutable int frame_flushes;
-  mutable int frame_texture_binds;
-  mutable int frame_sprite_draws;
-  mutable int frame_sprite_batches;
+  mutable int frame_wall_quads = 0;
+  mutable int frame_flushes = 0;
+  mutable int frame_texture_binds = 0;
+  mutable int frame_sprite_draws = 0;
+  mutable int frame_sprite_batches = 0;
   // Sprite state tracking for batching
-  Material *last_sprite_mat;
-  float last_sprite_alpha;
-  int last_sprite_flags;
+  Material *last_sprite_mat = nullptr;
+  float last_sprite_alpha = -1.0f;
+  int last_sprite_flags = 0;
   // Helper to increment profiling counters from const methods
   void inc_profiling_counters(bool texture_bind);
 
@@ -457,5 +496,11 @@ public:
 };
 
 extern OGLRenderer *oglrenderer;
+
+// Default member initializers must not move these fields.
+static_assert(sizeof(quadtexcoord) == 16, "quadtexcoord layout");
+static_assert(sizeof(quad) == 72 && offsetof(quad, lightlevel) == 48 && offsetof(quad, top2) == 68, "quad layout");
+static_assert(sizeof(FrameLight) == 72 && offsetof(FrameLight, isProjectile) == 28 && offsetof(FrameLight, zoff) == 68, "FrameLight layout");
+static_assert(offsetof(OGLRenderer, automap_height) > offsetof(OGLRenderer, automap_width), "OGLRenderer field order");
 
 #endif
