@@ -222,11 +222,12 @@ The three real bug fixes landed in PR #183, ahead of these.
 - Header initialization: merged (#193). Unique project sites went from 33,151 to 32,816 (−335), all `SCX0016`, in those four headers and the constructors that include them.
 - util_base pilot: merged (#194). Unique project sites went from 32,816 to 32,556 (−260). `demo_format.cpp`, `netrepair.cpp`, and `palettecopy.cpp` are at zero sites in their own files. `ticstream.cpp` keeps the map and iterator sites the checker still reports.
 - Iterator loops and locals: merged (#195). Unique project sites went from 32,556 to 32,150 (−406). No `(file, code)` count rose.
-- OpenGL wrappers in `v_video.cpp`: this change. Unique project sites in the committed baseline go from 32,150 to 32,114 (−36), all in the `SCX0028`/`SCX0030` bucket. Remaining GL call sites are `v_canvas.cpp`, `r_data.cpp`, `r_font.cpp`, and the automap.
+- OpenGL wrappers in `v_video.cpp`: merged (#196). Unique project sites went from 32,150 to 32,114 (−36), all in the `SCX0028`/`SCX0030` bucket.
+- OpenGL wrappers in `v_canvas.cpp`: this change. Unique project sites in the committed baseline go from 32,114 to 32,066 (−48). The `SCX0028`/`SCX0030` bucket fell by 45 and `SCX0047` by 3. Remaining GL call sites are `r_data.cpp`, `r_font.cpp`, and the automap.
 
 ## 10. Metrics
 
-- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 32,114 after the `v_video.cpp` OpenGL wrappers; 32,150 after iterator loops and locals; 32,556 after the util_base pilot; 32,816 after header initialization; 33,151 after the hardware OpenGL wrappers; 34,402 after the util_base/audio C library wrappers; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
+- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 32,066 after the `v_canvas.cpp` OpenGL wrappers; 32,114 after the `v_video.cpp` OpenGL wrappers; 32,150 after iterator loops and locals; 32,556 after the util_base pilot; 32,816 after header initialization; 33,151 after the hardware OpenGL wrappers; 34,402 after the util_base/audio C library wrappers; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
 - Sites per code, especially SCX0036, SCX0228, SCX0016, SCX0028, SCX0030, SCX0218, SCX0145.
 - Number of files at zero sites (today: util_base/m_swap.cpp among analyzed project TUs, plus files not built as separate TUs).
 - Open review-queue items in SCX0215, SCX0218, SCX0004, SCX0001 that have a recorded verdict.

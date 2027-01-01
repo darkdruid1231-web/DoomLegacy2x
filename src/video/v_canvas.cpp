@@ -6,6 +6,8 @@
 /// \file
 /// \brief Drawing for the modern menus, see v_canvas.h.
 
+#include "safe/gl.h"
+
 #include "v_canvas.h"
 #include "command.h"
 #include "cvars.h"
@@ -197,56 +199,56 @@ static void Page2D()
     oglrenderer->SetFullScreenViewport();
     oglrenderer->Setup2DMode_Full();
     if (glUseProgram)
-        glUseProgram(0);
-    glActiveTexture(GL_TEXTURE0);
+        safe::UseProgram(0);
+    safe::ActiveTexture(GL_TEXTURE0);
 }
 
 static void Vertex(float x, float y)
 {
-    glVertex2f(x / vid.width, 1 - y / vid.height);
+    safe::Vertex2f(x / vid.width, 1 - y / vid.height);
 }
 
 static void Blending(bool textured)
 {
     if (textured)
-        glEnable(GL_TEXTURE_2D);
+        safe::Enable(GL_TEXTURE_2D);
     else
-        glDisable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        safe::Disable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 static void DoneBlending()
 {
-    glColor4f(1, 1, 1, 1);
-    glDisable(GL_BLEND);
-    glEnable(GL_TEXTURE_2D);
+    safe::Color4f(1, 1, 1, 1);
+    safe::Disable(GL_BLEND);
+    safe::Enable(GL_TEXTURE_2D);
 }
 
 /// The texture bound now, over a box of pixels. Counterclockwise: the back of a face is culled.
 static void Quad(float x1, float y1, float x2, float y2, float u1, float v1, float u2, float v2)
 {
-    glBegin(GL_QUADS);
-    glTexCoord2f(u1, v2);
+    safe::Begin(GL_QUADS);
+    safe::TexCoord2f(u1, v2);
     Vertex(x1, y2);
-    glTexCoord2f(u2, v2);
+    safe::TexCoord2f(u2, v2);
     Vertex(x2, y2);
-    glTexCoord2f(u2, v1);
+    safe::TexCoord2f(u2, v1);
     Vertex(x2, y1);
-    glTexCoord2f(u1, v1);
+    safe::TexCoord2f(u1, v1);
     Vertex(x1, y1);
-    glEnd();
+    safe::End();
 }
 
 static GLuint NewTexture(GLint filter)
 {
     GLuint t = 0;
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::GenTextures(1, &t);
+    safe::BindTexture(GL_TEXTURE_2D, t);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return t;
 }
 
@@ -282,16 +284,16 @@ void Shade(float x, float y, float w, float h, Rgb c, float from, float to, bool
         const float x1 = Px(x), y1 = Px(y), x2 = Px(x + w), y2 = Px(y + h);
         Blending(false);
         const float ur = down ? from : to, dl = down ? to : from;
-        glBegin(GL_QUADS);
-        glColor4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, dl);
+        safe::Begin(GL_QUADS);
+        safe::Color4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, dl);
         Vertex(x1, y2);
-        glColor4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, to);
+        safe::Color4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, to);
         Vertex(x2, y2);
-        glColor4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, ur);
+        safe::Color4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, ur);
         Vertex(x2, y1);
-        glColor4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, from);
+        safe::Color4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, from);
         Vertex(x1, y1);
-        glEnd();
+        safe::End();
         DoneBlending();
         return;
     }
@@ -475,8 +477,8 @@ static void OnSheet(Glyph &g)
     g.v = sheet_y;
     sheet_x += g.w + 1;
     sheet_row = max(sheet_row, g.h);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, g.u, g.v, g.w, g.h, GL_ALPHA, GL_UNSIGNED_BYTE, g.cover.data());
+    safe::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    safe::TexSubImage2D(GL_TEXTURE_2D, 0, g.u, g.v, g.w, g.h, GL_ALPHA, GL_UNSIGNED_BYTE, g.cover.data());
 }
 
 static float DrawText(Face &f, int px, float x, float base, Rgb c, const char *p, float alpha)
@@ -488,13 +490,13 @@ static float DrawText(Face &f, int px, float x, float base, Rgb c, const char *p
         {
             sheet = NewTexture(GL_LINEAR);
             const std::vector<byte> none(SHEET * SHEET);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, SHEET, SHEET, 0, GL_ALPHA, GL_UNSIGNED_BYTE, none.data());
+            safe::TexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, SHEET, SHEET, 0, GL_ALPHA, GL_UNSIGNED_BYTE, none.data());
             sheet_context = gl_context;
             ClearSheet();
         }
         Blending(true);
-        glBindTexture(GL_TEXTURE_2D, sheet);
-        glColor4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, alpha);
+        safe::BindTexture(GL_TEXTURE_2D, sheet);
+        safe::Color4f(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, alpha);
     }
     std::unique_ptr<Brush> brush(gl ? NULL : new Brush(c));
     const int bpp = swpixel::Bpp(), full = int(alpha * 255);
@@ -677,7 +679,7 @@ void Picture(Material *m, float x, float y, float w, float h, const byte *remap,
         oglrenderer->Draw2DGraphic(x1 / vid.width, 1 - y2 / vid.height, x2 / vid.width, 1 - y1 / vid.height, m,
                                    flip ? 1 : 0, 1, flip ? 0 : 1, 0);
         if (glUseProgram)
-            glUseProgram(0);
+            safe::UseProgram(0);
         return;
     }
     if (x1 < 0 || y1 < 0 || x2 > vid.width || y2 > vid.height || x2 <= x1 || y2 <= y1)
@@ -707,13 +709,13 @@ void Picture(Bitmap &b, float x, float y, float w, float h)
         if (b.gl_age != gl_context)
         {
             b.gl = NewTexture(b.alpha ? GL_LINEAR : GL_NEAREST);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            safe::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
             const GLenum kind = b.alpha ? GL_RGBA : GL_RGB;
-            glTexImage2D(GL_TEXTURE_2D, 0, kind, b.w, b.h, 0, kind, GL_UNSIGNED_BYTE, b.rgb.data());
+            safe::TexImage2D(GL_TEXTURE_2D, 0, kind, b.w, b.h, 0, kind, GL_UNSIGNED_BYTE, b.rgb.data());
             b.gl_age = gl_context;
         }
         Blending(true);
-        glBindTexture(GL_TEXTURE_2D, b.gl);
+        safe::BindTexture(GL_TEXTURE_2D, b.gl);
         Quad(Px(x), Px(y), Px(x + w), Px(y + h), 0, 0, 1, 1);
         DoneBlending();
         return;
@@ -835,9 +837,9 @@ static int faded = 0;   ///< tics
 static void CopyScreen(GLuint t)
 {
     GLint old = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+    safe::GetIntegerv(GL_TEXTURE_BINDING_2D, &old);
     CopyFrame(t, vid.width, vid.height);
-    glBindTexture(GL_TEXTURE_2D, old);
+    safe::BindTexture(GL_TEXTURE_2D, old);
 }
 
 void KeepFrame()
@@ -847,10 +849,10 @@ void KeepFrame()
     if (wipe_context != gl_context)
     {
         GLint old = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+        safe::GetIntegerv(GL_TEXTURE_BINDING_2D, &old);
         for (GLuint *t : {&kept, &going, &coming})
             *t = NewTexture(GL_NEAREST);
-        glBindTexture(GL_TEXTURE_2D, old);
+        safe::BindTexture(GL_TEXTURE_2D, old);
         wipe_context = gl_context;
     }
     CopyScreen(kept);
@@ -886,10 +888,10 @@ bool Wipe(int tics, bool melt)
 
     Begin();
     Blending(true);
-    glColor4f(1, 1, 1, 1);
-    glBindTexture(GL_TEXTURE_2D, coming);
+    safe::Color4f(1, 1, 1, 1);
+    safe::BindTexture(GL_TEXTURE_2D, coming);
     Quad(0, 0, vid.width, vid.height, 0, 1, 1, 0);
-    glBindTexture(GL_TEXTURE_2D, going);
+    safe::BindTexture(GL_TEXTURE_2D, going);
     if (melt)
     {
         for (int i = 0; i < 160; i++)
@@ -903,7 +905,7 @@ bool Wipe(int tics, bool melt)
     }
     else if (faded < TICRATE)
     {
-        glColor4f(1, 1, 1, 1 - float(faded) / TICRATE);
+        safe::Color4f(1, 1, 1, 1 - float(faded) / TICRATE);
         Quad(0, 0, vid.width, vid.height, 0, 1, 1, 0);
         done = false;
     }
@@ -921,7 +923,7 @@ void DrawGrab(float x, float y, float w, float h)
         if (grab_context != gl_context)
             return;
         Blending(true);
-        glBindTexture(GL_TEXTURE_2D, grab_texture);
+        safe::BindTexture(GL_TEXTURE_2D, grab_texture);
         Quad(Px(x), Px(y), Px(x + w), Px(y + h), 0, 1, 1, 0);
         DoneBlending();
         return;
@@ -962,8 +964,8 @@ void Snapshot(Bitmap &out, int w, int h)
     if (GL())
     {
         all.resize(size_t(vid.width) * vid.height * 3);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, vid.width, vid.height, GL_RGB, GL_UNSIGNED_BYTE, all.data());
+        safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
+        safe::ReadPixels(0, 0, vid.width, vid.height, GL_RGB, GL_UNSIGNED_BYTE, all.data());
     }
     // the mean of a few points of each part
     for (int y = 0; y < h; y++)
