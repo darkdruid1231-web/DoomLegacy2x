@@ -12,10 +12,12 @@
 #ifndef ui_scale_h
 #define ui_scale_h 1
 
+#include <string>
+
 struct ui_scale_t
 {
-    int x; ///< screen pixels across one Doom pixel
-    int y; ///< screen pixels down one Doom pixel
+    int x = 1; ///< screen pixels across one Doom pixel
+    int y = 1; ///< screen pixels down one Doom pixel
 };
 
 /// Largest whole-pixel pair that keeps the 1.2 shape and fits \p virt_w by \p virt_h
@@ -24,10 +26,10 @@ ui_scale_t UI_PickAspectScale(int scr_w, int scr_h, int virt_w, int virt_h);
 
 /// "auto" (or empty) picks UI_PickAspectScale.  A number is the horizontal factor;
 /// the vertical factor is the nearest whole 1.2 times that, shrunk if it would not fit.
-ui_scale_t UI_ScaleFromCvar(const char *str, int scr_w, int scr_h, int virt_w, int virt_h);
+ui_scale_t UI_ScaleFromCvar(const std::string &str, int scr_w, int scr_h, int virt_w, int virt_h);
 
 /// Modern-menu canvas scale.  "auto" is the fitting scale min(w/1280, h/800), capped at 2.
 /// A number is that scale, never larger than the fitting scale.
-float UI_ModernMenuScale(const char *str, int scr_w, int scr_h);
+float UI_ModernMenuScale(const std::string &str, int scr_w, int scr_h);
 
 #endif

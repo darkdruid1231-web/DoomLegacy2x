@@ -10,6 +10,7 @@
 #include "command.h"
 #include "cvars.h"
 #include "ui_scale.h"
+#include "hud.h"
 
 #include <GL/glew.h>
 
@@ -52,7 +53,9 @@ static bool GL()
 
 static void Measure()
 {
-    scale = UI_ModernMenuScale(cv_menu_scale.str, vid.width, vid.height);
+    const fixed_t menu_fixed = MenuScaleCvar().Get();
+    scale = menu_fixed > 0 ? UI_ModernMenuScale(std::to_string(menu_fixed.Float()), vid.width, vid.height)
+                           : UI_ModernMenuScale(std::string(), vid.width, vid.height);
     if (scale <= 0)
         scale = 1;
     page_w = vid.width / scale;

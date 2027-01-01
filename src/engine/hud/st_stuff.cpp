@@ -49,6 +49,9 @@
 #include "v_video.h"
 #include "ui_scale.h"
 
+#include <array>
+#include <string>
+
 #include "w_wad.h"
 #include "z_zone.h"
 #include "i_system.h"
@@ -634,53 +637,9 @@ static void ST_FillBarSides()
         return;
     }
 
-    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
-    {
-        glEnable(GL_BLEND);
-        glDisable(GL_TEXTURE_2D);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glColor4f(0, 0, 0, 0.55f);
-        const float t = 1.0f - float(top) / vid.height;
-        glRectf(0, 0, float(side) / vid.width, t);
-        glRectf(float(vid.width - side) / vid.width, 0, 1, t);
-        glColor4f(1, 1, 1, 1);
-        glDisable(GL_BLEND);
-        glEnable(GL_TEXTURE_2D);
-        return;
-    }
-
     // Darken the side strips so the bar stays the bright part of the band.
-    if (rendermode == render_soft && vid.screens[0])
-    {
-        const int bpp = vid.BytesPerPixel;
-        for (int y = top; y < vid.height; y++)
-        {
-            byte *row = vid.screens[0] + y * vid.rowbytes;
-            for (int x = 0; x < side; x++)
-            {
-                if (bpp == 1)
-                    row[x] = NearestColor(vid.palette[row[x]].r / 3, vid.palette[row[x]].g / 3,
-                                          vid.palette[row[x]].b / 3);
-                else
-                {
-                    short *p = reinterpret_cast<short *>(row) + x;
-                    *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
-                }
-            }
-            byte *right = row + (vid.width - side) * bpp;
-            for (int x = 0; x < side; x++)
-            {
-                if (bpp == 1)
-                    right[x] = NearestColor(vid.palette[right[x]].r / 3, vid.palette[right[x]].g / 3,
-                                            vid.palette[right[x]].b / 3);
-                else
-                {
-                    short *p = reinterpret_cast<short *>(right) + x;
-                    *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
-                }
-            }
-        }
-    }
+    V_FillScreenBox(0, top, side, hud.stbarheight, 16, 12, 10);
+    V_FillScreenBox(vid.width - side, top, side, hud.stbarheight, 16, 12, 10);
 }
 
 // refresh the status bar background
@@ -1036,7 +995,7 @@ void HUD::ST_Recalc()
             break;
     }
 
-    if (cv_hud_style.value == 1 && !cv_splitscreen.value)
+    if (HudStyleCvar().value == 1 && !cv_splitscreen.value)
     {
         // Minimal HUD sits on the fullscreen view; the 3D picture uses the whole height.
         fgbuffer = FG | V_SCALE;
@@ -1400,49 +1359,20 @@ static void DrawHudPlate(int x, int y, int w, int h)
 {
     if (w <= 0 || h <= 0)
         return;
-    if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
-    {
-        glEnable(GL_BLEND);
-        glDisable(GL_TEXTURE_2D);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glColor4f(0, 0, 0, 0.45f);
-        glRectf(float(x) / vid.width, 1.0f - float(y + h) / vid.height, float(x + w) / vid.width,
-                1.0f - float(y) / vid.height);
-        glColor4f(1, 1, 1, 1);
-        glDisable(GL_BLEND);
-        glEnable(GL_TEXTURE_2D);
-        return;
-    }
-    if (rendermode != render_soft || !vid.screens[0])
-        return;
-    const int bpp = vid.BytesPerPixel;
-    for (int yy = max(0, y); yy < min(vid.height, y + h); yy++)
-    {
-        byte *row = vid.screens[0] + yy * vid.rowbytes;
-        for (int xx = max(0, x); xx < min(vid.width, x + w); xx++)
-        {
-            if (bpp == 1)
-                row[xx] = NearestColor(vid.palette[row[xx]].r / 3, vid.palette[row[xx]].g / 3,
-                                       vid.palette[row[xx]].b / 3);
-            else
-            {
-                short *p = reinterpret_cast<short *>(row) + xx;
-                *p = short(((*p & 0x7C00) / 3 & 0x7C00) | ((*p & 0x03E0) / 3 & 0x03E0) | ((*p & 0x001F) / 3));
-            }
-        }
-    }
+    V_FillScreenBox(x, y, w, h, 16, 12, 10);
 }
 
-static int HudNumberWidth(int value, int sx, bool percent)
+
+static int HudNumberWidth(const std::array<Material *, 11> &bnum, int value, int sx, bool percent)
 {
-    if (!PatchBNum[0])
+    if (!bnum[0])
         return 0;
     if (value < 0)
         value = 0;
     int digits = 1;
     for (int v = value; v >= 10; v /= 10)
         digits++;
-    int w = digits * int(PatchBNum[0]->worldwidth * sx + 0.5f);
+    int w = digits * int(bnum[0]->worldwidth * sx + 0.5f);
     if (percent && tallpercent)
         w += int(tallpercent->worldwidth * sx + 0.5f);
     return w;
@@ -1467,28 +1397,28 @@ static void DrawHudPatch(Material *m, int x, int y, int sx, int sy)
 
 // Small yellow inventory digits, right-aligned. Count 1 is shown so the
 // selected artifact always has a readable count.
-static void DrawHudCount(int right, int bottom, int value, int sx, int sy)
+static void DrawHudCount(const std::array<Material *, 11> &snum, int right, int bottom, int value, int sx, int sy)
 {
-    if (!PatchSNum[0] || value < 1)
+    if (!snum[0] || value < 1)
         return;
-    const int dw = HudPatchW(PatchSNum[0], sx);
-    const int dh = HudPatchH(PatchSNum[0], sy);
+    const int dw = HudPatchW(snum[0], sx);
+    const int dh = HudPatchH(snum[0], sy);
     int x = right;
     const int y = bottom - dh;
     while (value > 0)
     {
         x -= dw;
-        DrawHudPatch(PatchSNum[value % 10], x, y, sx, sy);
+        DrawHudPatch(snum[std::size_t(value % 10)], x, y, sx, sy);
         value /= 10;
     }
 }
 
-static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool percent)
+static void DrawHudNumber(const std::array<Material *, 11> &bnum, int right, int y, int value, int sx, int sy, bool percent)
 {
-    if (!PatchBNum[0])
+    if (!bnum[0])
         return;
-    const int dw = int(PatchBNum[0]->worldwidth * sx + 0.5f);
-    const int dh = int(PatchBNum[0]->worldheight * sy + 0.5f);
+    const int dw = int(bnum[0]->worldwidth * sx + 0.5f);
+    const int dh = int(bnum[0]->worldheight * sy + 0.5f);
     int x = right;
     if (percent && tallpercent)
     {
@@ -1500,26 +1430,60 @@ static void DrawHudNumber(int right, int y, int value, int sx, int sy, bool perc
     if (value == 0)
     {
         x -= dw;
-        PatchBNum[0]->DrawStretched(x, y, dw, dh);
+        bnum[0]->DrawStretched(x, y, dw, dh);
         return;
     }
     while (value > 0)
     {
         x -= dw;
-        PatchBNum[value % 10]->DrawStretched(x, y, dw, dh);
+        bnum[std::size_t(value % 10)]->DrawStretched(x, y, dw, dh);
         value /= 10;
     }
 }
 
 void HUD::DrawMinimal()
 {
-    const bool numbered = !strcasecmp(cv_hud_scale.str, "auto") || !cv_hud_scale.str[0];
-    ui_scale_t sc = numbered ? UI_PickAspectScale(vid.width, vid.height, BASEVIDWIDTH, BASEVIDHEIGHT)
-                             : ui_scale_t{vid.hudx, vid.hudy};
+    std::array<Material *, 11> bnum{};
+    std::array<Material *, 11> snum{};
+    std::array<Material *, NUMKEYS> keys_art{};
+    std::array<Material *, 13> invbar{};
+    std::array<Material *, NUMARTIFACTS + 1> arti{};
+    std::array<Material *, 2> mana1{};
+    std::array<Material *, 2> mana2{};
+    std::array<inventory_t, 8> invslots{};
+    std::array<int, NUMKEYS> keyboxes{};
+    for (int i = 0; i < 11; i++)
+    {
+        bnum[std::size_t(i)] = PatchBNum[i];
+        snum[std::size_t(i)] = PatchSNum[i];
+    }
+    for (int i = 0; i < NUMKEYS; i++)
+    {
+        keys_art[std::size_t(i)] = PatchKeys[i];
+        keyboxes[std::size_t(i)] = st_keyboxes[i];
+    }
+    for (int i = 0; i < 13; i++)
+        invbar[std::size_t(i)] = Patch_InvBar[i];
+    for (int i = 0; i < NUMARTIFACTS + 1; i++)
+        arti[std::size_t(i)] = PatchARTI[i];
+    mana1[0] = PatchMana1[0];
+    mana1[1] = PatchMana1[1];
+    mana2[0] = PatchMana2[0];
+    mana2[1] = PatchMana2[1];
+    for (int i = 0; i < 8; i++)
+        invslots[std::size_t(i)] = st_invslots[i];
+
+    const bool numbered = HudScaleCvar().value <= 0;
+    ui_scale_t sc = UI_PickAspectScale(vid.width, vid.height, BASEVIDWIDTH, BASEVIDHEIGHT);
+    if (!numbered)
+    {
+        sc.x = vid.hudx;
+        sc.y = vid.hudy;
+    }
     const int sx = sc.x > 0 ? sc.x : 1, sy = sc.y > 0 ? sc.y : 1;
     const int margin = max(12, 6 * sx);
-    const int dh = PatchBNum[0] ? int(PatchBNum[0]->worldheight * sy + 0.5f) : 16 * sy;
-    const int dw = PatchBNum[0] ? int(PatchBNum[0]->worldwidth * sx + 0.5f) : 14 * sx;
+    const int dh = bnum[0] ? int(bnum[0]->worldheight * sy + 0.5f) : 16 * sy;
+    const int dw = bnum[0] ? int(bnum[0]->worldwidth * sx + 0.5f) : 14 * sx;
 
     if (rendermode == render_opengl && oglrenderer && oglrenderer->ReadyToDraw())
     {
@@ -1532,13 +1496,13 @@ void HUD::DrawMinimal()
     const bool raven = (game.mode == gm_heretic || game.mode == gm_hexen);
 
     // Ammo and health, bottom left. Hexen also shows blue and green mana.
-    int left_inner = max(HudNumberWidth(st_readywp_ammo, sx, false), HudNumberWidth(st_health, sx, true));
-    const int mana_icon_w = (game.mode == gm_hexen) ? HudPatchW(PatchMana1[1], sx) : 0;
-    const int mana_icon_h = (game.mode == gm_hexen) ? HudPatchH(PatchMana1[1], sy) : 0;
+    int left_inner = max(HudNumberWidth(bnum, st_readywp_ammo, sx, false), HudNumberWidth(bnum, st_health, sx, true));
+    const int mana_icon_w = (game.mode == gm_hexen) ? HudPatchW(mana1[1], sx) : 0;
+    const int mana_icon_h = (game.mode == gm_hexen) ? HudPatchH(mana1[1], sy) : 0;
     if (game.mode == gm_hexen)
     {
-        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana1, sx, false));
-        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(st_mana2, sx, false));
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(bnum, st_mana1, sx, false));
+        left_inner = max(left_inner, mana_icon_w + margin / 2 + HudNumberWidth(bnum, st_mana2, sx, false));
     }
     const int mana_rows = (game.mode == gm_hexen) ? 2 : 0;
     const int mana_row_h = max(dh, mana_icon_h);
@@ -1550,38 +1514,40 @@ void HUD::DrawMinimal()
         left_y = margin;
     DrawHudPlate(left_x, left_y, left_w, left_h);
     int row_y = left_y + margin;
-    DrawHudNumber(left_x + margin + left_inner, row_y, st_readywp_ammo, sx, sy, false);
+    DrawHudNumber(bnum, left_x + margin + left_inner, row_y, st_readywp_ammo, sx, sy, false);
     row_y += dh + margin;
-    DrawHudNumber(left_x + margin + left_inner, row_y, st_health, sx, sy, true);
+    DrawHudNumber(bnum, left_x + margin + left_inner, row_y, st_health, sx, sy, true);
     if (game.mode == gm_hexen)
     {
-        const int mana_vals[2] = {st_mana1, st_mana2};
-        Material *mana_icons[2] = {st_mana1 > 0 ? PatchMana1[1] : PatchMana1[0],
-                                   st_mana2 > 0 ? PatchMana2[1] : PatchMana2[0]};
-        for (int i = 0; i < 2; i++)
-        {
-            row_y += (i == 0 ? dh : mana_row_h) + margin;
-            if (mana_icons[i])
-                DrawHudPatch(mana_icons[i], left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
-            DrawHudNumber(left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, mana_vals[i], sx, sy, false);
-        }
+        Material *mana1_icon = st_mana1 > 0 ? mana1[1] : mana1[0];
+        Material *mana2_icon = st_mana2 > 0 ? mana2[1] : mana2[0];
+        row_y += dh + margin;
+        if (mana1_icon)
+            DrawHudPatch(mana1_icon, left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
+        DrawHudNumber(bnum, left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, st_mana1, sx, sy, false);
+        row_y += mana_row_h + margin;
+        if (mana2_icon)
+            DrawHudPatch(mana2_icon, left_x + margin, row_y + (mana_row_h - mana_icon_h) / 2, sx, sy);
+        DrawHudNumber(bnum, left_x + margin + left_inner, row_y + (mana_row_h - dh) / 2, st_mana2, sx, sy, false);
     }
 
     // Armor, bottom right. The ready artifact sits just left of it.
-    const int right_inner = max(dw, HudNumberWidth(st_armor, sx, true));
+    const int right_inner = max(dw, HudNumberWidth(bnum, st_armor, sx, true));
     const int right_w = right_inner + margin * 2;
     const int right_x = vid.width - margin - right_w;
     int right_y = vid.height - margin - dh - margin * 2 - lift;
     if (right_y < margin)
         right_y = margin;
     DrawHudPlate(right_x, right_y, right_w, dh + margin * 2);
-    DrawHudNumber(right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
+    DrawHudNumber(bnum, right_x + right_w - margin, right_y + margin, st_armor, sx, sy, true);
 
     if (raven && !invopen)
     {
-        const int sel = (st_curpos >= 0 && st_curpos < 7) ? st_curpos : 0;
-        const inventory_t &ready = st_invslots[sel];
-        Material *box = Patch_InvBar[1] ? Patch_InvBar[1] : PatchARTI[0];
+        int sel = st_curpos;
+        if (sel < 0 || sel > 6)
+            sel = 0;
+        const inventory_t &ready = invslots[sel];
+        Material *box = invbar[1] ? invbar[1] : arti[0];
         const int box_w = HudPatchW(box, sx);
         const int box_h = HudPatchH(box, sy);
         if (box_w > 0 && box_h > 0 && (st_itemuse > 0 || ready.type != arti_none))
@@ -1594,30 +1560,32 @@ void HUD::DrawMinimal()
             if (st_itemuse > 0)
             {
                 int flash = st_itemuse;
+                if (flash < 1)
+                    flash = 1;
                 if (flash > 5)
                     flash = 5;
-                DrawHudPatch(Patch_InvBar[7], ax, ay, sx, sy);
-                DrawHudPatch(Patch_InvBar[8 + flash - 1], ax, ay, sx, sy);
+                DrawHudPatch(invbar[7], ax, ay, sx, sy);
+                DrawHudPatch(invbar[7 + flash], ax, ay, sx, sy);
             }
             else
             {
                 DrawHudPatch(box, ax, ay, sx, sy);
                 if (ready.type > arti_none && ready.type < NUMARTIFACTS)
-                    DrawHudPatch(PatchARTI[ready.type], ax, ay, sx, sy);
-                DrawHudCount(ax + box_w - sx, ay + box_h - sy, ready.count, sx, sy);
+                    DrawHudPatch(arti[ready.type], ax, ay, sx, sy);
+                DrawHudCount(snum, ax + box_w - sx, ay + box_h - sy, ready.count, sx, sy);
             }
         }
     }
 
     // Inventory strip while the player is cycling, centered and above the weapon.
-    if (raven && invopen && Patch_InvBar[0])
+    if (raven && invopen && invbar[0])
     {
         const bool hexen = game.mode == gm_hexen;
         const int slot_w = 31;
         const int item_dx = hexen ? 12 : 16;
         const int item_dy = hexen ? 3 : 1;
-        const int bar_w = HudPatchW(Patch_InvBar[0], sx);
-        const int bar_h = HudPatchH(Patch_InvBar[0], sy);
+        const int bar_w = HudPatchW(invbar[0], sx);
+        const int bar_h = HudPatchH(invbar[0], sy);
         const int bar_x = (vid.width - bar_w) / 2;
         // Near the bottom, above the weapon. Hexen fists fill the bottom corners,
         // and the mana plate is tall, so the strip shares that band in the center
@@ -1640,32 +1608,33 @@ void HUD::DrawMinimal()
             bar_y = left_y - margin - bar_h;
         if (bar_y < margin)
             bar_y = margin;
-        DrawHudPatch(Patch_InvBar[0], bar_x, bar_y, sx, sy);
+        DrawHudPatch(invbar[0], bar_x, bar_y, sx, sy);
         for (int i = 0; i < 7; i++)
         {
-            if (st_invslots[i].type == arti_none)
+            if (invslots[i].type == arti_none)
                 continue;
             const int ix = bar_x + (item_dx + i * slot_w) * sx;
             const int iy = bar_y + item_dy * sy;
-            if (st_invslots[i].type > arti_none && st_invslots[i].type < NUMARTIFACTS)
-                DrawHudPatch(PatchARTI[st_invslots[i].type], ix, iy, sx, sy);
-            DrawHudCount(ix + HudPatchW(PatchARTI[0], sx) - sx, iy + HudPatchH(PatchARTI[0], sy) - sy,
-                         st_invslots[i].count, sx, sy);
+            const int art = invslots[i].type;
+            if (art > arti_none && art < NUMARTIFACTS)
+                DrawHudPatch(arti[art], ix, iy, sx, sy);
+            DrawHudCount(snum, ix + HudPatchW(arti[0], sx) - sx, iy + HudPatchH(arti[0], sy) - sy,
+                         invslots[i].count, sx, sy);
         }
         const int sel = (st_curpos >= 0 && st_curpos < 7) ? st_curpos : 0;
-        DrawHudPatch(Patch_InvBar[2], bar_x + (item_dx + sel * slot_w) * sx, bar_y + item_dy * sy, sx, sy);
-        if (st_invslots[7].type)
-            DrawHudPatch((game.tic & 4) ? Patch_InvBar[4] : Patch_InvBar[3],
+        DrawHudPatch(invbar[2], bar_x + (item_dx + sel * slot_w) * sx, bar_y + item_dy * sy, sx, sy);
+        if (invslots[7].type)
+            DrawHudPatch((game.tic & 4) ? invbar[4] : invbar[3],
                          bar_x + 4 * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
-        if (st_invslots[7].count)
-            DrawHudPatch((game.tic & 4) ? Patch_InvBar[6] : Patch_InvBar[5],
+        if (invslots[7].count)
+            DrawHudPatch((game.tic & 4) ? invbar[6] : invbar[5],
                          bar_x + (hexen ? 231 : 235) * sx, bar_y + (hexen ? 3 : 0) * sy, sx, sy);
     }
 
     // Keys, top right.
     int keys = 0;
     for (int i = 0; i < NUMKEYS; i++)
-        if (st_keyboxes[i] >= 0 && PatchKeys[i])
+        if (keyboxes[i] >= 0 && keys_art[i])
             keys++;
     if (keys)
     {
@@ -1677,10 +1646,10 @@ void HUD::DrawMinimal()
         DrawHudPlate(kx0, ky0, box_w, box_h);
         int kx = kx0 + margin;
         for (int i = 0; i < NUMKEYS; i++)
-            if (st_keyboxes[i] >= 0 && PatchKeys[i])
+            if (keyboxes[i] >= 0 && keys_art[i])
             {
-                PatchKeys[i]->DrawStretched(kx, ky0 + margin, PatchKeys[i]->worldwidth * sx,
-                                            PatchKeys[i]->worldheight * sy);
+                keys_art[i]->DrawStretched(kx, ky0 + margin, keys_art[i]->worldwidth * sx,
+                                            keys_art[i]->worldheight * sy);
                 kx += kw + margin / 2;
             }
     }
@@ -1694,7 +1663,7 @@ void HUD::ST_Drawer(int vp)
     int i;
 
     // is either statusbar or overlay on?
-    if (cv_hud_style.value == 1 && !cv_splitscreen.value && !automap.active)
+    if (HudStyleCvar().value == 1 && !cv_splitscreen.value && !automap.active)
     {
         DrawMinimal();
     }

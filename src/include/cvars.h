@@ -196,9 +196,6 @@ extern consvar_t cv_viewsize;
 extern consvar_t cv_detaillevel;
 extern consvar_t cv_scalestatusbar;
 extern consvar_t cv_stretchstatusbar;
-extern consvar_t cv_hud_scale;
-extern consvar_t cv_menu_scale;
-extern consvar_t cv_hud_style;
 extern consvar_t cv_fov;
 extern consvar_t cv_gr_fov; ///< doc-specified alias for cv_fov
 

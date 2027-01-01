@@ -8,11 +8,6 @@
 
 #include "ui_scale.h"
 
-#include <ctype.h>
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
-
 static int FitVertical(int sx, int scr_h, int virt_h)
 {
     int sy = int(sx * 1.2f + 0.5f);
@@ -25,7 +20,9 @@ static int FitVertical(int sx, int scr_h, int virt_h)
 
 ui_scale_t UI_PickAspectScale(int scr_w, int scr_h, int virt_w, int virt_h)
 {
-    ui_scale_t s = {1, 1};
+    ui_scale_t s;
+    s.x = 1;
+    s.y = 1;
     if (scr_w < 1 || scr_h < 1 || virt_w < 1 || virt_h < 1)
         return s;
 
@@ -62,20 +59,57 @@ ui_scale_t UI_PickAspectScale(int scr_w, int scr_h, int virt_w, int virt_h)
     return s;
 }
 
-static bool IsAuto(const char *str)
+static bool IsAuto(const std::string &str)
 {
-    if (!str || !str[0])
+    if (str.empty())
         return true;
-    return !strcasecmp(str, "auto");
+    if (str.size() != 4)
+        return false;
+    char c0 = str[0], c1 = str[1], c2 = str[2], c3 = str[3];
+    if (c0 >= 'A' && c0 <= 'Z') c0 = char(c0 - 'A' + 'a');
+    if (c1 >= 'A' && c1 <= 'Z') c1 = char(c1 - 'A' + 'a');
+    if (c2 >= 'A' && c2 <= 'Z') c2 = char(c2 - 'A' + 'a');
+    if (c3 >= 'A' && c3 <= 'Z') c3 = char(c3 - 'A' + 'a');
+    return c0 == 'a' && c1 == 'u' && c2 == 't' && c3 == 'o';
 }
 
-ui_scale_t UI_ScaleFromCvar(const char *str, int scr_w, int scr_h, int virt_w, int virt_h)
+static float ParseScale(const std::string &str)
+{
+    float value = 0;
+    float frac = 0;
+    float place = 1;
+    bool seen = false;
+    bool dot = false;
+    for (char c : str)
+    {
+        if (c == '.' && !dot)
+        {
+            dot = true;
+            continue;
+        }
+        if (c < '0' || c > '9')
+            break;
+        seen = true;
+        if (!dot)
+            value = value * 10 + float(c - '0');
+        else
+        {
+            place *= 10;
+            frac = frac * 10 + float(c - '0');
+        }
+    }
+    if (!seen)
+        return 0;
+    return value + frac / place;
+}
+
+ui_scale_t UI_ScaleFromCvar(const std::string &str, int scr_w, int scr_h, int virt_w, int virt_h)
 {
     if (IsAuto(str))
         return UI_PickAspectScale(scr_w, scr_h, virt_w, virt_h);
 
     ui_scale_t s = UI_PickAspectScale(scr_w, scr_h, virt_w, virt_h);
-    const float wanted = float(atof(str));
+    const float wanted = ParseScale(str);
     if (wanted <= 0)
         return s;
 
@@ -92,7 +126,7 @@ ui_scale_t UI_ScaleFromCvar(const char *str, int scr_w, int scr_h, int virt_w, i
     return s;
 }
 
-float UI_ModernMenuScale(const char *str, int scr_w, int scr_h)
+float UI_ModernMenuScale(const std::string &str, int scr_w, int scr_h)
 {
     float fit = 1;
     if (scr_w > 0 && scr_h > 0)
@@ -103,7 +137,7 @@ float UI_ModernMenuScale(const char *str, int scr_w, int scr_h)
     if (IsAuto(str))
         return fit < 2.0f ? fit : 2.0f;
 
-    float wanted = float(atof(str));
+    float wanted = ParseScale(str);
     if (wanted <= 0)
         return fit < 2.0f ? fit : 2.0f;
     if (wanted > fit)

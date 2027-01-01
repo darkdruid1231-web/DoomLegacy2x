@@ -271,10 +271,13 @@ void ASMCALL ASM_PatchRowBytes(int rowbytes);
 
 void Video::RefreshUIScale()
 {
-    const char *hud_str = cv_hud_scale.str ? cv_hud_scale.str : "auto";
-    const char *menu_str = cv_menu_scale.str ? cv_menu_scale.str : "auto";
-    ui_scale_t hs = UI_ScaleFromCvar(hud_str, width, height, BASEVIDWIDTH, 42);
-    ui_scale_t ms = UI_ScaleFromCvar(menu_str, width, height, BASEVIDWIDTH, BASEVIDHEIGHT);
+    ui_scale_t hs = HudScaleCvar().value > 0
+                        ? UI_ScaleFromCvar(std::to_string(HudScaleCvar().value), width, height, BASEVIDWIDTH, 42)
+                        : UI_PickAspectScale(width, height, BASEVIDWIDTH, 42);
+    const fixed_t menu_fixed = MenuScaleCvar().Get();
+    ui_scale_t ms = menu_fixed > 0
+                        ? UI_ScaleFromCvar(std::to_string(menu_fixed.Float()), width, height, BASEVIDWIDTH, BASEVIDHEIGHT)
+                        : UI_PickAspectScale(width, height, BASEVIDWIDTH, BASEVIDHEIGHT);
     hudx = hs.x > 0 ? hs.x : 1;
     hudy = hs.y > 0 ? hs.y : 1;
     menux = ms.x > 0 ? ms.x : 1;

@@ -865,45 +865,6 @@ static std::vector<Item> GraphicsItems(int tab)
             r.push_back(Needs(Var("Wide status bar", cv_stretchstatusbar,
                                   "On a wide screen the bar goes from edge to edge. Off, it keeps its shape."),
                               cv_scalestatusbar.value, "Switch on Large status bar first."));
-            r.push_back(Words(Var("HUD style", cv_hud_style,
-                                  "The status bar, or a few numbers in the corners of a full view."),
-                              {{"Bar", "Status bar"}, {"Minimal", "Corner numbers"}}));
-            {
-                Item hs("HUD scale", "Auto is the largest whole-pixel size that keeps Doom's tall pixels. A number is that horizontal size.");
-                hs.value = cv_hud_scale.str;
-                hs.console = cv_hud_scale.name;
-                hs.step = [](int d) {
-                    if (!strcasecmp(cv_hud_scale.str, "auto"))
-                        cv_hud_scale.Set(d > 0 ? "2" : "auto");
-                    else
-                    {
-                        int v = atoi(cv_hud_scale.str) + d;
-                        if (v < 1)
-                            cv_hud_scale.Set("auto");
-                        else
-                            cv_hud_scale.Set(va("%d", v));
-                    }
-                };
-                r.push_back(hs);
-            }
-            {
-                Item ms("Menu scale", "Auto keeps the modern menus from filling a large screen. A number is the modern scale, or the classic horizontal size.");
-                ms.value = cv_menu_scale.str;
-                ms.console = cv_menu_scale.name;
-                ms.step = [](int d) {
-                    if (!strcasecmp(cv_menu_scale.str, "auto"))
-                        cv_menu_scale.Set(d > 0 ? "1" : "auto");
-                    else
-                    {
-                        float v = float(atof(cv_menu_scale.str)) + d * 0.5f;
-                        if (v < 0.5f)
-                            cv_menu_scale.Set("auto");
-                        else
-                            cv_menu_scale.Set(va("%.1f", v));
-                    }
-                };
-                r.push_back(ms);
-            }
             r.push_back(Var("See-through things", cv_translucency, "Plasma, fireballs and ghosts let the level shine "
                                                                    "through."));
             r.push_back(Var("Bullet holes and blood", cv_splats, "Shots leave marks on the walls."));
@@ -2368,9 +2329,9 @@ static void BigList(const std::vector<Item> &items, float y, float pitch, float 
             Pointer(AtX(62), y + (pitch - 8) / 2);
         }
         Rgb c = on ? WHITE : t.list;
-        if (items[i].off)
+        if (items.at(std::size_t(i)).off)
             c = Rgb{110, 92, 84};
-        canvas::Text(HEAD, size, AtX(132), y + (pitch - 8) / 2, c, items[i].name);
+        canvas::Text(HEAD, size, AtX(132), y + (pitch - 8) / 2, c, items.at(std::size_t(i)).name);
         AddSpot(AtX(56), y, w, pitch - 8, i, KEY_ENTER);
     }
 }

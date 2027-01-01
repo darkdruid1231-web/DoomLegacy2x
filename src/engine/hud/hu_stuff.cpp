@@ -73,14 +73,20 @@ static void HUD_Scale_OnChange()
     R_SetViewSize();
 }
 
-static CV_PossibleValue_t hud_style_cons_t[] = {{0, "Bar"}, {1, "Minimal"}, {0, NULL}};
+static const CV_PossibleValue_t hud_style_cons_t[] = {{0, "Bar"}, {1, "Minimal"}, {0, NULL}};
 
 consvar_t cv_stbaroverlay = {"hud_overlay", "kahmf", CV_SAVE | CV_CALL, NULL, ST_Overlay_OnChange};
 consvar_t cv_framerate    = {"framerate", "0", CV_SAVE, CV_OnOff};
-consvar_t cv_hud_scale    = {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
-consvar_t cv_menu_scale   = {"menu_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
-consvar_t cv_hud_style    = {"hud_style", "Bar", CV_SAVE | CV_CALL, hud_style_cons_t, HUD_Scale_OnChange};
+static consvar_t cv_hud_scale    = {"hud_scale", "auto", CV_SAVE | CV_CALL, NULL, HUD_Scale_OnChange};
+static consvar_t cv_menu_scale   = {"menu_scale", "auto", CV_SAVE | CV_FLOAT | CV_CALL, NULL, HUD_Scale_OnChange};
+static consvar_t cv_hud_style    = {"hud_style", "Bar", CV_SAVE | CV_CALL, const_cast<CV_PossibleValue_t *>(hud_style_cons_t), HUD_Scale_OnChange};
+
+consvar_t &HudScaleCvar() { return cv_hud_scale; }
+consvar_t &MenuScaleCvar() { return cv_menu_scale; }
+consvar_t &HudStyleCvar() { return cv_hud_style; }
 consvar_t *chat_macros[10];
+
+static Material *PatchRankings;
 
 //======================================================================
 //                          HEADS UP DISPLAY
@@ -101,9 +107,6 @@ class HudTip
     void Draw(int x, int y);
 };
 
-static char hu_tick;
-
-static Material *PatchRankings;
 
 HUD::HUD()
 {
@@ -121,9 +124,9 @@ void HUD::Startup()
     // client hud
     cv_stbaroverlay.Reg();
     cv_framerate.Reg();
-    cv_hud_scale.Reg();
-    cv_menu_scale.Reg();
-    cv_hud_style.Reg();
+    HudScaleCvar().Reg();
+    MenuScaleCvar().Reg();
+    HudStyleCvar().Reg();
 
     // first initialization
     Init();
@@ -395,8 +398,8 @@ void HUD::Ticker()
         else
             ++i;
 
-    hu_tick++;
-    hu_tick &= 7; // currently only to blink chat input cursor
+    hud.hu_tick++;
+    hud.hu_tick &= 7; // currently only to blink chat input cursor
 
     /*
     if ((game.mode == gm_heretic) && (gametic & 1))
@@ -449,8 +452,7 @@ void HUD::Ticker()
     // deathmatch rankings overlay if press key or while in death view
     if (cv_deathmatch.value || match::Active())
     {
-        extern bool gamekeydown[NUMINPUTS];
-        if (gamekeydown[commoncontrols[gk_scores][0]] || gamekeydown[commoncontrols[gk_scores][1]])
+        if (G_GetKeyState(commoncontrols[gk_scores][0]) || G_GetKeyState(commoncontrols[gk_scores][1]))
             drawscore = !chat_on;
         else if (!cv_deathmatch.value)
             drawscore = false;
@@ -593,7 +595,7 @@ void HUD::DrawCommon()
     {
         float cx = HU_INPUTX;
         cx += font_t::GetMenuFont()->DrawString(cx, HU_INPUTY, chat_msg.c_str(), V_SCALE | V_WHITEMAP);
-        if (hu_tick < 4)
+        if (hud.hu_tick < 4)
             font_t::GetMenuFont()->DrawCharacter(cx, HU_INPUTY, '_', V_WHITEMAP | V_SCALE);
     }
 
@@ -807,18 +809,17 @@ void HUD::DrawPics()
 
 void HUD::HU_Erase()
 {
-    static int oldclearlines;
     int y, yoffset;
 
-    if (con_clearlines == oldclearlines && !con_hudupdate && !chat_on)
+    if (con_clearlines == hud.oldclearlines && !con_hudupdate && !chat_on)
         return;
 
     // clear the other frame in double-buffer modes
-    bool secondframe = (con_clearlines != oldclearlines);
+    bool secondframe = (con_clearlines != hud.oldclearlines);
 
-    // clear the message lines that go away, so use _oldclearlines_
-    int bottomline = oldclearlines;
-    oldclearlines = con_clearlines;
+    // clear the message lines that go away, so use _hud.oldclearlines_
+    int bottomline = hud.oldclearlines;
+    hud.oldclearlines = con_clearlines;
     if (chat_on && bottomline < 8)
         bottomline = 8;
 

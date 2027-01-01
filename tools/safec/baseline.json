@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 34458,
+  "unique_sites": 34486,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -730,7 +730,7 @@
       "SCX0026": 3,
       "SCX0028": 1,
       "SCX0030": 4,
-      "SCX0036": 36,
+      "SCX0036": 34,
       "SCX0048": 3,
       "SCX0049": 3,
       "SCX0056": 12,
@@ -738,11 +738,12 @@
       "SCX0135": 1,
       "SCX0144": 3,
       "SCX0145": 10,
-      "SCX0194": 15,
+      "SCX0178": 3,
+      "SCX0194": 18,
       "SCX0199": 1,
       "SCX0215": 1,
       "SCX0218": 2,
-      "SCX0228": 48
+      "SCX0228": 46
     },
     "src/engine/hud/st_lib.cpp": {
       "SCX0016": 9,
@@ -755,15 +756,16 @@
     "src/engine/hud/st_stuff.cpp": {
       "SCX0004": 23,
       "SCX0024": 72,
-      "SCX0026": 62,
-      "SCX0028": 5,
+      "SCX0026": 76,
+      "SCX0028": 9,
       "SCX0030": 57,
-      "SCX0036": 170,
+      "SCX0036": 181,
       "SCX0048": 62,
       "SCX0049": 7,
       "SCX0055": 2,
       "SCX0056": 67,
       "SCX0095": 1,
+      "SCX0177": 3,
       "SCX0194": 35,
       "SCX0199": 1,
       "SCX0218": 2,
@@ -923,12 +925,12 @@
     "src/engine/menu/modern.cpp": {
       "SCX0001": 1,
       "SCX0004": 1,
-      "SCX0014": 7,
-      "SCX0016": 29,
+      "SCX0014": 6,
+      "SCX0016": 26,
       "SCX0022": 3,
       "SCX0024": 52,
       "SCX0025": 2,
-      "SCX0026": 421,
+      "SCX0026": 419,
       "SCX0028": 20,
       "SCX0030": 81,
       "SCX0036": 148,
@@ -3883,6 +3885,6 @@
       "SCX0228": 7
     }
   },
-  "tu_count": 204,
-  "elapsed_s": 52.264
+  "tu_count": 205,
+  "elapsed_s": 65.277
 }
