@@ -50,6 +50,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Suppress warnings for legacy code
 add_compile_options(-fpermissive -w)
 
+# Doom's fixed point numbers and angles overflow on purpose and expect to wrap around, which C++
+# leaves undefined.  (UBSan then does not report signed overflow.)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-fwrapv)
+endif()
+
 # Stack hardening: insert canaries on functions with buffers; abort on overflow
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-fstack-protector-strong)

@@ -209,6 +209,26 @@ TEST(ArchivePack, FailedCompressLeavesBufferUnwritten)
     Z_Free(buffer);
 }
 
+// A file that is too short for its header, or for what the header promises, is refused, not read past its end.
+TEST(SafeCppEngine, ArchiveRefusesShortFiles)
+{
+    LArchive storing;
+    storing.Create("short");
+    byte payload[64] = {1, 2, 3};
+    storing.Write(payload, sizeof(payload));
+    byte *buffer = NULL;
+    const int length = storing.Compress(&buffer, 0);
+    ASSERT_GT(length, 64);
+    for (int n : {0, 33, length - 1})
+    {
+        std::vector<byte> cut(buffer, buffer + n);
+        cut.shrink_to_fit();
+        LArchive in;
+        EXPECT_FALSE(in.Open(cut.data(), cut.size())) << n;
+    }
+    Z_Free(buffer);
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

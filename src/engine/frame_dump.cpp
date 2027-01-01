@@ -4,6 +4,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "g_map.h"
 #include "g_player.h"
@@ -34,6 +39,14 @@ static void Parse()
     }
     if (frametic < 1)
         frametic = 1;
+}
+
+/// Leaves the program as I_Quit does: the static destructors would take the sound channels and the
+/// textures apart while the sound thread and each other still use them.
+static void Leave(int status)
+{
+    fflush(NULL);
+    _exit(status);
 }
 
 static void WriteMeta(int w, int h, int bpp, unsigned tic)
@@ -123,7 +136,7 @@ void FrameDump_AfterFrame(bool level)
     {
         fprintf(stderr, "framedump: missed at map tic %u (wanted %d)\n", tic, frametic);
         fflush(stderr);
-        exit(2);
+        Leave(2);
     }
     // The GL back buffer is read in FinishFrame, after postfx and before the swap.
     if (rendermode == render_opengl)
@@ -133,10 +146,10 @@ void FrameDump_AfterFrame(bool level)
         return;
     }
     if (WritePPM(tic))
-        exit(0);
+        Leave(0);
     fprintf(stderr, "framedump: could not write at map tic %u (wanted %d)\n", tic, frametic);
     fflush(stderr);
-    exit(2);
+    Leave(2);
 }
 
 bool FrameDump_ConsumeGL(unsigned *tic)
@@ -168,10 +181,10 @@ void FrameDump_CommitGL(const unsigned char *bottom_up, int w, int h, unsigned t
     {
         fprintf(stderr, "framedump: could not write GL frame at map tic %u\n", tic);
         fflush(stderr);
-        exit(2);
+        Leave(2);
     }
     WriteMeta(w, h, 24, tic);
     fprintf(stderr, "framedump: %s tic %u %dx%d gl\n", out_path, tic, w, h);
     fflush(stderr);
-    exit(0);
+    Leave(0);
 }

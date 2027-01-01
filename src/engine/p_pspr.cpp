@@ -246,24 +246,25 @@ void PlayerPawn::BringUpWeapon()
     SetPsprite(ps_weapon, newstate);
 }
 
+bool PlayerPawn::HasAmmoFor(int w) const
+{
+    const int count = weaponinfo[w].ammopershoot; // varies
+    switch (weaponinfo[w].ammo)
+    {
+        case am_noammo: // not a slot of ammo[]
+            return true;
+        case am_manaboth:
+            return ammo[am_mana1] >= count && ammo[am_mana2] >= count;
+        default:
+            return ammo[weaponinfo[w].ammo] >= count;
+    }
+}
+
 // Returns true if there is enough ammo to shoot.
 // If not, selects the next weapon to use.
 bool PlayerPawn::CheckAmmo()
 {
-    ammotype_t at = weaponinfo[readyweapon].ammo;
-
-    // Minimal amount for one shot varies.
-    int count = weaponinfo[readyweapon].ammopershoot;
-
-    // Some do not need ammunition anyway.
-    // Return if current ammunition sufficient.
-    if (at == am_manaboth)
-    {
-        // ugly special case...
-        if (ammo[am_mana1] >= count && ammo[am_mana2] >= count)
-            return true;
-    }
-    else if (at == am_noammo || ammo[at] >= count)
+    if (HasAmmoFor(readyweapon))
         return true;
 
     // Out of ammo, pick a weapon to change to.
@@ -506,11 +507,12 @@ static void SubtractAmmo(PlayerPawn *p, unsigned used)
     if (used > 0xFFF0)
         used = wi.ammopershoot;
 
+    if (wi.ammo == am_noammo)
+        return;
+
     bool mbf21 = compat::Get().mbf21;
     if (mbf21)
     {
-        if (wi.ammo == am_noammo)
-            return;
         if (wi.eflags & WEF_MBF21_PER_SHOT)
             used = wi.ammopershoot;
     }

@@ -75,14 +75,7 @@ jobs:
     # Freedoom stands in for Doom: the tests that need an IWAD run on it.
     - name: Game data for the tests
       shell: msys2 {0}
-      run: |
-        curl -sSfL --retry 3 -o freedoom.zip \
-          https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
-        echo "3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59  freedoom.zip" | sha256sum -c
-        python3 -m zipfile -e freedoom.zip freedoom
-        cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-windows/DOOM1.WAD
-        cp src/resources/legacy.wad src/build-windows/legacy.wad
-        sh src/get_soundfont.sh src/build-windows
+      run: sh src/get_test_data.sh src/build-windows
 
     # The daily run tests this build on other machines, at the same path.  Object files are
     # only needed for linking, so they stay behind.
@@ -239,14 +232,7 @@ jobs:
 
     # Freedoom stands in for Doom: the tests that need an IWAD run on it.
     - name: Game data for the tests
-      run: |
-        curl -sSfL --retry 3 -o freedoom.zip \
-          https://github.com/freedoom/freedoom/releases/download/v0.13.0/freedoom-0.13.0.zip
-        echo "3f9b264f3e3ce503b4fb7f6bdcb1f419d93c7b546f4df3e874dd878db9688f59  freedoom.zip" | sha256sum -c
-        python3 -m zipfile -e freedoom.zip freedoom
-        cp freedoom/freedoom-0.13.0/freedoom1.wad src/build-linux/DOOM1.WAD
-        cp src/resources/legacy.wad src/build-linux/legacy.wad
-        sh src/get_soundfont.sh src/build-linux
+      run: sh src/get_test_data.sh src/build-linux
 
     # The daily run tests this build on other machines, at the same path.  Object files are
     # only needed for linking, so they stay behind.
@@ -400,6 +386,8 @@ jobs:
         retention-days: 14
         if-no-files-found: ignore
 
+  # Memory errors and undefined behaviour, in the same tests: they play with the game data, so this
+  # covers the game and not only the unit tests.
   sanitizer-check:
     name: ASan + UBSan (Linux)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -411,15 +399,18 @@ jobs:
     - name: Libraries
       uses: ./.github/actions/linux-deps
 
+    # -O1 because the game is too slow for its tests without; the static UBSan is the one that
+    # follows log_path.
     - name: Configure CMake (ASan + UBSan)
       run: |
         mkdir -p src/build-sanitizer
         cd src/build-sanitizer
         cmake -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
-          -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
-          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+          -DCMAKE_C_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer" \
+          -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer" \
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -static-libubsan" \
+          -DTEST_TIME_FACTOR=3 \
           ..
 
     - name: Build
@@ -427,10 +418,37 @@ jobs:
         cd src/build-sanitizer
         ninja -j$(nproc)
 
+    - name: Game data for the tests
+      run: sh src/get_test_data.sh src/build-sanitizer
+
     - name: Run tests (ASan + UBSan)
       run: |
+        mkdir -p sanitizer-reports
         cd src/build-sanitizer
-        ctest --output-on-failure
+        ctest --output-on-failure -j4
       env:
-        ASAN_OPTIONS: halt_on_error=1:abort_on_error=1
-        UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:log_path=${{ github.workspace }}/sanitizer-reports/asan
+        UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1:print_stacktrace=1:log_path=${{ github.workspace }}/sanitizer-reports/ubsan
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
+
+    # A game that falls over while it closes does not fail every test, so look at the reports too.
+    - name: No sanitizer reports
+      if: always()
+      run: |
+        [ -d sanitizer-reports ] || exit 0
+        found=$(find sanitizer-reports -type f | wc -l)
+        [ "$found" -eq 0 ] && exit 0
+        grep -rhE 'runtime error|ERROR: |SUMMARY' sanitizer-reports | sort | uniq -c | sort -rn | head -50
+        echo "::error::$found programs were stopped by ASan or UBSan"
+        exit 1
+
+    - name: Keep the reports and the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-sanitizer
+        path: |
+          sanitizer-reports
+          test-logs
+        retention-days: 14
+        if-no-files-found: ignore

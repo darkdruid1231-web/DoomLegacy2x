@@ -80,11 +80,15 @@ def environment(home=None, headless=True, **extra):
     return env
 
 
+# A build that runs slower (with sanitizers) gets more time: cmake -DTEST_TIME_FACTOR=3.
+SLOW = float(os.environ.get("DL_TEST_SLOW", "1"))
+
+
 class Game:
     """A program running in the background.  It is killed when its time is up, or with the test."""
 
     def __init__(self, argv, cwd=None, log=None, limit=None, env=None):
-        self.deadline = None if limit is None else time.monotonic() + limit
+        self.deadline = None if limit is None else time.monotonic() + limit * SLOW
         argv = list(argv)
         if "-opengl" in argv and "+gr_redraw" not in argv:
             argv += ["+gr_redraw", "0"]  # without a graphics chip it takes some 20 seconds for each start
@@ -137,7 +141,8 @@ def output(argv, cwd=None, limit=None, env=None):
     """Run to the end and return (exit code, what it printed)."""
     try:
         done = subprocess.run([str(a) for a in argv], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=limit)
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=None if limit is None else limit * SLOW)
     except subprocess.TimeoutExpired as late:
         return 124, (late.stdout or b"").decode("latin-1")
     return done.returncode, done.stdout.decode("latin-1")

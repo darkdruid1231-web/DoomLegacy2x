@@ -1225,6 +1225,9 @@ void GameInfo::Clear_mapinfo_clustermap()
 {
     // delete old mapinfo and clusterdef
     mapinfo_iter_t s;
+    // closing a map looks up the one after it, so close them while all of them are still there
+    for (s = mapinfo.begin(); s != mapinfo.end(); s++)
+        s->second->Close(-1);
     for (s = mapinfo.begin(); s != mapinfo.end(); s++)
         delete s->second;
     mapinfo.clear();
