@@ -50,17 +50,8 @@
 #include<GL/gl.h>
 #include<GL/glext.h>
 
-// On Windows without GLEW, <GL/gl.h> only covers OpenGL 1.1. Declare the 1.4
-// point parameter functions explicitly. When GLEW is used, it provides these
-// via function pointer macros so this block must be skipped.
-#if defined(_WIN32) && !defined(GL_POINT_PARAMETERS_DECLARED) && !defined(__GLEW_H__)
-#  define GL_POINT_PARAMETERS_DECLARED 1
-#  ifndef APIENTRY
-#    define APIENTRY __stdcall
-#  endif
-   extern "C" void APIENTRY glPointParameterf(GLenum pname, GLfloat param);
-   extern "C" void APIENTRY glPointParameterfv(GLenum pname, const GLfloat *params);
-#endif
+// Point-parameter entry points come from GLEW. Call sites use safe::PointParameterf
+// and safe::PointParameterfv in safe/gl.h.
 
 // SDL surface struct is always provided by SDL headers (1 or 2).
 // Don't define a dummy - rely on SDL headers being present.
