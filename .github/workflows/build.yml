@@ -64,6 +64,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_C_COMPILER_LAUNCHER=sccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+          -DTEST_TIME_FACTOR=2 \
           ..
 
     - name: Build
@@ -94,6 +95,7 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+    # Twice as many as there are processors: the tests spend half their time waiting.
     - name: Run the quick tests
       if: github.event_name == 'pull_request'
       shell: msys2 {0}
@@ -101,7 +103,7 @@ jobs:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j4 -LE nightly
+        ctest --output-on-failure -j8 -LE nightly
 
     - name: Keep the logs of failed tests
       if: failure()
@@ -223,6 +225,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_C_COMPILER_LAUNCHER=sccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+          -DTEST_TIME_FACTOR=2 \
           ..
 
     - name: Build
@@ -250,13 +253,14 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+    # Twice as many as there are processors: the tests spend half their time waiting.
     - name: Run the quick tests
       if: github.event_name == 'pull_request'
       env:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-linux
-        ctest --output-on-failure -j4 -LE nightly
+        ctest --output-on-failure -j8 -LE nightly
 
     - name: Keep the logs of failed tests
       if: failure()

@@ -50,7 +50,7 @@ Run only the tests near the change, then open the pull request; CI is the gate. 
 
 ```bash
 ctest -j4 -R ticstream  # tests near the change
-ctest -j4 -LE nightly   # what a pull request runs
+ctest -j8 -LE nightly   # what a pull request runs (on 4 processors)
 ctest -j4               # everything, as the daily run does
 ```
 
