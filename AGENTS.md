@@ -9,6 +9,8 @@ There is no TNL library to enable. `src/lnet/` is an include-only stub.
 How parity is measured, and how to find and fix a divergence: `src/docs/PARITY_METHOD.md`.
 Open work: `src/docs/REMAINING_GAPS.md`. Historical parity notes: `src/docs/PARITY_GAPS.md`.
 Tool detail: `src/tests/parity/README.md`.
+Safe C++ ratchet (pinned 0.5.32): `tools/safec/README.md`.
+Safe C++ migration plan: `src/docs/SAFE_CPP_MIGRATION_PLAN.md`.
 
 ## Branch and commits
 
@@ -69,6 +71,29 @@ ctest --output-on-failure -R 'parity_|fsflags|fsfuncs'
 `fsflags_system` and `fsfuncs_system` need only the IWAD, `doomlegacy`, and `legacy.wad` in the build directory. `parity_patrol`, `parity_combat`, `parity_mbf_*`, `parity_demo1`–`parity_demo3`, `parity_botnodes_*`, `parity_botpath_*`, and `parity_botcmd*` also need `DL_1X_DIR`. `MBF_ONLY` selects an MBF subset (`parity_mbf_enemies` is `2,3`, `parity_mbf_friends` is `4,5`, `parity_mbf_slide` is `1,2,3`, `parity_mbf_corpse` is `1,2,4`). `BOT_SCENARIO` selects the bot map (`combat`, `missile`, `weapons`, `doors`).
 
 `phobia_regression` skips unless `DOOMLEGACY_IWAD` and `DOOMLEGACY_PHOBIA` are set. The script tests are Python (`parity/dltest.py` holds what they share), so they run on Windows too.
+
+## Safe C++ ratchet (`tools/safec/`)
+
+Safe C++ 0.5.32 (`safec++` / `safecc`) is an alpha checker. The tree already has
+tens of thousands of unique diagnostic sites, so CI fails a pull request only
+when a `(file, code)` count of unique sites **increases**. `SCX0028` and
+`SCX0030` share one bucket, and SDL3 headers are scanned from a non-system
+include path, so a different SDL prefix does not fail the check. Existing
+sites are tolerated. Counts may fall; when they do, lower
+`tools/safec/baseline.json`.
+
+```bash
+tools/safec/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+# configure src/build with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_TESTING=OFF
+python3 tools/safec/safec_ratchet.py check        # summary vs origin/main
+python3 tools/safec/safec_ratchet.py baseline     # rewrite the baseline
+```
+
+The scan uses each TU's `compile_commands.json` flags plus
+`-fsyntax-only -fsafe-c-bounds=proven -ferror-limit=0`. Unique sites are
+`file:line:col:code`. Tests, thirdparty, GoogleTest, and generated
+`ntexture.*.c` are excluded. Detail: `tools/safec/README.md`.
 
 ## Parity tools (`src/tests/parity/`)
 

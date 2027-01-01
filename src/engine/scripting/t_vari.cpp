@@ -404,15 +404,24 @@ svalue_t evaluate_function(int start, int stop)
     }
 
     // store the arguments in the global arglist
+    int saved_argc = t_argc;
+    svalue_t *saved_argv = t_argv;
     t_argc = argc;
     t_argv = argv;
 
     if (killscript)
+    {
+        t_argc = saved_argc;
+        t_argv = saved_argv;
         return nullvar;
+    }
 
     // now run the function
     SD_LogScriptCall(tokens[start].v, argc, argv);
     func->value.handler();
+
+    t_argc = saved_argc;
+    t_argv = saved_argv;
 
     // return the returned value
     return t_return;
@@ -480,15 +489,24 @@ svalue_t OPstructure(int start, int n, int stop)
     }
 
     // store the arguments in the global arglist
+    int saved_argc = t_argc;
+    svalue_t *saved_argv = t_argv;
     t_argc = argc;
     t_argv = argv;
 
     if (killscript)
+    {
+        t_argc = saved_argc;
+        t_argv = saved_argv;
         return nullvar;
+    }
 
     // now run the function
     SD_LogScriptCall(tokens[n + 1].v, argc, argv);
     func->value.handler();
+
+    t_argc = saved_argc;
+    t_argv = saved_argv;
 
     // return the returned value
     return t_return;
