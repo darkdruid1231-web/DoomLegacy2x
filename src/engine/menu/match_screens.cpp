@@ -167,7 +167,7 @@ static int Place(const PlayerInfo *p)
 
 std::string PlaceAfterName(const PlayerInfo *p)
 {
-    return Active() && cv_deathmatch.value && !ForFlags() && !Posts(p) && !p->spectator ? ", " + Nth(Place(p)) : "";
+    return Active() && cv_deathmatch.value && !ForFlags() && !Posts(p) && !Goals(p) && !p->spectator ? ", " + Nth(Place(p)) : "";
 }
 
 bool Dead(const PlayerInfo *p)
@@ -441,6 +441,11 @@ bool Posts(const PlayerInfo *p)
     return Sides() && p && p->mp && !p->mp->posts.empty();
 }
 
+bool Goals(const PlayerInfo *p)
+{
+    return Sides() && p && p->mp && p->mp->match.On();
+}
+
 static const float FLAG_BOX = 50;
 
 static float FlagBoxWidth(const std::string &score, const std::string &where)
@@ -560,6 +565,11 @@ static void DrawRace(const PlayerInfo *me)
     if (Posts(me))
     {
         DrawPostScores(me, me, canvas::Width() - 12, 0, 12);
+        return;
+    }
+    if (Goals(me))
+    {
+        DrawGoalScores(me, me, canvas::Width() - 12, 0, 12);
         return;
     }
     std::vector<std::string> parts;
@@ -729,7 +739,13 @@ static void DrawDied(const PlayerInfo *p, float x, float y, float w, float h, bo
     Centred(HEAD, fit, mid, y + h * 0.3f, Look().title, head);
     if (line && !d.how.empty())
         Centred(BODY, 24, mid, y + h * 0.3f + size * 0.95f, PAPER, d.how);
+    const int wait = p->mp && !p->mp->MayComeBack(p) ? p->mp->match.BackIn(p->number, p->mp->maptic) : 0;
     const std::string button = UseButton(p), what = "Back into the game";
+    if (wait)
+    {
+        Centred(BODY, max(18.0f, size * 0.55f), mid, y + h - size * 0.75f, WHITE, "Back in " + std::to_string((wait + TICRATE - 1) / TICRATE));
+        return;
+    }
     const float bs = max(16.0f, size * 0.5f), pw = max(bs * 1.8f, canvas::TextWidth(BODY, bs, button) + bs),
                 tw = canvas::TextWidth(BODY, bs * 1.15f, what), by = y + h - bs * 1.4f;
     const float bx = mid - (pw + 10 + tw) / 2;
@@ -805,7 +821,7 @@ float DrawInGame(bool scores)
         int cols = 0, rows = 0;
         SplitGrid(players, cols, rows);
         for (int i = 0; i < players && i < int(ViewPlayers.size()); i++)
-            if (Dead(ViewPlayers[i]))
+            if (Dead(ViewPlayers[i]) && !(Goals(me) && me->mp->match.phase == assault::CHANGE))
             {
                 CellBox(i, x, y, w, h);
                 DrawDied(ViewPlayers[i], x, y + h * 0.2f, w, h * 0.45f, false);
@@ -823,6 +839,8 @@ float DrawInGame(bool scores)
             DrawFlagScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
         else if (Posts(me))
             DrawPostScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
+        else if (Goals(me))
+            DrawGoalScores(NULL, me, 0, W / 2, cols * rows == players ? H / 2 - FLAG_BOX / 2 : 4);
         else if (cols * rows == players && (two || !limits.empty()))
         {
             const float lw = limits.empty() ? 0 : canvas::TextWidth(BODY, 20, limits) + 28;
@@ -836,6 +854,8 @@ float DrawInGame(bool scores)
             }
         }
         DrawFlagNews();
+        if (Goals(me) && !scores)
+            DrawChange(NULL, me->mp, W / 2, H / 2 + FLAG_BOX / 2);
         if (scores && cols * rows == players && !Dead(me))
         {
             h = 90 + 40 * (Playing().size() + 1 + (dm && Sides() ? 2 : 0));
@@ -845,14 +865,17 @@ float DrawInGame(bool scores)
         canvas::End();
         return 26;
     }
-    float under = Flags(me) || Posts(me) ? 84 : 72;
+    float under = Flags(me) || Posts(me) || Goals(me) ? 84 : 72;
     if (dm)
         DrawRace(me);
     else
         under = DrawTeam(me) + 22;
-    const bool dead = Dead(me);
+    const bool change = Goals(me) && me->mp->match.phase == assault::CHANGE; // everybody comes back after it
+    const bool dead = Dead(me) && !change;
     if (!scores)
         DrawFlagNews();
+    if (change && !scores)
+        DrawChange(me, me->mp, W / 2, 126);
     if (dead)
         DrawDied(me, W / 2 - 420, 126, 840, dm ? 170 : 200, true);
     if (scores)

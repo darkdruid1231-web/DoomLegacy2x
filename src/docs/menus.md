@@ -163,7 +163,10 @@ it too (`engine/bots/b_flag.cpp`): they spread out over the posts that are not t
 and stay in the ring of the one they guard.
 
 **Assault** (`assault 1`) can only be started from the console so far. One side takes goals on the way to
-the exit, one after the other, and the other side holds it off; then they change places. `engine/assault.cpp`
+the exit, one after the other, and the other side holds it off; then they change places. The top corner shows who attacks (a sword) and who defends (a shield), the
+goals and the clock; a sign leads to the goal that is fought for, through walls for both sides; a bar shows how
+far it is, with marks at the thirds that stay. Between the rounds a page says what the first side did and what the
+second has to do (`engine/menu/assault_screens.cpp`). `engine/assault.cpp`
 has the rules, [console.md](console.md) the settings, [editing.md](editing.md#new-thing-types) what a level can mark.
 
 Who plays as a monster has no green to recolor. Another part of each kind takes the color

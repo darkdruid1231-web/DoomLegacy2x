@@ -353,7 +353,8 @@ void Map::AssaultRound(int round)
     match.phase = READY;
     match.next = match.used = 0;
     match.clock = cv_assaultready.value * TICRATE;
-    match.back.clear();
+    for (Man &m : match.men)
+        m.back = 0;
     for (size_t i = 0; i < posts.size(); i++)
     {
         posts.at(i).owner = match.Defender();
@@ -365,19 +366,7 @@ void Map::AssaultRound(int round)
     if (!round)
         return;
     for (size_t i = 0; i < players.size(); i++)
-    {
-        PlayerInfo *p = players.at(i);
-        if (!p->pawn || p->spectator || p->playerstate != PST_INMAP)
-            continue;
-        if (!(p->pawn->flags & MF_CORPSE))
-        {
-            // not as a body that lies around
-            p->pawn->player = NULL;
-            p->pawn->Remove();
-            p->pawn = NULL;
-        }
-        RebornPlayer(p);
-    }
+        AssaultAfresh(players.at(i));
     for (size_t i = 0; i < itemrespawnqueue.size(); i++)
         if (mapthing_t *t = itemrespawnqueue.at(i))
             t->ai->Spawn(this, t, false);
@@ -385,9 +374,23 @@ void Map::AssaultRound(int round)
     itemrespawntime.clear();
 }
 
+void Map::AssaultAfresh(PlayerInfo *p)
+{
+    if (!p->pawn || p->spectator || p->playerstate != PST_INMAP)
+        return;
+    if (!(p->pawn->flags & MF_CORPSE))
+    {
+        // not as a body that lies around
+        p->pawn->player = NULL;
+        p->pawn->Remove();
+        p->pawn = NULL;
+    }
+    RebornPlayer(p);
+}
+
 bool Map::MayComeBack(const PlayerInfo *p) const
 {
-    return !match.On() || (match.phase != CHANGE && match.phase != OVER && int(maptic) >= match.BackAt(p->number));
+    return !match.On() || (match.phase != CHANGE && match.phase != OVER && !match.BackIn(p->number, maptic));
 }
 
 void Map::AssaultFell(const PlayerInfo *p, PlayerInfo *by)
@@ -468,6 +471,20 @@ void Map::AssaultTicker()
     const int attacker = match.Attacker(), whole = Whole(cv_assaulttake.value);
     auto tell = [](const std::string &s, int sound) { ctf::Tell({{s, -1}}, sound); };
     const std::string attackers = safe::text(sides::Name(attacker));
+
+    // who changes over before the attack does so on the floor of their new side too
+    for (size_t i = 0; i < players.size(); i++)
+    {
+        PlayerInfo *p = players.at(i);
+        if (!ctf::Alive(p, this) || !sides::Real(p->team))
+            continue;
+        Man m = match.Of(p->number);
+        const bool changed = m.side && m.side != p->team;
+        m.side = p->team;
+        match.Set(p->number, m);
+        if (changed && match.phase == READY)
+            AssaultAfresh(p);
+    }
 
     // doors that somebody stood in
     if (match.phase == READY && maptic % TICRATE == 0)

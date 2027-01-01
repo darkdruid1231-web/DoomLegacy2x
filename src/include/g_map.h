@@ -259,6 +259,7 @@ class Map
 
   private:
     void AssaultRound(int round);
+    void AssaultAfresh(PlayerInfo *p); ///< back to the place of their side
     bool MoveGates(int goal, bool open);
     void FlagHome(int side);
     void FlagDrop(int side, const class Actor *where);
