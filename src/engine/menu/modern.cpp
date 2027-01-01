@@ -1628,7 +1628,8 @@ static void ChooseGame(const std::string &address, const std::string &name, cons
 
 static std::string AboutGame(const serverinfo_t &s)
 {
-    return s.kind < 0 ? "" : s.kind == serverinfo_t::CTF ? "Capture the flag" : s.kind == serverinfo_t::DOMINATION ? "Domination" : s.kind ? "Deathmatch" : "Co-op";
+    return s.kind < 0 ? "" : s.kind == serverinfo_t::CTF ? "Capture the flag" : s.kind == serverinfo_t::DOMINATION ? "Domination"
+           : s.kind == serverinfo_t::ASSAULT ? "Assault" : s.kind ? "Deathmatch" : "Co-op";
 }
 
 static std::vector<Item> JoinItems()

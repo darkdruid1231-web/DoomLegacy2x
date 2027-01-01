@@ -71,6 +71,12 @@ extern consvar_t cv_domination;
 extern consvar_t cv_domscore;
 extern consvar_t cv_domposts;
 extern consvar_t cv_domtake;
+extern consvar_t cv_assault;
+extern consvar_t cv_assaultgoals;
+extern consvar_t cv_assaulttake;
+extern consvar_t cv_assaultready;
+extern consvar_t cv_assaulttime;
+extern consvar_t cv_assaultwait;
 extern consvar_t cv_timelimit;
 
 extern consvar_t cv_jumpspeed;

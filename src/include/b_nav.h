@@ -61,7 +61,14 @@ class BotNav
     /// In how many of eight directions somebody can walk this far, on dry and about even ground.
     static int Room(class Map *m, const vec_t<fixed_t> &pos, int reach);
 
+    /// Can somebody walk straight from one place to the other, as the map is now?
+    static bool Reaches(class Map *m, const vec_t<fixed_t> &from, const vec_t<fixed_t> &to);
+
+    /// The spots from one to another, both included.  Empty: no way.
+    std::vector<int> Way(int from, int to);
+
     int NumSpots() const { return int(spots.size()); }
+    vec_t<fixed_t> Pos(int spot) const; ///< on the floor
 
   private:
     struct Link

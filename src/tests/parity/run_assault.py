@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Assault between two players on one screen, in a corridor with two goals and a gate before each (mk_assault_wad.py).
+
+rules   blue waits behind the gate, takes the goals in their order, each opens the way to the next; both start afresh
+        with changed places; red gets the time that blue needed and what it takes to
+        finish in the ring, does less, and blue wins; the next level starts.
+fight   who falls waits, the defenders longer; what a third of the work has done stays done.
+leash   a level without marks: the goals are on the way to its exit, the last one there, and the attackers stay
+        at their start until the attack begins.
+save    a game saved while a goal is being taken goes on from there.
+levels  the game finds goals on any level, the same ones each time and not close together.
+
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|levels>
+"""
+import os
+from collections import namedtuple
+
+import dltest
+
+iwad, build = dltest.need_game(dltest.arg(1), dltest.arg(2))
+HOW = dltest.arg(3)
+work = dltest.workdir()
+episodes = b"E1M1\0" in open(iwad, "rb").read()
+corridor = os.path.join(work, "corridor.wad")
+if dltest.run(dltest.script("mk_assault_wad.py", corridor, "E1M1,E1M2" if episodes else "MAP01,MAP02",
+                            *(["plain"] if HOW == "leash" else []))) != 0:
+    dltest.fail("no map for assault")
+
+READY, FIGHT, CHANGE, OVER = range(4)
+OPEN, FIRST, SECOND, DRAW = range(4)
+# blue is player 1
+JOIN = "wait:20 pad:1:on wait:5 pad:1:a wait:3 pad:2:on wait:5 pad:2:start wait:20 do:side=blue wait:10 "
+SHORT = ["+assaultready", "3", "+assaulttake", "2", "+assaulttime", "1"]
+Tic = namedtuple("Tic", "phase round next clock used work result goals defend men")
+
+
+def go(player, tics, rest=0):
+    return "pad:%d:ly:-32768 wait:%d pad:%d:ly:0 wait:%d " % (player, tics, player, 12 + rest)
+
+
+def play(args, name="dump.txt"):
+    """What the game said, and every tic: the match, and the men as (x, y, health)."""
+    dump, home = os.path.join(work, name), os.path.join(work, "home")
+    os.makedirs(home, exist_ok=True)
+    code = dltest.run([dltest.exe(build), "-headless", "-nosound", "-iwad", iwad, "-file", dltest.legacy_wad(build)] + args +
+                      ["-nomonsters", "+deathmatch", "1", "+teamplay", "Sides", "+assault", "1", "-statedump", dump],
+                      cwd=work, log=os.path.join(work, "log.txt"), limit=100, env=dltest.environment(home))
+    said = dltest.read(os.path.join(work, "stdout.txt"), os.path.join(work, "log.txt"))
+    if code != 0:
+        print(said[-3000:])
+        dltest.fail("the game ended with %d" % code)
+    tics = []
+    for block in dltest.blocks(dump):
+        men, found = [], None
+        for line in block.splitlines():
+            f = line.split()
+            if line.startswith("M assault "):
+                found = [int(v) for v in f[2:]]
+            elif f[0] == "M" and f[1].isdigit():
+                men.append((float(f[2]), float(f[3]), int(f[5])))
+        if not found:
+            dltest.fail("no match on the map")
+        n = found[7]
+        places = found[8:]
+        tics.append(Tic(*found[:7], [tuple(places[3 * i:3 * i + 3]) for i in range(n)],
+                        [tuple(places[3 * n + 2 * i:3 * n + 2 * i + 2]) for i in range(n)], men))
+    return said, tics
+
+
+def corridor_with(keys, *args):
+    return play([corridor, "-warp", "1", "-maxtics", "12000", "-keys", JOIN + keys + " quit"] + list(args))
+
+
+def changes(values):
+    return [x for i, x in enumerate(values) if not i or x != values[i - 1]]
+
+
+def expect(ok, what):
+    if not ok:
+        dltest.fail(what)
+
+
+# a run of n tics is 16.66 n + 83 units.  At the gate, and it has opened
+GATE = go(1, 12, 60)
+
+if HOW == "rules":
+    said, tics = corridor_with(
+        # blue takes both goals
+        GATE + go(1, 14, 100) + go(1, 29, 110)
+        # change places: now red takes one, and gets there so late that the time is up before it falls
+        + "wait:520 " + go(2, 12, 282) + go(2, 14, 1050), *SHORT, "+intermissiontime", "2")
+    story = changes([(t.phase, t.round, t.next, t.result) for t in tics])
+    print(story, [t.used for t in tics if t.phase == CHANGE][:1])
+    expect(story[:8] == [(READY, 0, 0, 0), (FIGHT, 0, 0, 0), (FIGHT, 0, 1, 0), (CHANGE, 0, 2, 0), (READY, 1, 0, 0), (FIGHT, 1, 0, 0),
+                         (FIGHT, 1, 1, 0), (OVER, 1, 1, FIRST)], "the match went in another way")
+    shut = [t for t in tics if t.phase == READY]
+    expect(len([t for t in shut if t.round == 0][:200]) >= 104 and max(m[0] for t in shut[:104] for m in t.men[:1]) < 256, "the gate was open")
+    blue = next(t for t in tics if t.phase == CHANGE).used
+    clock = next(t for t in tics if t.phase == FIGHT and t.round == 1).clock
+    expect(clock == blue, "red gets %d tics and blue needed %d" % (clock, blue))
+    late = [t for t in tics if t.phase == FIGHT and not t.clock]
+    print("red had", clock, "and", len(late), "more")
+    expect(10 < len(late) < 75 and late[-1].used - clock == len(late) - 1, "no last chance")
+    first = next(t for t in tics if t.round == 1 and len(t.men) == 2)
+    expect(sorted((m[0], m[1]) for m in first.men) == [(64, 256), (740, 400)], "they begin the second round at " + str(first.men))
+    for line in ("Blue attacks", "took goal 1", "took goal 2", "Blue took every goal", "Red attacks", "Blue wins"):
+        expect(line in said, "no news: " + line)
+    expect(said.count("Loading map") == 2 and story[8] == (READY, 0, 0, 0), "the next level did not start from nothing")
+elif HOW == "fight":
+    said, tics = corridor_with(
+        # a part of the first goal, and out of the ring again; then both fall and want to come back
+        GATE + go(1, 14, 10) + go(1, 10, 90) + "do:kill=1 wait:1 do:kill=2 "
+        + "pad:1:+a pad:2:+a wait:2 pad:1:-a pad:2:-a wait:2 " * 90, *SHORT)
+    works = [t.work for t in tics]
+    print(changes(works)[-3:], max(works))
+    expect(max(works) > works[-1] and works[-1] in (420, 840), "a third of the work does not stay: %d of %d" % (works[-1], max(works)))
+    alive = [sum(1 for m in t.men if m[2] > 0) for t in tics]
+    fell = max(i for i in range(1, len(alive)) if alive[i] == 0 and alive[i - 1]) - 1
+    back = [next(i for i in range(fell + 3, len(alive)) if alive[i] >= n) - fell for n in (1, 2)]
+    print("back after", back)
+    expect(60 <= back[0] < 80 and 275 <= back[1] < 295, "they are back after %s tics" % back)
+elif HOW == "leash":
+    said, tics = corridor_with(go(1, 40, 60) + go(1, 20, 60) + go(1, 31, 60),
+                               "+assaultready", "4", "+assaulttake", "1", "+assaultgoals", "2")
+    print(tics[0].goals, tics[0].defend)
+    expect(len(tics[0].goals) == 2 and tics[0].goals[1][0] > 1250 and 400 < tics[0].goals[0][0] < 1000, "the goals are at " + str(tics[0].goals))
+    far = max(m[0] for t in tics if t.phase == READY for m in t.men if m[0] < 700)
+    expect(250 < far < 330, "blue got to x %d before the attack" % far)
+    expect("wins" not in said and "Blue took every goal" in said, "the last goal was not taken")
+elif HOW == "save":
+    said, tics = corridor_with(GATE + go(1, 14) + "do:save=0=GOAL wait:200 do:load=0 wait:300 ", *SHORT)
+    story = changes([(t.phase, t.next) for t in tics])
+    works = [t.work for t in tics]
+    print(story)
+    expect(story == [(READY, 0), (FIGHT, 0), (FIGHT, 1), (FIGHT, 0), (FIGHT, 1)] and
+           any(x == 0 and 0 < y < 1250 for x, y in zip(works[150:], works[151:])), "the goal went " + str(story))
+elif HOW == "levels":
+    for number in ([11, 12, 13, 15, 17] if episodes else [1, 2, 7, 11, 15]):
+        said, tics = play(["-warp", str(number), "-maxtics", "3"])
+        goals, starts = tics[-1].goals, tics[-1].defend
+        print(number, goals, starts)
+        expect(len(goals) == 3, "too few goals")
+        for i, a in enumerate(goals):
+            expect(all(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 320 for b in goals[:i]), "two goals are next to one another")
+        _, again = play(["-warp", str(number), "-maxtics", "3"], "again.txt")
+        expect(again[-1] == tics[-1], "other goals the second time")
+else:
+    dltest.fail("unknown test " + HOW)
+print("PASS: " + HOW)

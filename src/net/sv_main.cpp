@@ -269,6 +269,18 @@ consvar_t cv_domination = {"domination", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_domscore = {"domscore", "100", CV_NETVAR, CV_Unsigned}; // 0: no limit
 consvar_t cv_domposts = {"domposts", "3", CV_NETVAR, domposts_cons_t};
 consvar_t cv_domtake = {"domtake", "2", CV_NETVAR, domtake_cons_t}; // seconds in the ring
+// assault: goals on the way to the exit, for one side after the other
+static CV_PossibleValue_t assaultgoals_cons_t[] = {{1, "MIN"}, {assault::MOST, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t assaulttake_cons_t[] = {{1, "MIN"}, {60, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t assaultready_cons_t[] = {{1, "MIN"}, {120, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t assaulttime_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t assaultwait_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
+consvar_t cv_assault = {"assault", "0", CV_NETVAR, CV_OnOff};
+consvar_t cv_assaultgoals = {"assaultgoals", "3", CV_NETVAR, assaultgoals_cons_t}; // where the level marks none
+consvar_t cv_assaulttake = {"assaulttake", "20", CV_NETVAR, assaulttake_cons_t};   // seconds in the ring, alone
+consvar_t cv_assaultready = {"assaultready", "20", CV_NETVAR, assaultready_cons_t}; // seconds behind the gate
+consvar_t cv_assaulttime = {"assaulttime", "2", CV_NETVAR, assaulttime_cons_t};    // minutes for each goal
+consvar_t cv_assaultwait = {"assaultwait", "8", CV_NETVAR, assaultwait_cons_t};    // seconds until a defender comes back
 consvar_t cv_timelimit = {
     "timelimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, CV_Unsigned, TimeLimit_OnChange};
 
@@ -736,6 +748,7 @@ bool GameInfo::SV_StartGame(skill_t sk, int mapnumber, int ep)
     cv_fraglimit.Set(0);
     cv_ctf.Set(0);
     cv_domination.Set(0);
+    cv_assault.Set(0);
 
     SV_ResetScripting();
 
@@ -1087,6 +1100,12 @@ void SV_Init()
     cv_domscore.Reg();
     cv_domposts.Reg();
     cv_domtake.Reg();
+    cv_assault.Reg();
+    cv_assaultgoals.Reg();
+    cv_assaulttake.Reg();
+    cv_assaultready.Reg();
+    cv_assaulttime.Reg();
+    cv_assaultwait.Reg();
     cv_timelimit.Reg();
 
     cv_jumpspeed.Reg();

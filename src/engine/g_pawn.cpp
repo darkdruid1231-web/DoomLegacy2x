@@ -788,7 +788,7 @@ void PlayerPawn::DeathThink()
         pitch = (attacker->pos.z - pos.z).value() >> 17;
     }
 
-    if (player->cmd.buttons & ticcmd_t::BT_USE)
+    if ((player->cmd.buttons & ticcmd_t::BT_USE) && mp->MayComeBack(player))
     {
         // vanilla Heretic P_DeathThink: tell the mobj the player is reborn, some mobj states (a burnt corpse's
         // A_CheckBurnGone) remove themselves only then
@@ -1012,6 +1012,8 @@ void PlayerPawn::Move()
                 fine_thrust(yaw, HexenThrust(cmd->side, pclass, raw_s, false));
         }
     }
+
+    mp->AssaultHold(this);
 
     if (tired) // 1x p_user.c:562
         tired--;

@@ -32,6 +32,7 @@
 #include "doomdef.h"
 #include "ctf.h"
 #include "dom.h"
+#include "assault.h"
 #include "g_think.h"
 #include "info.h" // mobjtype_t
 #include "m_bbox.h"
@@ -226,7 +227,7 @@ class Map
     void SpawnFlags();
     void FlagTicker();
     /// Only flags or posts score, not frags.
-    bool FragsDoNotScore() const { return !flags.empty() || !posts.empty(); }
+    bool FragsDoNotScore() const { return !flags.empty() || !posts.empty() || match.On(); }
     /// Or that of the posts.
     bool CaptureLimitReached() const;
     /// Which flag this player carries, or 0.
@@ -241,7 +242,25 @@ class Map
     void PostTicker();
     //@}
 
+    /// \name Assault (assault.cpp)
+    //@{
+    std::array<mapthing_t *, assault::MOST> goalspots{};   ///< where the level wants the goals
+    std::array<mapthing_t *, assault::MOST> defendspots{}; ///< and the defenders of each
+    vector<mapthing_t *> gatespots;              ///< in the sectors of its gates; tid: the goal that opens it
+    assault::Match match;
+    void StartAssault(); ///< before anybody comes in
+    void AssaultTicker();
+    bool AssaultRespawn(PlayerInfo *p);
+    /// Whoever has fallen waits for a moment.
+    bool MayComeBack(const PlayerInfo *p) const;
+    void AssaultFell(const PlayerInfo *p, PlayerInfo *by);
+    /// Attackers stay at their start until the attack begins, also where no gate is in the way.
+    void AssaultHold(class PlayerPawn *w) const;
+    bool InRing(const PlayerInfo *p, const dom::Post &post) const;
+    //@}
+
   private:
+    void AssaultRound(int round);
     void FlagHome(int side);
     void FlagDrop(int side, const class Actor *where);
     void FlagSetPosition(class DActor *mo, const struct vec_t<fixed_t> &to);

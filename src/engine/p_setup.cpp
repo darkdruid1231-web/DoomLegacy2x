@@ -582,6 +582,21 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
                 continue;
         }
 
+        if (ednum >= assault::EN_GOAL && ednum < assault::EN_DEFENDERS + assault::MOST &&
+            (assault::On() || !aid.FindDoomEdNum(ednum)))
+        {
+            if (ednum < assault::EN_GOAL + assault::MOST)
+                goalspots[ednum - assault::EN_GOAL] = t;
+            else if (ednum >= assault::EN_DEFENDERS)
+                defendspots[ednum - assault::EN_DEFENDERS] = t;
+            else if (ednum >= assault::EN_GATE && ednum < assault::EN_GATE + assault::MOST)
+            {
+                t->tid = ednum - assault::EN_GATE;
+                gatespots.push_back(t);
+            }
+            continue;
+        }
+
         //======== then some more common things not affected by spawning flags ========
 
         // find which type to spawn

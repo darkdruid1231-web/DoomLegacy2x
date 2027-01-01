@@ -38,7 +38,7 @@ Story story;
 
 bool On()
 {
-    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value;
+    return cv_deathmatch.value && cv_teamplay.value == sides::TEAMPLAY && cv_domination.value && !cv_assault.value;
 }
 
 void PrepareSprites()
@@ -57,8 +57,7 @@ void PrepareSprites()
     }
 }
 
-/// Shows who has a post: its head, and the ring, where the lamps go over to who is taking it.
-static void Paint(const Post &p, int whole)
+void Paint(const Post &p, int whole)
 {
     auto set = [](DActor *a, int state) {
         if (a && a->state != &states[state])
@@ -240,24 +239,27 @@ void Map::ChoosePosts()
     }
 }
 
+void dom::Stand(Map *m, Post &p)
+{
+    p.mo = m->SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
+    for (int i = 0; i < LAMPS; i++)
+    {
+        const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
+        const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
+        // on the floor there, and none where the floor is another storey
+        const fixed_t z = m->GetSubsector(x, y)->sector->FloorAt(x, y);
+        const int up = (z - p.pos.z).floor();
+        if (up < -LOW || up > LOW)
+            continue;
+        p.lamp[i] = m->SpawnDActor(x, y, z, MT_DOMPOST);
+        p.lamp[i]->SetState(&states[S_DOMLAMP]);
+    }
+}
+
 void Map::SpawnPosts()
 {
     for (Post &p : posts)
-    {
-        p.mo = SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
-        for (int i = 0; i < LAMPS; i++)
-        {
-            const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
-            const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
-            // on the floor there, and none where the floor is another storey
-            const fixed_t z = GetSubsector(x, y)->sector->FloorAt(x, y);
-            const int up = (z - p.pos.z).floor();
-            if (up < -LOW || up > LOW)
-                continue;
-            p.lamp[i] = SpawnDActor(x, y, z, MT_DOMPOST);
-            p.lamp[i]->SetState(&states[S_DOMLAMP]);
-        }
-    }
+        Stand(this, p);
 }
 
 void Map::PostTicker()

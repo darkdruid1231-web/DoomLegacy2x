@@ -599,6 +599,18 @@ void OnTic(Map *m)
                 p.pos.z.floor(), game.teams.size() > sides::BLUE ? game.teams[sides::BLUE]->score : 0,
                 game.teams.size() > sides::RED ? game.teams[sides::RED]->score : 0);
     }
+    if (m->match.On())
+    {
+        // the phase, the round, the goal that is fought for, the clocks and the work
+        const assault::Match &a = m->match;
+        fprintf(out, "M assault %d %d %d %d %d %d %d %d", a.phase, a.round, a.next, a.clock, a.used, a.next < int(a.goals.size()) ? a.goals[a.next].work : 0,
+                a.result, int(a.goals.size()));
+        for (const dom::Post &g : a.goals)
+            fprintf(out, " %d %d %d", g.pos.x.floor(), g.pos.y.floor(), g.pos.z.floor());
+        for (const assault::Start &s : a.defend)
+            fprintf(out, " %d %d", s.x, s.y);
+        fputc('\n', out);
+    }
     // where the polyobjs are, for the tests that move them
     if (Arg("-movepolys") > 0)
         for (int i = 0; i < m->NumPolyobjs; i++)

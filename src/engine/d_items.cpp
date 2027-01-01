@@ -1232,7 +1232,7 @@ void PlayerPawn::TouchSpecialThing(DActor *thing)
         }
 
         // respawning items (actually their spawnpoints) are added to queue
-        if (!dropped && !(thing->flags & MF_NORESPAWN) && cv_itemrespawn.value)
+        if (!dropped && !(thing->flags & MF_NORESPAWN) && (cv_itemrespawn.value || mp->match.On()))
         {
             mp->itemrespawnqueue.push_back(thing->spawnpoint);
             mp->itemrespawntime.push_back(mp->maptic);

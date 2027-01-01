@@ -837,7 +837,9 @@ int Map::RespawnPlayers()
         }
 
         // spawn at random spot if in death match
-        if (cv_deathmatch.value)
+        if (match.On() && AssaultRespawn(p))
+            ok = true;
+        else if (cv_deathmatch.value)
         {
             if (DeathMatchRespawn(p))
                 ok = true;
@@ -1887,7 +1889,7 @@ void Map::ExtraDogTicker()
 void Map::RespawnSpecials()
 {
     // nothing left to respawn?
-    if (itemrespawnqueue.empty())
+    if (itemrespawnqueue.empty() || (match.On() && !cv_itemrespawn.value)) // they come back for the second round
         return;
 
     // the first item in the queue is the first to respawn
@@ -1987,8 +1989,8 @@ void Map::ExitMap(Actor *activator, int next, int ep)
 {
     // CONS_Printf("ExitMap => %d, %d\n", next, ep);
 
-    if (!cv_exitmode.value)
-        return; // exit not allowed
+    if (!cv_exitmode.value || match.On())
+        return; // exit not allowed, or just a place to fight for
 
     // UMAPINFO texts and the end of the game depend on the exit that was used
     game.exit_map = info;

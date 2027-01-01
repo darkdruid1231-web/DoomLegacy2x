@@ -138,6 +138,11 @@ elif SCENARIO == "posts":
     # a player who joins later gets the posts from the server, wherever it has put them
     s.update(CLIENTS=1, TICS=1500, JOIN_AT=(400,), JOIN_TICS=800, ATTIC="5 addbot; addbot; addbot",
              SERVER_ARGS="-warp 11 -deathmatch -debug game +teamplay Sides +domination 1 +domtake 0")
+elif SCENARIO == "assault":
+    # one who joins in the middle of a match gets the goals, the clock and who waits; both rounds, and a goal taken by bots that pass
+    s.update(CLIENTS=1, TICS=1900, JOIN_AT=(500,), JOIN_TICS=900, ATTIC="5 addbot; addbot; addbot",
+             SERVER_ARGS="-warp 11 -deathmatch -debug game +teamplay Sides +assault 1 +assaulttake 1 +assaultready 5 "
+                         "+assaulttime 1 +assaultgoals 1")
 elif SCENARIO == "bots":
     s.update(TICS=900, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="5 addbot; addbot")
 elif SCENARIO == "split":

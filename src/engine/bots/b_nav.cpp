@@ -18,6 +18,7 @@
 #include "cvars.h"
 #include "g_actor.h"
 #include "g_blockmap.h"
+#include "g_game.h"
 #include "g_map.h"
 #include "p_maputl.h"
 #include "p_setup.h"
@@ -406,7 +407,7 @@ std::vector<int> BotNav::Walks(int from, bool backwards, bool elsewhere) const
     std::vector<std::vector<std::pair<int, int>>> links(spots.size());
     for (size_t i = 0; i < spots.size(); i++)
         for (const Link &l : spots[i].links)
-            if (!l.needs || moved.count(l.needs))
+            if (!l.needs || moved.count(l.needs) || (elsewhere && game.mode == gm_hexen)) // where scripts do it
                 links[backwards ? l.to : int(i)].push_back(std::make_pair(backwards ? int(i) : l.to, l.cost));
     std::vector<int> dist(spots.size(), int(FAR_AWAY));
     typedef std::pair<int, int> Open; // distance, spot
@@ -427,6 +428,34 @@ std::vector<int> BotNav::Walks(int from, bool backwards, bool elsewhere) const
             }
     }
     return dist;
+}
+
+bool BotNav::Reaches(Map *m, const vec_t<fixed_t> &from, const vec_t<fixed_t> &to)
+{
+    return CanWalk(m, from.x, from.y, to.x, to.y, true, NULL, true);
+}
+
+std::vector<int> BotNav::Way(int from, int to)
+{
+    const std::vector<int> &dist = Distances(to);
+    std::vector<int> way;
+    if (dist[from] == FAR_AWAY)
+        return way;
+    way.push_back(from);
+    while (way.back() != to && way.size() <= spots.size())
+    {
+        const Link *l = Best(way.back(), dist);
+        if (!l)
+            break;
+        way.push_back(l->to);
+    }
+    return way;
+}
+
+vec_t<fixed_t> BotNav::Pos(int spot) const
+{
+    const fixed_t x = spots[spot].x, y = spots[spot].y;
+    return vec_t<fixed_t>(x, y, mp->GetSubsector(x, y)->sector->FloorAt(x, y));
 }
 
 int BotNav::Room(Map *m, const vec_t<fixed_t> &pos, int reach)
