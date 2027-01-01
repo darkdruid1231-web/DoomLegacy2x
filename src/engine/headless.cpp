@@ -269,21 +269,58 @@ static void AddBotAtTic(Map *m)
         COM.AppendText("addbot\n");
 }
 
-// -attic N CMD: a server or client command in the middle of a game (kick, suicide); may be repeated
+// -attic N CMD: a server or client command in the middle of a game (kick, suicide); may be repeated.
+// -atcarry N CMD: the command once, at map tic N or later, when somebody carries a flag
 static void CommandAtTic(Map *m)
 {
-    static std::vector<std::pair<int, const char *>> commands;
+    struct Order
+    {
+        int tic = -1;
+        string command;
+        bool carry = false;
+    };
+    static std::vector<Order> orders;
     static bool read = false;
     if (!read)
     {
         read = true;
-        for (int i = 1; i + 2 < myargc; i++)
-            if (!strcasecmp(myargv[i], "-attic"))
-                commands.push_back({atoi(myargv[i + 1]), myargv[i + 2]});
+        Order o;
+        int word = 0; // of "-attic N CMD"
+        for (int i = 1; i < myargc; i++)
+        {
+            const string arg = myargv[i];
+            if (word == 0 && (arg == "-attic" || arg == "-atcarry"))
+            {
+                o.carry = arg == "-atcarry";
+                word = 1;
+            }
+            else if (word == 1)
+            {
+                o.tic = atoi(arg.c_str());
+                word = 2;
+            }
+            else if (word == 2)
+            {
+                o.command = arg + "\n";
+                orders.push_back(o);
+                word = 0;
+            }
+        }
     }
-    for (const std::pair<int, const char *> &c : commands)
-        if (int(m->maptic) == c.first)
-            COM.AppendText(va("%s\n", c.second));
+    const int now = m->maptic;
+    bool carried = false;
+    for (const ctf::Flag &f : m->flags)
+        if (f.state == ctf::CARRIED)
+            carried = true;
+    for (Order &o : orders)
+    {
+        const bool due = o.carry ? carried && now >= o.tic : now == o.tic;
+        if (due)
+            COM.AppendText(o.command.c_str());
+        // -attic comes again on the next level, -atcarry does not
+        if (due && o.carry)
+            o = Order();
+    }
 }
 
 static int Arg(const char *name);
