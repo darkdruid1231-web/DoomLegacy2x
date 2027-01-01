@@ -25,6 +25,8 @@
 #include <string.h>
 #include <vector>
 
+#include "safe/cstr.h"
+
 #include "m_random.h"
 #include "parser.h"
 
@@ -177,7 +179,7 @@ int S_Read_SNDSEQ(int lump)
                     {
                         // old Hexen style kludge
                         for (i = 0; i < NUMSEQ; i++)
-                            if (!strcasecmp(HexenSeqs[i].tag, line + 1))
+                            if (!safe::strcasecmp(HexenSeqs[i].tag, line + 1))
                                 break;
                         if (i == NUMSEQ)
                         {
