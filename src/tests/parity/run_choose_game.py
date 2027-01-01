@@ -33,8 +33,9 @@ def folder(*parts):
 
 
 home, here, program = folder("home"), folder("games"), folder("program")
-for f in dltest.exe(d2), dltest.legacy_wad(d2):
-    shutil.copy(f, program)
+dltest.copy_program(d2, program)
+shutil.copy(dltest.legacy_wad(d2), program)
+CAME = "-samewindow" if dltest.one_window(d2) else "-handover"  # what the game that comes is told
 
 
 def as_doom(path):
@@ -148,7 +149,7 @@ who = folder("window")
 os.makedirs(os.path.join(who, ".steam"))
 shutil.copytree(os.path.join(home, ".steam", "steam"), os.path.join(who, ".steam", "steam"))
 said = window("wait:20 esc wait:3 right enter", who, here)
-if "-handover" not in said or "FREEDOOM1.WAD" not in said:
+if CAME not in said or "FREEDOOM1.WAD" not in said:
     dltest.fail("the other game did not take over:\n" + said[-3000:])
 print("ok: window")
 
@@ -158,7 +159,7 @@ with open(os.path.join(there, "heretic.wad"), "wb") as f:  # a game by its name,
     f.write(b"IWAD" + (1).to_bytes(4, "little") + (12).to_bytes(4, "little") + (12).to_bytes(4, "little") +
             (0).to_bytes(4, "little") + b"NOTHING\0")
 said = window("wait:20 esc wait:3 right enter", who, there)
-if "-handover" in said or "doom.wad" not in said or "heretic.wad" in said.split("argv", 1)[1]:
+if CAME in said or "doom.wad" not in said or "heretic.wad" in said.split("argv", 1)[1]:
     dltest.fail("not back in the game before:\n" + said[-3000:])
 print("ok: broken")
 

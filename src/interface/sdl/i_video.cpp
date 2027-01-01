@@ -648,18 +648,79 @@ int I_RowsOffScreen(SDL_Window *win)
     return 0;
 }
 
+static const int AS_IT_IS = -1; ///< a display mode for I_OpenWindow()
+static const char WINDOW_FORMAT[] = "doomlegacy.format";
+
+static videosize_t SizeOf(SDL_Window *win)
+{
+    videosize_t size = {0, 0};
+    SDL_GetWindowSize(win, &size.w, &size.h);
+    return size;
+}
+
+/// A game that comes after another opens its picture before it has read the settings, which are those of
+/// the game before.  Until then the window stays as it is: true, and its size in vid.
+static bool WindowOfBefore()
+{
+    if (!I_HandoverPending() || cv_scr_depth.value)
+        return false;
+    SDL_Window *w = I_TheWindow();
+    if (!w)
+        return false;
+    const videosize_t size = SizeOf(w);
+    vid.width = size.w;
+    vid.height = size.h - I_RowsOffScreen(w);
+    return true;
+}
+
+SDL_Window *I_OpenWindow(int dispmode, int w, int h, uint64_t flags, std::string format)
+{
+    SDL_Window *win = I_TheWindow();
+    if (win)
+    {
+        const char *has = SDL_GetStringProperty(SDL_GetWindowProperties(win), WINDOW_FORMAT, "");
+        if (SDL_strncmp(has, format.c_str(), format.size()) || (SDL_GetWindowFlags(win) & SDL_WINDOW_HIDDEN))
+        {
+            SDL_DestroyWindow(win); // it was for other settings
+            win = NULL;
+        }
+    }
+
+    if (!win)
+    {
+        flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY | (I_HandoverHidden() ? SDL_WINDOW_HIDDEN : 0);
+        win = SDL_CreateWindow("Doom Legacy", w, h, flags);
+        if (!win)
+            return NULL;
+        SDL_SetStringProperty(SDL_GetWindowProperties(win), WINDOW_FORMAT, format.c_str());
+    }
+    else if (dispmode == 0)
+    {
+        SDL_SetWindowFullscreen(win, false);
+        SDL_SyncWindow(win);
+        SDL_SetWindowResizable(win, (flags & SDL_WINDOW_RESIZABLE) != 0);
+        const videosize_t old = SizeOf(win);
+        if (old.w == w && old.h == h)
+            return win; // and stays where the player has put it
+        SDL_SetWindowSize(win, w, h);
+    }
+    else
+        return win;
+    SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    I_HandoverPlace(win);
+    SDL_SyncWindow(win);
+    return win;
+}
+
 // Makes the software mode window and what draws into it, at vid.width x vid.height.
 static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
 {
     int w = vid.width, h = vid.height;
     if (dispmode == 2)
         I_GetDesktopResolution(w, h);
-    sdlWindow = SDL_CreateWindow("Doom Legacy", w, h,
-        windowFlags | SDL_WINDOW_HIGH_PIXEL_DENSITY | (I_HandoverPending() ? SDL_WINDOW_HIDDEN : 0));
+    sdlWindow = I_OpenWindow(dispmode, w, h, windowFlags, "software");
     if (sdlWindow == NULL)
         return false;
-    SDL_SetWindowPosition(sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    I_HandoverPlace(sdlWindow);
     I_SetWindowFullscreen(sdlWindow, dispmode, vid.width, vid.height);
 
     sdlRenderer = SDL_CreateRenderer(sdlWindow,
@@ -767,6 +828,9 @@ int I_SetVideoMode(int modeNum)
                     tag, vid.width, vid.height, log_bpp);
     }
 
+    if (WindowOfBefore())
+        dispmode = AS_IT_IS;
+
     if (FrameDumpCapture())
     {
         int pw = M_CheckParm("-width");
@@ -802,11 +866,7 @@ int I_SetVideoMode(int modeNum)
             SDL_DestroyRenderer(sdlRenderer);
             sdlRenderer = NULL;
         }
-        if (sdlWindow)
-        {
-            SDL_DestroyWindow(sdlWindow);
-            sdlWindow = NULL;
-        }
+        sdlWindow = NULL; // I_OpenWindow finds it
 
         if (!CreateSoftwareWindow(dispmode, dispmode == 0 ? SDL_WINDOW_RESIZABLE : 0))
             I_Error("Could not set vidmode: %s\n", SDL_GetError());
@@ -845,9 +905,8 @@ void I_WindowToScreen(float &x, float &y)
         y *= vid.height;
         return;
     }
-    int w = 1, h = 1;
-    SDL_GetWindowSize(sdlWindow, &w, &h);
-    SDL_RenderCoordinatesFromWindow(sdlRenderer, x * w, y * h, &x, &y);
+    const videosize_t size = SizeOf(sdlWindow);
+    SDL_RenderCoordinatesFromWindow(sdlRenderer, x * size.w, y * size.h, &x, &y);
 }
 
 void I_WindowToMenu(float &x, float &y)
@@ -968,6 +1027,8 @@ bool I_StartupGraphics()
     vid.width = BASEVIDWIDTH;
     vid.height = BASEVIDHEIGHT;
 
+    const bool before = WindowOfBefore();
+
     bool opengl = I_WantOpenGL();
     if (opengl && !M_CheckParm("-opengl") && !OpenGLWorks())
     {
@@ -991,7 +1052,7 @@ bool I_StartupGraphics()
                     vid.height,
                     vid.BitsPerPixel);
 
-        const int dispmode = FrameDumpCapture() ? 0 : cv_fullscreen.value;
+        const int dispmode = before ? AS_IT_IS : FrameDumpCapture() ? 0 : cv_fullscreen.value;
         if (!CreateSoftwareWindow(dispmode, 0))
         {
             CONS_Printf("Could not create window: %s\n", SDL_GetError());
@@ -1007,7 +1068,7 @@ bool I_StartupGraphics()
     return true;
 }
 
-void I_ShutdownGraphics()
+void I_ShutdownGraphics(bool keep_window)
 {
     // was graphics initialized anyway?
     if (!graphics_started)
@@ -1030,14 +1091,14 @@ void I_ShutdownGraphics()
             SDL_DestroyRenderer(sdlRenderer);
             sdlRenderer = NULL;
         }
-        if (sdlWindow)
-        {
+        if (sdlWindow && !keep_window)
             SDL_DestroyWindow(sdlWindow);
-            sdlWindow = NULL;
-        }
+        sdlWindow = NULL;
     }
     else
     {
+        if (keep_window)
+            oglrenderer->LeaveWindow();
         delete oglrenderer;
         oglrenderer = NULL;
 
@@ -1046,5 +1107,6 @@ void I_ShutdownGraphics()
             CloseDLL(ogl_handle);
 #endif
     }
-    SDL_Quit();
+    if (!keep_window)
+        SDL_Quit();
 }

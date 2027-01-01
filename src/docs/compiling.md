@@ -116,6 +116,9 @@ After building, the executable will be in the build directory. Run with:
 ./doomlegacy.exe -iwad path/to/doom.wad
 ```
 
+On Windows the game itself is `doomlegacy-game.dll`, which must lie beside `doomlegacy.exe`. The program
+loads it anew when the player changes the game (`DL_ENGINE_LIBRARY`, `src/include/i_engine.h`).
+
 ---
 
 ## Compiling on Windows with Visual Studio

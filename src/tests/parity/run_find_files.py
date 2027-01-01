@@ -26,12 +26,8 @@ def folder(name):
 
 
 program = folder("program")
-shutil.copy(dltest.exe(build), program)
+dltest.copy_program(build, program)
 shutil.copy(dltest.legacy_wad(build), program)
-# the libraries a Windows build keeps beside itself
-for name in os.listdir(build):
-    if name.lower().endswith(".dll"):
-        shutil.copy(os.path.join(build, name), program)
 
 
 def play(case, cwd, args, **env):

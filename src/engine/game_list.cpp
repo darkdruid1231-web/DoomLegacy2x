@@ -474,7 +474,7 @@ std::vector<std::string> GameList_Arguments(const std::vector<std::string> &args
     // what belongs to one game, or starts something, and does not go on to another
     static const char *const drop[] = {"-iwad", "-file", "-deh", "-bex", "-warp", "-skill", "-episode", "-playdemo",
                                        "-timedemo", "-record", "-loadgame", "-connect", "-server", "-keys",
-                                       "-handover"};
+                                       "-handover", "-samewindow"};
     std::vector<std::string> r;
     bool dropping = false;
     for (const std::string &a : args)
@@ -492,12 +492,22 @@ std::vector<std::string> GameList_Arguments(const std::vector<std::string> &args
     return r;
 }
 
+std::vector<std::string> GameList_Words()
+{
+    return std::vector<std::string>(myargv + 1, myargv + myargc);
+}
+
 void GameList_Switch(const std::string &file)
 {
-    const std::vector<std::string> now(myargv + 1, myargv + myargc);
+    const std::vector<std::string> now = GameList_Words();
     const std::string before = GameList_RunningFile();
     GameList_Choose(file);
     const std::vector<std::string> next = GameList_Arguments(now, file);
+    if (I_InLibrary())
+    {
+        modern::StartLoading(file);
+        I_NextGame(next, before, modern::DrawLoading);
+    }
     if (headless::Active())
         I_Restart(next);
     modern::StartLoading(file);

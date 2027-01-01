@@ -43,6 +43,19 @@ def exe(build_dir):
     return path + ".exe" if os.name == "nt" else path
 
 
+def copy_program(build_dir, to):
+    """The game and what it needs to start, without legacy.wad, into another directory."""
+    shutil.copy(exe(build_dir), to)
+    for name in os.listdir(build_dir):  # the game as a library, and what a Windows build keeps beside itself
+        if name.startswith("doomlegacy-game.") or name.lower().endswith(".dll"):
+            shutil.copy(os.path.join(build_dir, name), to)
+
+
+def one_window(build_dir):
+    """Does this build keep its window when the game changes (DL_ENGINE_LIBRARY)?"""
+    return any(name.startswith("doomlegacy-game.") for name in os.listdir(build_dir))
+
+
 def legacy_wad(build_dir):
     return os.path.join(os.path.abspath(build_dir), "legacy.wad")
 

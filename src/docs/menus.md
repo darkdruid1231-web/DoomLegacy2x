@@ -72,7 +72,8 @@ Freedoom is recognized under any of those names. Strife is shown but cannot be p
 The window stays: it shows the title picture of the game you choose until that one has loaded, a
 second or two, and then its menu. The next start has the same game again (`game.cfg`
 in the settings folder). `-iwad` still decides when it is given. Add-ons given with `-file` are
-not taken along to another game. The first time, with more than one game, the question comes
+not taken along to another game. On Windows the program and its window are the same for all games,
+so Discord and OBS go on sharing it. The first time, with more than one game, the question comes
 before the title menu.
 
 The classic menus cannot change the game. With them a plain list asks before each start.

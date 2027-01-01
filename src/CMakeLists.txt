@@ -183,7 +183,28 @@ set(INTERFACE_SOURCES
     interface/sdl/i_video.cpp
 )
 
-add_executable(doomlegacy WIN32 ${INTERFACE_SOURCES})
+# The game can be a library that a small program loads anew for each game (include/i_engine.h).  Then the
+# window stays when the game changes, which those who share it need.  Steam and AppImage have one program
+# file and a process that goes on, so elsewhere the game starts another one (include/i_handover.h).
+option(DL_ENGINE_LIBRARY "Build the game as a library beside a small program" ${WIN32})
+if(DL_ENGINE_LIBRARY)
+    set(ENGINE_SOURCES ${INTERFACE_SOURCES} interface/sdl/i_engine.cpp)
+    list(REMOVE_ITEM ENGINE_SOURCES interface/sdl/i_main.cpp)
+    add_library(doomlegacy_game MODULE ${ENGINE_SOURCES})
+    set_target_properties(doomlegacy_game PROPERTIES PREFIX "" OUTPUT_NAME doomlegacy-game
+        LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
+    target_link_options(doomlegacy_game PRIVATE "-Wl,--wrap=atexit" "-Wl,--wrap=__cxa_atexit")
+
+    add_executable(doomlegacy WIN32 interface/sdl/i_launcher.cpp)
+    target_compile_definitions(doomlegacy PRIVATE ENGINE_FILE="$<TARGET_FILE_NAME:doomlegacy_game>")
+    target_link_libraries(doomlegacy PRIVATE ${SDL3_LIBRARIES})
+    add_dependencies(doomlegacy doomlegacy_game)
+    set(GAME_TARGET doomlegacy_game)
+else()
+    add_executable(doomlegacy WIN32 ${INTERFACE_SOURCES})
+    target_link_options(doomlegacy PRIVATE "-Wl,--export-dynamic")
+    set(GAME_TARGET doomlegacy)
+endif()
 # Important: link order matters!
 # - video must come before grammars (grammars uses Shader/ShaderProg from video)
 # - Use linker groups (-Wl,--start-group ... -Wl,--end-group) to handle circular dependencies
@@ -195,7 +216,7 @@ add_executable(doomlegacy WIN32 ${INTERFACE_SOURCES})
 # video must come before grammars (grammars uses Shader from video)
 # Use linker group to handle circular dependencies between all libraries
 # util must be in the group (video/grammars need cacheitem_t from util)
-target_link_libraries(doomlegacy PRIVATE
+target_link_libraries(${GAME_TARGET} PRIVATE
     audio
     "-Wl,--start-group"
     util_base
@@ -218,7 +239,7 @@ target_link_libraries(doomlegacy PRIVATE
 
 # Workaround for multiple definition errors with dummy Shader classes
 # The Shader/ShaderProg classes are compiled in both video and grammars with NO_SHADERS
-target_link_options(doomlegacy PRIVATE "-Wl,--allow-multiple-definition" "-Wl,--export-dynamic")
+target_link_options(${GAME_TARGET} PRIVATE "-Wl,--allow-multiple-definition")
 
 # ---------------------------------------------------------------------------
 # test_menu_navigation — WidgetPanel navigation logic (HandleNavKey).

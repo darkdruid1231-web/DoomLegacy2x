@@ -364,6 +364,7 @@ private:
 public:
   OGLRenderer();
   ~OGLRenderer();
+  void LeaveWindow(); ///< Closes OpenGL.  The window stays for the next game.
   bool InitVideoMode(const int w, const int h, const int displaymode);
 
   void InitGLState();

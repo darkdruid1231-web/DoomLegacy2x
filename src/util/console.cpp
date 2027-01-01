@@ -23,6 +23,7 @@
 #include "screen.h"
 #include "sounds.h"
 
+#include "i_handover.h"
 #include "i_system.h"
 #include "i_video.h"
 #include "v_video.h"
@@ -1051,6 +1052,8 @@ void CONS_PrintText(const char *txt, bool onscreen, bool message)
     {
         // here we display the console background and console text
         // (no hardware accelerated support for these versions)
+        if (I_HandoverLoading())
+            return; // nobody wants to read this between two games
         con.Drawer();
         I_FinishUpdate(); // page flip or blit buffer
     }
