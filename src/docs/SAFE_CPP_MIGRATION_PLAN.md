@@ -230,7 +230,8 @@ The three real bug fixes landed in PR #183, ahead of these.
 - Software coronas: merged (#203). Unique project sites went from 32,027 to 32,025 (−2). `r_corona.cpp` reads and writes the corona image and the 8-bit screen pixel through bounds-checked helpers. `SCX0036` in that file fell from 6 to 4.
 - Software splats: merged (#205). Unique project sites went from 32,025 to 32,022 (−3), all in the `SCX0028`/`SCX0030` bucket. `r_splats.cpp` clears splat storage through `safe::fill` and takes the segment length with `std::sqrt`.
 - Fog and water table: merged (#207). Unique project sites went from 32,022 to 32,020 (−2), all in the `SCX0028`/`SCX0030` bucket. `r_fogwater.cpp` copies and clears the grown table through `safe::copy` and `safe::fill`.
-- Chat HUD: this change. Unique project sites in the committed baseline go from 31,860 to 31,858 (−2), all in the `SCX0028`/`SCX0030` bucket. `chat.cpp` builds the hint pairs from `std::string` instead of raw C strings.
+- Chat HUD: merged (#209). Unique project sites went from 31,860 to 31,858 (−2), all in the `SCX0028`/`SCX0030` bucket. `chat.cpp` builds the hint pairs from `std::string` instead of raw C strings.
+- Point-parameter declarations in `oglrenderer.hpp`: this change. The Windows fallback declarations of `glPointParameterf` and `glPointParameterfv` are gone. GLEW already declares them, and the renderer calls the wrappers in `safe/gl.h`. The committed baseline stays at 31,858 because the checker did not count those declarations.
 
 ## 10. Metrics
 
