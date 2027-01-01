@@ -21,6 +21,8 @@
 /// \file
 /// \brief Texture generation and caching. Colormap loading.
 
+#include "safe/gl.h"
+
 #include <math.h>
 #include <png.h>
 
@@ -407,29 +409,29 @@ GLuint Texture::GLPrepare()
     {
         GLGetData();
 
-        glGenTextures(1, &gl_id);
+        safe::GenTextures(1, &gl_id);
         gl_param_sig = 0;
-        glBindTexture(GL_TEXTURE_2D, gl_id);
+        safe::BindTexture(GL_TEXTURE_2D, gl_id);
         // Sprites (masked textures) must clamp to edge: GL_REPEAT would wrap transparent
         // border pixels around to the opposite side, creating visible seam lines.
         // Wall/flat textures tile by UV coords so they keep GL_REPEAT.
         GLenum wrap = Masked() ? GL_CLAMP_TO_EDGE : GL_REPEAT;
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
         if (GL_VERSION_3_0 || GL_ARB_framebuffer_object)
         {
             // Upload at the real size and let the driver build the mip chain.
             // gluBuild2DMipmaps resamples non-power-of-two images up to a power of two
             // (always with Microsoft's GLU), which blurred sprites, weapons and walls.
             GLint oldalign = 0;
-            glGetIntegerv(GL_UNPACK_ALIGNMENT, &oldalign);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, oldalign);
+            safe::GetIntegerv(GL_UNPACK_ALIGNMENT, &oldalign);
+            safe::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
+            safe::GenerateMipmap(GL_TEXTURE_2D);
+            safe::PixelStorei(GL_UNPACK_ALIGNMENT, oldalign);
         }
         else
-            gluBuild2DMipmaps(
+            safe::Build2DMipmaps(
                 GL_TEXTURE_2D, GL_RGBA, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
 
         //  CONS_Printf("Created GL texture %d for %s.\n", gl_id, name);
@@ -454,7 +456,7 @@ void Texture::GLRedraw(bool redraw, bool tiles)
     if (!larger)
         return;
     gl_redrawn = true;
-    glDeleteTextures(1, &gl_id);
+    safe::DeleteTextures(1, &gl_id);
     gl_id = larger;
     gl_param_sig = 0;
 }
@@ -472,14 +474,14 @@ bool Texture::ClearGLTexture()
 {
     if (gl_shape)
     {
-        glDeleteTextures(1, &gl_shape);
+        safe::DeleteTextures(1, &gl_shape);
         gl_shape = 0;
     }
     if (gl_id != NOTEXTURE)
     {
         bend::Forget(gl_id);
         block::Forget(gl_id);
-        glDeleteTextures(1, &gl_id);
+        safe::DeleteTextures(1, &gl_id);
         gl_id = NOTEXTURE;
         gl_param_sig = 0;
         gl_redrawn = gl_picture = false;
@@ -1001,7 +1003,7 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
     else
         t->GLRedraw(cv_grredraw.value >= (mode == TEX_sprite ? 2 : 1) && xscale <= 1 && yscale <= 1,
                     mode != TEX_sprite);
-    glBindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
+    safe::BindTexture(GL_TEXTURE_2D, t->GLPrepare()); // bind the texture
 
     // 0 NN, 1 LN, 2 NL, 3 LL. Bit 0 selects the mag filter, so NL stays nearest
     // (a non-zero test made mode 2 bilinear and blurred the default Medium preset).
@@ -1033,11 +1035,11 @@ void Material::TextureRef::GLSetTextureParams(material_class_t mode)
         return;
     t->gl_param_sig = sig;
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magf);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf);
-    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magf);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf);
+    safe::TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
 }
 
 int Material::GLUse()
@@ -1053,7 +1055,7 @@ int Material::GLUse()
             if (shader && i >= 1) BindPBRNeutral(i); // neutral for empty slot (1=flat normal, 2-7=PBR)
             continue;
         }
-        glActiveTexture(GL_TEXTURE0 + i); // activate correct texture unit
+        safe::ActiveTexture(GL_TEXTURE0 + i); // activate correct texture unit
         tex[i].GLSetTextureParams(mode);  // pass material mode for wrap mode
     }
     // Bind neutrals for any PBR slots beyond what this material defines
@@ -1062,7 +1064,7 @@ int Material::GLUse()
             BindPBRNeutral(i);
 
     if (n > 1)
-        glActiveTexture(GL_TEXTURE0); // restore default unit
+        safe::ActiveTexture(GL_TEXTURE0); // restore default unit
 
     if (shader)
     {

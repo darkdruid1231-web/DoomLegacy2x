@@ -26,6 +26,7 @@
 #  endif
 #endif
 #include <GL/glew.h>
+#include <GL/glu.h>
 
 namespace safe
 {
@@ -756,6 +757,12 @@ DL_UNSAFE inline void Viewport(GLint x, GLint y, GLsizei width, GLsizei height)
 {
     if (width < 0 || height < 0) std::abort();
     glViewport(x, y, width, height);
+}
+
+DL_UNSAFE inline GLint Build2DMipmaps(GLenum target, GLint internalFormat, GLsizei width, GLsizei height,
+                                      GLenum format, GLenum type, const void *data)
+{
+    return gluBuild2DMipmaps(target, internalFormat, width, height, format, type, data);
 }
 
 } // namespace safe
