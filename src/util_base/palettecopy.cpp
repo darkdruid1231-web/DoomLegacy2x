@@ -14,7 +14,7 @@
 
 #include "palettecopy.h"
 
-#include "safe/cstr.h"
+#include "safe/bytes.h"
 
 namespace palettecopy
 {
@@ -22,8 +22,17 @@ namespace palettecopy
 std::vector<uint8_t> Copy(const void *lump, size_t lump_bytes)
 {
     std::vector<uint8_t> out(BYTES, 0);
-    if (lump)
-        safe::copy(&out[0], out.size(), lump, lump_bytes, lump_bytes < BYTES ? lump_bytes : BYTES);
+    if (!lump)
+        return out;
+    const size_t n = lump_bytes < BYTES ? lump_bytes : BYTES;
+    for (size_t i = 0; i < n; i++)
+    {
+        if (i >= out.size())
+            break;
+        const uint8_t v = safe::load_bytes(lump, lump_bytes, i);
+        if (i < out.size())
+            out.at(i) = v;
+    }
     return out;
 }
 
