@@ -32,7 +32,13 @@ def play(work, *args):
     env = dltest.environment(os.path.join(work, "home"), SteamDeck=0)
     env["SDL_VIDEODRIVER"] = "dummy"
     log = os.path.join(work, "run.log")
-    code = dltest.run([dltest.exe(d2), "-software", "-nosound", "-nomonsters", "-window", "-file", dltest.legacy_wad(d2),
+    # Run a copy of the game from the work folder so IWADs beside the real binary
+    # (doom2.wad, heretic.wad, ...) are not picked up instead of the test copies.
+    local = os.path.join(work, "game")
+    if not os.path.isdir(local):
+        os.makedirs(local)
+        dltest.copy_program(d2, local)
+    code = dltest.run([dltest.exe(local), "-software", "-nosound", "-nomonsters", "-window", "-file", dltest.legacy_wad(d2),
                        "-warp", "1", "1", "-keys", "wait:5 quit"] + list(args), cwd=work, log=log, limit=60, env=env)
     return code, dltest.read(log, os.path.join(work, "stdout.txt"))
 

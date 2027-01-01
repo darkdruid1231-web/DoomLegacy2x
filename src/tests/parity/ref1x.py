@@ -22,6 +22,16 @@ def need(iwad, build_dir):
     return os.path.abspath(iwad), os.path.abspath(d1), os.path.abspath(build_dir)
 
 
+def need_hook(d1, hook):
+    """Skip when the 1x binary was not built with this ref1x.patch environment hook."""
+    try:
+        blob = open(dltest.exe(d1), "rb").read()
+    except OSError:
+        dltest.skip("skipped: cannot read 1x binary")
+    if hook.encode("ascii") not in blob:
+        dltest.skip("skipped: 1x binary has no %s hook (rebuild with ref1x.patch); see src/docs/REMAINING_GAPS.md" % hook)
+
+
 def empty_config(work):
     path = os.path.join(work, "x.cfg")
     dltest.write(path, "")

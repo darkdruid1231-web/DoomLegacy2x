@@ -12,6 +12,10 @@ import struct
 import dltest
 
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+# Shareware DOOM1.WAD has no MIDGRATE railing texture. Freedoom does.
+_wad = open(iwad, "rb").read()
+if b"MIDGRATE" not in _wad:
+    dltest.skip("skipped: this IWAD has no MIDGRATE railing texture")
 T = dltest.workdir()
 W, H = 640, 400
 RAILING = 0  # y of the railing, the player looks north
