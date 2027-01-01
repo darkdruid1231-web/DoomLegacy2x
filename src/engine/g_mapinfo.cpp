@@ -107,7 +107,12 @@ void MapInfo::Ticker()
             Close(-1);
         }
 
-        if (state == MAP_FINISHED)
+        if (me && me->match.Again())
+        {
+            me->AssaultLeave();
+            Close(mapnumber);
+        }
+        else if (state == MAP_FINISHED)
         {
             // TODO spectators have no destinations set, they should perhaps follow the last exiting
             // player...
