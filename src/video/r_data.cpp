@@ -1710,27 +1710,36 @@ int material_cache_t::ReadTextures()
 
     int nwads = fc.Size();
 
-    // TX_START
+    // TX_START, and then P_START: patches that no PNAMES lump names are walls by themselves, as in ZDoom, and repeat.
     // later files override earlier ones
-    for (i = nwads - 1; i >= 0; i--)
-    {
-        int lump = fc.FindNumForNameFile("TX_START", i, 0);
-        if (lump == -1)
-            continue;
-        else
-            lump++;
-
-        int end = fc.FindNumForNameFile("TX_END", i, 0);
-        if (end == -1)
+    for (const bool walls : {false, true})
+        for (i = nwads - 1; i >= 0; i--)
         {
-            CONS_Printf(" TX_END missing in file '%s'.\n", fc.Name(i));
-            continue; // no TX_END, nothing accepted
-        }
+            int lump = fc.FindNumForNameFile(walls ? "P_START" : "TX_START", i, 0);
+            if (lump == -1 && walls)
+                lump = fc.FindNumForNameFile("PP_START", i, 0); // deutex compatib.
+            if (lump == -1)
+                continue;
+            else
+                lump++;
 
-        for (; lump < end; lump++)
-            if (BuildMaterial(textures.LoadLump(fc.FindNameForNum(lump), lump), new_tex, TEX_lod))
-                num_textures++;
-    }
+            int end = fc.FindNumForNameFile(walls ? "P_END" : "TX_END", i, 0);
+            if (end == -1 && walls)
+                end = fc.FindNumForNameFile("PP_END", i, 0);
+            if (end == -1)
+            {
+                CONS_Printf(" %s missing in file '%s'.\n", walls ? "P_END" : "TX_END", fc.Name(i));
+                continue; // no TX_END, nothing accepted
+            }
+
+            for (; lump < end; lump++)
+            {
+                if (walls && (!fc.LumpLength(lump) || doom_tex.Find(fc.FindNameForNum(lump))))
+                    continue; // a marker, or known already
+                if (BuildMaterial(textures.LoadLump(fc.FindNameForNum(lump), lump), walls ? doom_tex : new_tex, walls ? TEX_wall : TEX_lod))
+                    num_textures++;
+            }
+        }
 
     // F_START, FF_START
     for (i = nwads - 1; i >= 0; i--)

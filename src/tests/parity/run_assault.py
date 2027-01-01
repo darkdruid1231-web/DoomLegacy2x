@@ -162,6 +162,8 @@ elif HOW == "storeys":
     print(first[-1].goals, changes([(t.round, t.next) for t in first]))
     expect([g[2] for g in first[0].goals] == [120, 0], "the goals are not one above the other")
     expect({(0, 2), (1, 1)} <= {(t.round, t.next) for t in first}, "bots did not take the goals")
+    expect(max(m[0] for t in first if t.phase == READY and not t.round for m in t.men if m[0] < 900) < 240, "the gate was open")
+    expect("OWNWALL" not in said, "the wall has no picture")
     begun = next(t for a, t in zip(first, first[1:]) if t.work > a.work)
     expect(any(m[0] > 1000 and m[3] >= 120 for m in begun.men), "the goal in the air was taken from below")
     deep = [sum(256 < m[0] < 512 and m[3] < -100 and m[2] > 0 for m in t.men) for t in first]

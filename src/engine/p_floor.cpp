@@ -350,6 +350,12 @@ void floor_t::Think()
 // Basic moving floors
 //==========================================================================
 
+/// Moves a floor to a height, up or down.
+floor_t *Map::MoveFloor(sector_t *sec, fixed_t speed, int crush, fixed_t height)
+{
+    return new floor_t(this, floor_t::AbsHeight, sec, speed, crush, height);
+}
+
 int Map::EV_DoFloor(unsigned tag, line_t *line, int type, fixed_t speed, int crush, fixed_t height)
 {
     int secnum = -1;
@@ -484,7 +490,7 @@ int Map::EV_BuildStairs(unsigned tag, int type, fixed_t speed, fixed_t stepsize,
         fixed_t height = sec->floorheight + stepsize;
         // create new floor thinker for first step
         rtn++;
-        floor_t *floor = new floor_t(this, floor_t::AbsHeight, sec, speed, crush, height);
+        floor_t *floor = MoveFloor(sec, speed, crush, height);
 
         Material *texture = sec->floorpic;
         int osecnum = secnum; // jff 3/4/98 preserve loop index
