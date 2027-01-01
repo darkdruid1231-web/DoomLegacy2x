@@ -533,33 +533,40 @@ void UMI_LoadAll()
     }
 }
 
-/// The capture the flag levels of legacy.wad (tools/ctf_maps), after those of the game and of other files.
-static void AddFlagLevels(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap)
+/// The capture the flag levels of legacy.wad (tools/ctf_maps) and those for assault (tools/assault_maps), after those of the game and of other files.
+static void AddOwnLevels(map<int, MapInfo *> &mapinfo, map<int, MapCluster *> &clustermap)
 {
     if (game.mode > gm_doom2 || mapinfo.empty())
         return;
-    static const struct
+    struct OwnLevel
     {
-        const char *lump, *name, *music, *music2;
-    } levels[] = {{"CTF1", "Crossfire", "D_E1M4", "D_RUNNIN"},
-                  {"CTF2", "Poison Canal", "D_E1M6", "D_SHAWN"},
-                  {"CTF3", "Two Keeps", "D_E1M7", "D_COUNTD"}};
-    const int first = 901, count = sizeof(levels) / sizeof(levels[0]);
+        int number, next, goals;
+        string lump, name, music, music2, sky;
+    };
+    const vector<OwnLevel> levels = {{901, 902, 0, "CTF1", "Crossfire", "D_E1M4", "D_RUNNIN", "SKY1"},
+                                     {902, 903, 0, "CTF2", "Poison Canal", "D_E1M6", "D_SHAWN", "SKY1"},
+                                     {903, 901, 0, "CTF3", "Two Keeps", "D_E1M7", "D_COUNTD", "SKY1"},
+                                     {911, 911, 5, "DAM", "The Dam", "D_E1M2", "D_STALKS", "SKYDAM"}};
+    const int first = 901, count = int(levels.size());
     const MapInfo *like = mapinfo.begin()->second;
     for (int i = 0; i < count; i++)
     {
-        if (fc.FindNumForName(levels[i].lump) < 0 || mapinfo.count(first + i))
+        const OwnLevel l = levels.at(i);
+        if (fc.FindNumForName(l.lump.c_str()) < 0 || mapinfo.count(l.number))
             continue;
         MapInfo *m = new MapInfo;
-        m->lumpname = levels[i].lump;
-        m->nicename = levels[i].name;
-        m->mapnumber = first + i;
-        m->nextlevel = first + (i + 1) % count;
+        m->lumpname = l.lump;
+        m->nicename = l.name;
+        m->mapnumber = l.number;
+        m->nextlevel = l.next;
+        m->sky1 = l.sky;
         m->cluster = first;
-        m->musiclump = levels[i].music[0] && fc.FindNumForName(levels[i].music) >= 0 ? levels[i].music : levels[i].music2;
+        m->musiclump = fc.FindNumForName(l.music.c_str()) >= 0 ? l.music : l.music2;
         m->interpic = like->interpic;
         m->intermusic = like->intermusic;
-        m->found = m->own_flags = true;
+        m->found = true;
+        m->own_goals = l.goals;
+        m->own_flags = !m->own_goals;
         mapinfo[m->mapnumber] = m;
         if (!clustermap.count(first))
             clustermap[first] = new MapCluster(first);
@@ -1098,7 +1105,7 @@ int GameInfo::Read_MAPINFO()
 
     ApplyChexQuest(mapinfo, clustermap, episodes);
     ApplyUMAPINFO(mapinfo, episodes);
-    AddFlagLevels(mapinfo, clustermap);
+    AddOwnLevels(mapinfo, clustermap);
 
     mapinfo_iter_t r;
 

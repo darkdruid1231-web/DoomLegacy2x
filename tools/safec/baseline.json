@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 31884,
+  "unique_sites": 31861,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -521,14 +521,13 @@
     "src/engine/g_mapinfo.cpp": {
       "SCX0001": 3,
       "SCX0004": 4,
-      "SCX0014": 4,
-      "SCX0016": 5,
+      "SCX0016": 4,
       "SCX0022": 9,
       "SCX0024": 6,
-      "SCX0026": 23,
+      "SCX0026": 19,
       "SCX0028": 35,
-      "SCX0030": 32,
-      "SCX0036": 7,
+      "SCX0030": 29,
+      "SCX0036": 6,
       "SCX0048": 12,
       "SCX0049": 12,
       "SCX0054": 4,
@@ -3520,7 +3519,7 @@
       "SCX0026": 55,
       "SCX0028": 67,
       "SCX0030": 20,
-      "SCX0036": 205,
+      "SCX0036": 198,
       "SCX0048": 25,
       "SCX0049": 2,
       "SCX0050": 17,
@@ -3609,7 +3608,7 @@
     "src/video/r_plane.cpp": {
       "SCX0024": 40,
       "SCX0028": 7,
-      "SCX0036": 62,
+      "SCX0036": 61,
       "SCX0054": 4,
       "SCX0055": 9,
       "SCX0056": 2,
@@ -3711,9 +3710,9 @@
       "SCX0014": 13,
       "SCX0016": 27,
       "SCX0024": 24,
-      "SCX0026": 5,
+      "SCX0026": 4,
       "SCX0028": 10,
-      "SCX0036": 130,
+      "SCX0036": 129,
       "SCX0051": 1,
       "SCX0054": 2,
       "SCX0055": 13,
@@ -3779,5 +3778,5 @@
     }
   },
   "tu_count": 208,
-  "elapsed_s": 61.083
+  "elapsed_s": 66.058
 }
