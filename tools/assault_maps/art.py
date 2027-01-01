@@ -53,6 +53,18 @@ def bevel(v, y0, y1, x0, x1, up=0.18, down=0.25):
 G = [(18, 18, 18), (55, 53, 50), (98, 94, 88), (138, 133, 124), (184, 178, 166)]
 
 
+def slanted(rail, length, rise, up):
+    """a railing that goes up by `rise` along `length`, for the side of one step"""
+    h, w, depth = rail.shape
+    out = np.zeros((h + rise, w, depth), rail.dtype)
+    for column in range(min(w, length + 2)):  # the steps are rounded to whole units
+        x = column if up else length - 1 - column
+        down = min(rise, max(0, round(rise * (1 - x / length))))
+        # one post at the foot of each step
+        out[down : down + h, column] = rail[:, x if 0 <= x < 3 else 3 + x % 29]
+    return out
+
+
 def main(palette):
     """palette: 768 bytes.  A picture for each name, as red, green, blue and perhaps alpha"""
     global PAL

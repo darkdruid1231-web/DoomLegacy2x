@@ -17,7 +17,7 @@ import numpy as np
 
 import art
 import dam
-from level import pack, unpack
+from level import pack, stair_rail, unpack
 
 LEVELS = {"DAM": (dam.dam, "SKYDAM")}
 
@@ -63,6 +63,10 @@ def main():
                 f.write(b"" if lump in ("REJECT", "BLOCKMAP") else data)
         used |= {sky} | {p for a in level.areas for p in (a.flat, a.top, a.wall, a.riser)}
         used |= {d[k] for d in level.decks for k in ("flat", "under", "side")} | {r["tex"] for r in level.rails}
+        for tex, rise in {(r["tex"], r["rise"]) for r in level.rails if r.get("rise")}:
+            for up in (True, False):
+                pictures[stair_rail(tex, rise, up)] = art.slanted(pictures[tex], *rise, up)
+                used.add(stair_rail(tex, rise, up))
         print(name, "%d things, %d bytes" % (len(level.deco), sum(len(d) for n, d in lumps if n not in ("REJECT", "BLOCKMAP"))))
     for name in sorted(used & set(pictures)):
         with open(os.path.join(out, name + ".lmp"), "wb") as f:
