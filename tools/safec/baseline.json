@@ -3563,7 +3563,7 @@
     "src/video/r_fogwater.cpp": {
       "SCX0016": 4,
       "SCX0024": 3,
-      "SCX0028": 4,
+      "SCX0028": 2,
       "SCX0036": 45,
       "SCX0054": 1,
       "SCX0055": 2,
@@ -3781,5 +3781,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32022
+  "unique_sites": 32020
 }
