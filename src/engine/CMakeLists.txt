@@ -71,6 +71,7 @@ bots/b_look.cpp
 bots/b_bot.cpp
 bots/b_path.cpp
 bots/b_flag.cpp
+bots/b_assault.cpp
 bots/b_nav.cpp
 scripting/acs.cpp
 scripting/t_oper.cpp

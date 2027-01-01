@@ -116,7 +116,8 @@ elif HOW == "levels":
             if len(spots) != want or sorted(spots) != sorted((-x, -y) for x, y in spots):
                 dltest.fail("the posts are not the same for both sides")
 elif HOW == "bots":
-    bots = [x for n in range(5) for x in ("-attic", str(5 + n), "addbot")]
+    # one more for the side of the player, who just stands there
+    bots = [x for n in range(6) for x in ("-attic", str(5 + n), "addbot")]
     for where, args in (("room", [room, "-warp", "1"]), ("901", ["-warp", "901"]), ("902", ["-warp", "902"]), ("903", ["-warp", "903"])):
         said, tics = play(args + ["-maxtics", "6000", "+domscore", "0"] + bots)
         score = tics[-1][0][7:]

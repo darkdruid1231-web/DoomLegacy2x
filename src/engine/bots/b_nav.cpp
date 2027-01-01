@@ -24,6 +24,7 @@
 #include "p_setup.h"
 #include "p_spec.h"
 #include "r_defs.h"
+#include "safe/bytes.h"
 
 static const int DX[8] = {1, 1, 0, -1, -1, -1, 0, 1};
 static const int DY[8] = {0, 1, 1, 1, 0, -1, -1, -1};
@@ -337,6 +338,7 @@ BotNav::BotNav(Map *m)
     for (size_t i = 0; i < spots.size(); i++)
         for (const Link &l : spots[i].links)
             back[l.to].push_back(std::make_pair(int(i), l.cost));
+    FindOpens();
 }
 
 int BotNav::SpotAt(const vec_t<fixed_t> &pos) const
@@ -398,16 +400,31 @@ const std::vector<int> &BotNav::Distances(int to)
     return dist;
 }
 
+void BotNav::FindOpens()
+{
+    // each that is opened may lead to the next.  What opens when monsters die does not count
+    for (size_t before = 1; !spots.empty() && before != opens.size();)
+    {
+        before = opens.size();
+        const std::vector<int> dist = Walks(0, false, true);
+        for (int i = 0; i < mp->numlines; i++)
+        {
+            const line_t *l = safe::item(mp->lines, mp->numlines, i);
+            if (!l->special || !l->tag || opens.count(l->tag))
+                continue;
+            const int at = SpotAt(vec_t<fixed_t>((l->v1->x + l->v2->x) / 2, (l->v1->y + l->v2->y) / 2, 0));
+            if (at == NOWHERE || dist.at(at) != FAR_AWAY)
+                opens.insert(l->tag);
+        }
+    }
+}
+
 std::vector<int> BotNav::Walks(int from, bool backwards, bool elsewhere) const
 {
-    std::set<int> moved; // by something, at least
-    for (int i = 0; elsewhere && i < mp->numlines; i++)
-        if (mp->lines[i].special && mp->lines[i].tag)
-            moved.insert(mp->lines[i].tag);
     std::vector<std::vector<std::pair<int, int>>> links(spots.size());
     for (size_t i = 0; i < spots.size(); i++)
         for (const Link &l : spots[i].links)
-            if (!l.needs || moved.count(l.needs) || (elsewhere && game.mode == gm_hexen)) // where scripts do it
+            if (!l.needs || (elsewhere && opens.count(l.needs)) || (elsewhere && game.mode == gm_hexen)) // where scripts do it
                 links[backwards ? l.to : int(i)].push_back(std::make_pair(backwards ? int(i) : l.to, l.cost));
     std::vector<int> dist(spots.size(), int(FAR_AWAY));
     typedef std::pair<int, int> Open; // distance, spot

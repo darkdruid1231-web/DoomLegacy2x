@@ -139,10 +139,12 @@ elif SCENARIO == "posts":
     s.update(CLIENTS=1, TICS=1500, JOIN_AT=(400,), JOIN_TICS=800, ATTIC="5 addbot; addbot; addbot",
              SERVER_ARGS="-warp 11 -deathmatch -debug game +teamplay Sides +domination 1 +domtake 0")
 elif SCENARIO == "assault":
-    # one who joins in the middle of a match gets the goals, the clock and who waits; both rounds, and a goal taken by bots that pass
-    s.update(CLIENTS=1, TICS=1900, JOIN_AT=(500,), JOIN_TICS=900, ATTIC="5 addbot; addbot; addbot",
-             SERVER_ARGS="-warp 11 -deathmatch -debug game +teamplay Sides +assault 1 +assaulttake 1 +assaultready 5 "
-                         "+assaulttime 1 +assaultgoals 1")
+    # one who joins in the middle of a match gets the goals, the clock and who waits; both rounds, and a goal taken by bots
+    # all fall once: the attackers are back long before the defenders and take it
+    s.update(CLIENTS=1, TICS=2000, JOIN_AT=(500,), JOIN_TICS=900,
+             ATTIC=["5 addbot; addbot; addbot", "200 kill 1; kill 2; kill 3; kill 4; kill 5"],
+             SERVER_ARGS="-warp 11 -deathmatch -debug game -nomonsters +teamplay Sides +assault 1 +assaulttake 1 +assaultready 5 "
+                         "+assaulttime 1 +assaultgoals 1 +assaultwait 30")
 elif SCENARIO == "bots":
     s.update(TICS=900, SERVER_ARGS="-warp 11 -skill 4 -debug game", ATTIC="5 addbot; addbot")
 elif SCENARIO == "split":
@@ -266,7 +268,7 @@ def server_args():
     if KICKED_AT:
         attic = ["-attic", str(KICKED_AT), "kick 2"]
     if ATTIC:
-        attic = ["-attic"] + ATTIC.split(" ", 1)
+        attic = [x for a in ([ATTIC] if isinstance(ATTIC, str) else ATTIC) for x in ["-attic"] + a.split(" ", 1)]
     # the server starts when this many players are in
     players, hosted = CLIENTS, ["-dedicated"]
     if SCENARIO == "split":
@@ -611,6 +613,11 @@ if SCENARIO == "flags":
     states = {line.split()[3] for line in dltest.lines(path("server.txt")) if line.startswith("M flag ")}
     if states != {"0", "1", "2"}:  # at home, carried, on the floor
         dltest.fail("the flags did not change hands: %s" % sorted(states))
+
+if SCENARIO == "assault":
+    rounds = {line.split()[3] for line in dltest.lines(path("server.txt")) if line.startswith("M assault ")}
+    if rounds != {"0", "1"}:
+        dltest.fail("the sides did not change places")
 
 n = CLIENTS
 for at in JOIN_AT:

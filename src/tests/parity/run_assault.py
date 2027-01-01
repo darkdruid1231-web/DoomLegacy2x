@@ -8,9 +8,10 @@ fight   who falls waits, the defenders longer; what a third of the work has done
 leash   a level without marks: the goals are on the way to its exit, the last one there, and the attackers stay
         at their start until the attack begins.
 save    a game saved while a goal is being taken goes on from there.
+bots    bots play it alone: the defenders stand around the goal when the attack begins, both sides take some.
 levels  the game finds goals on any level, the same ones each time and not close together.
 
-Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|levels>
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|levels>
 """
 import os
 from collections import namedtuple
@@ -137,6 +138,22 @@ elif HOW == "save":
     print(story)
     expect(story == [(READY, 0), (FIGHT, 0), (FIGHT, 1), (FIGHT, 0), (FIGHT, 1)] and
            any(x == 0 and 0 < y < 1250 for x, y in zip(works[150:], works[151:])), "the goal went " + str(story))
+elif HOW == "bots":
+    bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
+    for where, args in [("corridor", [corridor, "-warp", "1", "+assaulttake", "5"])] + [(n, ["-warp", str(n)]) for n in ((12, 13) if episodes else (2, 4))]:
+        said, tics = play(args + ["-maxtics", "30000"] + bots)
+        ends = [b for a, b in zip(tics, tics[1:] + tics[-1:]) if (a.phase, b.phase) == (FIGHT, CHANGE) or (a.phase, b.phase) == (FIGHT, OVER)]
+        took = [t.next for t in ends[:2]]
+        print(where, "goals taken in each round", took)
+        expect(len(took) == 2 and min(took) >= 1, "bots do not attack in both rounds")
+        if where == "corridor":
+            start = [b for a, b in zip(tics, tics[1:]) if (a.phase, b.phase) == (READY, FIGHT)][0]
+            goal = start.goals[0]
+            guards = [m for m in start.men if 288 < m[0] < 800]
+            print("guards", guards)
+            expect(len(guards) >= 3, "the defenders are not at the goal")
+            expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 450 for m in guards), "a guard is far away")
+            expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
 elif HOW == "levels":
     for number in ([11, 12, 13, 15, 17] if episodes else [1, 2, 7, 11, 15]):
         said, tics = play(["-warp", str(number), "-maxtics", "3"])
