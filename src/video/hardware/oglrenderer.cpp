@@ -2118,6 +2118,7 @@ void OGLRenderer::FinishFrame()
         else if (wanted)
             DrawGammaPass(gamma);
     }
+    I_StayOnDesktop(screen);
     SDL_GL_SwapWindow(screen); // Double buffered OpenGL goodness.
 }
 
@@ -2346,6 +2347,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     I_HandoverPlace(screen);
     I_SetWindowFullscreen(screen, displaymode, w, h);
+    I_StayOnDesktop(screen);
 
     SDL_GL_MakeCurrent(screen, glCtx);
 
@@ -2496,7 +2498,7 @@ void OGLRenderer::PictureSize(int &w, int &h) const
         h = vid.height;
     }
     else // pixels, which on a high-density screen are more than the window's size
-        SDL_GetWindowSizeInPixels(screen, &w, &h);
+        I_WindowPixels(screen, w, h);
 }
 
 // Set up viewport projection matrix, and 2D mode using the new aspect ratio.

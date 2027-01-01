@@ -54,6 +54,10 @@ shapes that the screen can show in that mode, and **Resolution** the sizes that 
 borderless window the picture may be smaller than the screen: it is enlarged, with black bars where
 the shapes differ (`borderlesssize` in the console).
 
+On Windows with OpenGL, a picture that fills the screen reaches one row over its top. Graphics drivers send
+a window that fits the screen exactly past the desktop, and Discord or OBS, which share or record the
+window, then show a picture that stands still.
+
 What you choose in these three is used when you press Enter or A. The game then asks whether to
 keep it, and goes back after 15 seconds without an answer.
 

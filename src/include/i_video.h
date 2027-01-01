@@ -53,6 +53,12 @@ void I_WindowToMenu(float &x, float &y);
 struct SDL_Window;
 /// 0 windowed, 1 fullscreen at w x h, 2 borderless at the desktop resolution.
 void I_SetWindowFullscreen(SDL_Window *win, int dispmode, int w, int h);
+/// For a window with OpenGL, before each picture is shown.  Windows drivers send the pictures of an OpenGL
+/// window that covers a screen exactly straight to the screen, past the desktop.  Programs that share or
+/// record the window (Discord, OBS) then see none of them.  So it reaches one row over the top.
+void I_StayOnDesktop(SDL_Window *win);
+/// The pixels of the window that are on the screen: without that row, which GL counts last.
+void I_WindowPixels(SDL_Window *win, int &w, int &h);
 
 int I_SetVideoMode(int modenum);
 void I_SetGLVSync(); ///< as cv_vsync says
