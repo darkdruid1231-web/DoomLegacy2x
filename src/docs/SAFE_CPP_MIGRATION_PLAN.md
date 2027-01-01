@@ -209,7 +209,7 @@ Effort is rough developer time for one person or agent, including tests.
 1. **Ratchet stability.** **Done.** SDL3 3.4.2 stays pinned in `src/build_sdl3.sh` and CI; the ratchet re-homes SDL headers and buckets `SCX0028`/`SCX0030`. No engine code.
 2. **Library wrappers.** **Done.** `src/include/safe/cstr.h` adds bounds-checked wrappers for case-insensitive compare, copy/move/fill, and snprintf. util_base and audio call sites use them. `src/include/safe/gl.h` adds vouched OpenGL wrappers, and `src/video/hardware` call sites use them. Other GL call sites (`video/*.cpp`, automap) stay for a later rendering pass.
 3. **Header initialization.** **Done.** Default member initializers for the non-packed structs in `include/compat.h`, `include/hardware/oglrenderer.hpp`, `include/game/g_player.h`, and `include/acbot.h`, with layout checks. Packed WAD structs are unchanged.
-4. **util_base pilot.** demo_format.cpp, ticstream.cpp, netrepair.cpp, palettecopy.cpp: spans and indices instead of pointer walking, value-initialized locals.
+4. **util_base pilot.** **Done.** demo_format.cpp, ticstream.cpp, netrepair.cpp, and palettecopy.cpp read and write buffers by index through bounds-checked helpers. Pointer walking is gone from those files.
 5. **Iterator loops and locals.** Range-for for SCX0145 and value-initialization for SCX0218 in video, menu and interface.
 
 The three real bug fixes landed in PR #183, ahead of these.
@@ -219,12 +219,13 @@ The three real bug fixes landed in PR #183, ahead of these.
 - Ratchet and plan: merged (#181, #184). Scan bugs: merged (#183).
 - C library wrappers: merged (#190). Unique project sites went from 34,458 to 34,402 (−56), all in the `SCX0028`/`SCX0030` bucket, in util_base, audio, and `include/netfile_core.h`.
 - OpenGL wrappers: merged (#192). Unique project sites went from 34,402 to 33,151 (−1,251): `SCX0028` −932, `SCX0047` −225, `SCX0152` −94.
-- Header initialization: this change. Unique project sites in the committed baseline go from 33,151 to 32,816 (−335), all `SCX0016`, in those four headers and the constructors that include them. No `(file, code)` count rose.
-- Next: util_base pilot (plan item 4). Remaining GL call sites outside `video/hardware` can follow with the rendering work.
+- Header initialization: merged (#193). Unique project sites went from 33,151 to 32,816 (−335), all `SCX0016`, in those four headers and the constructors that include them.
+- util_base pilot: this change. Unique project sites in the committed baseline go from 32,816 to 32,556 (−260). `demo_format.cpp`, `netrepair.cpp`, and `palettecopy.cpp` are at zero sites in their own files. `ticstream.cpp` keeps the map and iterator sites the checker still reports. No `(file, code)` count rose.
+- Next: range-for and local initialization in video, menu, and interface (plan item 5). Remaining GL call sites outside `video/hardware` can follow with the rendering work.
 
 ## 10. Metrics
 
-- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 32,816 after header initialization; 33,151 after the hardware OpenGL wrappers; 34,402 after the util_base/audio C library wrappers; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
+- Total project sites from `tools/safec/safec_ratchet.py scan` (committed baseline 32,556 after the util_base pilot; 32,816 after header initialization; 33,151 after the hardware OpenGL wrappers; 34,402 after the util_base/audio C library wrappers; 34,458 before that conversion; the original local scan measured 34,491 before the environment fix).
 - Sites per code, especially SCX0036, SCX0228, SCX0016, SCX0028, SCX0030, SCX0218, SCX0145.
 - Number of files at zero sites (today: util_base/m_swap.cpp among analyzed project TUs, plus files not built as separate TUs).
 - Open review-queue items in SCX0215, SCX0218, SCX0004, SCX0001 that have a recorded verdict.

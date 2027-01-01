@@ -14,7 +14,9 @@
 
 #include "netrepair.h"
 
-#include <string.h>
+#include "safe/bytes.h"
+
+#include <array>
 
 namespace netrepair
 {
@@ -26,23 +28,29 @@ int ClampLevel(int v)
 
 int FatalLimit(int level)
 {
-    static const int lim[4] = {1, 2, 5, 8};
-    return lim[ClampLevel(level)];
+    static const std::array<int, 4> lim = {{1, 2, 5, 8}};
+    const int i = ClampLevel(level);
+    if (i < 0 || size_t(i) >= lim.size())
+        return lim[0];
+    return lim[size_t(i)];
 }
 
 bool FaultSuggestsSavegame(int level, int fault_count)
 {
-    static const unsigned char bits[4] = {0, 0, 0x04, 0x44};
+    static const std::array<unsigned char, 4> bits = {{0, 0, 0x04, 0x44}};
     if (fault_count < 1 || fault_count > 8)
         return false;
-    return ((bits[ClampLevel(level)] >> (fault_count - 1)) & 1) != 0;
+    const int i = ClampLevel(level);
+    if (i < 0 || size_t(i) >= bits.size())
+        return false;
+    return ((bits[size_t(i)] >> (fault_count - 1)) & 1) != 0;
 }
 
 int16_t Checksum(const int32_t *x, size_t n, int p_rand_index)
 {
     int16_t ret = 0;
     for (size_t i = 0; i < n; i++)
-        ret = (int16_t)(ret + x[i]); // int16_t += fixed_t truncates (1x)
+        ret = (int16_t)(ret + safe::load_i32(x, n, i)); // int16_t += fixed_t truncates (1x)
     ret = (int16_t)(ret + p_rand_index);
     return ret;
 }
@@ -77,10 +85,10 @@ size_t EncodeRepairHeader(const RepairHeader &h, uint8_t *out, size_t outsize)
 {
     if (outsize < REPAIR_HEADER_SIZE)
         return 0;
-    out[0] = h.type;
+    safe::store_u8(out, outsize, 0, h.type);
     for (int i = 0; i < 4; i++)
-        out[1 + i] = h.gametic >> (8 * i);
-    out[5] = h.p_rand_index;
+        safe::store_u8(out, outsize, 1 + size_t(i), uint8_t(h.gametic >> (8 * i)));
+    safe::store_u8(out, outsize, 5, h.p_rand_index);
     return REPAIR_HEADER_SIZE;
 }
 
@@ -88,9 +96,10 @@ bool DecodeRepairHeader(const uint8_t *b, size_t len, RepairHeader &h)
 {
     if (len < REPAIR_HEADER_SIZE)
         return false;
-    h.type = b[0];
-    h.gametic = b[1] | (b[2] << 8) | (b[3] << 16) | ((uint32_t)b[4] << 24);
-    h.p_rand_index = b[5];
+    h.type = safe::load_u8(b, len, 0);
+    h.gametic = safe::load_u8(b, len, 1) | (safe::load_u8(b, len, 2) << 8) |
+                (safe::load_u8(b, len, 3) << 16) | ((uint32_t)safe::load_u8(b, len, 4) << 24);
+    h.p_rand_index = safe::load_u8(b, len, 5);
     return true;
 }
 
@@ -105,9 +114,9 @@ ClientNext ClientOnSavegameFailed(int level, uint8_t *error_status)
 {
     if (level < LEVEL_AGGRESSIVE)
         return CL_RESET;
-    if (*error_status > 2)
+    if (safe::load_u8(error_status, 1, 0) > 2)
         return CL_RESET;
-    *error_status = 3; // retry once
+    safe::store_u8(error_status, 1, 0, 3); // retry once
     return CL_RETRY;
 }
 
@@ -145,13 +154,35 @@ void P32(std::vector<uint8_t> &v, uint32_t x) { P16(v, x & 0xFFFF); P16(v, x >> 
 
 struct Rd
 {
-    const uint8_t *b;
-    size_t n, p;
-    bool bad;
-    uint8_t u8() { if (p + 1 > n) { bad = true; return 0; } return b[p++]; }
+    std::vector<uint8_t> b;
+    size_t p = 0;
+    bool bad = false;
+    uint8_t u8()
+    {
+        if (p >= b.size())
+        {
+            bad = true;
+            return 0;
+        }
+        return b.at(p++);
+    }
     uint16_t u16() { uint16_t a = u8(); return a | (u8() << 8); }
     uint32_t u32() { uint32_t a = u16(); return a | ((uint32_t)u16() << 16); }
 };
+
+uint16_t At16(const std::vector<uint16_t> &v, size_t i)
+{
+    if (i >= v.size())
+        return 0;
+    return v[i];
+}
+
+uint8_t At8(const std::vector<uint8_t> &v, size_t i)
+{
+    if (i >= v.size())
+        return 0;
+    return v[i];
+}
 
 void PutEntry(std::vector<uint8_t> &v, const PlayerDesc &d, bool inv)
 {
@@ -167,8 +198,8 @@ void PutEntry(std::vector<uint8_t> &v, const PlayerDesc &d, bool inv)
     P32(v, d.weaponowned);
     size_t na = d.ammo.size() < MAX_DESC_AMMO ? d.ammo.size() : MAX_DESC_AMMO;
     P8(v, na);
-    for (size_t i = 0; i < na; i++) P16(v, d.ammo[i]);
-    for (size_t i = 0; i < na; i++) P16(v, i < d.maxammo.size() ? d.maxammo[i] : 0);
+    for (size_t i = 0; i < na; i++) P16(v, At16(d.ammo, i));
+    for (size_t i = 0; i < na; i++) P16(v, At16(d.maxammo, i));
     P8(v, d.armortype);
     if (inv)
     {
@@ -177,8 +208,8 @@ void PutEntry(std::vector<uint8_t> &v, const PlayerDesc &d, bool inv)
         P8(v, ni);
         for (size_t i = 0; i < ni; i++)
         {
-            P8(v, d.inv_type[i]);
-            P8(v, i < d.inv_count.size() ? d.inv_count[i] : 0);
+            P8(v, At8(d.inv_type, i));
+            P8(v, At8(d.inv_count, i));
         }
     }
 }
@@ -200,8 +231,18 @@ bool GetEntry(Rd &r, PlayerDesc &d, bool inv)
         return false;
     d.ammo.assign(na, 0);
     d.maxammo.assign(na, 0);
-    for (unsigned i = 0; i < na; i++) d.ammo[i] = r.u16();
-    for (unsigned i = 0; i < na; i++) d.maxammo[i] = r.u16();
+    for (unsigned i = 0; i < na; i++)
+    {
+        const uint16_t v = r.u16();
+        if (i < d.ammo.size())
+            d.ammo.at(i) = v;
+    }
+    for (unsigned i = 0; i < na; i++)
+    {
+        const uint16_t v = r.u16();
+        if (i < d.maxammo.size())
+            d.maxammo.at(i) = v;
+    }
     d.armortype = r.u8();
     d.inv_type.clear();
     d.inv_count.clear();
@@ -234,6 +275,8 @@ std::vector<std::vector<uint8_t> > EncodeDescs(const std::vector<PlayerDesc> &pl
         while (i < players.size())
         {
             entry.clear();
+            if (i >= players.size())
+                break;
             PutEntry(entry, players[i], inv);
             if (pk.size() + entry.size() > max_payload && count > 0)
                 break; // whole entries only, but at least one per packet
@@ -242,6 +285,8 @@ std::vector<std::vector<uint8_t> > EncodeDescs(const std::vector<PlayerDesc> &pl
             i++;
         }
         bool more = i < players.size();
+        if (pk.size() < 2)
+            return out;
         pk[0] = (seq & PDI_SEQ) | (more ? PDI_MORE : 0) | (inv ? PDI_INVENTORY : 0);
         pk[1] = count;
         out.push_back(pk);
@@ -254,17 +299,26 @@ bool DescReceiver::Add(const uint8_t *b, size_t len)
 {
     if (len < 2)
         return false;
-    unsigned seq = b[0] & PDI_SEQ;
+    unsigned seq = safe::load_u8(b, len, 0) & PDI_SEQ;
     if (complete || seq != (next_seq & PDI_SEQ))
         return false;
-    bool more = (b[0] & PDI_MORE) != 0;
-    bool inv = (b[0] & PDI_INVENTORY) != 0;
-    unsigned count = b[1];
-    Rd r = {b, len, 2, false};
+    bool more = (safe::load_u8(b, len, 0) & PDI_MORE) != 0;
+    bool inv = (safe::load_u8(b, len, 0) & PDI_INVENTORY) != 0;
+    unsigned count = safe::load_u8(b, len, 1);
+    Rd r{};
+    r.b.assign(len, 0);
+    for (size_t i = 0; i < len; i++)
+    {
+        if (i >= r.b.size())
+            return false;
+        r.b.at(i) = safe::load_u8(b, len, i);
+    }
+    r.p = 2;
+    r.bad = false;
     std::vector<PlayerDesc> got;
     for (unsigned i = 0; i < count; i++)
     {
-        PlayerDesc d;
+        PlayerDesc d{};
         if (!GetEntry(r, d, inv))
             return false;
         got.push_back(d);

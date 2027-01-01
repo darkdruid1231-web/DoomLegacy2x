@@ -74,7 +74,7 @@ class Sender
     bool Gone(uint32_t ack) const;
 
   private:
-    std::deque<Bytes> tics;
+    std::vector<Bytes> tics;
     uint32_t head = 0;
 };
 
@@ -134,7 +134,7 @@ class Receiver
     };
     std::map<uint32_t, Tic> tics;
     uint32_t arrived = 0; ///< events, over the whole connection
-    std::deque<Event> events;
+    std::vector<Event> events;
     uint32_t applied = 0;
     bool active = false;
     bool paused = false;

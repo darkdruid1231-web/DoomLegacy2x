@@ -3109,13 +3109,6 @@
       "SCX0218": 1,
       "SCX0228": 4
     },
-    "src/util_base/demo_format.cpp": {
-      "SCX0022": 1,
-      "SCX0026": 1,
-      "SCX0036": 75,
-      "SCX0055": 116,
-      "SCX0215": 1
-    },
     "src/util_base/m_fixed.cpp": {
       "SCX0024": 1,
       "SCX0199": 1
@@ -3165,15 +3158,6 @@
       "SCX0218": 10,
       "SCX0228": 43
     },
-    "src/util_base/netrepair.cpp": {
-      "SCX0014": 1,
-      "SCX0016": 4,
-      "SCX0022": 1,
-      "SCX0026": 2,
-      "SCX0036": 15,
-      "SCX0177": 1,
-      "SCX0228": 10
-    },
     "src/util_base/netserver.cpp": {
       "SCX0030": 1,
       "SCX0218": 1
@@ -3189,10 +3173,6 @@
       "SCX0036": 10,
       "SCX0218": 1
     },
-    "src/util_base/palettecopy.cpp": {
-      "SCX0056": 1,
-      "SCX0228": 1
-    },
     "src/util_base/tables.cpp": {
       "SCX0024": 4,
       "SCX0036": 10,
@@ -3203,14 +3183,11 @@
       "SCX0228": 8
     },
     "src/util_base/ticstream.cpp": {
-      "SCX0026": 1,
       "SCX0028": 1,
-      "SCX0036": 15,
       "SCX0132": 1,
       "SCX0144": 2,
       "SCX0145": 2,
-      "SCX0215": 1,
-      "SCX0228": 15
+      "SCX0228": 2
     },
     "src/video/hardware/hw_bend.cpp": {
       "SCX0001": 1,
@@ -3852,5 +3829,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32816
+  "unique_sites": 32556
 }
