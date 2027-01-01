@@ -146,15 +146,15 @@ static std::vector<vec_t<fixed_t>> FindGoals(Map *m, BotNav &nav, const vec_t<fi
     std::vector<int> way = nav.Way(start, last);
     if (int(way.size()) < cv_assaultgoals.value * 14)
     {
-        // the exit is next to the start, mostly behind a door that wants a key: around through the level, as far
+        // the exit is next to the start, mostly behind a door that wants a key: around through the level, as end
         // as it goes without opening anything, or else farther
         for (const std::vector<int> &dist : {now, all})
         {
-            int far = start;
+            int end = start;
             for (int i = 0; i < nav.NumSpots(); i++)
-                if (dist[i] != BotNav::FAR_AWAY && dist[i] > dist[far] && back[i] != BotNav::FAR_AWAY)
-                    far = i;
-            const std::vector<int> out = nav.Way(start, far), home = nav.Way(far, last);
+                if (dist[i] != BotNav::FAR_AWAY && dist[i] > dist[end] && back[i] != BotNav::FAR_AWAY)
+                    end = i;
+            const std::vector<int> out = nav.Way(start, end), home = nav.Way(end, last);
             if (out.size() + home.size() <= way.size() || out.empty() || home.empty())
                 continue;
             way = out;
