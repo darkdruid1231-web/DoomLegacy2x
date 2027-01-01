@@ -20,6 +20,7 @@
 /// \file
 /// \brief Contains the Doom map converted to GL friendly format
 
+#include "safe/gl.h"
 #include <math.h>
 
 #include "doomdef.h"
@@ -45,7 +46,7 @@ HWBsp::HWBsp(int size, int bspnum) : num_planepolys(size)
     con.Drawer();     // let the user know what we are doing
     if (devparm) {
         GLenum err;
-        while ((err = glGetError()) != GL_NO_ERROR)
+        while ((err = safe::GetError()) != GL_NO_ERROR)
             CONS_Printf("GL error after con.Drawer() in HWBsp ctor: 0x%04x\n", err);
     }
     I_FinishUpdate(); // page flip or blit buffer
@@ -85,7 +86,7 @@ HWBsp::HWBsp(int size, int bspnum) : num_planepolys(size)
         con.Drawer();     // let the user know what we are doing
         if (devparm) {
             GLenum err;
-            while ((err = glGetError()) != GL_NO_ERROR)
+            while ((err = safe::GetError()) != GL_NO_ERROR)
                 CONS_Printf("GL error after con.Drawer() in HWBsp T-join: 0x%04x\n", err);
         }
         I_FinishUpdate(); // page flip or blit buffer

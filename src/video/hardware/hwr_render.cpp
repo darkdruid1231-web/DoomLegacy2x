@@ -23,6 +23,7 @@
 /// \brief New hardware renderer, using the standard HardWareRender
 /// driver DLL for Doom Legacy
 
+#include "safe/gl.h"
 #include "SDL.h"
 #include <string.h>
 
@@ -130,16 +131,16 @@ static void SetTransform(FTransform *transform)
     // CONS_Printf("SetTransform(): (%f %f) (%f %f %f)\n", transform->anglex, transform->angley,
     // transform->x, transform->y, transform->z);
 
-    glLoadIdentity();
+    safe::LoadIdentity();
     if (transform)
     {
-        glScalef(transform->scalex, transform->scaley, -transform->scalez);
-        glRotatef(transform->anglex, 1.0, 0.0, 0.0);
-        glRotatef(transform->angley + 270.0f, 0.0, 1.0, 0.0);
-        glTranslatef(-transform->x, -transform->z, -transform->y);
+        safe::Scalef(transform->scalex, transform->scaley, -transform->scalez);
+        safe::Rotatef(transform->anglex, 1.0, 0.0, 0.0);
+        safe::Rotatef(transform->angley + 270.0f, 0.0, 1.0, 0.0);
+        safe::Translatef(-transform->x, -transform->z, -transform->y);
 
-        glMatrixMode(GL_PROJECTION);
-        glLoadIdentity();
+        safe::MatrixMode(GL_PROJECTION);
+        safe::LoadIdentity();
         special_splitscreen = (transform->splitscreen && transform->fovxangle == 90.0f);
         if (special_splitscreen)
         {
@@ -155,16 +156,16 @@ static void SetTransform(FTransform *transform)
                            cv_grnearclippingplane.value * fixedtofloat,
                            cv_grfarclippingplane.value * fixedtofloat);
         }
-        // glGetDoublev(GL_PROJECTION_MATRIX, projMatrix); // added for new coronas' code (without
+        // safe::GetDoublev(GL_PROJECTION_MATRIX, projMatrix); // added for new coronas' code (without
         // depth buffer)
-        glMatrixMode(GL_MODELVIEW);
+        safe::MatrixMode(GL_MODELVIEW);
     }
     else
     {
-        glScalef(1.0, 1.0f, -1.0f);
+        safe::Scalef(1.0, 1.0f, -1.0f);
 
-        glMatrixMode(GL_PROJECTION);
-        glLoadIdentity();
+        safe::MatrixMode(GL_PROJECTION);
+        safe::LoadIdentity();
         if (special_splitscreen)
         {
             gluPerspective(53.13,
@@ -179,22 +180,22 @@ static void SetTransform(FTransform *transform)
                            cv_grnearclippingplane.value * fixedtofloat,
                            cv_grfarclippingplane.value * fixedtofloat);
         }
-        // glGetDoublev(GL_PROJECTION_MATRIX, projMatrix); // added for new coronas' code (without
+        // safe::GetDoublev(GL_PROJECTION_MATRIX, projMatrix); // added for new coronas' code (without
         // depth buffer)
-        glMatrixMode(GL_MODELVIEW);
+        safe::MatrixMode(GL_MODELVIEW);
     }
-    // glGetDoublev(GL_MODELVIEW_MATRIX, modelMatrix); // added for new coronas' code (without depth
+    // safe::GetDoublev(GL_MODELVIEW_MATRIX, modelMatrix); // added for new coronas' code (without depth
     // buffer)
 }
 
 void HWRend::RenderPlayerView(int viewnumber, PlayerInfo *player)
 {
-    glClearColor(0.5f, 1.0f, 1.0f, 0.5f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::ClearColor(0.5f, 1.0f, 1.0f, 0.5f);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LEQUAL);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthMask(GL_TRUE);
+    safe::DepthFunc(GL_LEQUAL);
 
     R.R_SetupFrame(player);
 
@@ -413,20 +414,20 @@ void HWRend::Startup()
   HWD.pfnInitVidMode(width, height, bpp);
 #else
 
-    glViewport(0, 0, vid.width, vid.height);
+    safe::Viewport(0, 0, vid.width, vid.height);
 
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
+    safe::MatrixMode(GL_PROJECTION);
+    safe::LoadIdentity();
     gluPerspective(cv_grfov.value,
                    aspect_ratio,
                    cv_grnearclippingplane.value * fixedtofloat,
                    cv_grfarclippingplane.value * fixedtofloat);
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::LoadIdentity();
 
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    glGetFloatv(GL_PROJECTION_MATRIX, projection_matrix);
+    safe::GetIntegerv(GL_VIEWPORT, viewport);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, projection_matrix);
 #endif
 
     // Now, init structures
@@ -453,11 +454,11 @@ void HWRend::Startup()
         startupdone = true;
     }
 
-    glClearColor(1.0f, 0.5f, 1.0f, 0.5f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::ClearColor(1.0f, 0.5f, 1.0f, 0.5f);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     OglSdlFinishUpdate(false);
-    glClearColor(1.0f, 0.5f, 1.0f, 0.5f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::ClearColor(1.0f, 0.5f, 1.0f, 0.5f);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     OglSdlFinishUpdate(false);
 }
 
