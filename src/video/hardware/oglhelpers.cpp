@@ -20,6 +20,7 @@
 /// \file
 /// Utility functions for OpenGL renderer.
 
+#include "safe/gl.h"
 #include "hardware/oglhelpers.hpp"
 #include "command.h"
 #include "cvars.h"
@@ -288,7 +289,7 @@ bool GLExtAvailable(const char *extension)
         return false;
 
     // Always re-query: the pointer is context-specific and becomes stale after a context switch.
-    gl_extensions = glGetString(GL_EXTENSIONS);
+    gl_extensions = safe::GetString(GL_EXTENSIONS);
 
     start = gl_extensions;
     for (;;)

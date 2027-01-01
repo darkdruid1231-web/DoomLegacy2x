@@ -18,6 +18,7 @@
 /// the finished level says where on the map each pixel is.  From there a ray goes to the light: where it
 /// hits the picture, the light is blocked.  So floors, stairs and walls all work without knowing them.
 
+#include "safe/gl.h"
 #include <algorithm>
 #include <cmath>
 
@@ -155,9 +156,9 @@ void ForgetGL()
     prog = NULL;
     tried = false;
     if (depth_tex)
-        glDeleteTextures(1, &depth_tex);
+        safe::DeleteTextures(1, &depth_tex);
     if (sampler)
-        glDeleteSamplers(1, &sampler);
+        safe::DeleteSamplers(1, &sampler);
     depth_tex = sampler = 0;
     depth_w = depth_h = 0;
 }
@@ -165,23 +166,23 @@ void ForgetGL()
 unsigned CopyDepth(const int port[4])
 {
     // The depth cannot be read while it is in use: take a copy.
-    glActiveTexture(GL_TEXTURE1);
+    safe::ActiveTexture(GL_TEXTURE1);
     if (!depth_tex)
-        glGenTextures(1, &depth_tex);
-    glBindTexture(GL_TEXTURE_2D, depth_tex);
+        safe::GenTextures(1, &depth_tex);
+    safe::BindTexture(GL_TEXTURE_2D, depth_tex);
     if (depth_w != port[2] || depth_h != port[3])
     {
         depth_w = port[2];
         depth_h = port[3];
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, depth_w, depth_h, 0, GL_DEPTH_COMPONENT,
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, depth_w, depth_h, 0, GL_DEPTH_COMPONENT,
                      GL_UNSIGNED_INT, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, port[0], port[1], depth_w, depth_h);
-    glActiveTexture(GL_TEXTURE0);
+    safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, port[0], port[1], depth_w, depth_h);
+    safe::ActiveTexture(GL_TEXTURE0);
     return depth_tex;
 }
 
@@ -201,22 +202,22 @@ static bool Ready()
     prog->Link();
     prog->Use();
     const GLuint id = prog->GetID();
-    glUniform1i(glGetUniformLocation(id, "uTex"), 0);
-    glUniform1i(glGetUniformLocation(id, "uDepth"), 1);
-    loc.port = glGetUniformLocation(id, "uPort");
-    loc.eye = glGetUniformLocation(id, "uEye");
-    loc.light = glGetUniformLocation(id, "uLight");
-    loc.foot = glGetUniformLocation(id, "uFoot");
-    loc.rect = glGetUniformLocation(id, "uRect");
-    loc.shade = glGetUniformLocation(id, "uShade");
-    loc.flip = glGetUniformLocation(id, "uFlip");
-    loc.round = glGetUniformLocation(id, "uRound");
+    safe::Uniform1i(safe::GetUniformLocation(id, "uTex"), 0);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uDepth"), 1);
+    loc.port = safe::GetUniformLocation(id, "uPort");
+    loc.eye = safe::GetUniformLocation(id, "uEye");
+    loc.light = safe::GetUniformLocation(id, "uLight");
+    loc.foot = safe::GetUniformLocation(id, "uFoot");
+    loc.rect = safe::GetUniformLocation(id, "uRect");
+    loc.shade = safe::GetUniformLocation(id, "uShade");
+    loc.flip = safe::GetUniformLocation(id, "uFlip");
+    loc.round = safe::GetUniformLocation(id, "uRound");
     // smooth, whatever filter the player likes for the picture itself
-    glGenSamplers(1, &sampler);
-    glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::GenSamplers(1, &sampler);
+    safe::SamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::SamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::SamplerParameteri(sampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::SamplerParameteri(sampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return true;
 }
 
@@ -224,30 +225,30 @@ bool Begin(const view_t &view, bool albedo)
 {
     if (!Ready())
         return false;
-    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT);
+    safe::PushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT);
     CopyDepth(view.port);
-    glBindSampler(0, sampler);
+    safe::BindSampler(0, sampler);
 
     to_albedo = albedo;
     if (albedo)
     {
         const GLenum to[] = {GL_COLOR_ATTACHMENT0, GL_NONE, GL_COLOR_ATTACHMENT2};
-        glDrawBuffers(3, to);
+        safe::DrawBuffers(3, to);
     }
     prog->Use();
-    glUniform4f(loc.port, view.port[0], view.port[1], view.port[2], view.port[3]);
-    glUniform3fv(loc.eye, 1, view.eye);
+    safe::Uniform4f(loc.port, view.port[0], view.port[1], view.port[2], view.port[3]);
+    safe::Uniform3fv(loc.eye, 1, view.eye);
     // The far sides of the space, where the level is in front of them: right from inside it too.
-    glDisable(GL_ALPHA_TEST);
-    glEnable(GL_BLEND);
-    glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_DEPTH_CLAMP);
-    glDepthFunc(GL_GEQUAL);
-    glDepthMask(GL_FALSE);
-    glEnable(GL_CULL_FACE);
-    glFrontFace(GL_CCW);
-    glCullFace(GL_FRONT);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Enable(GL_BLEND);
+    safe::BlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ZERO, GL_ONE);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::Enable(GL_DEPTH_CLAMP);
+    safe::DepthFunc(GL_GEQUAL);
+    safe::DepthMask(GL_FALSE);
+    safe::Enable(GL_CULL_FACE);
+    safe::FrontFace(GL_CCW);
+    safe::CullFace(GL_FRONT);
     return true;
 }
 
@@ -256,31 +257,31 @@ void Draw(const card_t &c)
     float p[8][3];
     if (!Space(c, p))
         return;
-    glBindTexture(GL_TEXTURE_2D, c.tex);
-    glUniform3fv(loc.light, 1, c.light);
-    glUniform3fv(loc.foot, 1, c.foot);
-    glUniform4f(loc.rect, c.left, c.top, c.width, c.height);
-    glUniform4f(loc.shade, c.strength, c.soft, c.length, c.end);
-    glUniform1f(loc.flip, c.flip);
-    glUniform1f(loc.round, c.round);
+    safe::BindTexture(GL_TEXTURE_2D, c.tex);
+    safe::Uniform3fv(loc.light, 1, c.light);
+    safe::Uniform3fv(loc.foot, 1, c.foot);
+    safe::Uniform4f(loc.rect, c.left, c.top, c.width, c.height);
+    safe::Uniform4f(loc.shade, c.strength, c.soft, c.length, c.end);
+    safe::Uniform1f(loc.flip, c.flip);
+    safe::Uniform1f(loc.round, c.round);
     // all counterclockwise from outside; the light is in front of 0 1 2 3
     static const int side[6][4] = {{0, 1, 2, 3}, {5, 4, 7, 6}, {4, 0, 3, 7}, {1, 5, 6, 2}, {4, 5, 1, 0}, {3, 2, 6, 7}};
-    glBegin(GL_QUADS);
+    safe::Begin(GL_QUADS);
     for (const auto &s : side)
         for (int i : s)
-            glVertex3fv(p[i]);
-    glEnd();
+            safe::Vertex3fv(p[i]);
+    safe::End();
 }
 
 void End()
 {
-    glBindSampler(0, 0);
+    safe::BindSampler(0, 0);
     if (to_albedo)
     {
         const GLenum all[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2};
-        glDrawBuffers(3, all);
+        safe::DrawBuffers(3, all);
     }
-    glPopAttrib();
+    safe::PopAttrib();
     ShaderProg::DisableShaders();
 }
 

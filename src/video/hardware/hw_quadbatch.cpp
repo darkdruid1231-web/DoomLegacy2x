@@ -1,5 +1,7 @@
 // hw_quadbatch.cpp — Streaming VBO quad batcher (Phase 1.2)
 
+#include "safe/gl.h"
+
 #define GL_GLEXT_PROTOTYPES 1
 #if defined(_WIN32) || defined(__MINGW32__)
 #define GLEW_STATIC
@@ -20,38 +22,38 @@ void QuadBatch::Init()
 {
     if (vao_id) return;  // already initialized
 
-    glGenVertexArrays(1, &vao_id);
-    glGenBuffers(1, &vbo_id);
+    safe::GenVertexArrays(1, &vao_id);
+    safe::GenBuffers(1, &vbo_id);
 
-    glBindVertexArray(vao_id);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_id);
+    safe::BindVertexArray(vao_id);
+    safe::BindBuffer(GL_ARRAY_BUFFER, vbo_id);
     // Pre-allocate max capacity; we will use glBufferSubData to update
-    glBufferData(GL_ARRAY_BUFFER, sizeof(staging), NULL, GL_DYNAMIC_DRAW);
+    safe::BufferData(GL_ARRAY_BUFFER, sizeof(staging), NULL, GL_DYNAMIC_DRAW);
 
     // Position at location 0 (aliases gl_Vertex in compat profile)
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
+    safe::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
                           (void*)offsetof(QuadVertex, x));
-    glEnableVertexAttribArray(0);
+    safe::EnableVertexAttribArray(0);
 
     // TexCoord at location 8 (aliases gl_MultiTexCoord0 in compat profile)
-    glVertexAttribPointer(8, 2, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
+    safe::VertexAttribPointer(8, 2, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
                           (void*)offsetof(QuadVertex, s));
-    glEnableVertexAttribArray(8);
+    safe::EnableVertexAttribArray(8);
 
     // Color at location 3 (aliases gl_Color in compat profile)
-    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
+    safe::VertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(QuadVertex),
                           (void*)offsetof(QuadVertex, r));
-    glEnableVertexAttribArray(3);
+    safe::EnableVertexAttribArray(3);
 
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::BindVertexArray(0);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
     quad_count = 0;
 }
 
 void QuadBatch::Destroy()
 {
-    if (vao_id) { glDeleteVertexArrays(1, &vao_id); vao_id = 0; }
-    if (vbo_id) { glDeleteBuffers(1, &vbo_id);       vbo_id = 0; }
+    if (vao_id) { safe::DeleteVertexArrays(1, &vao_id); vao_id = 0; }
+    if (vbo_id) { safe::DeleteBuffers(1, &vbo_id);       vbo_id = 0; }
     quad_count = 0;
 }
 
@@ -75,18 +77,18 @@ void QuadBatch::Flush()
     // Save current VAO binding — Flush() uses its own VAO but immediate
     // mode rendering (glBegin/glEnd) depends on the default VAO binding.
     GLint saved_vao = 0;
-    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &saved_vao);
+    safe::GetIntegerv(GL_VERTEX_ARRAY_BINDING, &saved_vao);
 
     int vert_count = quad_count * 4;
-    glBindVertexArray(vao_id);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_id);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, vert_count * sizeof(QuadVertex), staging);
-    glDrawArrays(GL_QUADS, 0, vert_count);
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::BindVertexArray(vao_id);
+    safe::BindBuffer(GL_ARRAY_BUFFER, vbo_id);
+    safe::BufferSubData(GL_ARRAY_BUFFER, 0, vert_count * sizeof(QuadVertex), staging);
+    safe::DrawArrays(GL_QUADS, 0, vert_count);
+    safe::BindVertexArray(0);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
 
     // Restore previous VAO binding so immediate mode continues to work.
-    glBindVertexArray(saved_vao);
+    safe::BindVertexArray(saved_vao);
 
     quad_count = 0;
 }

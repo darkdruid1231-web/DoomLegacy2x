@@ -20,6 +20,7 @@
 /// \file
 /// \brief Quake III MD3 models.
 
+#include "safe/gl.h"
 #include <math.h>
 #include <string.h>
 
@@ -370,7 +371,7 @@ void MD3_t::DrawInterpolated(MD3_animstate *st)
         GLfloat s, t;
 
         mesh->material->GLUse();
-        glBegin(GL_TRIANGLES);
+        safe::Begin(GL_TRIANGLES);
         for (i = 0; i < n; i++)
         {
             // TODO display lists? for each frame?
@@ -398,13 +399,13 @@ void MD3_t::DrawInterpolated(MD3_animstate *st)
 
                 s = mesh->texcoords[index].s;
                 t = mesh->texcoords[index].t;
-                glTexCoord2f(s, t);
+                safe::TexCoord2f(s, t);
 
-                glNormal3fv(norm);
-                glVertex3fv(v);
+                safe::Normal3fv(norm);
+                safe::Vertex3fv(v);
             }
         }
-        glEnd();
+        safe::End();
     }
 }
 
@@ -457,14 +458,14 @@ MD3_animstate *MD3_t::DrawRecursive(MD3_animstate *st, float pitch)
             m[14] = trans[2];
             m[15] = 1;
 
-            glPushMatrix();
-            glMultMatrixf(m);
+            safe::PushMatrix();
+            safe::MultMatrixf(m);
             st++; // important! st must be an array of animstates big enough for the
             // entire linked submodel complex! Not a very easy system, but should work...
             // Note the order in which the models have been linked to one another
-            glRotatef(-0.5 * pitch, 0, 1, 0);
+            safe::Rotatef(-0.5 * pitch, 0, 1, 0);
             st = mp->DrawRecursive(st, pitch);
-            glPopMatrix();
+            safe::PopMatrix();
         }
     }
 
@@ -753,9 +754,9 @@ bool modelpres_t::Draw(const Actor *p)
 {
     Update(p->mp->maptic);
 
-    glFrontFace(GL_CW); // MD3s use this winding
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
+    safe::FrontFace(GL_CW); // MD3s use this winding
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::PushMatrix();
 
     vec_t<fixed_t> pos = p->pos;
 
@@ -763,16 +764,16 @@ bool modelpres_t::Draw(const Actor *p)
 
     // TODO what is the correct floorlevel offset? Theoretically there
     // should be a tag_floor, but haven't seen one yet in any model. 24 seems to work.
-    glTranslatef(pos.x.Float(),
+    safe::Translatef(pos.x.Float(),
                  pos.y.Float(),
                  pos.z.Float() + Q2D_scale * (mdl->legs.frames[st->frame].origin[2] + 24));
-    glScalef(Q2D_scale, Q2D_scale, Q2D_scale);
-    glRotatef(Degrees(p->yaw), 0, 0, 1);
+    safe::Scalef(Q2D_scale, Q2D_scale, Q2D_scale);
+    safe::Rotatef(Degrees(p->yaw), 0, 0, 1);
     // TODO yaw for head and torso, directed leg animation
     mdl->legs.DrawRecursive(&st[0], DegreesSigned(p->pitch));
 
-    glPopMatrix();
-    glFrontFace(GL_CCW);
+    safe::PopMatrix();
+    safe::FrontFace(GL_CCW);
     return true;
 }
 

@@ -15,6 +15,7 @@
 ///
 /// The work is done once for each texture, so a frame costs no more than with a texture pack.
 
+#include "safe/gl.h"
 #include <algorithm>
 #include <initializer_list>
 #include <string>
@@ -217,8 +218,8 @@ void ForgetGL()
     }
     if (works)
     {
-        glDeleteFramebuffers(1, &fbo);
-        glDeleteVertexArrays(1, &vao);
+        safe::DeleteFramebuffers(1, &fbo);
+        safe::DeleteVertexArrays(1, &vao);
     }
     works = tried = false;
 }
@@ -244,8 +245,8 @@ static void Prepare()
         progs[i]->AttachShader(f);
         progs[i]->Link();
     }
-    glGenFramebuffers(1, &fbo);
-    glGenVertexArrays(1, &vao);
+    safe::GenFramebuffers(1, &fbo);
+    safe::GenVertexArrays(1, &vao);
     works = true;
 }
 
@@ -260,28 +261,28 @@ bool Possible(int width, int height)
 static GLuint Make(GLenum format, int w, int h)
 {
     GLuint t;
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    safe::GenTextures(1, &t);
+    safe::BindTexture(GL_TEXTURE_2D, t);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     return t;
 }
 
 static void Pass(int prog, GLuint target, int w, int h, std::initializer_list<GLuint> in, bool tiles)
 {
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
-    glViewport(0, 0, w, h);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+    safe::Viewport(0, 0, w, h);
     int unit = 0;
     for (GLuint t : in)
     {
-        glActiveTexture(GL_TEXTURE0 + unit++);
-        glBindTexture(GL_TEXTURE_2D, t);
+        safe::ActiveTexture(GL_TEXTURE0 + unit++);
+        safe::BindTexture(GL_TEXTURE_2D, t);
     }
     progs[prog]->Use();
     const GLuint id = progs[prog]->GetID();
-    glUniform1i(glGetUniformLocation(id, "uTiles"), tiles);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uTiles"), tiles);
+    safe::DrawArrays(GL_TRIANGLES, 0, 3);
 }
 
 GLuint Redraw(GLuint tex, int width, int height, bool tiles)
@@ -290,34 +291,34 @@ GLuint Redraw(GLuint tex, int width, int height, bool tiles)
         return 0;
     const int w = width * SCALE, h = height * SCALE;
     GLint max = 0;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
+    safe::GetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
     if (w > max || h > max)
         return 0;
 
     // This happens in the middle of a frame, when something new comes into view.
     GLint old_fbo, old_prog, old_vao;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
-    glGetIntegerv(GL_CURRENT_PROGRAM, &old_prog);
-    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &old_vao);
-    glPushAttrib(GL_ALL_ATTRIB_BITS);
-    glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_CULL_FACE);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glBindVertexArray(vao);
+    safe::GetIntegerv(GL_FRAMEBUFFER_BINDING, &old_fbo);
+    safe::GetIntegerv(GL_CURRENT_PROGRAM, &old_prog);
+    safe::GetIntegerv(GL_VERTEX_ARRAY_BINDING, &old_vao);
+    safe::PushAttrib(GL_ALL_ATTRIB_BITS);
+    safe::Disable(GL_BLEND);
+    safe::Disable(GL_DEPTH_TEST);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_SCISSOR_TEST);
+    safe::Disable(GL_STENCIL_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    safe::PolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    safe::BindVertexArray(vao);
 
-    glActiveTexture(GL_TEXTURE0);
+    safe::ActiveTexture(GL_TEXTURE0);
     const GLuint edges = Make(GL_RGBA16F, width, height), missing = Make(GL_RGBA16F, width, height);
     GLuint a = Make(GL_RGBA16F, w, h), b = Make(GL_RGBA16F, w, h);
     GLuint result = Make(GL_RGBA8, w, h);
 
     Pass(EDGES, edges, width, height, {tex}, tiles);
-    bool fine = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    bool fine = safe::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     Pass(ALONG, a, w, h, {tex, edges}, tiles);
     for (int i = 0; i < 3; i++)
     {
@@ -331,24 +332,24 @@ GLuint Redraw(GLuint tex, int width, int height, bool tiles)
         std::swap(a, b);
     }
     Pass(FINISH, result, w, h, {tex, a, edges}, tiles);
-    fine = fine && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    fine = fine && safe::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, old_fbo);
-    glUseProgram(old_prog);
-    glBindVertexArray(old_vao);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, result);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glPopAttrib();
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, old_fbo);
+    safe::UseProgram(old_prog);
+    safe::BindVertexArray(old_vao);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::BindTexture(GL_TEXTURE_2D, result);
+    safe::GenerateMipmap(GL_TEXTURE_2D);
+    safe::PopAttrib();
 
     const GLuint work[] = {edges, missing, a, b};
-    glDeleteTextures(4, work);
+    safe::DeleteTextures(4, work);
     if (!fine)
     {
         ForgetGL();
         tried = true;
-        glDeleteTextures(1, &result);
+        safe::DeleteTextures(1, &result);
         result = 0;
         CONS_Printf("The graphics chip cannot redraw textures.\n");
     }

@@ -21,6 +21,8 @@
 /// \file
 /// \brief Manage OpenGL geometry
 
+#include "safe/gl.h"
+
 #if defined(__MACOS__) || defined(__APPLE_CC__)
 #include <OpenGL/gl.h>
 #include <OpenGL/glext.h>
@@ -36,7 +38,7 @@
 #ifndef NO_OPENGL
 
 #ifdef __WIN32__
-#define glClientActiveTexture(x)
+#define GL_CLIENT_ACTIVE_TEXTURE_STUB 1
 #warning glClientActiveTexture must be fixed!
 #endif
 
@@ -70,13 +72,13 @@ Geometry::~Geometry()
     UnrefDelete(primitive_type);
     UnrefDelete(indices);
 
-    if (vao_id)    { glDeleteVertexArrays(1, &vao_id);    vao_id    = 0; }
-    if (vbo_vertex){ glDeleteBuffers(1, &vbo_vertex);      vbo_vertex= 0; }
-    if (vbo_normal){ glDeleteBuffers(1, &vbo_normal);      vbo_normal= 0; }
-    if (vbo_color) { glDeleteBuffers(1, &vbo_color);       vbo_color = 0; }
-    if (ebo_id)    { glDeleteBuffers(1, &ebo_id);          ebo_id    = 0; }
+    if (vao_id)    { safe::DeleteVertexArrays(1, &vao_id);    vao_id    = 0; }
+    if (vbo_vertex){ safe::DeleteBuffers(1, &vbo_vertex);      vbo_vertex= 0; }
+    if (vbo_normal){ safe::DeleteBuffers(1, &vbo_normal);      vbo_normal= 0; }
+    if (vbo_color) { safe::DeleteBuffers(1, &vbo_color);       vbo_color = 0; }
+    if (ebo_id)    { safe::DeleteBuffers(1, &ebo_id);          ebo_id    = 0; }
     for (int i = 0; i < State::MAX_TEXTURE_UNITS; i++)
-        if (vbo_texcoords[i]) { glDeleteBuffers(1, &vbo_texcoords[i]); vbo_texcoords[i] = 0; }
+        if (vbo_texcoords[i]) { safe::DeleteBuffers(1, &vbo_texcoords[i]); vbo_texcoords[i] = 0; }
 }
 
 void Geometry::EnableArrays()
@@ -85,14 +87,14 @@ void Geometry::EnableArrays()
     {
         if (vertex_array != last_vertex_array)
         {
-            glEnableClientState(
+            safe::EnableClientState(
                 GL_VERTEX_ARRAY); // TODO: do that only if last_vertex_array was null
-            glVertexPointer(3, GL_FLOAT, 0, vertex_array);
+            safe::VertexPointer(3, GL_FLOAT, 0, vertex_array);
         }
     }
     else
     {
-        glDisableClientState(GL_VERTEX_ARRAY);
+        safe::DisableClientState(GL_VERTEX_ARRAY);
         CONS_Printf("Warning: no vertex array defined.\n");
         return;
     }
@@ -105,15 +107,19 @@ void Geometry::EnableArrays()
             if (tex_coord_arrays[i] !=
                 last_tex_coord_arrays[i]) // TODO: do that only if last_tex_coord_arrays[i] was null
             {
-                glClientActiveTexture(GL_TEXTURE0 + i);
-                glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-                glTexCoordPointer(2, GL_FLOAT, 0, tex_coord_arrays[i]);
+#ifndef GL_CLIENT_ACTIVE_TEXTURE_STUB
+                safe::ClientActiveTexture(GL_TEXTURE0 + i);
+#endif
+                safe::EnableClientState(GL_TEXTURE_COORD_ARRAY);
+                safe::TexCoordPointer(2, GL_FLOAT, 0, tex_coord_arrays[i]);
             }
         }
         else if (last_tex_coord_arrays[i])
         {
-            glClientActiveTexture(GL_TEXTURE0 + i);
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+#ifndef GL_CLIENT_ACTIVE_TEXTURE_STUB
+            safe::ClientActiveTexture(GL_TEXTURE0 + i);
+#endif
+            safe::DisableClientState(GL_TEXTURE_COORD_ARRAY);
         }
         last_tex_coord_arrays[i] = tex_coord_arrays[i];
     }
@@ -122,13 +128,13 @@ void Geometry::EnableArrays()
     {
         if (color_array != last_color_array) // TODO: do that only if last_color_array was null
         {
-            glEnableClientState(GL_COLOR_ARRAY);
-            glColorPointer(4, GL_UNSIGNED_BYTE, 0, color_array);
+            safe::EnableClientState(GL_COLOR_ARRAY);
+            safe::ColorPointer(4, GL_UNSIGNED_BYTE, 0, color_array);
         }
     }
     else if (last_color_array)
     {
-        glDisableClientState(GL_COLOR_ARRAY);
+        safe::DisableClientState(GL_COLOR_ARRAY);
     }
     last_color_array = color_array;
 
@@ -136,14 +142,14 @@ void Geometry::EnableArrays()
     {
         if (normal_array != last_normal_array)
         {
-            glEnableClientState(
+            safe::EnableClientState(
                 GL_NORMAL_ARRAY); // TODO: do that only if last_normal_array was null
-            glNormalPointer(GL_FLOAT, 0, normal_array);
+            safe::NormalPointer(GL_FLOAT, 0, normal_array);
         }
     }
     else if (last_normal_array)
     {
-        glDisableClientState(GL_NORMAL_ARRAY);
+        safe::DisableClientState(GL_NORMAL_ARRAY);
     }
     last_normal_array = normal_array;
 }
@@ -266,22 +272,24 @@ void Geometry::DisableArrays()
 {
     if (last_vertex_array)
     {
-        glDisableClientState(GL_VERTEX_ARRAY);
+        safe::DisableClientState(GL_VERTEX_ARRAY);
     }
     if (last_color_array)
     {
-        glDisableClientState(GL_COLOR_ARRAY);
+        safe::DisableClientState(GL_COLOR_ARRAY);
     }
     if (last_normal_array)
     {
-        glDisableClientState(GL_NORMAL_ARRAY);
+        safe::DisableClientState(GL_NORMAL_ARRAY);
     }
     for (int i = 0; i < State::MAX_TEXTURE_UNITS; i++)
     {
         if (last_tex_coord_arrays[i])
         {
-            glClientActiveTexture(GL_TEXTURE0 + i);
-            glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+#ifndef GL_CLIENT_ACTIVE_TEXTURE_STUB
+            safe::ClientActiveTexture(GL_TEXTURE0 + i);
+#endif
+            safe::DisableClientState(GL_TEXTURE_COORD_ARRAY);
         }
     }
 }
@@ -334,52 +342,52 @@ void Geometry::BuildOrUpdateVBOs()
     int vertex_count = max_idx + 1;
 
     if (!vao_id) {
-        glGenVertexArrays(1, &vao_id);
-        glGenBuffers(1, &vbo_vertex);
-        glGenBuffers(1, &ebo_id);
+        safe::GenVertexArrays(1, &vao_id);
+        safe::GenBuffers(1, &vbo_vertex);
+        safe::GenBuffers(1, &ebo_id);
     }
 
-    glBindVertexArray(vao_id);
+    safe::BindVertexArray(vao_id);
 
     // Position at attrib location 0 (aliases gl_Vertex in GL 3.3 compat)
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_vertex);
-    glBufferData(GL_ARRAY_BUFFER, vertex_count * 3 * sizeof(GLfloat), vertex_array, GL_DYNAMIC_DRAW);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
-    glEnableVertexAttribArray(0);
+    safe::BindBuffer(GL_ARRAY_BUFFER, vbo_vertex);
+    safe::BufferData(GL_ARRAY_BUFFER, vertex_count * 3 * sizeof(GLfloat), vertex_array, GL_DYNAMIC_DRAW);
+    safe::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
+    safe::EnableVertexAttribArray(0);
 
     // TexCoord0 at attrib location 8 (aliases gl_MultiTexCoord0 in GL 3.3 compat)
     if (tex_coord_arrays[0]) {
-        if (!vbo_texcoords[0]) glGenBuffers(1, &vbo_texcoords[0]);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo_texcoords[0]);
-        glBufferData(GL_ARRAY_BUFFER, vertex_count * 2 * sizeof(GLfloat), tex_coord_arrays[0], GL_DYNAMIC_DRAW);
-        glVertexAttribPointer(8, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
-        glEnableVertexAttribArray(8);
+        if (!vbo_texcoords[0]) safe::GenBuffers(1, &vbo_texcoords[0]);
+        safe::BindBuffer(GL_ARRAY_BUFFER, vbo_texcoords[0]);
+        safe::BufferData(GL_ARRAY_BUFFER, vertex_count * 2 * sizeof(GLfloat), tex_coord_arrays[0], GL_DYNAMIC_DRAW);
+        safe::VertexAttribPointer(8, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
+        safe::EnableVertexAttribArray(8);
     }
 
     // Normal at attrib location 2 (aliases gl_Normal in GL 3.3 compat)
     if (normal_array) {
-        if (!vbo_normal) glGenBuffers(1, &vbo_normal);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo_normal);
-        glBufferData(GL_ARRAY_BUFFER, vertex_count * 3 * sizeof(GLfloat), normal_array, GL_DYNAMIC_DRAW);
-        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
-        glEnableVertexAttribArray(2);
+        if (!vbo_normal) safe::GenBuffers(1, &vbo_normal);
+        safe::BindBuffer(GL_ARRAY_BUFFER, vbo_normal);
+        safe::BufferData(GL_ARRAY_BUFFER, vertex_count * 3 * sizeof(GLfloat), normal_array, GL_DYNAMIC_DRAW);
+        safe::VertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, (void*)0);
+        safe::EnableVertexAttribArray(2);
     }
 
     // Color at attrib location 3 (aliases gl_Color in GL 3.3 compat)
     if (color_array) {
-        if (!vbo_color) glGenBuffers(1, &vbo_color);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo_color);
-        glBufferData(GL_ARRAY_BUFFER, vertex_count * sizeof(GLuint), color_array, GL_DYNAMIC_DRAW);
-        glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 0, (void*)0);
-        glEnableVertexAttribArray(3);
+        if (!vbo_color) safe::GenBuffers(1, &vbo_color);
+        safe::BindBuffer(GL_ARRAY_BUFFER, vbo_color);
+        safe::BufferData(GL_ARRAY_BUFFER, vertex_count * sizeof(GLuint), color_array, GL_DYNAMIC_DRAW);
+        safe::VertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 0, (void*)0);
+        safe::EnableVertexAttribArray(3);
     }
 
     // Element buffer (stored in VAO state)
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_id);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, total_indices * sizeof(GLushort), indices, GL_DYNAMIC_DRAW);
+    safe::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_id);
+    safe::BufferData(GL_ELEMENT_ARRAY_BUFFER, total_indices * sizeof(GLushort), indices, GL_DYNAMIC_DRAW);
 
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::BindVertexArray(0);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
     vbo_dirty = false;
 }
 
@@ -389,14 +397,14 @@ void Geometry::Draw()
         BuildOrUpdateVBOs();
 
     if (vao_id) {
-        glBindVertexArray(vao_id);
+        safe::BindVertexArray(vao_id);
         size_t byte_offset = 0;
         for (int i = 0; i < num_primitives; i++) {
-            glDrawElements(primitive_type ? primitive_type[i] : GL_TRIANGLE_STRIP,
+            safe::DrawElements(primitive_type ? primitive_type[i] : GL_TRIANGLE_STRIP,
                            primitive_length[i], GL_UNSIGNED_SHORT, (void*)byte_offset);
             byte_offset += primitive_length[i] * sizeof(GLushort);
         }
-        glBindVertexArray(0);
+        safe::BindVertexArray(0);
         // Clear static tracking (VAO path doesn't use legacy client arrays)
         last_vertex_array = 0;
         for (int i = 0; i < State::MAX_TEXTURE_UNITS; i++) last_tex_coord_arrays[i] = 0;
@@ -407,7 +415,7 @@ void Geometry::Draw()
         EnableArrays();
         GLushort *indices_ptr = this->indices;
         for (int i = 0; i < num_primitives; i++) {
-            glDrawElements(primitive_type ? primitive_type[i] : GL_TRIANGLE_STRIP,
+            safe::DrawElements(primitive_type ? primitive_type[i] : GL_TRIANGLE_STRIP,
                            primitive_length[i], GL_UNSIGNED_SHORT, indices_ptr);
             indices_ptr += primitive_length[i];
         }

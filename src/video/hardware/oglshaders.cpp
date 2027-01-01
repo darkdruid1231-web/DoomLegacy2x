@@ -20,6 +20,7 @@
 /// \file
 /// \brief GLSL shader implementation.
 
+#include "safe/gl.h"
 #include "hardware/oglshaders.h"
 
 shader_cache_t shaders;
@@ -47,11 +48,11 @@ ShaderProg *normalmap_shaderprog = NULL;
 
 static void PrintError()
 {
-    GLenum err = glGetError();
+    GLenum err = safe::GetError();
     while (err != GL_NO_ERROR)
     {
         CONS_Printf("OpenGL error: %s\n", gluErrorString(err));
-        err = glGetError();
+        err = safe::GetError();
     }
 }
 
@@ -80,22 +81,22 @@ Shader::Shader(const char *n, const char *code, bool vertex_shader)
 Shader::~Shader()
 {
     if (shader_id != NOSHADER)
-        glDeleteShader(shader_id);
+        safe::DeleteShader(shader_id);
 }
 
 void Shader::Compile(const char *code, int len)
 {
-    shader_id = glCreateShader(type);
+    shader_id = safe::CreateShader(type);
     PrintError();
-    glShaderSource(shader_id, 1, &code, &len);
+    safe::ShaderSource(shader_id, 1, &code, &len);
     PrintError();
-    glCompileShader(shader_id);
+    safe::CompileShader(shader_id);
     PrintError();
 
     PrintInfoLog();
 
     GLint status = 0;
-    glGetShaderiv(shader_id, GL_COMPILE_STATUS, &status);
+    safe::GetShaderiv(shader_id, GL_COMPILE_STATUS, &status);
     ready = (status == GL_TRUE);
     if (!ready)
         CONS_Printf("Shader '%s' would not compile.\n", name);
@@ -104,13 +105,13 @@ void Shader::Compile(const char *code, int len)
 void Shader::PrintInfoLog()
 {
     int len = 0;
-    glGetShaderiv(shader_id, GL_INFO_LOG_LENGTH, &len);
+    safe::GetShaderiv(shader_id, GL_INFO_LOG_LENGTH, &len);
 
     if (len > 0)
     {
         char *log = static_cast<char *>(Z_Malloc(len, PU_DAVE, NULL));
         int chars = 0;
-        glGetShaderInfoLog(shader_id, len, &chars, log);
+        safe::GetShaderInfoLog(shader_id, len, &chars, log);
         CONS_Printf("Shader '%s' InfoLog: %s\n", name, log);
         Z_Free(log);
     }
@@ -118,18 +119,18 @@ void Shader::PrintInfoLog()
 
 ShaderProg::ShaderProg(const char *n) : cacheitem_t(n)
 {
-    prog_id = glCreateProgram();
+    prog_id = safe::CreateProgram();
     PrintError();
 }
 
 ShaderProg::~ShaderProg()
 {
-    glDeleteProgram(prog_id);
+    safe::DeleteProgram(prog_id);
 }
 
 void ShaderProg::DisableShaders()
 {
-    glUseProgram(0);
+    safe::UseProgram(0);
 }
 
 static ShaderProg *plain_prog = NULL;
@@ -195,14 +196,14 @@ static void MakeNoise()
         r = r * 1664525 + 1013904223;
         c = r >> 24;
     }
-    glActiveTexture(GL_TEXTURE0 + 9);
-    glGenTextures(1, &noise_tex);
-    glBindTexture(GL_TEXTURE_2D, noise_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED, GL_UNSIGNED_BYTE, v.data());
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glActiveTexture(GL_TEXTURE0);
+    safe::ActiveTexture(GL_TEXTURE0 + 9);
+    safe::GenTextures(1, &noise_tex);
+    safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED, GL_UNSIGNED_BYTE, v.data());
+    safe::GenerateMipmap(GL_TEXTURE_2D);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::ActiveTexture(GL_TEXTURE0);
 }
 
 static GLint plain_fog, plain_grain; ///< its uniforms
@@ -219,10 +220,10 @@ static void NeedPlain()
     plain_prog->Link();
     plain_prog->Use();
     const GLuint id = plain_prog->GetID();
-    plain_fog = glGetUniformLocation(id, "uFog");
-    plain_grain = glGetUniformLocation(id, "uGrain");
-    glUniform1i(glGetUniformLocation(id, "tex0"), 0);
-    glUniform1i(glGetUniformLocation(id, "uNoise"), 9);
+    plain_fog = safe::GetUniformLocation(id, "uFog");
+    plain_grain = safe::GetUniformLocation(id, "uGrain");
+    safe::Uniform1i(safe::GetUniformLocation(id, "tex0"), 0);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 9);
 }
 
 void ShaderProg::ForgetPlain()
@@ -231,7 +232,7 @@ void ShaderProg::ForgetPlain()
         return;
     delete plain_prog;
     plain_prog = NULL;
-    glDeleteTextures(1, &noise_tex);
+    safe::DeleteTextures(1, &noise_tex);
 }
 
 void ShaderProg::SetPlain(bool on)
@@ -241,7 +242,7 @@ void ShaderProg::SetPlain(bool on)
     {
         NeedPlain();
         plain_prog->Use();
-        glUniform1f(plain_fog, cv_grfog.value ? 1.0f : 0.0f);
+        safe::Uniform1f(plain_fog, cv_grfog.value ? 1.0f : 0.0f);
     }
 }
 
@@ -250,35 +251,35 @@ void ShaderProg::UsePlain(float width, float height)
     const float grain = width > 0 ? cv_grgrain.value / 100.0f : 0;
     if (!plain_on && grain <= 0)
     {
-        glUseProgram(0);
+        safe::UseProgram(0);
         return;
     }
     NeedPlain();
     plain_prog->Use();
-    glUniform3f(plain_grain, width, height, grain);
+    safe::Uniform3f(plain_grain, width, height, grain);
     if (!plain_on)
-        glUniform1f(plain_fog, glIsEnabled(GL_FOG) ? 1.0f : 0.0f);
+        safe::Uniform1f(plain_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     if (grain > 0)
     {
-        glActiveTexture(GL_TEXTURE0 + 9);
-        glBindTexture(GL_TEXTURE_2D, noise_tex);
-        glActiveTexture(GL_TEXTURE0);
+        safe::ActiveTexture(GL_TEXTURE0 + 9);
+        safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+        safe::ActiveTexture(GL_TEXTURE0);
     }
 }
 
 void ShaderProg::AttachShader(Shader *s)
 {
-    glAttachShader(prog_id, s->GetID());
+    safe::AttachShader(prog_id, s->GetID());
     PrintError();
 }
 
 void ShaderProg::Link()
 {
-    glLinkProgram(prog_id);
+    safe::LinkProgram(prog_id);
     PrintError();
 
     GLint status = 0;
-    glGetProgramiv(prog_id, GL_LINK_STATUS, &status);
+    safe::GetProgramiv(prog_id, GL_LINK_STATUS, &status);
     PrintError();
     if (status == GL_FALSE)
         CONS_Printf("Shader program '%s' could not be linked.\n", name);
@@ -322,20 +323,20 @@ void ShaderProg::Link()
 
     // find locations for shader variables (-1 is fine for unused uniforms)
     for (int k = 0; k < num_uniforms; k++)
-        *uniforms[k].location = glGetUniformLocation(prog_id, uniforms[k].name);
+        *uniforms[k].location = safe::GetUniformLocation(prog_id, uniforms[k].name);
     PrintError(); // after glGetUniformLocation loop
 
     for (int k = 0; k < 1; k++)
-        *attribs[k].location = glGetAttribLocation(prog_id, attribs[k].name);
+        *attribs[k].location = safe::GetAttribLocation(prog_id, attribs[k].name);
     PrintError(); // after glGetAttribLocation
     // Note: loc.tangent == -1 is fine; shaders using derivative TBN don't need it.
 
     // Bind MatrixBlock uniform block to binding point 0
-    GLuint block_idx = glGetUniformBlockIndex(prog_id, "MatrixBlock");
+    GLuint block_idx = safe::GetUniformBlockIndex(prog_id, "MatrixBlock");
     PrintError(); // after glGetUniformBlockIndex
     if (block_idx != GL_INVALID_INDEX)
     {
-        glUniformBlockBinding(prog_id, block_idx, 0);
+        safe::UniformBlockBinding(prog_id, block_idx, 0);
         PrintError(); // after glUniformBlockBinding
     }
 
@@ -347,41 +348,41 @@ void ShaderProg::Link()
     // the next drain point.  Only validate on successfully linked programs.
     if (status == GL_TRUE)
     {
-        glUseProgram(prog_id);
+        safe::UseProgram(prog_id);
         SetSamplerUniforms();
         PrintError(); // drain any errors from SetSamplerUniforms
-        glValidateProgram(prog_id);
+        safe::ValidateProgram(prog_id);
         PrintError(); // drain any GL error glValidateProgram placed in the queue
         PrintInfoLog();
         PrintError();
-        glUseProgram(0);
+        safe::UseProgram(0);
     }
 }
 
 void ShaderProg::Use()
 {
-    glUseProgram(prog_id);
+    safe::UseProgram(prog_id);
 }
 
 void ShaderProg::SetUniforms()
 {
     // only call after linking!
-    // set uniform vars (per-primitive vars, ie. only changed outside glBegin()..glEnd())
-    glUniform1i(loc.tex0, 0);
-    glUniform1i(loc.tex1, 1);
+    // set uniform vars (per-primitive vars, ie. only changed outside safe::Begin()..safe::End())
+    safe::Uniform1i(loc.tex0, 0);
+    safe::Uniform1i(loc.tex1, 1);
     if (oglrenderer->mp)
-        glUniform1f(loc.time, oglrenderer->mp->maptic / 60.0);
-    glUniform1f(loc.normalmap_strength, cv_grnormalmapstrength.value / 10.0f);
+        safe::Uniform1f(loc.time, oglrenderer->mp->maptic / 60.0);
+    safe::Uniform1f(loc.normalmap_strength, cv_grnormalmapstrength.value / 10.0f);
 }
 
 void ShaderProg::SetPerMaterialUniforms(float glossiness, float specularlevel)
 {
-    if (loc.glossiness    >= 0) glUniform1f(loc.glossiness,    glossiness);
-    if (loc.specularlevel >= 0) glUniform1f(loc.specularlevel, specularlevel);
+    if (loc.glossiness    >= 0) safe::Uniform1f(loc.glossiness,    glossiness);
+    if (loc.specularlevel >= 0) safe::Uniform1f(loc.specularlevel, specularlevel);
     if (loc.uSpecularMaterial >= 0)
     {
         float v[2] = {glossiness, specularlevel};
-        glUniform2fv(loc.uSpecularMaterial, 1, v);
+        safe::Uniform2fv(loc.uSpecularMaterial, 1, v);
     }
 }
 
@@ -391,36 +392,36 @@ void ShaderProg::SetDynamicLights(const float *eyePositions4, const float *color
     if (count > MAX_SHADER_LIGHTS) count = MAX_SHADER_LIGHTS;
 
     if (loc.uDynLightCount >= 0)
-        glUniform1i(loc.uDynLightCount, count);
+        safe::Uniform1i(loc.uDynLightCount, count);
     if (count > 0)
     {
         if (loc.uDynLightPos   >= 0 && eyePositions4)
-            glUniform4fv(loc.uDynLightPos,   count, eyePositions4);
+            safe::Uniform4fv(loc.uDynLightPos,   count, eyePositions4);
         if (loc.uDynLightColor >= 0 && colors3)
-            glUniform3fv(loc.uDynLightColor, count, colors3);
+            safe::Uniform3fv(loc.uDynLightColor, count, colors3);
     }
 }
 
 void ShaderProg::SetFog(const float *color3, float start, float end)
 {
     if (loc.uFogColor >= 0 && color3)
-        glUniform3fv(loc.uFogColor, 1, color3);
+        safe::Uniform3fv(loc.uFogColor, 1, color3);
     if (loc.uFogStart >= 0)
-        glUniform1f(loc.uFogStart, start);
+        safe::Uniform1f(loc.uFogStart, start);
     if (loc.uFogEnd >= 0)
-        glUniform1f(loc.uFogEnd, end);
+        safe::Uniform1f(loc.uFogEnd, end);
 }
 
 void ShaderProg::SetShadow(GLuint shadow_tex_unit, const float *shadowMatrix16, int shadowActive)
 {
     if (loc.uShadowActive >= 0)
-        glUniform1i(loc.uShadowActive, shadowActive);
+        safe::Uniform1i(loc.uShadowActive, shadowActive);
     if (shadowActive && shadowMatrix16)
     {
         if (loc.uShadowMatrix >= 0)
-            glUniformMatrix4fv(loc.uShadowMatrix, 1, GL_FALSE, shadowMatrix16);
+            safe::UniformMatrix4fv(loc.uShadowMatrix, 1, GL_FALSE, shadowMatrix16);
         if (loc.uShadowMap >= 0)
-            glUniform1i(loc.uShadowMap, (GLint)shadow_tex_unit);
+            safe::Uniform1i(loc.uShadowMap, (GLint)shadow_tex_unit);
     }
 }
 
@@ -428,22 +429,22 @@ void ShaderProg::SetSamplerUniforms()
 {
     // Wire sampler uniforms to texture units. Safe to call before a map is loaded
     // (unlike SetUniforms which reads oglrenderer->mp->maptic).
-    glUniform1i(loc.tex0, 0);
-    glUniform1i(loc.tex1, 1);
+    safe::Uniform1i(loc.tex0, 0);
+    safe::Uniform1i(loc.tex1, 1);
     // PBR map units — glGetUniformLocation returns -1 if not in shader, glUniform1i ignores -1
-    glUniform1i(loc.tex2, 2);
-    glUniform1i(loc.tex3, 3);
-    glUniform1i(loc.tex4, 4);
-    glUniform1i(loc.tex5, 5);
-    glUniform1i(loc.tex6, 6);
-    glUniform1i(loc.tex7, 7);
+    safe::Uniform1i(loc.tex2, 2);
+    safe::Uniform1i(loc.tex3, 3);
+    safe::Uniform1i(loc.tex4, 4);
+    safe::Uniform1i(loc.tex5, 5);
+    safe::Uniform1i(loc.tex6, 6);
+    safe::Uniform1i(loc.tex7, 7);
     // Shadow sampler must always be wired to unit 8 so sampler2DShadow
     // never aliases the same unit as a sampler2D (tex0-tex7 on units 0-7).
     // Some Windows drivers crash or produce UB when two different sampler
     // types refer to the same texture image unit, even if the shadow branch
     // is not executed.
     if (loc.uShadowMap >= 0)
-        glUniform1i(loc.uShadowMap, 8);
+        safe::Uniform1i(loc.uShadowMap, 8);
 }
 
 void ShaderProg::SetFpSamplerUniforms()
@@ -461,27 +462,27 @@ void ShaderProg::SetFpSamplerUniforms()
     };
     for (int i = 0; i < 8; i++)
     {
-        GLint uloc = glGetUniformLocation(prog_id, map[i].name);
-        if (uloc >= 0) glUniform1i(uloc, map[i].unit);
+        GLint uloc = safe::GetUniformLocation(prog_id, map[i].name);
+        if (uloc >= 0) safe::Uniform1i(uloc, map[i].unit);
     }
 }
 
 void ShaderProg::SetAttributes(shader_attribs_t *a)
 {
     if (loc.tangent >= 0)
-        glVertexAttrib3fv(loc.tangent, a->tangent);
+        safe::VertexAttrib3fv(loc.tangent, a->tangent);
 }
 
 void ShaderProg::PrintInfoLog()
 {
     int len = 0;
-    glGetProgramiv(prog_id, GL_INFO_LOG_LENGTH, &len);
+    safe::GetProgramiv(prog_id, GL_INFO_LOG_LENGTH, &len);
 
     if (len > 0)
     {
         char *log = static_cast<char *>(Z_Malloc(len, PU_DAVE, NULL));
         int chars = 0;
-        glGetProgramInfoLog(prog_id, len, &chars, log);
+        safe::GetProgramInfoLog(prog_id, len, &chars, log);
         CONS_Printf("Shader program '%s' InfoLog: %s\n", name, log);
         Z_Free(log);
     }
@@ -662,22 +663,22 @@ static GLuint s_neutral_white  = 0; // ao=1 (no occlusion)
 static GLuint MakeNeutralTex(GLubyte r, GLubyte g, GLubyte b)
 {
     GLuint id;
-    glGenTextures(1, &id);
-    glBindTexture(GL_TEXTURE_2D, id);
+    safe::GenTextures(1, &id);
+    safe::BindTexture(GL_TEXTURE_2D, id);
     GLubyte px[4] = {r, g, b, 255};
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    safe::BindTexture(GL_TEXTURE_2D, 0);
     return id;
 }
 
 void DeletePBRNeutralTextures()
 {
-    if (s_neutral_normal) { glDeleteTextures(1, &s_neutral_normal); s_neutral_normal = 0; }
-    if (s_neutral_black)  { glDeleteTextures(1, &s_neutral_black);  s_neutral_black  = 0; }
-    if (s_neutral_gray)   { glDeleteTextures(1, &s_neutral_gray);   s_neutral_gray   = 0; }
-    if (s_neutral_white)  { glDeleteTextures(1, &s_neutral_white);  s_neutral_white  = 0; }
+    if (s_neutral_normal) { safe::DeleteTextures(1, &s_neutral_normal); s_neutral_normal = 0; }
+    if (s_neutral_black)  { safe::DeleteTextures(1, &s_neutral_black);  s_neutral_black  = 0; }
+    if (s_neutral_gray)   { safe::DeleteTextures(1, &s_neutral_gray);   s_neutral_gray   = 0; }
+    if (s_neutral_white)  { safe::DeleteTextures(1, &s_neutral_white);  s_neutral_white  = 0; }
 }
 
 void BindPBRNeutral(int slot)
@@ -695,8 +696,8 @@ void BindPBRNeutral(int slot)
         &s_neutral_gray,   // 7: displacement
     };
     if (slot < 1 || slot > 7) return;
-    glActiveTexture(GL_TEXTURE0 + slot);
-    glBindTexture(GL_TEXTURE_2D, *map[slot - 1]);
+    safe::ActiveTexture(GL_TEXTURE0 + slot);
+    safe::BindTexture(GL_TEXTURE_2D, *map[slot - 1]);
 }
 
 void InitNormalMapShader()
