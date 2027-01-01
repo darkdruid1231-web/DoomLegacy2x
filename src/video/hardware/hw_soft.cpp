@@ -17,6 +17,7 @@
 /// A flat picture that cuts a wall ends in a line.  But smoke is round: here a sprite reaches some way
 /// behind its picture, and the deeper that is in a wall or a floor the less is seen of it.
 
+#include "safe/gl.h"
 #include <GL/glew.h>
 
 #include "hardware/hw_cast.h"
@@ -90,33 +91,33 @@ bool Begin(const int port[4])
         prog->Link();
         prog->Use();
         const GLuint id = prog->GetID();
-        glUniform1i(glGetUniformLocation(id, "tex0"), 0);
-        glUniform1i(glGetUniformLocation(id, "uDepth"), 1);
-        at_port = glGetUniformLocation(id, "uPort");
-        at_fog = glGetUniformLocation(id, "uFog");
+        safe::Uniform1i(safe::GetUniformLocation(id, "tex0"), 0);
+        safe::Uniform1i(safe::GetUniformLocation(id, "uDepth"), 1);
+        at_port = safe::GetUniformLocation(id, "uPort");
+        at_fog = safe::GetUniformLocation(id, "uFog");
     }
     if (!prog)
         return false;
     depth_tex = cast::CopyDepth(port);
     prog->Use();
-    glUniform2f(at_port, port[0], port[1]);
+    safe::Uniform2f(at_port, port[0], port[1]);
     ShaderProg::DisableShaders();
     return true;
 }
 
 void Use()
 {
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, depth_tex);
-    glActiveTexture(GL_TEXTURE0);
+    safe::ActiveTexture(GL_TEXTURE1);
+    safe::BindTexture(GL_TEXTURE_2D, depth_tex);
+    safe::ActiveTexture(GL_TEXTURE0);
     prog->Use();
-    glUniform1f(at_fog, glIsEnabled(GL_FOG) ? 1.0f : 0.0f);
-    glDisable(GL_DEPTH_TEST); // the shader does it, and it must not leave a depth: only a part is seen
+    safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    safe::Disable(GL_DEPTH_TEST); // the shader does it, and it must not leave a depth: only a part is seen
 }
 
 void Done()
 {
-    glEnable(GL_DEPTH_TEST);
+    safe::Enable(GL_DEPTH_TEST);
     ShaderProg::UsePlain();
 }
 

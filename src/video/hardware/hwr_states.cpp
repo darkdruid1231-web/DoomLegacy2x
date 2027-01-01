@@ -20,6 +20,7 @@
 /// \file
 /// \brief Manage OpenGL graphics states
 
+#include "safe/gl.h"
 #include "hardware/hwr_states.h"
 
 #ifndef NO_OPENGL
@@ -75,27 +76,27 @@ void TextureModifier::Apply()
     //       used for the previously applied texture.
     if (gen_s != GL_FALSE)
     {
-        glEnable(GL_TEXTURE_GEN_S);
-        glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, gen_s);
+        safe::Enable(GL_TEXTURE_GEN_S);
+        safe::TexGeni(GL_S, GL_TEXTURE_GEN_MODE, gen_s);
     }
     else
     {
-        glDisable(GL_TEXTURE_GEN_S);
+        safe::Disable(GL_TEXTURE_GEN_S);
     }
     if (gen_t != GL_FALSE)
     {
-        glEnable(GL_TEXTURE_GEN_T);
-        glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, gen_t);
+        safe::Enable(GL_TEXTURE_GEN_T);
+        safe::TexGeni(GL_T, GL_TEXTURE_GEN_MODE, gen_t);
     }
     else
     {
-        glDisable(GL_TEXTURE_GEN_T);
+        safe::Disable(GL_TEXTURE_GEN_T);
     }
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, env_mode);
-    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_s);
-    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_t);
-    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
-    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
+    safe::TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, env_mode);
+    safe::TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_s);
+    safe::TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_t);
+    safe::TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
+    safe::TexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag_filter);
 }
 
 void TextureModifier::ApplyBasic()
@@ -142,19 +143,19 @@ void Fog::Apply()
 {
     if (mode != GL_FALSE)
     {
-        glEnable(GL_FOG);
-        glFogi(GL_FOG_MODE, mode);
-        glFogf(GL_FOG_DENSITY, density);
+        safe::Enable(GL_FOG);
+        safe::Fogi(GL_FOG_MODE, mode);
+        safe::Fogf(GL_FOG_DENSITY, density);
         if (mode == GL_LINEAR)
         {
-            glFogf(GL_FOG_START, start);
-            glFogf(GL_FOG_END, end);
+            safe::Fogf(GL_FOG_START, start);
+            safe::Fogf(GL_FOG_END, end);
         }
-        glFogfv(GL_FOG_COLOR, color);
+        safe::Fogfv(GL_FOG_COLOR, color);
     }
     else
     {
-        glDisable(GL_FOG);
+        safe::Disable(GL_FOG);
     }
 }
 
@@ -240,7 +241,7 @@ void Shader::Apply()
         GLint handle;
         CGparameter param;
 
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &handle);
+        safe::GetIntegerv(GL_TEXTURE_BINDING_2D, &handle);
         param = cgGetNamedParameter(fragment_program, "Decal");
         cgGLSetTextureParameter(param, handle);
         cgGLEnableTextureParameter(param);
@@ -399,11 +400,11 @@ void State::Apply()
             modulated_color[3] =
                 (global_modulation & ALPHA) ? (global_color[3] - color[3]) : color[3];
         }
-        glColor4fv(modulated_color);
+        safe::Color4fv(modulated_color);
     }
     else
     {
-        glColor4fv(color);
+        safe::Color4fv(color);
     }
     if ((global_blend_func_src != GL_ZERO) && (global_blend_func_dst != GL_ZERO))
     {
@@ -413,12 +414,12 @@ void State::Apply()
             last_blend_func_dst = blend_func_dst;
             if ((blend_func_src != GL_ONE) || (blend_func_dst != GL_ZERO))
             {
-                glEnable(GL_BLEND); // TODO: enable only if not already enabled
-                glBlendFunc(blend_func_src, blend_func_dst);
+                safe::Enable(GL_BLEND); // TODO: enable only if not already enabled
+                safe::BlendFunc(blend_func_src, blend_func_dst);
             }
             else
             {
-                glDisable(GL_BLEND);
+                safe::Disable(GL_BLEND);
             }
         }
     }
@@ -428,30 +429,30 @@ void State::Apply()
         last_alpha_ref = alpha_ref;
         if (alpha_func != GL_ALWAYS)
         {
-            glEnable(GL_ALPHA_TEST); // TODO: enable only if not already enabled
-            glAlphaFunc(alpha_func, alpha_ref);
+            safe::Enable(GL_ALPHA_TEST); // TODO: enable only if not already enabled
+            safe::AlphaFunc(alpha_func, alpha_ref);
         }
         else
         {
-            glDisable(GL_ALPHA_TEST);
+            safe::Disable(GL_ALPHA_TEST);
         }
     }
     if (shade_model != last_shade_model)
     {
         last_shade_model = shade_model;
-        glShadeModel(shade_model);
+        safe::ShadeModel(shade_model);
     }
     if (cull_face_mode != last_cull_face_mode)
     {
         last_cull_face_mode = cull_face_mode;
         if (cull_face_mode != GL_FALSE)
         {
-            glEnable(GL_CULL_FACE); // TODO: enable only if not already enabled
-            glCullFace(cull_face_mode);
+            safe::Enable(GL_CULL_FACE); // TODO: enable only if not already enabled
+            safe::CullFace(cull_face_mode);
         }
         else
         {
-            glDisable(GL_CULL_FACE);
+            safe::Disable(GL_CULL_FACE);
         }
     }
     if (fog != last_fog)

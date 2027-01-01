@@ -18,6 +18,7 @@
 /// outline, and bright places higher than dark ones.  The thickness is made here: the outline is blown up
 /// like a balloon.  With it a monster can be turned a little, see find() below.
 
+#include "safe/gl.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -182,15 +183,15 @@ shape_t MakeShape(const unsigned char *rgba, int width, int height, bool held)
 
 std::vector<unsigned char> ReadTexture(unsigned tex, int &w, int &h, int largest)
 {
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::BindTexture(GL_TEXTURE_2D, tex);
     // The size of the original is enough, also for a texture that was redrawn or comes from a pack.
     GLint level = 0;
     for (;; level++)
     {
         w = h = 0;
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_WIDTH, &w);
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_HEIGHT, &h);
+        safe::GetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_WIDTH, &w);
+        safe::GetTexLevelParameteriv(GL_TEXTURE_2D, level, GL_TEXTURE_HEIGHT, &h);
         if (w <= 0 || h <= 0)
             return std::vector<unsigned char>();
         if (std::max(w, h) <= largest)
@@ -198,10 +199,10 @@ std::vector<unsigned char> ReadTexture(unsigned tex, int &w, int &h, int largest
     }
     std::vector<unsigned char> v(size_t(4) * w * h);
     GLint pack;
-    glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glGetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, v.data());
-    glPixelStorei(GL_PACK_ALIGNMENT, pack);
+    safe::GetIntegerv(GL_PACK_ALIGNMENT, &pack);
+    safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
+    safe::GetTexImage(GL_TEXTURE_2D, level, GL_RGBA, GL_UNSIGNED_BYTE, v.data());
+    safe::PixelStorei(GL_PACK_ALIGNMENT, pack);
     return v;
 }
 
@@ -212,22 +213,22 @@ unsigned MakeTexture(unsigned tex, bool held, float &depth)
     if (v.empty())
         return 0;
     GLint unpack;
-    glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    safe::GetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
+    safe::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     const shape_t s = MakeShape(v.data(), w, h, held);
     depth = s.depth;
 
     GLuint t;
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, s.rgba.data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    safe::GenTextures(1, &t);
+    safe::BindTexture(GL_TEXTURE_2D, t);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, s.rgba.data());
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    safe::GenerateMipmap(GL_TEXTURE_2D);
+    safe::PixelStorei(GL_UNPACK_ALIGNMENT, unpack);
+    safe::BindTexture(GL_TEXTURE_2D, tex);
     return t;
 }
 
@@ -361,31 +362,31 @@ bool Use(unsigned shape, float depth, const light_t &light, bool held)
         prog->Link();
         prog->Use();
         const GLuint id = prog->GetID();
-        glUniform1i(glGetUniformLocation(id, "tex0"), 0);
-        glUniform1i(glGetUniformLocation(id, "uShape"), 1);
-        loc.fog = glGetUniformLocation(id, "uFog");
-        loc.depth = glGetUniformLocation(id, "uDepth");
-        loc.up = glGetUniformLocation(id, "uUp");
-        loc.count = glGetUniformLocation(id, "uCount");
-        loc.at = glGetUniformLocation(id, "uAt");
-        loc.color = glGetUniformLocation(id, "uColor");
-        loc.held = glGetUniformLocation(id, "uHeld");
+        safe::Uniform1i(safe::GetUniformLocation(id, "tex0"), 0);
+        safe::Uniform1i(safe::GetUniformLocation(id, "uShape"), 1);
+        loc.fog = safe::GetUniformLocation(id, "uFog");
+        loc.depth = safe::GetUniformLocation(id, "uDepth");
+        loc.up = safe::GetUniformLocation(id, "uUp");
+        loc.count = safe::GetUniformLocation(id, "uCount");
+        loc.at = safe::GetUniformLocation(id, "uAt");
+        loc.color = safe::GetUniformLocation(id, "uColor");
+        loc.held = safe::GetUniformLocation(id, "uHeld");
     }
     if (!prog)
         return false;
     prog->Use();
-    glActiveTexture(GL_TEXTURE0 + 1);
-    glBindTexture(GL_TEXTURE_2D, shape);
-    glActiveTexture(GL_TEXTURE0);
-    glUniform1f(loc.fog, !held && glIsEnabled(GL_FOG) ? 1.0f : 0.0f);
-    glUniform1f(loc.depth, depth);
-    glUniform3fv(loc.up, 1, light.up);
-    glUniform1i(loc.held, held);
-    glUniform1i(loc.count, light.count);
+    safe::ActiveTexture(GL_TEXTURE0 + 1);
+    safe::BindTexture(GL_TEXTURE_2D, shape);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::Uniform1f(loc.fog, !held && safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    safe::Uniform1f(loc.depth, depth);
+    safe::Uniform3fv(loc.up, 1, light.up);
+    safe::Uniform1i(loc.held, held);
+    safe::Uniform1i(loc.count, light.count);
     if (light.count)
     {
-        glUniform4fv(loc.at, light.count, light.at[0]);
-        glUniform4fv(loc.color, light.count, light.color[0]);
+        safe::Uniform4fv(loc.at, light.count, light.at[0]);
+        safe::Uniform4fv(loc.color, light.count, light.color[0]);
     }
     return true;
 }

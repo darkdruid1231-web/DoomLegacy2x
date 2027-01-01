@@ -17,6 +17,7 @@
 /// There is one picture of an item and it always faces the player.  Its model stands still on the map, so
 /// one can walk around it.  From the front it looks like the picture.
 
+#include "safe/gl.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -226,7 +227,7 @@ void Forget(unsigned tex)
     if (m == models.end())
         return;
     if (m->second.buffer)
-        glDeleteBuffers(1, &m->second.buffer);
+        safe::DeleteBuffers(1, &m->second.buffer);
     models.erase(m);
 }
 
@@ -254,12 +255,12 @@ static bool Ready()
     prog->AttachShader(f);
     prog->Link();
     const GLuint id = prog->GetID();
-    loc.fog = glGetUniformLocation(id, "uFog");
-    loc.bright = glGetUniformLocation(id, "uBright");
-    loc.up = glGetUniformLocation(id, "uUp");
-    loc.count = glGetUniformLocation(id, "uCount");
-    loc.at = glGetUniformLocation(id, "uAt");
-    loc.color = glGetUniformLocation(id, "uColor");
+    loc.fog = safe::GetUniformLocation(id, "uFog");
+    loc.bright = safe::GetUniformLocation(id, "uBright");
+    loc.up = safe::GetUniformLocation(id, "uUp");
+    loc.count = safe::GetUniformLocation(id, "uCount");
+    loc.at = safe::GetUniformLocation(id, "uAt");
+    loc.color = safe::GetUniformLocation(id, "uColor");
     return true;
 }
 
@@ -274,10 +275,10 @@ static model_t Make(unsigned tex, kind_t kind)
     m.count = GLsizei(q.size());
     if (!m.count)
         return m;
-    glGenBuffers(1, &m.buffer);
-    glBindBuffer(GL_ARRAY_BUFFER, m.buffer);
-    glBufferData(GL_ARRAY_BUFFER, q.size() * sizeof(vert_t), q.data(), GL_STATIC_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::GenBuffers(1, &m.buffer);
+    safe::BindBuffer(GL_ARRAY_BUFFER, m.buffer);
+    safe::BufferData(GL_ARRAY_BUFFER, q.size() * sizeof(vert_t), q.data(), GL_STATIC_DRAW);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
     return m;
 }
 
@@ -293,31 +294,31 @@ bool Draw(unsigned tex, kind_t kind, float width, float bright, const solid::lig
         return false;
 
     prog->Use();
-    glUniform1f(loc.fog, glIsEnabled(GL_FOG) ? 1.0f : 0.0f);
-    glUniform1f(loc.bright, bright);
-    glUniform3fv(loc.up, 1, light.up);
-    glUniform1i(loc.count, light.count);
+    safe::Uniform1f(loc.fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    safe::Uniform1f(loc.bright, bright);
+    safe::Uniform3fv(loc.up, 1, light.up);
+    safe::Uniform1i(loc.count, light.count);
     if (light.count)
     {
-        glUniform4fv(loc.at, light.count, light.at[0]);
-        glUniform4fv(loc.color, light.count, light.color[0]);
+        safe::Uniform4fv(loc.at, light.count, light.at[0]);
+        safe::Uniform4fv(loc.color, light.count, light.color[0]);
     }
-    glPushMatrix();
-    glScalef(width / m.width, width / m.width, width / m.width);
-    glBindBuffer(GL_ARRAY_BUFFER, m.buffer);
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glEnableClientState(GL_NORMAL_ARRAY);
+    safe::PushMatrix();
+    safe::Scalef(width / m.width, width / m.width, width / m.width);
+    safe::BindBuffer(GL_ARRAY_BUFFER, m.buffer);
+    safe::EnableClientState(GL_VERTEX_ARRAY);
+    safe::EnableClientState(GL_COLOR_ARRAY);
+    safe::EnableClientState(GL_NORMAL_ARRAY);
     const char *const base = NULL;
-    glVertexPointer(3, GL_FLOAT, sizeof(vert_t), base + offsetof(vert_t, at));
-    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(vert_t), base + offsetof(vert_t, color));
-    glNormalPointer(GL_BYTE, sizeof(vert_t), base + offsetof(vert_t, normal));
-    glDrawArrays(GL_QUADS, 0, m.count);
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_NORMAL_ARRAY);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glPopMatrix();
+    safe::VertexPointer(3, GL_FLOAT, sizeof(vert_t), base + offsetof(vert_t, at));
+    safe::ColorPointer(4, GL_UNSIGNED_BYTE, sizeof(vert_t), base + offsetof(vert_t, color));
+    safe::NormalPointer(GL_BYTE, sizeof(vert_t), base + offsetof(vert_t, normal));
+    safe::DrawArrays(GL_QUADS, 0, m.count);
+    safe::DisableClientState(GL_VERTEX_ARRAY);
+    safe::DisableClientState(GL_COLOR_ARRAY);
+    safe::DisableClientState(GL_NORMAL_ARRAY);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::PopMatrix();
     return true;
 }
 

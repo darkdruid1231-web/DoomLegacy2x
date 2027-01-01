@@ -13,6 +13,8 @@
 /// \file
 /// \brief Post-processing effects: bloom and screen-space ambient occlusion.
 
+#include "safe/gl.h"
+
 #define GL_GLEXT_PROTOTYPES 1
 
 #if defined(_WIN32) || defined(__MINGW32__)
@@ -516,7 +518,7 @@ static ShaderProg *MakePostFXProg(const char *name, const char *frag_src)
 /// Get uniform location from a ShaderProg (convenience wrapper).
 static inline GLint U(ShaderProg *p, const char *name)
 {
-    return glGetUniformLocation(p->GetID(), name);
+    return safe::GetUniformLocation(p->GetID(), name);
 }
 
 // ---------------------------------------------------------------------------
@@ -582,23 +584,23 @@ void PostFX::DeleteShaders()
 
 bool PostFX::CreateColorFBO(GLuint &fbo, GLuint &tex, int w, int h, GLenum fmt)
 {
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    safe::GenFramebuffers(1, &fbo);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
 
-    glGenTextures(1, &tex);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    safe::GenTextures(1, &tex);
+    safe::BindTexture(GL_TEXTURE_2D, tex);
     {
         GLenum type = (fmt == GL_RGBA16F || fmt == GL_RGBA32F) ? GL_FLOAT : GL_UNSIGNED_BYTE;
-        glTexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, GL_RGBA, type, NULL);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, fmt, w, h, 0, GL_RGBA, type, NULL);
     }
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
 
-    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    GLenum status = safe::CheckFramebufferStatus(GL_FRAMEBUFFER);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
     return status == GL_FRAMEBUFFER_COMPLETE;
 }
 
@@ -641,29 +643,29 @@ bool PostFX::Init(int w, int h)
     width = w; height = h;
 
     // --- Scene FBO (full resolution + depth) ---
-    glGenFramebuffers(1, &scene_fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    safe::GenFramebuffers(1, &scene_fbo);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
 
-    glGenTextures(1, &scene_color_tex);
-    glBindTexture(GL_TEXTURE_2D, scene_color_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0,
+    safe::GenTextures(1, &scene_color_tex);
+    safe::BindTexture(GL_TEXTURE_2D, scene_color_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0,
                  GL_RGBA, GL_FLOAT, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, scene_color_tex, 0);
 
-    glGenTextures(1, &scene_depth_tex);
-    glBindTexture(GL_TEXTURE_2D, scene_depth_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0,
+    safe::GenTextures(1, &scene_depth_tex);
+    safe::BindTexture(GL_TEXTURE_2D, scene_depth_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0,
                  GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
                            GL_TEXTURE_2D, scene_depth_tex, 0);
 
     // Attach the G-buffer normal texture as attachment 1 of scene_fbo.
@@ -671,36 +673,36 @@ bool PostFX::Init(int w, int h)
     // This makes scene_fbo the MRT FBO: geometry writes scene color to attachment 0,
     // view-space normals to attachment 1, pre-fog diffuse to attachment 2.
     // Default draw buffers are set to [0] only; BindGBuffer() enables [0,1,2].
-    glGenTextures(1, &gbuf_norm_tex);
-    glBindTexture(GL_TEXTURE_2D, gbuf_norm_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    safe::GenTextures(1, &gbuf_norm_tex);
+    safe::BindTexture(GL_TEXTURE_2D, gbuf_norm_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::BindTexture(GL_TEXTURE_2D, 0);
 
     // Albedo: RGBA8 (pre-fog diffuse.rgb; alpha unused but pads to 32-bit alignment).
-    glGenTextures(1, &gbuf_albedo_tex);
-    glBindTexture(GL_TEXTURE_2D, gbuf_albedo_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    safe::GenTextures(1, &gbuf_albedo_tex);
+    safe::BindTexture(GL_TEXTURE_2D, gbuf_albedo_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::BindTexture(GL_TEXTURE_2D, 0);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
+    safe::BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1,
                            GL_TEXTURE_2D, gbuf_norm_tex, 0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2,
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2,
                            GL_TEXTURE_2D, gbuf_albedo_tex, 0);
     // Restore draw buffers to [0] only — normal geometry path writes one attachment.
     GLenum draw_buf_0 = GL_COLOR_ATTACHMENT0;
-    glDrawBuffers(1, &draw_buf_0);
+    safe::DrawBuffers(1, &draw_buf_0);
 
-    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    GLenum status = safe::CheckFramebufferStatus(GL_FRAMEBUFFER);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
     if (status != GL_FRAMEBUFFER_COMPLETE)
     {
         CONS_Printf("PostFX: scene FBO incomplete (0x%x), disabling.\n", status);
@@ -765,28 +767,28 @@ bool PostFX::Init(int w, int h)
         0.0f, 0.0f,  1.0f, 0.0f,  1.0f, 1.0f,
         0.0f, 0.0f,  1.0f, 1.0f,  0.0f, 1.0f
     };
-    glGenVertexArrays(1, &screenquad_vao);
-    glGenBuffers(1, &screenquad_vbo);
-    glBindVertexArray(screenquad_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, screenquad_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(quad_verts), quad_verts, GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
-    glEnableVertexAttribArray(0);
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    safe::GenVertexArrays(1, &screenquad_vao);
+    safe::GenBuffers(1, &screenquad_vbo);
+    safe::BindVertexArray(screenquad_vao);
+    safe::BindBuffer(GL_ARRAY_BUFFER, screenquad_vbo);
+    safe::BufferData(GL_ARRAY_BUFFER, sizeof(quad_verts), quad_verts, GL_STATIC_DRAW);
+    safe::VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
+    safe::EnableVertexAttribArray(0);
+    safe::BindVertexArray(0);
+    safe::BindBuffer(GL_ARRAY_BUFFER, 0);
 
     // Create a 1×1 transparent null texture for the uVolFog sampler slot.
     // Binding GL name 0 to a sampler gives an incomplete texture which samples as
     // (0,0,0,1) — fog alpha = 1 — blacking out the screen.
     if (!s_null_fog_tex)
     {
-        glGenTextures(1, &s_null_fog_tex);
-        glBindTexture(GL_TEXTURE_2D, s_null_fog_tex);
+        safe::GenTextures(1, &s_null_fog_tex);
+        safe::BindTexture(GL_TEXTURE_2D, s_null_fog_tex);
         const GLfloat z[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RGBA, GL_FLOAT, z);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RGBA, GL_FLOAT, z);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        safe::BindTexture(GL_TEXTURE_2D, 0);
     }
 
     fbo_ready = true;
@@ -809,37 +811,37 @@ void PostFX::Destroy()
 
     DeleteShaders();
 
-    if (scene_fbo)         { glDeleteFramebuffers(1, &scene_fbo);      scene_fbo         = 0; }
-    if (scene_color_tex)   { glDeleteTextures(1, &scene_color_tex);    scene_color_tex   = 0; }
-    if (scene_depth_tex)   { glDeleteTextures(1, &scene_depth_tex);    scene_depth_tex   = 0; }
-    if (gbuf_norm_tex)     { glDeleteTextures(1, &gbuf_norm_tex);      gbuf_norm_tex     = 0; }
-    if (gbuf_albedo_tex)   { glDeleteTextures(1, &gbuf_albedo_tex);    gbuf_albedo_tex   = 0; }
+    if (scene_fbo)         { safe::DeleteFramebuffers(1, &scene_fbo);      scene_fbo         = 0; }
+    if (scene_color_tex)   { safe::DeleteTextures(1, &scene_color_tex);    scene_color_tex   = 0; }
+    if (scene_depth_tex)   { safe::DeleteTextures(1, &scene_depth_tex);    scene_depth_tex   = 0; }
+    if (gbuf_norm_tex)     { safe::DeleteTextures(1, &gbuf_norm_tex);      gbuf_norm_tex     = 0; }
+    if (gbuf_albedo_tex)   { safe::DeleteTextures(1, &gbuf_albedo_tex);    gbuf_albedo_tex   = 0; }
 
     for (int i = 0; i < 2; i++)
     {
-        if (bloom_fbo[i]) { glDeleteFramebuffers(1, &bloom_fbo[i]); bloom_fbo[i] = 0; }
-        if (bloom_tex[i]) { glDeleteTextures(1,    &bloom_tex[i]);  bloom_tex[i] = 0; }
+        if (bloom_fbo[i]) { safe::DeleteFramebuffers(1, &bloom_fbo[i]); bloom_fbo[i] = 0; }
+        if (bloom_tex[i]) { safe::DeleteTextures(1,    &bloom_tex[i]);  bloom_tex[i] = 0; }
     }
 
-    if (ssao_fbo)      { glDeleteFramebuffers(1, &ssao_fbo);      ssao_fbo      = 0; }
-    if (ssao_tex)      { glDeleteTextures(1,     &ssao_tex);       ssao_tex      = 0; }
+    if (ssao_fbo)      { safe::DeleteFramebuffers(1, &ssao_fbo);      ssao_fbo      = 0; }
+    if (ssao_tex)      { safe::DeleteTextures(1,     &ssao_tex);       ssao_tex      = 0; }
     for (int i = 0; i < 2; i++)
     {
-        if (ssao_blur_fbo[i]) { glDeleteFramebuffers(1, &ssao_blur_fbo[i]); ssao_blur_fbo[i] = 0; }
-        if (ssao_blur_tex[i]) { glDeleteTextures(1,     &ssao_blur_tex[i]); ssao_blur_tex[i] = 0; }
+        if (ssao_blur_fbo[i]) { safe::DeleteFramebuffers(1, &ssao_blur_fbo[i]); ssao_blur_fbo[i] = 0; }
+        if (ssao_blur_tex[i]) { safe::DeleteTextures(1,     &ssao_blur_tex[i]); ssao_blur_tex[i] = 0; }
     }
-    if (ssr_fbo)       { glDeleteFramebuffers(1, &ssr_fbo);        ssr_fbo       = 0; }
-    if (ssr_tex)       { glDeleteTextures(1,     &ssr_tex);        ssr_tex       = 0; }
-    if (volfog_fbo)       { glDeleteFramebuffers(1, &volfog_fbo);      volfog_fbo      = 0; }
-    if (volfog_tex)       { glDeleteTextures(1,     &volfog_tex);      volfog_tex      = 0; }
-    if (ldr_fbo)          { glDeleteFramebuffers(1, &ldr_fbo);         ldr_fbo         = 0; }
-    if (ldr_tex)          { glDeleteTextures(1,     &ldr_tex);         ldr_tex         = 0; }
-    if (godrays_fbo)      { glDeleteFramebuffers(1, &godrays_fbo);     godrays_fbo     = 0; }
-    if (godrays_tex)      { glDeleteTextures(1,     &godrays_tex);     godrays_tex     = 0; }
-    if (s_null_fog_tex)   { glDeleteTextures(1, &s_null_fog_tex);      s_null_fog_tex  = 0; }
+    if (ssr_fbo)       { safe::DeleteFramebuffers(1, &ssr_fbo);        ssr_fbo       = 0; }
+    if (ssr_tex)       { safe::DeleteTextures(1,     &ssr_tex);        ssr_tex       = 0; }
+    if (volfog_fbo)       { safe::DeleteFramebuffers(1, &volfog_fbo);      volfog_fbo      = 0; }
+    if (volfog_tex)       { safe::DeleteTextures(1,     &volfog_tex);      volfog_tex      = 0; }
+    if (ldr_fbo)          { safe::DeleteFramebuffers(1, &ldr_fbo);         ldr_fbo         = 0; }
+    if (ldr_tex)          { safe::DeleteTextures(1,     &ldr_tex);         ldr_tex         = 0; }
+    if (godrays_fbo)      { safe::DeleteFramebuffers(1, &godrays_fbo);     godrays_fbo     = 0; }
+    if (godrays_tex)      { safe::DeleteTextures(1,     &godrays_tex);     godrays_tex     = 0; }
+    if (s_null_fog_tex)   { safe::DeleteTextures(1, &s_null_fog_tex);      s_null_fog_tex  = 0; }
 
-    if (screenquad_vao) { glDeleteVertexArrays(1, &screenquad_vao); screenquad_vao = 0; }
-    if (screenquad_vbo) { glDeleteBuffers(1,       &screenquad_vbo); screenquad_vbo = 0; }
+    if (screenquad_vao) { safe::DeleteVertexArrays(1, &screenquad_vao); screenquad_vao = 0; }
+    if (screenquad_vbo) { safe::DeleteBuffers(1,       &screenquad_vbo); screenquad_vbo = 0; }
 
     fbo_ready = false;
 }
@@ -879,7 +881,7 @@ void PostFX::BeginView()
         return;
 
     GLint vp[4];
-    glGetIntegerv(GL_VIEWPORT, vp);
+    safe::GetIntegerv(GL_VIEWPORT, vp);
     view_x = vp[0];
     view_y = vp[1];
     view_w = vp[2];
@@ -888,16 +890,16 @@ void PostFX::BeginView()
         return; // the window has just grown; the next video mode makes new buffers
 
     in_view = true;
-    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
-    glDepthMask(GL_TRUE);
-    glClearColor(0, 0, 0, 0);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+    safe::DepthMask(GL_TRUE);
+    safe::ClearColor(0, 0, 0, 0);
     if (GBufferBound())
     {
         g_deferredRenderer->BindGBuffer();
         ShaderProg::SetPlain(true); // surfaces without a shader tell their normals too
     }
     // all of it: the views before this one are on the screen already
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 void PostFX::EndView()
@@ -911,9 +913,9 @@ void PostFX::EndView()
 
 void PostFX::RenderFullscreenQuad()
 {
-    glBindVertexArray(screenquad_vao);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    glBindVertexArray(0);
+    safe::BindVertexArray(screenquad_vao);
+    safe::DrawArrays(GL_TRIANGLES, 0, 6);
+    safe::BindVertexArray(0);
 }
 
 void PostFX::Start(ShaderProg *p)
@@ -922,13 +924,13 @@ void PostFX::Start(ShaderProg *p)
     GLfloat r[4];
     Region(r);
     const GLint l = U(p, "uRegion");
-    if (l >= 0) glUniform4fv(l, 1, r);
+    if (l >= 0) safe::Uniform4fv(l, 1, r);
 }
 
 void PostFX::Target(GLuint fbo, int div)
 {
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(view_x / div, view_y / div, max(1, view_w / div), max(1, view_h / div));
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    safe::Viewport(view_x / div, view_y / div, max(1, view_w / div), max(1, view_h / div));
 }
 
 void PostFX::InverseProjection(const GLfloat proj[16], GLfloat inv[16])
@@ -943,34 +945,34 @@ void PostFX::InverseProjection(const GLfloat proj[16], GLfloat inv[16])
 
 static void Bind(ShaderProg *p, const char *sampler, int unit, GLuint tex)
 {
-    glActiveTexture(GL_TEXTURE0 + unit);
-    glBindTexture(GL_TEXTURE_2D, tex);
+    safe::ActiveTexture(GL_TEXTURE0 + unit);
+    safe::BindTexture(GL_TEXTURE_2D, tex);
     const GLint l = U(p, sampler);
-    if (l >= 0) glUniform1i(l, unit);
+    if (l >= 0) safe::Uniform1i(l, unit);
 }
 
 static void Set(ShaderProg *p, const char *name, float v)
 {
     const GLint l = U(p, name);
-    if (l >= 0) glUniform1f(l, v);
+    if (l >= 0) safe::Uniform1f(l, v);
 }
 
 static void Set(ShaderProg *p, const char *name, float a, float b)
 {
     const GLint l = U(p, name);
-    if (l >= 0) glUniform2f(l, a, b);
+    if (l >= 0) safe::Uniform2f(l, a, b);
 }
 
 static void SetMatrix(ShaderProg *p, const char *name, const GLfloat m[16])
 {
     const GLint l = U(p, name);
-    if (l >= 0) glUniformMatrix4fv(l, 1, GL_FALSE, m);
+    if (l >= 0) safe::UniformMatrix4fv(l, 1, GL_FALSE, m);
 }
 
 void PostFX::SSAOPass()
 {
     GLfloat proj[16], inv[16];
-    glGetFloatv(GL_PROJECTION_MATRIX, proj);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     InverseProjection(proj, inv);
 
     // The normals of the G-buffer are better than those guessed from the depth.
@@ -986,7 +988,7 @@ void PostFX::SSAOPass()
     SetMatrix(p, "uProjInv", inv);
     SetMatrix(p, "uProj", proj);
     const GLint l = U(p, "uKernel");
-    if (l >= 0) glUniform3fv(l, 16, &ssao_kernel[0][0]);
+    if (l >= 0) safe::Uniform3fv(l, 16, &ssao_kernel[0][0]);
     Set(p, "uRadius", 40.0f);
     Set(p, "uBias", 1.0f); // the depth of far walls is coarse
     RenderFullscreenQuad();
@@ -1019,8 +1021,8 @@ void PostFX::SSAOPass()
 void PostFX::SSRPass()
 {
     GLfloat proj[16], inv[16], mv[16];
-    glGetFloatv(GL_PROJECTION_MATRIX, proj);
-    glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
+    safe::GetFloatv(GL_MODELVIEW_MATRIX, mv);
     InverseProjection(proj, inv);
 
     Target(ssr_fbo);
@@ -1032,7 +1034,7 @@ void PostFX::SSRPass()
     SetMatrix(p, "uProjInv", inv);
     SetMatrix(p, "uProj", proj);
     const GLint l = U(p, "uUp");
-    if (l >= 0) glUniform3f(l, mv[8], mv[9], mv[10]); // where the z axis of the map points
+    if (l >= 0) safe::Uniform3f(l, mv[8], mv[9], mv[10]); // where the z axis of the map points
     Set(p, "uMaxDist", 768.0f);
     Set(p, "uThickness", 32.0f);
     Set(p, "uStrength", cv_grssrstrength.value / 100.0f);
@@ -1049,7 +1051,7 @@ void PostFX::VolFogPass()
         hexcolor = 0x4c5358;
 
     GLfloat proj[16], inv[16];
-    glGetFloatv(GL_PROJECTION_MATRIX, proj);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     InverseProjection(proj, inv);
 
     Target(volfog_fbo);
@@ -1059,7 +1061,7 @@ void PostFX::VolFogPass()
     SetMatrix(p, "uProjInv", inv);
     const GLint l = U(p, "uFogColor");
     if (l >= 0)
-        glUniform3f(l, ((hexcolor >> 16) & 0xFF) / 255.0f, ((hexcolor >> 8) & 0xFF) / 255.0f, (hexcolor & 0xFF) / 255.0f);
+        safe::Uniform3f(l, ((hexcolor >> 16) & 0xFF) / 255.0f, ((hexcolor >> 8) & 0xFF) / 255.0f, (hexcolor & 0xFF) / 255.0f);
     // at the standard 100, half of what is 900 units away is mist
     Set(p, "uFogDensity", cv_grfogdensity.value * 0.0000077f);
     RenderFullscreenQuad();
@@ -1073,8 +1075,8 @@ bool PostFX::GodRaysPass()
     const float w[3] = {cosf(alt) * sinf(az), cosf(alt) * cosf(az), sinf(alt)};
 
     GLfloat mv[16], proj[16];
-    glGetFloatv(GL_MODELVIEW_MATRIX,  mv);
-    glGetFloatv(GL_PROJECTION_MATRIX, proj);
+    safe::GetFloatv(GL_MODELVIEW_MATRIX,  mv);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, proj);
     const float ex = mv[0]*w[0] + mv[4]*w[1] + mv[8]*w[2];
     const float ey = mv[1]*w[0] + mv[5]*w[1] + mv[9]*w[2];
     const float ez = mv[2]*w[0] + mv[6]*w[1] + mv[10]*w[2];
@@ -1137,13 +1139,13 @@ void PostFX::ApplyEffects()
 {
     // Save the GL state that the passes change.
     GLint viewport[4];
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_FOG);
+    safe::GetIntegerv(GL_VIEWPORT, viewport);
+    safe::PushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    safe::Disable(GL_DEPTH_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_BLEND);
+    safe::Disable(GL_FOG);
 
     GLuint src = scene_color_tex;
     if (cv_grssao.value && ssao_fbo && prog_ssao && prog_ssao_blur && prog_ssao_composite)
@@ -1189,48 +1191,48 @@ void PostFX::ApplyEffects()
     else
     {
         // no shaders: at least show the scene
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, scene_fbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glBlitFramebuffer(view_x, view_y, view_x + view_w, view_y + view_h, view_x, view_y, view_x + view_w,
+        safe::BindFramebuffer(GL_READ_FRAMEBUFFER, scene_fbo);
+        safe::BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        safe::BlitFramebuffer(view_x, view_y, view_x + view_w, view_y + view_h, view_x, view_y, view_x + view_w,
                           view_y + view_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
 
     ShaderProg::DisableShaders();
     for (int i = 6; i >= 0; i--)
     {
-        glActiveTexture(GL_TEXTURE0 + i);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        safe::ActiveTexture(GL_TEXTURE0 + i);
+        safe::BindTexture(GL_TEXTURE_2D, 0);
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glPopAttrib();
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    safe::PopAttrib();
+    safe::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
 void CopyFrame(GLuint texture, int width, int height)
 {
     GLint samples = 0, fbo = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glGetIntegerv(GL_SAMPLES, &samples);
-    glBindTexture(GL_TEXTURE_2D, texture);
+    safe::GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    safe::GetIntegerv(GL_SAMPLES, &samples);
+    safe::BindTexture(GL_TEXTURE_2D, texture);
     if (samples > 0)
     {
         GLuint to = 0;
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        glGenFramebuffers(1, &to);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-        glDisable(GL_SCISSOR_TEST);
-        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        safe::GenFramebuffers(1, &to);
+        safe::BindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+        safe::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        const GLboolean scissor = safe::IsEnabled(GL_SCISSOR_TEST);
+        safe::Disable(GL_SCISSOR_TEST);
+        safe::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         if (scissor)
-            glEnable(GL_SCISSOR_TEST);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &to);
+            safe::Enable(GL_SCISSOR_TEST);
+        safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
+        safe::DeleteFramebuffers(1, &to);
     }
     else
-        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, width, height, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        safe::CopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, width, height, 0);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
 
 void DrawGammaPass(const float gamma[3])
@@ -1254,20 +1256,20 @@ void DrawStretchPass(const float gamma[3], int width, int height)
             "uniform sampler2D frame; uniform vec3 inverse_gamma;\n"
             "void main() { gl_FragColor = vec4(pow(texture2D(frame, gl_TexCoord[0].st).rgb,"
             " inverse_gamma), 1.0); }\n";
-        program = glCreateProgram();
+        program = safe::CreateProgram();
         const GLenum types[2] = {GL_VERTEX_SHADER, GL_FRAGMENT_SHADER};
         const char *sources[2] = {vertex, fragment};
         for (int i = 0; i < 2; i++)
         {
-            GLuint shader = glCreateShader(types[i]);
-            glShaderSource(shader, 1, &sources[i], NULL);
-            glCompileShader(shader);
-            glAttachShader(program, shader);
-            glDeleteShader(shader);
+            GLuint shader = safe::CreateShader(types[i]);
+            safe::ShaderSource(shader, 1, &sources[i], NULL);
+            safe::CompileShader(shader);
+            safe::AttachShader(program, shader);
+            safe::DeleteShader(shader);
         }
-        glLinkProgram(program);
-        inverse = glGetUniformLocation(program, "inverse_gamma");
-        glGenTextures(1, &texture);
+        safe::LinkProgram(program);
+        inverse = safe::GetUniformLocation(program, "inverse_gamma");
+        safe::GenTextures(1, &texture);
     }
 
     int w = 0, h = 0;
@@ -1281,51 +1283,51 @@ void DrawStretchPass(const float gamma[3], int width, int height)
     }
 
     GLint old_program, old_unit, old_texture, viewport[4];
-    glGetIntegerv(GL_CURRENT_PROGRAM, &old_program);
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &old_unit);
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    glActiveTexture(GL_TEXTURE0);
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &old_texture);
-    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_STENCIL_TEST);
+    safe::GetIntegerv(GL_CURRENT_PROGRAM, &old_program);
+    safe::GetIntegerv(GL_ACTIVE_TEXTURE, &old_unit);
+    safe::GetIntegerv(GL_VIEWPORT, viewport);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::GetIntegerv(GL_TEXTURE_BINDING_2D, &old_texture);
+    safe::PushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    safe::Disable(GL_DEPTH_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_BLEND);
+    safe::Disable(GL_SCISSOR_TEST);
+    safe::Disable(GL_STENCIL_TEST);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
+    safe::BindTexture(GL_TEXTURE_2D, texture);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, stretch ? GL_LINEAR : GL_NEAREST);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     CopyFrame(texture, width, height);
 
     if (stretch)
     {
         GLfloat old_clear[4];
-        glGetFloatv(GL_COLOR_CLEAR_VALUE, old_clear);
-        glClearColor(0, 0, 0, 1);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glClearColor(old_clear[0], old_clear[1], old_clear[2], old_clear[3]);
+        safe::GetFloatv(GL_COLOR_CLEAR_VALUE, old_clear);
+        safe::ClearColor(0, 0, 0, 1);
+        safe::Clear(GL_COLOR_BUFFER_BIT);
+        safe::ClearColor(old_clear[0], old_clear[1], old_clear[2], old_clear[3]);
     }
     const float scale = std::min(float(w) / width, float(h) / height);
     const int across = int(width * scale + 0.5f), down = int(height * scale + 0.5f);
-    glViewport((w - across) / 2, (h - down) / 2, across, down);
+    safe::Viewport((w - across) / 2, (h - down) / 2, across, down);
 
-    glUseProgram(program);
-    glUniform3f(inverse, 1.0f / gamma[0], 1.0f / gamma[1], 1.0f / gamma[2]);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0); glVertex2f(-1, -1);
-    glTexCoord2f(1, 0); glVertex2f(1, -1);
-    glTexCoord2f(1, 1); glVertex2f(1, 1);
-    glTexCoord2f(0, 1); glVertex2f(-1, 1);
-    glEnd();
+    safe::UseProgram(program);
+    safe::Uniform3f(inverse, 1.0f / gamma[0], 1.0f / gamma[1], 1.0f / gamma[2]);
+    safe::Begin(GL_QUADS);
+    safe::TexCoord2f(0, 0); safe::Vertex2f(-1, -1);
+    safe::TexCoord2f(1, 0); safe::Vertex2f(1, -1);
+    safe::TexCoord2f(1, 1); safe::Vertex2f(1, 1);
+    safe::TexCoord2f(0, 1); safe::Vertex2f(-1, 1);
+    safe::End();
 
-    glUseProgram(old_program);
-    glBindTexture(GL_TEXTURE_2D, old_texture);
-    glActiveTexture(old_unit);
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-    glPopAttrib();
+    safe::UseProgram(old_program);
+    safe::BindTexture(GL_TEXTURE_2D, old_texture);
+    safe::ActiveTexture(old_unit);
+    safe::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    safe::PopAttrib();
 }

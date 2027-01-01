@@ -25,6 +25,8 @@
 #if defined(_WIN32) || defined(__MINGW32__)
 #define GLEW_STATIC
 #endif
+#include "safe/gl.h"
+
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
 #define GLEW_NO_GDL
 #include "crosshair.h"
@@ -409,13 +411,13 @@ static GLuint GetDynLightTex()
                 d[0] = d[1] = d[2] = 255;
                 d[3] = a;
             }
-        glGenTextures(1, &tex);
-        glBindTexture(GL_TEXTURE_2D, tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        safe::GenTextures(1, &tex);
+        safe::BindTexture(GL_TEXTURE_2D, tex);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 128, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     return tex;
 }
@@ -529,20 +531,20 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     if (!count)
         return;
     b.m->GLUse();
-    if (glIsEnabled(GL_FOG) == GL_TRUE)
+    if (safe::IsEnabled(GL_FOG) == GL_TRUE)
     {
         GLfloat fc[4] = {b.fog[0], b.fog[1], b.fog[2], 1.0f};
-        glFogfv(GL_FOG_COLOR, fc);
+        safe::Fogfv(GL_FOG_COLOR, fc);
     }
-    glNormal3f(0.0f, 0.0f, 1.0f);
+    safe::Normal3f(0.0f, 0.0f, 1.0f);
     const BatchVert *p = b.v.data() + first;
-    glVertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
-    glColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
+    safe::VertexPointer(3, GL_FLOAT, sizeof(BatchVert), &p->x);
+    safe::ColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
     if (b.soft)
         soft::Use();
     const bool is_solid = !b.soft && UseSolid(b.m, p, count);
-    glTexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
+    safe::TexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
+    safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
     if (b.soft)
         soft::Done();
     if (is_solid)
@@ -625,20 +627,20 @@ void OGLRenderer::BatchFlush(bool transparent) const
     if (!any)
         return;
 
-    glActiveTexture(GL_TEXTURE0);
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.02f);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glClientActiveTexture(GL_TEXTURE0);
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::Enable(GL_ALPHA_TEST);
+    safe::AlphaFunc(GL_GREATER, 0.02f);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    safe::ClientActiveTexture(GL_TEXTURE0);
+    safe::EnableClientState(GL_VERTEX_ARRAY);
+    safe::EnableClientState(GL_COLOR_ARRAY);
+    safe::EnableClientState(GL_TEXTURE_COORD_ARRAY);
 
     GLfloat saved_fog[4] = {fog_color[0], fog_color[1], fog_color[2], 1.0f};
-    const bool fog_on = glIsEnabled(GL_FOG) == GL_TRUE;
+    const bool fog_on = safe::IsEnabled(GL_FOG) == GL_TRUE;
 
     // 1. opaque surfaces
     if (!transparent)
@@ -663,27 +665,27 @@ void OGLRenderer::BatchFlush(bool transparent) const
     // 2. additive dynamic-light overlays over the finished opaque surfaces
     if (!transparent && !ovl_batch.empty())
     {
-        glDisable(GL_ALPHA_TEST);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        glDepthMask(GL_FALSE);
-        glDepthFunc(GL_LEQUAL);
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(-1.0f, -2.0f);
+        safe::Disable(GL_ALPHA_TEST);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
+        safe::DepthMask(GL_FALSE);
+        safe::DepthFunc(GL_LEQUAL);
+        safe::Enable(GL_POLYGON_OFFSET_FILL);
+        safe::PolygonOffset(-1.0f, -2.0f);
         ShaderProg::DisableShaders();
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        safe::Enable(GL_TEXTURE_2D);
+        safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
         if (fog_on)
-            glFogfv(GL_FOG_COLOR, saved_fog);
+            safe::Fogfv(GL_FOG_COLOR, saved_fog);
         const OvlVert *p = ovl_batch.data();
-        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
-        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
-        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
-        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)ovl_batch.size());
-        glDisable(GL_POLYGON_OFFSET_FILL);
-        glDepthMask(GL_TRUE);
-        glDepthFunc(GL_LESS);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glEnable(GL_ALPHA_TEST);
+        safe::VertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        safe::ColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        safe::TexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)ovl_batch.size());
+        safe::Disable(GL_POLYGON_OFFSET_FILL);
+        safe::DepthMask(GL_TRUE);
+        safe::DepthFunc(GL_LESS);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        safe::Enable(GL_ALPHA_TEST);
         ovl_batch.clear();
     }
 
@@ -705,7 +707,7 @@ void OGLRenderer::BatchFlush(bool transparent) const
         if (next_sprite == sprites.size() || sprites[next_sprite].first > before)
             return;
         BatchBucket s;
-        glDisable(GL_CULL_FACE);
+        safe::Disable(GL_CULL_FACE);
         for (; next_sprite < sprites.size() && sprites[next_sprite].first <= before; next_sprite++)
         {
             const SpriteQuad &q = *sprites[next_sprite].second;
@@ -722,7 +724,7 @@ void OGLRenderer::BatchFlush(bool transparent) const
                 s.v.push_back(q.v[k]);
         }
         BatchDrawBucket(s);
-        glEnable(GL_CULL_FACE);
+        safe::Enable(GL_CULL_FACE);
     };
 
     size_t poly = 0;
@@ -745,36 +747,36 @@ void OGLRenderer::BatchFlush(bool transparent) const
         }
         if (b.ov.empty())
             continue;
-        glDisable(GL_ALPHA_TEST);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        glDepthMask(GL_FALSE);
-        glDepthFunc(GL_LEQUAL);
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(-1.0f, -2.0f);
+        safe::Disable(GL_ALPHA_TEST);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
+        safe::DepthMask(GL_FALSE);
+        safe::DepthFunc(GL_LEQUAL);
+        safe::Enable(GL_POLYGON_OFFSET_FILL);
+        safe::PolygonOffset(-1.0f, -2.0f);
         ShaderProg::DisableShaders();
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
+        safe::Enable(GL_TEXTURE_2D);
+        safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
         if (fog_on)
-            glFogfv(GL_FOG_COLOR, saved_fog);
+            safe::Fogfv(GL_FOG_COLOR, saved_fog);
         const OvlVert *p = b.ov.data();
-        glVertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
-        glColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
-        glTexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
-        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)b.ov.size());
-        glDisable(GL_POLYGON_OFFSET_FILL);
-        glDepthMask(GL_TRUE);
-        glDepthFunc(GL_LESS);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glEnable(GL_ALPHA_TEST);
+        safe::VertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+        safe::ColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+        safe::TexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+        safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)b.ov.size());
+        safe::Disable(GL_POLYGON_OFFSET_FILL);
+        safe::DepthMask(GL_TRUE);
+        safe::DepthFunc(GL_LESS);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        safe::Enable(GL_ALPHA_TEST);
     }
     drawSprites(size_t(-1));
 
     if (fog_on)
-        glFogfv(GL_FOG_COLOR, saved_fog);
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        safe::Fogfv(GL_FOG_COLOR, saved_fog);
+    safe::DisableClientState(GL_VERTEX_ARRAY);
+    safe::DisableClientState(GL_COLOR_ARRAY);
+    safe::DisableClientState(GL_TEXTURE_COORD_ARRAY);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
     current_material = NULL; // force the next surface to rebind its texture
 }
 
@@ -883,26 +885,26 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
         if (!started)
         {
             started = true;
-            alpha_was_on = glIsEnabled(GL_ALPHA_TEST) == GL_TRUE;
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            glDisable(GL_ALPHA_TEST);
-            glDepthMask(GL_FALSE);
-            glDepthFunc(GL_LEQUAL);
+            alpha_was_on = safe::IsEnabled(GL_ALPHA_TEST) == GL_TRUE;
+            safe::Enable(GL_BLEND);
+            safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
+            safe::Disable(GL_ALPHA_TEST);
+            safe::DepthMask(GL_FALSE);
+            safe::DepthFunc(GL_LEQUAL);
             // The overlay is coplanar with the surface it lights.  Some drivers (Intel on
             // Windows) do not give it bit-identical depth, so it would fail LEQUAL and the
             // floor would stay unlit; pull it slightly toward the camera.
-            glEnable(GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(-1.0f, -2.0f);
-            glEnable(GL_TEXTURE_2D);
-            glBindTexture(GL_TEXTURE_2D, GetDynLightTex());
-            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+            safe::Enable(GL_POLYGON_OFFSET_FILL);
+            safe::PolygonOffset(-1.0f, -2.0f);
+            safe::Enable(GL_TEXTURE_2D);
+            safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
+            safe::TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
         }
         dbg_ovl_polys++;
         float k = 1.0f - (d * d) / (R * R); // 1.x DL_HIGH_QUALITY alpha falloff
         float sc = 0.5f / R;
         float hx = ny, hy = -nx; // horizontal direction along a wall
-        glBegin(GL_POLYGON);
+        safe::Begin(GL_POLYGON);
         for (int i = 0; i < n; i++)
         {
             float px = v[i * 3 + 0], py = v[i * 3 + 1], pz = v[i * 3 + 2];
@@ -922,20 +924,20 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
             float atten = k * (1.0f - dist / R);
             if (atten < 0.0f)
                 atten = 0.0f;
-            glColor4f(fl.r * atten, fl.g * atten, fl.b * atten, atten);
-            glTexCoord2f(s, t);
-            glVertex3f(px, py, pz);
+            safe::Color4f(fl.r * atten, fl.g * atten, fl.b * atten, atten);
+            safe::TexCoord2f(s, t);
+            safe::Vertex3f(px, py, pz);
         }
-        glEnd();
+        safe::End();
     }
     if (started)
     {
-        glDisable(GL_POLYGON_OFFSET_FILL);
-        glDepthMask(GL_TRUE);
-        glDepthFunc(GL_LESS);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        if (alpha_was_on) glEnable(GL_ALPHA_TEST); // transparent wall texels must not write depth
-        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        safe::Disable(GL_POLYGON_OFFSET_FILL);
+        safe::DepthMask(GL_TRUE);
+        safe::DepthFunc(GL_LESS);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (alpha_was_on) safe::Enable(GL_ALPHA_TEST); // transparent wall texels must not write depth
+        safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
         current_material = NULL; // force the next surface to rebind its texture
     }
 }
@@ -1011,7 +1013,7 @@ void OGLRenderer::SetShaderDynamicLights(ShaderProg *prog) const
         if (count == 0) { prog->SetDynamicLights(NULL, NULL, 0); return; }
     }
 
-    // Use cached MV instead of glGetFloatv (eliminates per-surface GPU stall)
+    // Use cached MV instead of safe::GetFloatv(eliminates per-surface GPU stall)
     const GLfloat *mv = cached_mv;
 
     float eyePos[MAX_SHADER_LIGHTS * 4];
@@ -1063,21 +1065,21 @@ void OGLRenderer::InitShadowTexture()
         }
     }
 
-    glGenTextures(1, &shadowTex);
-    glBindTexture(GL_TEXTURE_2D, shadowTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::GenTextures(1, &shadowTex);
+    safe::BindTexture(GL_TEXTURE_2D, shadowTex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 /// Load the real 1.x CORONA lump (8-byte header + 256x256 AI88) used for corona halos.
 /// Falls back to a Gaussian if the lump is missing.
 void OGLRenderer::InitCoronaTexture()
 {
-    glGenTextures(1, &coronaTex);
-    glBindTexture(GL_TEXTURE_2D, coronaTex);
+    safe::GenTextures(1, &coronaTex);
+    safe::BindTexture(GL_TEXTURE_2D, coronaTex);
 
     int lump = fc.FindNumForName("CORONA");
     if (lump >= 0 && fc.LumpLength(lump) >= 8 + 256 * 256 * 2)
@@ -1090,7 +1092,7 @@ void OGLRenderer::InitCoronaTexture()
             data[i*4+0] = data[i*4+1] = data[i*4+2] = src[i*2];
             data[i*4+3] = src[i*2+1];
         }
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 256, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
     }
     else
     {
@@ -1105,12 +1107,12 @@ void OGLRenderer::InitCoronaTexture()
                 data[i] = data[i+1] = data[i+2] = 255;
                 data[i+3] = (unsigned char)(expf(-(dx*dx + dy*dy) * inv2s2) * 255);
             }
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
     }
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
 void OGLRenderer::UploadMatrixUBO()
@@ -1127,11 +1129,11 @@ void OGLRenderer::UploadMatrixUBO()
             mvp[col*4+row] = sum;
         }
 
-    glBindBuffer(GL_UNIFORM_BUFFER, matrix_ubo);
-    glBufferSubData(GL_UNIFORM_BUFFER, 0,   64, cached_mv);
-    glBufferSubData(GL_UNIFORM_BUFFER, 64,  64, cached_proj);
-    glBufferSubData(GL_UNIFORM_BUFFER, 128, 64, mvp);
-    glBindBuffer(GL_UNIFORM_BUFFER, 0);
+    safe::BindBuffer(GL_UNIFORM_BUFFER, matrix_ubo);
+    safe::BufferSubData(GL_UNIFORM_BUFFER, 0,   64, cached_mv);
+    safe::BufferSubData(GL_UNIFORM_BUFFER, 64,  64, cached_proj);
+    safe::BufferSubData(GL_UNIFORM_BUFFER, 128, 64, mvp);
+    safe::BindBuffer(GL_UNIFORM_BUFFER, 0);
 }
 
 /// Draw a blob shadow on the floor under `thing`.
@@ -1218,11 +1220,11 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
         }
     }
 
-    glBindTexture(GL_TEXTURE_2D, shadowTex);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_ALPHA_TEST);   // gradient would be clipped at alpha < 0.5
-    glDepthMask(GL_FALSE);      // read depth but don't write it
+    safe::BindTexture(GL_TEXTURE_2D, shadowTex);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Disable(GL_ALPHA_TEST);   // gradient would be clipped at alpha < 0.5
+    safe::DepthMask(GL_FALSE);      // read depth but don't write it
 
     float cx = ax + offsetX, cy = ay + offsetY;
     if (cv_grshadows.value != 1 || isThing) // the outline says where the light is; this only where the feet are
@@ -1231,13 +1233,13 @@ void OGLRenderer::DrawBlobShadow(Actor *thing) const
         cy = ay;
         shadowOpacity = 0.6f * fade;
     }
-    glColor4f(0.0f, 0.0f, 0.0f, shadowOpacity);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex3f(cx - shadowRadius, cy - shadowRadius, az);
-    glTexCoord2f(1.0f, 0.0f); glVertex3f(cx + shadowRadius, cy - shadowRadius, az);
-    glTexCoord2f(1.0f, 1.0f); glVertex3f(cx + shadowRadius, cy + shadowRadius, az);
-    glTexCoord2f(0.0f, 1.0f); glVertex3f(cx - shadowRadius, cy + shadowRadius, az);
-    glEnd();
+    safe::Color4f(0.0f, 0.0f, 0.0f, shadowOpacity);
+    safe::Begin(GL_QUADS);
+    safe::TexCoord2f(0.0f, 0.0f); safe::Vertex3f(cx - shadowRadius, cy - shadowRadius, az);
+    safe::TexCoord2f(1.0f, 0.0f); safe::Vertex3f(cx + shadowRadius, cy - shadowRadius, az);
+    safe::TexCoord2f(1.0f, 1.0f); safe::Vertex3f(cx + shadowRadius, cy + shadowRadius, az);
+    safe::TexCoord2f(0.0f, 1.0f); safe::Vertex3f(cx - shadowRadius, cy + shadowRadius, az);
+    safe::End();
 }
 
 /// A ray that looks for the first wall up to the ceiling in its way.
@@ -1379,7 +1381,7 @@ void OGLRenderer::DrawOutlineShadows() const
                 if (!begun)
                 {
                     cast::view_t v = {{x, y, z}, {}};
-                    glGetIntegerv(GL_VIEWPORT, v.port);
+                    safe::GetIntegerv(GL_VIEWPORT, v.port);
                     if (!cast::Begin(v, postfx.GBufferBound()))
                         return;
                     begun = true;
@@ -1405,18 +1407,18 @@ void OGLRenderer::DrawAllBlobShadows() const
     // Set up shadow state once for the whole pass.
     GLboolean was_blend, was_depth, was_tex2d, was_alpha, was_depth_mask;
     GLint saved_depth_func, saved_blend_src, saved_blend_dst;
-    glGetBooleanv(GL_BLEND,            &was_blend);
-    glGetBooleanv(GL_DEPTH_TEST,       &was_depth);
-    glGetBooleanv(GL_TEXTURE_2D,       &was_tex2d);
-    glGetBooleanv(GL_ALPHA_TEST,       &was_alpha);
-    glGetBooleanv(GL_DEPTH_WRITEMASK,  &was_depth_mask);
-    glGetIntegerv(GL_DEPTH_FUNC,       &saved_depth_func);
-    glGetIntegerv(GL_BLEND_SRC,        &saved_blend_src);
-    glGetIntegerv(GL_BLEND_DST,        &saved_blend_dst);
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);     // ≤ so the shadow sits on the floor surface
+    safe::GetBooleanv(GL_BLEND,            &was_blend);
+    safe::GetBooleanv(GL_DEPTH_TEST,       &was_depth);
+    safe::GetBooleanv(GL_TEXTURE_2D,       &was_tex2d);
+    safe::GetBooleanv(GL_ALPHA_TEST,       &was_alpha);
+    safe::GetBooleanv(GL_DEPTH_WRITEMASK,  &was_depth_mask);
+    safe::GetIntegerv(GL_DEPTH_FUNC,       &saved_depth_func);
+    safe::GetIntegerv(GL_BLEND_SRC,        &saved_blend_src);
+    safe::GetIntegerv(GL_BLEND_DST,        &saved_blend_dst);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthFunc(GL_LEQUAL);     // ≤ so the shadow sits on the floor surface
 
     for (int i = 0; i < mp->numsectors; i++)
     {
@@ -1426,21 +1428,21 @@ void OGLRenderer::DrawAllBlobShadows() const
                 DrawBlobShadow(th);
     }
 
-    if (!was_blend)      glDisable(GL_BLEND); else glEnable(GL_BLEND);
-    if (!was_depth)      glDisable(GL_DEPTH_TEST);
-    if (!was_tex2d)      glDisable(GL_TEXTURE_2D);
-    if (was_alpha)       glEnable(GL_ALPHA_TEST); else glDisable(GL_ALPHA_TEST);
+    if (!was_blend)      safe::Disable(GL_BLEND); else safe::Enable(GL_BLEND);
+    if (!was_depth)      safe::Disable(GL_DEPTH_TEST);
+    if (!was_tex2d)      safe::Disable(GL_TEXTURE_2D);
+    if (was_alpha)       safe::Enable(GL_ALPHA_TEST); else safe::Disable(GL_ALPHA_TEST);
     // Restore depth mask — DrawBlobShadow sets GL_FALSE and relies on DrawAllCoronas
     // to restore it, but coronas bail early when framelights is empty.  Without this
-    // restore, glClear(GL_DEPTH_BUFFER_BIT) silently does nothing on subsequent frames,
+    // restore, safe::Clear(GL_DEPTH_BUFFER_BIT) silently does nothing on subsequent frames,
     // leaving a stale depth buffer that causes surfaces to fail the depth test as the
     // camera moves — manifesting as black walls/floors after ~30 seconds of play.
-    glDepthMask(was_depth_mask);
-    glDepthFunc(saved_depth_func);
+    safe::DepthMask(was_depth_mask);
+    safe::DepthFunc(saved_depth_func);
     // Restore blend function — DrawBlobShadow sets GL_ZERO/GL_ONE_MINUS_SRC_ALPHA
     // which blackens all subsequent opaque geometry if blend stays enabled.
-    glBlendFunc(saved_blend_src, saved_blend_dst);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::BlendFunc(saved_blend_src, saved_blend_dst);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /// A mark on a wall as a texture of its own.  The bullet holes are not a picture but say how much darker
@@ -1481,13 +1483,13 @@ static GLuint SplatTexture(Material *mat, bool shade)
                         to[3] = 255;
                     }
                 }
-        glGenTextures(1, &id);
-        glBindTexture(GL_TEXTURE_2D, id);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->width, t->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, shade ? GL_LINEAR : GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        safe::GenTextures(1, &id);
+        safe::BindTexture(GL_TEXTURE_2D, id);
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t->width, t->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, shade ? GL_LINEAR : GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     made[key] = id;
     return id;
@@ -1499,17 +1501,17 @@ void OGLRenderer::DrawAllSplats() const
     if (!mp)
         return;
 
-    glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT |
+    safe::PushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_POLYGON_BIT | GL_CURRENT_BIT |
                  GL_TEXTURE_BIT);
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(-1.0f, -4.0f); // in front of the wall that they are on
+    safe::Enable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthFunc(GL_LEQUAL);
+    safe::DepthMask(GL_FALSE);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::Enable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(-1.0f, -4.0f); // in front of the wall that they are on
 
     for (int i = 0; i < MAXLEVELSPLATS; i++)
     {
@@ -1547,17 +1549,17 @@ void OGLRenderer::DrawAllSplats() const
         const GLuint tex = SplatTexture(s.mat, shade);
         if (!tex)
             continue;
-        glBindTexture(GL_TEXTURE_2D, tex);
+        safe::BindTexture(GL_TEXTURE_2D, tex);
         if (shade)
         {
-            glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
-            glColor4f(1, 1, 1, 1);
+            safe::BlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
+            safe::Color4f(1, 1, 1, 1);
         }
         else
         {
             const float light = LightLevelToLum(sec->lightlevel) / 255.0f;
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glColor4f(light, light, light, mode == SPLATDRAWMODE_TRANS && cv_translucency.value ? 0.5f : 1.0f);
+            safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            safe::Color4f(light, light, light, mode == SPLATDRAWMODE_TRANS && cv_translucency.value ? 0.5f : 1.0f);
         }
 
         for (int k = 0; k < (other ? 2 : 1); k++)
@@ -1568,15 +1570,15 @@ void OGLRenderer::DrawAllSplats() const
             const float s1 = (from - left) / w, s2 = (to - left) / w, t1 = (top - high) / h, t2 = (top - low) / h;
             const float ax = x1 + dx * from / len, ay = y1 + dy * from / len;
             const float bx = x1 + dx * to / len, by = y1 + dy * to / len;
-            glBegin(GL_QUADS);
-            glTexCoord2f(s1, t2); glVertex3f(ax, ay, low);
-            glTexCoord2f(s2, t2); glVertex3f(bx, by, low);
-            glTexCoord2f(s2, t1); glVertex3f(bx, by, high);
-            glTexCoord2f(s1, t1); glVertex3f(ax, ay, high);
-            glEnd();
+            safe::Begin(GL_QUADS);
+            safe::TexCoord2f(s1, t2); safe::Vertex3f(ax, ay, low);
+            safe::TexCoord2f(s2, t2); safe::Vertex3f(bx, by, low);
+            safe::TexCoord2f(s2, t1); safe::Vertex3f(bx, by, high);
+            safe::TexCoord2f(s1, t1); safe::Vertex3f(ax, ay, high);
+            safe::End();
         }
     }
-    glPopAttrib();
+    safe::PopAttrib();
 }
 
 /// Draw additive corona halos at each dynamic light position.
@@ -1602,28 +1604,28 @@ void OGLRenderer::DrawAllCoronas() const
 
     GLboolean c_was_blend, c_was_depth, c_was_tex2d, c_was_alpha, c_was_depth_mask;
     GLint c_saved_depth_func, c_saved_blend_src, c_saved_blend_dst;
-    glGetBooleanv(GL_BLEND,            &c_was_blend);
-    glGetBooleanv(GL_DEPTH_TEST,       &c_was_depth);
-    glGetBooleanv(GL_TEXTURE_2D,       &c_was_tex2d);
-    glGetBooleanv(GL_ALPHA_TEST,       &c_was_alpha);
-    glGetBooleanv(GL_DEPTH_WRITEMASK,  &c_was_depth_mask);
-    glGetIntegerv(GL_DEPTH_FUNC,       &c_saved_depth_func);
-    glGetIntegerv(GL_BLEND_SRC,        &c_saved_blend_src);
-    glGetIntegerv(GL_BLEND_DST,        &c_saved_blend_dst);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, coronaTex);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
-    glDepthMask(GL_FALSE);               // don't write to depth buffer
+    safe::GetBooleanv(GL_BLEND,            &c_was_blend);
+    safe::GetBooleanv(GL_DEPTH_TEST,       &c_was_depth);
+    safe::GetBooleanv(GL_TEXTURE_2D,       &c_was_tex2d);
+    safe::GetBooleanv(GL_ALPHA_TEST,       &c_was_alpha);
+    safe::GetBooleanv(GL_DEPTH_WRITEMASK,  &c_was_depth_mask);
+    safe::GetIntegerv(GL_DEPTH_FUNC,       &c_saved_depth_func);
+    safe::GetIntegerv(GL_BLEND_SRC,        &c_saved_blend_src);
+    safe::GetIntegerv(GL_BLEND_DST,        &c_saved_blend_dst);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::BindTexture(GL_TEXTURE_2D, coronaTex);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);   // additive — glow on top of geometry
+    safe::DepthMask(GL_FALSE);               // don't write to depth buffer
     const bool corona_vis_known = occ_coronavis.size() == coronalights.size();
     // Depth-test the halo (the visibility pass above still decides which lights glow) so solid
     // geometry in front of a light, such as the opaque parts of a railing, stays dark against
     // it instead of being washed by the additive glow.  DOOMLEGACY_CORONANODEPTH restores the
     // old always-on-top draw.
     static const bool cnodepth = getenv("DOOMLEGACY_CORONANODEPTH") != nullptr;
-    if (corona_vis_known && cnodepth) glDisable(GL_DEPTH_TEST); else glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-    glDisable(GL_ALPHA_TEST);
+    if (corona_vis_known && cnodepth) safe::Disable(GL_DEPTH_TEST); else safe::Enable(GL_DEPTH_TEST);
+    safe::DepthFunc(GL_LEQUAL);
+    safe::Disable(GL_ALPHA_TEST);
 
     // Distance fade constants from legacy_one (hw_light.c / r_things.c):
     // proportional fade from Z1 to Z2 along the view axis.
@@ -1770,24 +1772,24 @@ void OGLRenderer::DrawAllCoronas() const
             }
         }
         // Build a camera-facing quad centered at the light position.
-        if (fl.ownCorona) glColor4f(fl.cr, fl.cg, fl.cb, alpha);
-        else              glColor4f(fl.r, fl.g, fl.b, alpha);
-        glBegin(GL_QUADS);
-        glTexCoord2f(0,0); glVertex3f(lx - rx*size_r - ux*size_u, ly - ry*size_r - uy*size_u, lz - rz*size_r - uz*size_u);
-        glTexCoord2f(1,0); glVertex3f(lx + rx*size_r - ux*size_u, ly + ry*size_r - uy*size_u, lz + rz*size_r - uz*size_u);
-        glTexCoord2f(1,1); glVertex3f(lx + rx*size_r + ux*size_u, ly + ry*size_r + uy*size_u, lz + rz*size_r + uz*size_u);
-        glTexCoord2f(0,1); glVertex3f(lx - rx*size_r + ux*size_u, ly - ry*size_r + uy*size_u, lz - rz*size_r + uz*size_u);
-        glEnd();
+        if (fl.ownCorona) safe::Color4f(fl.cr, fl.cg, fl.cb, alpha);
+        else              safe::Color4f(fl.r, fl.g, fl.b, alpha);
+        safe::Begin(GL_QUADS);
+        safe::TexCoord2f(0,0); safe::Vertex3f(lx - rx*size_r - ux*size_u, ly - ry*size_r - uy*size_u, lz - rz*size_r - uz*size_u);
+        safe::TexCoord2f(1,0); safe::Vertex3f(lx + rx*size_r - ux*size_u, ly + ry*size_r - uy*size_u, lz + rz*size_r - uz*size_u);
+        safe::TexCoord2f(1,1); safe::Vertex3f(lx + rx*size_r + ux*size_u, ly + ry*size_r + uy*size_u, lz + rz*size_r + uz*size_u);
+        safe::TexCoord2f(0,1); safe::Vertex3f(lx - rx*size_r + ux*size_u, ly - ry*size_r + uy*size_u, lz - rz*size_r + uz*size_u);
+        safe::End();
     }
 
-    glDepthMask(c_was_depth_mask);
-    if (c_was_blend)   glEnable(GL_BLEND);  else glDisable(GL_BLEND);
-    if (c_was_depth)   glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
-    if (!c_was_tex2d)  glDisable(GL_TEXTURE_2D);
-    if (c_was_alpha)   glEnable(GL_ALPHA_TEST); else glDisable(GL_ALPHA_TEST);
-    glDepthFunc(c_saved_depth_func);
-    glBlendFunc(c_saved_blend_src, c_saved_blend_dst);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::DepthMask(c_was_depth_mask);
+    if (c_was_blend)   safe::Enable(GL_BLEND);  else safe::Disable(GL_BLEND);
+    if (c_was_depth)   safe::Enable(GL_DEPTH_TEST); else safe::Disable(GL_DEPTH_TEST);
+    if (!c_was_tex2d)  safe::Disable(GL_TEXTURE_2D);
+    if (c_was_alpha)   safe::Enable(GL_ALPHA_TEST); else safe::Disable(GL_ALPHA_TEST);
+    safe::DepthFunc(c_saved_depth_func);
+    safe::BlendFunc(c_saved_blend_src, c_saved_blend_dst);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 // Debug: wireframe mode for diagnosing floor/ceiling issues
@@ -1933,35 +1935,35 @@ void OGLRenderer::InitGLState()
         commands_registered = true;
     }
 
-    glShadeModel(GL_SMOOTH);
-    glEnable(GL_TEXTURE_2D);
+    safe::ShadeModel(GL_SMOOTH);
+    safe::Enable(GL_TEXTURE_2D);
 
     // GL_ALPHA_TEST gets rid of "black boxes" around sprites. Might also speed up rendering a bit?
-    glAlphaFunc(GL_GEQUAL, 0.5); // 0.5 is an optimal value for linear magfiltering
-    glEnable(GL_ALPHA_TEST);
+    safe::AlphaFunc(GL_GEQUAL, 0.5); // 0.5 is an optimal value for linear magfiltering
+    safe::Enable(GL_ALPHA_TEST);
 
-    glDepthFunc(GL_LESS);
+    safe::DepthFunc(GL_LESS);
 
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glEnable(GL_CULL_FACE);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_CULL_FACE);
 
     // Sector lighting: disable hardware lighting and use glColor4f + GL_MODULATE.
     // Each surface sets its own brightness via glColor4f before drawing.
-    glDisable(GL_LIGHTING);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0, 1.0, 1.0, 1.0);
+    safe::Disable(GL_LIGHTING);
+    safe::TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    safe::Color4f(1.0, 1.0, 1.0, 1.0);
 
     // red aiming dot parameters
-    glEnable(GL_POINT_SMOOTH);
-    glPointSize(8.0);
-    glPointParameterf(GL_POINT_SIZE_MIN, 2.0);
-    glPointParameterf(GL_POINT_SIZE_MAX, 8.0);
+    safe::Enable(GL_POINT_SMOOTH);
+    safe::PointSize(8.0);
+    safe::PointParameterf(GL_POINT_SIZE_MIN, 2.0);
+    safe::PointParameterf(GL_POINT_SIZE_MAX, 8.0);
     GLfloat point_att[3] = {1, 0, 1e-4};
-    glPointParameterfv(GL_POINT_DISTANCE_ATTENUATION, point_att);
+    safe::PointParameterfv(GL_POINT_DISTANCE_ATTENUATION, point_att);
 
     // other debugging stuff
-    glLineWidth(3.0);
+    safe::LineWidth(3.0);
 
     // Register lighting/shadow CVars so they can be toggled via the console.
     // value=1 is already set in the definitions, so features work even before this.
@@ -1980,11 +1982,11 @@ void OGLRenderer::InitGLState()
     quadbatch.Init();
 
     // Create and bind the MatrixUBO at binding point 0
-    glGenBuffers(1, &matrix_ubo);
-    glBindBuffer(GL_UNIFORM_BUFFER, matrix_ubo);
-    glBufferData(GL_UNIFORM_BUFFER, 192, NULL, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_UNIFORM_BUFFER, 0);
-    glBindBufferBase(GL_UNIFORM_BUFFER, 0, matrix_ubo);
+    safe::GenBuffers(1, &matrix_ubo);
+    safe::BindBuffer(GL_UNIFORM_BUFFER, matrix_ubo);
+    safe::BufferData(GL_UNIFORM_BUFFER, 192, NULL, GL_DYNAMIC_DRAW);
+    safe::BindBuffer(GL_UNIFORM_BUFFER, 0);
+    safe::BindBufferBase(GL_UNIFORM_BUFFER, 0, matrix_ubo);
     // Shadow map is initialised in InitVideoMode() after postfx.Init(),
     // not here — InitGLState() is called from InitVideoMode() before postfx,
     // so doing it here would just create resources that are immediately
@@ -2008,7 +2010,7 @@ void OGLRenderer::StartFrame()
     last_sprite_alpha = -1.0f;
     last_sprite_flags = 0;
     current_material = nullptr;
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     dbg_ovl_calls = dbg_ovl_floor = dbg_ovl_polys = dbg_ovl_noframe = dbg_ovl_rejd = dbg_flat_draws = dbg_flat_dyn = dbg_flat_shader = 0;
     dbg_rb_occrej = dbg_rb_frustrej = dbg_rb_visrej = dbg_rb_drawn = 0;
     dbg_t_overlay = dbg_t_bsp = dbg_t_occ = dbg_t_shadow = dbg_t_flat = dbg_t_wall = dbg_t_ff = dbg_t_flush = dbg_t_frame = dbg_t_vis = dbg_t_actors = dbg_t_blob = dbg_t_corona = dbg_t_pre = 0;
@@ -2024,13 +2026,13 @@ void OGLRenderer::FinishFrame()
         if (SD_ShotRequest(shotpath, sizeof shotpath))
         {
             GLint vp[4];
-            glGetIntegerv(GL_VIEWPORT, vp);
+            safe::GetIntegerv(GL_VIEWPORT, vp);
             int w = vp[2], h = vp[3];
             std::vector<unsigned char> px((size_t)w * h * 3);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            glReadBuffer(GL_BACK);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadPixels(vp[0], vp[1], w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+            safe::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            safe::ReadBuffer(GL_BACK);
+            safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
+            safe::ReadPixels(vp[0], vp[1], w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
             if (FILE *f = fopen(shotpath, "wb"))
             {
                 unsigned char hd[54] = {'B', 'M'};
@@ -2105,14 +2107,14 @@ void OGLRenderer::FinishFrame()
             const unsigned char *data = NULL;
             if (w > 0 && h > 0)
             {
-                while (glGetError() != GL_NO_ERROR)
+                while (safe::GetError() != GL_NO_ERROR)
                     ;
                 px.resize((size_t)w * (size_t)h * 3);
-                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-                glReadBuffer(GL_BACK);
-                glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-                if (glGetError() == GL_NO_ERROR)
+                safe::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                safe::ReadBuffer(GL_BACK);
+                safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
+                safe::ReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+                if (safe::GetError() == GL_NO_ERROR)
                     data = px.data();
             }
             FrameDump_CommitGL(data, w, h, tic);
@@ -2143,8 +2145,8 @@ void OGLRenderer::inc_profiling_counters(bool texture_bind)
 void OGLRenderer::ClearDrawColorAndLights()
 {
     GLfloat lmodel_ambient[] = {1.0, 1.0, 1.0, 1.0};
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, lmodel_ambient);
-    glColor4f(1.0, 1.0, 1.0, 1.0);
+    safe::LightModelfv(GL_LIGHT_MODEL_AMBIENT, lmodel_ambient);
+    safe::Color4f(1.0, 1.0, 1.0, 1.0);
 }
 
 void OGLRenderer::SetGlobalColor(GLfloat *rgba)
@@ -2172,29 +2174,29 @@ bool OGLRenderer::WriteScreenshot(const char *fname)
 
     std::vector<unsigned char> px((size_t)w * (size_t)h * 3);
     GLint prev_fbo = 0, prev_read = 0, prev_pack = 4;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_fbo);
-    glGetIntegerv(GL_READ_BUFFER, &prev_read);
-    glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glReadBuffer(GL_BACK);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    safe::GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_fbo);
+    safe::GetIntegerv(GL_READ_BUFFER, &prev_read);
+    safe::GetIntegerv(GL_PACK_ALIGNMENT, &prev_pack);
+    safe::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    safe::ReadBuffer(GL_BACK);
+    safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
     if (cv_msaa.value > 0)
     {
         GLint old = 0;
         GLuint copy = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &old);
-        glGenTextures(1, &copy);
+        safe::GetIntegerv(GL_TEXTURE_BINDING_2D, &old);
+        safe::GenTextures(1, &copy);
         CopyFrame(copy, w, h);
-        glGetTexImage(GL_TEXTURE_2D, 0, GL_BGR, GL_UNSIGNED_BYTE, px.data());
-        glBindTexture(GL_TEXTURE_2D, old);
-        glDeleteTextures(1, &copy);
+        safe::GetTexImage(GL_TEXTURE_2D, 0, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+        safe::BindTexture(GL_TEXTURE_2D, old);
+        safe::DeleteTextures(1, &copy);
     }
     else
-        glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
-    GLenum err = glGetError();
-    glPixelStorei(GL_PACK_ALIGNMENT, prev_pack);
-    glReadBuffer(prev_read);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, prev_fbo);
+        safe::ReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+    GLenum err = safe::GetError();
+    safe::PixelStorei(GL_PACK_ALIGNMENT, prev_pack);
+    safe::ReadBuffer(prev_read);
+    safe::BindFramebuffer(GL_READ_FRAMEBUFFER, prev_fbo);
     if (err != GL_NO_ERROR)
         return false;
 
@@ -2237,7 +2239,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     bend::ForgetGL();
     ShaderProg::ForgetPlain();
     if (skygen_tex)
-        glDeleteTextures(1, &skygen_tex);
+        safe::DeleteTextures(1, &skygen_tex);
     skygen_tex = 0;
 
     // Destroy shader programs and GL resources while the old context is still current.
@@ -2360,7 +2362,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 
     // Enable MSAA if the driver provided multisampling
     if (cv_msaa.value > 0)
-        glEnable(GL_MULTISAMPLE);
+        safe::Enable(GL_MULTISAMPLE);
 
     // Initialize GLEW
     GLenum glewErr = glewInit();
@@ -2385,9 +2387,9 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     // SDL_SetVideoMode.
     if (first_init)
     {
-        CONS_Printf(" OpenGL vendor:   %s\n", glGetString(GL_VENDOR));
-        CONS_Printf(" OpenGL renderer: %s\n", glGetString(GL_RENDERER));
-        const char *str = reinterpret_cast<const char *>(glGetString(GL_VERSION));
+        CONS_Printf(" OpenGL vendor:   %s\n", safe::GetString(GL_VENDOR));
+        CONS_Printf(" OpenGL renderer: %s\n", safe::GetString(GL_RENDERER));
+        const char *str = reinterpret_cast<const char *>(safe::GetString(GL_VERSION));
         glversion = str ? strtof(str, NULL) : 0;
         CONS_Printf(" OpenGL version:  %s\n", str);
     }
@@ -2411,7 +2413,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" OpenGL mode is NOT double buffered.\n");
 
     GLint samples = 0;
-    glGetIntegerv(GL_SAMPLES, &samples);
+    safe::GetIntegerv(GL_SAMPLES, &samples);
     if (cv_msaa.value > 0 || samples > 0)
         CONS_Printf(" MSAA: %d samples.\n", samples);
 
@@ -2438,7 +2440,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     InitGLState();
 
     // Clear any old GL errors.
-    while (glGetError() != GL_NO_ERROR)
+    while (safe::GetError() != GL_NO_ERROR)
         ;
 
     // Recompile shaders in the new GL context.
@@ -2471,7 +2473,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     {
         GLenum err;
         int errcnt = 0;
-        while ((err = glGetError()) != GL_NO_ERROR)
+        while ((err = safe::GetError()) != GL_NO_ERROR)
         {
             CONS_Printf(" GL init error 0x%x\n", err);
             errcnt++;
@@ -2513,7 +2515,7 @@ void OGLRenderer::SetFullScreenViewport()
 {
     PictureSize(viewportw, viewporth);
     viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(0, 0, viewportw, viewporth);
+    safe::Viewport(0, 0, viewportw, viewporth);
     Setup2DMode();
 }
 
@@ -2534,7 +2536,7 @@ void OGLRenderer::SetViewport(unsigned vp)
     viewportw = c.w;
     viewporth = c.h;
     viewportar = GLfloat(viewportw) / viewporth;
-    glViewport(c.x, height - c.y - c.h, viewportw, viewporth); // GL counts y from the bottom
+    safe::Viewport(c.x, height - c.y - c.h, viewportw, viewporth); // GL counts y from the bottom
 }
 
 void OGLRenderer::WindowToMenu(float &x, float &y) const
@@ -2552,12 +2554,12 @@ void OGLRenderer::Setup2DMode()
     consolemode = true;
     ClearDrawColorAndLights();
 
-    glDisable(GL_LIGHTING);
-    glDisable(GL_FOG);
+    safe::Disable(GL_LIGHTING);
+    safe::Disable(GL_FOG);
     last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
-    glDisable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
+    safe::Disable(GL_DEPTH_TEST);
+    safe::MatrixMode(GL_PROJECTION);
+    safe::LoadIdentity();
     gluOrtho2D(0.0, 1.0, 0.0, 1.0);
 
     if (viewportar > hudar)
@@ -2580,10 +2582,10 @@ void OGLRenderer::Setup2DMode()
         extraoffx = extraoffy = 0.0;
     }
 
-    glTranslatef(extraoffx, extraoffy, 0.0);
-    glScalef(extrascalex, extrascaley, 1.0);
+    safe::Translatef(extraoffx, extraoffy, 0.0);
+    safe::Scalef(extrascalex, extrascaley, 1.0);
 
-    glGetFloatv(GL_PROJECTION_MATRIX, cached_proj);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, cached_proj);
     // 2D mode: modelview is identity
     cached_mv[0] = cached_mv[5] = cached_mv[10] = cached_mv[15] = 1.0f;
     cached_mv[1] = cached_mv[2] = cached_mv[3] = cached_mv[4] = 0.0f;
@@ -2591,8 +2593,8 @@ void OGLRenderer::Setup2DMode()
     cached_mv[11]= cached_mv[12]= cached_mv[13]= cached_mv[14]= 0.0f;
     UploadMatrixUBO();
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::LoadIdentity();
 }
 
 /// Like Setup2DMode but WITHOUT the HUD aspect-ratio correction.
@@ -2603,24 +2605,24 @@ void OGLRenderer::Setup2DMode_Full()
     consolemode = true;
     ClearDrawColorAndLights();
 
-    glDisable(GL_LIGHTING);
-    glDisable(GL_FOG);
+    safe::Disable(GL_LIGHTING);
+    safe::Disable(GL_FOG);
     last_fog_enabled = GL_FALSE; // keep the 3D fog state cache in sync
-    glDisable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
+    safe::Disable(GL_DEPTH_TEST);
+    safe::MatrixMode(GL_PROJECTION);
+    safe::LoadIdentity();
     gluOrtho2D(0.0, 1.0, 0.0, 1.0);
     // No translate/scale — full viewport used (no pillarboxing/letterboxing)
 
-    glGetFloatv(GL_PROJECTION_MATRIX, cached_proj);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, cached_proj);
     cached_mv[0] = cached_mv[5] = cached_mv[10] = cached_mv[15] = 1.0f;
     cached_mv[1] = cached_mv[2] = cached_mv[3] = cached_mv[4] = 0.0f;
     cached_mv[6] = cached_mv[7] = cached_mv[8] = cached_mv[9] = 0.0f;
     cached_mv[11]= cached_mv[12]= cached_mv[13]= cached_mv[14]= 0.0f;
     UploadMatrixUBO();
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::LoadIdentity();
 }
 
 /// Setup GL matrices to render level graphics.
@@ -2629,10 +2631,10 @@ void OGLRenderer::Setup3DMode()
     consolemode = false;
     ClearDrawColorAndLights();
 
-    glDisable(GL_LIGHTING);  // sector lighting is applied per-surface via glColor4f
-    glEnable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
+    safe::Disable(GL_LIGHTING);  // sector lighting is applied per-surface via glColor4f
+    safe::Enable(GL_DEPTH_TEST);
+    safe::MatrixMode(GL_PROJECTION);
+    safe::LoadIdentity();
 
     // Read projection information from consvars. Currently only fov.
     fov = max(1.0f, min(GLfloat(cv_fov.value), 180.0f));
@@ -2650,12 +2652,12 @@ void OGLRenderer::Setup3DMode()
     // default "stretch" mode (vid.fit_height == vid.height), which narrows the effective
     // vertical field of view to ~64 degrees at fov 90.  Without this everything looks
     // vertically squashed compared to 1.x.
-    glScalef(1.0f, 320.0f / 200.0f, 1.0f);
+    safe::Scalef(1.0f, 320.0f / 200.0f, 1.0f);
 
-    glGetFloatv(GL_PROJECTION_MATRIX, cached_proj);
+    safe::GetFloatv(GL_PROJECTION_MATRIX, cached_proj);
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::LoadIdentity();
 
     // Now we can render items using their Doom coordinates directly.
 }
@@ -2684,32 +2686,32 @@ void OGLRenderer::Draw2DGraphic(GLfloat left,
     //  printf("Drawing tex %d at (%.2f, %.2f) (%.2f, %.2f).\n", tex, top, left, bottom, right);
 
     // Enable alpha blending and testing for transparent textures (TTF glyphs need this)
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.0f);
-    glColor4f(draw2d_tint, draw2d_tint, draw2d_tint, 1.0f);  // white (tint 1.0) for proper text rendering
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_ALPHA_TEST);
+    safe::AlphaFunc(GL_GREATER, 0.0f);
+    safe::Color4f(draw2d_tint, draw2d_tint, draw2d_tint, 1.0f);  // white (tint 1.0) for proper text rendering
 
     mat->GLUse();
     const bool is_solid = draw2d_solid && UseSolid(mat, NULL, 0);
-    glBegin(GL_QUADS);
+    safe::Begin(GL_QUADS);
     const GLfloat turn = is_solid ? draw2d_turn : 0;
     // the far end of a weapon, with its flash, goes to the other side than what is near
     const GLfloat lean = -0.22f * draw2d_turn, hands = 0.16f;
-    glTexCoord3f(texleft, texbottom, turn);
-    glVertex2f(left + lean * (bottom - hands), bottom);
-    glTexCoord3f(texright, texbottom, turn);
-    glVertex2f(right + lean * (bottom - hands), bottom);
-    glTexCoord3f(texright, textop, turn);
-    glVertex2f(right + lean * (top - hands), top);
-    glTexCoord3f(texleft, textop, turn);
-    glVertex2f(left + lean * (top - hands), top);
-    glEnd();
+    safe::TexCoord3f(texleft, texbottom, turn);
+    safe::Vertex2f(left + lean * (bottom - hands), bottom);
+    safe::TexCoord3f(texright, texbottom, turn);
+    safe::Vertex2f(right + lean * (bottom - hands), bottom);
+    safe::TexCoord3f(texright, textop, turn);
+    safe::Vertex2f(right + lean * (top - hands), top);
+    safe::TexCoord3f(texleft, textop, turn);
+    safe::Vertex2f(left + lean * (top - hands), top);
+    safe::End();
     if (is_solid)
         ShaderProg::UsePlain();
 
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_BLEND);  // restore — other 2D callers may not want blend
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_BLEND);  // restore — other 2D callers may not want blend
 }
 
 // Just like the earlier one, except the coordinates are given in Doom
@@ -2773,26 +2775,26 @@ void OGLRenderer::DrawConsoleBackground(float height_frac, float alpha)
     if (!workinggl || !consolemode)
         return;
 
-    glDisable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Disable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // Dark semi-transparent background (very dark blue-black, classic console look)
-    glColor4f(0.0f, 0.0f, 0.05f, alpha);
+    safe::Color4f(0.0f, 0.0f, 0.05f, alpha);
 
     // GL Y: 0=bottom, 1=top in the Setup2DMode coordinate space.
     // Console covers the top height_frac of the display.
     float y_bottom = 1.0f - height_frac;
-    glBegin(GL_QUADS);
-    glVertex2f(0.0f, y_bottom);
-    glVertex2f(1.0f, y_bottom);
-    glVertex2f(1.0f, 1.0f);
-    glVertex2f(0.0f, 1.0f);
-    glEnd();
+    safe::Begin(GL_QUADS);
+    safe::Vertex2f(0.0f, y_bottom);
+    safe::Vertex2f(1.0f, y_bottom);
+    safe::Vertex2f(1.0f, 1.0f);
+    safe::Vertex2f(0.0f, 1.0f);
+    safe::End();
 
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glDisable(GL_BLEND);
-    glEnable(GL_TEXTURE_2D);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::Disable(GL_BLEND);
+    safe::Enable(GL_TEXTURE_2D);
 }
 
 void OGLRenderer::DrawTint(float r, float g, float b, float alpha)
@@ -2800,19 +2802,19 @@ void OGLRenderer::DrawTint(float r, float g, float b, float alpha)
     if (!workinggl || !consolemode)
         return;
 
-    glDisable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glColor4f(r, g, b, alpha);
-    glBegin(GL_QUADS);
-    glVertex2f(0.0f, 0.0f);
-    glVertex2f(1.0f, 0.0f);
-    glVertex2f(1.0f, 1.0f);
-    glVertex2f(0.0f, 1.0f);
-    glEnd();
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glDisable(GL_BLEND);
-    glEnable(GL_TEXTURE_2D);
+    safe::Disable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Color4f(r, g, b, alpha);
+    safe::Begin(GL_QUADS);
+    safe::Vertex2f(0.0f, 0.0f);
+    safe::Vertex2f(1.0f, 0.0f);
+    safe::Vertex2f(1.0f, 1.0f);
+    safe::Vertex2f(0.0f, 1.0f);
+    safe::End();
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::Disable(GL_BLEND);
+    safe::Enable(GL_TEXTURE_2D);
 }
 
 void OGLRenderer::Draw2DGraphicFill_Doom(
@@ -2879,29 +2881,29 @@ void OGLRenderer::DrawFullscreenGraphic(Material *mat, float worldwidth, float w
     float t  = exty + scaley;
 
     // Push the current projection matrix and load a raw ortho (no HUD correction).
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
+    safe::MatrixMode(GL_PROJECTION);
+    safe::PushMatrix();
+    safe::LoadIdentity();
     gluOrtho2D(0.0, 1.0, 0.0, 1.0);
 
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_ALPHA_TEST);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
 
     mat->GLUse();
-    glBegin(GL_QUADS);
+    safe::Begin(GL_QUADS);
     // UV (0,1) = image top-left, (1,0) = image bottom-right (GL V=0 is image bottom).
-    glTexCoord2f(0.0f, 1.0f); glVertex2f(l, b); // screen bottom-left
-    glTexCoord2f(1.0f, 1.0f); glVertex2f(r, b); // screen bottom-right
-    glTexCoord2f(1.0f, 0.0f); glVertex2f(r, t); // screen top-right
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(l, t); // screen top-left
-    glEnd();
+    safe::TexCoord2f(0.0f, 1.0f); safe::Vertex2f(l, b); // screen bottom-left
+    safe::TexCoord2f(1.0f, 1.0f); safe::Vertex2f(r, b); // screen bottom-right
+    safe::TexCoord2f(1.0f, 0.0f); safe::Vertex2f(r, t); // screen top-right
+    safe::TexCoord2f(0.0f, 0.0f); safe::Vertex2f(l, t); // screen top-left
+    safe::End();
 
-    glDisable(GL_BLEND);
+    safe::Disable(GL_BLEND);
 
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
+    safe::PopMatrix();
+    safe::MatrixMode(GL_MODELVIEW);
 }
 
 /// Currently a no-op. Possibly do something in the future.
@@ -2909,18 +2911,18 @@ void OGLRenderer::BeginHudAtBottom()
 {
     // Setup2DMode centres the 4:3 HUD area: the space below it is this much of the view
     GLfloat offset = viewportar < hudar ? (hudar - viewportar) / (hudar * 2.0f) : 0.0f;
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
+    safe::MatrixMode(GL_PROJECTION);
+    safe::PushMatrix();
     if (offset > 0)
-        glTranslatef(0.0f, -offset * hudar / viewportar, 0.0f); // in HUD area units
-    glMatrixMode(GL_MODELVIEW);
+        safe::Translatef(0.0f, -offset * hudar / viewportar, 0.0f); // in HUD area units
+    safe::MatrixMode(GL_MODELVIEW);
 }
 
 void OGLRenderer::EndHudAtBottom()
 {
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
+    safe::MatrixMode(GL_PROJECTION);
+    safe::PopMatrix();
+    safe::MatrixMode(GL_MODELVIEW);
 }
 
 void OGLRenderer::ClearAutomap()
@@ -2934,18 +2936,18 @@ void OGLRenderer::DrawAutomapLine(const fline_t *line, const int color)
         I_Error("Trying to draw level map while in 3D mode.\n");
 
     // Set color.
-    glColor3f(palette[color].r / 255.0, palette[color].g / 255.0, palette[color].b / 255.0);
+    safe::Color3f(palette[color].r / 255.0, palette[color].g / 255.0, palette[color].b / 255.0);
 
     // Do not use a texture.
-    glBindTexture(GL_TEXTURE_2D, 0);
+    safe::BindTexture(GL_TEXTURE_2D, 0);
 
-    glBegin(GL_LINES);
+    safe::Begin(GL_LINES);
     // the automap is drawn in the pixels of whatever it covers
     GLfloat w = automap_width ? automap_width : vid.width;
     GLfloat h = automap_height ? automap_height : vid.height;
-    glVertex2f(line->a.x / w, 1.0 - line->a.y / h);
-    glVertex2f(line->b.x / w, 1.0 - line->b.y / h);
-    glEnd();
+    safe::Vertex2f(line->a.x / w, 1.0 - line->a.y / h);
+    safe::Vertex2f(line->b.x / w, 1.0 - line->b.y / h);
+    safe::End();
 }
 
 bool OGLRenderer::WhereOnScreen(float wx, float wy, float wz, float &x, float &y) const
@@ -2999,9 +3001,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
             in_stack = true;
             Render3DView(player->pov);
             in_stack = false;
-            glMatrixMode(GL_MODELVIEW);
-            glPopMatrix();
-            glClear(GL_DEPTH_BUFFER_BIT);
+            safe::MatrixMode(GL_MODELVIEW);
+            safe::PopMatrix();
+            safe::Clear(GL_DEPTH_BUFFER_BIT);
             validcount++;
         }
     }
@@ -3013,10 +3015,10 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         theta = Degrees(player->pov->pitch);
 
         Render3DView(mp->skybox_pov);
-        glMatrixMode(GL_MODELVIEW);
-        glPopMatrix();
+        safe::MatrixMode(GL_MODELVIEW);
+        safe::PopMatrix();
 
-        glClear(GL_DEPTH_BUFFER_BIT);
+        safe::Clear(GL_DEPTH_BUFFER_BIT);
         validcount++; // prepare to render same sectors again if necessary
     }
 
@@ -3026,9 +3028,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
     stack_seen = -1;
     Render3DView(player->pov);
     stack_last[player->number] = stack_seen;
-    glGetDoublev(GL_MODELVIEW_MATRIX, seen_model);
-    glGetDoublev(GL_PROJECTION_MATRIX, seen_proj);
-    glGetIntegerv(GL_VIEWPORT, seen_port);
+    safe::GetDoublev(GL_MODELVIEW_MATRIX, seen_model);
+    safe::GetDoublev(GL_PROJECTION_MATRIX, seen_proj);
+    safe::GetIntegerv(GL_VIEWPORT, seen_port);
     // the effects belong to the world; what follows is drawn over them
     postfx.EndView();
     current_material = NULL;
@@ -3057,9 +3059,9 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         GLdouble model[16];
         GLdouble proj[16];
         GLint vp[4];
-        glGetDoublev(GL_MODELVIEW_MATRIX, model);
-        glGetDoublev(GL_PROJECTION_MATRIX, proj);
-        glGetIntegerv(GL_VIEWPORT, vp);
+        safe::GetDoublev(GL_MODELVIEW_MATRIX, model);
+        safe::GetDoublev(GL_PROJECTION_MATRIX, proj);
+        safe::GetIntegerv(GL_VIEWPORT, vp);
         gluProject(target.x.Float(),
                    target.y.Float(),
                    target.z.Float(),
@@ -3072,20 +3074,20 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
 
         /*
         // Draw a red dot there. Used for testing.
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_LIGHTING);
-        glBindTexture(GL_TEXTURE_2D, 0);
+        safe::Disable(GL_DEPTH_TEST);
+        safe::Disable(GL_LIGHTING);
+        safe::BindTexture(GL_TEXTURE_2D, 0);
 
-        glColor3f(0.8, 0.0, 0.0);
-        glBegin(GL_POINTS);
-        glVertex3f(target.x.Float(), target.y.Float(), target.z.Float());
-        glEnd();
+        safe::Color3f(0.8, 0.0, 0.0);
+        safe::Begin(GL_POINTS);
+        safe::Vertex3f(target.x.Float(), target.y.Float(), target.z.Float());
+        safe::End();
         */
     }
 
     // Pretty soon we want to draw HUD graphics and stuff.
-    glMatrixMode(GL_MODELVIEW);
-    glPopMatrix();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::PopMatrix();
     Setup2DMode();
 
     if (int c = R_CrosshairStyle(player))
@@ -3157,8 +3159,8 @@ void OGLRenderer::Render3DView(Actor *pov)
             }
         }
     }
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::PushMatrix();
 
     x = pov->pos.x.Float();
     y = pov->pos.y.Float();
@@ -3170,11 +3172,11 @@ void OGLRenderer::Render3DView(Actor *pov)
     }
 
     // Set up camera to look through pov's eyes.
-    glRotatef(-90.0 - theta, 1.0, 0.0, 0.0);
-    glRotatef(90.0 - phi, 0.0, 0.0, 1.0);
-    glTranslatef(-x, -y, -z);
+    safe::Rotatef(-90.0 - theta, 1.0, 0.0, 0.0);
+    safe::Rotatef(90.0 - phi, 0.0, 0.0, 1.0);
+    safe::Translatef(-x, -y, -z);
 
-    glGetFloatv(GL_MODELVIEW_MATRIX, cached_mv);
+    safe::GetFloatv(GL_MODELVIEW_MATRIX, cached_mv);
     UploadMatrixUBO();
 
     curssec = in_stack ? NULL : pov->subsector;
@@ -3184,7 +3186,7 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     // The shadow passes leave a viewport at the window's corner: in split screen this view is elsewhere.
     GLint view_port[4];
-    glGetIntegerv(GL_VIEWPORT, view_port);
+    safe::GetIntegerv(GL_VIEWPORT, view_port);
 
     // --- Shadow pass (Phase 2.3) ---
     shadow_active = false;
@@ -3208,7 +3210,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             const FrameLight &caster = framelights[shadow_caster_idx];
             // Determine the current scene FBO to restore after shadow pass
             GLint cur_fbo = 0;
-            glGetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
+            safe::GetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
             shadowmap.BeginPass(caster.x, caster.y, caster.z + 32.0f,
                                 x, y, z,
                                 caster.radius);
@@ -3216,7 +3218,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             shadow_reach = {caster.x, caster.y, max(caster.radius, 16.0f) * 1.7321f, -1};
             { DbgTimer _t(dbg_t_shadow); RenderShadowBSPNode(mp->numnodes - 1); }
             shadowmap.EndPass((GLuint)cur_fbo, viewportw, viewporth);
-            glViewport(view_port[0], view_port[1], view_port[2], view_port[3]);
+            safe::Viewport(view_port[0], view_port[1], view_port[2], view_port[3]);
             shadow_active = true;
         }
     }
@@ -3251,7 +3253,7 @@ void OGLRenderer::Render3DView(Actor *pov)
             [](const LightDist &a, const LightDist &b) { return a.dist2 < b.dist2; });
 
         GLint cur_fbo = 0;
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
+        safe::GetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
 
         for (int si = 0; si < max_cube; si++)
         {
@@ -3267,7 +3269,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 RenderShadowBSPNode(mp->numnodes - 1);
             }
             csm.EndCube((GLuint)cur_fbo, viewportw, viewporth);
-            glViewport(view_port[0], view_port[1], view_port[2], view_port[3]);
+            safe::Viewport(view_port[0], view_port[1], view_port[2], view_port[3]);
 
             framelight_shadow_tex[dists[si].idx] = csm.GetCubeTex();
         }
@@ -3376,7 +3378,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) glFinish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) glFinish(); } }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) safe::Finish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) safe::Finish(); } }
         cur_sub_order = -1;
     }
 
@@ -3396,9 +3398,9 @@ void OGLRenderer::Render3DView(Actor *pov)
         Actor *a = th->Inherits<Actor>();
         if (!a || !a->pres) continue;
         if (a->flags2 & MF2_DONTDRAW) continue;
-        glDisable(GL_CULL_FACE);
+        safe::Disable(GL_CULL_FACE);
         a->pres->Draw(a);
-        glEnable(GL_CULL_FACE);
+        safe::Enable(GL_CULL_FACE);
     }
     sprite_collect = false;
     DrawBlockItems();
@@ -3416,7 +3418,7 @@ void OGLRenderer::Render3DView(Actor *pov)
     {
         ShaderProg::SetPlain(false);
         const GLenum color_only = GL_COLOR_ATTACHMENT0;
-        glDrawBuffers(1, &color_only);
+        safe::DrawBuffers(1, &color_only);
     }
 
     if (cv_splats.value)
@@ -3516,13 +3518,13 @@ void OGLRenderer::Render3DView(Actor *pov)
             // Check the current FBO binding so we can detect if we're on the
             // wrong FBO at end-of-frame (e.g. stuck on light_accum_fbo).
             GLint cur_fbo = 0;
-            glGetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
+            safe::GetIntegerv(GL_FRAMEBUFFER_BINDING, &cur_fbo);
 
             // Drain any GL errors accumulated during this frame.
             GLenum err;
             int nerr = 0;
             char errbuf[64] = "none";
-            while ((err = glGetError()) != GL_NO_ERROR)
+            while ((err = safe::GetError()) != GL_NO_ERROR)
             {
                 if (!nerr)
                     snprintf(errbuf, sizeof(errbuf), "0x%04x", err);
@@ -3539,14 +3541,14 @@ void OGLRenderer::Render3DView(Actor *pov)
         else
         {
             GLenum err;
-            while ((err = glGetError()) != GL_NO_ERROR)
+            while ((err = safe::GetError()) != GL_NO_ERROR)
                 CONS_Printf("[frame %05d] GL error: 0x%04x\n", s_ogl_frame, err);
         }
     }
     else
     {
         // Keep the GL error queue drained silently.
-        while (glGetError() != GL_NO_ERROR) {}
+        while (safe::GetError() != GL_NO_ERROR) {}
     }
 }
 
@@ -3640,7 +3642,7 @@ void OGLRenderer::DrawPSprites(PlayerPawn *p)
         draw2d_solid = false;
         draw2d_turn = 0;
         draw2d_tint = 1.0f;
-        glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
+        safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f); // restore default colour
     }
 }
 
@@ -4133,7 +4135,7 @@ void OGLRenderer::RenderGlSsecPolygon(
         normal[1] = -gy * up;
         normal[2] = up;
     }
-    glNormal3fv(normal);
+    safe::Normal3fv(normal);
     mat->GLUse();
     current_material = mat;  // maintain cache coherence with floor/ceiling draws
 
@@ -4200,9 +4202,9 @@ void OGLRenderer::RenderGlSsecPolygon(
     if (flatShaderActive && shadowmap.IsReady())
     {
         // Always bind to unit 8 to keep sampler2DShadow on a comparison texture
-        glActiveTexture(GL_TEXTURE8);
-        glBindTexture(GL_TEXTURE_2D, shadowmap.GetDepthTex());
-        glActiveTexture(GL_TEXTURE0);
+        safe::ActiveTexture(GL_TEXTURE8);
+        safe::BindTexture(GL_TEXTURE_2D, shadowmap.GetDepthTex());
+        safe::ActiveTexture(GL_TEXTURE0);
         mat->shader->SetShadow(8, shadow_active ? shadowmap.GetLightVP() : NULL,
                                shadow_active ? 1 : 0);
     }
@@ -4243,28 +4245,28 @@ void OGLRenderer::RenderGlSsecPolygon(
     // Draw as triangle fan or wireframe for debugging
     if (r_wireframe)
     {
-        glDisable(GL_TEXTURE_2D);
-        glColor4f(1.0f, 1.0f, 0.0f, 1.0f); // Yellow wireframe
-        glBegin(GL_LINES);
+        safe::Disable(GL_TEXTURE_2D);
+        safe::Color4f(1.0f, 1.0f, 0.0f, 1.0f); // Yellow wireframe
+        safe::Begin(GL_LINES);
         for (int i = 0; i < numverts; i++)
         {
-            glVertex3f(vertices[0], vertices[1], vertices[2]);
-            glVertex3f(vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+            safe::Vertex3f(vertices[0], vertices[1], vertices[2]);
+            safe::Vertex3f(vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2]);
             if (i < numverts - 1)
             {
-                glVertex3f(vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2]);
-                glVertex3f(vertices[(i + 1) * 3 + 0], vertices[(i + 1) * 3 + 1], vertices[(i + 1) * 3 + 2]);
+                safe::Vertex3f(vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2]);
+                safe::Vertex3f(vertices[(i + 1) * 3 + 0], vertices[(i + 1) * 3 + 1], vertices[(i + 1) * 3 + 2]);
             }
         }
-        glEnd();
-        glEnable(GL_TEXTURE_2D);
-        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        safe::End();
+        safe::Enable(GL_TEXTURE_2D);
+        safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
     }
     else
     {
         // Per-vertex lighting: GL_SMOOTH interpolates between vertices so dynamic
         // lights fade smoothly across face boundaries instead of snapping.
-        glBegin(GL_POLYGON);
+        safe::Begin(GL_POLYGON);
         for (int i = 0; i < numverts; i++)
         {
             float vx = vertices[i * 3 + 0];
@@ -4273,12 +4275,12 @@ void OGLRenderer::RenderGlSsecPolygon(
             if (fr > 1.0f) fr = 1.0f;
             if (fg > 1.0f) fg = 1.0f;
             if (fb > 1.0f) fb = 1.0f;
-            glColor4f(fr, fg, fb, 1.0f);
-            glTexCoord2f(texcoords[i * 2 + 0], texcoords[i * 2 + 1]);
-            glVertex3f(vx, vy, vertices[i * 3 + 2]);
+            safe::Color4f(fr, fg, fb, 1.0f);
+            safe::TexCoord2f(texcoords[i * 2 + 0], texcoords[i * 2 + 1]);
+            safe::Vertex3f(vx, vy, vertices[i * 3 + 2]);
         }
-        glEnd();
-        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+        safe::End();
+        safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
         // 1.x only draws (and lights) a floor/ceiling seen from its visible side.
         if (dynActive && !flatShaderActive && (slope || (isFloor ? z > height : z < height)))
         {
@@ -4290,29 +4292,29 @@ void OGLRenderer::RenderGlSsecPolygon(
 #if 0
   {
     // draw subsector boundaries (for debugging)
-    glDisable(GL_TEXTURE_2D);
+    safe::Disable(GL_TEXTURE_2D);
 
     float c = 0.2+fabs(cos(mp->maptic / 35.0f));
-    glColor4f(0.7, 0.7, 1.0, c);
-    glBegin(GL_LINE_LOOP);
+    safe::Color4f(0.7, 0.7, 1.0, c);
+    safe::Begin(GL_LINE_LOOP);
     for (int curseg = loopstart; curseg != loopend; curseg += loopinc)
       {
 	vertex_t *v = mp->segs[curseg].v1;
-	glVertex3f(v->x.Float(), v->y.Float(), height);
+	safe::Vertex3f(v->x.Float(), v->y.Float(), height);
       }
-    glEnd();
+    safe::End();
 
-    glColor3f(0.8, 0.0, 0.0);
-    glBegin(GL_POINTS);
+    safe::Color3f(0.8, 0.0, 0.0);
+    safe::Begin(GL_POINTS);
     for (int curseg = loopstart; curseg != loopend; curseg += loopinc)
       {
 	vertex_t *v = mp->segs[curseg].v1;
-	glVertex3f(v->x.Float(), v->y.Float(), height);
+	safe::Vertex3f(v->x.Float(), v->y.Float(), height);
       }
-    glEnd();
+    safe::End();
 
-    glEnable(GL_TEXTURE_2D);
-    glColor4f(1.0, 1.0, 1.0, 1.0);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::Color4f(1.0, 1.0, 1.0, 1.0);
   }
 #endif
 }
@@ -4374,10 +4376,10 @@ void OGLRenderer::RenderGLSubsector(int num)
             fog_color[0] != fogColor[0] || fog_color[1] != fogColor[1] ||
             fog_color[2] != fogColor[2])
         {
-            glEnable(GL_FOG);
-            glFogi(GL_FOG_MODE, GL_EXP);
-            glFogfv(GL_FOG_COLOR, fogColor);
-            glFogf(GL_FOG_DENSITY, density);
+            safe::Enable(GL_FOG);
+            safe::Fogi(GL_FOG_MODE, GL_EXP);
+            safe::Fogfv(GL_FOG_COLOR, fogColor);
+            safe::Fogf(GL_FOG_DENSITY, density);
             last_fog_enabled = GL_TRUE;
             last_fog_start = -density;
             last_fog_end = 0.0f;
@@ -4392,7 +4394,7 @@ void OGLRenderer::RenderGLSubsector(int num)
     {
         if (last_fog_enabled == GL_TRUE)
         {
-            glDisable(GL_FOG);
+            safe::Disable(GL_FOG);
             last_fog_enabled = GL_FALSE;
         }
         fog_start = fog_end = 0.0f;  // disable in-shader fog too
@@ -5054,13 +5056,13 @@ void OGLRenderer::DrawSingleQuad(Material *m,
     }
     // Transparent texels (railings, grates, signs) must not write depth, or they hide sprites
     // and coronas behind them.  Earlier passes leave the alpha test disabled, so set it here.
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.02f);
+    safe::Enable(GL_ALPHA_TEST);
+    safe::AlphaFunc(GL_GREATER, 0.02f);
 
     // Enable blending for textures that have transparency (alpha channel).
     // This is needed for wall textures that contain transparent pixels.
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // Texture bind caching: skip redundant GLUse() when material hasn't changed.
     if (m != current_material)
@@ -5075,7 +5077,7 @@ void OGLRenderer::DrawSingleQuad(Material *m,
     sa.tangent[1] = (v2->y - v1->y).Float();
     sa.tangent[2] = 0;
 
-    glNormal3f(sa.tangent[1], -sa.tangent[0], 0.0);
+    safe::Normal3f(sa.tangent[1], -sa.tangent[0], 0.0);
 
     if (m->shader)
         m->shader->SetAttributes(&sa);
@@ -5098,9 +5100,9 @@ void OGLRenderer::DrawSingleQuad(Material *m,
         // texture.  Binding a non-comparison texture to the same unit as
         // a sampler2DShadow is undefined behaviour and crashes some
         // Windows drivers even when the shadow branch is not taken.
-        glActiveTexture(GL_TEXTURE8);
-        glBindTexture(GL_TEXTURE_2D, shadowmap.GetDepthTex());
-        glActiveTexture(GL_TEXTURE0);
+        safe::ActiveTexture(GL_TEXTURE8);
+        safe::BindTexture(GL_TEXTURE_2D, shadowmap.GetDepthTex());
+        safe::ActiveTexture(GL_TEXTURE0);
         m->shader->SetShadow(8, shadow_active ? shadowmap.GetLightVP() : NULL,
                              shadow_active ? 1 : 0);
     }
@@ -5117,17 +5119,17 @@ void OGLRenderer::DrawSingleQuad(Material *m,
 #define VERT_COLOR(vx, vy, vz) \
     { float fr = base * cmr, fg = base * cmg, fb = base * cmb; \
       if (fr > 1.0f) fr = 1.0f; if (fg > 1.0f) fg = 1.0f; if (fb > 1.0f) fb = 1.0f; \
-      glColor4f(fr, fg, fb, 1.0f); }
+      safe::Color4f(fr, fg, fb, 1.0f); }
 
-    glBegin(GL_QUADS);
-    VERT_COLOR(x1, y1, lower); glTexCoord2f(texleft,  texbottom); glVertex3f(x1, y1, lower);
-    VERT_COLOR(x2, y2, lower2); glTexCoord2f(texright, texbottom2); glVertex3f(x2, y2, lower2);
-    VERT_COLOR(x2, y2, upper2); glTexCoord2f(texright, textop2);    glVertex3f(x2, y2, upper2);
-    VERT_COLOR(x1, y1, upper); glTexCoord2f(texleft,  textop);    glVertex3f(x1, y1, upper);
-    glEnd();
+    safe::Begin(GL_QUADS);
+    VERT_COLOR(x1, y1, lower); safe::TexCoord2f(texleft,  texbottom); safe::Vertex3f(x1, y1, lower);
+    VERT_COLOR(x2, y2, lower2); safe::TexCoord2f(texright, texbottom2); safe::Vertex3f(x2, y2, lower2);
+    VERT_COLOR(x2, y2, upper2); safe::TexCoord2f(texright, textop2);    safe::Vertex3f(x2, y2, upper2);
+    VERT_COLOR(x1, y1, upper); safe::TexCoord2f(texleft,  textop);    safe::Vertex3f(x1, y1, upper);
+    safe::End();
 
 #undef VERT_COLOR
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
     if (dynActive && !shaderActive && !SeeThroughWall(m))
     {
         const float wv[12] = {x1, y1, lower, x2, y2, lower2, x2, y2, upper2, x1, y1, upper};
@@ -5170,8 +5172,8 @@ void OGLRenderer::DrawBlockItems()
 {
     if (block_items.empty())
         return;
-    glMatrixMode(GL_MODELVIEW);
-    glDisable(GL_ALPHA_TEST);
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::Disable(GL_ALPHA_TEST);
     for (const BlockItem &b : block_items)
     {
         const GLuint tex = b.m->tex[0].t->GLPrepare();
@@ -5192,17 +5194,17 @@ void OGLRenderer::DrawBlockItems()
             }
             TakeLamps(found, light);
         }
-        glPushMatrix();
-        glTranslatef(b.x, b.y, b.z + top - b.m->worldheight);
+        safe::PushMatrix();
+        safe::Translatef(b.x, b.y, b.z + top - b.m->worldheight);
         // its front is where the thing looks, and its right is on the left then
-        glRotatef(b.yaw + 90, 0, 0, 1);
-        glScalef(1, -1, 1);
-        glTranslatef(0.5f * b.m->worldwidth - b.m->leftoffs, 0, 0);
+        safe::Rotatef(b.yaw + 90, 0, 0, 1);
+        safe::Scalef(1, -1, 1);
+        safe::Translatef(0.5f * b.m->worldwidth - b.m->leftoffs, 0, 0);
         block::Draw(tex, block::kind_t(b.kind), b.m->worldwidth, b.bright, light);
-        glPopMatrix();
+        safe::PopMatrix();
     }
     block_items.clear();
-    glEnable(GL_ALPHA_TEST);
+    safe::Enable(GL_ALPHA_TEST);
     current_material = NULL;
     ShaderProg::UsePlain();
 }
@@ -5290,26 +5292,26 @@ void OGLRenderer::SpriteFlush()
         }
     }
 
-    glDisable(GL_CULL_FACE);
-    glMatrixMode(GL_MODELVIEW);
+    safe::Disable(GL_CULL_FACE);
+    safe::MatrixMode(GL_MODELVIEW);
     UploadMatrixUBO();
-    glActiveTexture(GL_TEXTURE0);
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.02f);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glClientActiveTexture(GL_TEXTURE0);
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_ALPHA_TEST);
+    safe::AlphaFunc(GL_GREATER, 0.02f);
+    safe::TexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    safe::ClientActiveTexture(GL_TEXTURE0);
+    safe::EnableClientState(GL_VERTEX_ARRAY);
+    safe::EnableClientState(GL_COLOR_ARRAY);
+    safe::EnableClientState(GL_TEXTURE_COORD_ARRAY);
     for (auto &b : opaque) { BatchDrawBucket(b); frame_sprite_batches++; }
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glEnable(GL_CULL_FACE);
+    safe::DisableClientState(GL_VERTEX_ARRAY);
+    safe::DisableClientState(GL_COLOR_ARRAY);
+    safe::DisableClientState(GL_TEXTURE_COORD_ARRAY);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    safe::Enable(GL_CULL_FACE);
     current_material = NULL;
     last_sprite_mat = NULL;
     sprite_quads.clear();
@@ -5395,13 +5397,13 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     if (new_batch)
     {
         // Restore color before switching materials
-        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+        safe::Enable(GL_BLEND);
+        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         // Transparent texels must not write depth (they would hide coronas and sprites behind).
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.02f);
-        glColor4f(1.0f, 1.0f, 1.0f, alpha);
+        safe::Enable(GL_ALPHA_TEST);
+        safe::AlphaFunc(GL_GREATER, 0.02f);
+        safe::Color4f(1.0f, 1.0f, 1.0f, alpha);
         last_sprite_alpha = alpha;
         last_sprite_flags = flags;
         last_sprite_mat = mat;
@@ -5411,7 +5413,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     // as walls and flats) unless the frame is fullbright.
     {
         float l = (lightlevel < 0 || !cv_grstaticlighting.value) ? 1.0f : LightLevelToFloat(lightlevel);
-        glColor4f(l, l, l, alpha);
+        safe::Color4f(l, l, l, alpha);
     }
 
     GLfloat top, bottom, left, right;
@@ -5441,11 +5443,11 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     GLfloat saved_mv[16];
     memcpy(saved_mv, cached_mv, 64);
 
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::PushMatrix();
 
-    glTranslatef(pos.x.Float(), pos.y.Float(), pos.z.Float());
-    glRotatef(phi, 0.0, 0.0, 1.0);
+    safe::Translatef(pos.x.Float(), pos.y.Float(), pos.z.Float());
+    safe::Rotatef(phi, 0.0, 0.0, 1.0);
     {
         // Compute the sprite modelview on the CPU: saved_mv * T(pos) * Rz(phi).
         // (glGetFloatv here forced a pipeline sync for every sprite.)
@@ -5465,7 +5467,7 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
         }
     }
     UploadMatrixUBO();
-    glNormal3f(-1.0, 0.0, 0.0);
+    safe::Normal3f(-1.0, 0.0, 0.0);
 
     // Use material bind caching (same as wall quads)
     if (new_batch)
@@ -5477,29 +5479,29 @@ void OGLRenderer::DrawSpriteItem(const vec_t<fixed_t> &pos, Material *mat, int f
     // NOTE: Material::GLSetTextureParams now handles clamping for masked textures.
     // This was previously hardcoded here but is now done correctly in r_data.cpp.
 
-    glBegin(GL_QUADS);
-    glTexCoord2f(texleft, texbottom);
-    glVertex3f(0.0, left, bottom);
-    glTexCoord2f(texright, texbottom);
-    glVertex3f(0.0, right, bottom);
-    glTexCoord2f(texright, textop);
-    glVertex3f(0.0, right, top);
-    glTexCoord2f(texleft, textop);
-    glVertex3f(0.0, left, top);
-    glEnd();
+    safe::Begin(GL_QUADS);
+    safe::TexCoord2f(texleft, texbottom);
+    safe::Vertex3f(0.0, left, bottom);
+    safe::TexCoord2f(texright, texbottom);
+    safe::Vertex3f(0.0, right, bottom);
+    safe::TexCoord2f(texright, textop);
+    safe::Vertex3f(0.0, right, top);
+    safe::TexCoord2f(texleft, textop);
+    safe::Vertex3f(0.0, left, top);
+    safe::End();
 
     /* The world famous black triangles look.
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glColor4f(0.0, 0.0, 0.0, 1.0);
-    glBegin(GL_TRIANGLES);
-    glVertex3f(0.0, 0.0, 128.0);
-    glVertex3f(0.0, 32.0, 0.0);
-    glVertex3f(0.0, -32.0, 0.0);
-    glEnd();
+    safe::BindTexture(GL_TEXTURE_2D, 0);
+    safe::Color4f(0.0, 0.0, 0.0, 1.0);
+    safe::Begin(GL_TRIANGLES);
+    safe::Vertex3f(0.0, 0.0, 128.0);
+    safe::Vertex3f(0.0, 32.0, 0.0);
+    safe::Vertex3f(0.0, -32.0, 0.0);
+    safe::End();
     */
 
     // Leave the matrix stack as it was.
-    glPopMatrix();
+    safe::PopMatrix();
     memcpy(cached_mv, saved_mv, 64);
     UploadMatrixUBO();
 
@@ -5538,28 +5540,28 @@ void OGLRenderer::DrawFountains() const
     R_FountainSparks(mp, mp->maptic + Interp_Behind(), sparks);
     const GLfloat *mv = cached_mv; // rows of the rotation: right and up on the screen
 
-    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
-    glDisable(GL_TEXTURE_2D);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glBegin(GL_QUADS);
+    safe::PushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
+    safe::Disable(GL_TEXTURE_2D);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::Enable(GL_BLEND);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthMask(GL_FALSE);
+    safe::Begin(GL_QUADS);
     for (const spark_t &s : sparks)
     {
-        glColor4f(s.shade, s.shade, s.shade, s.alpha);
+        safe::Color4f(s.shade, s.shade, s.shade, s.alpha);
         static const signed char corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
         for (const signed char *c : corner)
         {
             // the projection stretches heights by 1.6
             const float r = c[0] * s.half, u = c[1] * s.half / 1.6f;
-            glVertex3f(s.x + mv[0] * r + mv[1] * u, s.y + mv[4] * r + mv[5] * u, s.z + mv[8] * r + mv[9] * u);
+            safe::Vertex3f(s.x + mv[0] * r + mv[1] * u, s.y + mv[4] * r + mv[5] * u, s.z + mv[8] * r + mv[9] * u);
         }
     }
-    glEnd();
-    glPopAttrib();
+    safe::End();
+    safe::PopAttrib();
 }
 
 /// Binds the sky that r_skygen.cpp made higher, if there is one.
@@ -5570,7 +5572,7 @@ bool OGLRenderer::UseGeneratedSky()
         return false;
     if (skygen_tex && skygen_serial == R_SkyGen_Serial())
     {
-        glBindTexture(GL_TEXTURE_2D, skygen_tex);
+        safe::BindTexture(GL_TEXTURE_2D, skygen_tex);
         return true;
     }
 
@@ -5591,15 +5593,15 @@ bool OGLRenderer::UseGeneratedSky()
         }
     }
     if (!skygen_tex)
-        glGenTextures(1, &skygen_tex);
+        safe::GenTextures(1, &skygen_tex);
     skygen_serial = R_SkyGen_Serial();
-    glBindTexture(GL_TEXTURE_2D, skygen_tex);
+    safe::BindTexture(GL_TEXTURE_2D, skygen_tex);
     // round about, but what is above the picture has its uppermost colours
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.data());
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.data());
     return true;
 }
 
@@ -5609,17 +5611,17 @@ void OGLRenderer::DrawSimpleSky()
     GLfloat textop, texbottom;
 
     GLboolean isdepth = 0;
-    glGetBooleanv(GL_DEPTH_TEST, &isdepth);
+    safe::GetBooleanv(GL_DEPTH_TEST, &isdepth);
     if (isdepth)
-        glDisable(GL_DEPTH_TEST);
+        safe::Disable(GL_DEPTH_TEST);
 
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
+    safe::MatrixMode(GL_PROJECTION);
+    safe::PushMatrix();
+    safe::LoadIdentity();
     gluOrtho2D(0.0, 1.0, 0.0, 1.0);
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
+    safe::MatrixMode(GL_MODELVIEW);
+    safe::PushMatrix();
+    safe::LoadIdentity();
 
 
     current_material = NULL;
@@ -5639,38 +5641,38 @@ void OGLRenderer::DrawSimpleSky()
     // The sky is unlit.  Without this it inherits whatever colour, fog and blend
     // state the previous frame's last draw left behind (e.g. a dark sector's
     // colour), which blackens the sky texture on maps like Phobia.
-    GLboolean wasFog = glIsEnabled(GL_FOG);
-    GLboolean wasBlend = glIsEnabled(GL_BLEND);
-    GLboolean wasAlpha = glIsEnabled(GL_ALPHA_TEST);
-    glDisable(GL_FOG);
-    glDisable(GL_BLEND);
-    glDisable(GL_ALPHA_TEST);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    GLboolean wasFog = safe::IsEnabled(GL_FOG);
+    GLboolean wasBlend = safe::IsEnabled(GL_BLEND);
+    GLboolean wasAlpha = safe::IsEnabled(GL_ALPHA_TEST);
+    safe::Disable(GL_FOG);
+    safe::Disable(GL_BLEND);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
     // 1024 columns are the whole circle, as in the software renderer, and each strip of the screen
     // has the direction that the walls have there
     const GLfloat turn = generated ? 1.0 : 1024.0 / mp->skytexture->tex[0].t->width;
     const GLfloat half = tan(min(fov, 170.0f) * (M_PI / 360.0)) * viewportar / hudar;
     const int STRIPS = 32;
-    glBegin(GL_QUAD_STRIP);
+    safe::Begin(GL_QUAD_STRIP);
     for (int i = 0; i <= STRIPS; i++)
     {
         const GLfloat at = GLfloat(i) / STRIPS;
         const GLfloat s = (phi / 360.0 - atan((2 * at - 1) * half) / (2 * M_PI)) * turn;
-        glTexCoord2f(s, textop);
-        glVertex2f(at, 1.0);
-        glTexCoord2f(s, texbottom);
-        glVertex2f(at, 0.0);
+        safe::TexCoord2f(s, textop);
+        safe::Vertex2f(at, 1.0);
+        safe::TexCoord2f(s, texbottom);
+        safe::Vertex2f(at, 0.0);
     }
-    glEnd();
+    safe::End();
 
-    if (wasFog)   glEnable(GL_FOG);
-    if (wasBlend) glEnable(GL_BLEND);
-    if (wasAlpha) glEnable(GL_ALPHA_TEST);
+    if (wasFog)   safe::Enable(GL_FOG);
+    if (wasBlend) safe::Enable(GL_BLEND);
+    if (wasAlpha) safe::Enable(GL_ALPHA_TEST);
     if (isdepth)
-        glEnable(GL_DEPTH_TEST);
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
+        safe::Enable(GL_DEPTH_TEST);
+    safe::PopMatrix();
+    safe::MatrixMode(GL_PROJECTION);
+    safe::PopMatrix();
 }
 
 /// Shadow BSP traversal: render depth-only geometry for shadow map generation.
@@ -5739,11 +5741,11 @@ void OGLRenderer::RenderShadowSubsector(int num)
         if (ceil_z <= floor_z)
             continue;
 
-        glBegin(GL_QUADS);
-        glVertex3f(x1, y1, floor_z);
-        glVertex3f(x2, y2, floor_z);
-        glVertex3f(x2, y2, ceil_z);
-        glVertex3f(x1, y1, ceil_z);
-        glEnd();
+        safe::Begin(GL_QUADS);
+        safe::Vertex3f(x1, y1, floor_z);
+        safe::Vertex3f(x2, y2, floor_z);
+        safe::Vertex3f(x2, y2, ceil_z);
+        safe::Vertex3f(x1, y1, ceil_z);
+        safe::End();
     }
 }

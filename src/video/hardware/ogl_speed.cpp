@@ -13,6 +13,7 @@
 /// \file
 /// \brief What each video effect costs on this device.
 
+#include "safe/gl.h"
 #include <algorithm>
 #include <chrono>
 
@@ -62,8 +63,8 @@ static std::vector<Row> All()
 /// As at the start of each picture.
 static void Clear()
 {
-    glDepthMask(GL_TRUE);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::DepthMask(GL_TRUE);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 /// One picture of all views, in milliseconds.  The median: now and then something else wants the chip.
@@ -86,7 +87,7 @@ static float Measure()
             oglrenderer->SetViewport(v);
             oglrenderer->RenderPlayerView(ViewPlayers[v]);
         }
-        glFinish();
+        safe::Finish();
         if (i > 1)
             ms.push_back(std::chrono::duration<float, std::milli>(clock::now() - t).count());
         all = std::chrono::duration<float, std::milli>(clock::now() - begin).count();

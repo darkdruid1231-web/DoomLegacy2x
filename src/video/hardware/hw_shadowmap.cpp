@@ -1,4 +1,5 @@
 // hw_shadowmap.cpp — Shadow map implementation (Phase 2.3)
+#include "safe/gl.h"
 #define GL_GLEXT_PROTOTYPES 1
 #if defined(_WIN32) || defined(__MINGW32__)
 #define GLEW_STATIC
@@ -48,31 +49,31 @@ bool ShadowMap::Init(int resolution)
     res = resolution;
 
     // Depth texture with PCF comparison mode
-    glGenTextures(1, &depth_tex);
-    glBindTexture(GL_TEXTURE_2D, depth_tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, res, res, 0,
+    safe::GenTextures(1, &depth_tex);
+    safe::BindTexture(GL_TEXTURE_2D, depth_tex);
+    safe::TexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, res, res, 0,
                  GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
     // Border = 1.0: outside shadow frustum → fully lit (no false shadow)
     static const GLfloat border[] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+    safe::TexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
     // PCF hardware comparison: sampler2DShadow uses GL_COMPARE_REF_TO_TEXTURE
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    safe::BindTexture(GL_TEXTURE_2D, 0);
 
     // Depth-only FBO
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+    safe::GenFramebuffers(1, &fbo);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
                            GL_TEXTURE_2D, depth_tex, 0);
-    glDrawBuffer(GL_NONE);
-    glReadBuffer(GL_NONE);
-    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    safe::DrawBuffer(GL_NONE);
+    safe::ReadBuffer(GL_NONE);
+    GLenum status = safe::CheckFramebufferStatus(GL_FRAMEBUFFER);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
 
     if (status != GL_FRAMEBUFFER_COMPLETE)
     {
@@ -83,12 +84,12 @@ bool ShadowMap::Init(int resolution)
 
     // Compile depth-only GLSL program
     auto compile = [](GLenum type, const char *src) -> GLuint {
-        GLuint sh = glCreateShader(type);
-        glShaderSource(sh, 1, &src, NULL);
-        glCompileShader(sh);
+        GLuint sh = safe::CreateShader(type);
+        safe::ShaderSource(sh, 1, &src, NULL);
+        safe::CompileShader(sh);
         GLint ok = 0;
-        glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
-        if (!ok) { glDeleteShader(sh); return 0; }
+        safe::GetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+        if (!ok) { safe::DeleteShader(sh); return 0; }
         return sh;
     };
 
@@ -96,28 +97,28 @@ bool ShadowMap::Init(int resolution)
     GLuint fs = compile(GL_FRAGMENT_SHADER, depth_frag_src);
     if (!vs || !fs)
     {
-        if (vs) glDeleteShader(vs);
-        if (fs) glDeleteShader(fs);
+        if (vs) safe::DeleteShader(vs);
+        if (fs) safe::DeleteShader(fs);
         CONS_Printf("ShadowMap: depth shader compilation failed.\n");
         Destroy(); return false;
     }
 
-    depth_prog = glCreateProgram();
-    glAttachShader(depth_prog, vs);
-    glAttachShader(depth_prog, fs);
-    glLinkProgram(depth_prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
+    depth_prog = safe::CreateProgram();
+    safe::AttachShader(depth_prog, vs);
+    safe::AttachShader(depth_prog, fs);
+    safe::LinkProgram(depth_prog);
+    safe::DeleteShader(vs);
+    safe::DeleteShader(fs);
 
     GLint ok = 0;
-    glGetProgramiv(depth_prog, GL_LINK_STATUS, &ok);
+    safe::GetProgramiv(depth_prog, GL_LINK_STATUS, &ok);
     if (!ok)
     {
         CONS_Printf("ShadowMap: depth program link failed.\n");
         Destroy(); return false;
     }
 
-    loc_lightmvp = glGetUniformLocation(depth_prog, "uLightMVP");
+    loc_lightmvp = safe::GetUniformLocation(depth_prog, "uLightMVP");
     fbo_ready = true;
     CONS_Printf("ShadowMap: %dx%d shadow map ready.\n", res, res);
     return true;
@@ -125,9 +126,9 @@ bool ShadowMap::Init(int resolution)
 
 void ShadowMap::Destroy()
 {
-    if (depth_prog) { glDeleteProgram(depth_prog); depth_prog = 0; }
-    if (fbo)        { glDeleteFramebuffers(1, &fbo); fbo = 0; }
-    if (depth_tex)  { glDeleteTextures(1, &depth_tex); depth_tex = 0; }
+    if (depth_prog) { safe::DeleteProgram(depth_prog); depth_prog = 0; }
+    if (fbo)        { safe::DeleteFramebuffers(1, &fbo); fbo = 0; }
+    if (depth_tex)  { safe::DeleteTextures(1, &depth_tex); depth_tex = 0; }
     fbo_ready = false;
 }
 
@@ -217,37 +218,37 @@ void ShadowMap::BeginPass(float lx, float ly, float lz,
     Mat4Mul(light_vp, bias, vp);  // shadow matrix = bias * proj * view
 
     // Bind shadow FBO
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, res, res);
-    glClear(GL_DEPTH_BUFFER_BIT);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    safe::Viewport(0, 0, res, res);
+    safe::Clear(GL_DEPTH_BUFFER_BIT);
 
     // Depth-only state
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_FRONT);   // Render back faces → reduces peter-panning artefacts
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(2.0f, 4.0f);
+    safe::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthFunc(GL_LESS);
+    safe::Enable(GL_CULL_FACE);
+    safe::CullFace(GL_FRONT);   // Render back faces → reduces peter-panning artefacts
+    safe::Enable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(2.0f, 4.0f);
 
     // Activate depth shader and upload raw vp (bias NOT included — shader does raw projection)
-    glUseProgram(depth_prog);
+    safe::UseProgram(depth_prog);
     if (loc_lightmvp >= 0)
-        glUniformMatrix4fv(loc_lightmvp, 1, GL_FALSE, vp);
+        safe::UniformMatrix4fv(loc_lightmvp, 1, GL_FALSE, vp);
 }
 
 void ShadowMap::EndPass(GLuint restore_fbo, int vpW, int vpH)
 {
     if (!fbo_ready) return;
 
-    glUseProgram(0);
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(0.0f, 0.0f);
-    glCullFace(GL_BACK);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    safe::UseProgram(0);
+    safe::Disable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(0.0f, 0.0f);
+    safe::CullFace(GL_BACK);
+    safe::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, restore_fbo);
-    glViewport(0, 0, vpW, vpH);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, restore_fbo);
+    safe::Viewport(0, 0, vpW, vpH);
 }
 
 // ===========================================================================
@@ -304,12 +305,12 @@ const CubeShadowMap::FaceDir CubeShadowMap::s_face_dirs[6] = {
 
 GLuint CubeShadowMap::CompileShader(GLenum type, const char *src)
 {
-    GLuint sh = glCreateShader(type);
-    glShaderSource(sh, 1, &src, NULL);
-    glCompileShader(sh);
+    GLuint sh = safe::CreateShader(type);
+    safe::ShaderSource(sh, 1, &src, NULL);
+    safe::CompileShader(sh);
     GLint ok = GL_FALSE;
-    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
-    if (!ok) { glDeleteShader(sh); return 0; }
+    safe::GetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok) { safe::DeleteShader(sh); return 0; }
     return sh;
 }
 
@@ -387,70 +388,70 @@ bool CubeShadowMap::Init(int resolution)
     res = resolution;
 
     // --- Cube colour texture: GL_R32F, one face per image target ---
-    glGenTextures(1, &cube_tex);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, cube_tex);
+    safe::GenTextures(1, &cube_tex);
+    safe::BindTexture(GL_TEXTURE_CUBE_MAP, cube_tex);
     for (int f = 0; f < 6; f++)
     {
-        glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f,
+        safe::TexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f,
                      0, GL_R32F, res, res, 0, GL_RED, GL_FLOAT, NULL);
     }
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+    safe::TexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    safe::BindTexture(GL_TEXTURE_CUBE_MAP, 0);
 
     // --- Shared depth renderbuffer for all 6 faces ---
-    glGenRenderbuffers(1, &depth_rbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, depth_rbo);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, res, res);
-    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    safe::GenRenderbuffers(1, &depth_rbo);
+    safe::BindRenderbuffer(GL_RENDERBUFFER, depth_rbo);
+    safe::RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, res, res);
+    safe::BindRenderbuffer(GL_RENDERBUFFER, 0);
 
     // --- One FBO per face: colour = that cube face, depth = shared RBO ---
     for (int f = 0; f < 6; f++)
     {
-        glGenFramebuffers(1, &face_fbo[f]);
-        glBindFramebuffer(GL_FRAMEBUFFER, face_fbo[f]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+        safe::GenFramebuffers(1, &face_fbo[f]);
+        safe::BindFramebuffer(GL_FRAMEBUFFER, face_fbo[f]);
+        safe::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, cube_tex, 0);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+        safe::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
                                   GL_RENDERBUFFER, depth_rbo);
         GLenum draw = GL_COLOR_ATTACHMENT0;
-        glDrawBuffers(1, &draw);
+        safe::DrawBuffers(1, &draw);
 
-        GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        GLenum st = safe::CheckFramebufferStatus(GL_FRAMEBUFFER);
         if (st != GL_FRAMEBUFFER_COMPLETE)
         {
             CONS_Printf("CubeShadowMap: face %d FBO incomplete (0x%x).\n", f, st);
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
             Destroy();
             return false;
         }
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // --- Compile depth GLSL program ---
     GLuint vs = CompileShader(GL_VERTEX_SHADER,   cube_depth_vert_src);
     GLuint fs = CompileShader(GL_FRAGMENT_SHADER, cube_depth_frag_src);
     if (!vs || !fs)
     {
-        if (vs) glDeleteShader(vs);
-        if (fs) glDeleteShader(fs);
+        if (vs) safe::DeleteShader(vs);
+        if (fs) safe::DeleteShader(fs);
         CONS_Printf("CubeShadowMap: depth shader failed to compile.\n");
         Destroy();
         return false;
     }
 
-    depth_prog = glCreateProgram();
-    glAttachShader(depth_prog, vs);
-    glAttachShader(depth_prog, fs);
-    glLinkProgram(depth_prog);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
+    depth_prog = safe::CreateProgram();
+    safe::AttachShader(depth_prog, vs);
+    safe::AttachShader(depth_prog, fs);
+    safe::LinkProgram(depth_prog);
+    safe::DeleteShader(vs);
+    safe::DeleteShader(fs);
 
     GLint ok = GL_FALSE;
-    glGetProgramiv(depth_prog, GL_LINK_STATUS, &ok);
+    safe::GetProgramiv(depth_prog, GL_LINK_STATUS, &ok);
     if (!ok)
     {
         CONS_Printf("CubeShadowMap: depth program link failed.\n");
@@ -458,9 +459,9 @@ bool CubeShadowMap::Init(int resolution)
         return false;
     }
 
-    loc_lightmvp    = glGetUniformLocation(depth_prog, "uLightMVP");
-    loc_lightpos    = glGetUniformLocation(depth_prog, "uLightPos");
-    loc_lightradius = glGetUniformLocation(depth_prog, "uLightRadius");
+    loc_lightmvp    = safe::GetUniformLocation(depth_prog, "uLightMVP");
+    loc_lightpos    = safe::GetUniformLocation(depth_prog, "uLightPos");
+    loc_lightradius = safe::GetUniformLocation(depth_prog, "uLightRadius");
 
     fbo_ready = true;
     CONS_Printf("CubeShadowMap: %dx%d cube shadow map ready.\n", res, res);
@@ -469,11 +470,11 @@ bool CubeShadowMap::Init(int resolution)
 
 void CubeShadowMap::Destroy()
 {
-    if (depth_prog) { glDeleteProgram(depth_prog); depth_prog = 0; }
+    if (depth_prog) { safe::DeleteProgram(depth_prog); depth_prog = 0; }
     for (int f = 0; f < 6; f++)
-        if (face_fbo[f]) { glDeleteFramebuffers(1, &face_fbo[f]); face_fbo[f] = 0; }
-    if (depth_rbo) { glDeleteRenderbuffers(1, &depth_rbo); depth_rbo = 0; }
-    if (cube_tex)  { glDeleteTextures(1, &cube_tex);  cube_tex  = 0; }
+        if (face_fbo[f]) { safe::DeleteFramebuffers(1, &face_fbo[f]); face_fbo[f] = 0; }
+    if (depth_rbo) { safe::DeleteRenderbuffers(1, &depth_rbo); depth_rbo = 0; }
+    if (cube_tex)  { safe::DeleteTextures(1, &cube_tex);  cube_tex  = 0; }
     loc_lightmvp = loc_lightpos = loc_lightradius = -1;
     fbo_ready = false;
 }
@@ -488,14 +489,14 @@ void CubeShadowMap::BeginCube(float lx, float ly, float lz, float light_radius)
     cur_radius = (light_radius > 1.0f) ? light_radius : 1.0f;
 
     // Set depth/rasterizer state shared by all 6 face passes.
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glDepthMask(GL_TRUE);
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_FRONT);          // front-face cull reduces self-shadowing
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(2.0f, 4.0f);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    safe::Enable(GL_DEPTH_TEST);
+    safe::DepthFunc(GL_LESS);
+    safe::DepthMask(GL_TRUE);
+    safe::Enable(GL_CULL_FACE);
+    safe::CullFace(GL_FRONT);          // front-face cull reduces self-shadowing
+    safe::Enable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(2.0f, 4.0f);
+    safe::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
 void CubeShadowMap::BeginFacePass(int face)
@@ -514,26 +515,26 @@ void CubeShadowMap::BeginFacePass(int face)
     Mat4Perspective(proj, 90.0f, 1.0f, nearZ, farZ);
     Mat4Mul(vp, proj, view);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, face_fbo[face]);
-    glViewport(0, 0, res, res);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, face_fbo[face]);
+    safe::Viewport(0, 0, res, res);
     // Clear linear depth to 1.0 (= full radius = fully lit) and reset depth buffer.
-    glClearColor(1.0f, 0.0f, 0.0f, 0.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::ClearColor(1.0f, 0.0f, 0.0f, 0.0f);
+    safe::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    glUseProgram(depth_prog);
-    if (loc_lightmvp    >= 0) glUniformMatrix4fv(loc_lightmvp, 1, GL_FALSE, vp);
-    if (loc_lightpos    >= 0) glUniform3f(loc_lightpos, cur_lx, cur_ly, cur_lz);
-    if (loc_lightradius >= 0) glUniform1f(loc_lightradius, cur_radius);
+    safe::UseProgram(depth_prog);
+    if (loc_lightmvp    >= 0) safe::UniformMatrix4fv(loc_lightmvp, 1, GL_FALSE, vp);
+    if (loc_lightpos    >= 0) safe::Uniform3f(loc_lightpos, cur_lx, cur_ly, cur_lz);
+    if (loc_lightradius >= 0) safe::Uniform1f(loc_lightradius, cur_radius);
 }
 
 void CubeShadowMap::EndCube(GLuint restore_fbo, int vpW, int vpH)
 {
     if (!fbo_ready) return;
-    glUseProgram(0);
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(0.0f, 0.0f);
-    glCullFace(GL_BACK);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glBindFramebuffer(GL_FRAMEBUFFER, restore_fbo);
-    glViewport(0, 0, vpW, vpH);
+    safe::UseProgram(0);
+    safe::Disable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(0.0f, 0.0f);
+    safe::CullFace(GL_BACK);
+    safe::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    safe::BindFramebuffer(GL_FRAMEBUFFER, restore_fbo);
+    safe::Viewport(0, 0, vpW, vpH);
 }
