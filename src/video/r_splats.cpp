@@ -20,7 +20,10 @@
 /// \file
 /// \brief SW renderer: Decals, floor and wall splats
 
+#include <cmath>
 #include <math.h>
+
+#include "safe/cstr.h"
 
 #include "doomdef.h"
 
@@ -72,7 +75,7 @@ static wallsplat_t *R_AllocWallSplat()
         }
     }
 
-    memset(splat, 0, sizeof(wallsplat_t));
+    safe::fill(splat, sizeof(wallsplat_t), 0, sizeof(wallsplat_t));
 
     // for next allocation
     freewallsplat++;
@@ -87,7 +90,7 @@ static fixed_t P_SegLength(line_t *l)
     double dx = (l->v2->x - l->v1->x).Float();
     double dy = (l->v2->y - l->v1->y).Float();
 
-    return sqrtf(dx * dx + dy * dy);
+    return std::sqrt(float(dx * dx + dy * dy));
 }
 
 // Add a new splat to the linedef:
@@ -654,11 +657,11 @@ void R_DrawVisibleFloorSplats()
 void R_ClearLevelSplats()
 {
     freewallsplat = 0;
-    memset(wallsplats, 0, sizeof(wallsplats));
+    safe::fill(static_cast<void *>(wallsplats), sizeof(wallsplats), 0, sizeof(wallsplats));
 
 #ifdef FLOORSPLATS
     freefloorsplat = 0;
-    memset(floorsplats, 0, sizeof(floorsplats));
+    safe::fill(static_cast<void *>(floorsplats), sizeof(floorsplats), 0, sizeof(floorsplats));
 
     // setup to draw floorsplats
     prastertab = rastertab;

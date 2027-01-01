@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 31915,
+  "unique_sites": 31910,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -3567,7 +3567,7 @@
     "src/video/r_fogwater.cpp": {
       "SCX0016": 4,
       "SCX0024": 3,
-      "SCX0028": 4,
+      "SCX0028": 2,
       "SCX0036": 45,
       "SCX0054": 1,
       "SCX0055": 2,
@@ -3679,7 +3679,6 @@
     },
     "src/video/r_splats.cpp": {
       "SCX0024": 2,
-      "SCX0028": 3,
       "SCX0036": 4,
       "SCX0056": 3,
       "SCX0194": 1,
@@ -3782,5 +3781,5 @@
     }
   },
   "tu_count": 206,
-  "elapsed_s": 54.726
+  "elapsed_s": 51.586
 }

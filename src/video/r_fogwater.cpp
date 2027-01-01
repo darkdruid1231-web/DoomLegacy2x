@@ -4,6 +4,7 @@
 #include "command.h"
 #include "cvars.h"
 #include "doomdef.h"
+#include "safe/cstr.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -29,10 +30,12 @@ static int Grow()
             return -1;
         if (fweff)
         {
-            memcpy(grown, fweff, fweff_num * sizeof(fogwater_t));
+            safe::copy(grown, size_t(n) * sizeof(fogwater_t), fweff, size_t(fweff_num) * sizeof(fogwater_t),
+                       size_t(fweff_num) * sizeof(fogwater_t));
             free(fweff);
         }
-        memset(grown + fweff_num, 0, (n - fweff_num) * sizeof(fogwater_t));
+        safe::fill(grown + fweff_num, size_t(n - fweff_num) * sizeof(fogwater_t), 0,
+                   size_t(n - fweff_num) * sizeof(fogwater_t));
         fweff = grown;
         fweff_alloc = n;
     }
