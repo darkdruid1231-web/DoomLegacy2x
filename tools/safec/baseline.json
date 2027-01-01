@@ -3675,7 +3675,6 @@
     },
     "src/video/r_splats.cpp": {
       "SCX0024": 2,
-      "SCX0028": 3,
       "SCX0036": 4,
       "SCX0056": 3,
       "SCX0194": 1,
@@ -3782,5 +3781,5 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "tu_count": 205,
   "unique_site": "file:line:col:code",
-  "unique_sites": 32025
+  "unique_sites": 32022
 }
