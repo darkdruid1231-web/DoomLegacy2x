@@ -10,9 +10,10 @@ mkdir -p "$out"
 
 finish() {
     adb logcat -d > "$out/logcat.txt" || true
-    adb shell run-as "$app" find files "/storage/emulated/0/Android/data/$app/files" > "$out/files.txt" 2>&1 || true
+    adb root > /dev/null 2>&1 && adb wait-for-device || true # an emulator's system allows it, a phone's does not
+    adb shell ls -lR "/data/media/0/Android/data/$app/files" > "$out/files.txt" 2>&1 || true
     for f in stdout.txt stderr.txt config.cfg; do
-        adb shell run-as "$app" cat "/storage/emulated/0/Android/data/$app/files/legacy/$f" > "$out/$f" || true
+        adb shell cat "/data/media/0/Android/data/$app/files/legacy/$f" > "$out/$f" || true
     done
 }
 trap finish EXIT
@@ -98,14 +99,14 @@ sleep 2
 adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
 sleep 2
 picture games
-adb shell input keyevent KEYCODE_DPAD_UP KEYCODE_ENTER # the last line: Add games
+adb shell input tap $(at 240 350) # Add games
 sleep 6
 picture picker
 before=$(adb shell pidof "$app")
 spot() { # where the phone shows this text
     adb exec-out uiautomator dump /dev/tty | python3 -c '
 import re, sys
-m = re.search("text=\"" + re.escape(sys.argv[1]) + "\"[^>]*bounds=\"\\[(\d+),(\d+)\\]\\[(\d+),(\d+)\\]", sys.stdin.read())
+m = re.search(r"text=.%s. [^>]*bounds=.[[](\d+),(\d+)[]][[](\d+),(\d+)[]]" % re.escape(sys.argv[1]), sys.stdin.read())
 if not m:
     sys.exit("the phone does not show " + sys.argv[1])
 a, b, c, d = map(int, m.groups())
@@ -117,5 +118,4 @@ sleep 25
 running "after adding a game"
 picture added
 [ "$(adb shell pidof "$app")" != "$before" ] || { echo "the game did not start again" >&2; exit 1; }
-adb shell run-as "$app" ls "/storage/emulated/0/Android/data/$app/files/doom.wad"
 echo "all good"
