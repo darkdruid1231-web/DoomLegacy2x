@@ -97,18 +97,33 @@ sleep 20 # a system that has just started still changes its settings, and that r
 # the title, then the menu with a tap.  Do not wait so long that the demo starts:
 # a map load on the emulator can sit for tens of seconds and ignore the tap.
 start_game
-sleep 8
 running "while it started"
-wait_drawn title 60
+wait_drawn title 90
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$out/title.png').size)")
 echo "the screen is $w x $h"
 [ "$w" -gt "$h" ] || { echo "not in landscape" >&2; exit 1; }
 [ "$w" -eq 2316 ] && [ "$h" -eq 1080 ] || echo "note: screen is $w x $h, not 2316x1080"
 # X and Y in thousandths of the screen
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
-adb shell input tap $(at 500 500)
-adb shell input keyevent KEYCODE_ENTER
-wait_changed title menu 45
+# Tap as soon as the title is up.  The demo starts a few seconds later, and a GL
+# map load on the emulator then ignores fingers until the first frame.
+for i in 1 2 3 4 5; do
+    adb shell input tap $(at 500 500)
+    adb shell input keyevent KEYCODE_ENTER
+    picture menu
+    if python3 - "$out/title.png" "$out/menu.png" <<'P'
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(f).convert("L").resize((240, 108)) for f in sys.argv[1:])
+n = sum(ImageChops.difference(a, b).histogram()[24:]) * 1000 // (240 * 108)
+sys.exit(0 if n >= 60 else 1)
+P
+    then
+        break
+    fi
+    sleep 1
+done
+wait_changed title menu 20
 running "in the menu"
 python3 - "$out/menu.png" <<'P' # a padded row pitch shears every later row sideways
 import sys
