@@ -52,6 +52,7 @@ const WaterFlow &Map::Flow(int control) const
 void Map::SpawnWaterFlows()
 {
     flows.clear();
+    rings.clear();
     for (int i = 0; i < numsectors; i++)
         for (const ffloor_t *f = safe::item(sectors, numsectors, i)->ffloors; f; f = f->next)
             if (f->flags & FF_SWIMMABLE)
@@ -106,4 +107,29 @@ void Map::AddWaterFlow(int control, int said)
     }
     f.Run(wet, jets);
     flows.push_back(f);
+}
+
+void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
+{
+    if (flows.empty())
+        return;
+    for (const ffloor_t *f = GetSubsector(pos.x, pos.y)->sector->ffloors; f; f = f->next)
+    {
+        const int kind = Flow(f->secnum).kind;
+        if ((kind != WATER_POND && kind != WATER_LAKE) || pos.z > *f->topheight || pos.z < *f->bottomheight)
+            continue;
+        WaterRing r;
+        r.sector = f->secnum;
+        r.x = pos.x.Float();
+        r.y = pos.y.Float();
+        r.strength = strength;
+        r.born = maptic;
+        for (size_t i = 0; i < rings.size(); i++)
+            if (rings.at(i).born == r.born && rings.at(i).x == r.x && rings.at(i).y == r.y)
+                return; // the same one, seen twice in a tic
+        if (rings.size() >= size_t(WaterRing::MOST))
+            rings.erase(rings.begin());
+        rings.push_back(r);
+        return;
+    }
 }

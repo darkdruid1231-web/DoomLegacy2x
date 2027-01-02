@@ -4,7 +4,7 @@
 A player stands on the bed of the river in The Dam, which is brown, in both renderers.  Near the feet it has
 to be brown and not the blue of the water, and far away everything has to be blue, or green in OpenGL, where
 a river is murkier.  In the pond at the start there is the brown cliff on the other bank in the water, not
-only blue.
+only blue.  A barrel that falls into it makes a ring.
 
 Usage: run_water.py <DOOM1.WAD> <2x dir> <resources>
 """
@@ -20,8 +20,8 @@ W, H = 320, 200
 PARTS = "THINGS LINEDEFS SIDEDEFS VERTEXES SEGS SSECTORS NODES SECTORS REJECT BLOCKMAP BEHAVIOR".split()
 
 
-def level(name, x, y, angle):
-    """The Dam with its first start somewhere else"""
+def level(name, x, y, angle, barrel=None):
+    """The Dam with its first start somewhere else, and a barrel that falls"""
     lumps = [("DAM", b"")]
     for part in PARTS:
         with open(os.path.join(resources, "DAM_%s.lmp" % part), "rb") as f:
@@ -31,6 +31,8 @@ def level(name, x, y, angle):
             for t in things:
                 if t[5] == 1:
                     t[1:5] = [x, y, 0, angle]
+            if barrel:
+                things.append([0, *barrel, 0, 2035, 0x07E7, 0, 0, 0, 0, 0, 0])
             data = b"".join(struct.pack("<7h6B", *t) for t in things)
         lumps.append((part, data))
     body, table = b"", b""
@@ -43,7 +45,7 @@ def level(name, x, y, angle):
     return path
 
 
-def shot(name, wad, opengl):
+def shot(name, wad, opengl, tic=12):
     work = os.path.join(T, name)
     os.mkdir(work)
     env = dltest.environment(work)
@@ -52,7 +54,7 @@ def shot(name, wad, opengl):
     frame = os.path.join(work, "frame.ppm")
     dltest.run([dltest.exe(d2), "-opengl" if opengl else "-headless", "-nosound", "-nomonsters", "-width", str(W),
                 "-height", str(H), "-iwad", iwad, "-file", dltest.legacy_wad(d2), wad, "-warp", "911",
-                "-framedump", frame, "-frametic", "12", "+viewsize", "11"],
+                "-framedump", frame, "-frametic", str(tic), "+viewsize", "11"],
                cwd=work, log=os.path.join(work, "run.log"), limit=100, env=env)
     if not os.path.exists(frame):
         return None
@@ -71,7 +73,19 @@ def color(picture, x0, y0, x1, y1):
     return [round(s / n) for s in sums]
 
 
+def changed(a, b, x0, y0, x1, y1):
+    """how many percent of the pixels in a part of it are not the same"""
+    n = same = 0
+    for y in range(H * y0 // 100, H * y1 // 100):
+        for x in range(W * x0 // 100, W * x1 // 100):
+            at = (y * W + x) * 3
+            n += 1
+            same += max(abs(a[at + k] - b[at + k]) for k in range(3)) < 6
+    return 100 - 100 * same // n
+
+
 river, pond = level("river", 16100, 4200, 180), level("pond", 3200, 5900, 280)
+barrel = level("barrel", 3200, 5900, 280, (3250, 5720, 150))
 done = 0
 for kind, opengl in (("software", False), ("OpenGL", True)):
     under, above = shot(kind + "_river", river, opengl), shot(kind + "_pond", pond, opengl)
@@ -88,6 +102,11 @@ for kind, opengl in (("software", False), ("OpenGL", True)):
         dltest.fail(kind + ": far away under water there is not the color of the water")
     if water[0] * 1.6 < water[2]:
         dltest.fail(kind + ": the cliff is not in the water of the pond")
+    still, ring = shot(kind + "_still", pond, opengl, 50), shot(kind + "_ring", barrel, opengl, 50)
+    water, wall = changed(still, ring, 15, 60, 33, 72), changed(still, ring, 5, 10, 95, 45)
+    print("%s: a barrel in the pond changes %d %% of the water beside it, %d %% of the cliff" % (kind, water, wall))
+    if water < 10 or wall > 2:
+        dltest.fail(kind + ": no ring on the pond")
 if not done:
     dltest.skip("skipped")
 print("PASS")

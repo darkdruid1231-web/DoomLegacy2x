@@ -56,6 +56,8 @@ static const char frag_src[] =
     "uniform int uKind;          // 0 as ever, 1 pond, 2 lake, 3 river\n"
     "uniform vec2 uWind;\n"
     "uniform vec4 uGrid;         // from the world to uFlow\n"
+    "uniform vec4 uRings[12];    // where, how wide, how strong\n"
+    "uniform int uMany;\n"
     "uniform vec2 uPicture;      // from the world to the picture\n"
     "in vec3 v_eye;\n"
     "in vec3 v_world;\n"
@@ -141,6 +143,14 @@ static const char frag_src[] =
     "        slope *= 0.022 / (1.0 + far_off / 700.0);\n"
     "        tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
     "    }\n"
+    "    float crest = 0.0;\n"
+    "    for (int i = 0; i < uMany; i++) {\n"
+    "        vec2 out_ = w - uRings[i].xy;\n"
+    "        float r = length(out_), x = r - uRings[i].z;\n"
+    "        float wave = exp(-x * x / 220.0) * uRings[i].w;\n"
+    "        slope += out_ / max(r, 1.0) * cos(x * 0.24) * wave;\n"
+    "        crest += cos(x * 0.24 + 0.9) * wave;\n"
+    "    }\n"
     "    vec3 color = tex.rgb;\n"
     "    float cover = uDeep.a * (uKind == 1 ? 0.45 : uKind == 2 ? 0.75 : uKind == 3 ? 0.4 : 1.0), through;\n"
     "    if (!level) {\n"
@@ -170,6 +180,8 @@ static const char frag_src[] =
     "        through = (1.0 - murk) * (1.0 - cover);\n"
     "        color = color * (1.0 - shine) + seen.rgb * shine;\n"
     "        through *= 1.0 - shine;\n"
+    "        // the light on a ring, and the dark beside it\n"
+    "        color = color * (1.0 + min(0.0, crest) * 2.5) + v_color.rgb * max(0.0, crest) * 1.5;\n"
     "        if (uKind == 1) { float wet = mix(0.72, 1.0, smoothstep(0.0, 50.0, shore)); color *= wet; through *= wet; }\n"
     "        color = mix(color, v_color.rgb * 0.86, foam);\n"
     "        through *= 1.0 - foam;\n"
@@ -294,6 +306,8 @@ bool WaterSurfaces::Ready()
     at_wind = safe::GetUniformLocation(id, "uWind");
     at_grid = safe::GetUniformLocation(id, "uGrid");
     at_picture = safe::GetUniformLocation(id, "uPicture");
+    at_rings = safe::GetUniformLocation(id, "uRings");
+    at_many = safe::GetUniformLocation(id, "uMany");
     at_port = safe::GetUniformLocation(id, "uPort");
     at_fog = safe::GetUniformLocation(id, "uFog");
     at_time = safe::GetUniformLocation(id, "uTime");
@@ -361,8 +375,10 @@ int WaterSurfaces::FlowTexture(const WaterFlow &flow)
     return int(i);
 }
 
-void WaterSurfaces::Begin(const int (&port)[4], float time)
+void WaterSurfaces::Begin(const int (&port)[4], float time, const std::vector<WaterRing> &all_rings)
 {
+    rings = all_rings;
+    now = time;
     if (bodies.empty() || !Ready())
         return;
     int x = 0, y = 0, w = 0, h = 0;
@@ -429,6 +445,21 @@ bool WaterSurfaces::Use(int number) const
     safe::UseProgram(prog);
     safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     safe::Uniform4f(at_deep, body.depth.r, body.depth.g, body.depth.b, body.cover);
+    std::vector<float> round;
+    for (const WaterRing &r : rings)
+    {
+        const float age = now - r.born / float(TICRATE);
+        if (r.sector != body.sector || age < 0 || age > WaterRing::SECONDS)
+            continue;
+        const float wide = age * WaterRing::SPEED, left = 1 - age / WaterRing::SECONDS;
+        round.push_back(r.x);
+        round.push_back(r.y);
+        round.push_back(wide);
+        round.push_back(0.2f * r.strength * left / (1 + wide / 160));
+    }
+    safe::Uniform1i(at_many, int(round.size() / 4));
+    if (!round.empty())
+        safe::Uniform4fv(at_rings, round);
     safe::Uniform1i(at_kind, flows_too ? body.kind : 0);
     safe::Uniform1f(at_below, body.below ? 1.0f : 0.0f);
     return true;

@@ -79,9 +79,10 @@ class WaterView
     /// Draws the span that R_MapPlane() has set up, at this distance.
     /// \param picture a copy of the view so far
     /// \param flow what the level says about this water
+    /// \param rings on the waters of the level
     /// \param scale_x,scale_y from the world to the water's picture
-    void DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow, float scale_x,
-                  float scale_y) const;
+    void DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow,
+                  const std::vector<WaterRing> &rings, float scale_x, float scale_y) const;
 
   private:
     struct known_t
