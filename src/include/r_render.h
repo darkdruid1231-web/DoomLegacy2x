@@ -86,6 +86,7 @@ class Rend
 
   public:
     WaterView water;
+    const struct WaterFlow &Flow(int control) const; ///< what the level says about this water
 
     /// Currently used fadetable
     lighttable_t *base_colormap;

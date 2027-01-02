@@ -51,6 +51,12 @@ static const char frag_src[] =
     "uniform float uTime;\n"
     "uniform vec4 uDeep;   // the color of the depth, and how much the picture covers\n"
     "uniform float uBelow; // 1: seen from below\n"
+    "uniform sampler2D uFlow;    // where it goes, its foam, the way to the bank\n"
+    "uniform sampler2D uRipples; // slopes of small waves, and a pattern for foam\n"
+    "uniform int uKind;          // 0 as ever, 1 pond, 2 lake, 3 river\n"
+    "uniform vec2 uWind;\n"
+    "uniform vec4 uGrid;         // from the world to uFlow\n"
+    "uniform vec2 uPicture;      // from the world to the picture\n"
     "in vec3 v_eye;\n"
     "in vec3 v_world;\n"
     "in vec4 v_color;\n"
@@ -91,14 +97,52 @@ static const char frag_src[] =
     "    vec3 face = normalize(cross(dFdx(v_eye), dFdy(v_eye)));\n"
     "    vec3 up = normalize(mat3(gl_ModelViewMatrix) * vec3(0.0, 0.0, 1.0));\n"
     "    bool level = abs(dot(face, up)) > 0.5;\n"
-    "    // small waves, calmer far away where they would only flicker\n"
-    "    vec2 w = v_world.xy;\n"
-    "    vec2 slope = vec2(cos(w.x * 0.021 + w.y * 0.013 + uTime * 1.3) + cos(w.x * 0.047 - w.y * 0.031 - uTime * 1.9),\n"
-    "                      cos(w.y * 0.025 - w.x * 0.011 + uTime * 1.1) + cos(w.y * 0.053 + w.x * 0.029 + uTime * 2.1));\n"
-    "    slope *= 0.022 / (1.0 + far_off / 700.0);\n"
-    "    vec4 tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
+    "    vec2 w = v_world.xy, slope;\n"
+    "    vec4 tex, flow = uKind > 0 ? texture(uFlow, w * uGrid.zw + uGrid.xy) : vec4(0.0);\n"
+    "    float shore = flow.a, foam = 0.0;\n"
+    "    if (uKind == 1) {\n"
+    "        // a pond: hardly a breath on it\n"
+    "        slope = (texture(uRipples, w / 410.0 + uTime * vec2(0.006, 0.004)).xy +\n"
+    "                 texture(uRipples, w / 290.0 - uTime * vec2(0.005, 0.007)).xy - 1.0) * 0.012;\n"
+    "        tex = texture(tex0, v_uv + slope) * v_color;\n"
+    "    } else if (uKind == 2) {\n"
+    "        // a lake: long waves roll with the wind, and ripples run over them\n"
+    "        vec2 side = vec2(-uWind.y, uWind.x), d1 = normalize(uWind + side * 0.35), d2 = normalize(uWind - side * 0.5);\n"
+    "        slope = d1 * cos(dot(w, d1) * 0.0105 - uTime * 0.9) * 0.020 + d2 * cos(dot(w, d2) * 0.017 - uTime * 1.2) * 0.014;\n"
+    "        slope += (texture(uRipples, w / 520.0 - uWind * uTime * 0.045).xy - 0.5) * 0.10;\n"
+    "        slope += (texture(uRipples, w / 230.0 - d2 * uTime * 0.11).xy - 0.5) * 0.06;\n"
+    "        slope *= (0.3 + 0.7 * smoothstep(0.0, 300.0, shore)) / (1.0 + far_off / 3500.0);\n"
+    "        tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
+    "    } else if (uKind == 3) {\n"
+    "        // a river carries its waves along.  They would be torn apart where it runs faster than beside it, so\n"
+    "        // they start anew all the time, two sets by turns, each unseen while it starts.\n"
+    "        float speed = length(flow.xy);\n"
+    "        vec2 to = flow.xy / max(speed, 0.01);\n"
+    "        slope = vec2(0.0);\n"
+    "        tex = vec4(0.0);\n"
+    "        float white = max(flow.b, 0.18 * min(speed, 1.4));\n"
+    "        for (int i = 0; i < 2; i++) {\n"
+    "            float age = fract(uTime * 0.28 + 0.5 * float(i));\n"
+    "            float part = 1.0 - abs(2.0 * age - 1.0);\n"
+    "            vec2 back = flow.xy * (age - 0.5) * 430.0, p = w - back + float(i) * 91.0;\n"
+    "            vec3 r = vec3(0.0);\n"
+    "            for (int j = 0; j < 4; j++) r += texture(uRipples, (p + to * float(j) * 9.0) / 250.0).xyz;\n"
+    "            slope += (r.xy * 0.25 - 0.5) * part;\n"
+    "            foam += smoothstep(0.0, 0.16, r.z * 0.25 - 0.82 + 0.58 * white) * part;\n"
+    "            tex += texture(tex0, v_uv - back * uPicture) * part;\n"
+    "        }\n"
+    "        slope *= 0.25 * (0.35 + 0.65 * min(speed, 1.5)) / (1.0 + far_off / 2500.0);\n"
+    "        foam *= min(1.0, 0.15 + 1.5 * white);\n"
+    "        tex *= v_color;\n"
+    "    } else {\n"
+    "        // small waves, calmer far away where they would only flicker\n"
+    "        slope = vec2(cos(w.x * 0.021 + w.y * 0.013 + uTime * 1.3) + cos(w.x * 0.047 - w.y * 0.031 - uTime * 1.9),\n"
+    "                     cos(w.y * 0.025 - w.x * 0.011 + uTime * 1.1) + cos(w.y * 0.053 + w.x * 0.029 + uTime * 2.1));\n"
+    "        slope *= 0.022 / (1.0 + far_off / 700.0);\n"
+    "        tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
+    "    }\n"
     "    vec3 color = tex.rgb;\n"
-    "    float cover = uDeep.a, through;\n"
+    "    float cover = uDeep.a * (uKind == 1 ? 0.45 : uKind == 2 ? 0.75 : uKind == 3 ? 0.4 : 1.0), through;\n"
     "    if (!level) {\n"
     "        through = 1.0 - min(1.0, cover * 1.3);\n"
     "        color *= 1.0 - through;\n"
@@ -112,10 +156,12 @@ static const char frag_src[] =
     "        vec3 n = normalize(mat3(gl_ModelViewMatrix) * vec3(slope, 1.0));\n"
     "        float steep = max(dot(n, view), 0.0);\n"
     "        float shine = 0.08 + 0.84 * pow(1.0 - steep, 2.0);\n"
+    "        if (uKind == 1) shine = min(0.97, shine * 1.15);\n"
+    "        if (uKind == 3) shine *= 0.6;\n"
     "        // the deeper the water, the less is seen of what is in it\n"
     "        float depth = EyeDepth(texelFetch(uDepth, ivec2(gl_FragCoord.xy - uPort.xy), 0).r);\n"
     "        float way_down = max(0.0, far_off * (depth / -v_eye.z - 1.0));\n"
-    "        float murk = 1.0 - exp(-way_down / 600.0);\n"
+    "        float murk = 1.0 - exp(-way_down / (uKind == 1 ? 1100.0 : uKind == 3 ? 330.0 : 600.0));\n"
     "        vec3 ray = reflect(-view, n);\n"
     "        ray = normalize(ray + up * max(0.0, 0.02 - dot(ray, up)));\n"
     "        vec4 seen = Mirror(v_eye, ray);\n"
@@ -124,6 +170,9 @@ static const char frag_src[] =
     "        through = (1.0 - murk) * (1.0 - cover);\n"
     "        color = color * (1.0 - shine) + seen.rgb * shine;\n"
     "        through *= 1.0 - shine;\n"
+    "        if (uKind == 1) { float wet = mix(0.72, 1.0, smoothstep(0.0, 50.0, shore)); color *= wet; through *= wet; }\n"
+    "        color = mix(color, v_color.rgb * 0.86, foam);\n"
+    "        through *= 1.0 - foam;\n"
     "    }\n"
     "    float clear = mix(1.0, clamp(exp(-gl_Fog.density * far_off), 0.0, 1.0), uFog);\n"
     "    float covered = 1.0 - through * clear;\n"
@@ -213,6 +262,16 @@ void WaterSurfaces::ForgetGL()
         safe::DeleteTextures(1, old);
     scene_tex = 0;
     scene_w = scene_h = 0;
+    const unsigned small[1] = {ripple_tex};
+    if (ripple_tex)
+        safe::DeleteTextures(1, small);
+    ripple_tex = 0;
+    for (const flow_t &f : flows)
+    {
+        const unsigned gone[1] = {f.tex};
+        safe::DeleteTextures(1, gone);
+    }
+    flows.clear();
     pictures.clear();
 }
 
@@ -229,12 +288,77 @@ bool WaterSurfaces::Ready()
     safe::Uniform1i(safe::GetUniformLocation(id, "tex0"), 0);
     safe::Uniform1i(safe::GetUniformLocation(id, "uDepth"), 1);
     safe::Uniform1i(safe::GetUniformLocation(id, "uScene"), 2);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uFlow"), 3);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uRipples"), 4);
+    at_kind = safe::GetUniformLocation(id, "uKind");
+    at_wind = safe::GetUniformLocation(id, "uWind");
+    at_grid = safe::GetUniformLocation(id, "uGrid");
+    at_picture = safe::GetUniformLocation(id, "uPicture");
     at_port = safe::GetUniformLocation(id, "uPort");
     at_fog = safe::GetUniformLocation(id, "uFog");
     at_time = safe::GetUniformLocation(id, "uTime");
     at_deep = safe::GetUniformLocation(id, "uDeep");
     at_below = safe::GetUniformLocation(id, "uBelow");
     return true;
+}
+
+static GLuint NewTexture()
+{
+    GLuint made[1] = {0};
+    safe::GenTextures(1, made);
+    for (const GLuint name : made)
+        return name;
+    return 0;
+}
+
+/// The texture of small waves.
+void WaterSurfaces::MakeRipples()
+{
+    const std::vector<byte> px = WaterRipples();
+    ripple_tex = NewTexture();
+    safe::BindTexture(GL_TEXTURE_2D, ripple_tex);
+    safe::TexPixels(RIPPLES, RIPPLES, px);
+    safe::GenerateMipmap(GL_TEXTURE_2D);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+}
+
+int WaterSurfaces::FlowTexture(const WaterFlow &flow)
+{
+    size_t i = 0;
+    while (i < flows.size() && flows.at(i).sector != flow.sector)
+        i++;
+    if (i == flows.size())
+        flows.push_back(flow_t());
+    flow_t f = flows.at(i);
+    if (f.tex && f.left == flow.left && f.low == flow.low && f.columns == flow.columns && f.rows == flow.rows)
+        return int(i);
+    f.sector = flow.sector;
+    f.left = flow.left;
+    f.low = flow.low;
+    f.columns = flow.columns;
+    f.rows = flow.rows;
+    f.cell = flow.cell;
+    if (!f.tex)
+        f.tex = NewTexture();
+    std::vector<float> px;
+    for (const WaterFlow::spot_t &s : flow.spots)
+    {
+        px.push_back(s.x);
+        px.push_back(s.y);
+        px.push_back(s.foam);
+        px.push_back(s.shore);
+    }
+    safe::ActiveTexture(GL_TEXTURE3);
+    safe::BindTexture(GL_TEXTURE_2D, f.tex);
+    safe::TexPixels(f.columns, f.rows, px);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    safe::ActiveTexture(GL_TEXTURE0);
+    flows.at(i) = f;
+    return int(i);
 }
 
 void WaterSurfaces::Begin(const int (&port)[4], float time)
@@ -254,12 +378,7 @@ void WaterSurfaces::Begin(const int (&port)[4], float time)
     // and the picture, for what is mirrored
     safe::ActiveTexture(GL_TEXTURE2);
     if (!scene_tex)
-    {
-        GLuint made[1] = {0};
-        safe::GenTextures(1, made);
-        for (const GLuint name : made)
-            scene_tex = name;
-    }
+        scene_tex = NewTexture();
     safe::BindTexture(GL_TEXTURE_2D, scene_tex);
     if (scene_w != w || scene_h != h)
     {
@@ -272,6 +391,8 @@ void WaterSurfaces::Begin(const int (&port)[4], float time)
         safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, w, h);
+    if (!ripple_tex)
+        MakeRipples();
     safe::ActiveTexture(GL_TEXTURE0);
 
     safe::UseProgram(prog);
@@ -286,6 +407,20 @@ bool WaterSurfaces::Use(int number) const
     if (!drawing || number < 0 || size_t(number) >= bodies.size())
         return false;
     const body_t body = bodies.at(number);
+    const bool flows_too = body.flow >= 0;
+    if (flows_too)
+    {
+        const flow_t f = flows.at(body.flow);
+        const float wide = 1 / (f.cell * f.columns), high = 1 / (f.cell * f.rows);
+        safe::ActiveTexture(GL_TEXTURE4);
+        safe::BindTexture(GL_TEXTURE_2D, ripple_tex);
+        safe::ActiveTexture(GL_TEXTURE3);
+        safe::BindTexture(GL_TEXTURE_2D, f.tex);
+        safe::UseProgram(prog);
+        safe::Uniform4f(at_grid, -f.left * wide, -f.low * high, wide, high);
+        safe::Uniform2f(at_wind, body.wind_x, body.wind_y);
+        safe::Uniform2f(at_picture, 1 / body.wide, -1 / body.high);
+    }
     safe::ActiveTexture(GL_TEXTURE2);
     safe::BindTexture(GL_TEXTURE_2D, scene_tex);
     safe::ActiveTexture(GL_TEXTURE1);
@@ -294,6 +429,7 @@ bool WaterSurfaces::Use(int number) const
     safe::UseProgram(prog);
     safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     safe::Uniform4f(at_deep, body.depth.r, body.depth.g, body.depth.b, body.cover);
+    safe::Uniform1i(at_kind, flows_too ? body.kind : 0);
     safe::Uniform1f(at_below, body.below ? 1.0f : 0.0f);
     return true;
 }

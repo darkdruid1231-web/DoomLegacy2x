@@ -1319,6 +1319,14 @@ target_include_directories(test_dom_gtest PRIVATE
 target_link_libraries(test_dom_gtest PRIVATE gtest gtest_main)
 add_test(NAME dom_gtest COMMAND test_dom_gtest)
 
+# test_flow_gtest — how water finds its way around what stands in it.
+add_executable(test_flow_gtest unit/test_flow_gtest.cpp ${CMAKE_SOURCE_DIR}/engine/p_waterflow.cpp)
+target_include_directories(test_flow_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_flow_gtest PRIVATE gtest gtest_main)
+add_test(NAME flow_gtest COMMAND test_flow_gtest)
+
 # test_assault_gtest — how the goals of assault are taken, and who wins.
 add_executable(test_assault_gtest unit/test_assault_gtest.cpp)
 target_include_directories(test_assault_gtest PRIVATE

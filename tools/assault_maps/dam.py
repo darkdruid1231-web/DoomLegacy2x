@@ -8,7 +8,7 @@ import math
 import shapely
 from shapely.geometry import Polygon
 
-from level import DEFENDERS, GOAL, SKY, WATER, Level, cut, rect
+from level import DEFENDERS, FALL, GOAL, LAKE, POND, RIVER, SKY, WATER, Level, cut, rect
 
 H = 1200
 ROCK = dict(flat="FLOOR7_2", wall="DLCLIFF", riser="DLCLIFF", ceil=H, **SKY)
@@ -71,7 +71,7 @@ def dam():
         **{**ROCK, "flat": "FLOOR7_1"}
     )
     m.add(m.rough([rect(3020, 5200, 3600, 6170)], 30, 200, 5), -24, **{**ROCK, "flat": "FLOOR7_1"})
-    m.water(rect(2940, 5100, 3700, 7500), -8, -24, "DLWATER", 190, 176)
+    m.water(rect(2940, 5100, 3700, 7500), -8, -24, "DLWATER", 190, 176, like=POND)
     m.deck(rect(3100, 6450, 3560, 6750), -14, 0, "DLPLANK", side="DLTIMB")
     m.rail([(3100, 6450), (3560, 6450)], 0, "DLROPE")
     m.rail([(3100, 6750), (3560, 6750)], 0, "DLROPE")
@@ -187,7 +187,7 @@ def dam():
         H,
         **{k: v for k, v in ROCK.items() if k != "ceil"}
     )
-    m.water(rect(12000, 6790, 18700, 9900), 100, -420, "DLWATER", 190, 190)
+    m.water(rect(12000, 6790, 18700, 9900), 100, -420, "DLWATER", 190, 190, like=LAKE, to=250)
     m.rim(cut(12200, 6800, 18400, 9700, 300), [(140, 300), (420, 520), (800, 760)], "DLCLIFF", seed=51)
     for x in (14900, 15900):
         m.add(m.octa(x, 7700, 200), 168, **yard)
@@ -272,9 +272,9 @@ def dam():
     )
     wet = {**ROCK, "flat": "FLOOR7_1", "light": 232}
     m.add(gorge, -640, **wet)
-    m.water(rect(11600, 2800, 18400, 6000), -520, -640, "DLWATER", 190, 170)
+    m.water(rect(11600, 2800, 18400, 6000), -520, -640, "DLWATER", 190, 170, like=RIVER, to=180)
     for x in (12600, 13100, 14900, 15340, 15780, 17750):
-        m.deck(rect(x, 5880, x + 190, 6000), -640, -150, "DLFOAM", side="DLFALL", light=200, kind=WATER, alpha=200)
+        m.deck(rect(x, 5880, x + 190, 6000), -640, -150, "DLFOAM", side="DLFALL", light=200, kind=WATER, alpha=200, like=FALL)
         m.add(m.octa(x + 95, 5820, 150), -520, **{**wet, "flat": "DLFOAM", "riser": "DLFOAM"})
         m.deck(rect(x - 20, 5960, x + 210, 6000), -150, -120, "DLCONC", side="DLKERB")
     m.rim(cut(11900, 3000, 18100, 6000, 300), [(130, 60), (330, 240)], "DLCLIFF", seed=61)
@@ -394,7 +394,7 @@ def dam():
     m.add(cut(9800, 0, 12900, 2900, 420), 144, 760, **{**tech, "light": 150, "flat": "DLGRATE", "wall": "DLCONC", "riser": "DLCONC"})
     X, Y = 11300, 1400
     m.add(m.octa(X, Y, 900), -120, 760, 200, "DLCONC", "CEIL3_5", "DLCONC", "DLCONC")
-    pool = m.water(m.octa(X, Y, 900), 96, -120, "NUKAGE1", 190, 230)
+    pool = m.water(m.octa(X, Y, 900), 96, -120, "NUKAGE1", 190, 230, like=POND)
     m.ringrail(m.octa(X, Y, 900), 144, "DLRAIL", (2, 4, 6, 0))
     for s in (1, -1):
         k = 373

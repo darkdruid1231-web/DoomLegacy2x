@@ -12,6 +12,7 @@
 #include "safe/unsafe.h"
 
 #include <cstdlib>
+#include <vector>
 
 // GLEW has to be included before GL/gl.h. Include this header before any
 // other OpenGL header in the translation unit.
@@ -599,6 +600,19 @@ DL_UNSAFE inline void ShaderSource(GLuint shader, GLsizei count, const GLchar *c
 {
     if (count < 0 || string == 0) std::abort();
     glShaderSource(shader, count, string, length);
+}
+
+/// A picture of four bytes a pixel, or of four numbers.
+DL_UNSAFE inline void TexPixels(GLsizei width, GLsizei height, const std::vector<unsigned char> &pixels)
+{
+    if (pixels.size() != size_t(width) * size_t(height) * 4) std::abort();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+}
+
+DL_UNSAFE inline void TexPixels(GLsizei width, GLsizei height, const std::vector<float> &pixels)
+{
+    if (pixels.size() != size_t(width) * size_t(height) * 4) std::abort();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, pixels.data());
 }
 
 /// The whole source of a shader, ended by a zero.

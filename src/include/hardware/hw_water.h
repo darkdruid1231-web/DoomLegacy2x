@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "p_flow.h"
 #include "r_water.h"
 
 /// The waters in one view, and how OpenGL draws them.
@@ -32,6 +33,10 @@ class WaterSurfaces
         water_color_t depth;       ///< the color of its depth, in its light
         float cover = 0.5f;        ///< how much its picture covers, 0 to 1
         bool below = false;        ///< the eye is lower than its surface
+        int kind = WATER_ANY;
+        float wind_x = 1, wind_y = 0; ///< where it goes
+        int flow = -1;             ///< the number of its flow texture
+        float wide = 64, high = 64; ///< the size of its picture
     };
 
     /// A new view begins.
@@ -49,6 +54,9 @@ class WaterSurfaces
     /// The color below a picture of water, if it is known.
     bool Known(const std::string &picture, water_color_t &color) const;
     void Learn(const std::string &picture, const water_color_t &color);
+
+    /// The number of the texture that says where this one flows.  Made when it is new.
+    int FlowTexture(const WaterFlow &flow);
 
     /// Begins them: everything opaque has been drawn.  If the chip cannot, they are drawn as any picture.
     /// \param port x, y, width and height of the view in the framebuffer
@@ -68,17 +76,26 @@ class WaterSurfaces
         std::string name;
         water_color_t color;
     };
+    struct flow_t
+    {
+        unsigned tex = 0;
+        int sector = -1, columns = 0, rows = 0;
+        float left = 0, low = 0, cell = 1;
+    };
     bool Ready();
+    void MakeRipples();
 
     std::vector<body_t> bodies;
     std::vector<picture_t> pictures;
+    std::vector<flow_t> flows;
     int eye = -1;
 
     unsigned prog = 0; ///< the GLSL program
     bool tried = false, drawing = false;
-    unsigned depth_tex = 0, scene_tex = 0;
+    unsigned depth_tex = 0, scene_tex = 0, ripple_tex = 0;
     int scene_w = 0, scene_h = 0;
     int at_port = -1, at_fog = -1, at_time = -1, at_deep = -1, at_below = -1;
+    int at_kind = -1, at_wind = -1, at_grid = -1, at_picture = -1;
 };
 
 #endif
