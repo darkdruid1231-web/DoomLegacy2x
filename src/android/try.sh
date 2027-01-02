@@ -106,7 +106,7 @@ before=$(adb shell pidof "$app")
 spot() { # where the phone shows this text
     adb exec-out uiautomator dump /dev/tty | python3 -c '
 import re, sys
-m = re.search(r"text=.%s. [^>]*bounds=.[[](\d+),(\d+)[]][[](\d+),(\d+)[]]" % re.escape(sys.argv[1]), sys.stdin.read())
+m = re.search(r"text=.%s. [^>]*bounds=.\W(\d+),(\d+)\W+(\d+),(\d+)\W" % re.escape(sys.argv[1]), sys.stdin.read())
 if not m:
     sys.exit("the phone does not show " + sys.argv[1])
 a, b, c, d = map(int, m.groups())
