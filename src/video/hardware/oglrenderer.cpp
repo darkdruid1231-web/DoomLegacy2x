@@ -4516,6 +4516,9 @@ void OGLRenderer::RenderGLSubsector(int num)
         {
             fmat = *ff->toppic;
             RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, true, 0, 0, s->lightlevel);
+            // the surface of water, seen by somebody who swims below it
+            if ((ff->flags & FF_BOTHPLANES) && z < ff->topheight->Float())
+                RenderGlSsecPolygon(ss, ff->topheight->Float(), fmat, false, 0, 0, s->lightlevel);
             fmat = *ff->bottompic;
             RenderGlSsecPolygon(ss, ff->bottomheight->Float(), fmat, false, 0, 0, s->lightlevel);
         }
@@ -4560,6 +4563,17 @@ void OGLRenderer::RenderGLSubsector(int num)
             if (!s->linedef || !s->backsector || !(ff->flags & FF_RENDERSIDES) || !(ff->flags & FF_EXISTS))
                 continue;
             if (s->frontsector->tag == s->backsector->tag)
+                continue;
+            // Where the sector behind the seg has the same 3D floor it goes on, and has no side here (as
+            // in software and 1.x).  Nor has water where more water as high meets it, whose control
+            // sector is another.  Drawn anyway, walls of water stood around whoever swam in it.
+            const sector_t *behind = s->frontsector == ss->sector ? s->backsector : s->frontsector;
+            bool goes_on = false;
+            for (const ffloor_t *o = behind->ffloors; o && !goes_on; o = o->next)
+                goes_on = o->master == ff->master ||
+                          ((o->flags & ff->flags & FF_SWIMMABLE) && *o->topheight == *ff->topheight &&
+                           (*o->bottomheight <= *ff->bottomheight || o->bottomheight->Float() <= behind->floorheight.Float()));
+            if (goes_on)
                 continue;
             const float highcut = std::min(s->frontsector->ceilingheight.Float(), s->backsector->ceilingheight.Float());
             const float lowcut = std::max(s->frontsector->floorheight.Float(), s->backsector->floorheight.Float());
