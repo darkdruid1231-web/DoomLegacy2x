@@ -177,12 +177,14 @@ adb push "$out/doom.wad" /sdcard/Download/doom.wad > /dev/null
 rm "$out/doom.wad"
 adb shell am force-stop "$app"
 start_game
-sleep 15
+# not so late that the demo starts to load: taps then wait until it has
+wait_drawn title 60
 adb shell input tap $(at 500 500)
+wait_changed title main 60
 sleep 2
 adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+wait_changed main games 60
 sleep 2
-picture games
 adb shell input tap $(at 240 350) # Add games
 sleep 6
 before=$(adb shell pidof "$app")
