@@ -50,6 +50,46 @@ int LiquidOfFlat(const std::string &name)
     return LIQUID_NONE;
 }
 
+/// \param first number of the first patch
+static fall_art_t FallArt(int liquid, const std::string &patch, int first, int number, int pictures)
+{
+    fall_art_t art;
+    if (number < 1 || number > pictures)
+        return art;
+    art.liquid = liquid;
+    art.patch = patch + std::to_string(first + number - 1);
+    return art;
+}
+
+fall_art_t LiquidOfWall(const std::string &name)
+{
+    if (name.empty())
+        return fall_art_t();
+    const std::string stem = name.substr(0, name.size() - 1);
+    const int number = name.at(name.size() - 1) - '0';
+    if (stem == "SFALL")
+        return FallArt(LIQUID_ACID, stem, 1, number, 4);
+    if (stem == "BFALL")
+        return FallArt(LIQUID_BLOOD, stem, 1, number, 4);
+    if (stem == "WFALL") // Freedoom
+        return FallArt(LIQUID_BLUE, stem, 1, number, 4);
+    if (stem == "CRACKLE") // Doom II
+        return FallArt(LIQUID_CRACKS, "RW44_", 1, number, 4);
+    if (stem == "WATRWAL") // Heretic
+        return FallArt(LIQUID_WATER, "WLLWTFL", 1, number, 3);
+    if (stem == "LAVAFL")
+        return FallArt(LIQUID_LAVA, "WLLLVFL", 1, number, 3);
+    if (stem == "X_WATER") // Hexen
+        return FallArt(LIQUID_BLUE, "W_", 241, number, 4);
+    if (stem == "X_FIRE0")
+        return FallArt(LIQUID_LAVA, "W_", 245, number, 4);
+    if (stem == "X_SWMP")
+        return FallArt(LIQUID_SWAMP, "W_", 249, number, 3);
+    if (stem == "X_SWR")
+        return FallArt(LIQUID_SWAMP, "W_", 252, number, 3);
+    return fall_art_t();
+}
+
 bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &liquids)
 {
     liquid_of = liquids;

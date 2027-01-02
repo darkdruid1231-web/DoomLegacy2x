@@ -266,8 +266,9 @@ private:
   LiquidSurfaces liquids;
   unsigned liquid_level = 0, liquid_levels = 0; ///< the one they know, and how many there have been
   void FindLiquids();
+  int FallNumber(Material *m, float foot, float top, const sector_t *front);
   int PoolNumber(const subsector_t *ss, Material *m);
-  void DrawBuckets(bool of_liquids) const;
+  void DrawBuckets(int kind) const;
   bool LiquidLight() const;
   void DrawLiquids(const int (&port)[4]);
   void DrawLightRun(const std::vector<OvlVert> &v) const;
