@@ -1827,6 +1827,7 @@ static menuitem_t Options_MI[] = {
     menuitem_t(IT_LINK, NULL, "Video Options...", &VideoOptionsDef, 0),
     menuitem_t(IT_CVAR, NULL, "Dark back", &cv_darkback, 0),
     menuitem_t(IT_CVAR, NULL, "Menu style", &cv_menustyle, 0),
+    menuitem_t(IT_CVAR, NULL, "Console key", &cons_key, 0),
 
     menuitem_t(IT_CVAR, NULL, "Controls per key", &cv_controlperkey, 0),
     menuitem_t(IT_NONE | IT_STRING | IT_DISABLED | IT_WHITE | IT_DY, NULL, "Shared controls:", 4),

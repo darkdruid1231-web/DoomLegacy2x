@@ -153,9 +153,8 @@ extern consvar_t cons_msgtimeout;
 extern consvar_t cons_speed;
 extern consvar_t cons_height;
 extern consvar_t cons_backpic;
-extern consvar_t cons_conwidth;
-extern consvar_t cons_alpha;
 extern consvar_t cons_logfile;
+extern consvar_t cons_key;
 
 // client hud (hu_stuff.cpp)
 extern consvar_t cv_stbaroverlay;
