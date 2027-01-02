@@ -103,7 +103,7 @@ sleep 20
 running "in the level"
 picture level
 # the stick is held for a while
-adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 1"
+adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 2"
 picture walking
 adb shell "input motionevent UP $(at 120 450)"
 differ level walking

@@ -368,10 +368,19 @@ bool using_client_arrays()
     return arr_v.on || arr_c.on || arr_n.on || arr_t[0].on;
 }
 
+void bind_default_framebuffer_if_incomplete()
+{
+    GLint fbo = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    if (fbo != 0 && glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void prepare_draw(GLint first, GLsizei count)
 {
     ensure_ready();
-    if (current_vao == 0)
+    bind_default_framebuffer_if_incomplete();
+    if (using_client_arrays() || current_vao == 0)
     {
         glBindVertexArray(default_vao);
         current_vao = default_vao;
@@ -448,6 +457,20 @@ void convert_format(GLint &internalformat, GLenum &format, bool uploading, std::
         internalformat = GL_RGB8;
     else if (internalformat == GL_RED)
         internalformat = GL_R8;
+    else if (internalformat == GL_RG)
+        internalformat = GL_RG8;
+
+    if (internalformat == GL_RGBA8 && (format == GL_RGB || format == GL_BGR))
+        internalformat = GL_RGB8;
+    if (internalformat == GL_RGBA16F)
+        format = GL_RGBA;
+    if (internalformat == GL_RGB8 && format != GL_BGR)
+        format = GL_RGB;
+    if (internalformat == GL_RGBA8 && format != GL_BGRA)
+        format = GL_RGBA;
+    if (internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16 ||
+        internalformat == GL_DEPTH_COMPONENT)
+        format = GL_DEPTH_COMPONENT;
 
     if (!uploading || !pixels)
         return;
@@ -1304,15 +1327,21 @@ void gles_ReadBuffer(GLenum mode) { glReadBuffer(mode == GL_FRONT ? GL_BACK : mo
 void gles_CopyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width,
                          GLsizei height, GLint border)
 {
-    GLenum fmt = internalFormat;
-    if (fmt == GL_RGB || fmt == 3)
-        fmt = GL_RGB8;
-    if (fmt == GL_RGBA || fmt == 4)
-        fmt = GL_RGBA8;
-    glCopyTexImage2D(target, level, fmt, x, y, width, height, border);
-    GLint tex = 0;
+    (void)internalFormat;
+    (void)border;
+    GLint tex = 0, read_fbo = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    texinfo[GLuint(tex)] = {width, height, fmt};
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glTexImage2D(target, level, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    GLuint to = 0;
+    glGenFramebuffers(1, &to);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(tex), level);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
+    glBlitFramebuffer(x, y, x + width, y + height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, GLuint(read_fbo));
+    glDeleteFramebuffers(1, &to);
+    texinfo[GLuint(tex)] = {width, height, GL_RGBA8};
 }
 
 void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,
@@ -1324,7 +1353,10 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
     convert_format(internalformat, fmt, true, scratch, width, height, pixels);
     const void *data = scratch.empty() ? pixels : scratch.data();
     glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
-    apply_swizzle_for_legacy(GLenum(orig));
+    if (glGetError() != GL_NO_ERROR && (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F))
+        glTexImage2D(target, level, GL_RGBA8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    if (target == GL_TEXTURE_2D)
+        apply_swizzle_for_legacy(GLenum(orig));
     if (level == 0)
     {
         GLint tex = 0;
@@ -1343,7 +1375,12 @@ void gles_TexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset
                     scratch.empty() ? pixels : scratch.data());
 }
 
-static GLenum map_clamp(GLenum v) { return v == GL_CLAMP ? GL_CLAMP_TO_EDGE : v; }
+static GLenum map_clamp(GLenum v)
+{
+    if (v == GL_CLAMP || v == GL_CLAMP_TO_BORDER)
+        return GL_CLAMP_TO_EDGE;
+    return v;
+}
 
 void gles_TexParameteri(GLenum target, GLenum pname, GLint param)
 {
