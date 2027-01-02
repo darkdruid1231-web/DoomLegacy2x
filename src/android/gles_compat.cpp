@@ -681,7 +681,19 @@ void gles_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) { glColo
 void gles_CompileShader(GLuint shader) { glCompileShader(shader); }
 void gles_CopyTexSubImage2D(GLenum t, GLint l, GLint xo, GLint yo, GLint x, GLint y, GLsizei w, GLsizei h)
 {
-    glCopyTexSubImage2D(t, l, xo, yo, x, y, w, h);
+    GLint tex = 0, read_fbo = 0, draw_fbo = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    GLuint to = 0;
+    glGenFramebuffers(1, &to);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, GLuint(tex), l);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
+    glBlitFramebuffer(x, y, x + w, y + h, xo, yo, xo + w, yo + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(draw_fbo));
+    glDeleteFramebuffers(1, &to);
 }
 GLuint gles_CreateProgram() { return glCreateProgram(); }
 GLuint gles_CreateShader(GLenum type) { return glCreateShader(type); }
@@ -1349,8 +1361,38 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
     std::vector<unsigned char> scratch;
     GLenum fmt = format;
     convert_format(internalformat, fmt, true, scratch, width, height, pixels);
-    if ((internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16) && type == GL_FLOAT)
-        type = GL_UNSIGNED_INT;
+    if (internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16 ||
+        internalformat == GL_DEPTH_COMPONENT)
+    {
+        if (type == GL_FLOAT)
+            type = GL_UNSIGNED_INT;
+        fmt = GL_DEPTH_COMPONENT;
+    }
+    // GLES can sample RGBA16F, but many devices cannot draw into it.  RGBA8 keeps the FBOs complete.
+    if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
+    {
+        if (pixels && width > 0 && height > 0 && type == GL_FLOAT)
+        {
+            const size_t n = size_t(width) * size_t(height) * 4;
+            const float *srcf = static_cast<const float *>(pixels);
+            scratch.resize(n);
+            for (size_t i = 0; i < n; i++)
+            {
+                float v = srcf[i];
+                if (v < 0.0f)
+                    v = 0.0f;
+                if (v > 1.0f)
+                    v = 1.0f;
+                scratch.at(i) = (unsigned char)(v * 255.0f + 0.5f);
+            }
+            pixels = scratch.data();
+        }
+        else
+            pixels = NULL;
+        internalformat = GL_RGBA8;
+        fmt = GL_RGBA;
+        type = GL_UNSIGNED_BYTE;
+    }
     const void *data = scratch.empty() ? pixels : scratch.data();
     glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
     GLenum tex_err = glGetError();

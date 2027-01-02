@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 31646,
+  "unique_sites": 31625,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -915,7 +915,7 @@
       "SCX0022": 3,
       "SCX0024": 52,
       "SCX0025": 2,
-      "SCX0026": 404,
+      "SCX0026": 402,
       "SCX0028": 20,
       "SCX0030": 73,
       "SCX0036": 148,
@@ -3321,7 +3321,7 @@
     "src/video/hardware/ogl_speed.cpp": {
       "SCX0024": 6,
       "SCX0026": 28,
-      "SCX0056": 50,
+      "SCX0056": 44,
       "SCX0067": 1,
       "SCX0082": 1,
       "SCX0177": 1,
@@ -3333,7 +3333,7 @@
     "src/video/hardware/oglhelpers.cpp": {
       "SCX0014": 2,
       "SCX0016": 4,
-      "SCX0024": 55,
+      "SCX0024": 53,
       "SCX0026": 8,
       "SCX0028": 2,
       "SCX0030": 1,
@@ -3341,7 +3341,7 @@
       "SCX0054": 3,
       "SCX0055": 2,
       "SCX0056": 10,
-      "SCX0194": 54,
+      "SCX0194": 52,
       "SCX0198": 1,
       "SCX0228": 1
     },
@@ -3366,12 +3366,12 @@
       "SCX0053": 3,
       "SCX0054": 9,
       "SCX0055": 28,
-      "SCX0056": 122,
+      "SCX0056": 119,
       "SCX0066": 1,
       "SCX0067": 4,
       "SCX0082": 12,
       "SCX0095": 13,
-      "SCX0126": 13,
+      "SCX0126": 12,
       "SCX0132": 1,
       "SCX0145": 2,
       "SCX0154": 14,
@@ -3382,7 +3382,7 @@
       "SCX0215": 4,
       "SCX0218": 4,
       "SCX0220": 2,
-      "SCX0228": 154
+      "SCX0228": 149
     },
     "src/video/hardware/oglshaders.cpp": {
       "SCX0014": 3,
@@ -3747,6 +3747,6 @@
       "SCX0228": 7
     }
   },
-  "tu_count": 211,
-  "elapsed_s": 56.25
+  "tu_count": 214,
+  "elapsed_s": 76.079
 }

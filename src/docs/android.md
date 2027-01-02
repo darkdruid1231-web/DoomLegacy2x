@@ -74,4 +74,5 @@ those from this repository. A version for a store needs a key of its own.
 - `include/touchpad.h`, `interface/sdl/i_touch.cpp`: the touch controls.
 - `android/gles_compat.cpp` and `android/include/GL`: OpenGL ES 3 for the renderer in `video/hardware`. Desktop
   OpenGL is unchanged. The compatibility layer fills in immediate mode, the matrix stack, GLU, fog, alpha test
-  and client arrays, and rewrites GLSL `#version 330 compatibility` to `#version 300 es`.
+  and client arrays, and rewrites GLSL `#version 330 compatibility` to `#version 300 es`. Targets that ask for
+  RGBA16F are stored as RGBA8, because many phones cannot draw into float buffers.
