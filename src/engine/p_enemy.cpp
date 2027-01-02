@@ -1199,7 +1199,8 @@ bool DActor::LookForEnemies(bool allaround)
     // Boom monsters that remember).
     // Heretic and Hexen (p_enemy.c P_LookForPlayers): lastlook is rolled at spawn, the walk uses only
     // slots 0..3, and the "back at the start" test only counts for players that are in the game.
-#define raven (game.mode == gm_heretic || game.mode == gm_hexen)
+// Vanilla Doom looks the same way, so its demos do too.
+#define raven (game.mode == gm_heretic || game.mode == gm_hexen || VanillaDoomDemo())
 #define MAX_SLOTS (raven ? 4 : 32) // 1x MAX_PLAYERS
     if (lastlook < 0)
         lastlook = P_Random() % MAX_SLOTS;
@@ -1854,6 +1855,8 @@ static void P_DropItem(Actor *source, mobjtype_t type, int amount, int chance, b
 
     if (!onfloor)
         z += source->height >> 1;
+    else if (VanillaDoomDemo())
+        z = ONFLOORZ; // which is lower than the source if that stood half over an edge
 
     DActor *item = source->mp->SpawnDActor(source->pos.x, source->pos.y, z, type);
 

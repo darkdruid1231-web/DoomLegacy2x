@@ -424,9 +424,9 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // the things, so the roll belongs here. From version 129 the first look rolls instead.
     if (game.mode < gm_heretic && game.demoversion < 129 && cv_deathmatch.value)
         P_Random();
-    // vanilla P_SpawnPlayer of Heretic and Hexen does not telefrag: a player who has no free start is
+    // vanilla P_SpawnPlayer does not telefrag: a player who has no free start is
     // put inside whatever is there ("Too bad", G_DoReborn)
-    if (!(demoplayback && game.mode >= gm_heretic))
+    if (!(demoplayback && game.mode >= gm_heretic) && !(VanillaDoomDemo() && !cv_deathmatch.value))
         p->TeleportMove(p->pos); // teleport to current location to telefrag bothersome obstacles (read:
                                  // other players)
 
@@ -445,9 +445,8 @@ void Map::SpawnPlayer(PlayerInfo *pi, mapthing_t *mthing)
     // pi->bot, not whether this machine runs the bot's AI: every machine has to do the same.
     if (!pi->bot)
     {
-        extern short demo_spawn_turn;
-        pi->cmd.yaw = (p->yaw >> 16) + demo_spawn_turn;
-        demo_spawn_turn = 0;
+        pi->cmd.yaw = (p->yaw >> 16) + pi->demo_spawn_turn;
+        pi->demo_spawn_turn = 0;
         pi->cmd.pitch = 0;
     }
 
@@ -518,7 +517,7 @@ void Map::RavenSpawnFog(mapthing_t *m)
     const unsigned an = (unsigned(ANG45) * unsigned(m->angle / 45)) >> ANGLETOFINESHIFT;
     subsector_t *ss = GetSubsector(fixed_t(m->x), fixed_t(m->y));
     SpawnDActor(fixed_t(m->x) + fixed_t(20) * finecosine[an], fixed_t(m->y) + fixed_t(20) * finesine[an],
-                ss->sector->floorheight + fixed_t(32), MT_TFOG);
+                ss->sector->floorheight + fixed_t(game.mode >= gm_heretic ? 32 : 0), MT_TFOG);
 }
 
 // vanilla G_CheckSpot's P_CheckPosition: a player-sized mobj, without MF2_PASSMOBJ, probes the spot. The probe is a
@@ -694,7 +693,8 @@ bool Map::CoopRespawn(PlayerInfo *p)
 {
     int i = p->number;
 
-    if (game.mode >= gm_heretic && game.multiplayer && !cv_deathmatch.value && maptic > 3 && i >= 1 && i <= 4)
+    if ((game.mode >= gm_heretic || VanillaDoomDemo()) && game.multiplayer && !cv_deathmatch.value && maptic > 3 &&
+        i >= 1 && i <= 4)
     {
         // vanilla G_DoReborn in a cooperative netgame: the player's own start, then the other starts in
         // order. A free one gets a teleport fog (G_CheckSpot) and the pawn's mobj roll (P_SpawnPlayer); a

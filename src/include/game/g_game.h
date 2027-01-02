@@ -288,6 +288,8 @@ bool G_HereticShareware();
 // demos, in g_demo.cpp
 extern bool demorecording;
 extern bool demoplayback;
+/// Plays a demo of vanilla Doom (1.9 or older), which has to be followed in every detail.
+bool VanillaDoomDemo();
 extern bool demo_raven; ///< meaningful while demoplayback is set
 extern bool timingdemo;
 extern bool singledemo;
