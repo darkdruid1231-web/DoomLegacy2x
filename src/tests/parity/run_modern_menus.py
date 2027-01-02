@@ -255,6 +255,23 @@ elif HOW == "hosting":
     if '"deathmatch" is "1"' not in said or "Waiting for players" in said:
         dltest.fail("it is no deathmatch, or waits")
 elif HOW == "flags":
+    # the rules of the three modes of blue against red are their own, and do not stay for other games
+    asked = "allowrocketjump; allowautoaim; fragsweaponfalling; nomonsters; exitmode; timelimit"
+    to = "wait:20 esc down down enter wait:3 enter wait:3 "
+    for right, rows, name, minutes in (4, 11, "Assault", "0"), (3, 10, "Domination", "10"):
+        said = play(to + "right " * right + "enter wait:3 " + "down look " * rows + "up enter wait:3 " + "down look " * 6 + "esc wait:3 down enter wait:3 enter "
+                    "type:p wait:5 type:y wait:60", args=["-attic", "20", asked])
+        for no in "Monsters", "Who ends the level", "Skill =":
+            if any(no in line for line in said):
+                dltest.fail("%s asks for: %s" % (name, no))
+        for row in "Drop the weapon = On", "Autoaim allowed = Off", "Rocket jumps = On":
+            if not any(row in line for line in said):
+                dltest.fail("%s does not say: %s" % (name, row))
+        log = dltest.read(os.path.join(T, "stdout.txt"))
+        for line in ('"allowrocketjump" is "Yes"', '"allowautoaim" is "No"', '"fragsweaponfalling" is "On"', '"nomonsters" is "On"',
+                     '"exitmode" is "any"', '"timelimit" is "%s"' % minutes):
+            if line not in log:
+                dltest.fail("%s: not %s" % (name, line))
     to = "wait:20 esc down down enter wait:3 enter wait:3 right right "
     said = play(to + "enter wait:3 down down look right left left look")  # Doom's own levels have none, legacy.wad brings some
     level = "look -> Play on this screen: Capture the flag / Level = "
@@ -263,7 +280,7 @@ elif HOW == "flags":
     if dltest.run(dltest.script("mk_ctf_wad.py", room, "E1M3")) != 0:
         dltest.fail("no map with flags")
     # the level with flags of another file comes first, and again after itself
-    said = play(to + "enter wait:3 down down down left down right down down down down right look up up up up up up up up enter wait:3 enter "
+    said = play(to + "enter wait:3 down down down left down right down down down right look up up up up up up up enter wait:3 enter "
                 "type:p wait:60 do:exitlevel wait:3500",
                 args=["-file", room, "-attic", "20", "ctf; capturelimit; flagreturn; teamplay; fraglimit"])
     here = "Play on this screen: Capture the flag / "
@@ -279,7 +296,7 @@ elif HOW == "flags":
 elif HOW == "posts":
     # domination: the fourth kind, on any level, with its own rules
     said = play("wait:20 esc down down enter wait:3 enter wait:3 right right right look enter wait:3 down down down right down right "
-                "down left down down down down right look up up up up up up up up up enter wait:3 enter type:p wait:60",
+                "down left down down down right look up up up up up up up up enter wait:3 enter type:p wait:60",
                 args=["-attic", "20", "domination; domscore; domposts; domtake; ctf; teamplay; fraglimit"])
     here = "Play on this screen: Domination / "
     expect(said, "look -> What will you play? / Domination", "right -> " + here + "Score to win = 125",
@@ -292,8 +309,8 @@ elif HOW == "posts":
 elif HOW == "goals":
     # assault: the fifth kind, in the second row
     said = play("wait:20 esc down down enter wait:3 enter wait:3 down up right down look left left down up look down right right enter wait:3 "
-                "down down look right down right down right down right down right down left down right down down down right look "
-                "up up up up up up up up up up up enter wait:3 enter type:p wait:60",
+                "down down look right down right down right down right down right down left down right down down right look "
+                "up up up up up up up up up up enter wait:3 enter type:p wait:60",
                 args=["-attic", "20", "assault; assaultgoals; assaulttake; assaultready; assaulttime; assaultwait; assaultarms; domination; ctf; teamplay; timelimit"])
     kinds, here = "What will you play? / ", "Play on this screen: Assault / "
     expect(said, "down -> " + kinds + "Capture the flag", "up -> " + kinds + "Co-op", "look -> " + kinds + "Assault",

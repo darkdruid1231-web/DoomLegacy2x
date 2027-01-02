@@ -6,10 +6,11 @@ rules   a post is taken by standing in its ring, not while the other side is the
 limit   the level ends when a side has enough, and the next one starts from nothing.
 bots    bots go for the posts, in the room and on our own levels: both sides take some and score.
 save    a game saved while a post is being taken goes on from there.
+exit    the exits are shut: only the score or the clock ends the level.
 levels  on a level that marks no posts the game finds places: the same ones each time, and not close together.
         Our own levels mark theirs, the same for both sides however many are asked for.
 
-Usage: run_domination.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save|levels|bots>
+Usage: run_domination.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|limit|save|levels|bots|exit>
 """
 import os
 
@@ -88,6 +89,14 @@ elif HOW == "limit":
     scores = changes([t[0][7] for t in tics])
     if said.count("Loading map") != 2 or scores[:4] != [0, 1, 2, 0] or tics[-1][0][1] != NOBODY:
         dltest.fail("the level did not end with the second point: " + str(scores))
+elif HOW == "exit":
+    # somebody leaves by an exit every 50 tics
+    said, tics = play([room, "-warp", "1", "-maxtics", "400", "-hubtravel", "50"])
+    if said.count("Loading map") != 1 or len(tics) < 390:
+        dltest.fail("an exit ended the level")
+    said, tics = play([room, "-warp", "1", "-maxtics", "3000", "+timelimit", "1", "+intermissiontime", "2"])
+    if said.count("Loading map") != 2:
+        dltest.fail("the clock did not end the level")
 elif HOW == "save":
     said, tics = room_with(go(1, 7) + "do:save=0=POST wait:120 do:load=0 wait:200 ")
     got = changes([t[0][1] for t in tics])

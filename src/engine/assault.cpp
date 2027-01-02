@@ -284,6 +284,20 @@ static std::string GoalName(int n)
 
 using namespace assault;
 
+/// What was in the hands of whoever falls lies there for a while, with half of its ammunition.  Not the first
+/// weapons, which everyone has.
+void PlayerPawn::LeaveWeapon()
+{
+    for (const Gun &g : GUNS)
+        if (g.at(0) == readyweapon)
+        {
+            DActor *lies = mp->SpawnDActor(pos, mobjtype_t(g.at(1)));
+            lies->flags |= MF_DROPPED;
+            lies->health /= 2;
+            lies->special3 = 30 * TICRATE;
+        }
+}
+
 void Map::StartAssault()
 {
     const Match before = game.assault_again;

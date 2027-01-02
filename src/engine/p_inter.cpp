@@ -1640,6 +1640,8 @@ void PlayerPawn::Die(Actor *inflictor, Actor *source, int dtype)
     // dead guy attributes
     powers[pw_flight] = 0;
     powers[pw_weaponlevel2] = 0;
+    if (!was_corpse && cv_deathmatch.value && cv_fragsweaponfalling.value)
+        LeaveWeapon();
     DropWeapon(); // put weapon away
 
     // A corpse stays in the morphed body. Freezing the timer stops UndoMorph from
