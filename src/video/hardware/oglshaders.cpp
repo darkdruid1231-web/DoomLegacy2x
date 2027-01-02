@@ -184,11 +184,42 @@ static const char *plain_frag_src =
     "    fragColor = vec4(mix(gl_Fog.color.rgb, c.rgb, f), c.a);\n"
     "}\n";
 
+#ifdef __ANDROID__
+// The default framebuffer has one color output. Extra outputs from the plain
+// shader land on the screen as packed normals, so Android uses this one unless
+// the G-buffer is bound.
+static const char *plain_frag_color_src =
+    "#version 330 compatibility\n"
+    "layout(location=0) out vec4 fragColor;\n"
+    "uniform sampler2D tex0;\n"
+    "uniform float uFog;\n"
+    "in vec3 v_eye;\n"
+    "in vec4 v_color;\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D uNoise;\n"
+    "uniform vec3 uGrain;\n"
+    "void main() {\n"
+    "    vec4 texel = texture(tex0, v_uv);\n"
+    "    if (uGrain.z > 0.0) {\n"
+    "        vec2 p = v_uv * uGrain.xy;\n"
+    "        float grain = texture(uNoise, p / 19.0).r + texture(uNoise, vec2(p.x + p.y, p.y - p.x) / 41.0).r - 1.0;\n"
+    "        texel.rgb *= 1.0 + uGrain.z * grain;\n"
+    "    }\n"
+    "    vec4 c = texel * v_color;\n"
+    "    float f = clamp(exp(-gl_Fog.density * uFog * abs(v_eye.z)), 0.0, 1.0);\n"
+    "    fragColor = vec4(mix(gl_Fog.color.rgb, c.rgb, f), c.a);\n"
+    "}\n";
+static ShaderProg *plain_color_prog = NULL;
+static GLint plain_color_fog, plain_color_grain;
+#endif
+
 static GLuint noise_tex;
 
 /// White noise with 256 x 256 texels.
 static void MakeNoise()
 {
+    if (noise_tex)
+        return;
     std::vector<GLubyte> v(256 * 256);
     unsigned r = 1;
     for (GLubyte &c : v)
@@ -226,13 +257,44 @@ static void NeedPlain()
     safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 9);
 }
 
+#ifdef __ANDROID__
+static void NeedPlainColor()
+{
+    if (plain_color_prog)
+        return;
+    MakeNoise();
+    plain_color_prog = new ShaderProg("plain_color");
+    plain_color_prog->AttachShader(new Shader("plain_vert", plain_vert_src, true));
+    plain_color_prog->AttachShader(new Shader("plain_color_frag", plain_frag_color_src, false));
+    plain_color_prog->Link();
+    plain_color_prog->Use();
+    const GLuint id = plain_color_prog->GetID();
+    plain_color_fog = safe::GetUniformLocation(id, "uFog");
+    plain_color_grain = safe::GetUniformLocation(id, "uGrain");
+    safe::Uniform1i(safe::GetUniformLocation(id, "tex0"), 0);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 9);
+}
+#endif
+
 void ShaderProg::ForgetPlain()
 {
-    if (!plain_prog)
-        return;
-    delete plain_prog;
-    plain_prog = NULL;
-    safe::DeleteTextures(1, &noise_tex);
+    if (plain_prog)
+    {
+        delete plain_prog;
+        plain_prog = NULL;
+    }
+#ifdef __ANDROID__
+    if (plain_color_prog)
+    {
+        delete plain_color_prog;
+        plain_color_prog = NULL;
+    }
+#endif
+    if (noise_tex)
+    {
+        safe::DeleteTextures(1, &noise_tex);
+        noise_tex = 0;
+    }
 }
 
 void ShaderProg::SetPlain(bool on)
@@ -254,6 +316,19 @@ void ShaderProg::UsePlain(float width, float height)
         safe::UseProgram(0);
         return;
     }
+#ifdef __ANDROID__
+    if (!plain_on)
+    {
+        NeedPlainColor();
+        plain_color_prog->Use();
+        safe::Uniform3f(plain_color_grain, width, height, grain);
+        safe::Uniform1f(plain_color_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+        safe::ActiveTexture(GL_TEXTURE0 + 9);
+        safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+        safe::ActiveTexture(GL_TEXTURE0);
+        return;
+    }
+#endif
     NeedPlain();
     plain_prog->Use();
     safe::Uniform3f(plain_grain, width, height, grain);
