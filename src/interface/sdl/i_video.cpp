@@ -52,6 +52,7 @@
 
 #include "m_argv.h"
 #include "screen.h"
+#include "safe/cstr.h"
 #include "cvars.h"
 
 #include "m_dll.h"
@@ -765,7 +766,7 @@ consvar_t cv_borderless_size = {"borderlesssize", "Screen", CV_SAVE, NULL};
 /// The size named by borderlesssize, for a screen of \p sw x \p sh.  False: all of the screen.
 static bool BorderlessSize(int sw, int sh, int &w, int &h)
 {
-    if (!strcasecmp(cv_borderless_size.str, "Auto"))
+    if (!safe::strcasecmp(cv_borderless_size.str, "Auto"))
     {
         const int halves = max(2, (2 * sh + 599) / 600); // no more than 600 rows
         w = sw * 2 / halves & ~1;

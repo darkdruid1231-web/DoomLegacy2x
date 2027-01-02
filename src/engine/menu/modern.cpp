@@ -1022,12 +1022,12 @@ static std::vector<Item> OptionItems(int tab)
                 r.push_back(Choice("Touch controls",
                                    "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
                                    "while you play with a controller or keyboard.",
-                                   p.touch_show, {"Off", "Automatic", "On"}, LocalPlayerInfo().touch_show,
-                                   Setter(0, &LocalPlayerInfo::touch_show)));
-                r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch_turning, 25, 300,
-                                   25, 100, Setter(0, &LocalPlayerInfo::touch_turning), "%"));
-                r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch_look,
-                                   OFF_ON, 0, Setter(0, &LocalPlayerInfo::touch_look)));
+                                   p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
+                                   [](int v) { I_Touch().show = v; }));
+                r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
+                                   25, 100, [](int v) { I_Touch().turning = v; }, "%"));
+                r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
+                                   OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
             }
             r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
                                p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));

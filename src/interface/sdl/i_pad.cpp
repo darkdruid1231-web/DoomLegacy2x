@@ -658,6 +658,11 @@ void ButtonDown(SDL_JoystickID id, int button)
 
 } // namespace
 
+void I_PadPressKey(int key)
+{
+    PostKey(key);
+}
+
 void I_PadInventory(int seat, int control)
 {
     Inventory(seat, control);

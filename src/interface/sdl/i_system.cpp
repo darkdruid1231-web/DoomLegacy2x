@@ -461,8 +461,14 @@ void I_GetEvent()
             case SDL_EVENT_FINGER_MOTION:
             case SDL_EVENT_FINGER_UP:
             case SDL_EVENT_FINGER_CANCELED:
-                if (!I_TouchEvent(inputEvent))
-                    Finger(inputEvent.tfinger);
+            {
+                const SDL_TouchFingerEvent f = inputEvent.tfinger;
+                if (!I_TouchFinger(f.type == SDL_EVENT_FINGER_DOWN     ? touch::COMES_DOWN
+                                   : f.type == SDL_EVENT_FINGER_MOTION ? touch::MOVES
+                                                                       : touch::LEAVES,
+                                   f.fingerID, f.x, f.y))
+                    Finger(f);
+            }
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
@@ -853,6 +859,18 @@ void I_Sleep(unsigned int ms)
     SDL_Delay(ms);
 }
 
+touch::Pad &I_Touch()
+{
+    return LocalPlayers[0].touch;
+}
+
+bool I_HasTouch()
+{
+    int n = 0;
+    SDL_free(SDL_GetTouchDevices(&n));
+    return n > 0;
+}
+
 /// initialize SDL
 void I_SysInit()
 {
@@ -997,61 +1015,59 @@ void I_ShutdownSystem()
             (*quit_funcs[c])();
 }
 
+/// The numbers in a word of a script, after the colons.
+static std::vector<float> Thousandths(const std::string &command)
+{
+    std::vector<float> v;
+    for (size_t at = command.find(':'); at != std::string::npos; at = command.find(':', at + 1))
+        v.push_back(strtof(command.substr(at + 1).c_str(), NULL) / 1000);
+    return v;
+}
+
+static bool PushFinger(Uint32 type, SDL_FingerID id, float x, float y)
+{
+    SDL_Event e{};
+    e.type = type;
+    e.tfinger.fingerID = id;
+    e.tfinger.x = x;
+    e.tfinger.y = y;
+    return SDL_PushEvent(&e);
+}
+
 bool I_PointerScript(const std::string &command)
 {
-    float v[4]{};
-    const char *at = command.c_str();
-    const bool swipe = command.compare(0, 6, "swipe:") == 0, tap = command.compare(0, 4, "tap:") == 0;
-    const bool finger = command.compare(0, 7, "finger:") == 0 || command.compare(0, 5, "drag:") == 0 ||
-                        command.compare(0, 5, "lift:") == 0;
-    const int wanted = swipe ? 4 : finger ? 3 : 2;
-    for (int i = 0; i < wanted; i++)
+    const std::string kind = command.substr(0, command.find(':'));
+    const std::vector<float> v = Thousandths(command);
+    const bool down = kind == "finger", drag = kind == "drag", swipe = kind == "swipe";
+    if (down || drag || kind == "lift")
+        return v.size() == 3 && PushFinger(down   ? SDL_EVENT_FINGER_DOWN
+                                           : drag ? SDL_EVENT_FINGER_MOTION
+                                                  : SDL_EVENT_FINGER_UP,
+                                           SDL_FingerID(v.at(0) * 1000 + 1.5f), v.at(1), v.at(2));
+    if (v.size() != (swipe ? 4 : 2))
+        return false;
+    if (swipe || kind == "tap")
     {
-        at = strchr(at, ':');
-        if (!at)
-            return false;
-        v[i] = atoi(++at) / 1000.0f;
+        PushFinger(SDL_EVENT_FINGER_DOWN, 1, v.at(0), v.at(1));
+        for (int i = 1; swipe && i <= 10; i++)
+            PushFinger(SDL_EVENT_FINGER_MOTION, 1, v.at(0) + (v.at(2) - v.at(0)) * i / 10,
+                       v.at(1) + (v.at(3) - v.at(1)) * i / 10);
+        return PushFinger(SDL_EVENT_FINGER_UP, 1, swipe ? v.at(2) : v.at(0), swipe ? v.at(3) : v.at(1));
     }
-
+    if (kind != "click")
+        return false;
     SDL_Event e;
     SDL_zero(e);
-    if (finger)
-    {
-        e.tfinger.fingerID = SDL_FingerID(v[0] * 1000 + 0.5f) + 1;
-        e.tfinger.x = v[1];
-        e.tfinger.y = v[2];
-        e.type = command.compare(0, 7, "finger:") == 0 ? SDL_EVENT_FINGER_DOWN
-                 : command.compare(0, 5, "drag:") == 0 ? SDL_EVENT_FINGER_MOTION
-                                                       : SDL_EVENT_FINGER_UP;
-        return SDL_PushEvent(&e);
-    }
-    if (swipe || tap)
-    {
-        e.tfinger.fingerID = 1;
-        e.tfinger.x = v[0];
-        e.tfinger.y = v[1];
-        e.type = SDL_EVENT_FINGER_DOWN;
-        SDL_PushEvent(&e);
-        e.type = SDL_EVENT_FINGER_MOTION;
-        for (int i = 1; swipe && i <= 10; i++)
-        {
-            e.tfinger.x = v[0] + (v[2] - v[0]) * i / 10;
-            e.tfinger.y = v[1] + (v[3] - v[1]) * i / 10;
-            SDL_PushEvent(&e);
-        }
-        e.type = SDL_EVENT_FINGER_UP;
-        return SDL_PushEvent(&e);
-    }
     int w = 0, h = 0;
     SDL_GetWindowSize(GetSDLWindow(), &w, &h);
-    e.motion.x = v[0] * w;
-    e.motion.y = v[1] * h;
+    e.motion.x = v.at(0) * w;
+    e.motion.y = v.at(1) * h;
     e.type = SDL_EVENT_MOUSE_MOTION;
     SDL_PushEvent(&e);
     SDL_zero(e);
     e.button.button = SDL_BUTTON_LEFT;
-    e.button.x = v[0] * w;
-    e.button.y = v[1] * h;
+    e.button.x = v.at(0) * w;
+    e.button.y = v.at(1) * h;
     e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     SDL_PushEvent(&e);
     e.type = SDL_EVENT_MOUSE_BUTTON_UP;

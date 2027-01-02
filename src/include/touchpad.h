@@ -14,7 +14,7 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <math.h>
+#include <cmath>
 #include <vector>
 
 namespace touch
@@ -25,6 +25,13 @@ enum Show
     NEVER,
     AUTO, ///< until a controller or the keyboard is used, and again from the next touch
     ALWAYS
+};
+
+enum Doing
+{
+    COMES_DOWN,
+    MOVES,
+    LEAVES
 };
 
 enum What
@@ -95,7 +102,7 @@ class Pad
 
     static float Distance(float x, float y)
     {
-        return sqrtf(x * x + y * y);
+        return std::sqrt(x * x + y * y);
     }
 
     /// How far the two first looking fingers are apart, 0 with fewer.
@@ -132,6 +139,14 @@ class Pad
     }
 
   public:
+#ifdef __ANDROID__
+    int show = AUTO;
+#else
+    int show = NEVER;
+#endif
+    int turning = 100; ///< how far dragging turns, percent
+    bool look = false; ///< up and down too
+
     bool in_use = true; ///< nothing but fingers was used to play since the last touch (Show AUTO)
 
     void Layout(float width, float height, const Needs &needs)
@@ -270,9 +285,11 @@ class Pad
 
     void Up(unsigned long long id)
     {
-        const std::size_t k = Find(id);
-        if (k < fingers.size())
-            fingers.erase(fingers.begin() + static_cast<std::ptrdiff_t>(k));
+        std::vector<Finger> others;
+        for (const Finger &f : fingers)
+            if (f.id != id)
+                others.push_back(f);
+        fingers = others;
     }
 
     /// Everything is let go.

@@ -49,6 +49,7 @@
 #include "r_main.h"
 #include "s_sound.h"
 #include "screen.h"
+#include "safe/cstr.h"
 #include "sounds.h"
 #include "v_video.h"
 #include "w_wad.h"
@@ -251,12 +252,12 @@ void Command_Player_f()
         p->pad_gyroturn = max(25, min(ival, 600));
     else if (!strcasecmp(attr, "gyrolook"))
         p->pad_gyrolook = max(25, min(ival, 600));
-    else if (!strcasecmp(attr, "touch"))
-        p->touch_show = max(0, min(ival, 2));
-    else if (!strcasecmp(attr, "touchturn"))
-        p->touch_turning = max(25, min(ival, 300));
-    else if (!strcasecmp(attr, "touchlook"))
-        p->touch_look = ival != 0;
+    else if (!safe::strcasecmp(attr, "touch"))
+        p->touch.show = max(0, min(ival, 2));
+    else if (!safe::strcasecmp(attr, "touchturn"))
+        p->touch.turning = max(25, min(ival, 300));
+    else if (!safe::strcasecmp(attr, "touchlook"))
+        p->touch.look = ival != 0;
     else if (!strncasecmp(attr, "button_", 7))
     {
         if (!p->pad_buttons.Set(attr + 7, val))

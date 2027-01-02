@@ -126,13 +126,6 @@ class LocalPlayerInfo : public PlayerOptions
 
     /// @name Playing on a touchscreen, player 1 only
     //@{
-#ifdef __ANDROID__
-    int touch_show = touch::AUTO;
-#else
-    int touch_show = touch::NEVER;
-#endif
-    int touch_turning = 100; ///< percent
-    bool touch_look = false; ///< up and down too
     touch::Pad touch;
     //@}
 

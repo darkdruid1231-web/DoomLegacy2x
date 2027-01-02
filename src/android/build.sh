@@ -9,6 +9,11 @@
 # left alone; delete build/<abi> to start over.
 set -euo pipefail
 
+game=yes
+if [ "${1:-}" = -libraries ]; then # and not the game
+    game=
+    shift
+fi
 [ $# -ge 1 ] || { echo "usage: ANDROID_NDK=... $0 <abi>..." >&2; exit 2; }
 : "${ANDROID_NDK:?is not set}"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -93,7 +98,12 @@ for abi in "$@"; do
     build freetype -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DFT_DISABLE_BZIP2=ON \
         -DFT_DISABLE_PNG=ON
     build enet
+    # what the game's CMakeLists.txt asks pkg-config for and nobody here has written
+    printf 'Name: zlib\nDescription: in the NDK\nVersion: 1.3\nLibs: -lz\n' > "$lib/lib/pkgconfig/zlib.pc"
+    printf 'Name: libenet\nDescription: ENet\nVersion: 1.3.18\nLibs: -L%s -lenet\nCflags: -I%s\n' \
+        "$lib/lib" "$lib/include" > "$lib/lib/pkgconfig/libenet.pc"
 
+    [ -n "$game" ] || continue
     echo "== the game for $abi"
     cmake "${android[@]}" -S "$src" -B "$out/$abi/game" -DBUILD_TESTING=OFF -DGLEW_ROOT_DIR="$out/src/glew" \
         -DCMAKE_BUILD_TYPE=Release
@@ -103,6 +113,8 @@ for abi in "$@"; do
     cp "$lib"/lib/lib{SDL3,SDL3_mixer,fluidsynth}.so "$out/jniLibs/$abi/"
     cp "$(find "$out/$abi/game" -name libmain.so)" "$out/jniLibs/$abi/"
 done
+
+[ -n "$game" ] || exit 0
 
 # --- what is the same for all
 

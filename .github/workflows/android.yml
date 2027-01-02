@@ -45,7 +45,8 @@ jobs:
         sudo apt-get install -y ninja-build flex bison lemon ccache pkg-config
 
     - name: Libraries built before
-      uses: actions/cache@v5
+      id: libs
+      uses: actions/cache/restore@v5
       with:
         path: |
           src/android/build/src
@@ -53,14 +54,33 @@ jobs:
         key: android-libs-${{ hashFiles('src/android/build.sh', 'src/build_sdl3.sh') }}
 
     - name: Compiler cache
-      uses: actions/cache@v5
+      uses: actions/cache/restore@v5
       with:
         path: ${{ github.workspace }}/.ccache
-        key: android-ccache-${{ github.sha }}
+        key: android-ccache-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: android-ccache-
+
+    - name: Build the libraries
+      run: ANDROID_NDK="$ANDROID_NDK_HOME" src/android/build.sh -libraries arm64-v8a x86_64
+
+    - name: Keep the libraries
+      if: steps.libs.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          src/android/build/src
+          src/android/build/*/lib
+        key: android-libs-${{ hashFiles('src/android/build.sh', 'src/build_sdl3.sh') }}
 
     - name: Build the game
       run: ANDROID_NDK="$ANDROID_NDK_HOME" src/android/build.sh arm64-v8a x86_64
+
+    - name: Keep the compiler cache
+      if: always()
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ github.workspace }}/.ccache
+        key: android-ccache-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Set up Java
       uses: actions/setup-java@v5

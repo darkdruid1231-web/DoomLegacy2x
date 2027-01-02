@@ -9,11 +9,15 @@
 #ifndef i_touch_h
 #define i_touch_h 1
 
-struct PadInput;
-union SDL_Event;
+#include "touchpad.h"
 
-/// A finger in the game itself.  False: it is not for the game, the menus may have it.
-bool I_TouchEvent(const union SDL_Event &e);
+struct PadInput;
+
+/// The fingers of player 1, and how they like it.
+touch::Pad &I_Touch();
+
+/// A finger in the game itself, at a part of the window.  False: it is not for the game, the menus may have it.
+bool I_TouchFinger(touch::Doing doing, unsigned long long id, float x, float y);
 
 /// Something else than a finger is used to play.
 void I_TouchPutAway();
