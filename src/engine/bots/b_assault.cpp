@@ -25,22 +25,29 @@
 namespace assault
 {
 
-/// One of the places around a goal from which it can be walked to directly, another for each <n>.
-static vec_t<fixed_t> Guard(const BotNav *nav, const vec_t<fixed_t> &goal, int n)
+/// A place around a goal from which it can be walked to directly, another for each <n>: nobody shares a shot with
+/// another.  Inside of the ring for who takes it, outside for who stands guard.
+static vec_t<fixed_t> Around(const BotNav *nav, const vec_t<fixed_t> &goal, int n, bool inside)
 {
     std::vector<vec_t<fixed_t>> places;
-    for (int reach : {260, 170})
+    for (int reach : {inside ? 130 : 330, inside ? 70 : 250, inside ? 130 : 180})
     {
         for (int i = 0; i < 8; i++)
         {
             // one after the other on opposite sides
-            const angle_t a = angle_t(i * 3 % 8) * ANG45;
+            const angle_t a = angle_t(i * 3 % 8) * ANG45 + (reach == 250 ? angle_t(ANG45 / 2) : 0);
             const vec_t<fixed_t> at(goal.x + Cos(a) * reach, goal.y + Sin(a) * reach, goal.z);
             const int spot = nav->SpotAt(at);
-            if (spot != BotNav::NOWHERE && BotNav::Reaches(nav->GetMap(), nav->Pos(spot), goal))
-                places.push_back(nav->Pos(spot));
+            if (spot == BotNav::NOWHERE || !BotNav::Reaches(nav->GetMap(), nav->Pos(spot), goal))
+                continue;
+            const vec_t<fixed_t> there = nav->Pos(spot);
+            bool apart = P_XYdist(there, goal) <= reach + 48;
+            for (const vec_t<fixed_t> &p : places)
+                apart &= P_XYdist(there, p) >= 72;
+            if (apart)
+                places.push_back(there);
         }
-        if (places.size() >= 4)
+        if (int(places.size()) > n)
             break;
     }
     return places.empty() ? goal : places.at(size_t(n) % places.size());
@@ -88,13 +95,36 @@ vec_t<fixed_t> ACBot::AssaultGoal(const PlayerInfo *p) const
         const PlayerInfo *o = mp->players.at(i);
         if (o->spectator || !sides::Real(o->team))
             continue;
-        if (o->number != p->number && mp->InRing(o, goal))
+        if (o->number != p->number && mp->InRing(o, next))
             (o->team == p->team ? others : foes)++;
         if (o->bot && o->team == p->team && o->number < p->number)
             me++;
     }
     const bool needed = p->team == mp->match.Attacker() ? others < 3 : foes > 0 || taker != sides::EITHER;
-    return needed ? goal : Guard(mp->Nav(), goal, me);
+    // and not in the same places all the time
+    return Around(mp->Nav(), goal, me + mp->maptic / (12 * TICRATE), needed);
+}
+
+/// A little to the side on their way, if somebody of their own is close: what hits one should not hit both.
+angle_t ACBot::Apart(const PlayerInfo *p, angle_t way) const
+{
+    for (size_t i = 0; i < mp->players.size(); i++)
+    {
+        const PlayerInfo *o = mp->players.at(i);
+        if (o->number == p->number || o->team != p->team || !o->pawn || o->pawn->health <= 0)
+            continue;
+        const vec_t<fixed_t> to = o->pawn->pos - pawn->pos;
+        if (P_XYdist(o->pawn->pos, pawn->pos) > 120 || abs(to.z.floor()) > 64)
+            continue;
+        const int left = (Cos(way) * to.y - Sin(way) * to.x).floor();
+        const bool right = abs(left) > 8 ? left > 0 : p->number < o->number;
+        const angle_t bend = right ? angle_t(0) - angle_t(ANG45) : angle_t(ANG45);
+        vec_t<fixed_t> at(pawn->pos.x + Cos(way + bend) * 72, pawn->pos.y + Sin(way + bend) * 72, pawn->pos.z);
+        at.z = BotNav::FloorUnder(mp, at);
+        if (abs((at.z - pawn->pos.z).floor()) <= 24 && BotNav::Reaches(mp, pawn->pos, at))
+            return bend;
+    }
+    return 0;
 }
 
 /// On guard: along the way that they come.

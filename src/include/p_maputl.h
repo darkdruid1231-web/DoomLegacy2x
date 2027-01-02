@@ -73,6 +73,8 @@ struct line_opening_t
     void SubtractFromOpening(const class Actor *a, struct sector_t *s);
     /// The same for an Actor that would be at x, y.
     void SubtractFromOpening(const class Actor *a, struct sector_t *s, fixed_t x, fixed_t y);
+    /// A railing takes away what is above or below it.  \return whether it did
+    bool SubtractRail(const class Actor *a, const struct line_t *l);
 
     /// Returns the opening for an Actor across a line.
     static line_opening_t *Get(struct line_t *line, Actor *thing);
@@ -169,6 +171,9 @@ struct position_check_t
 };
 
 int P_PointOnLineSide(const fixed_t x, const fixed_t y, const line_t *line);
+
+/// From where to where a railing goes.  \return false if this line is none
+bool P_RailHeights(const line_t *l, fixed_t &low, fixed_t &high);
 
 
 /// Vanilla P_CheckPosition global tmthing: the thing of the latest position check.  Vanilla

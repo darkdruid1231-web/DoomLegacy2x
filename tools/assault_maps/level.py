@@ -32,6 +32,7 @@ class Area:
         self.poly, self.floor, self.ceil, self.light = Polygon(shape), floor, ceil, light
         self.flat, self.top, self.wall, self.riser = flat, top, wall, riser
         self.special = 7 if flat.startswith("NUKAGE") else 0
+        self.door = None  # the picture on a ceiling that comes down
 
 
 def run_on(faces):
@@ -65,9 +66,51 @@ def stair_rail(tex, rise, up):
     return "%s%02d%s" % ({"DLRAIL": "DLS", "DLRAIL2": "DLT"}[tex], rise[0], "U" if up else "D")
 
 
+class Bend:
+    """Bends what was drawn straight along x (or y): `way` says how far to the side it goes, by the part of its length."""
+
+    def __init__(self, x0, x1, y, way, near, far, turned=False):
+        self.x0, self.x1, self.y, self.way, self.near, self.far, self.turned = x0, x1, y, way, near, far, turned
+
+    def moves(self, p):
+        x, y = p[::-1] if self.turned else p
+        t, d = (x - self.x0) / (self.x1 - self.x0), y - self.y
+        if not 0 < t < 1 or abs(d) >= self.far:
+            return 0, 0
+        # all of it near the line, and less and less beside it
+        part = 1 if abs(d) <= self.near else 0.5 + 0.5 * math.cos(math.pi * (abs(d) - self.near) / (self.far - self.near))
+        a = math.atan2(self.way(t + 1e-4) - self.way(t - 1e-4), 2e-4 * (self.x1 - self.x0))
+        m = -d * math.sin(a) * part, (self.way(t) + d * (math.cos(a) - 1)) * part
+        return m[::-1] if self.turned else m
+
+
+def bow(size):
+    """out to one side and back"""
+    return lambda t: size * (0.5 - 0.5 * math.cos(2 * math.pi * t)) if 0 < t < 1 else 0
+
+
+def snake(size):
+    """to one side, to the other and back"""
+    return lambda t: size * math.sin(2 * math.pi * t) * math.sin(math.pi * t) if 0 < t < 1 else 0
+
+
 class Level:
     def __init__(self):
         self.areas, self.decks, self.tints, self.rails, self.deco = [], [], [], [], []
+        self.bends = []
+
+    def bent(self, x, y):
+        """where a place of the drawing is in the level"""
+        m = [b.moves((x, y)) for b in self.bends]
+        return x + sum(a for a, _ in m), y + sum(b for _, b in m)
+
+    def pieces(self, a, b):
+        """a wall, in parts that are short enough to follow the bends"""
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        p, q, c = self.bent(*a), self.bent(*b), self.bent(*mid)
+        if math.dist(a, b) < 48 or math.dist(a, b) < 200 and math.dist(c, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) < 1.5:
+            return [(a, b)]
+        return self.pieces(a, mid) + self.pieces(mid, b)
 
     def add(self, shape, floor=0, ceil=192, light=176, flat="FLOOR4_8", top="CEIL3_5", wall="STONE2", riser=None):
         """solid when floor is None"""
@@ -129,8 +172,9 @@ class Level:
             else (x0, (y0 + y1) // 2 - 16, x1, (y0 + y1) // 2 + 16)
         )
         g = (d[0] - 8, d[1], d[2] + 8, d[3]) if d[2] - d[0] == 32 else (d[0], d[1] - 8, d[2], d[3] + 8)
-        self.add(rect(*g), floor, floor + 128, 192, "FLOOR5_1", "CEIL5_1", "BIGDOOR2")
-        self.add(rect(*d), floor, floor + 128, 192, "FLOOR5_1", "CEIL5_1", "BIGDOOR2")
+        self.add(rect(*g), floor, floor + 128, 192, "FLOOR5_1", "CEIL5_1", "STONE2")
+        self.add(rect(*d), floor, floor + 128, 192, "FLOOR5_1", "CEIL5_1", "DOORTRAK")
+        self.areas[-1].door = "BIGDOOR2"
         self.put(GATE, (d[0] + d[2]) // 2, (d[1] + d[3]) // 2)
 
     def under(self, x, y):
@@ -155,14 +199,14 @@ class Level:
         self.tints.append((Polygon(shape) if not hasattr(shape, "area") else shape, color))
 
     def rail(self, pts, z, tex="DLRAIL", h=40, block=False, rise=None):
-        """rise: (how long a step is, how high), for a railing that goes up from the first point to the second"""
+        """h: how high it stops people; rise: (how long a step is, how high), for one that goes up from the first point to the second"""
         self.rails.append(dict(line=LineString(pts), z=z, tex=tex, h=h, block=block, rise=rise))
 
     def decal(self, x0, y0, x1, y1, z, tex, h=128):
         self.rails.append(dict(line=LineString([(x0, y0), (x1, y1)]), z=z, tex=tex, h=h, block=False, decal=True))
 
-    def put(self, kind, x, y, z=0, a=0):
-        self.deco.append((round(x), round(y), round(z), a, kind))
+    def put(self, kind, x, y, z=0, a=0, args=(0, 0)):
+        self.deco.append((round(x), round(y), round(z), a, kind, args))
 
     def bridge(self, a, b, w, z, thick=16, rail="DLRAIL", flat="DLGRATE", side="DLGIRD", light=None, truss=False, ends=0):
         """straight from a to b, any direction"""
@@ -178,6 +222,7 @@ class Level:
                     [e(p, q, ends), e(q, p, ends)],
                     z - 80 if truss else z,
                     {"DLRAIL": "DLBRID", "DLRAIL2": "DLBRID2"}[rail] if truss else rail,
+                    h=120 if truss else 40,
                 )
         return d
 
@@ -333,6 +378,8 @@ class Level:
             c = [(round(x), round(y)) for x, y in g.coords]
             S += [(a, b) for a, b in zip(c, c[1:]) if a != b]
         S = sorted({tuple(sorted(s)) for s in S})  # so that the same level gives the same lumps
+        if self.bends:
+            S = [piece for s in S for piece in self.pieces(*s)]
         P = np.array(S, float)
         mid = P.mean(1)
         d = P[:, 1] - P[:, 0]
@@ -379,6 +426,10 @@ class Level:
                 a, b, right, left = b, a, left, right
             num = []
             flags = 1 if left is None else 4
+            if self.bends:
+                a, b = (tuple(round(v) for v in self.bent(*c)) for c in (a, b))
+                if a == b:
+                    continue
             for me, other, start, end in ((right, left, a, b), (left, right, b, a)):
                 if me is None:
                     num.append(0xFFFF)
@@ -395,13 +446,15 @@ class Level:
                         lo = M.wall if O.floor >= M.ceil and M.top != "F_SKY1" else O.riser
                     if O.ceil < M.ceil and O.top != "F_SKY1":
                         hi = M.wall
+                    if O.door:
+                        hi = O.door
                     if rl:
                         mi = rl["tex"]
                         if rl.get("decal"):
                             x = 0
                         elif rl["rise"]:
                             # one picture for each step, and another for who sees it go down
-                            low, top = rl["line"].coords
+                            low, top = (self.bent(*c) for c in rl["line"].coords)
                             up = math.dist(start, low) < math.dist(end, low)
                             mi = stair_rail(mi, rl["rise"], up)
                             x = round(math.dist(start, low if up else top))
@@ -413,7 +466,9 @@ class Level:
                     # what is seen on it: its own picture, or that of a floor in the air
                     shown = next((t for t in (mi, lo, hi) if t != "-"), None) or (me[1], me[2], other[1], other[2])
                     faces.append((len(sides) - 1, shown, start, end))
-            lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, 0, (0,) * 5, *num))
+            # Line_SetIdentification with a solid middle texture, and how high that is
+            solid = rl and not rl.get("decal") and rl["h"] + (2 * rl["rise"][1] if rl["rise"] else 0)
+            lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, *((121, (0, 32, 0, solid, 0)) if solid else (0, (0,) * 5)), *num))
         for n, x in run_on(faces).items():
             sides[n] = (round(x) % 1024, *sides[n][1:])
         # the parts that are somewhere else: one box for each floor in the air, with a line for each tag
@@ -453,17 +508,20 @@ class Level:
             if ts:
                 box(
                     ts,
-                    (dk["bot"], dk["top"], dk["under"], dk["flat"], dk["light"] if dk["light"] is not None else 168, 0, 0),
+                    (dk["bot"], dk["top"], dk["under"], dk["flat"], dk["light"] if dk["light"] is not None else 168, 69 if dk["flat"].startswith("NUKAGE") else 0, 0),
                     ("#%03d" % dk["alpha"] if dk["alpha"] else "-", "-", dk["side"]),
                     (10, dk["kind"] - 281, dk["like"]),
                 )
         for c in sorted({t for _, t in tags if t}):
             box([n for (h, t), n in tags.items() if t == c], (0, 64, "FLOOR0_1", "FLOOR0_1", 160, 0, 0), (c, "-", "-"), (4, 4, 0))
         assert len(lines) < 32000 and len(sides) < 65000
-        th = self.deco
+        th = []
+        for x, y, z, a, k, more in self.deco:
+            (x0, y0), (x1, y1) = self.bent(x, y), self.bent(x + 8 * math.cos(math.radians(a)), y + 8 * math.sin(math.radians(a)))
+            th.append((round(x0), round(y0), z, round(math.degrees(math.atan2(y1 - y0, x1 - x0))) % 360, k, more))
         e = lambda s: s.encode()
         return [
-            ("THINGS", b"".join(struct.pack("<7h6B", 0, x, y, z, a, k, 0x07E7, 0, 0, 0, 0, 0, 0) for x, y, z, a, k in th)),
+            ("THINGS", b"".join(struct.pack("<7h6B", 0, x, y, z, a, k, 0x07E7, 0, *more, 0, 0, 0) for x, y, z, a, k, more in th)),
             ("LINEDEFS", b"".join(struct.pack("<2HH6B2H", l[0], l[1], l[2], l[3], *l[4], l[5], l[6]) for l in lines)),
             ("SIDEDEFS", b"".join(struct.pack("<hh8s8s8sH", x, y, e(u), e(w), e(m), s) for x, y, u, w, m, s in sides)),
             ("VERTEXES", b"".join(struct.pack("<hh", *p) for p in V)),

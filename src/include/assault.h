@@ -30,18 +30,19 @@ enum
 {
     EN_GOAL = 5150,     ///< the goals, in their order
     EN_GATE = 5160,     ///< in the sector of a gate: this one opens when the attack begins, the next with goal 1...
-    EN_DEFENDERS = 5170, ///< where the defenders come back while goal 1 is fought for, goal 2...
+    EN_DEFENDERS = 5170, ///< behind goal 1, goal 2...: the defenders begin at the first and come back at the last
     MOST = 6
 };
 
 enum
 {
+    RING = 192,    ///< how far from the middle of a goal still counts, if no wall is between
     ALONE = 18,    ///< a tic of work of one player in the ring
     PARTS = 3,     ///< each third of a goal stays done
     REST = 15 * 35, ///< tics between the rounds
     LAST = 4 * 35, ///< tics until the level ends after the last
-    BACK = 2 * 35, ///< tics until an attacker can come back
     SUPPLY = 30,   ///< seconds until what was taken where a side comes back lies there again
+    HEALTH = 20,   ///< seconds until a medikit or stimpack is back
     LEASH = 96     ///< how far attackers get from their start before the attack where there is no gate
 };
 

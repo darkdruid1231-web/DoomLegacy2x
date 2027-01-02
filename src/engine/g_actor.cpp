@@ -1011,8 +1011,11 @@ void Actor::XYFriction(fixed_t oldx, fixed_t oldy)
     // slow down in water, not too much for playability issues
     if (eflags & MFE_UNDERWATER)
     {
-        vel.x *= friction_underwater;
-        vel.y *= friction_underwater;
+        // swimming takes time, but not too much of it
+        const bool swims = game.demoversion >= LEGACY_VERSION && subsector->sector->ffloors && Inherits<PlayerPawn>();
+        const float slower = swims ? 0.83f : friction_underwater;
+        vel.x *= slower;
+        vel.y *= slower;
         return;
     }
 

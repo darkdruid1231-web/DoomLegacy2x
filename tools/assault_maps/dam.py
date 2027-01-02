@@ -8,7 +8,7 @@ import math
 import shapely
 from shapely.geometry import Polygon
 
-from level import DEFENDERS, FALL, GOAL, LAKE, POND, RIVER, SKY, WATER, Level, cut, rect
+from level import DEFENDERS, FALL, GOAL, LAKE, POND, RIVER, SKY, WATER, Bend, Level, bow, cut, rect, snake
 
 H = 1200
 ROCK = dict(flat="FLOOR7_2", wall="DLCLIFF", riser="DLCLIFF", ceil=H, **SKY)
@@ -17,6 +17,9 @@ CONC = dict(flat="DLCONC", wall="DLCONC", riser="DLCONC")
 
 def r2(x0, y0, x1, y1):
     return rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+
+
+SIDE = 176  # how wide the side ways are
 
 
 def along(pts, w):
@@ -28,6 +31,14 @@ def along(pts, w):
 
 def dam():
     m = Level()
+    m.aid = []
+    # drawn straight, then bent: the way to the gatehouse, the dam, the turbine hall, and the yard with the transformers
+    m.bends = [
+        Bend(7300, 12200, 6400, snake(-420), 900, 2300),
+        Bend(12200, 18400, 6400, bow(1150), 800, 3500),
+        Bend(1000, 5340, 19700, bow(520), 1050, 2300, turned=True),
+        Bend(12900, 18500, 1400, snake(360), 1350, 2700),
+    ]
     m.start = (400, 6600)
     m.goals = [(5600, 8400), (10500, 6400), (17100, 6400), (19700, 1750), (11300, 1400)]
     m.back = [(7000, 7000), (12700, 6400), (19900, 6900), (17000, 700), (10300, 2500)]
@@ -37,7 +48,7 @@ def dam():
     pipe = dict(flat="DLGRATE", wall="DLPIPE", top="CEIL5_1", light=128)
     # ---- the landing and the canyon, one outline of rock
     road = [(2400, 6600), (4200, 6600), (4200, 8400), (7000, 8400), (7000, 6400), (8000, 6400)]
-    m.add(m.rough([cut(0, 5300, 2640, 7900, 400)], keep=[(2640, 6600, 800), (2100, 7800, 250)]), 0, **ROCK)
+    m.add(m.rough([cut(0, 5300, 2640, 7900, 400)], keep=[(2640, 6600, 800), (2640, 7300, 300)]), 0, **ROCK)
     m.add(
         m.rough(
             along(road, 860)
@@ -49,7 +60,7 @@ def dam():
             ],
             amp=70,
             seed=4,
-            keep=[(2400, 6600, 700), (9000, 6400, 500), (5600, 9100, 260), (5600, 7700, 260)],
+            keep=[(2400, 6600, 700), (9000, 6400, 500), (3770, 7300, 300), (5000, 6700, 300), (6570, 6700, 300), (5600, 7600, 300), (8500, 5400, 300)],
         ),
         0,
         **ROCK
@@ -93,18 +104,17 @@ def dam():
     m.shutter(2640, 6528, 2800, 6784, 232)
     for y in (6500, 6810):
         m.put(2028, 2540, y)
-    # ---- the pipe beside the road: a second way, half of it under water pipes
-    side = [(2100, 7800), (2100, 9500), (5600, 9500), (5600, 9000)]
-    m.path(side, 230, 0, 176, **pipe)
-    m.lamps([(2100, 9500), (5600, 9500)], 230, 0, 176, "DLGRATE", "DLPIPE", 700)
-    m.tint(shapely.unary_union([Polygon(s) for s in along(side, 230)]), "#ffa040h")
-    m.shut(2048, 8000, 2176, 8100)
-    m.solid(rect(1980, 8000, 2048, 8100))
-    m.solid(rect(2176, 8000, 2230, 8100))
-    low = [(5600, 7800), (5600, 5200), (9900, 5200)]
-    m.path(low, 230, 0, 176, **pipe)
-    m.lamps([(5600, 7700), (5600, 5200), (9200, 5200)], 230, 0, 176, "DLGRATE", "DLPIPE", 700)
-    m.tint(shapely.unary_union([Polygon(s) for s in along(low, 230)]), "#40a0ffh")
+    # ---- tunnels beside the road, each past one bend of it
+    for pts, color in (
+        ([(2500, 7300), (3950, 7300)], "#ffa040h"),
+        ([(4850, 6700), (6700, 6700)], "#40a0ffh"),
+        ([(5600, 6700), (5600, 7750)], "#40a0ffh"),
+        ([(8500, 5620), (8500, 5150), (9420, 5150)], "#40a0ffh"),
+    ):
+        m.path(pts, SIDE, 0, 168, **pipe)
+        m.lamps(pts, SIDE, 0, 168, "DLGRATE", "DLPIPE", 500)
+        m.tint(shapely.unary_union([Polygon(q) for q in along(pts, SIDE)]), color)
+    m.shut(2760, 7300 - SIDE // 2, 2860, 7300 + SIDE // 2)
     # ---- a great pipeline over the canyon on concrete feet, with a walk beside it
     for y in (7900, 8740):
         m.add(rect(4960, y, 5100, y + 90), 300, **yard)
@@ -123,7 +133,7 @@ def dam():
         (8300, 5650, 100),
         (400, 5900, 130),
         (1900, 5650, 140),
-        (2300, 7300, 110),
+        (1700, 7650, 110),
         (4750, 9000, 90),
         (5950, 7850, 100),
         (4560, 7350, 110),
@@ -176,7 +186,7 @@ def dam():
         m.steps(x - 60, y + 130, x + 60, y + 490, "s", 0, 196, 12, rail="DLRAIL")
         m.put(86, x - 90, y - 60, 196)
     m.ring(10500, 6400, 0, 210)
-    for i, (x, y) in enumerate(((9900, 6000), (10900, 7100), (11300, 6900), (10350, 7500), (10200, 5500), (11500, 6000))):
+    for i, (x, y) in enumerate(((9640, 6060), (10850, 7150), (11350, 7050), (10350, 7650), (10550, 5450), (11500, 6000))):
         m.stack(x, y, 20 + i)
     for x, y in ((10150, 6050), (10850, 6750), (11600, 6050), (11600, 6750), (9400, 6050), (9400, 6750)):
         m.put(86, x, y)
@@ -200,41 +210,41 @@ def dam():
     m.stairs(11800, 6100, 12200, 6700, "e", 0, 144, 9, ceil=H, flat="DLCONC", riser="STEP5", wall="DLCONC", **SKY)
     crest = dict(wall="DLCONC", riser="DLCONC", flat="DLCONC", ceil=H, **SKY)
     m.add(rect(12200, 6000, 18400, 6800), 144, **crest)
-    m.add(rect(12300, 6140, 18300, 6560), -64, H, 140, "DLTILE", "F_SKY1", "DLCONC", "DLCONC")
-    hole = [Polygon(rect(12300, 6140, 12740, 6300)), Polygon(rect(17860, 6140, 18300, 6300))]
-    m.stairs(12300, 6140, 12720, 6300, "w", -64, 144, 13, ceil=H, flat="DLCONC", riser="STEP5", wall="DLCONC", **SKY)
-    m.stairs(17880, 6140, 18300, 6300, "e", -64, 144, 13, ceil=H, flat="DLCONC", riser="STEP5", wall="DLCONC", **SKY)
-    for a, b in ((12740, 12320), (17860, 18280)):
-        m.rail([(b, 6300), (a, 6300), (a, 6140), (b, 6140)], 144, "DLRAIL2")
-    m.deck(
-        Polygon(rect(12300, 6000, 18300, 6560)).difference(shapely.unary_union(hole)),
-        76,
-        144,
-        "DLCONC",
-        under="CEIL5_1",
-        side="DLCONC",
-        light=136,
-    )
-    for x in range(12440, 18200, 240):
-        m.add(rect(x, 6000, x + 144, 6140), -24, H, 190, "DLCONC", "F_SKY1", "DLCONC", "DLCONC")
-    m.add(rect(16280, 6000, 16424, 6140), -64, H, 200, "DLGRATE", "F_SKY1", "DLCONC", "DLCONC")
-    m.bridge((16352, 6010), (16352, 5300), 130, -80, truss=True)
-    for x in range(12700, 18200, 480):
-        m.add(rect(x - 20, 6520, x + 20, 6560), 76, H, 216, "DLCONC", "F_SKY1", "DLCONC", "DLGIRD")
-        m.put(2028, x, 6500, -0)
-    m.deck(rect(12300, 6440, 18300, 6500), 20, 60, "DLPIPE", side="DLPIPE")
-    m.deck(rect(12300, 6510, 18300, 6550), -10, 20, "DLPIPE", side="DLPIPE")
-    for x in (13000, 17900):
-        m.add(rect(x, 6800, x + 160, 6850), 120, **crest)
-        m.add(rect(x, 6850, x + 160, 6910), 96, **crest)
+    # two short passages in it, each with stairs at both ends
+    for x0, x1 in ((12300, 13660), (16180, 18300)):
+        m.add(rect(x0, 6140, x1, 6560), -64, H, 140, "DLTILE", "F_SKY1", "DLCONC", "DLCONC")
+        for a, b, c, way in ((x0, x0 + 420, x0 + 440, "w"), (x1 - 420, x1, x1 - 440, "e")):
+            m.stairs(a, 6140, b, 6300, way, -64, 144, 13, ceil=H, flat="DLCONC", riser="STEP5", wall="DLCONC", **SKY)
+            far = a + 20 if way == "w" else b - 20
+            m.rail([(far, 6300), (c, 6300), (c, 6140), (far, 6140)], 144, "DLRAIL2")
+        hole = [Polygon(rect(x0, 6140, x0 + 440, 6300)), Polygon(rect(x1 - 440, 6140, x1, 6300))]
+        m.deck(
+            Polygon(rect(x0, 6000, x1, 6560)).difference(shapely.unary_union(hole)),
+            76,
+            144,
+            "DLCONC",
+            under="CEIL5_1",
+            side="DLCONC",
+            light=136,
+        )
+        for x in range(x0 + 480, x1 - 560, 240):
+            m.add(rect(x, 6000, x + 144, 6140), -24, H, 190, "DLCONC", "F_SKY1", "DLCONC", "DLCONC")
+        for x in range(x0 + 480, x1 - 400, 400):
+            m.add(rect(x - 20, 6520, x + 20, 6560), 76, H, 216, "DLCONC", "F_SKY1", "DLCONC", "DLGIRD")
+            m.put(2028, x, 6500, -0)
+        m.deck(rect(x0, 6440, x1, 6500), 20, 60, "DLPIPE", side="DLPIPE")
+        m.deck(rect(x0, 6510, x1, 6550), -10, 20, "DLPIPE", side="DLPIPE")
+    # a quay along the lake, half under water, with five ways up to the road
+    m.add(rect(12320, 6800, 18280, 6850), 120, **crest)
+    m.add(rect(12320, 6850, 18280, 6920), 96, **crest)
     # on the road: kerbs, lamps, rails for the crane
-    m.add(rect(12200, 6770, 13000, 6800), 184, **{**crest, "riser": "DLKERB"})
-    m.add(rect(13160, 6770, 14820, 6800), 184, **{**crest, "riser": "DLKERB"})
-    m.add(rect(14980, 6770, 15820, 6800), 184, **{**crest, "riser": "DLKERB"})
-    m.add(rect(15980, 6770, 17900, 6800), 184, **{**crest, "riser": "DLKERB"})
-    m.add(rect(18060, 6770, 18400, 6800), 184, **{**crest, "riser": "DLKERB"})
-    m.rail([(12300, 6004), (13700, 6004)], 144)
-    m.rail([(14700, 6004), (16600, 6004)], 144)
+    ends = [12200]
+    for x in (13000, 14200, 14900, 15400, 15900, 17100, 17900):
+        ends += [x - 80, x + 80]
+    for a, b in zip(ends[::2], ends[1::2] + [18400]):
+        m.add(rect(a, 6770, b, 6800), 184, **{**crest, "riser": "DLKERB"})
+    for a, b in ((12300, 12840), (12960, 13700), (14700, 14840), (14960, 16600)):
+        m.rail([(a, 6004), (b, 6004)], 144)
     m.rail([(17600, 6004), (18300, 6004)], 144)
     for x in range(12600, 18300, 640):
         if not any(a - 150 < x < a + 1150 for a in (13700, 16600)):
@@ -243,6 +253,8 @@ def dam():
     # two gate towers that the road goes through, with a room above
     for x in (13700, 16600):
         m.deck(cut(x, 5800, x + 1000, 6180, 150), -40, 168 - 24, "DLCONC", side="DLCONC")
+        for a, b in (((x, 6000), (x, 5950)), ((x, 5950), (x + 150, 5800)), ((x + 150, 5800), (x + 390, 5800)), ((x + 510 if x > 16000 else x + 390, 5800), (x + 850, 5800)), ((x + 850, 5800), (x + 1000, 5950)), ((x + 1000, 5950), (x + 1000, 6000))):
+            m.rail([a, b], 144)
         for a, b in ((x + 120, 6010), (x + 780, 6010), (x + 120, 6600), (x + 780, 6600)):
             m.add(cut(a, b, a + 100, b + 160, 24), 620, **{**crest, "riser": "DLCONC"})
         m.deck(rect(x + 90, 5980, x + 910, 6770), 330, 366, "DLTILE", under="CEIL3_5", side="DLCONC", light=150)
@@ -264,45 +276,49 @@ def dam():
     # ---- the gorge below, with the river; water jets from the dam; steel walks at -96
     # (outline keeps straight along the dam)
     gorge = m.rough(
-        [cut(11900, 3000, 18100, 6000, 300)],
+        [cut(11900, 4150, 18100, 6000, 300)],
         80,
         300,
         12,
-        [(x, 6000, 420) for x in range(11900, 18200, 300)] + [(12000, 4500, 260), (18100, 4300, 260)],
+        [(x, 6000, 420) for x in range(11900, 18200, 300)] + [],
     )
     wet = {**ROCK, "flat": "FLOOR7_1", "light": 232}
     m.add(gorge, -640, **wet)
     m.water(rect(11600, 2800, 18400, 6000), -520, -640, "DLWATER", 190, 170, like=RIVER, to=180)
     for x in (12600, 13100, 14900, 15340, 15780, 17750):
-        m.deck(rect(x, 5880, x + 190, 6000), -640, -150, "DLFOAM", side="DLFALL", light=200, kind=WATER, alpha=200, like=FALL)
-        m.add(m.octa(x + 95, 5820, 150), -520, **{**wet, "flat": "DLFOAM", "riser": "DLFOAM"})
-        m.deck(rect(x - 20, 5960, x + 210, 6000), -150, -120, "DLCONC", side="DLKERB")
-    m.rim(cut(11900, 3000, 18100, 6000, 300), [(130, 60), (330, 240)], "DLCLIFF", seed=61)
+        x += 95
+        # an arc of water out of the dam, wider and wider, and drops around it
+        n = 9
+        for i in range(n):
+            # as far out as it falls in that time
+            y, w = 18 * i, 62 + 5 * i
+            top = -138 - round(372 * (i / n) ** 2)
+            low = -540 if i == n - 1 else min(-176, -142 - round(372 * ((i + 1) / n) ** 2))
+            m.deck(rect(x - w, 5982 - y, x + w, 6000 - y), low, top, "DLFALL", side="DLFALL", light=216, kind=WATER, alpha=215, like=FALL)
+        m.put(5180, x, 5980, 482, 270, (47, 66))
+        # its opening: a collar of steel
+        m.deck(rect(x - 84, 5980, x + 84, 6000), -132, -112, "DLGIRD", side="DLTURB")
+        for s in (-84, 66):
+            m.deck(rect(x + s, 5980, x + s + 18, 6000), -190, -132, "DLGIRD", side="DLTURB")
+    m.rim(cut(11900, 4150, 18100, 6000, 300), [(130, 60), (330, 240)], "DLCLIFF", seed=61)
     # rocks that carry the walks
-    for x, y, r in ((12900, 5300, 170), (14900, 5250, 190), (17050, 5250, 200), (14900, 3900, 210), (13500, 3700, 150)):
+    for x, y, r in ((12900, 5300, 170), (14900, 5250, 190), (17050, 5250, 200)):
         m.add(m.rough([m.octa(x, y, r)], 22, 90, x), -96, **wet)
-    m.add(m.rough([rect(11850, 4250, 12360, 4760)], 20, 120, 3, [(11850, 4500, 260)]), -96, **wet)
-    m.add(m.rough([rect(17650, 4050, 18150, 4560)], 20, 120, 4, [(18150, 4300, 280)]), -96, **wet)
-    w = (
-        [(12330, 4620), (12790, 5190)],
-        [(13050, 5290), (14730, 5250)],
-        [(15070, 5250), (16870, 5250)],
-        [(17170, 5110), (17690, 4480)],
-        [(14900, 5080), (14900, 4090)],
-        [(14710, 3880), (13640, 3720)],
-        [(13370, 3790), (12340, 4330)],
-    )
-    for a, b in w:
+    # a walk low in front of the dam, with three stairs up to the road and two down to the river at each
+    for a, b in ([(13050, 5290), (14730, 5250)], [(15070, 5250), (16870, 5250)]):
         m.bridge(a, b, 130, -96, truss=True)
-    m.steps(16990, 5400, 17110, 5960, "n", -96, 144, 15, rail="DLRAIL")
-    for x, y in ((12900, 5400), (14990, 5330), (17150, 5320), (14800, 3820), (13500, 3620), (12100, 4700), (17800, 4480)):
+    for x, y in ((12840, 6000), (14840, 6000), (16990, 5800)):
+        m.steps(x, 5400, x + 120, y, "n", -96, 144, 15, rail="DLRAIL")
+    for x in (12900, 14900, 17050):
+        m.deck(rect(x - 80, 4960, x + 80, 5290), -108, -96, "DLGRATE")
+        m.steps(x + 80, 4960, x + 680, 5080, "w", -544, -96, 20, rail="DLRAIL")
+        m.steps(x - 680, 4960, x - 80, 5080, "e", -544, -96, 20, rail="DLRAIL")
+    for x, y in ((12780, 5330), (15030, 5330), (17190, 5320)):
         m.put(86, x, y)
-    # out of the river, on the south bank
-    m.stairs(12340, 3330, 13750, 3520, "w", -640, -96, 23, ceil=H, flat="FLOOR7_1", riser="DLCLIFF", wall="DLCLIFF", **SKY)
-    m.add(rect(11720, 3330, 12340, 4300), -96, **wet)
-    m.stairs(10700, 4600, 10900, 5010, "n", -96, 0, 8, ceil=224, flat="DLCONC", riser="STEP5", wall="DLCONC", light=136)
-    m.path([(10800, 4500), (12000, 4500)], 200, -96, 64, **pipe)
     # ---- the power station: the lobby
+    # nothing but rock between the gorge and what follows
+    m.solid(rect(9700, 2900, 13000, 3000))
+    m.solid(rect(12900, 2560, 14700, 3000))
     hall = dict(flat="DLTILE", wall="STARG3", top="CEIL3_5", light=168)
     m.gate(18400, 6230, 18560, 6570, 144, 368)
     m.add(cut(18560, 5500, 20900, 7300, 200), 144, 460, **hall)
@@ -359,8 +375,9 @@ def dam():
     for y in range(1400, 5300, 480):
         m.add(rect(19640, y, 19760, y + 120), 144, 600, 190, "DLTILE", "TLITE6_1", "DLCONC")
     m.tint(rect(18700, 1000, 20700, 5340), "#ffb060g")
-    m.path([(18000, 4300), (18250, 4300)], 200, -96, 64, **pipe)
-    m.stairs(18250, 4200, 18710, 4400, "e", -96, 144, 15, ceil=320, flat="DLCONC", riser="STEP5", wall="DLCONC", light=136)
+    # a second door from the lobby, and one to the yard
+    m.path([(18790, 5620), (18790, 5260)], 150, 144, 304, **pipe)
+    m.path([(18780, 2280), (18420, 2280)], 160, 144, 304, **pipe)
     # ---- the transformers under the open sky
     m.add(cut(14700, -100, 18500, 2900, 260), 144, **grid)
     m.gate(18500, 1240, 18720, 1560, 144, 320)
@@ -391,17 +408,28 @@ def dam():
     for y in (900, 1700):
         m.add(rect(13760, y, 13840, y + 80), 144, 352, 255, "DLTILE", "TLITE6_1", "STARGR1")
     m.gate(12900, 1240, 13100, 1560, 144, 320)
-    m.add(cut(9800, 0, 12900, 2900, 420), 144, 760, **{**tech, "light": 150, "flat": "DLGRATE", "wall": "DLCONC", "riser": "DLCONC"})
+    m.add(cut(9800, 0, 12900, 2900, 420), 144, 760, **{**tech, "light": 176, "flat": "DLGRATE", "wall": "DLCONC", "riser": "DLCONC"})
     X, Y = 11300, 1400
-    m.add(m.octa(X, Y, 900), -120, 760, 200, "DLCONC", "CEIL3_5", "DLCONC", "DLCONC")
+    for r, z in ((900, 120), (864, 96), (828, -120)):
+        m.add(m.octa(X, Y, r), z, 760, 200, "DLCONC", "CEIL3_5", "DLCONC", "DLCONC")
     pool = m.water(m.octa(X, Y, 900), 96, -120, "NUKAGE1", 190, 230, like=POND)
-    m.ringrail(m.octa(X, Y, 900), 144, "DLRAIL", (2, 4, 6, 0))
+    # two steps under its edge, and under that of the rock, lead out; the rails leave a gap in each corner
+    corners = m.octa(X, Y, 900)
+    for n in range(8):
+        a, b = corners[n], corners[(n + 1) % 8]
+        if min(abs(a[0] - b[0]), abs(a[1] - b[1])) > 9:
+            at = lambda t: (round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t))
+            m.rail([a, at(0.35)], 144)
+            m.rail([at(0.65), b], 144)
     for s in (1, -1):
         k = 373
         m.rail([(X + s * 900, Y - k), (X + s * 900, Y - 90)], 144)
         m.rail([(X + s * 900, Y + 90), (X + s * 900, Y + k)], 144)
         m.rail([(X - k, Y + s * 900), (X - 90, Y + s * 900)], 144)
         m.rail([(X + 90, Y + s * 900), (X + k, Y + s * 900)], 144)
+    m.add(m.octa(X, Y, 402), 96, 760, 220, "DLGRATE", "CEIL3_5", "DLCONC", "DLGIRD")
+    m.add(m.octa(X, Y, 378), 120, 760, 220, "DLGRATE", "CEIL3_5", "DLCONC", "DLGIRD")
+    m.add(m.octa(X, Y, 354), 144, 760, 220, "DLGRATE", "CEIL3_5", "DLCONC", "DLGIRD")
     m.add(m.octa(X, Y, 330), 168, 760, 220, "DLGRATE", "CEIL3_5", "DLCONC", "DLGIRD")
     m.add(rect(X + 320, Y - 90, X + 900, Y + 90), 144, 760, 200, "DLGRATE", "CEIL3_5", "DLCONC", "DLGIRD")
     m.rail([(X + 330, Y - 90), (X + 900, Y - 90)], 144)
@@ -432,27 +460,132 @@ def dam():
     for a in range(8):
         m.put(45, X + 1000 * math.cos(a * math.pi / 4 + 0.39), Y + 1000 * math.sin(a * math.pi / 4 + 0.39))
     m.tint(cut(9800, 0, 12900, 2900, 420), "#80ff80e")
-    p = [(19300, 1010), (19300, -700), (10300, -700), (10300, 200)]
-    m.path(p, 220, 144, 304, **pipe)
-    m.lamps(p[1:3], 220, 144, 304, "DLGRATE", "DLPIPE", 800)
-    m.tint(
-        shapely.unary_union(
-            [Polygon(s) for s in along(p[:3], 220)] + [rect(10190, -810, 10410, 0) and Polygon(rect(10190, -810, 10410, 0))]
-        ),
-        "#ff5030h",
-    )
-    for x in (13600, 16600):
-        m.path([(x, -700), (x, 560 if x < 14000 else -60)], 180, 144, 304, **pipe)
-    m.add(rect(19200, 980, 19400, 1040), 144, 304, **pipe)
+    # past the hall before the reactor
+    p = [(14800, 2470), (12600, 2470)]
+    m.path(p, SIDE, 144, 304, **pipe)
+    m.lamps(p, SIDE, 144, 304, "DLGRATE", "DLPIPE", 600)
+    m.tint(Polygon(along(p, SIDE)[0]), "#ff5030h")
+    # health, a few steps off the way
+    aid(m, 5512, 6400, 5688, 6620, 0, (5560, 6450), (5640, 6450))
+    aid(m, 19000, 7290, 19200, 7480, 144, (19060, 7430), (19140, 7430))
+    aid(m, 20690, 4100, 20900, 4260, 144, (20850, 4140), (20850, 4220))
+    aid(m, 8980, 4880, 9160, 5080, 0, (9030, 4930), (9110, 4930))
+    aid(m, 13520, 2560, 13680, 2760, 144, (13560, 2710), (13640, 2710))
     m.ring(5600, 8400, 0)
     m.ring(17100, 6400, 144)
     m.ring(19700, 1750, 144)
+    courts(m)
     things(m)
     return m
 
 
 SHOTGUN, CHAINGUN, ROCKETS, CLIP, SHELLS, ROCKET, BULLETS, SHELL_BOX = 2001, 2002, 2003, 2007, 2008, 2010, 2048, 2049
 STIM, MEDIKIT, GREEN, BLUE, BONUS, HELMET, BACKPACK, SOUL, ROCKET_BOX = 2011, 2012, 2018, 2019, 2014, 2015, 8, 2013, 2046
+
+
+def walls(m, top, *places, riser="DLCONC", flat="DLCONC"):
+    """walls that hide a goal from afar, up to that height"""
+    for place in places:
+        left = Polygon(rect(*place))
+        parts = []
+        # only over what is lower: not into the rock
+        for a in reversed(m.areas):
+            here = left.intersection(a.poly)
+            if here.area > 0:
+                left = left.difference(a.poly)
+                if a.floor is not None and a.floor < top:
+                    parts.append((a, here))
+        for a, here in parts:
+            for g in getattr(here, "geoms", [here]):
+                if g.geom_type == "Polygon" and g.area > 64:
+                    m.add(g, top, a.ceil, a.light, flat, a.top, a.wall, riser)
+
+
+def aid(m, x0, y0, x1, y1, floor, *at):
+    """a small room beside the way, with health that comes back"""
+    m.add(rect(x0, y0, x1, y1), floor, floor + 120, 190, "FLOOR0_3", "TLITE6_6", "STARGR1")
+    m.tint(rect(x0, y0, x1, y1), "#80ffc0d")
+    m.aid.extend((x, y, floor) for x, y in at)
+
+
+def courts(m):
+    """Around each goal: a narrow way in from the main lane, a corner to hold behind it, and other ways in from the side.
+    The places high up see over the walls."""
+    # in the canyon: rock
+    rock = dict(riser="DLCLIFF", flat="FLOOR7_1")
+    walls(m, 200, (4960, 7400, 5030, 8130), (4960, 8400, 5030, 8820), (4960, 9040, 5030, 9500), (5230, 8060, 5290, 8470), **rock)
+    walls(m, 200, (6180, 7300, 6250, 7720), (6180, 7920, 6250, 8330), (6180, 8600, 6250, 9500), (5930, 8260, 5990, 8680), (6330, 7560, 6390, 7830), **rock)
+    walls(m, 160, (5450, 7960, 5750, 8020), **rock)
+    # before the gatehouse
+    walls(m, 200, (9960, 5600, 10020, 5880), (9960, 6130, 10020, 6880), (9960, 5600, 10150, 5660), (10350, 5600, 11080, 5660), riser="STARGR1")
+    walls(m, 200, (11020, 5600, 11080, 6650), (11020, 6900, 11080, 7480), (9960, 7420, 10500, 7480), (10760, 7420, 11080, 7480), riser="STARGR1")
+    # under the gate tower on the dam
+    walls(m, 330, (16720, 6170, 16780, 6430), (17400, 6350, 17460, 6600))
+    walls(m, 330, (16820, 6004, 17000, 6040), (17200, 6004, 17380, 6040), (16910, 5915, 17290, 5945))
+    walls(m, 330, (16820, 6735, 17010, 6770), (17190, 6735, 17380, 6770))
+    fill(m)
+    # in the turbine hall, and before the yard
+    walls(m, 330, (18700, 2050, 19150, 2100), (19380, 2050, 20020, 2100), (20250, 2050, 20700, 2100), (19060, 1120, 19110, 1720))
+    # before the reactor, and on its rock
+    walls(m, 344, (12560, 1120, 12624, 1680), riser="COMPTALL", flat="FLOOR0_6")
+    for dx in (-215, 215):
+        for dy in (-215, 215):
+            m.add(m.octa(11300 + dx, 1400 + dy, 46), 244, 760, 220, "DLGRATE", "CEIL3_5", "DLCONC", "DLTURB")
+
+
+def fill(m):
+    """What stands in the large rooms and yards: nobody sees from one end to the other, and there is always cover close by"""
+    # ridges on the way to the gatehouse
+    walls(m, 190, (7850, 5700, 7960, 6720), (8420, 6180, 8530, 7300), riser="DLCLIFF", flat="FLOOR7_1")
+    # a control room in the lobby: doors, and windows that one shoots through
+    for top, *at in (
+        (330, 19250, 6430, 19450, 6454),
+        (192, 19450, 6430, 19600, 6454),
+        (330, 19730, 6430, 20150, 6454),
+        (330, 19250, 6454, 19274, 6520),
+        (330, 19250, 6650, 19274, 6740),
+        (330, 20126, 6454, 20150, 6560),
+        (192, 20126, 6560, 20150, 6680),
+        (330, 20126, 6680, 20150, 6740),
+        (330, 19250, 6716, 19640, 6740),
+        (330, 19780, 6716, 20150, 6740),
+    ):
+        walls(m, top, at, riser="COMPTALL" if top > 192 else "STARG3", flat="FLOOR0_6")
+    walls(m, 272, (18950, 5560, 18990, 5960), (20250, 5700, 20290, 6150), riser="STARG3", flat="FLOOR0_6")
+    # cabinets between the turbines
+    walls(
+        m,
+        272,
+        (19420, 4480, 19480, 4760),
+        (19900, 4180, 19960, 4460),
+        (19420, 3320, 19480, 3600),
+        (19900, 2780, 19960, 3060),
+        (19040, 4760, 19300, 4820),
+        (20180, 4640, 20440, 4700),
+        riser="COMPTALL",
+        flat="FLOOR0_6",
+    )
+    # walls against fire between the transformers
+    walls(m, 272, (15020, 1060, 15070, 1700), (15980, 860, 16030, 1360), (16880, 1420, 16930, 1900), (17900, 1000, 17950, 1500))
+    walls(m, 272, (15980, 2100, 16030, 2460), (16880, 260, 16930, 700), (15300, 1180, 15720, 1230), (17300, 1560, 17720, 1610))
+    # walls across the hall, under the walks: three rooms, with doors that do not line up
+    walls(m, 326, (18700, 2880, 19380, 2920), (19560, 2880, 20020, 2920), (20200, 2880, 20700, 2920))
+    walls(m, 326, (18880, 3680, 19480, 3720), (19640, 3680, 19900, 3720), (20060, 3680, 20520, 3720))
+    # around the reactor, bays between the pool and the walls
+    x, y = 11300, 1400
+    for s in (440, -500):
+        walls(m, 396, (9800, y + s, 10240, y + s + 60), (12360, y + s, 12900, y + s + 60), (x + s, 0, x + s + 60, 340))
+    walls(m, 396, (10800, 2460, 10860, 2900), (11740, 2460, 11800, 2730))
+    # each with its machines
+    for x0, y0, x1, y1 in (
+        (9900, 1500, 9990, 1700),
+        (10180, 560, 10300, 680),
+        (11180, 80, 11420, 170),
+        (12180, 520, 12300, 640),
+        (12160, 2180, 12280, 2300),
+        (10220, 2220, 10340, 2340),
+    ):
+        walls(m, 272, (x0, y0, x1, y1), riser="COMPTALL", flat="FLOOR0_6")
 
 
 def things(m):
@@ -463,6 +596,7 @@ def things(m):
     for n, (goal, back) in enumerate(zip(m.goals, m.back)):
         m.lay(GOAL + n, goal)
         m.lay(DEFENDERS + n, back)
+    m.lay(MEDIKIT, *m.aid)
     # where players begin in a deathmatch: all over the level
     m.lay(
         11,
@@ -475,15 +609,15 @@ def things(m):
         (17000, 800),
         (10300, 2400),
         (11300, 5800),
-        (12100, 4400),
-        (19300, -300),
+        (14900, 5250),
+        (16000, 1400),
     )
     # the landing: everybody gets a better weapon while the gate is shut
     m.lay(SHOTGUN, (900, 6450), (900, 6750))
     m.lay(CHAINGUN, (1700, 6600))
     m.lay(SHELL_BOX, (1100, 6450), (1100, 6750))
     m.lay(BULLETS, (1700, 6520), (1700, 6680))
-    m.lay(GREEN, (1350, 6600), (2050, 7500))
+    m.lay(GREEN, (1350, 6600), (2300, 7300))
     m.lay(MEDIKIT, (2400, 6250), (2400, 6950))
     # where the defenders come back: the same for each goal, and something better for the later ones
     for (x, y), dx, dy, more in zip(m.back, (0, 0, 0, 100, 0), (-160, 160, -160, 0, -160), (GREEN, GREEN, HELMET, GREEN, BLUE)):
@@ -495,20 +629,19 @@ def things(m):
     # the canyon and the first goal
     m.lay(SHELLS, (3320, 6560), (3320, 6640), (4300, 7600), (6300, 8500))
     m.lay(STIM, (4200, 7300), (4300, 8500), (6950, 7700))
-    m.lay(MEDIKIT, (5600, 8900), (7600, 6300))
     m.lay(BULLETS, (5300, 8250), (8400, 6300))
-    # the pipes: shorter of breath, but with the rocket launcher
-    m.lay(SHELLS, (2100, 9000), (5600, 7000), (8000, 5200))
-    m.lay(STIM, (3500, 9500), (7000, 5200))
-    m.lay(ROCKETS, (5600, 5300))
-    m.lay(ROCKET, (5560, 5500), (5640, 5500))
-    m.lay(BONUS, *[(x, 9500) for x in range(2700, 3200, 100)])
+    # the tunnels: shorter, but narrow; one has the rocket launcher
+    m.lay(SHELLS, (3300, 7300), (5600, 7200), (8900, 5150))
+    m.lay(STIM, (3600, 7300), (6300, 6700))
+    m.lay(ROCKETS, (5600, 6700))
+    m.lay(ROCKET, (5500, 6700), (5700, 6700))
+    m.lay(BONUS, *[(x, 7300) for x in range(3000, 3300, 100)])
     # the gatehouse, its roof and the watchtowers
     m.lay(CHAINGUN, (9600, 7250, 144))
     m.lay(BULLETS, (9500, 7250, 144), (9700, 7250, 144))
     m.lay(ROCKET_BOX, (11300, 5450, 196))
     m.lay(HELMET, (9650, 5450, 196))
-    m.lay(MEDIKIT, (11500, 6400), (10000, 5900))
+    m.lay(MEDIKIT, (9500, 7150), (9500, 7350))
     m.lay(SHELLS, (10200, 6900), (10900, 5900))
     # the top of the dam, the gate towers above it and the gallery in it
     for x in (13200, 15300, 16100):
@@ -519,34 +652,30 @@ def things(m):
     m.lay(ROCKET, (14140, 6400, 366), (14260, 6400, 366))
     m.lay(MEDIKIT, (14200, 6200, 366), (17100, 6200, 366))
     m.lay(CHAINGUN, (17100, 6100, 366))
-    m.lay(BACKPACK, (15400, 6350, -64))
-    m.lay(SHELL_BOX, (14000, 6350, -64), (16800, 6350, -64))
-    m.lay(MEDIKIT, (14700, 6350, -64), (16100, 6350, -64))
+    m.lay(BACKPACK, (17240, 6380, -64))
+    m.lay(SHELL_BOX, (12980, 6380, -64), (16900, 6380, -64))
+    m.lay(MEDIKIT, (17600, 6380, -64))
     # out on the lake, and down in the gorge
     m.lay(SOUL, (15900, 7560, 168))
     m.lay(GREEN, (14900, 7560, 168))
-    m.lay(SHELLS, (11900, 4500, -96), (14900, 5250, -96))
+    m.lay(SHELLS, (14000, 5270, -96), (14900, 5300, -96))
     m.lay(MEDIKIT, (12900, 5300, -96), (17050, 5250, -96))
-    m.lay(ROCKET_BOX, (14900, 3900, -96))
-    m.lay(BULLETS, (13500, 3700, -96), (17900, 4300, -96))
+    m.lay(ROCKET_BOX, (14900, 5180, -96))
+    m.lay(BULLETS, (16000, 5250, -96))
     # the power station
     m.lay(CHAINGUN, (19700, 6550))
     m.lay(BULLETS, (19100, 6400), (20300, 6400))
-    m.lay(MEDIKIT, (18800, 6700), (20600, 6000))
     m.lay(SHELLS, (19700, 5000), (19700, 4000), (19700, 2900))
     m.lay(STIM, (19700, 4500), (19700, 3400))
     m.lay(ROCKETS, (19700, 3700, 346))
     m.lay(ROCKET, (19600, 3700, 346), (19800, 3700, 346))
-    m.lay(MEDIKIT, (19500, 2300), (19900, 2300))
     # the transformers
     m.lay(SHELL_BOX, (16000, 1400), (17600, 1400))
-    m.lay(MEDIKIT, (15150, 1400), (16700, 1000))
     m.lay(HELMET, (16700, 1750))
     m.lay(CHAINGUN, (15100, 2300))
-    # the service tunnel, and the reactor
-    m.lay(STIM, (18000, -700), (14800, -700))
-    m.lay(SHELLS, (17000, -700), (12000, -700))
-    m.lay(BLUE, (13600, -400))
+    # the way past the hall, and the reactor
+    m.lay(STIM, (14200, 2470), (13000, 2470))
+    m.lay(BLUE, (13600, 2470))
     m.lay(SHELL_BOX, (13300, 1400), (12300, 2500))
     m.lay(MEDIKIT, (13300, 900), (10300, 600))
     m.lay(ROCKETS, (11000, 2670, 400))

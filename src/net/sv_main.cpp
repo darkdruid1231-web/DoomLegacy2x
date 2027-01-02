@@ -282,7 +282,7 @@ consvar_t cv_assaultgoals = {"assaultgoals", "3", CV_NETVAR, assaultgoals_cons_t
 consvar_t cv_assaulttake = {"assaulttake", "20", CV_NETVAR, assaulttake_cons_t};   // seconds in the ring, alone
 consvar_t cv_assaultready = {"assaultready", "20", CV_NETVAR, assaultready_cons_t}; // seconds behind the gate
 consvar_t cv_assaulttime = {"assaulttime", "2", CV_NETVAR, assaulttime_cons_t};    // minutes for each goal
-consvar_t cv_assaultwait = {"assaultwait", "8", CV_NETVAR, assaultwait_cons_t};    // seconds until a defender comes back
+consvar_t cv_assaultwait = {"assaultwait", "12", CV_NETVAR, assaultwait_cons_t};   // seconds until who fell comes back
 consvar_t cv_assaultarms = {"assaultarms", "0", CV_NETVAR, assaultarms_cons_t};    // what one comes back with
 consvar_t cv_timelimit = {
     "timelimit", "0", CV_NETVAR | CV_CALL | CV_NOINIT, CV_Unsigned, TimeLimit_OnChange};

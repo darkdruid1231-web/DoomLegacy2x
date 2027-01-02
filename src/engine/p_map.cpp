@@ -361,6 +361,9 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         {
             // easier to move in water / climb out of water
             fixed_t maxstep = (eflags & MFE_UNDERWATER) ? MAXWATERSTEP : MAXSTEP;
+            if ((eflags & MFE_UNDERWATER) && (eflags & MFE_TOUCHWATER) && subsector->sector->ffloors &&
+                game.demoversion >= LEGACY_VERSION && Inherits<PlayerPawn>())
+                maxstep = 76; // at the surface of deep water players pull themselves out
 
             // 1x p_map.c:1478 and 1807: before Legacy 144 a missile is not stopped by a
             // low step. TryMove only rejects a step taller than 24, and ZMovement then
@@ -855,6 +858,15 @@ static bool PIT_CheckThing(Actor *thing)
   Adjusts PC_data.op.bottom and PC_data.op.top as lines are contacted.
   Sets PC_data.block_line, pushes lines, adds them to spechit vector.
 */
+/// The thing is in this railing where it is now, and would not get to the other side of it.
+static bool InRail(const line_t *ld)
+{
+    bbox_t now;
+    now.Set(tmthing->pos.x, tmthing->pos.y, tmthing->radius);
+    return now.BoxTouchBox(ld->bbox) && now.BoxOnLineSide(ld) == -1 &&
+           P_PointOnLineSide(tmthing->pos.x, tmthing->pos.y, ld) == P_PointOnLineSide(PC_data.x, PC_data.y, ld);
+}
+
 static bool PIT_CheckLine(line_t *ld)
 {
     if (!tmb.BoxTouchBox(ld->bbox))
@@ -918,6 +930,10 @@ static bool PIT_CheckLine(line_t *ld)
         s->validcount = validcount;
         PC_data.op.SubtractFromOpening(tmthing, s, PC_data.x, PC_data.y);
     }
+
+    // a railing, unless the thing is in it already: then it may get out
+    if (ld->rail && !InRail(ld))
+        PC_data.op.SubtractRail(tmthing, ld);
 
     if (PC_data.op.top < old_top)
         PC_data.ceilingline = ld;

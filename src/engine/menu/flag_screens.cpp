@@ -171,7 +171,7 @@ static void LookForPosts(const PlayerInfo *p)
     for (size_t i = 0; i < p->mp->posts.size(); i++)
     {
         const dom::Post &post = p->mp->posts[i];
-        if (p->mp->InRing(p, post.pos))
+        if (p->mp->InRing(p, int(i)))
             continue;
         const std::string meters = Meters(p, post.pos);
         std::string text;
@@ -241,7 +241,7 @@ static void LookForGoals(const PlayerInfo *p)
         return;
     const vec_t<fixed_t> place = p->mp->posts.at(a.next).pos;
     const int taker = p->mp->posts.at(a.next).taker;
-    if (p->mp->InRing(p, place))
+    if (p->mp->InRing(p, a.next))
         return;
     const std::string meters = Meters(p, place);
     const std::string text = taker != sides::EITHER          ? SideName(taker) + " is taking it, " + meters
@@ -488,12 +488,12 @@ static void DrawTaking(const PlayerInfo *p, float x, float y, float w, float h, 
     for (size_t i = goals ? a.next : 0; i < (goals ? size_t(a.next + 1) : posts.size()); i++)
     {
         const dom::Post &post = posts[i];
-        if (!p->mp->InRing(p, post.pos))
+        if (!p->mp->InRing(p, int(i)))
             continue;
         const std::string letter = goals ? std::to_string(i + 1) : std::string(1, dom::Letter(i)), name = (goals ? "goal " : "post ") + letter;
         const PlayerInfo *other = NULL;
         for (const PlayerInfo *o : p->mp->players)
-            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && p->mp->InRing(o, post.pos))
+            if (ctf::Alive(o, p->mp) && sides::Real(o->team) && o->team != p->team && p->mp->InRing(o, int(i)))
                 other = o;
         if (!other && post.owner == p->team && post.taker == sides::EITHER)
             return;

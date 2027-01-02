@@ -186,7 +186,7 @@ struct vissprite_t
     void DrawVisSprite();
 };
 
-#define MAXVISSPRITES 256
+#define MAXVISSPRITES 1024
 static vissprite_t vissprites[MAXVISSPRITES];
 static vissprite_t *vissprite_p;
 static vissprite_t overflowsprite;
@@ -210,12 +210,52 @@ void R_ClearSprites()
     vissprite_p = vissprites;
 }
 
+/// The same number for the same drop at any time.
+static unsigned Mixed(unsigned h)
+{
+    h = (h ^ h >> 15) * 2246822519u;
+    return h ^ h >> 13;
+}
+
+/// Drops that fly out of the wall and fall, and the spray where they hit the water.
+static void JetSparks(const WaterJet &jet, unsigned number, float now, std::vector<spark_t> &out)
+{
+    const float down = jet.down, MIST = 26;
+    const int first = max(0, int(now - down - MIST));
+    for (int tic = first; tic <= now; tic++)
+        for (unsigned k = 0; k < 6; k++)
+        {
+            const unsigned h = Mixed((unsigned(tic) * 6 + k + 1) * 2654435761u ^ (number + 1) * 40503u);
+            const float age = now - tic - (k & 3) / 4.0f, side = int(h & 0xFF) / 127.5f - 1, pace = 0.85f + (h >> 8 & 0xFF) / 850.0f;
+            if (age < 0)
+                continue;
+            // it spreads on its way
+            const float t = min(age, down), ahead = WaterJet::SPEED * pace * t, across = side * jet.half * (1 + 0.6f * t / down);
+            const float x = jet.x + jet.ahead_x * ahead - jet.ahead_y * across, y = jet.y + jet.ahead_y * ahead + jet.ahead_x * across;
+            if (age < down)
+            {
+                out.push_back({x, y, jet.z - WaterJet::GRAVITY * age * age / 2 + int(h >> 16 & 15) - 8, 1.2f + (h >> 20 & 3) * 0.5f,
+                               h >> 30 ? 1.0f : 0.6f, 0.75f});
+                continue;
+            }
+            const float up = age - down;
+            if (up >= MIST)
+                continue;
+            const float away = (h >> 16 & 0xFF) / 110.0f;
+            const angle_t turn = angle_t(h & 0xFF000000u);
+            out.push_back({x + Cos(turn).Float() * away * up, y + Sin(turn).Float() * away * up, jet.z - jet.fall + (2.0f + (h & 3)) * up - up * up * 0.11f,
+                           1.5f + up * 0.14f, 1.0f, 0.55f * (1 - up / MIST)});
+        }
+}
+
 /// The fountains of ZDoom (thing 9033): white sparks that rise from a ring and fall again.  All of it follows
 /// from the time, so nothing has to be kept or saved.
 void R_FountainSparks(const Map *m, float now, std::vector<spark_t> &out)
 {
     const float RADIUS = 16, GRAVITY = 1.0f / 11, LIFE = 51;
     out.clear();
+    for (size_t i = 0; i < m->jets.size(); i++)
+        JetSparks(m->jets.at(i), unsigned(i), now, out);
     for (size_t i = 0; i < m->fountains.size(); i++)
     {
         const vec_t<fixed_t> &at = m->fountains[i];
@@ -242,7 +282,7 @@ void R_FountainSparks(const Map *m, float now, std::vector<spark_t> &out)
 /// Puts them among the sprites, so that walls hide them.
 void Rend::R_AddSparks()
 {
-    if (m->fountains.empty())
+    if (m->fountains.empty() && m->jets.empty())
         return;
     static std::vector<spark_t> sparks;
     R_FountainSparks(m, m->maptic + Interp_Behind(), sparks);
@@ -251,7 +291,7 @@ void Rend::R_AddSparks()
     {
         const spark_t &s = sparks[i];
         // they fade: here by becoming fewer
-        if (s.alpha * 64 < (i * 37) % 64 || vissprite_p == &vissprites[MAXVISSPRITES])
+        if (s.alpha * 64 < (i * 37) % 64 || vissprite_p >= &vissprites[MAXVISSPRITES * 3 / 4])
             continue;
         const float dx = s.x - viewx.Float(), dy = s.y - viewy.Float();
         const float ahead = dx * viewcos.Float() + dy * viewsin.Float();

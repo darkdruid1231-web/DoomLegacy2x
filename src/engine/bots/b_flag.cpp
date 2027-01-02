@@ -143,7 +143,7 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
         return;
     }
     // it does not leave the goal of assault for an item either
-    const bool carrying = assault ? mp->match.next < mp->match.goals && mp->InRing(p, mp->posts.at(mp->match.next).pos)
+    const bool carrying = assault ? mp->match.next < mp->match.goals && mp->InRing(p, mp->match.next)
                                   : !posts && mp->CarriedFlag(p) != 0;
 
     // what lies near the way is worth it, but not for ever
@@ -300,8 +300,10 @@ void ACBot::GoForFlags(PlayerInfo *p, const vec_t<fixed_t> &vel)
     }
 
     // walks where it must while it looks at whom it fights
-    const angle_t turn = way - (angle_t(cmd->yaw) << 16) + (aside > 0 ? angle_t(ANG90) : aside < 0 ? angle_t(0) - angle_t(ANG90) : 0);
+    angle_t turn = way - (angle_t(cmd->yaw) << 16) + (aside > 0 ? angle_t(ANG90) : aside < 0 ? angle_t(0) - angle_t(ANG90) : 0);
     const int speed = 100 * B_SpeedFrac(bot_skill) / 128;
+    if (assault && !aside && !flag_stuck)
+        turn += Apart(p, way);
     const int f = (finecosine[turn >> ANGLETOFINESHIFT] * speed).floor(), s = (finesine[turn >> ANGLETOFINESHIFT] * speed).floor();
     cmd->forward = char(max(-100, min(100, f)));
     cmd->side = char(max(-80, min(80, -s)));

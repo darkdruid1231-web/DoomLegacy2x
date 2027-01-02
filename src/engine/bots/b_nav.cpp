@@ -127,6 +127,9 @@ static bool MeetsLine(intercept_t *in)
     const line_t *l = in->line;
     if (!(l->flags & ML_TWOSIDED) || (l->flags & ML_BLOCKING) || !l->frontsector || !l->backsector)
         return false;
+    fixed_t low, high;
+    if (P_RailHeights(l, low, high) && walk.z < high && walk.z + TALL > low)
+        return false;
     if (l->frontsector == l->backsector && !l->special)
         return true;
     const bool front = walk.in == l->frontsector && (l->frontsector != l->backsector || !P_PointOnLineSide(trace.start.x, trace.start.y, l));

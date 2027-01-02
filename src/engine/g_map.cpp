@@ -1916,8 +1916,22 @@ void Map::ExtraDogTicker()
 void Map::RespawnSpecials()
 {
     // nothing left to respawn?
-    if (itemrespawnqueue.empty() || (match.On() && !cv_itemrespawn.value)) // they come back for the second round
+    if (itemrespawnqueue.empty())
         return;
+    if (match.On() && !cv_itemrespawn.value)
+    {
+        // only what heals: it lies in rooms of its own, and that is where people go for it
+        for (size_t i = 0; i < itemrespawnqueue.size(); i++)
+        {
+            mapthing_t *t = itemrespawnqueue.at(i);
+            const int kind = t ? int(t->ai->GetMobjType()) : 0;
+            if ((kind != MT_STIM && kind != MT_MEDI) || maptic - itemrespawntime.at(i) < tic_t(assault::HEALTH) * TICRATE)
+                continue;
+            itemrespawnqueue.at(i) = NULL;
+            t->ai->Spawn(this, t, false);
+        }
+        return;
+    }
 
     // the first item in the queue is the first to respawn
     if (maptic - itemrespawntime.front() < tic_t(cv_itemrespawntime.value) * TICRATE)

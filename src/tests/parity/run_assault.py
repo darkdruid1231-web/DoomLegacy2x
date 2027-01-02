@@ -132,9 +132,9 @@ elif HOW == "fight":
     fell = max(i for i in range(1, len(alive)) if alive[i] == 0 and alive[i - 1]) - 1
     back = [next(i for i in range(fell + 3, len(alive)) if alive[i] >= n) - fell for n in (1, 2)]
     print("back after", back)
-    expect(60 <= back[0] < 80 and 275 <= back[1] < 295, "they are back after %s tics" % back)
+    expect(all(415 <= b < 435 for b in back), "they are back after %s tics" % back)
 elif HOW == "leash":
-    said, tics = corridor_with(go(1, 40, 60) + go(1, 20, 60) + go(1, 31, 60),
+    said, tics = corridor_with(go(1, 40, 60) + go(1, 20, 60) + "do:kill=2 " + go(1, 31, 60),  # red would stand in the ring
                                "+assaultready", "4", "+assaulttake", "1", "+assaultgoals", "2")
     print(tics[0].goals, tics[0].defend)
     expect(len(tics[0].goals) == 2 and tics[0].goals[1][0] > 1250 and 400 < tics[0].goals[0][0] < 1000, "the goals are at " + str(tics[0].goals))
@@ -162,7 +162,7 @@ elif HOW == "bots":
             guards = [m for m in start.men if 288 < m[0] < 800]
             print("guards", guards)
             expect(len(guards) >= 3, "the defenders are not at the goal")
-            expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 450 for m in guards), "a guard is far away")
+            expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 560 for m in guards), "a guard is far away")
             expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
 elif HOW == "arms":
     # what somebody has who comes back: nothing, a shotgun that lies there, one at once, or what they had found
@@ -215,7 +215,7 @@ elif HOW == "storeys":
     expect(max(m[0] for t in first if t.phase == READY and not t.round for m in t.men if m[0] < 900) < 240, "the gate was open")
     expect("OWNWALL" not in said, "the wall has no picture")
     begun = next(t for a, t in zip(first, first[1:]) if t.work > a.work)
-    expect(any(m[0] > 1000 and m[3] >= 120 for m in begun.men), "the goal in the air was taken from below")
+    expect(any(m[0] > 1152 - 192 and m[3] >= 120 for m in begun.men), "the goal in the air was taken from below")
     deep = [sum(256 < m[0] < 512 and m[3] < -100 and m[2] > 0 for m in t.men) for t in first]
     picture = os.path.join(work, "frame.ppm")
     play([corridor, "-warp", "1", "-maxtics", "30", "-framedump", picture, "-frametic", "20"], "drawn.txt")

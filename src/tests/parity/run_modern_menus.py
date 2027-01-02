@@ -329,11 +329,11 @@ elif HOW == "goals":
     expect(said, "down -> " + kinds + "Capture the flag", "up -> " + kinds + "Co-op", "look -> " + kinds + "Assault",
            "look -> " + kinds + "Co-op", "look -> " + here + "Level = The Dam", "right -> " + here + "Goals on the way = 4", "right -> " + here + "Taking a goal = 25",
            "right -> " + here + "Defenders get ready = 25", "right -> " + here + "Minutes for each goal = 3",
-           "left -> " + here + "Defenders come back = 7", "right -> " + here + "Come back = Supplies there",
+           "left -> " + here + "Respawn time = 11", "right -> " + here + "Respawn with = Supplies nearby",
            "look -> " + here + "Bots = 1", "type:p -> closed")
     log = dltest.read(os.path.join(T, "stdout.txt"))
     for line in ('"assault" is "On"', '"assaultgoals" is "4"', '"assaulttake" is "25"', '"assaultready" is "25"', '"assaulttime" is "3"',
-                 '"assaultwait" is "7"', '"assaultarms" is "Supplies"', '"domination" is "Off"', '"ctf" is "Off"', '"teamplay" is "Sides"', '"timelimit" is "0"'):
+                 '"assaultwait" is "11"', '"assaultarms" is "Supplies"', '"domination" is "Off"', '"ctf" is "Off"', '"teamplay" is "Sides"', '"timelimit" is "0"'):
         if line not in log:
             dltest.fail("not " + line)
 elif HOW == "match":

@@ -1330,7 +1330,7 @@ static struct
     bool posts = false;    ///< or for posts: domination
     int score = 100, num_posts = 3, take = 2;
     bool goals = false;    ///< or for the way to the exit: assault
-    int num_goals = 3, work = 20, ready = 20, time = 2, back = 8, arms = 0;
+    int num_goals = 3, work = 20, ready = 20, time = 2, back = 12, arms = 0;
     int flag_items = 3;    ///< as <items>, for those three
     int where = HERE;
     int teams = 0;         ///< cv_teamplay
@@ -1588,13 +1588,13 @@ static std::vector<Item> MatchItems(int tab)
                            match.ready, 5, 60, 5, 20, [](int v) { match.ready = v; });
         r.Add("Minutes for each goal", "How long the first side has. If it takes every goal, the second has the time the first needed.",
                            match.time, 1, 10, 1, 2, [](int v) { match.time = v; });
-        r.Add("Defenders come back", "Seconds until they can. Attackers need 2, and come back at the last goal they took.",
-                           match.back, 2, 30, 1, 8, [](int v) { match.back = v; });
-        const std::vector<std::string> arms = {"With the first weapon only. All others have to be found again.",
-                                           "With the first weapon. A shotgun, shells and a medikit lie there for each side.",
-                                           "With a shotgun and shells.",
-                                           "With the weapons found in this round, and a little ammunition."};
-        r.push_back(Choice("Come back", arms.at(match.arms).c_str(), match.arms, {"As usual", "Supplies there", "With a shotgun", "Keep weapons"}, 0,
+        r.Add("Respawn time", "Seconds a fallen player waits. Attackers come back at the last goal they took, defenders at the last one of the level.",
+                           match.back, 2, 30, 1, 12, [](int v) { match.back = v; });
+        const std::vector<std::string> arms = {"What a player has after dying: only the first weapon. All others have to be found again.",
+                                           "What a player has after dying: the first weapon. A shotgun, shells and a medikit lie next to them.",
+                                           "What a player has after dying: a shotgun and shells.",
+                                           "What a player has after dying: the weapons found in this round, and a little ammunition."};
+        r.push_back(Choice("Respawn with", arms.at(match.arms).c_str(), match.arms, {"First weapon", "Supplies nearby", "Shotgun", "Found weapons"}, 0,
                            [](int v) { match.arms = v; }));
     }
     if (match.kind && !Objective())

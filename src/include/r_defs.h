@@ -200,6 +200,9 @@ struct line_t
     /// hexen args
     byte args[5];
 
+    /// How high its middle texture is, if that stops people like a railing (3DMIDTEX of ZDoom), else 0
+    byte rail = 0;
+
     /// Visual appearance: SideDefs. sideptr[1] will be NULL if one-sided.
     side_t *sideptr[2];
 

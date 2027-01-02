@@ -625,6 +625,14 @@ int Map::SpawnSectorSpecial(int sp, sector_t *sec)
         else
             switch (temp)
             {
+                case 69: // ZDoom's dDamage_Hellslime: 10 a second, of water too
+                    if (game.mode != gm_hexen)
+                    {
+                        sec->damage = 10 | dt_radiation;
+                        sp |= SS_damage_32;
+                    }
+                    break;
+
                 case HEXEN_Light_Phased:
                     // Hardcoded base, use sector->lightlevel as the index
                     new phasedlight_t(this, sec, 80, -1);
