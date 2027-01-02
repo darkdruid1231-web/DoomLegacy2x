@@ -41,6 +41,7 @@
 #include "g_player.h"
 
 #include "i_pad.h"
+#include "i_touch.h"
 #include "i_system.h"
 #include "i_video.h"
 
@@ -363,9 +364,11 @@ void ticcmd_t::Build(LocalPlayerInfo *pref, int realtics)
     }
 
     // The controller that drives this player
-    PadInput pad;
+    PadInput pad = PadInput();
     const int seat = static_cast<int>(pref - LocalPlayers);
-    if (seat < NUM_LOCALHUMANS && I_PadBuild(seat, forwardspeed[1], sidespeed[1], pad))
+    const bool by_pad = seat < NUM_LOCALHUMANS && I_PadBuild(seat, forwardspeed[1], sidespeed[1], pad);
+    const bool by_touch = seat == 0 && I_TouchBuild(forwardspeed[1], sidespeed[1], pad);
+    if (by_pad || by_touch)
     {
         fw += pad.move.forward;
         sd += pad.move.side;
@@ -884,6 +887,12 @@ void G_SavePlayerPrefs(FILE *f)
             fprintf(f, "player %d gyroturn %d\n", i, p->pad_gyroturn);
         if (p->pad_gyrolook != padsetup::GYRO_LOOK_SPEED)
             fprintf(f, "player %d gyrolook %d\n", i, p->pad_gyrolook);
+        if (i == 0)
+        {
+            fprintf(f, "player 0 touch %d\n", p->touch_show);
+            fprintf(f, "player 0 touchturn %d\n", p->touch_turning);
+            fprintf(f, "player 0 touchlook %d\n", p->touch_look);
+        }
         for (int k = 0; k < padbind::NUM_INPUTS; k++)
             if (p->pad_buttons.action[k] != padbind::Layout::Usual(k))
                 fprintf(f, "player %d button_%s %s\n", i, padbind::InputWord(k),

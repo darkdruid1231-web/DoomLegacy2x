@@ -27,6 +27,7 @@
 #include "sides.h"
 #include "padbind.h"
 #include "padsetup.h"
+#include "touchpad.h"
 #include "cmdqueue.h"
 #include "core/ISerializer.h"
 #include "d_items.h"
@@ -121,6 +122,18 @@ class LocalPlayerInfo : public PlayerOptions
     int pad_turning = 100; ///< percent
     int pad_deadzone = 20; ///< percent
     padbind::Layout pad_buttons;
+    //@}
+
+    /// @name Playing on a touchscreen, player 1 only
+    //@{
+#ifdef __ANDROID__
+    int touch_show = touch::AUTO;
+#else
+    int touch_show = touch::NEVER;
+#endif
+    int touch_turning = 100; ///< percent
+    bool touch_look = false; ///< up and down too
+    touch::Pad touch;
     //@}
 
     int pnumber = 0; ///< player number the server sent during joining

@@ -251,6 +251,12 @@ void Command_Player_f()
         p->pad_gyroturn = max(25, min(ival, 600));
     else if (!strcasecmp(attr, "gyrolook"))
         p->pad_gyrolook = max(25, min(ival, 600));
+    else if (!strcasecmp(attr, "touch"))
+        p->touch_show = max(0, min(ival, 2));
+    else if (!strcasecmp(attr, "touchturn"))
+        p->touch_turning = max(25, min(ival, 300));
+    else if (!strcasecmp(attr, "touchlook"))
+        p->touch_look = ival != 0;
     else if (!strncasecmp(attr, "button_", 7))
     {
         if (!p->pad_buttons.Set(attr + 7, val))

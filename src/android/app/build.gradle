@@ -1,0 +1,42 @@
+// Packs what build.sh has made: the libraries and SDL's Java side in build/<abi> and build/sdl-java,
+// the game's files in build/assets.  Nothing native is compiled here.
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def made = "${rootDir}/build"
+
+android {
+    namespace = 'org.doomlegacy.game'
+    compileSdk = 35
+    defaultConfig {
+        applicationId = 'org.doomlegacy.game'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = (findProperty('versionCode') ?: '1') as int
+        versionName = findProperty('versionName') ?: 'test'
+    }
+    // Not a secret, it only says "the same builder as last time": with a new key for each build
+    // Android would want the old app, and its saved games, gone first.
+    signingConfigs {
+        debug {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = 'android'
+            keyAlias = 'androiddebugkey'
+            keyPassword = 'android'
+        }
+    }
+    sourceSets.main {
+        java.srcDirs += "${made}/sdl-java"
+        jniLibs.srcDirs = ["${made}/jniLibs"]
+        assets.srcDirs = ["${made}/assets"]
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+    }
+}

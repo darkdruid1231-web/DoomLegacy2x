@@ -37,6 +37,7 @@
 #include "cl_splitscreen.h"
 #include "splitlayout.h"
 #include "i_pad.h"
+#include "i_touch.h"
 #include "g_input.h"
 #include "g_map.h"
 #include "g_pawn.h"
@@ -545,7 +546,10 @@ void GameInfo::Display()
     }
 
     if (state == GS_LEVEL)
+    {
         V_DrawFSFade(); // FraggleScript setfade, under the menu
+        I_TouchDraw();
+    }
     // The title pictures and demos are seen small beside the modern title menu, and melt there:
     // then the melt is of the picture alone, and the menu goes on top of it.
     const bool melts_beside_menu = screenwipe && Menu::ModernShowing() && modern::ShowsPicture();

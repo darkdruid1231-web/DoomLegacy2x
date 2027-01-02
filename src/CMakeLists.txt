@@ -108,7 +108,16 @@ if(USE_TTF STREQUAL "ON")
     endif()
 endif()
 # OpenGL
-find_package(OpenGL REQUIRED)
+if(ANDROID)
+    # It has none, only OpenGL ES: see android/gl_none.cpp
+    add_library(gl_none STATIC android/gl_none.cpp)
+    target_compile_definitions(gl_none PRIVATE GLEW_STATIC)
+    set(OPENGL_LIBRARIES gl_none)
+    set(OPENGL_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/android/include)
+    add_compile_definitions(GLEW_STATIC)
+else()
+    find_package(OpenGL REQUIRED)
+endif()
 include_directories(${OPENGL_INCLUDE_DIR})
 
 # GLEW
@@ -117,13 +126,23 @@ include_directories(${OPENGL_INCLUDE_DIR})
 # GLEW_INCLUDE_DIR variables, so referencing those leaves them NOTFOUND and
 # fails the generate step. Prefer the imported target; fall back to the legacy
 # variables for older module-mode GLEW packages.
-find_package(GLEW REQUIRED)
-if(TARGET GLEW::glew)
-    set(GLEW_LINK_TARGET GLEW::glew)
-elseif(TARGET GLEW::glew_s)
-    set(GLEW_LINK_TARGET GLEW::glew_s)
+if(ANDROID)
+    # made here: there is no package, see android/build.sh
+    add_library(glew_for_android STATIC ${GLEW_ROOT_DIR}/src/glew.c)
+    target_include_directories(glew_for_android PUBLIC ${GLEW_ROOT_DIR}/include)
+    target_compile_definitions(glew_for_android PUBLIC GLEW_STATIC GLEW_EGL)
+    target_link_libraries(glew_for_android PUBLIC EGL)
+    include_directories(${GLEW_ROOT_DIR}/include)
+    set(GLEW_LINK_TARGET glew_for_android)
 else()
-    set(GLEW_LINK_TARGET ${GLEW_LIBRARY})
+    find_package(GLEW REQUIRED)
+    if(TARGET GLEW::glew)
+        set(GLEW_LINK_TARGET GLEW::glew)
+    elseif(TARGET GLEW::glew_s)
+        set(GLEW_LINK_TARGET GLEW::glew_s)
+    else()
+        set(GLEW_LINK_TARGET ${GLEW_LIBRARY})
+    endif()
 endif()
 if(GLEW_INCLUDE_DIRS)
     include_directories(${GLEW_INCLUDE_DIRS})
@@ -184,6 +203,7 @@ set(INTERFACE_SOURCES
     interface/sdl/i_sound.cpp
     interface/sdl/i_system.cpp
     interface/sdl/i_pad.cpp
+    interface/sdl/i_touch.cpp
     interface/sdl/i_picker.cpp
     interface/sdl/i_handover.cpp
     interface/sdl/i_video.cpp
@@ -192,6 +212,9 @@ set(INTERFACE_SOURCES
 # The game can be a library that a small program loads anew for each game (include/i_engine.h).  Then the
 # window stays when the game changes, which those who share it need.  Steam and AppImage have one program
 # file and a process that goes on, so elsewhere the game starts another one (include/i_handover.h).
+if(ANDROID)
+    list(APPEND INTERFACE_SOURCES interface/sdl/i_android.cpp)
+endif()
 option(DL_ENGINE_LIBRARY "Build the game as a library beside a small program" ${WIN32})
 if(DL_ENGINE_LIBRARY)
     set(ENGINE_SOURCES ${INTERFACE_SOURCES} interface/sdl/i_engine.cpp)
@@ -206,6 +229,12 @@ if(DL_ENGINE_LIBRARY)
     target_link_libraries(doomlegacy PRIVATE ${SDL3_LIBRARIES})
     add_dependencies(doomlegacy doomlegacy_game)
     set(GAME_TARGET doomlegacy_game)
+elseif(ANDROID)
+    # SDL's activity loads this and calls its main
+    add_library(doomlegacy SHARED ${INTERFACE_SOURCES})
+    set_target_properties(doomlegacy PROPERTIES OUTPUT_NAME main)
+    target_link_libraries(doomlegacy PRIVATE log android)
+    set(GAME_TARGET doomlegacy)
 else()
     add_executable(doomlegacy WIN32 ${INTERFACE_SOURCES})
     target_link_options(doomlegacy PRIVATE "-Wl,--export-dynamic")

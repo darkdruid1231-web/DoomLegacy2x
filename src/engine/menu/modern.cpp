@@ -41,6 +41,10 @@
 #include "assault.h"
 #include "d_event.h"
 #include "i_pad.h"
+#include "i_touch.h"
+#ifdef __ANDROID__
+#include "i_android.h"
+#endif
 #include "i_system.h"
 #include "i_video.h"
 #include "hardware/oglrenderer.hpp"
@@ -589,7 +593,7 @@ static void UseMode(int width, int height, int window)
         int w = 0, h = 0;
         I_GetDesktopResolution(w, h);
         if (w == width && h == height)
-            cv_borderless_size.Set(cv_borderless_size.defaultvalue);
+            cv_borderless_size.Set("Screen");
         else
             cv_borderless_size.Set((std::to_string(width) + "x" + std::to_string(height)).c_str());
         vid.setmodeneeded = 1; // any
@@ -1013,6 +1017,18 @@ static std::vector<Item> OptionItems(int tab)
     switch (tab)
     {
         case TAB_CONTROLLER:
+            if (I_HasTouch())
+            {
+                r.push_back(Choice("Touch controls",
+                                   "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
+                                   "while you play with a controller or keyboard.",
+                                   p.touch_show, {"Off", "Automatic", "On"}, LocalPlayerInfo().touch_show,
+                                   Setter(0, &LocalPlayerInfo::touch_show)));
+                r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch_turning, 25, 300,
+                                   25, 100, Setter(0, &LocalPlayerInfo::touch_turning), "%"));
+                r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch_look,
+                                   OFF_ON, 0, Setter(0, &LocalPlayerInfo::touch_look)));
+            }
             r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
                                p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
             r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
@@ -1067,6 +1083,11 @@ static std::vector<Item> OptionItems(int tab)
                                                      "Takes effect at the next start."));
             r.back().reset = nullptr; // its default is what was chosen earlier
             r.back().standard.clear();
+#ifdef __ANDROID__
+            r.back().off = true;
+            r.back().value = "Software";
+            r.back().help = "The OpenGL renderer does not run on Android yet.";
+#endif
             r.push_back(OpenGLOnly(Var("Quality", cv_glquality,
                                        "Texture filtering, lights, shadows and fog in one step. The pages below "
                                        "have them one by one.")));
@@ -2052,6 +2073,13 @@ static std::vector<Item> GameItems()
         };
         r.push_back(i);
     }
+#ifdef __ANDROID__
+    r.push_back(Link("Add games", "Choose WAD files on this device.", [] {
+        SaveSettings();
+        I_AndroidAddGames();
+    }));
+    return r;
+#endif
     r.push_back(Link("Add games", "Where to put them.", [] {
         M_Say("Games from Steam are found by themselves.\nPut other IWAD files, doom2.wad for example, in the folder of "
               "Doom Legacy. They show here the next time it starts.");

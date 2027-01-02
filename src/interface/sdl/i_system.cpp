@@ -108,6 +108,10 @@ extern SDL_Window* GetSDLWindow();
 #include "m_misc.h"
 
 #include "i_handover.h"
+#include "i_touch.h"
+#ifdef __ANDROID__
+#include "i_android.h"
+#endif
 #include "i_pad.h"
 #include "i_sound.h"
 #include "i_system.h"
@@ -257,6 +261,7 @@ static int xlatekey(SDL_Keycode sym)
         case SDLK_SCROLLLOCK: return KEY_SCROLLLOCK;
         case SDLK_NUMLOCKCLEAR: return KEY_NUMLOCK;
         case SDLK_PRINTSCREEN: return KEY_PRINT;
+        case SDLK_AC_BACK:   return KEY_ESCAPE; // the back gesture or button of Android
 
         default: break;
     }
@@ -318,6 +323,11 @@ static bool SteamRuns()
 
 void I_StartTyping(float x, float y, float w, float h)
 {
+#ifdef __ANDROID__
+    if (!typing && !SDL_HasKeyboard())
+        typing = SDL_StartTextInput(GetSDLWindow()); // the letters come as keys too
+    return;
+#endif
     if (typing || real_keyboard || !I_OnSteamDeck() || !SteamRuns())
         return;
     // Steam keeps the keyboard off the text, so say where in the window that is
@@ -334,6 +344,12 @@ void I_StartTyping(float x, float y, float w, float h)
 
 void I_StopTyping()
 {
+#ifdef __ANDROID__
+    if (typing)
+        SDL_StopTextInput(GetSDLWindow());
+    typing = false;
+    return;
+#endif
     if (typing)
         SDL_OpenURL("steam://close/keyboard");
     typing = false;
@@ -422,7 +438,10 @@ void I_GetEvent()
                 // Corresponding ASCII char, if applicable (for console etc.), otherwise zero.
                 event.data2 = KeyUnicode(inputEvent.key.key, inputEvent.key.mod);
                 if (sym >= 'a' && sym <= 'z' && !typing)
+                {
                     real_keyboard = true;
+                    I_TouchPutAway();
+                }
 
                 D_PostEvent(&event);
             }
@@ -442,7 +461,8 @@ void I_GetEvent()
             case SDL_EVENT_FINGER_MOTION:
             case SDL_EVENT_FINGER_UP:
             case SDL_EVENT_FINGER_CANCELED:
-                Finger(inputEvent.tfinger);
+                if (!I_TouchEvent(inputEvent))
+                    Finger(inputEvent.tfinger);
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
@@ -541,6 +561,11 @@ void I_GetEvent()
 
             case SDL_EVENT_QUIT:
                 I_Quit();
+                break;
+
+            case SDL_EVENT_RENDER_DEVICE_RESET:
+                // Android has taken the picture's texture away while another app was in front
+                vid.setmodeneeded = vid.modenum + 1;
                 break;
 
             default:
@@ -845,6 +870,17 @@ void I_SysInit()
 #endif
     }
 
+#ifdef __ANDROID__
+    // the system may end a game that is not in front without asking
+    SDL_AddEventWatch(
+        [](void *, SDL_Event *e) {
+            if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND && SDL_IsMainThread())
+                M_SaveConfig(NULL);
+            return true;
+        },
+        NULL);
+#endif
+
     // a finger is not a mouse: it would turn the player and shoot
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 
@@ -966,7 +1002,9 @@ bool I_PointerScript(const std::string &command)
     float v[4]{};
     const char *at = command.c_str();
     const bool swipe = command.compare(0, 6, "swipe:") == 0, tap = command.compare(0, 4, "tap:") == 0;
-    const int wanted = swipe ? 4 : 2;
+    const bool finger = command.compare(0, 7, "finger:") == 0 || command.compare(0, 5, "drag:") == 0 ||
+                        command.compare(0, 5, "lift:") == 0;
+    const int wanted = swipe ? 4 : finger ? 3 : 2;
     for (int i = 0; i < wanted; i++)
     {
         at = strchr(at, ':');
@@ -977,6 +1015,16 @@ bool I_PointerScript(const std::string &command)
 
     SDL_Event e;
     SDL_zero(e);
+    if (finger)
+    {
+        e.tfinger.fingerID = SDL_FingerID(v[0] * 1000 + 0.5f) + 1;
+        e.tfinger.x = v[1];
+        e.tfinger.y = v[2];
+        e.type = command.compare(0, 7, "finger:") == 0 ? SDL_EVENT_FINGER_DOWN
+                 : command.compare(0, 5, "drag:") == 0 ? SDL_EVENT_FINGER_MOTION
+                                                       : SDL_EVENT_FINGER_UP;
+        return SDL_PushEvent(&e);
+    }
     if (swipe || tap)
     {
         e.tfinger.fingerID = 1;
@@ -1068,6 +1116,10 @@ std::string I_ProgramName()
 /// Everything is saved and closed: start the program again.  Returns if that did not work.
 static void StartAgain()
 {
+#ifdef __ANDROID__
+    fflush(NULL);
+    I_AndroidRestart(start_again);
+#endif
     const std::string program = I_ProgramName();
     std::vector<const char *> argv(1, program.c_str());
     for (const std::string &a : start_again)
@@ -1114,6 +1166,10 @@ void I_Quit()
         StartAgain();
         _exit(1);
     }
+#ifdef __ANDROID__
+    fflush(NULL);
+    I_AndroidQuit();
+#endif
 #ifndef __APPLE_CC__
     // on Mac OS X it's pointless
     ShowEndTxt();
