@@ -107,7 +107,7 @@ for abi in "$@"; do
     echo "== the game for $abi"
     cmake "${android[@]}" -S "$src" -B "$out/$abi/game" -DBUILD_TESTING=OFF -DGLEW_ROOT_DIR="$out/src/glew" \
         -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$out/$abi/game" --target doomlegacy
+    cmake --build "$out/$abi/game" --target doomlegacy -- -k 0
 
     mkdir -p "$out/jniLibs/$abi"
     cp "$lib"/lib/lib{SDL3,SDL3_mixer,fluidsynth}.so "$out/jniLibs/$abi/"

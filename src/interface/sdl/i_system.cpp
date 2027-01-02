@@ -866,9 +866,19 @@ touch::Pad &I_Touch()
 
 bool I_HasTouch()
 {
+#ifdef __ANDROID__
+    return true;
+#else
+    // SDL lists the mouse and the pen here too
     int n = 0;
-    SDL_free(SDL_GetTouchDevices(&n));
-    return n > 0;
+    bool found = false;
+    SDL_TouchID *const ids = SDL_GetTouchDevices(&n);
+    for (const SDL_TouchID *id = ids; n > 0; n--, id++)
+        found = found || (*id != SDL_MOUSE_TOUCHID && *id != SDL_PEN_TOUCHID &&
+                          SDL_GetTouchDeviceType(*id) == SDL_TOUCH_DEVICE_DIRECT);
+    SDL_free(ids);
+    return found;
+#endif
 }
 
 /// initialize SDL
