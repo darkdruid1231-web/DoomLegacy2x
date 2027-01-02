@@ -30,6 +30,9 @@ white cross, and clears the mark again: every player has one, on a map of their 
 players every arrow has its player's colour. The left stick
 still walks, but the controller does not turn or fire until **Y** closes it.
 
+No button opens the console, and any button closes it. On a Steam Deck the console key is off as well,
+until **Options > Menus > Console key** switches it on.
+
 The menu also works by touch: tap an item to choose it, tap or drag a slider, swipe a long
 menu, and tap **BACK** at the top left to leave. A tap on the title screen opens it.
 
