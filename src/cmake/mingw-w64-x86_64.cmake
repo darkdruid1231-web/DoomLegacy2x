@@ -9,9 +9,16 @@ set(CMAKE_C_COMPILER   x86_64-w64-mingw32-gcc-posix)
 set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++-posix)
 set(CMAKE_RC_COMPILER  x86_64-w64-mingw32-windres)
 
+# Deps staging area: the MINGW_DEPS environment variable, or ~/mingw-deps.
+if(DEFINED ENV{MINGW_DEPS})
+  set(MINGW_DEPS "$ENV{MINGW_DEPS}")
+else()
+  set(MINGW_DEPS "$ENV{HOME}/mingw-deps")
+endif()
+
 # Tell CMake's find_* commands to look in our deps staging area AND the MinGW sysroot.
 # Deps staging area has SDL2, GLEW, PNG, JPEG, ZLIB, ENet copied from MSYS2.
-set(CMAKE_FIND_ROOT_PATH /home/geoffrey/mingw-deps /usr/x86_64-w64-mingw32)
+set(CMAKE_FIND_ROOT_PATH "${MINGW_DEPS}" /usr/x86_64-w64-mingw32)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
@@ -32,6 +39,6 @@ set(CMAKE_SKIP_RPATH TRUE)
 
 # pkg-config: point at our staging area's .pc files.
 set(PKG_CONFIG_EXECUTABLE    /usr/bin/pkg-config)
-set(ENV{PKG_CONFIG_PATH}     /home/geoffrey/mingw-deps/lib/pkgconfig)
-set(ENV{PKG_CONFIG_LIBDIR}   /home/geoffrey/mingw-deps/lib/pkgconfig)
+set(ENV{PKG_CONFIG_PATH}     "${MINGW_DEPS}/lib/pkgconfig")
+set(ENV{PKG_CONFIG_LIBDIR}   "${MINGW_DEPS}/lib/pkgconfig")
 set(ENV{PKG_CONFIG_SYSROOT_DIR} "")
