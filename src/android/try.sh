@@ -32,6 +32,46 @@ trap finish EXIT
 
 picture() { adb exec-out screencap -p > "$out/$1.png"; }
 running() { adb shell pidof "$app" > /dev/null || { echo "the game has stopped $1" >&2; exit 1; }; }
+# OpenGL on the emulator can take tens of seconds to finish a frame while a map loads.
+wait_drawn() { # $1 picture name, $2 seconds
+    local name=$1 left=$2
+    while [ "$left" -gt 0 ]; do
+        picture "$name"
+        python3 - "$out/$name.png" <<'P' && return 0
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("L")
+w, h = im.size
+# skip the status bar; a black frame is the game still loading
+pix = list(im.crop((0, 40, w, h - 40)).getdata())
+lit = sum(1 for p in pix if p > 12)
+sys.exit(0 if lit * 20 > len(pix) else 1)
+P
+        sleep 5
+        left=$((left - 5))
+        running "while waiting for $name"
+    done
+    echo "the $name picture stayed black" >&2
+    exit 1
+}
+wait_changed() { # $1 old picture, $2 new picture, $3 seconds
+    local old=$1 new=$2 left=$3
+    while [ "$left" -gt 0 ]; do
+        picture "$new"
+        python3 - "$out/$old.png" "$out/$new.png" <<'P' && return 0
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(f).convert("L").resize((240, 108)) for f in sys.argv[1:])
+n = sum(ImageChops.difference(a, b).histogram()[24:]) * 1000 // (240 * 108)
+sys.exit(0 if n >= 60 else 1)
+P
+        sleep 3
+        left=$((left - 3))
+        running "while waiting for $new"
+    done
+    echo "$new still looks like $old" >&2
+    exit 1
+}
 differ() { # so many of a thousand pixels changed by more than a little
     python3 - "$out/$1.png" "$out/$2.png" <<'P'
 import sys
@@ -58,7 +98,7 @@ sleep 20 # a system that has just started still changes its settings, and that r
 start_game
 sleep 35
 running "while it started"
-picture title
+wait_drawn title 60
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$out/title.png').size)")
 echo "the screen is $w x $h"
 [ "$w" -gt "$h" ] || { echo "not in landscape" >&2; exit 1; }
@@ -67,8 +107,7 @@ echo "the screen is $w x $h"
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
 adb shell input tap $(at 500 500)
 adb shell input keyevent KEYCODE_ENTER
-sleep 3
-picture menu
+wait_changed title menu 30
 running "in the menu"
 python3 - "$out/menu.png" <<'P' # a padded row pitch shears every later row sideways
 import sys
@@ -102,9 +141,9 @@ else
 fi
 sleep 20
 running "in the level"
-picture level
+wait_drawn level 90
 # the stick is held for a while
-adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 2"
+adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 8"
 picture walking
 adb shell "input motionevent UP $(at 120 450)"
 differ level walking
