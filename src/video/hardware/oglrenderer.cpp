@@ -741,6 +741,7 @@ void OGLRenderer::DrawLightRun(const std::vector<OvlVert> &v) const
 void OGLRenderer::FindLiquids()
 {
     liquids.NoFalls();
+    liquids_move = false;
     if (!cv_grliquids.value || (mp->liquids.level && mp->liquids.level == liquid_level))
         return;
     if (!mp->liquids.level)
@@ -853,6 +854,8 @@ void OGLRenderer::DrawLiquids(const int (&port)[4])
     {
         safe::ActiveTexture(GL_TEXTURE5);
         const unsigned ripples = waters.Ripples();
+        if (mp->liquids.swamp)
+            liquids.Trail(mp->trail, now, x, y);
         liquids_move = liquids.Begin(port, now, mp->liquids, ripples);
         safe::ActiveTexture(GL_TEXTURE0);
         DrawBuckets(2);
@@ -912,7 +915,15 @@ void OGLRenderer::BatchFlush(bool transparent) const
         }
     }
     if (!transparent)
+    {
         DrawBuckets(0);
+        // The liquids come after the sprites.  Until then their old pictures are there, for the soft edges of
+        // the sprites to blend with, but not in the depth.
+        safe::DepthMask(GL_FALSE);
+        DrawBuckets(2);
+        DrawBuckets(1);
+        safe::DepthMask(GL_TRUE);
+    }
 
     // 2. additive dynamic-light overlays over the finished opaque surfaces
     if (!transparent && !ovl_batch.at(0).empty())

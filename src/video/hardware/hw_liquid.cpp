@@ -16,6 +16,8 @@
 /// Everything is worked out from the place in the level, so the surface goes on from one sector to the next
 /// and does not repeat every 64 units.
 
+#include <cmath>
+
 #include "safe/gl.h"
 #include <GL/glew.h>
 
@@ -63,6 +65,8 @@ static const char head_src[] =
     "in vec4 v_color;\n"
     "in vec2 v_picture;\n"
     "uniform sampler2D uPicture; // of the game\n"
+    "uniform sampler2D uSteps;   // through algae: how far outside of the gap, how fresh it is\n"
+    "uniform vec4 uTrail;        // from the world to uSteps\n"
     "uniform vec4 uFall;         // a wall: its foot, its top, how wide the picture is, foam where it lands. Width 0: a floor\n";
 
 static const char tools_src[] =
@@ -290,6 +294,49 @@ static const char water_src[] =
     "    return mix(c, vec3(0.17, 0.14, 0.08) * (0.5 + light), flakes * 0.7);\n"
     "}\n";
 
+static const char swamp_src[] =
+    "// small leaves side by side: how far its middle is, and the number of the leaf\n"
+    "vec2 Leaf(vec2 p) {\n"
+    "    vec2 i = floor(p), f = p - i, best = vec2(9.0, 0.0);\n"
+    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
+    "        vec2 g = vec2(x, y);\n"
+    "        float d = length(g + 0.5 + 0.38 * sin(6.28 * Two(ivec2(i + g))) - f);\n"
+    "        if (d < best.x) best = vec2(d, Dice(ivec2(i + g)).r);\n"
+    "    }\n"
+    "    return best;\n"
+    "}\n"
+    "// dead black water under a skin of duckweed.  Whoever wades in parts it.\n"
+    "vec3 Swamp(vec2 w, float shore, float light, vec3 view, mat3 to_eye, vec2 ahead, float far_off) {\n"
+    "    float t = uTime;\n"
+    "    vec3 rings = Rings(w);\n"
+    "    vec2 at = (w - uTrail.xy) * uTrail.z, trail = vec2(20.0, 0.0);\n"
+    "    if (uTrail.z > 0.0 && all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0)))) trail = texture(uSteps, at).rg;\n"
+    "    float edge = trail.r + (Clouds(w / 17.0, 4) - 0.5) * 15.0;\n"
+    "    float open = smoothstep(3.5, -3.5, edge), rim = exp(-pow((edge - 6.0) / 6.0, 2.0)) * trail.g;\n"
+    "    vec2 a = w + rings.xy * 25.0;\n"
+    "    float mat = Clouds(a / 88.0 + vec2(3.1, 1.7), 5) + 0.34 * (Clouds(a / 15.0, 4) - 0.5);\n"
+    "    float cover = smoothstep(0.27, 0.35, mat) * (1.0 - open), loose = smoothstep(0.15, 0.3, mat) * (1.0 - open * 0.82);\n"
+    "    vec2 small = Leaf(a / 1.9), big = Leaf(a / 4.1 + 31.0);\n"
+    "    float near = smoothstep(230.0, 70.0, far_off), leaf = smoothstep(0.46, 0.30, small.x);\n"
+    "    float leaf2 = smoothstep(0.40, 0.26, big.x) * step(0.55, big.y);\n"
+    "    vec4 seen = Shine(Slopes(w / 90.0 + t * 0.02) * 0.006 + rings.xy, view, to_eye, 0.06, 0.84, 3.4);\n"
+    "    vec3 water = mix(vec3(0.010, 0.014, 0.007) * (0.6 + light), seen.rgb * vec3(0.62, 0.72, 0.55), seen.a * 0.8);\n"
+    "    vec3 green = mix(vec3(0.070, 0.125, 0.022), vec3(0.20, 0.285, 0.060), small.y) * (0.75 + 0.5 * Clouds(a / 40.0, 4));\n"
+    "    vec3 thick = mix(vec3(0.075, 0.118, 0.026), vec3(0.175, 0.245, 0.055), Clouds(a / 9.0, 4));\n"
+    "    vec3 skin = mix(thick, mix(thick * 0.55, green, leaf), near);\n"
+    "    skin = mix(skin, vec3(0.27, 0.34, 0.09), leaf2 * 0.45 * near);\n"
+    "    skin *= 1.0 - 0.28 * smoothstep(0.52, 0.70, Clouds(a / 60.0 + 20.0, 4));\n"
+    "    skin = mix(skin, vec3(0.25, 0.19, 0.07), 0.55 * smoothstep(0.56, 0.68, Clouds(a / 34.0 + 50.0, 4)));\n"
+    "    float lit = 0.34 + 0.95 * light;\n"
+    "    skin *= lit * (1.0 + dot(rings.xy, ahead) * 5.0);\n"
+    "    float single = leaf * step(0.80, small.y + 0.25 * loose - 0.1) * near * (1.0 - cover) * (1.0 - 0.5 * open);\n"
+    "    vec3 c = mix(mix(water, skin, cover), green * lit, single * 0.9);\n"
+    "    c = mix(c, skin * 1.35, rim * (1.0 - open) * 0.4);\n"
+    "    c *= 1.0 - 0.25 * smoothstep(0.25, 0.0, abs(cover - 0.45)) * (1.0 - open);\n"
+    "    c += length(Bubbles(w / 90.0, t * 0.5, 0.86).xy) * vec3(0.03, 0.04, 0.015) * (1.0 - cover);\n"
+    "    return c * mix(1.0, 0.55, smoothstep(12.0, 0.0, shore));\n"
+    "}\n";
+
 static const char fall_src[] =
     "// noise that fades where it is finer than a pixel\n"
     "float Fine(vec2 p) {\n"
@@ -419,6 +466,7 @@ static const char main_src[] =
     "        light *= mix(0.5, 1.0, fade);\n"
     "        vec2 ahead = normalize((transpose(to_eye) * -view).xy + 0.0001);\n"
     "        if (uLiquid == 5) color = Blood(w, shore, light, view, to_eye, ahead);\n"
+    "        else if (uLiquid == 8) color = Swamp(w, shore, light, view, to_eye, ahead, far_off);\n"
     "        else if (uLiquid == 6) color = Silt(w, shore, light, view, to_eye, ahead, far_off);\n"
     "        else color = Water(w, flow, light, view, to_eye, ahead, far_off, uLiquid == 4 ? 1.0 : 0.0);\n"
     "    }\n"
@@ -598,6 +646,7 @@ void LiquidSurfaces::ForgetGL()
     Forget(noise_tex);
     Forget(shore_tex);
     Forget(light_tex);
+    Forget(step_tex);
     scene_w = scene_h = 0;
     new_shore = new_light = true;
 }
@@ -608,7 +657,7 @@ bool LiquidSurfaces::Ready()
         return prog && glow_prog;
     tried = true;
     prog = Program(vert_src, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + web_src + WaterSurfaces::Waves() +
-                                 lava_src + acid_src + water_src + fall_src + main_src);
+                                 lava_src + acid_src + water_src + swamp_src + fall_src + main_src);
     glow_prog = Program(glow_vert_src, std::string(glow_src) + tools_src + web_src + glow_main_src);
     if (!prog || !glow_prog)
         return false;
@@ -628,6 +677,8 @@ bool LiquidSurfaces::Ready()
     at_place = safe::GetUniformLocation(id, "uPlace");
     at_way = safe::GetUniformLocation(id, "uWay");
     at_fall = safe::GetUniformLocation(id, "uFall");
+    at_trail = safe::GetUniformLocation(id, "uTrail");
+    safe::Uniform1i(safe::GetUniformLocation(id, "uSteps"), 6);
     safe::Uniform1i(safe::GetUniformLocation(id, "uPicture"), 0);
     const GLuint light = glow_prog;
     safe::UseProgram(light);
@@ -775,6 +826,60 @@ void LiquidSurfaces::UseFall(int number) const
     safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     safe::Uniform1i(at_liquid, f.liquid);
     safe::Uniform4f(at_fall, f.foot, f.top, f.wide, f.foam);
+}
+
+/// From 0 to 1 as x goes from a to b.
+static float Ease(float a, float b, float x)
+{
+    const float k = std::min(std::max((x - a) / (b - a), 0.0f), 1.0f);
+    return k * k * (3 - 2 * k);
+}
+
+void LiquidSurfaces::Trail(const std::vector<WaterRing> &steps, float time, float eye_x, float eye_y)
+{
+    const int wide = 160; // cells
+    const float cell = 8, left = (std::floor(eye_x / cell) - wide / 2) * cell, low = (std::floor(eye_y / cell) - wide / 2) * cell;
+    std::vector<float> px;
+    for (const WaterRing &s : steps)
+    {
+        const float age = time - s.born / float(TICRATE), x = (s.x - left) / cell - 0.5f, y = (s.y - low) / cell - 0.5f;
+        // the gap is as wide as somebody's body, and closes slowly
+        const float gap = (25 - 8 * Ease(3, 9, age)) * (1 - Ease(8, LiquidMap::TRAIL, age)), fresh = 1 - Ease(5, 15, age);
+        if (age < 0 || gap < 1 || x < -6 || y < -6 || x > wide + 6 || y > wide + 6)
+            continue;
+        if (px.empty())
+            for (int i = 0; i < wide * wide; i++)
+            {
+                px.push_back(20);
+                px.push_back(0);
+                px.push_back(0);
+                px.push_back(0);
+            }
+        for (int r = std::max(0, int(y) - 5); r <= std::min(wide - 1, int(y) + 6); r++)
+            for (int c = std::max(0, int(x) - 5); c <= std::min(wide - 1, int(x) + 6); c++)
+            {
+                const float outside = std::hypot(c - x, r - y) * cell - gap;
+                const size_t i = size_t(r * wide + c) * 4;
+                if (outside < px.at(i))
+                {
+                    px.at(i) = outside;
+                    px.at(i + 1) = fresh;
+                }
+            }
+    }
+    if (!Ready())
+        return;
+    safe::UseProgram(prog);
+    safe::Uniform4f(at_trail, left, low, px.empty() ? 0 : 1 / (cell * wide), 0);
+    if (px.empty())
+        return;
+    safe::ActiveTexture(GL_TEXTURE6);
+    if (!step_tex)
+        step_tex = NewTexture();
+    safe::BindTexture(GL_TEXTURE_2D, step_tex);
+    safe::TexPixels(wide, wide, px);
+    Smooth();
+    safe::ActiveTexture(GL_TEXTURE0);
 }
 
 bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map, unsigned ripples)

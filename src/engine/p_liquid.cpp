@@ -25,6 +25,8 @@ int LiquidOfFlat(const std::string &name)
     // the last figure counts the pictures of the animation
     const std::string stem = name.substr(0, name.size() - 1);
     const char last = name.back();
+    if (name == "X_009" || name == "X_010" || name == "X_011")
+        return LIQUID_SWAMP;
     if (last < '1' || last > '9')
         return LIQUID_NONE;
     if (stem == "NUKAGE")
@@ -35,6 +37,8 @@ int LiquidOfFlat(const std::string &name)
         return LIQUID_BLUE;
     if (stem == "FLTWAWA" || stem == "FLTFLWW" || stem == "SWATER")
         return LIQUID_WATER;
+    if (stem == "FLTSLUD")
+        return LIQUID_SWAMP;
     if (stem == "BLOOD")
         return LIQUID_BLOOD;
     if (stem == "RROCK0" && last >= '5' && last <= '8')
@@ -94,6 +98,7 @@ bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &
 {
     liquid_of = liquids;
     pool_of.assign(liquids.size(), -1);
+    swamp = std::find(liquids.begin(), liquids.end(), int(LIQUID_SWAMP)) != liquids.end();
     pools.clear();
     spots.clear();
     lights.clear();
@@ -410,7 +415,7 @@ void LiquidMap::Shine(const std::vector<line_t> &lines, const std::vector<int> &
     for (size_t k = 0; k < pools.size(); k++)
     {
         pool_t p = pools.at(k);
-        p.lights = p.liquid != LIQUID_BLOOD && p.liquid != LIQUID_SILT && all.at(k) > 0 &&
+        p.lights = p.liquid != LIQUID_BLOOD && p.liquid != LIQUID_SILT && p.liquid != LIQUID_SWAMP && all.at(k) > 0 &&
                    (p.place != LAKE || p.liquid == LIQUID_ACID || dark.at(k) > all.at(k) / 2);
         any = any || p.lights;
         pools.at(k) = p;

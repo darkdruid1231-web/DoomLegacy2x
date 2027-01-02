@@ -41,6 +41,10 @@ TEST(Liquid, KnowsThePictures)
     EXPECT_EQ(LIQUID_BLOOD, LiquidOfFlat("BLOOD3"));
     EXPECT_EQ(LIQUID_SILT, LiquidOfFlat("SLIME08"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("SLIME09"));
+    EXPECT_EQ(LIQUID_SWAMP, LiquidOfFlat("FLTSLUD2"));
+    EXPECT_EQ(LIQUID_SWAMP, LiquidOfFlat("X_009"));
+    EXPECT_EQ(LIQUID_SWAMP, LiquidOfFlat("X_010"));
+    EXPECT_EQ(LIQUID_BLOOD, LiquidOfFlat("X_012"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("FLOOR7_1"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("LAVA"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat(""));

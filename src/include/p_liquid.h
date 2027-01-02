@@ -31,7 +31,7 @@ enum liquid_t
     LIQUID_BLOOD = 5,
     LIQUID_SILT = 6, ///< brown water
     LIQUID_ROCK = 7, ///< none, but rock with something red in its cracks: blood where blood drips from above
-    LIQUID_SWAMP = 8,  ///< green sludge, so far only on walls
+    LIQUID_SWAMP = 8,  ///< stagnant, under a skin of algae
     LIQUID_CRACKS = 9, ///< a wall of dark rock that glows in its cracks
 };
 
@@ -101,6 +101,8 @@ class LiquidMap
     };
 
     static constexpr float NO_LIGHT = 9999;
+    static constexpr size_t STEPS = 600; ///< through algae, that are remembered
+    static constexpr unsigned TRAIL = 17; ///< seconds until the algae have closed again
     static constexpr float LIGHT = 480; ///< no light goes farther
     /// Where a sector carries what is in it, for those that do
     struct current_t
@@ -137,6 +139,7 @@ class LiquidMap
     unsigned level = 0; ///< a number of the renderer's own for it, 0 if nobody has looked for liquids here
     float left = 0, low = 0, cell = 16;
     int columns = 0, rows = 0;
+    bool swamp = false; ///< there is one
     std::vector<WaterFlow::spot_t> spots; ///< where it flows, its foam, and how far the bank is
     std::vector<light_t> lights;          ///< at each spot, empty if there is none at all
     std::vector<lit_t> lit;
