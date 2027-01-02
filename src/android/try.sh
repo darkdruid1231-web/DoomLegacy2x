@@ -66,6 +66,7 @@ echo "the screen is $w x $h"
 # X and Y in thousandths of the screen
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
 adb shell input tap $(at 500 500)
+adb shell input keyevent KEYCODE_ENTER
 sleep 3
 picture menu
 running "in the menu"

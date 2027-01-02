@@ -3098,6 +3098,17 @@ void OGLRenderer::RenderPlayerView(PlayerInfo *player)
         // This simple sky rendering algorithm uses 2D mode. We should
         // probably do something more fancy in the future.
         DrawSimpleSky();
+#ifdef __ANDROID__
+        static bool said_sky = false;
+        if (!said_sky)
+        {
+            said_sky = true;
+            GLint vp[4] = {0, 0, 0, 0};
+            safe::GetIntegerv(GL_VIEWPORT, vp);
+            CONS_Printf("Android sky viewport %d %d %d %d generated %d\n", vp[0], vp[1], vp[2], vp[3],
+                        UseGeneratedSky() ? 1 : 0);
+        }
+#endif
 
         if (stack_last.count(player->number) && stack_last.at(player->number) >= 0 &&
             stack_last.at(player->number) < int(mp->stacks.size()))

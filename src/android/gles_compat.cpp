@@ -355,7 +355,8 @@ void bind_client(GLuint index, const ClientArray &a, GLint first, GLsizei count,
     else
     {
         const char *base = static_cast<const char *>(a.ptr) + first * stride;
-        const GLsizeiptr bytes = GLsizeiptr(count) * stride;
+        const int packed = a.size * type_size(a.type);
+        const GLsizeiptr bytes = count > 0 ? GLsizeiptr(count - 1) * stride + packed : 0;
         glBindBuffer(GL_ARRAY_BUFFER, client_vbo[slot]);
         glBufferData(GL_ARRAY_BUFFER, bytes, base, GL_STREAM_DRAW);
         glVertexAttribPointer(index, a.size, a.type, norm, a.stride, 0);
