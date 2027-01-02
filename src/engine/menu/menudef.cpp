@@ -196,6 +196,13 @@ struct Tokeniser
         return t.str;
     }
 
+    // The MENUDEF lump writes enabled_if after a comma.  Skip that comma when it is there.
+    void SkipComma()
+    {
+        if (Peek().type == Token::T_COMMA)
+            Next();
+    }
+
     // Expect a comma
     bool ExpectComma(const char *ctx)
     {
@@ -314,6 +321,7 @@ static WidgetPanel *ParseOptionMenu(Tokeniser &tok)
                 continue;
             }
             OptionWidget *w = new OptionWidget(strdup(label.c_str()), cv, 0, false);
+            tok.SkipComma();
             Token ei = tok.Peek();
             if (ei.type == Token::T_WORD && IEquals(ei.str, "enabled_if"))
             {
@@ -363,6 +371,7 @@ static WidgetPanel *ParseOptionMenu(Tokeniser &tok)
                 continue;
             }
             SliderWidget *w = new SliderWidget(strdup(label.c_str()), cv, false);
+            tok.SkipComma();
             Token ei = tok.Peek();
             if (ei.type == Token::T_WORD && IEquals(ei.str, "enabled_if"))
             {
@@ -394,6 +403,7 @@ static WidgetPanel *ParseOptionMenu(Tokeniser &tok)
                 continue;
             }
             TextInputWidget *w = new TextInputWidget(strdup(label.c_str()), cv, nullptr);
+            tok.SkipComma();
             Token ei = tok.Peek();
             if (ei.type == Token::T_WORD && IEquals(ei.str, "enabled_if"))
             {
@@ -421,6 +431,7 @@ static WidgetPanel *ParseOptionMenu(Tokeniser &tok)
                 tok.Next(); // consume the target string
             }
             ButtonWidget *w = new ButtonWidget(strdup(label.c_str()), false);
+            tok.SkipComma();
             Token ei = tok.Peek();
             if (ei.type == Token::T_WORD && IEquals(ei.str, "enabled_if"))
             {

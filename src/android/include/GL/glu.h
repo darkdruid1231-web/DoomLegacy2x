@@ -1,4 +1,4 @@
-// Android has no such file.  What the renderer uses of it, see gl_none.cpp.
+// Android has no such file.  What the renderer uses of it is in gles_compat.cpp.
 #ifndef glu_h_for_android
 #define glu_h_for_android 1
 

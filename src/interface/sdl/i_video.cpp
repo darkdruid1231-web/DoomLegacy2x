@@ -801,7 +801,13 @@ int I_SetVideoMode(int modeNum)
         // Borderless: the window has the desktop resolution, a smaller picture is enlarged to it
         int w = 0, h = 0;
         I_GetDesktopResolution(vid.width, vid.height);
-        if (BorderlessSize(vid.width, vid.height, w, h) && w >= BASEVIDWIDTH && h >= BASEVIDHEIGHT &&
+#ifdef __ANDROID__
+        // OpenGL fills the phone. Software still draws a part of it and enlarges that.
+        const bool shrink = rendermode != render_opengl;
+#else
+        const bool shrink = true;
+#endif
+        if (shrink && BorderlessSize(vid.width, vid.height, w, h) && w >= BASEVIDWIDTH && h >= BASEVIDHEIGHT &&
             w <= vid.width && h <= vid.height)
         {
             stretched = w != vid.width || h != vid.height;
@@ -901,7 +907,21 @@ int I_SetVideoMode(int modeNum)
     else
     {
         if (!oglrenderer->InitVideoMode(vid.width, vid.height, dispmode))
+        {
+#ifdef __ANDROID__
+            CONS_Printf("OpenGL ES could not start (%s), using the software renderer.\n", SDL_GetError());
+            delete oglrenderer;
+            oglrenderer = NULL;
+            rendermode = render_soft;
+            ApplySoftwareBpp();
+            sdlWindow = NULL;
+            if (!CreateSoftwareWindow(dispmode, 0))
+                I_Error("Could not set vidmode: %s\n", SDL_GetError());
+            vid.direct[0] = 1;
+#else
             I_Error("Could not set OpenGL vidmode.\n");
+#endif
+        }
     }
 
     // Flush stale SDL events (resize, focus, etc.) generated during window
@@ -979,7 +999,11 @@ void I_RegisterRendererVar()
 /// What the menu's choice comes to on this computer.
 static bool ChosenOpenGL()
 {
+#ifdef __ANDROID__
+    return renderer_choice != 1; // Default and OpenGL; Software is 1
+#else
     return renderer_choice ? renderer_choice == 2 : I_OnSteamDeck();
+#endif
 }
 
 static void Renderer_OnChange()
@@ -1010,9 +1034,6 @@ static void Renderer_OnChange()
 
 bool I_WantOpenGL()
 {
-#ifdef __ANDROID__
-    return false; // it has OpenGL ES, and the renderer wants the other one
-#endif
     if (M_CheckParm("-opengl"))
         return true;
     // frame dumps have always been of the software renderer unless told otherwise
@@ -1025,6 +1046,11 @@ bool I_WantOpenGL()
 /// Can a window with OpenGL be opened at all?
 static bool OpenGLWorks()
 {
+#ifdef DL_GLES
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
     SDL_Window *win = SDL_CreateWindow("Doom Legacy", 320, 200, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     SDL_GLContext ctx = win ? SDL_GL_CreateContext(win) : NULL;
     const bool works = ctx != NULL;

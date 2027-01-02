@@ -39,6 +39,9 @@
 #endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#ifdef DL_GLES
+#include "gles_compat.h"
+#endif
 
 // Compatibility macros for SDL1/SDL2 screen dimension access
 // SDL2 uses SDL_GetWindowSize which takes two pointers
@@ -2550,9 +2553,15 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 
     // Request OpenGL 3.3 compatibility profile (unlocks modern features while
     // keeping legacy fixed-function calls working during the transition)
+#ifdef DL_GLES
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+#endif
 
     // We just try to create the window, fullscreen is set once it exists.  Some drivers refuse
     // the smoothing with the window, others only with the context: then fewer samples are tried.
@@ -2606,6 +2615,9 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" GLEW initialization failed: %s\n", glewGetErrorString(glewErr));
         return false;
     }
+#ifdef DL_GLES
+    GlesCompatInit();
+#endif
 
     int cbpp = 24; // Assume 24-bit for SDL2
 
@@ -2619,7 +2631,14 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" OpenGL vendor:   %s\n", safe::GetString(GL_VENDOR));
         CONS_Printf(" OpenGL renderer: %s\n", safe::GetString(GL_RENDERER));
         const char *str = reinterpret_cast<const char *>(safe::GetString(GL_VERSION));
+#ifdef DL_GLES
+        const char *digits = str;
+        while (digits && *digits && (*digits < '0' || *digits > '9'))
+            digits++;
+        glversion = digits ? strtof(digits, NULL) : 0;
+#else
         glversion = str ? strtof(str, NULL) : 0;
+#endif
         CONS_Printf(" OpenGL version:  %s\n", str);
     }
     // Windows without a graphics driver offers 1.1, where the functions called below do not exist

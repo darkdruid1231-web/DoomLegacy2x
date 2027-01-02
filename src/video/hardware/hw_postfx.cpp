@@ -855,6 +855,11 @@ void PostFX::Resize(int w, int h)
 bool PostFX::IsActive() const
 {
     if (!fbo_ready) return false;
+#ifdef DL_GLES
+    // OpenGL ES copies depth only between buffers of the same kind, and that of the screen is another: with the level
+    // in the scene buffer the shadows and the soft edges can read its depth.
+    return true;
+#endif
     // reflections and the light pass need deferred rendering (cv_grdeferred)
     return cv_grbloom.value || cv_grssao.value || cv_grvolfog.value || cv_grfxaa.value ||
            cv_grgodrays.value || (cv_grdeferred.value && g_deferredRenderer &&
