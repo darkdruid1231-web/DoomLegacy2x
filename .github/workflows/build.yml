@@ -29,15 +29,78 @@ concurrency:
   group: build-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# A pull request runs the quick tests (ctest -LE nightly), a push to main only builds the release
-# files (the pull request has tested it), and the daily run does everything.
+# A pull request runs the quick tests (ctest -LE nightly), and the daily run does everything.  A push to
+# main runs no tests, and builds only if main is not exactly what the pull request built and tested.
 
 # Least privilege: these jobs only checkout, build, test and upload artifacts.
 permissions:
   contents: read
 
+# Each run adds to the compiled files that the one before left, so they need a limit.
+env:
+  SCCACHE_CACHE_SIZE: 300M
+
 jobs:
+  # Most merges give main what the pull request had: then its compiled files are taken over, for the
+  # next pull requests to start from, and nothing is built again.
+  already-built:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Find the pull request's build of the same files
+      id: find
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: bash .github/actions/find_build.sh "$(sh .github/actions/fingerprint.sh)" >> "$GITHUB_OUTPUT"
+
+  take-over:
+    needs: already-built
+    if: needs.already-built.outputs.run != ''
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { os: ubuntu-24.04, name: linux, key: Linux-24.04-sccache- }
+        - { os: windows-latest, name: windows, key: Windows-sccache- }
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Fetch the compiled files
+      uses: actions/download-artifact@v5
+      with:
+        pattern: compiled-${{ matrix.name }}-*
+        merge-multiple: true
+        run-id: ${{ needs.already-built.outputs.run }}
+        github-token: ${{ github.token }}
+
+    - name: Unpack
+      shell: bash
+      run: tar -xf compiled.tar
+
+    # The key and the path are those of the builds.
+    - name: Keep them
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ github.workspace }}/.sccache
+        key: ${{ matrix.key }}${{ hashFiles('src/**/*.c', 'src/**/*.cpp', 'src/**/*.h', 'src/**/*.hpp', 'src/**/CMakeLists.txt') }}
+
   windows-build:
+    needs: already-built
+    if: ${{ !cancelled() && needs.already-built.outputs.run == '' }}
     runs-on: windows-latest
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
@@ -127,6 +190,25 @@ jobs:
         retention-days: 30
         if-no-files-found: error
 
+    # Not from a fork: main would start from whatever it hands over.
+    - name: Pack the compiled files for main
+      id: hand-over
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      run: |
+        tar -cf compiled.tar .sccache
+        echo "name=compiled-windows-$(sh .github/actions/fingerprint.sh)" >> "$GITHUB_OUTPUT"
+
+    - name: Hand them over
+      if: steps.hand-over.outputs.name != ''
+      uses: actions/upload-artifact@v5
+      with:
+        name: ${{ steps.hand-over.outputs.name }}
+        path: compiled.tar
+        compression-level: 0
+        retention-days: 3
+        if-no-files-found: error
+
   # Windows takes longest, so a second machine plays half of the quick tests.  It builds the game
   # itself: that is sooner done than waiting for the build of the first one.
   windows-quick-test:
@@ -160,7 +242,7 @@ jobs:
 
   windows-test:
     needs: windows-build
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !cancelled() && needs.windows-build.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     # Most of the time goes on netplay tests, which play in real time, so they are shared out.
     strategy:
@@ -203,6 +285,8 @@ jobs:
   # Not ubuntu-latest: what is built on a newer system does not start on an older one, and the
   # download has to run on the Steam Deck.
   linux-build:
+    needs: already-built
+    if: ${{ !cancelled() && needs.already-built.outputs.run == '' }}
     runs-on: ubuntu-24.04
     env:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
@@ -214,7 +298,7 @@ jobs:
       uses: actions/cache@v5
       with:
         path: ${{ github.workspace }}/.sccache
-        key: ${{ runner.os }}-24.04-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+        key: ${{ runner.os }}-24.04-sccache-${{ hashFiles('src/**/*.c', 'src/**/*.cpp', 'src/**/*.h', 'src/**/*.hpp', 'src/**/CMakeLists.txt') }}
         restore-keys: ${{ runner.os }}-24.04-sccache-
 
     - name: Libraries
@@ -354,9 +438,28 @@ jobs:
         retention-days: 30
         if-no-files-found: error
 
+    # Not from a fork: main would start from whatever it hands over.
+    - name: Pack the compiled files for main
+      id: hand-over
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      shell: bash
+      run: |
+        tar -cf compiled.tar .sccache
+        echo "name=compiled-linux-$(sh .github/actions/fingerprint.sh)" >> "$GITHUB_OUTPUT"
+
+    - name: Hand them over
+      if: steps.hand-over.outputs.name != ''
+      uses: actions/upload-artifact@v5
+      with:
+        name: ${{ steps.hand-over.outputs.name }}
+        path: compiled.tar
+        compression-level: 0
+        retention-days: 3
+        if-no-files-found: error
+
   linux-test:
     needs: linux-build
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     # Most of the time goes on netplay tests, which play in real time, so they are shared out.
     strategy:
@@ -410,7 +513,7 @@ jobs:
       uses: actions/cache@v5
       with:
         path: ${{ github.workspace }}/.sccache
-        key: ${{ runner.os }}-24.04-sanitizer-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+        key: ${{ runner.os }}-24.04-sanitizer-${{ hashFiles('src/**/*.c', 'src/**/*.cpp', 'src/**/*.h', 'src/**/*.hpp', 'src/**/CMakeLists.txt') }}
         restore-keys: ${{ runner.os }}-24.04-sanitizer-
 
     - name: Libraries
