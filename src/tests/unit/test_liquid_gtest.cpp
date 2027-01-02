@@ -26,7 +26,7 @@ static LiquidMap Pool(float wide, float high)
     std::vector<int> at;
     for (int i = 0; i < m.Spots(); i++)
         at.push_back(m.X(i) > 0 && m.X(i) < wide && m.Y(i) > 0 && m.Y(i) < high);
-    m.Finish(at);
+    m.Finish(at, {});
     return m;
 }
 
@@ -35,6 +35,12 @@ TEST(Liquid, KnowsThePictures)
     EXPECT_EQ(LIQUID_LAVA, LiquidOfFlat("LAVA3"));
     EXPECT_EQ(LIQUID_LAVA, LiquidOfFlat("X_001"));
     EXPECT_EQ(LIQUID_ACID, LiquidOfFlat("NUKAGE1"));
+    EXPECT_EQ(LIQUID_BLUE, LiquidOfFlat("FWATER1"));
+    EXPECT_EQ(LIQUID_BLUE, LiquidOfFlat("X_005"));
+    EXPECT_EQ(LIQUID_WATER, LiquidOfFlat("FLTWAWA2"));
+    EXPECT_EQ(LIQUID_BLOOD, LiquidOfFlat("BLOOD3"));
+    EXPECT_EQ(LIQUID_SILT, LiquidOfFlat("SLIME08"));
+    EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("SLIME09"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("FLOOR7_1"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat("LAVA"));
     EXPECT_EQ(LIQUID_NONE, LiquidOfFlat(""));
@@ -66,4 +72,38 @@ TEST(Liquid, IsNotThere)
     LiquidMap m;
     EXPECT_FALSE(m.Begin({LiquidMap::line_t()}, {LIQUID_NONE}));
     EXPECT_EQ(-1, m.PoolOf(0));
+}
+
+/// First east and then north.  The current says the other way round.
+TEST(Liquid, RunsAroundTheBend)
+{
+    const float x[7] = {0, 2000, 2000, 1800, 1800, 0, 0}, y[7] = {0, 0, 2000, 2000, 200, 200, 0};
+    std::vector<LiquidMap::line_t> lines;
+    for (int i = 0; i < 6; i++)
+    {
+        LiquidMap::line_t l;
+        l.x1 = x[i];
+        l.y1 = y[i];
+        l.x2 = x[i + 1];
+        l.y2 = y[i + 1];
+        l.front = 1;
+        l.back = 0;
+        lines.push_back(l);
+    }
+    LiquidMap m;
+    ASSERT_TRUE(m.Begin(lines, {LIQUID_NONE, LIQUID_WATER}));
+    std::vector<int> at;
+    for (int i = 0; i < m.Spots(); i++)
+        at.push_back(m.X(i) > 0 && m.X(i) < 2000 && m.Y(i) > 0 && m.Y(i) < 2000 && (m.Y(i) < 200 || m.X(i) > 1800));
+    LiquidMap::current_t south;
+    south.sector = 1;
+    south.y = -1;
+    m.Finish(at, {south});
+    EXPECT_EQ(LiquidMap::RIVER, m.Pool(0).place);
+    const WaterFlow::spot_t low = m.spots.at(int((100 - m.low) / m.cell) * m.columns + int((900 - m.left) / m.cell));
+    const WaterFlow::spot_t high = m.spots.at(int((1000 - m.low) / m.cell) * m.columns + int((1900 - m.left) / m.cell));
+    EXPECT_LT(low.x, -0.2f);
+    EXPECT_NEAR(0, low.y, 0.03f);
+    EXPECT_LT(high.y, -0.2f);
+    EXPECT_NEAR(0, high.x, 0.03f);
 }

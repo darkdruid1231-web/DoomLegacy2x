@@ -31,8 +31,22 @@ int LiquidOfFlat(const std::string &name)
         return LIQUID_ACID;
     if (stem == "LAVA" || stem == "FLATHUH" || stem == "FLTLAVA") // Doom, and two of Heretic
         return LIQUID_LAVA;
-    if (stem == "X_00" && last <= '4') // Hexen
-        return LIQUID_LAVA;
+    if (stem == "FWATER")
+        return LIQUID_BLUE;
+    if (stem == "FLTWAWA" || stem == "FLTFLWW" || stem == "SWATER")
+        return LIQUID_WATER;
+    if (stem == "BLOOD")
+        return LIQUID_BLOOD;
+    if (stem == "RROCK0" && last >= '5' && last <= '8')
+        return LIQUID_ROCK;
+    if (stem == "SLIME0" && last <= '8') // four higher it is rock that glows
+        return LIQUID_SILT;
+    if (stem == "X_00") // Hexen
+        return last <= '4' ? LIQUID_LAVA : last <= '8' ? LIQUID_BLUE : LIQUID_NONE;
+    if (stem == "X_01" && last >= '2' && last <= '6')
+        return LIQUID_BLOOD;
+    if (stem == "F_08" && last >= '4' && last <= '8')
+        return LIQUID_BLUE;
     return LIQUID_NONE;
 }
 
@@ -41,7 +55,7 @@ bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &
     liquid_of = liquids;
     pool_of.assign(liquids.size(), -1);
     pools.clear();
-    shore.clear();
+    spots.clear();
     columns = rows = 0;
     float right = -1e9f, high = -1e9f;
     left = low = 1e9f;
@@ -65,7 +79,9 @@ bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &
     low -= cell * 2;
     columns = int((right - left) / cell) + 3;
     rows = int((high - low) / cell) + 3;
-    shore.assign(Spots(), +REACH);
+    WaterFlow::spot_t open;
+    open.shore = REACH;
+    spots.assign(Spots(), open);
 
     // each bank tells the spots near it
     for (const line_t &l : banks)
@@ -81,7 +97,7 @@ bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &
                 const int i = r * columns + c;
                 const float x = X(i) - l.x1, y = Y(i) - l.y1;
                 const float along = std::min(1.0f, std::max(0.0f, (x * dx + y * dy) / length));
-                shore.at(i) = std::min(shore.at(i), std::hypot(x - along * dx, y - along * dy));
+                spots.at(i).shore = std::min(spots.at(i).shore, std::hypot(x - along * dx, y - along * dy));
             }
     }
     return true;
@@ -105,7 +121,7 @@ void LiquidMap::Gather(int spot, const std::vector<int> &sector_at, std::vector<
         xx += double(c) * c;
         xy += double(c) * r;
         yy += double(r) * r;
-        deep = std::max(deep, shore.at(i));
+        deep = std::max(deep, spots.at(i).shore);
         for (const int next : {c > 0 ? i - 1 : i, c + 1 < columns ? i + 1 : i, r > 0 ? i - columns : i,
                                r + 1 < rows ? i + columns : i})
             if (pool_at.at(next) < 0 && LiquidAt(sector_at.at(next)) == liquid)
@@ -133,12 +149,143 @@ void LiquidMap::Gather(int spot, const std::vector<int> &sector_at, std::vector<
     pools.push_back(p);
 }
 
-void LiquidMap::Finish(const std::vector<int> &sector_at)
+/// The eight spots next to this one, and it again for those beyond the edge.
+std::vector<int> LiquidMap::Around(int spot) const
+{
+    const int c = spot % columns, r = spot / columns;
+    std::vector<int> next;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            if (x || y)
+                next.push_back(c + x < 0 || c + x >= columns || r + y < 0 || r + y >= rows ? spot : spot + y * columns + x);
+    return next;
+}
+
+/// How far it is from one spot to the others of its pool, through it.
+/// \param[out] last the farthest
+std::vector<float> LiquidMap::Along(int from, const std::vector<int> &pool_at, int &last) const
+{
+    const int pool = pool_at.at(from);
+    std::vector<float> way(Spots(), 1e9f);
+    std::vector<std::vector<int>> wave(1, std::vector<int>(1, from)); // by distance, in half cells
+    way.at(from) = 0;
+    last = from;
+    for (size_t k = 0; k < wave.size(); k++)
+        for (size_t n = 0; n < wave.at(k).size(); n++)
+        {
+            const int i = wave.at(k).at(n);
+            const float here = way.at(i);
+            if (size_t(here * 2) != k)
+                continue; // it was reached on a shorter way since
+            last = i;
+            const std::vector<int> next = Around(i);
+            for (size_t d = 0; d < next.size(); d++)
+            {
+                const int j = next.at(d);
+                const float there = here + (d == 1 || d == 3 || d == 4 || d == 6 ? 1.0f : 1.41f);
+                if (pool_at.at(j) != pool || way.at(j) <= there)
+                    continue;
+                way.at(j) = there;
+                if (wave.size() <= size_t(there * 2))
+                    wave.resize(size_t(there * 2) + 1);
+                wave.at(size_t(there * 2)).push_back(j);
+            }
+        }
+    return way;
+}
+
+/// A river flows from one of its ends to the other, around every bend.  Which way, its currents say.
+void LiquidMap::Flow(int pool, const std::vector<int> &in, const std::vector<int> &pool_at,
+                     const std::vector<int> &sector_at, const std::vector<current_t> &currents)
+{
+    int end = 0, other = 0;
+    Along(in.at(0), pool_at, end);
+    const std::vector<float> way = Along(end, pool_at, other);
+    // who is next to whom, eight for each, -1 for what is not in the pool
+    std::vector<int> place(Spots(), -1), next;
+    std::vector<float> far_off;
+    for (size_t n = 0; n < in.size(); n++)
+    {
+        place.at(in.at(n)) = int(n);
+        far_off.push_back(way.at(in.at(n)));
+    }
+    for (const int i : in)
+        for (const int j : Around(i))
+            next.push_back(j == i ? -1 : place.at(j));
+    // the same across the river: then it runs along its banks
+    const float across = pools.at(pool).width / cell;
+    for (int pass = int(std::min(160.0f, 10 + across * across / 2)); pass > 0; pass--)
+    {
+        std::vector<float> even;
+        for (size_t n = 0; n < in.size(); n++)
+        {
+            float sum = far_off.at(n), many = 1;
+            for (size_t d = 0; d < 8; d++)
+                if (next.at(n * 8 + d) >= 0)
+                {
+                    sum += far_off.at(next.at(n * 8 + d));
+                    many++;
+                }
+            even.push_back(sum / many);
+        }
+        far_off.swap(even);
+    }
+    float agree = 0;
+    for (size_t n = 0; n < in.size(); n++)
+    {
+        float x = 0, y = 0;
+        for (size_t d = 0; d < 8; d++)
+        {
+            const int j = next.at(n * 8 + d), k = int(d) + (d > 3); // the middle of the nine is left out
+            if (j < 0)
+                continue;
+            x += (far_off.at(j) - far_off.at(n)) * (k % 3 - 1);
+            y += (far_off.at(j) - far_off.at(n)) * (k / 3 - 1);
+        }
+        const float length = std::max(0.0001f, std::hypot(x, y));
+        spots.at(in.at(n)).x = x / length;
+        spots.at(in.at(n)).y = y / length;
+    }
+    for (const current_t &c : currents)
+        for (const int i : in)
+            if (sector_at.at(i) == c.sector)
+                agree += spots.at(i).x * c.x + spots.at(i).y * c.y;
+    pool_t p = pools.at(pool);
+    float x = 0, y = 0;
+    for (const int i : in)
+    {
+        WaterFlow::spot_t s = spots.at(i);
+        // slower at the banks
+        const float speed = SLOW * (agree < 0 ? -1 : 1) * (0.35f + 0.65f * std::min(1.0f, s.shore / (0.3f * p.width)));
+        s.x *= speed;
+        s.y *= speed;
+        s.foam = 0.35f + 0.15f * std::max(0.0f, 1 - s.shore / 60);
+        x += s.x;
+        y += s.y;
+        spots.at(i) = s;
+    }
+    const float length = std::hypot(x, y);
+    if (length > 0.001f)
+    {
+        p.way_x = x / length;
+        p.way_y = y / length;
+    }
+    pools.at(pool) = p;
+}
+
+void LiquidMap::Finish(const std::vector<int> &sector_at, const std::vector<current_t> &currents)
 {
     std::vector<int> pool_at(Spots(), -1), most(liquid_of.size(), 0);
     for (int i = 0; i < Spots(); i++)
         if (LiquidAt(sector_at.at(i)) && pool_at.at(i) < 0)
             Gather(i, sector_at, pool_at);
+    std::vector<std::vector<int>> spots_in(pools.size());
+    for (int i = 0; i < Spots(); i++)
+        if (pool_at.at(i) >= 0)
+            spots_in.at(pool_at.at(i)).push_back(i);
+    for (size_t k = 0; k < pools.size(); k++)
+        if (pools.at(k).place == RIVER)
+            Flow(int(k), spots_in.at(k), pool_at, sector_at, currents);
 
     // a sector can have parts in several pools: the one with most of it counts
     std::vector<std::vector<int>> parts(liquid_of.size());
@@ -172,7 +319,7 @@ void LiquidMap::Finish(const std::vector<int> &sector_at)
     // the other side of a bank counts down, so that the line between is where it should be
     for (int i = 0; i < Spots(); i++)
         if (!LiquidAt(sector_at.at(i)))
-            shore.at(i) = -shore.at(i);
+            spots.at(i).shore = -spots.at(i).shore;
 }
 
 int LiquidMap::PoolOf(int sector) const
@@ -180,14 +327,23 @@ int LiquidMap::PoolOf(int sector) const
     return sector < 0 || size_t(sector) >= pool_of.size() ? -1 : pool_of.at(sector);
 }
 
+std::vector<int> LiquidMap::SectorsOf(int pool) const
+{
+    std::vector<int> in;
+    for (size_t i = 0; i < pool_of.size(); i++)
+        if (pool_of.at(i) == pool)
+            in.push_back(int(i));
+    return in;
+}
+
 float LiquidMap::Shore(float x, float y) const
 {
-    if (shore.empty())
+    if (spots.empty())
         return 0;
     const float u = std::min(columns - 1.001f, std::max(0.0f, (x - left) / cell - 0.5f));
     const float v = std::min(rows - 1.001f, std::max(0.0f, (y - low) / cell - 0.5f));
     const int i = int(v) * columns + int(u);
     const float right = u - int(u), up = v - int(v);
-    return (shore.at(i) * (1 - right) + shore.at(i + 1) * right) * (1 - up) +
-           (shore.at(i + columns) * (1 - right) + shore.at(i + columns + 1) * right) * up;
+    return (spots.at(i).shore * (1 - right) + spots.at(i + 1).shore * right) * (1 - up) +
+           (spots.at(i + columns).shore * (1 - right) + spots.at(i + columns + 1).shore * right) * up;
 }

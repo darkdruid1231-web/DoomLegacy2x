@@ -44,12 +44,16 @@ static const char head_src[] =
     "layout(location=2) out vec4 gAlbedo;\n"
     "uniform sampler2D uDepth;\n"
     "uniform sampler2D uScene;\n"
-    "uniform sampler2D uShore;  // how far it is to the bank\n"
+    "uniform sampler2D uFlow;   // where it goes, its foam, how far it is to the bank\n"
+    "uniform sampler2D uRipples; // as for other water\n"
+    "uniform vec4 uRings[12];\n"
+    "uniform int uMany;\n"
+    "const vec2 uWind = vec2(0.8, 0.6);\n"
     "uniform sampler2D uNoise;  // random numbers: one, and those to the right, above, and both\n"
-    "uniform vec4 uGrid;        // from the world to uShore\n"
+    "uniform vec4 uGrid;        // from the world to uFlow\n"
     "uniform float uFog;\n"
     "uniform float uTime;\n"
-    "uniform int uLiquid;       // 1 lava, 2 acid\n"
+    "uniform int uLiquid;       // liquid_t\n"
     "uniform int uPlace;        // 0 pond, 1 lake, 2 river\n"
     "uniform vec2 uWay;         // along a river\n"
     "in vec3 v_eye;\n"
@@ -184,24 +188,128 @@ static const char acid_src[] =
     "    return mix(c, vec3(0.30, 0.55, 0.14) * (0.35 + 0.6 * light), scum * 0.5);\n"
     "}\n";
 
+static const char water_src[] =
+    "// the light that waves gather on the bed\n"
+    "float Web(vec2 p) {\n"
+    "    float t = uTime * 0.8, a = Noise(p + t * 0.35).x - Noise(p * 1.1 - t * 0.3 + 9.0).x;\n"
+    "    float b = Noise(p * 1.9 - t * 0.4 + 4.0).x - Noise(p * 1.7 + t * 0.45 + 2.0).x;\n"
+    "    return pow(1.0 - min(1.0, abs(a) * 3.2), 5.0) + 0.7 * pow(1.0 - min(1.0, abs(b) * 3.2), 5.0);\n"
+    "}\n"
+    "// drops fall into a pond now and then, each into a square of its own\n"
+    "vec2 Drops(vec2 w) {\n"
+    "    vec2 p = w / 340.0, i = floor(p), sum = vec2(0.0);\n"
+    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
+    "        ivec2 c = ivec2(i) + ivec2(x, y);\n"
+    "        float turn = uTime / 7.0 + Dice(c + 63).r * 9.0, age = fract(turn);\n"
+    "        vec2 out_ = w - (vec2(c) + Two(c + int(turn) * 11)) * 340.0;\n"
+    "        float r = length(out_), off = r - age * 300.0;\n"
+    "        sum += out_ / max(r, 1.0) * cos(off * 0.22) * exp(-off * off / 500.0) * (1.0 - age) * (1.0 - age);\n"
+    "    }\n"
+    "    return sum * 0.11;\n"
+    "}\n"
+    "// What a level surface with these waves mirrors.  w: how much of it.\n"
+    "vec4 Shine(vec2 slope, vec3 view, mat3 to_eye, float low, float high, float power) {\n"
+    "    vec3 up = to_eye[2], n = normalize(to_eye * vec3(-slope, 1.0)), ray = reflect(-view, n);\n"
+    "    ray = normalize(ray + up * max(0.0, 0.02 - dot(ray, up)));\n"
+    "    vec4 seen = Mirror(v_eye, ray);\n"
+    "    return vec4(seen.rgb, clamp(low + high * pow(1.0 - max(dot(view, up), 0.0), power), 0.0, 0.94) * seen.a);\n"
+    "}\n"
+    "vec3 Water(vec2 w, vec4 flow, float light, vec3 view, mat3 to_eye, vec2 ahead, float far_off, float blue) {\n"
+    "    float shore = flow.a, foam = 0.0;\n"
+    "    vec2 slope;\n"
+    "    if (uPlace == 1) slope = LakeWaves(w, shore, far_off) * 1.5;\n"
+    "    else if (uPlace == 2) {\n"
+    "        vec3 waves = RiverWaves(w, flow.xyz, far_off);\n"
+    "        slope = waves.xy * 1.3;\n"
+    "        foam = waves.z;\n"
+    "    } else slope = PondWaves(w) * 2.5 + Drops(w);\n"
+    "    vec3 rings = Rings(w);\n"
+    "    slope += rings.xy;\n"
+    "    vec4 seen = Shine(slope, view, to_eye, 0.03, uPlace == 2 ? 0.72 : 0.97, uPlace == 1 ? 4.2 : 3.6);\n"
+    "    seen.rgb *= 1.0 - 0.34 * blue;\n"
+    "    // deeper away from the bank, and there the bed is not seen\n"
+    "    float deep = smoothstep(0.0, 130.0, shore);\n"
+    "    vec3 body = mix(mix(vec3(0.07, 0.25, 0.28), vec3(0.010, 0.055, 0.115), deep),\n"
+    "                    mix(vec3(0.022, 0.085, 0.205), vec3(0.004, 0.016, 0.070), smoothstep(0.0, 90.0, shore)), blue);\n"
+    "    body *= (0.45 + 1.1 * light) * (1.0 + dot(slope, ahead) * 3.2);\n"
+    "    float bed = Web((w + slope * 90.0) / 46.0) * (uPlace == 0 ? 1.0 - deep * 0.75 : (1.0 - deep) * (1.0 - deep) * 0.6);\n"
+    "    bed *= (1.0 - seen.a) * smoothstep(900.0, 200.0, far_off);\n"
+    "    body += bed * mix(vec3(0.05, 0.17, 0.17), vec3(0.025, 0.085, 0.19), blue) * light;\n"
+    "    vec3 c = mix(body, seen.rgb, seen.a);\n"
+    "    c = c * (1.0 + min(0.0, rings.z) * 2.5) + light * max(0.0, rings.z) * vec3(0.5, 0.6, 0.7);\n"
+    "    // it laps at the bank\n"
+    "    float edge = smoothstep(7.0 + 5.0 * sin(uTime * 0.9 + dot(w, vec2(0.03, 0.021))) + 4.0 * Noise(w / 13.0).x, 0.0, shore);\n"
+    "    edge *= (uPlace == 0 ? 0.35 : 0.8) * smoothstep(0.25, 0.6, Noise(w / 5.0 + uTime * 0.3).x + 0.25);\n"
+    "    return mix(c, vec3(0.78, 0.88, 0.93) * (0.15 + 0.85 * light), clamp(max(foam, edge), 0.0, 1.0) * 0.8);\n"
+    "}\n"
+    "// slow and dark, with a shine on it\n"
+    "vec3 Blood(vec2 w, float shore, float light, vec3 view, mat3 to_eye, vec2 ahead) {\n"
+    "    vec2 slope = vec2(0.0);\n"
+    "    for (int i = 0; i < 3; i++) {\n"
+    "        float n = float(i);\n"
+    "        vec2 d = vec2(cos(n * 2.1 + 0.4), sin(n * 2.1 + 0.4));\n"
+    "        slope -= d * cos(dot(w, d) * 0.011 * pow(1.7, n) - uTime * (0.35 + 0.18 * n) + n) * 0.035;\n"
+    "    }\n"
+    "    slope -= Slopes(w / 110.0 + uTime * 0.03) * 0.05;\n"
+    "    vec3 rings = Rings(w);\n"
+    "    slope += rings.xy * 0.7;\n"
+    "    float cloud = Clouds(w / 150.0 + Slopes(w / 210.0) * 0.3 + uTime * 0.012, 5);\n"
+    "    vec4 seen = Shine(slope, view, to_eye, 0.05, 0.80, 4.4);\n"
+    "    vec3 c = mix(vec3(0.085, 0.0, 0.004), vec3(0.30, 0.008, 0.010), smoothstep(0.3, 0.68, cloud)) * (0.45 + 0.9 * light);\n"
+    "    c *= 1.0 + dot(slope, ahead) * 3.0;\n"
+    "    c = mix(c, seen.rgb * vec3(0.95, 0.34, 0.32) + dot(seen.rgb, vec3(0.3, 0.55, 0.15)) * 0.25, seen.a);\n"
+    "    c += pow(max(0.0, 1.0 - length(slope * 9.0 + vec2(0.35, 0.5))), 8.0) * vec3(0.175, 0.063, 0.056) * light;\n"
+    "    return c * mix(1.0, 0.55, smoothstep(16.0, 0.0, shore)) * (1.0 + clamp(rings.z, -0.3, 0.3) * 2.0);\n"
+    "}\n"
+    "// brown water with silt that drifts in it\n"
+    "vec3 Silt(vec2 w, float shore, float light, vec3 view, mat3 to_eye, vec2 ahead, float far_off) {\n"
+    "    float t = uTime;\n"
+    "    vec2 slope = (Slopes(w / 80.0 - t * 0.05 + 4.0) - Slopes(w / 95.0 + t * 0.06)) * 0.07;\n"
+    "    slope += (Slopes(w / 24.0 - t * 0.14 + 7.0) - Slopes(w / 30.0 + t * 0.16)) * 0.026 * smoothstep(700.0, 120.0, far_off);\n"
+    "    vec3 rings = Rings(w);\n"
+    "    slope += rings.xy;\n"
+    "    vec4 seen = Shine(slope, view, to_eye, 0.11, 0.85, 2.5);\n"
+    "    float silt = 0.8 * Clouds(w / 85.0 + Slopes(w / 150.0 + t * 0.015) * 0.4 - t * 0.01, 5) +\n"
+    "                 0.2 * Clouds(w / 14.0 + Slopes(w / 50.0 + t * 0.02) * 0.5, 4);\n"
+    "    vec3 c = mix(vec3(0.060, 0.040, 0.016), vec3(0.215, 0.145, 0.060), smoothstep(0.28, 0.72, silt));\n"
+    "    c = mix(vec3(0.26, 0.19, 0.09), c, smoothstep(0.0, 46.0, shore)) * (0.5 + 1.15 * light);\n"
+    "    c *= 1.0 + dot(slope, ahead) * 6.5;\n"
+    "    c = mix(c, seen.rgb * 1.15, seen.a);\n"
+    "    vec2 side = vec2(ahead.y, -ahead.x);\n"
+    "    c += (seen.rgb * 1.5 + vec3(0.05, 0.045, 0.035) * (0.3 + light)) *\n"
+    "         smoothstep(0.045, 0.13, -dot(slope, normalize(ahead + side * 0.4))) * 0.55;\n"
+    "    c *= 1.0 + clamp(rings.z, -0.3, 0.3) * 1.5;\n"
+    "    float flakes = smoothstep(0.63, 0.70, Clouds(w / 22.0 - t * 0.01, 4)) * smoothstep(0.5, 0.6, Clouds(w / 120.0 + 3.0, 4));\n"
+    "    return mix(c, vec3(0.17, 0.14, 0.08) * (0.5 + light), flakes * 0.7);\n"
+    "}\n";
+
 static const char main_src[] =
     "void main() {\n"
     "    float far_off = length(v_eye);\n"
     "    vec3 view = -v_eye / far_off;\n"
     "    mat3 to_eye = mat3(gl_ModelViewMatrix);\n"
     "    vec2 w = v_world.xy;\n"
-    "    float shore = texture(uShore, w * uGrid.zw + uGrid.xy).r;\n"
+    "    vec4 flow = texture(uFlow, w * uGrid.zw + uGrid.xy);\n"
+    "    float shore = flow.a, fade = exp(-far_off / 5200.0), glow = 0.0;\n"
     "    float light = dot(v_color.rgb, vec3(0.3, 0.59, 0.11));\n"
     "    vec3 color;\n"
     "    if (uLiquid == 1) {\n"
-    "        color = Lava(w, shore, light) * mix(0.72, 1.0, exp(-far_off / 5200.0));\n"
+    "        color = Lava(w, shore, light) * mix(0.72, 1.0, fade);\n"
+    "        glow = 1.0;\n"
+    "    } else if (uLiquid == 2) {\n"
+    "        color = Acid(w, shore, light, view, to_eye) * mix(0.65, 1.0, fade);\n"
+    "        glow = 1.0;\n"
     "    } else {\n"
-    "        color = Acid(w, shore, light, view, to_eye) * mix(0.65, 1.0, exp(-far_off / 5200.0));\n"
+    "        light *= mix(0.5, 1.0, fade);\n"
+    "        vec2 ahead = normalize((transpose(to_eye) * -view).xy + 0.0001);\n"
+    "        if (uLiquid == 5) color = Blood(w, shore, light, view, to_eye, ahead);\n"
+    "        else if (uLiquid == 6) color = Silt(w, shore, light, view, to_eye, ahead, far_off);\n"
+    "        else color = Water(w, flow, light, view, to_eye, ahead, far_off, uLiquid == 4 ? 1.0 : 0.0);\n"
     "    }\n"
     "    float clear = mix(1.0, clamp(exp(-gl_Fog.density * far_off), 0.0, 1.0), uFog);\n"
     "    fragColor = vec4(mix(gl_Fog.color.rgb, color, clear), 1.0);\n"
     "    gNormal = vec4(normalize(to_eye[2]) * 0.5 + 0.5, 1.0);\n"
-    "    gAlbedo = vec4(color * 0.3, 1.0); // it shines by itself\n"
+    "    gAlbedo = vec4(color * mix(1.0, 0.3, glow), 1.0); // what shines by itself takes less light\n"
     "}\n";
 
 /// One of the two parts of the program.
@@ -217,8 +325,8 @@ static GLuint Part(GLenum type, const std::string &source)
 static GLuint Program()
 {
     const GLuint vert = Part(GL_VERTEX_SHADER, vert_src);
-    const GLuint frag = Part(GL_FRAGMENT_SHADER, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + lava_src +
-                                                     acid_src + main_src);
+    const GLuint frag = Part(GL_FRAGMENT_SHADER, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + WaterSurfaces::Waves() + lava_src +
+                                                     acid_src + water_src + main_src);
     const GLuint made = safe::CreateProgram();
     safe::AttachShader(made, vert);
     safe::AttachShader(made, frag);
@@ -323,7 +431,10 @@ bool LiquidSurfaces::Ready()
     const GLuint id = prog;
     safe::Uniform1i(safe::GetUniformLocation(id, "uDepth"), 1);
     safe::Uniform1i(safe::GetUniformLocation(id, "uScene"), 2);
-    safe::Uniform1i(safe::GetUniformLocation(id, "uShore"), 3);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uFlow"), 3);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uRipples"), 5);
+    at_rings = safe::GetUniformLocation(id, "uRings");
+    at_many = safe::GetUniformLocation(id, "uMany");
     safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 4);
     at_fog = safe::GetUniformLocation(id, "uFog");
     at_time = safe::GetUniformLocation(id, "uTime");
@@ -360,9 +471,9 @@ void LiquidSurfaces::CopyScene(const int (&port)[4])
     safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, w, h);
 }
 
-bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map)
+bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map, unsigned ripples)
 {
-    if (!Ready() || map.shore.empty())
+    if (!Ready() || map.spots.empty())
         return false;
     CopyScene(port);
     safe::ActiveTexture(GL_TEXTURE3);
@@ -372,9 +483,13 @@ bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &ma
     if (new_shore)
     {
         std::vector<float> px;
-        for (const float s : map.shore)
-            for (int k = 0; k < 4; k++)
-                px.push_back(s);
+        for (const WaterFlow::spot_t &s : map.spots)
+        {
+            px.push_back(s.x);
+            px.push_back(s.y);
+            px.push_back(s.foam);
+            px.push_back(s.shore);
+        }
         safe::TexPixels(map.columns, map.rows, px);
         Smooth();
         new_shore = false;
@@ -389,6 +504,8 @@ bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &ma
         safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
     safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+    safe::ActiveTexture(GL_TEXTURE5);
+    safe::BindTexture(GL_TEXTURE_2D, ripples);
     safe::ActiveTexture(GL_TEXTURE1);
     safe::BindTexture(GL_TEXTURE_2D, depth_tex);
     safe::ActiveTexture(GL_TEXTURE0);
@@ -400,9 +517,12 @@ bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &ma
     return true;
 }
 
-void LiquidSurfaces::Use(const LiquidMap::pool_t &p) const
+void LiquidSurfaces::Use(const LiquidMap::pool_t &p, const std::vector<float> &rings) const
 {
     safe::UseProgram(prog);
+    safe::Uniform1i(at_many, int(rings.size() / 4));
+    if (!rings.empty())
+        safe::Uniform4fv(at_rings, rings);
     safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     safe::Uniform1i(at_liquid, p.liquid);
     safe::Uniform1i(at_place, p.place);

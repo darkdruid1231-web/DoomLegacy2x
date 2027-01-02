@@ -131,6 +131,7 @@ class Map
     void SpawnWaterFlows();
     std::vector<WaterRing> rings; ///< on them, the oldest first
     void Ripple(const vec_t<fixed_t> &pos, float strength); ///< something touches the water here, if there is some
+    void AddRing(int sector, const vec_t<fixed_t> &pos, float strength);
     void AddWaterFlow(int control, int said);
     LiquidMap liquids; ///< those on its floors
     void FindLiquids();

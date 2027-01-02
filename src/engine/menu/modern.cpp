@@ -948,8 +948,8 @@ static std::vector<Item> GraphicsItems(int tab)
             r.push_back(Var("Relief", cv_grnormalmapstrength,
                             "How deep the bumps of textures look, where a texture pack has them."));
             r.push_back(Var("Moving liquids", cv_grliquids,
-                            "Lava has a crust that drifts over the heat, and acid swirls and bubbles. Off: "
-                            "the pictures of the original games."));
+                            "Water, blood, lava and acid on floors move as they would: lakes roll, rivers run, "
+                            "ponds mirror, lava glows. Off: the pictures of the original games."));
             for (size_t i = first; i < r.size(); i++)
                 r.at(i) = OpenGLOnly(r.at(i));
             r.push_back(Var("Red", cv_grgammared, "How bright the red in the picture is. Brightness sets all three."));

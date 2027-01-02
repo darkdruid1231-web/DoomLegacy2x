@@ -34,10 +34,12 @@ class LiquidSurfaces
     /// Begins them: everything else that is opaque has been drawn.  Returns false if the chip cannot.
     /// \param port x, y, width and height of the view in the framebuffer
     /// \param time in seconds
-    bool Begin(const int (&port)[4], float time, const LiquidMap &map);
+    /// \param ripples the texture of small waves, WaterSurfaces::Ripples
+    bool Begin(const int (&port)[4], float time, const LiquidMap &map, unsigned ripples);
 
     /// Makes OpenGL draw the surface of this pool.
-    void Use(const LiquidMap::pool_t &p) const;
+    /// \param rings on it, WaterSurfaces::RingsOn
+    void Use(const LiquidMap::pool_t &p, const std::vector<float> &rings) const;
     void Done() const;
 
     /// The OpenGL context is about to go.
@@ -52,7 +54,7 @@ class LiquidSurfaces
     bool tried = false, new_shore = false;
     unsigned depth_tex = 0, scene_tex = 0, noise_tex = 0, shore_tex = 0;
     int scene_w = 0, scene_h = 0;
-    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1;
+    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1, at_rings = -1, at_many = -1;
 };
 
 #endif

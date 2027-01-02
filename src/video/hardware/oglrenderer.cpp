@@ -548,7 +548,8 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
         soft::Use();
     const bool is_water = waters.Use(b.water), is_liquid = b.liquid >= 0 && liquids_move;
     if (is_liquid)
-        liquids.Use(mp->liquids.Pool(b.liquid));
+        liquids.Use(mp->liquids.Pool(b.liquid), WaterSurfaces::RingsOn(mp->rings, (mp->maptic + Interp_Behind()) / TICRATE,
+                                                                       mp->liquids.SectorsOf(b.liquid)));
     const bool is_solid = !b.soft && !is_water && !is_liquid && UseSolid(b.m, p, count);
     safe::TexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
     safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
@@ -761,7 +762,7 @@ static bool OriginalArt(const std::string &name, int lump)
 /// Which pool the floor here belongs to, -1 if it is drawn as a picture.
 int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
 {
-    if (!cv_grliquids.value || mp->liquids.shore.empty())
+    if (!cv_grliquids.value || mp->liquids.spots.empty())
         return -1;
     int shows = liquids.Known(m->id_number);
     if (shows < 0)
@@ -776,7 +777,10 @@ int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
     if (!shows)
         return -1;
     const int pool = mp->liquids.PoolOf(ss->sector->number);
-    return pool >= 0 && mp->liquids.Pool(pool).liquid == shows ? pool : -1;
+    if (pool < 0)
+        return -1;
+    const int liquid = mp->liquids.Pool(pool).liquid;
+    return liquid == shows || (liquid == LIQUID_BLOOD && shows == LIQUID_ROCK) ? pool : -1;
 }
 
 /// The liquids on floors, after everything else that is opaque: they mirror it.
@@ -787,7 +791,9 @@ void OGLRenderer::DrawLiquids(const int (&port)[4])
         any = any || (batch_list.at(i).liquid >= 0 && !batch_list.at(i).v.empty());
     if (!any)
         return;
-    liquids_move = liquids.Begin(port, (mp->maptic + Interp_Behind()) / TICRATE, mp->liquids);
+    safe::ActiveTexture(GL_TEXTURE5);
+    const unsigned ripples = waters.Ripples();
+    liquids_move = liquids.Begin(port, (mp->maptic + Interp_Behind()) / TICRATE, mp->liquids, ripples);
     safe::ActiveTexture(GL_TEXTURE0);
     safe::Enable(GL_TEXTURE_2D);
     safe::ClientActiveTexture(GL_TEXTURE0);
