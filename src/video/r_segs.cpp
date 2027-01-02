@@ -2206,6 +2206,8 @@ void Rend::R_StoreWallRange(int start, int stop)
 
             ds_p->numffloorplanes = numffloors;
             firstseg = ds_p;
+            for (fixed_t &scale : ds_p->frontscale)
+                scale = 0; // it does not begin anywhere yet
         }
         else
         {

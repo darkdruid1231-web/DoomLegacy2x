@@ -861,6 +861,8 @@ void R_DrawWater(visplane_t *plane)
         return;
     }
     VID_BlitLinearScreen(ylookup[top], water_screen + top * rowbytes, rowbytes, rows, rowbytes, rowbytes);
+    if (first >= 0 && above)
+        R.R_MirrorSprites(plane, water_screen);
     itswater = first >= 0 ? 2 : 1;
     R.R_DrawSinglePlane(plane, true);
     itswater = 0;

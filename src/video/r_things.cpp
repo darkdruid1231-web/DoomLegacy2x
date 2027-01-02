@@ -1127,14 +1127,15 @@ void Rend::R_DrawPlayerSprites()
 //
 static vissprite_t vsprsortedhead;
 
-void R_SortVisSprites()
+/// \return how many there are
+static int R_SortVisSprites()
 {
     vissprite_t *ds;
     vissprite_t *best = NULL; // shut up compiler
 
     int count = vissprite_p - vissprites;
     if (!count)
-        return;
+        return 0;
 
     vissprite_t unsorted;
     unsorted.next = unsorted.prev = &unsorted;
@@ -1170,6 +1171,7 @@ void R_SortVisSprites()
         vsprsortedhead.prev->next = best;
         vsprsortedhead.prev = best;
     }
+    return count;
 }
 
 //=============================================================================
@@ -1245,10 +1247,11 @@ void Rend::R_CreateDrawNodes()
         }
     }
 
+    sorted_sprites = 0;
     if (vissprite_p == vissprites)
         return;
 
-    R_SortVisSprites();
+    sorted_sprites = R_SortVisSprites();
 
     for (vissprite_t *rover = vsprsortedhead.prev; rover != &vsprsortedhead; rover = rover->prev)
     {
@@ -1285,9 +1288,8 @@ void Rend::R_CreateDrawNodes()
 
                     for (i = x1; i <= x2; i++)
                     {
-                        // Only check if frontscale was set (not FMAX, which means no seg covered this column)
-                        if (r2->seg->frontscale[i] != fixed_t::FMAX &&
-                            r2->seg->frontscale[i] > rover->yscale)
+                        // The largest number: there is no wall before it, it begins at the viewer.
+                        if (r2->seg->frontscale[i] > rover->yscale)
                             break;
                     }
                     if (i > x2)
@@ -1422,7 +1424,7 @@ void R_InitDrawNodes()
 
 // NOTE : uses con_clipviewtop, so that when console is on,
 //        don't draw the part of sprites hidden under the console
-void Rend::R_DrawSprite(vissprite_t *spr)
+void Rend::R_DrawSprite(vissprite_t *spr, bool corona)
 {
     short clipbot[MAXVIDWIDTH]{};
     short cliptop[MAXVIDWIDTH]{};
@@ -1609,11 +1611,58 @@ void Rend::R_DrawSprite(vissprite_t *spr)
     mfloorclip = clipbot;
     mceilingclip = cliptop;
     spr->DrawVisSprite();
+    if (!corona)
+        return;
 
     // Software coronas are per-sprite (after the sprite, so the light sits on top of it).
     extern void R_DrawSoftwareCorona(int spritenum, int x1, int x2, int yt, int yb, fixed_t xscale,
                                      unsigned objid);
     R_DrawSoftwareCorona(spr->spritenum, spr->x1, spr->x2, spr->yt, spr->yb, spr->xscale, spr->coronaid);
+}
+
+/// The top of what is below a thing, and whether that is a 3D floor
+static bool SupportOf(const sector_t *sec, const fixed_t &feet, fixed_t &top)
+{
+    bool deck = false;
+    top = sec->floorheight;
+    for (const ffloor_t *f = sec->ffloors; f; f = f->next)
+        if ((f->flags & FF_EXISTS) && (f->flags & FF_SOLID) && *f->topheight <= feet + 1 && *f->topheight > top)
+        {
+            top = *f->topheight;
+            deck = true;
+        }
+    return deck;
+}
+
+void Rend::R_MirrorSprites(const visplane_t *plane, const byte *picture)
+{
+    const float eye = (viewz - plane->height).Float();
+    vissprite_t *spr = vsprsortedhead.next;
+    for (int left = sorted_sprites; left > 0; left--, spr = spr->next)
+    {
+        if (spr->gz < plane->height - 1 || spr->x2 < plane->minx || spr->x1 > plane->maxx)
+            continue; // in the water or beside it
+        WaterView::mirrored_t thing;
+        thing.scale = spr->yscale.Float();
+        thing.line = int(2 * (centeryfrac.Float() + eye * thing.scale));
+        thing.first = max(thing.line - spr->yb, max(thing.line / 2, plane->high - 24));
+        thing.last = min(thing.line - spr->yt, plane->low + 24);
+        thing.top = min(spr->yt - 2, thing.line - thing.last);
+        thing.bottom = max(spr->yb + 2, thing.line - thing.first);
+        thing.x1 = spr->x1;
+        thing.x2 = spr->x2;
+        if (thing.first > thing.last)
+            continue;
+        fixed_t top;
+        const bool deck = spr->spark < 0 && SupportOf(m->GetSubsector(spr->px, spr->py)->sector, spr->pz, top);
+        if (deck && top > plane->height)
+            continue; // that hides it from below
+        thing.ground = spr->spark < 0 ? (top - plane->height).Float() : 0;
+        if (!water.Mirror(thing, picture, eye))
+            continue;
+        R_DrawSprite(spr, false);
+        water.Mirrored(thing);
+    }
 }
 
 //
