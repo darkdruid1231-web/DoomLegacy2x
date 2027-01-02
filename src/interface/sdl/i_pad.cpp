@@ -101,10 +101,10 @@ void Playing(bool playing[PAD_SEATS])
         playing[k] = k == 0 || LocalPlayers[k].info != NULL;
 }
 
-void PostKey(int key)
+void PostKey(int key, bool from_pad = true)
 {
     I_NoKeyboard();
-    event_t ev = {ev_keydown, key, 0, KEY_FROM_PAD};
+    event_t ev = {ev_keydown, key, 0, from_pad ? KEY_FROM_PAD : 0};
     D_PostEvent(&ev);
     ev.type = ev_keyup;
     D_PostEvent(&ev);
@@ -665,9 +665,9 @@ void ButtonDown(SDL_JoystickID id, int button)
 
 } // namespace
 
-void I_PadPressKey(int key)
+void I_PadPressKey(int key, bool from_pad)
 {
-    PostKey(key);
+    PostKey(key, from_pad);
 }
 
 void I_PadInventory(int seat, int control)

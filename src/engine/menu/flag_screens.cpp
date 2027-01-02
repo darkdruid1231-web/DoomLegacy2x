@@ -539,6 +539,8 @@ static std::string DropButton(const PlayerInfo *p)
     for (int i = 0; i < NUM_LOCALHUMANS; i++)
         if (LocalPlayers[i].info == p)
         {
+            if (i == 0 && TouchNames())
+                return ""; // there is no button for it on the screen
             if (i > 0 ? I_PadOf(i).empty() : !PadNames())
                 return KeyNames(gamecontrol[LocalPlayers[i].controlkeyset][gc_flydown]);
             const int input = LocalPlayers[i].pad_buttons.Find(padbind::FLYDOWN);

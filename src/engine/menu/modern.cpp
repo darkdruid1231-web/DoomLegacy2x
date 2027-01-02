@@ -87,7 +87,7 @@ namespace modern
 static void Style_OnChange();
 static CV_PossibleValue_t style_cons_t[] = {{0, "Modern"}, {1, "Classic"}, {0, NULL}};
 static CV_PossibleValue_t behind_cons_t[] = {{0, "Title and demos"}, {1, "Title only"}, {0, NULL}};
-static CV_PossibleValue_t names_cons_t[] = {{0, "Automatic"}, {1, "Controller"}, {2, "Keyboard"}, {0, NULL}};
+static CV_PossibleValue_t names_cons_t[] = {{0, "Automatic"}, {1, "Controller"}, {2, "Keyboard"}, {3, "Touchscreen"}, {0, NULL}};
 
 } // namespace modern
 
@@ -1031,48 +1031,53 @@ static std::vector<Item> OptionItems(int tab)
 {
     const LocalPlayerInfo &p = LocalPlayers[0];
     std::vector<Item> r;
-    switch (tab)
+    // their page is in the place of the mouse's while fingers are used, else the rows are with the controller's
+    const bool fingers = tab == TAB_MOUSE && TouchNames();
+    if (fingers || (tab == TAB_CONTROLLER && I_HasTouch() && !TouchNames()))
+    {
+        r.push_back(Choice("Touch controls",
+                           "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
+                           "while you play with a controller or keyboard.",
+                           p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
+                           [](int v) { I_Touch().show = v; }));
+        r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
+                           25, 100, [](int v) { I_Touch().turning = v; }, "%"));
+        r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
+                           OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
+    }
+    switch (fingers ? int(TAB_CONTROLLER) : tab)
     {
         case TAB_CONTROLLER:
-            if (I_HasTouch())
+            if (!fingers)
             {
-                r.push_back(Choice("Touch controls",
-                                   "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
-                                   "while you play with a controller or keyboard.",
-                                   p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
-                                   [](int v) { I_Touch().show = v; }));
-                r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
-                                   25, 100, [](int v) { I_Touch().turning = v; }, "%"));
-                r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
-                                   OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
-            }
-            r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
-                               p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
-            r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
-                               Setter(0, &LocalPlayerInfo::pad_turning), "%"));
-            r.push_back(Number("Deadzone",
-                               "How far a stick moves before anything happens. Raise it if a worn stick drifts.",
-                               p.pad_deadzone, 5, 40, 5, 20, Setter(0, &LocalPlayerInfo::pad_deadzone), "%"));
-            r.push_back(Choice("Gyro aim",
-                               "Turning the controller itself turns the view, on top of the right stick. For "
-                               "controllers that can feel it, the Steam Deck among them.",
-                               p.pad_gyro, OFF_ON, 0, Setter(0, &LocalPlayerInfo::pad_gyro)));
-            if (!I_PadFeelsTurning())
-            {
-                r.back().off = true;
-                r.back().help = "This controller does not tell the game when it is turned. On a Steam Deck, switch Steam "
-                                "Input off for the game: Properties, Controller.";
-            }
-            else if (p.pad_gyro)
-            {
-                for (bool up : {false, true})
-                    r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
-                                       up ? "At 100% the view tilts as far as the controller."
-                                          : "At 100% the view turns as far as the controller.",
-                                       up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
-                                       up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
-                                       Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
-                                       "%"));
+                r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
+                                   p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
+                r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
+                                   Setter(0, &LocalPlayerInfo::pad_turning), "%"));
+                r.push_back(Number("Deadzone",
+                                   "How far a stick moves before anything happens. Raise it if a worn stick drifts.",
+                                   p.pad_deadzone, 5, 40, 5, 20, Setter(0, &LocalPlayerInfo::pad_deadzone), "%"));
+                r.push_back(Choice("Gyro aim",
+                                   "Turning the controller itself turns the view, on top of the right stick. For "
+                                   "controllers that can feel it, the Steam Deck among them.",
+                                   p.pad_gyro, OFF_ON, 0, Setter(0, &LocalPlayerInfo::pad_gyro)));
+                if (!I_PadFeelsTurning())
+                {
+                    r.back().off = true;
+                    r.back().help = "This controller does not tell the game when it is turned. On a Steam Deck, switch Steam "
+                                    "Input off for the game: Properties, Controller.";
+                }
+                else if (p.pad_gyro)
+                {
+                    for (bool up : {false, true})
+                        r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
+                                           up ? "At 100% the view tilts as far as the controller."
+                                              : "At 100% the view turns as far as the controller.",
+                                           up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
+                                           up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
+                                           Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
+                                           "%"));
+                }
             }
             r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1,
                                [](int v) {
@@ -1081,8 +1086,9 @@ static std::vector<Item> OptionItems(int tab)
                                }));
             r.push_back(Choice("Always run", "You move at running speed without holding a button.", p.autorun, OFF_ON,
                                0, Setter(0, &LocalPlayerInfo::autorun)));
-            r.push_back(Link("Change buttons", "Choose what each button does.", [] { Go(BUTTONS, 0); }));
-            r.push_back(Link("Button layout", "What every button does in the game.", [] { Go(INFO, 0); }));
+            if (!fingers)
+                r.push_back(Link("Change buttons", "Choose what each button does.", [] { Go(BUTTONS, 0); }));
+            r.push_back(Link("Button layout", "What every button does in the game.", [] { Go(INFO, TouchNames() ? 1 : 0); }));
             break;
 
         case TAB_MOUSE:
@@ -1163,7 +1169,8 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Var("Button names", cv_menubuttons,
                             "Automatic follows what you touched last. The names in the bar at the bottom change "
                             "with it."));
-            r.push_back(Var("Console key", cons_key,
+            if (!TouchNames())
+                r.push_back(Var("Console key", cons_key,
                             "Whether the key below Esc opens the console, where commands are typed. Automatic: not on "
                             "a Steam Deck. Any button of a controller closes the console."));
             break;
@@ -1270,7 +1277,8 @@ static std::vector<Item> PlayerItems(int n)
         LocalPlayers[n].UpdatePreferences();
     }));
     r.push_back(MessagesOf(n));
-    r.push_back(Classic("Keys and mouse", "Everything there is for this player, with their own key bindings.",
+    if (!TouchNames())
+        r.push_back(Classic("Keys and mouse", "Everything there is for this player, with their own key bindings.",
                         CP_PLAYER, n));
     return r;
 }
@@ -2045,8 +2053,8 @@ static std::vector<Item> HomeItems()
         r.push_back(load);
         if (WithOthers())
             r.push_back(Link(Look().hero, "", [] { Go(PLAYER); }));
-        r.push_back(Link("Options", "", [] { Go(OPTIONS); }));
-        r.push_back(Link("Info", "", [] { Go(INFO); }));
+        r.push_back(Link("Options", "", [] { Go(OPTIONS, TouchNames() ? TAB_MOUSE : -1); }));
+        r.push_back(Link("Info", "", [] { Go(INFO, TouchNames() ? 1 : -1); }));
         r.push_back(Link("End game", "", [] { M_EndGame(0); }));
         r.push_back(Link("Quit game", "", [] { M_QuitDOOM(0); }));
         return r;
@@ -2068,9 +2076,9 @@ static std::vector<Item> HomeItems()
                      }));
     r.push_back(Link("Load game", "Each with a picture of where you stopped.", [] { Go(LOAD); }));
     r.push_back(Link("Multiplayer", "Up to 8 on this screen, or join and host a network game.", [] { Go(MULTI); }));
-    r.push_back(Link("Options", "Controller, mouse, video, sound and game.", [] { Go(OPTIONS); }));
+    r.push_back(Link("Options", TouchNames() ? "Touch controls, video, sound and game." : "Controller, mouse, video, sound and game.", [] { Go(OPTIONS, TouchNames() ? TAB_MOUSE : -1); }));
     r.push_back(Link("Change game", "The game starts again with the one you choose.", [] { Go(GAMES); }));
-    r.push_back(Link("Quit game", I_OnSteamDeck() ? "Back to SteamOS." : "Back to the desktop.",
+    r.push_back(Link("Quit game", I_OnSteamDeck() ? "Back to SteamOS." : TouchNames() ? "Close the app." : "Back to the desktop.",
                      [] { M_QuitDOOM(0); }));
     return r;
 }
@@ -2295,19 +2303,58 @@ std::string SkillName(int skill)
     return s ? Plain(s) : "";
 }
 
-static bool pad_used = false, pad_known = false;
+/// What the names of the buttons are for, as in the values of menubuttons.
+enum Hands
+{
+    UNKNOWN,
+    PAD,
+    KEYS,
+    FINGERS
+};
+static Hands used = UNKNOWN;
 
 void UsedPad(bool pad)
 {
-    pad_used = pad;
-    pad_known = true;
+    used = pad ? PAD : KEYS;
+}
+
+void UsedTouch()
+{
+    used = FINGERS;
+}
+
+static Hands Using()
+{
+    if (cv_menubuttons.value)
+        return Hands(cv_menubuttons.value);
+    if (used != UNKNOWN)
+        return used;
+#ifdef __ANDROID__
+    return FINGERS;
+#else
+    return I_OnSteamDeck() ? PAD : KEYS;
+#endif
 }
 
 bool PadNames()
 {
-    if (cv_menubuttons.value)
-        return cv_menubuttons.value == 1;
-    return pad_known ? pad_used : I_OnSteamDeck();
+    return Using() == PAD;
+}
+
+bool TouchNames()
+{
+    return Using() == FINGERS;
+}
+
+/// The names of the pages of Options.  Fingers get a page in the place of the mouse's.
+static std::vector<std::string> OptionTabs()
+{
+    return {"Controller", TouchNames() ? "Touch" : "Mouse", "Video", "Sound", "Game", "Menus", "More"};
+}
+
+std::string AnyButton()
+{
+    return TouchNames() ? "Tap the screen" : PadNames() ? "Press any button" : "Press any key";
 }
 
 std::string Describe()
@@ -2316,11 +2363,10 @@ std::string Describe()
                                         "Load game", "Save game", "Options", "Multiplayer", "Player", "Info", "Which game?",
                                         "Play on this screen", "Who is playing?", "Change buttons",
                                         "Video", "Deferred lighting", "What will you play?", "Join a game", "Joining", "More rules", "What effects cost"};
-    static const char *const tabs[] = {"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"};
     const Place &t = Top();
     std::string s = t.page == HOME ? InGame() ? "Paused" : "Main menu" : names[t.page];
     if (t.page == OPTIONS)
-        s += std::string(": ") + tabs[t.tab];
+        s += ": " + OptionTabs().at(t.tab);
     else if (t.page == MATCH)
         s = std::string(WHERE[match.where]) +
             (t.tab ? ": Network" : match.flags ? ": Capture the flag" : match.posts ? ": Domination" : match.goals ? ": Assault" : match.kind ? ": Deathmatch" : ": Co-op");
@@ -2375,7 +2421,11 @@ static int Tics()
     return int(I_GetTics());
 }
 
-static const float HINT_H = 56; ///< canvas units of the bar at the bottom
+/// Canvas units of the bar at the bottom.  A finger needs more room than a mouse.
+static float HintH()
+{
+    return TouchNames() ? 84 : 56;
+}
 
 static float AtX(float x)
 {
@@ -2513,7 +2563,9 @@ static void Tabs(const std::vector<std::string> &names)
     const Theme &t = Look();
     const int now = Top().tab;
     const bool pad = PadNames();
-    const std::string l = pad ? I_PadButtonName(padextras::L1) : "Q", r = pad ? I_PadButtonName(padextras::R1) : "E";
+    const bool touch = TouchNames();
+    const std::string l = pad ? I_PadButtonName(padextras::L1) : touch ? "\xe2\x80\xb9" : "Q",
+                      r = pad ? I_PadButtonName(padextras::R1) : touch ? "\xe2\x80\xba" : "E";
     const float left = 40, right = canvas::Width() - 40;
     for (int i = 0; i < 2; i++)
     {
@@ -2544,7 +2596,7 @@ static void Tabs(const std::vector<std::string> &names)
 static void Rows(const std::vector<Item> &items)
 {
     const Theme &t = Look();
-    const float x = AtX(56), w = AtX(756) - x, room = canvas::Height() - HINT_H - 176;
+    const float x = AtX(56), w = AtX(756) - x, room = canvas::Height() - HintH() - 176;
     const int n = int(items.size());
     const float pitch = min(66.0f, room / max(1, n)), h = pitch - 4; // nine rows are a little lower
     float y = 176;
@@ -3070,6 +3122,13 @@ static void DrawSaves(const std::vector<Item> &items, bool saving)
             continue;
         }
         Fit(BODY, 22, x + 16, y + 226, w - 32, on ? WHITE : PAPER, s.skill);
+        if (TouchNames())
+        {
+            // the bar can only name the one that is chosen, and a tap on it loads it
+            canvas::Fill(x + w - 112, y + 3, 109, 60, BLACK, 0.7f);
+            Centred(BODY, 24, x + w - 57, y + 33, WHITE, "Delete");
+            AddSpot(x + w - 124, y, 124, 72, i, 'y');
+        }
         canvas::Text(BODY, 21, x + 16, y + 256, on ? WHITE : DIM,
                      s.mode != game.mode ? std::string("From another game")
                                          : Clock(s.seconds) + " on this level, health " + std::to_string(s.health) + "%");
@@ -3079,7 +3138,7 @@ static void DrawSaves(const std::vector<Item> &items, bool saving)
 static void DrawOptions(const std::vector<Item> &items)
 {
     Title("Options");
-    Tabs({"Controller", "Mouse", "Video", "Sound", "Game", "Menus", "More"});
+    Tabs(OptionTabs());
     Rows(items);
     SideBox(items);
 }
@@ -3380,7 +3439,7 @@ static void DrawLobby()
         Fit(HEAD, wide ? 32 : 24, tx, ty, tw, WHITE, p.name);
         const std::string own = I_PadOf(i);
         Fit(BODY, 20, tx, ty + (wide ? 38 : 30), tw, PAPER,
-            i == 0 ? own.empty() ? "Keyboard and mouse" : own : own.empty() ? "No controller yet" : own);
+            i == 0 ? own.empty() ? TouchNames() ? "Touchscreen" : "Keyboard and mouse" : own : own.empty() ? "No controller yet" : own);
         const float ry = ty + (wide ? 78 : 60);
         if (ready[i])
         {
@@ -3389,7 +3448,10 @@ static void DrawLobby()
         }
         else
             canvas::Text(BODY, 21, tx, ry, MARK,
-                         own.empty() ? i ? "Press Start on one" : "Enter when ready" : "A when ready");
+                         !own.empty()     ? "A when ready"
+                         : i              ? "Press Start on one"
+                         : TouchNames() ? "Tap when ready"
+                                          : "Enter when ready");
     }
 
     const float x = AtX(848), pw = 376;
@@ -3475,7 +3537,7 @@ std::string KeyNames(short (&gc)[2])
 static void DrawInfo()
 {
     Title("Controls");
-    Tabs({"Controller", "Keyboard and mouse", "On the map"});
+    Tabs({"Controller", TouchNames() ? "Touchscreen" : "Keyboard and mouse", "On the map"});
     std::vector<std::pair<std::string, std::string>> r;
     if (Top().tab == 0)
     {
@@ -3491,6 +3553,26 @@ static void DrawInfo()
         }
         r.push_back({b(START), "This menu"});
         r.push_back({b(BACK), "Your name and color"});
+    }
+    else if (TouchNames())
+    {
+        if (Top().tab == 2)
+            r = {{"Drag", "Move the map"}, {"Two fingers", "Larger and smaller"}, {"MAP", "Close the map"}};
+        else
+        {
+            r = {{"Left side", "Walk, further is faster"},
+                 {"Right side", "Drag to turn"},
+                 {"FIRE", "Fire, drag to aim"},
+                 {"USE", "Open doors, switches"},
+                 {"PREV, NEXT", "Another weapon"},
+                 {"MAP", "The map"},
+                 {"MENU", "This menu"}};
+            if (cv_allowjump.value)
+                r.push_back({"JUMP", "Jump"});
+            if (game.inventory)
+                r.push_back({"<, ITEM, >", "Choose and use an item"});
+            r.push_back({"CHAT", "With players elsewhere"});
+        }
     }
     else if (Top().tab == 2)
     {
@@ -3520,7 +3602,7 @@ static void DrawInfo()
         r.push_back({KeyNames(commoncontrols[gk_scores]), "Scores"});
     }
     // closer together when there are many
-    const float pitch = min(66.0f, (canvas::Height() - HINT_H - 184) / ((r.size() + 1) / 2));
+    const float pitch = min(66.0f, (canvas::Height() - HintH() - 184) / ((r.size() + 1) / 2));
     for (int i = 0; i < int(r.size()); i++)
     {
         const float x = AtX(56) + i % 2 * 594, y = 184 + i / 2 * pitch;
@@ -3597,9 +3679,9 @@ static void DrawPause(const std::vector<Item> &items)
         canvas::Text(BODY, 22, W - pad - canvas::TextWidth(BODY, 22, map), 30, PAPER, map);
     }
 
-    const float pitch = 50;
+    const float pitch = TouchNames() ? 62 : 50;
     const float total = items.size() * pitch + 28;
-    const float start = (H - HINT_H - total) / 2;
+    const float start = (H - HintH() - total) / 2;
     canvas::Fill(0, start, W, total, t.panel, 0.72f);
     canvas::Fill(0, start, W, 1, Rgb{110, 91, 77});
     canvas::Fill(0, start + total - 1, W, 1, Rgb{110, 91, 77});
@@ -3689,7 +3771,8 @@ static std::vector<Hint> Hints(const std::vector<Item> &items)
     if (it && it->reset && !it->off)
         h.push_back({name(padextras::X, "X"), "Default", 'x'});
     if ((t.page == LOAD || t.page == SAVE) && t.row < int(saves.size()) && saves[t.row].used)
-        h.push_back({name(padextras::Y, "Y"), "Delete", 'y'});
+        if (!TouchNames())
+            h.push_back({name(padextras::Y, "Y"), "Delete", 'y'});
     if (InGame() && t.page != HOME)
         h.push_back({name(START, "P"), "Back to the game", 'p'});
     return h;
@@ -3719,13 +3802,29 @@ static void HintBar(const std::vector<Hint> &hints)
                     stone.rgb.push_back(byte(max(0, min(255, v * t.stone[c] / 100))));
             }
     }
-    const float W = canvas::Width(), top = canvas::Height() - HINT_H;
-    canvas::Fill(0, top, W, HINT_H, t.panel, 0.94f);
+    const float W = canvas::Width(), top = canvas::Height() - HintH();
+    canvas::Fill(0, top, W, HintH(), t.panel, 0.94f);
     canvas::Fill(0, top, W, 1, Rgb{125, 104, 88});
     float x = 40;
-    const float mid = top + HINT_H / 2;
+    const float mid = top + HintH() / 2;
+    const bool touch = TouchNames();
+    // buttons for a finger: the way back first, and not what a tap on a row does anyway
+    for (bool back : {true, false})
+        for (const Hint &h : hints)
+        {
+            if (!touch || (h.key == KEY_ESCAPE) != back || h.key == KEY_RIGHTARROW || !h.key ||
+                (h.key == KEY_ENTER && !spelling) || (back && OnTitle())) // the list has Quit
+                continue;
+            const float w = max(150.0f, canvas::TextWidth(BODY, 28, h.what) + 48), bh = HintH() - 16;
+            Chosen(x, top + 8, w, bh, false);
+            Centred(BODY, 28, x + w / 2, mid, WHITE, h.what);
+            AddSpot(x - 7, top, w + 14, HintH(), -1, h.key);
+            x += w + 14;
+        }
     for (const Hint &h : hints)
     {
+        if (touch)
+            break;
         const float start = x, bw = canvas::TextWidth(BODY, 21, h.button);
         const float pw = max(38.0f, bw + 22);
         canvas::Pill(x, mid - 19, pw, 38, canvas::Rgb{18, 14, 13});
@@ -3734,7 +3833,7 @@ static void HintBar(const std::vector<Hint> &hints)
         canvas::Text(BODY, 25, x + 1, mid + 1, BLACK, h.what, 0.8f);
         x += canvas::Text(BODY, 25, x, mid, WHITE, h.what) + 18;
         canvas::Fill(x, mid - 14, 1, 28, Rgb{125, 104, 88}, 0.8f);
-        AddSpot(start, top, x - start, HINT_H, -1, h.key);
+        AddSpot(start, top, x - start, HintH(), -1, h.key);
         x += 16;
     }
     // who plays on this screen
@@ -3862,7 +3961,7 @@ void DrawAttract()
     if ((Tics() / 18) % 3 == 2)
         return; // it blinks
     canvas::Begin();
-    const std::string s = PadNames() ? "Press any button" : "Press any key";
+    const std::string s = AnyButton();
     const float y = canvas::Height() - 60, mid = canvas::Width() / 2, w = canvas::TextWidth(HEAD, 38, s);
     canvas::Shade(mid - w / 2 - 120, y - 32, w / 2 + 120, 64, BLACK, 0, 0.6f);
     canvas::Shade(mid, y - 32, w / 2 + 120, 64, BLACK, 0.6f, 0);
@@ -3893,7 +3992,7 @@ void DrawMessage(const char *text, int kind)
     canvas::Begin();
     spots.clear();
     const float W = canvas::Width(), H = canvas::Height();
-    const float w = 740, h = 70 + lines.size() * 38 + (kind == 2 ? 0 : HINT_H), x = (W - w) / 2, y = (H - HINT_H - h) / 2;
+    const float w = 740, h = 70 + lines.size() * 38 + (kind == 2 ? 0 : HintH()), x = (W - w) / 2, y = (H - HintH() - h) / 2;
     canvas::Fill(0, 0, W, H, BLACK, 0.5f);
     Panel(x, y, w, h, 1);
     canvas::Fill(x, y, w, 4, Look().hi);
@@ -3907,19 +4006,26 @@ void DrawMessage(const char *text, int kind)
     {
         using namespace padextras;
         const bool pad = PadNames();
+        const bool touch = TouchNames();
         const std::string names[2] = {pad ? I_PadButtonName(A) : "Enter", pad ? I_PadButtonName(B) : "Esc"};
-        const char *const what[2] = {kind == 1 ? "Yes" : "OK", "No"};
         const int buttons = kind == 1 ? 2 : 1;
         for (int i = 0; i < buttons; i++)
         {
-            const float bw = 220, bx = W / 2 - buttons * (bw + 20) / 2 + 10 + i * (bw + 20), by = y + h - 84;
-            Chosen(bx, by, bw, 58, false);
+            const float bw = touch ? 280 : 220, bh = touch ? 72 : 58,
+                        bx = W / 2 - buttons * (bw + 20) / 2 + 10 + i * (bw + 20), by = y + h - bh - 26;
+            Chosen(bx, by, bw, bh, false);
+            AddSpot(bx, by, bw, bh, -1, i ? KEY_ESCAPE : kind == 1 ? 'y' : KEY_ENTER);
+            const std::string word = i ? "No" : kind == 1 ? "Yes" : "OK";
+            if (touch)
+            {
+                Centred(BODY, 30, bx + bw / 2, by + bh / 2, WHITE, word);
+                continue;
+            }
             const float pw = max(38.0f, canvas::TextWidth(BODY, 21, names[i]) + 22),
-                        tw = canvas::TextWidth(BODY, 26, what[i]), start = bx + (bw - pw - 12 - tw) / 2;
+                        tw = canvas::TextWidth(BODY, 26, word), start = bx + (bw - pw - 12 - tw) / 2;
             canvas::Pill(start, by + 10, pw, 38, canvas::Rgb{18, 14, 13});
             Centred(BODY, 21, start + pw / 2, by + 29, WHITE, names[i]);
-            canvas::Text(BODY, 26, start + pw + 12, by + 29, WHITE, what[i]);
-            AddSpot(bx, by, bw, 58, -1, i ? KEY_ESCAPE : kind == 1 ? 'y' : KEY_ENTER);
+            canvas::Text(BODY, 26, start + pw + 12, by + 29, WHITE, word);
         }
     }
     canvas::End();

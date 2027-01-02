@@ -93,6 +93,8 @@ void Key(int key, int typed = 0);
 bool Pointer(Menu::pointer_t what, float x, float y);
 /// What was used last decides which button names are shown.
 void UsedPad(bool pad);
+void UsedTouch();
+bool TouchNames();
 
 /// \name "Who is playing?"
 //@{

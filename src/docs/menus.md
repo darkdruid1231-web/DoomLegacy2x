@@ -31,6 +31,10 @@ They are drawn for 1280x800, the screen of a Steam Deck, and scale to any window
 The bar at the bottom shows what works on the page, with the names of the keys or of the
 buttons of the controller, whichever was used last. **Button names** in Options fixes one.
 
+After a tap the bar has larger buttons to tap and no names, saved games have a **Delete** of their own, and Options
+has a page **Touch** in the place of **Mouse**. This is how the Android app starts. A button of a controller or the
+arrows of a keyboard bring their names back, and the next tap takes them away again.
+
 Some pages exist only in the classic menus and open from the modern ones as they are: key
 bindings, server, bot and network options, advanced rules, hosting and joining. Going back from them leads to the modern menus.
 

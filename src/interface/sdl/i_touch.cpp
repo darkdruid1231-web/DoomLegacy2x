@@ -120,7 +120,7 @@ bool I_TouchFinger(touch::Doing doing, unsigned long long id, float x, float y)
         case touch::COMES_DOWN:
             // the menu opens with the finger, also while the game is paused and no tic asks for it
             if (I_Touch().At(x, y) == touch::MENU)
-                I_PadPressKey(KEY_ESCAPE);
+                I_PadPressKey(KEY_ESCAPE, false);
             I_Touch().Down(id, x, y);
             break;
         case touch::MOVES: I_Touch().Move(id, x, y); break;

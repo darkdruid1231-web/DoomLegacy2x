@@ -41,7 +41,8 @@ void I_PadTicker(int tics);
 void I_PadInventory(int seat, int control);
 
 /// A key goes down and up, as a controller's buttons do in the menus.
-void I_PadPressKey(int key);
+/// Not \p from_pad: the menus do not name buttons of a controller after it.
+void I_PadPressKey(int key, bool from_pad = true);
 
 /// Fills in what the controller of a seat wants.  False if the seat has none.
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out);

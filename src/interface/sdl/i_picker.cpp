@@ -81,7 +81,12 @@ void Draw(SDL_Renderer *r, const std::vector<PickerGame> &games, int current)
         const std::string &file = games[i].file;
         Text(r, left + width - 8 - file.size() * 8, ty, on ? 230 : 120, on ? 190 : 110, on ? 180 : 110, file.c_str());
     }
-    Centered(r, l, l.h - 16, 130, 130, 130, "A or Enter: play    B or Esc: quit");
+#ifdef __ANDROID__
+    const char *const hint = "Tap the game to play";
+#else
+    const char *const hint = "A or Enter: play    B or Esc: quit";
+#endif
+    Centered(r, l, l.h - 16, 130, 130, 130, hint);
 }
 
 void SaveShot(SDL_Renderer *r, const char *file)
