@@ -54,7 +54,7 @@ ctest -j8 -LE nightly   # what a pull request runs (on 4 processors)
 ctest -j4               # everything, as the daily run does
 ```
 
-A pull request runs one netgame of each main kind; the other netgames (label `nightly`, the bad-connection ones among them) and the sanitizers run daily on `main`. After a change to netplay, run the netgames for that feature locally. A push to `main` only builds the release files. If the daily run fails, fix it before other work. The sanitizer job plays the same tests with the game data, and also fails on any report that ASan or UBSan leaves, whether or not a test noticed. `src/get_test_data.sh <build folder>` fetches that data; configure a slow build with `-DTEST_TIME_FACTOR=3`.
+A pull request runs one netgame of each main kind; the other netgames (label `nightly`, the bad-connection ones among them) and the sanitizers run daily on `main`. After a change to netplay, run the netgames for that feature locally. A push to `main` runs no tests, and builds only if `main` is not exactly what the pull request built. If the daily run fails, fix it before other work. The sanitizer job plays the same tests with the game data, and also fails on any report that ASan or UBSan leaves, whether or not a test noticed. `src/get_test_data.sh <build folder>` fetches that data; configure a slow build with `-DTEST_TIME_FACTOR=3`.
 
 WAD and 1.48.18 tests exit **77** when their inputs are missing (`SKIP_RETURN_CODE 77`). That is a skip, not a failure. CTest passes `${CMAKE_BINARY_DIR}/DOOM1.WAD` and the build directory. To run them instead of skipping:
 
