@@ -615,7 +615,7 @@ void R_DrawWaterSpan_8(void)
 static void R_DrawDeepWaterSpan_8()
 {
     R.water.DrawSpan(safe::item(cacheddistance, MAXVIDHEIGHT, ds_y)->Float(), planeheight.Float(), water_screen,
-                     R.Flow(currentplane->ffloor->secnum), ds_tex_xscale.Float(), ds_tex_yscale.Float());
+                     R.Flow(currentplane->ffloor->secnum), R.Rings(), ds_tex_xscale.Float(), ds_tex_yscale.Float());
 }
 
 int sw_water_phase = 0;

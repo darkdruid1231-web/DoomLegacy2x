@@ -29,6 +29,19 @@ enum waterkind_t
     WATER_FALL = 4,  ///< falls: its sides run down
 };
 
+/// A ring that spreads on still water from where something touched it.
+struct WaterRing
+{
+    int sector = -1; ///< the water's control sector
+    float x = 0, y = 0;
+    float strength = 0; ///< 1 is somebody who jumps in
+    unsigned born = 0;  ///< the tic of the level
+
+    static constexpr int MOST = 12;   ///< in a level at a time
+    static constexpr int SPEED = 75;  ///< units a second
+    static constexpr int SECONDS = 4; ///< until it is gone
+};
+
 /// One water of a level: a grid over it that says where it flows.
 struct WaterFlow
 {

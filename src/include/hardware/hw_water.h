@@ -61,7 +61,8 @@ class WaterSurfaces
     /// Begins them: everything opaque has been drawn.  If the chip cannot, they are drawn as any picture.
     /// \param port x, y, width and height of the view in the framebuffer
     /// \param time in seconds
-    void Begin(const int (&port)[4], float time);
+    /// \param rings on the waters of this level
+    void Begin(const int (&port)[4], float time, const std::vector<WaterRing> &rings);
 
     /// Makes OpenGL draw the surface of this one.  The picture is on unit 0.  Returns false if it is none.
     bool Use(int number) const;
@@ -88,6 +89,8 @@ class WaterSurfaces
     std::vector<body_t> bodies;
     std::vector<picture_t> pictures;
     std::vector<flow_t> flows;
+    std::vector<WaterRing> rings;
+    float now = 0;
     int eye = -1;
 
     unsigned prog = 0; ///< the GLSL program
@@ -95,7 +98,7 @@ class WaterSurfaces
     unsigned depth_tex = 0, scene_tex = 0, ripple_tex = 0;
     int scene_w = 0, scene_h = 0;
     int at_port = -1, at_fog = -1, at_time = -1, at_deep = -1, at_below = -1;
-    int at_kind = -1, at_wind = -1, at_grid = -1, at_picture = -1;
+    int at_kind = -1, at_wind = -1, at_grid = -1, at_picture = -1, at_rings = -1, at_many = -1;
 };
 
 #endif
