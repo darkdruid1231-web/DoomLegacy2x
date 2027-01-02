@@ -82,6 +82,7 @@ class Rend
     PlayerPawn *viewplayer; // may be NULL
     Actor *viewactor;       // may be NULL
 
+    int sorted_sprites = 0; ///< of this view, in the order of their distance
     bool drawPsprites; // true when pov == player pawn (not a camera)
 
   public:
@@ -157,7 +158,11 @@ class Rend
 
     void R_AddSprites(sector_t *sec, int lightlevel);
     // void R_ProjectSprite (Actor* thing);
-    void R_DrawSprite(vissprite_t *spr);
+    /// \param corona with the light around it
+    void R_DrawSprite(vissprite_t *spr, bool corona = true);
+    /// Makes them ready to be seen in this surface of a water.
+    /// \param picture a copy of the view so far
+    void R_MirrorSprites(const visplane_t *plane, const byte *picture);
 
     // hardware renderer
     void releaseLineChains();

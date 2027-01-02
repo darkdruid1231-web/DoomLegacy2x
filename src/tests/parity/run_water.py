@@ -4,7 +4,7 @@
 A player stands on the bed of the river in The Dam, which is brown, in both renderers.  Near the feet it has
 to be brown and not the blue of the water, and far away everything has to be blue, or green in OpenGL, where
 a river is murkier.  In the pond at the start there is the brown cliff on the other bank in the water, not
-only blue.  A barrel that falls into it makes a ring.
+only blue.  A barrel that falls into it makes a ring, and a column that stands in it is seen twice.
 
 Usage: run_water.py <DOOM1.WAD> <2x dir> <resources>
 """
@@ -20,8 +20,8 @@ W, H = 320, 200
 PARTS = "THINGS LINEDEFS SIDEDEFS VERTEXES SEGS SSECTORS NODES SECTORS REJECT BLOCKMAP BEHAVIOR".split()
 
 
-def level(name, x, y, angle, barrel=None):
-    """The Dam with its first start somewhere else, and a barrel that falls"""
+def level(name, x, y, angle, *more):
+    """The Dam with its first start somewhere else, and more things: x, y, height, type"""
     lumps = [("DAM", b"")]
     for part in PARTS:
         with open(os.path.join(resources, "DAM_%s.lmp" % part), "rb") as f:
@@ -31,8 +31,8 @@ def level(name, x, y, angle, barrel=None):
             for t in things:
                 if t[5] == 1:
                     t[1:5] = [x, y, 0, angle]
-            if barrel:
-                things.append([0, *barrel, 0, 2035, 0x07E7, 0, 0, 0, 0, 0, 0])
+            for x1, y1, up, kind in more:
+                things.append([0, x1, y1, up, 0, kind, 0x07E7, 0, 0, 0, 0, 0, 0])
             data = b"".join(struct.pack("<7h6B", *t) for t in things)
         lumps.append((part, data))
     body, table = b"", b""
@@ -85,7 +85,8 @@ def changed(a, b, x0, y0, x1, y1):
 
 
 river, pond = level("river", 16100, 4200, 180), level("pond", 3200, 5900, 280)
-barrel = level("barrel", 3200, 5900, 280, (3250, 5720, 150))
+barrel = level("barrel", 3200, 5900, 280, (3250, 5720, 150, 2035))
+column, alone = level("column", 3250, 6100, 280, (3190, 5620, 0, 48)), level("alone", 3250, 6100, 280)
 done = 0
 for kind, opengl in (("software", False), ("OpenGL", True)):
     under, above = shot(kind + "_river", river, opengl), shot(kind + "_pond", pond, opengl)
@@ -107,6 +108,11 @@ for kind, opengl in (("software", False), ("OpenGL", True)):
     print("%s: a barrel in the pond changes %d %% of the water beside it, %d %% of the cliff" % (kind, water, wall))
     if water < 10 or wall > 2:
         dltest.fail(kind + ": no ring on the pond")
+    with_it, without = shot(kind + "_column", column, opengl), shot(kind + "_alone", alone, opengl)
+    image, beside = changed(with_it, without, 55, 60, 56, 69), changed(with_it, without, 62, 60, 80, 69)
+    print("%s: a column changes %d %% of the water below it, %d %% beside that" % (kind, image, beside))
+    if image < 70 or beside > 5:
+        dltest.fail(kind + ": the column in the pond is not mirrored")
 if not done:
     dltest.skip("skipped")
 print("PASS")

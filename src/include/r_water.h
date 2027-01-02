@@ -76,6 +76,20 @@ class WaterView
     int Surface(const ffloor_t *water, fixed_t height, bool above, int x1, int x2, const unsigned short *top,
                 const unsigned short *bottom);
 
+    /// What a thing over the water looks like in it, for the surface begun last.  Mirror() for each of them,
+    /// the farthest first, then it is to be drawn to the view as usual, and Mirrored() puts the view back as it was.
+    struct mirrored_t
+    {
+        int x1 = 0, x2 = 0;    ///< columns
+        int first = 0, last = 0; ///< rows of its image in the water
+        int top = 0, bottom = 0; ///< rows of it in the view
+        int line = 0;          ///< twice the row where the water is, at its distance
+        float scale = 0;       ///< pixels for each unit there
+        float ground = 0;      ///< what it stands on, over the water
+    };
+    bool Mirror(mirrored_t &thing, const byte *picture, float eye);
+    void Mirrored(const mirrored_t &thing);
+
     /// Draws the span that R_MapPlane() has set up, at this distance.
     /// \param picture a copy of the view so far
     /// \param flow what the level says about this water
@@ -112,6 +126,13 @@ class WaterView
     std::vector<byte> ripples;
     int murk = 0;                ///< how much the depth hides: 0 nothing, 1 some, 2 half
     bool mirror = false;
+    std::vector<byte> kept;               ///< the part of the view where a thing to be mirrored is drawn
+    std::vector<unsigned short> images;   ///< them upside down: 256 and the color, 0 where there is none
+    int images_first = 0, images_last = -1; ///< the rows that have any
+
+    /// What of a thing is hidden by the bank that it stands on: the first row that is seen in this column
+    int BankHides(const mirrored_t &thing, int x, float eye) const;
+    float eye_over = 0;
 };
 
 /// The light tables of the software renderer as they are under water: only the distance counts.

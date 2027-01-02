@@ -58,7 +58,6 @@ int PSpriteFullscreenSY(PlayerPawn *pawn);
 typedef struct post_t column_t;
 void R_DrawMaskedColumn(column_t *column);
 
-void R_SortVisSprites();
 
 // SoM: 6/5/2000: Light sprites correctly!
 void R_AddSprites(struct sector_t *sec, int lightlevel);

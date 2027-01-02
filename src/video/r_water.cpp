@@ -225,6 +225,9 @@ void R_WaterLightTables()
     }
 }
 
+/// The farthest that waves move what is mirrored, in pixels
+const int MOST_PUSH = 24;
+
 int WaterView::Surface(const ffloor_t *water, fixed_t height, bool above, int x1, int x2, const unsigned short *top,
                        const unsigned short *bottom)
 {
@@ -232,6 +235,10 @@ int WaterView::Surface(const ffloor_t *water, fixed_t height, bool above, int x1
         !*safe::item(transtables, MAXTRANSTABLES, tr_transmor - 1))
         return -1;
     mirror = above;
+    for (size_t i = size_t(images_first) * vid.width; i < std::min(images.size(), size_t(images_last + 1) * vid.width); i++)
+        images.at(i) = 0;
+    images_first = 0;
+    images_last = -1;
     deep = known.at(Know(water)).deep;
     const float depth = (*water->topheight - *water->bottomheight).Float();
     if (ripples.empty())
@@ -260,9 +267,79 @@ int WaterView::Surface(const ffloor_t *water, fixed_t height, bool above, int x1
             continue;
         int &row = shores.at(shore).row.at(x);
         row = std::min(row, a);
-        first = std::min(first, std::min(a - 2, mirror ? 2 * row - b - 6 : a));
+        first = std::min(first, mirror ? std::min(a, 2 * row - b) - MOST_PUSH : a - 2);
     }
     return std::max(0, first);
+}
+
+int WaterView::BankHides(const mirrored_t &thing, int x, float eye) const
+{
+    // The water begins at its bank.  Seen from below, as the mirror does, the edge of that hides what is behind it.
+    const int edge = shores.at(shore).row.at(x);
+    const float from_middle = edge - centery;
+    if (thing.ground <= 0 || thing.scale * eye >= from_middle)
+        return thing.first;
+    return std::max(thing.first, int(edge + thing.ground * from_middle / eye));
+}
+
+bool WaterView::Mirror(mirrored_t &thing, const byte *picture, float eye)
+{
+    const size_t size = size_t(vid.width) * size_t(vid.height), columns = MAXVIDWIDTH;
+    if (images.size() != size)
+        images.assign(size, 0);
+    // only what is on the screen can be drawn
+    thing.first = std::max(std::max(thing.first, 0), thing.line - viewheight + 1);
+    thing.last = std::min(std::min(thing.last, viewheight - 1), thing.line);
+    thing.top = std::max(0, thing.top);
+    thing.bottom = std::min(viewheight - 1, thing.bottom);
+    if (thing.first > thing.last || thing.x1 > thing.x2 || eye <= 0)
+        return false;
+    eye_over = eye;
+    kept.clear();
+    for (int y = thing.top; y <= thing.bottom; y++)
+    {
+        const byte *row = *safe::item(ylookup, MAXVIDHEIGHT, y);
+        for (int x = thing.x1; x <= thing.x2; x++)
+            kept.push_back(safe::load_u8(row, vid.width, *safe::item(columnofs, columns, x)));
+    }
+    // behind it is what the water mirrors there anyway: some things can be seen through
+    const std::vector<int> &edge = shores.at(shore).row;
+    for (int y = thing.first; y <= thing.last; y++)
+    {
+        byte *row = *safe::item(ylookup, MAXVIDHEIGHT, thing.line - y);
+        for (int x = thing.x1; x <= thing.x2; x++)
+        {
+            const size_t at = *safe::item(columnofs, columns, x);
+            const int image = images.at(size_t(y) * vid.width + at);
+            const int up = std::max(0, std::min(y, 2 * edge.at(x) - y));
+            safe::store_u8(row, vid.width, at, image ? byte(image) : safe::load_u8(picture, size, size_t(up) * vid.width + at));
+        }
+    }
+    return true;
+}
+
+void WaterView::Mirrored(const mirrored_t &thing)
+{
+    const size_t columns = MAXVIDWIDTH;
+    for (int y = thing.first; y <= thing.last; y++)
+    {
+        const byte *row = *safe::item(ylookup, MAXVIDHEIGHT, thing.line - y);
+        for (int x = thing.x1; x <= thing.x2; x++)
+        {
+            const size_t at = *safe::item(columnofs, columns, x);
+            if (y >= BankHides(thing, x, eye_over))
+                images.at(size_t(y) * vid.width + at) = 256 + safe::load_u8(row, vid.width, at);
+        }
+    }
+    images_first = images_last < 0 ? thing.first : std::min(images_first, thing.first);
+    images_last = std::max(images_last, thing.last);
+    size_t n = 0;
+    for (int y = thing.top; y <= thing.bottom; y++)
+    {
+        byte *row = *safe::item(ylookup, MAXVIDHEIGHT, y);
+        for (int x = thing.x1; x <= thing.x2; x++)
+            safe::store_u8(row, vid.width, *safe::item(columnofs, columns, x), kept.at(n++));
+    }
 }
 
 /// One color over another, half of each or a fifth of the upper one.
@@ -361,6 +438,7 @@ void WaterView::DrawSpan(float distance, float height, const byte *picture, cons
             meets.push_back(s);
     }
 
+    const bool images_here = mirror && y + MOST_PUSH >= images_first && y - MOST_PUSH <= images_last;
     const size_t columns = MAXVIDWIDTH;
     byte *row = *safe::item(ylookup, MAXVIDHEIGHT, y);
     const std::vector<int> &edge = shores.at(shore).row;
@@ -433,7 +511,13 @@ void WaterView::DrawSpan(float distance, float height, const byte *picture, cons
                 // three strengths, with a pattern of pixels between them
                 const int level = (shines + grain) >> 2;
                 const int up = std::min(y, 2 * edge.at(x) - y + push);
-                const size_t seen = level ? safe::load_u8(picture, size, size_t(std::max(0, up)) * vid.width + at) : 0;
+                size_t seen = level ? safe::load_u8(picture, size, size_t(std::max(0, up)) * vid.width + at) : 0;
+                if (images_here)
+                {
+                    const int image = images.at(size_t(std::min(viewheight - 1, std::max(0, y - push))) * vid.width + at);
+                    if (image)
+                        seen = image & 255;
+                }
                 if (level == 1)
                     c = Blend(tr_transmor, seen, c);
                 else if (level == 2)
