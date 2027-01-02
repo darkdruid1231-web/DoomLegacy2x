@@ -5,12 +5,10 @@ name: Android
 on:
   pull_request:
     branches: [main]
+    # only what is for Android alone: main builds the app after every merge, and a broken one is not published
     paths:
       - 'src/android/**'
-      - 'src/interface/**'
-      - 'src/**/CMakeLists.txt'
-      - 'src/include/touchpad.h'
-      - 'src/build_sdl3.sh'
+      - 'src/interface/sdl/i_android.cpp'
       - '.github/workflows/android.yml'
   push:
     branches: [main]
