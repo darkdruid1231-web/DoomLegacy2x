@@ -396,13 +396,22 @@ jobs:
 
   # Memory errors and undefined behaviour, in the same tests: they play with the game data, so this
   # covers the game and not only the unit tests.
-  sanitizer-check:
-    name: ASan + UBSan (Linux)
+  sanitizer-build:
+    name: ASan + UBSan build (Linux)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    env:
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
     steps:
     - name: Checkout repository
       uses: actions/checkout@v5
+
+    - name: Setup sccache cache
+      uses: actions/cache@v5
+      with:
+        path: ${{ github.workspace }}/.sccache
+        key: ${{ runner.os }}-24.04-sanitizer-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+        restore-keys: ${{ runner.os }}-24.04-sanitizer-
 
     - name: Libraries
       uses: ./.github/actions/linux-deps
@@ -415,6 +424,8 @@ jobs:
         cd src/build-sanitizer
         cmake -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
           -DCMAKE_C_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer" \
           -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined -fno-omit-frame-pointer" \
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -static-libubsan" \
@@ -426,6 +437,45 @@ jobs:
         cd src/build-sanitizer
         ninja -j$(nproc)
 
+    # Without the game data: each test machine fetches its own, as the shareware Doom is not ours
+    # to hand out.
+    - name: Pack the build for the test machines
+      run: tar -czf test-build.tar.gz --exclude='*.o' --exclude='*.a' -C src build-sanitizer
+
+    - name: Hand the build to the test machines
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-build-sanitizer
+        path: test-build.tar.gz
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+
+  sanitizer-check:
+    name: ASan + UBSan (Linux, ${{ matrix.shard }})
+    needs: sanitizer-build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # The tests take half an hour on one machine.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Libraries
+      uses: ./.github/actions/linux-deps
+
+    - name: Fetch the build
+      uses: actions/download-artifact@v5
+      with:
+        name: test-build-sanitizer
+
+    - name: Unpack the build
+      run: tar -xzf test-build.tar.gz -C src
+
     - name: Game data for the tests
       run: sh src/get_test_data.sh src/build-sanitizer
 
@@ -433,7 +483,7 @@ jobs:
       run: |
         mkdir -p sanitizer-reports
         cd src/build-sanitizer
-        ctest --output-on-failure -j4
+        ctest --output-on-failure -j4 -I ${{ matrix.shard }},,${{ strategy.job-total }}
       env:
         ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:log_path=${{ github.workspace }}/sanitizer-reports/asan
         UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1:print_stacktrace=1:log_path=${{ github.workspace }}/sanitizer-reports/ubsan
@@ -454,7 +504,7 @@ jobs:
       if: failure()
       uses: actions/upload-artifact@v5
       with:
-        name: test-logs-sanitizer
+        name: test-logs-sanitizer-${{ matrix.shard }}
         path: |
           sanitizer-reports
           test-logs
