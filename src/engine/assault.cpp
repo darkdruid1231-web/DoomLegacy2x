@@ -549,12 +549,12 @@ bool Map::InRing(const PlayerInfo *p, int goal)
     return up >= -dom::LOW && up <= dom::HIGH && (far_off <= dom::RING || !mo || CheckSight(p->pawn, mo));
 }
 
-/// The defenders begin at the first goal and come back at the last one.  At the place of their side, or somewhere around it that they could walk to.
+/// The defenders come back behind the goal that is fought for, the attackers at the last one they took.  At the place of their side, or somewhere around it that they could walk to.
 Start Map::AssaultBase(int side, int next)
 {
     const int ahead = min(next, match.goals - 1);
     if (side == match.Defender())
-        return match.defend.at(match.phase == READY ? 0 : match.defend.size() - 1);
+        return match.defend.at(max(ahead, 0));
     if (next <= 0)
         return match.begin;
     const vec_t<fixed_t> won = posts.at(next - 1).pos, to = posts.at(ahead).pos;

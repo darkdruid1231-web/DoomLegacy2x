@@ -7,7 +7,7 @@
 /// \brief Assault: one side fights its way through the level, the other holds it off.  Then they change places.
 ///
 /// The goals are taken in their order, the last one at the exit, each by standing in its ring.  One that is
-/// taken stays taken, and the attackers come back there.
+/// taken stays taken, and the attackers come back there; the defenders come back behind the next one.
 
 #ifndef assault_h
 #define assault_h 1
@@ -30,7 +30,7 @@ enum
 {
     EN_GOAL = 5150,     ///< the goals, in their order
     EN_GATE = 5160,     ///< in the sector of a gate: this one opens when the attack begins, the next with goal 1...
-    EN_DEFENDERS = 5170, ///< behind goal 1, goal 2...: the defenders begin at the first and come back at the last
+    EN_DEFENDERS = 5170, ///< behind goal 1, goal 2...: the defenders come back at the one of the goal that is fought for
     MOST = 6
 };
 

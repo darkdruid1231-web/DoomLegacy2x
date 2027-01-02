@@ -137,7 +137,7 @@ The Doom (and Hexen) map format refers to different types of THINGs (a.k.a. mapt
 | 5150 to 5155 | Goals 1 to 6 of assault, in the order they are taken; the last belongs at the exit. Without any the game puts them on the way from player 1's start to the exit. Above a 3D floor, by the height of the thing, a goal is on that floor; the same goes for 5140 to 5144 and 5170 to 5175 | |
 | 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and the defenders have had their time to regroup, and so on. Draw the sector open; the game shuts it. With a solid 3D floor in the sector, the lowest one is the gate instead: its underside comes down to the floor and goes up again until 24 units are left, so that one can walk over it. Without a 5160 the attackers are kept near their start | |
 | 5180 | Hexen format: water that shoots out of a wall where the thing looks, at its height. args: how deep it falls in units of 8, half its width (60) | |
-| 5170 to 5175 | A place for the defenders behind goal 1 to 6. They begin at the first and come back at the one of the last goal; bots that hold a goal watch the one that belongs to it. If one is missing, the game looks for places of its own | |
+| 5170 to 5175 | A place for the defenders behind goal 1 to 6. They come back at the one of the goal that is fought for, so it belongs out of sight of that goal and on the far side of it; bots that hold a goal watch the one that belongs to it. If one is missing, the game looks for places of its own | |
 | 8090 | Skybox Viewpoint | ZDoom |
 | 8091 | Skybox Picker | ZDoom |
 | 9300 | Polyobj anchor | ZDoom |

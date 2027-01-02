@@ -165,6 +165,16 @@ elif HOW == "bots":
             expect(len(guards) >= 3, "the defenders are not at the goal")
             expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 560 for m in guards), "a guard is far away")
             expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
+            # a defender who fell comes back at the place behind the goal that is fought for
+            before = set()
+            for a, b in zip(tics, tics[1:]):
+                down = {m[0] for m in a.arms if m[2] <= 0 and m[1] == (1 if a.round else 2)}
+                if a.phase == b.phase == FIGHT and a.next == b.next and any(m[0] in down and m[2] > 0 for m in b.arms):
+                    place = b.defend[b.next]
+                    expect(any(m[2] > 0 and abs(m[0] - place[0]) <= 160 and abs(m[1] - place[1]) <= 160 for m in b.men), "a defender did not come back at %s" % (place,))
+                    before.add(b.next)
+            print("defenders came back while these goals were fought for", sorted(before))
+            expect(min(before, default=9) < len(start.goals) - 1, "no defender came back before the last goal")
 elif HOW == "arms":
     # what somebody has who comes back: nothing, a shotgun that lies there, one at once, or what they had found
     SHOTGUN, FIRST = 1 << 3, 0b101

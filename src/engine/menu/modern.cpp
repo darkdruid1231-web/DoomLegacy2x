@@ -1590,7 +1590,7 @@ static std::vector<Item> MatchItems(int tab)
                            match.regroup, 0, 60, 5, 20, [](int v) { match.regroup = v; });
         r.Add("Minutes for each goal", "How long the first side has. If it takes every goal, the second has the time the first needed.",
                            match.time, 1, 10, 1, 2, [](int v) { match.time = v; });
-        r.Add("Respawn time", "Seconds a fallen player waits. Attackers come back at the last goal they took, defenders at the last one of the level.",
+        r.Add("Respawn time", "Seconds a fallen player waits. Attackers come back at the last goal they took, defenders behind the one they defend.",
                            match.back, 2, 30, 1, 12, [](int v) { match.back = v; });
         const std::vector<std::string> arms = {"What a player has after dying: only the first weapon. All others have to be found again.",
                                            "What a player has after dying: the first weapon. A shotgun, shells and a medikit lie next to them.",
