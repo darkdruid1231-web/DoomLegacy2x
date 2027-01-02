@@ -9,12 +9,13 @@ leash   a level without marks: the goals are on the way to its exit, the last on
         at their start until the attack begins.
 save    a game saved while a goal is being taken goes on from there.
 bots    bots play it alone: the defenders stand around the goal when the attack begins, both sides take some.
+drop    the weapon of whoever is fragged lies there for a while, if that is asked for.
 storeys bots swim through deep water, climb to a goal on a floor in the air, and take the one right below it.
 levels  the game finds goals on any level, the same ones each time and not close together.
 dam     our own level (tools/assault_maps): the gates hold everybody until the attack, all pictures are there, bots of both
         sides take goals, and it is played again after the match.
 
-Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|storeys|levels|dam>
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|arms|drop|storeys|levels|dam>
 """
 import os
 import re
@@ -190,6 +191,20 @@ elif HOW == "arms":
         else:
             expect(any(f[1] > FIRST for f in fresh), "nobody kept a weapon")
             expect(begins and all(m[5] == FIRST for m in begins[0].arms if m[2] > 0), "the second round did not begin from nothing")
+elif HOW == "drop":
+    # the weapon of whoever is fragged lies there for half a minute, with half of its ammunition
+    bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
+    for on in 0, 1:
+        said, tics = play([corridor, "-warp", "1", "-maxtics", "6000", "+assaultready", "3", "+assaultarms", "2", "+fragsweaponfalling", str(on)] + bots)
+        lie, longest, seen = {}, 0, 0
+        for t in tics:
+            now = [tuple(x.split()[2:4]) for x in t.things if x.split()[1] == "2001"]
+            expect(all(x.split()[5] == "4" for x in t.things if x.split()[1] == "2001"), "not half of the shells")
+            seen += sum(at not in lie for at in now)
+            lie = {at: lie.get(at, 0) + 1 for at in now}
+            longest = max([longest] + list(lie.values()))
+        print("weapons left behind", seen, "the longest for", longest)
+        expect(seen > 3 and longest <= 1050 if on else not seen, "the weapons are not right")
 elif HOW == "storeys":
     bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
     said, tics = play([corridor, "-warp", "1", "-maxtics", "9000", "+assaultready", "2", "+assaulttake", "3"] + bots)

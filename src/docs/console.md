@@ -223,6 +223,7 @@ Using these variables you can change many aspects of the game itself. For obviou
 | `solidcorpse` | bool | Setting to 1 makes dead corpses solid. They stack and you can climb on them to reach ledges! |
 | `allowjump` | bool | Choose whether jumping is allowed. NOTE: Jumping is considered cheating in maps not designed with it in mind. |
 | `allowrocketjump` | bool | Enable/disable emulation of the Quake1 "Rocket Jump" bug. |
+| `fragsweaponfalling` | bool | In a deathmatch, whoever is fragged drops the weapon in their hands, with half of its ammunition. It lies there for 30 seconds. |
 | `allowautoaim` | bool | Enable/disable autoaiming for all players in the game. |
 | `allowfreelook` | bool | Enable/disable looking up and down for all players in the game. |
 | `respawnitem` | bool | Choose whether items respawn or not. `deathmatch 2` automatically sets it to 1. |

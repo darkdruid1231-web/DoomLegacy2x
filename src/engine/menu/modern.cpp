@@ -394,13 +394,14 @@ static Item Number(const char *name, const char *help, int now, int lo, int hi, 
     return i;
 }
 
-/// Rows that are mostly numbers.
+/// Rows that are mostly numbers, or off and on.
 struct ManyRows : std::vector<Item>
 {
     void Add(const char *name, const char *help, int now, int lo, int hi, int by, int standard, std::function<void(int)> set)
     {
         push_back(Number(name, help, now, lo, hi, by, standard, set));
     }
+    void AddOffOn(const char *name, const char *help, int now, int standard, std::function<void(int)> set);
 };
 
 /// ... one of a few words.
@@ -415,6 +416,11 @@ static Item Choice(const char *name, const char *help, int now, const std::vecto
     i.step = [=](int d) { set(((max(0, now) + d) % n + n) % n); };
     i.reset = [=] { set(max(0, standard)); };
     return i;
+}
+
+void ManyRows::AddOffOn(const char *name, const char *help, int now, int standard, std::function<void(int)> set)
+{
+    push_back(Choice(name, help, now, {"Off", "On"}, standard, set));
 }
 
 static Item SoundChannels()
@@ -1303,6 +1309,9 @@ static struct
     int teams = 0;         ///< cv_teamplay
     bool hurt = false;     ///< friends, or the own team
     bool monsters = false; ///< in a deathmatch
+    // what the three modes of blue against red have their own of
+    int round = 10;        ///< minutes, for flags and posts
+    int rocketjump = 1, autoaim = 0, drop = 1;
     int room = 8;          ///< players
     int wait = 1;          ///< for so many from elsewhere
 } match;
@@ -1322,6 +1331,17 @@ static bool ready[NUM_LOCALHUMANS];
 static bool Objective()
 {
     return match.flags || match.posts || match.goals;
+}
+
+/// The minutes until the level ends, 0: no limit.  Assault has a clock of its own.
+static int Minutes()
+{
+    return !match.kind || match.goals ? 0 : Objective() ? match.round : match.minutes;
+}
+
+static bool Monsters()
+{
+    return !match.kind || (match.monsters && !Objective());
 }
 
 static int Teams()
@@ -1550,10 +1570,9 @@ static std::vector<Item> MatchItems(int tab)
         r.push_back(Choice("Come back", arms.at(match.arms).c_str(), match.arms, {"As usual", "Supplies there", "With a shotgun", "Keep weapons"}, 0,
                            [](int v) { match.arms = v; }));
     }
-    if (match.kind)
-        r.push_back(Choice("Monsters", "They are in the way of everyone.", match.monsters, OFF_ON, 0,
-                           [](int v) { match.monsters = v != 0; }));
-    if (!match.kind || match.monsters)
+    if (match.kind && !Objective())
+        r.AddOffOn("Monsters", "They are in the way of everyone.", match.monsters, 0, [](int v) { match.monsters = v != 0; });
+    if (Monsters())
     {
         names.clear();
         for (int i = 0; i < 5; i++)
@@ -1566,7 +1585,10 @@ static std::vector<Item> MatchItems(int tab)
         if (!Objective())
             r.Add("Frag limit", "The level ends when somebody has this many. 0: no limit.", match.frags, 0, 50, 5, 0,
                            [](int v) { match.frags = v; });
-        if (!match.goals)
+        if (match.flags || match.posts)
+            r.Add("Time limit", "The level ends after this many minutes, or as soon as a side has won.", match.round, 5, 60, 5, 10,
+                           [](int v) { match.round = v; });
+        else if (!match.goals)
             r.Add("Time limit", "The level ends after this many minutes. 0: no limit.", match.minutes, 0, 60, 5, 0,
                            [](int v) { match.minutes = v; });
     }
@@ -1581,10 +1603,11 @@ static std::vector<Item> MatchItems(int tab)
                            [](int v) { match.teams = kinds[v]; }));
     }
     if (!match.kind || Teams())
-        r.push_back(Choice("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
-                           match.hurt, OFF_ON, 0, [](int v) { match.hurt = v != 0; }));
+        r.AddOffOn("Friendly fire", match.kind ? "Your shots hurt your own team too." : "Your shots hurt the others too.",
+                   match.hurt, 0, [](int v) { match.hurt = v != 0; });
     r.Add("Bots", "Computer players who take part.", match.bots, 0, 16, 1, 0, [](int v) { match.bots = v; });
-    r.push_back(Link("More rules", "Exits, what comes back, what players may do, and how well the bots play.", [] { Go(RULES); }));
+    r.push_back(Link("More rules", Objective() ? "What comes back, what players may do, and how well the bots play."
+                                               : "Exits, what comes back, what players may do, and how well the bots play.", [] { Go(RULES); }));
     return r;
 }
 
@@ -1637,7 +1660,7 @@ static std::vector<Item> SpeedItems()
 /// They stay as they are for the next game.
 static std::vector<Item> RuleItems()
 {
-    std::vector<Item> r;
+    ManyRows r;
     if (match.bots)
     {
         r.push_back(Words(Var("Bot skill", cv_bot_skill, "How well computer players aim and think."),
@@ -1651,18 +1674,34 @@ static std::vector<Item> RuleItems()
                              {"gamemed", "Easier than the game"}, {"gameskill", "Like the game"},
                              {"botskill", "By their skill"}}));
     }
-    r.push_back(Words(Var("Who ends the level", cv_exitmode,
+    // for flags, posts and goals the exits are shut: the end of the rounds ends the level
+    if (!Objective())
+        r.push_back(Words(Var("Who ends the level", cv_exitmode,
                             "Whether the first one at an exit takes everybody along, or each goes on alone, or all have to "
                             "get there."),
                         {{"no", "Nobody"}, {"any", "The first"}, {"personal", "Each alone"}, {"all", "All together"}}));
     if (match.kind > 1)
         r.push_back(Var("Things come back after", cv_itemrespawntime, "Seconds until what was taken is there again.", 5));
-    if (match.kind)
-        r.push_back(Var("Drop the weapon", cv_fragsweaponfalling, "Whoever is fragged leaves the weapon behind."));
-    r.push_back(Var("Autoaim allowed", cv_allowautoaim, "Players may have their shots find targets above and below."));
+    const char *const drop = "Whoever is fragged leaves the weapon behind. It lies there for half a minute.";
+    const char *const aim = "Players may have their shots find targets above and below.";
+    const char *const rocket = "An explosion throws the one who fired it, as in Quake.";
+    if (Objective())
+    {
+        r.AddOffOn("Drop the weapon", drop, match.drop, 1, [](int v) { match.drop = v; });
+        r.AddOffOn("Autoaim allowed", aim, match.autoaim, 0, [](int v) { match.autoaim = v; });
+    }
+    else
+    {
+        if (match.kind)
+            r.push_back(Var("Drop the weapon", cv_fragsweaponfalling, drop));
+        r.push_back(Var("Autoaim allowed", cv_allowautoaim, aim));
+    }
     r.push_back(Var("Looking up and down", cv_allowmlook, "Players may look and aim up and down."));
     r.push_back(Var("Jumping", cv_allowjump, "Doom's levels are made without it: it opens ways that were not meant."));
-    r.push_back(Var("Rocket jumps", cv_allowrocketjump, "An explosion throws the one who fired it, as in Quake."));
+    if (Objective())
+        r.AddOffOn("Rocket jumps", rocket, match.rocketjump, 1, [](int v) { match.rocketjump = v; });
+    else
+        r.push_back(Var("Rocket jumps", cv_allowrocketjump, rocket));
     if (match.where != HERE)
     {
         r.push_back(Var("Pausing", cv_allowpause, "Anybody may pause the game for all."));
@@ -1840,10 +1879,11 @@ static void Launch()
     }
     Change(cv_wait_players, alone || !match.wait ? 0 : lobby + match.wait);
     Change(cv_wait_timeout, 0);
-    M_StartOnThisScreen(lobby, m->mapnumber, match.kind && !match.monsters ? 2 : match.skill, !alone);
+    M_StartOnThisScreen(lobby, m->mapnumber, Monsters() ? match.skill : 2, !alone);
     // starting a game clears these; the level is loaded in its first tic
     Change(cv_itemrespawn, cv_itemrespawn.value);
     Change(cv_deathmatch, match.kind);
+    Change(cv_exitmode, Objective() ? 1 : cv_exitmode.value); // a frag limit changes it too: put it back with the rest
     Change(cv_fraglimit, match.kind && !Objective() ? match.frags : 0);
     Change(cv_ctf, match.flags);
     Change(cv_domination, match.posts);
@@ -1868,11 +1908,17 @@ static void Launch()
         Change(cv_capturelimit, match.captures);
         Change(cv_flagreturn, match.floor);
     }
-    Change(cv_timelimit, match.kind ? match.minutes : 0);
+    Change(cv_timelimit, Minutes());
     Change(cv_teamplay, match.kind ? Teams() : 0);
     Change(cv_teamdamage, match.hurt);
     if (match.kind)
-        Change(cv_nomonsters, !match.monsters);
+        Change(cv_nomonsters, !Monsters());
+    if (Objective())
+    {
+        Change(cv_allowrocketjump, match.rocketjump);
+        Change(cv_allowautoaim, match.autoaim);
+        Change(cv_fragsweaponfalling, match.drop);
+    }
     changed.there = true;
 }
 
@@ -3344,9 +3390,9 @@ static void DrawLobby()
                             : match.posts ? match.score ? "First side to " + std::to_string(match.score) + " points" : "No limit"
                             : match.goals ? std::to_string(NumGoals()) + (NumGoals() == 1 ? " goal, " : " goals, ") + std::to_string(NumGoals() * match.time) + " minutes"
                             : match.kind && match.frags ? std::string(Sided() ? "First side to " : "First to ") + std::to_string(match.frags) + " frags"
-                                                       : match.kind && !match.monsters ? "No frag limit" : SkillName(match.skill);
-        if (match.kind && match.minutes && !match.goals)
-            rules += ", " + std::to_string(match.minutes) + " minutes";
+                                                       : !Monsters() ? "No frag limit" : SkillName(match.skill);
+        if (Minutes())
+            rules += ", " + std::to_string(Minutes()) + " minutes";
         if (match.bots)
             rules += ", " + std::to_string(match.bots) + (match.bots == 1 ? " bot" : " bots");
         Fit(BODY, 21, x + 22, y + 60, pw - 44, PAPER, rules);

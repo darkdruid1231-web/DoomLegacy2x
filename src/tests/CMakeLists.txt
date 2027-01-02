@@ -716,7 +716,7 @@ foreach(_s rules drop limit save bots own)
 endforeach()
 
 # Domination: taking and holding posts, the end of a level, a saved game, and where posts are on any level.
-foreach(_s rules limit save levels bots)
+foreach(_s rules limit exit save levels bots)
   add_test(NAME domination_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_domination.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
@@ -724,7 +724,7 @@ foreach(_s rules limit save levels bots)
 endforeach()
 
 # Assault: the goals, the gate, both rounds and who wins, a saved game, and where the goals are on any level.
-foreach(_s rules fight leash save bots arms storeys levels dam)
+foreach(_s rules fight leash save bots arms drop storeys levels dam)
   add_test(NAME assault_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_assault.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

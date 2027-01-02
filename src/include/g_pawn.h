@@ -292,6 +292,7 @@ class PlayerPawn : public Pawn
     }
 
     void DropWeapon();
+    void LeaveWeapon(); ///< for others to take, in assault.cpp beside the table of weapons
     void FireWeapon();
     /// Whether there is ammo for one shot of weapon w.
     bool HasAmmoFor(int w) const;

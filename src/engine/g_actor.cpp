@@ -1949,6 +1949,13 @@ void DActor::Think()
     if (eflags & MFE_REMOVE)
         return; // was removed
 
+    // the weapon of a fragged player (LeaveWeapon) does not lie there forever
+    if ((flags & MF_DROPPED) && (flags & MF_SPECIAL) && special3 > 0 && --special3 == 0)
+    {
+        Remove();
+        return;
+    }
+
     // must have hit something
     // The slam already entered the spawn or see state in Touch, before z movement.
 

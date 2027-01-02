@@ -124,7 +124,8 @@ static bool Collect(Thinker *t)
         // DL_DUMP_SHOOTABLE=1 also lists barrels, pods and other shootable things (the vanilla
         // reference dump has no COUNTKILL filter), to find what a player collided with
         static const bool all_shootable = getenv("DL_DUMP_SHOOTABLE") != NULL;
-        if (!(d->flags & (all_shootable ? MF_SHOOTABLE : MF_COUNTKILL)))
+        const bool left_behind = (d->flags & MF_DROPPED) && d->special3 > 0; // the weapon of a fragged player
+        if (!left_behind && !(d->flags & (all_shootable ? MF_SHOOTABLE : MF_COUNTKILL)))
             return true;
         num = d->info->doomednum;
     }

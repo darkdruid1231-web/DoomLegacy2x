@@ -2016,8 +2016,8 @@ void Map::ExitMap(Actor *activator, int next, int ep)
 {
     // CONS_Printf("ExitMap => %d, %d\n", next, ep);
 
-    if (!cv_exitmode.value || match.On())
-        return; // exit not allowed, or just a place to fight for
+    if (!cv_exitmode.value || match.On() || !flags.empty() || !posts.empty())
+        return; // exit not allowed, or blue against red: the rounds end the level
 
     // UMAPINFO texts and the end of the game depend on the exit that was used
     game.exit_map = info;
