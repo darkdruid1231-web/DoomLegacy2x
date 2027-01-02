@@ -16,7 +16,6 @@
 #include "i_sound.h"
 #include "i_system.h"
 #include "i_video.h"
-#include "z_ascache.h"
 
 extern int myargc;
 extern char **myargv;
@@ -46,7 +45,6 @@ extern "C" int __wrap___cxa_atexit(void (*)(void *), void *, void *)
 /// Closes everything but the window.
 static void CloseForNext()
 {
-    AsyncCache_Shutdown();
     I_ShutdownSound();
     I_ShutdownCD();
     I_ShutdownJoystick();

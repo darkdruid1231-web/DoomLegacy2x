@@ -113,7 +113,6 @@ extern SDL_Window* GetSDLWindow();
 #include "i_system.h"
 #include "m_argv.h"
 #include "i_video.h"
-#include "z_ascache.h"
 
 #include "g_game.h"
 #include "keys.h"
@@ -1104,7 +1103,6 @@ void I_Quit()
 
     M_SaveConfig(NULL);
 
-    AsyncCache_Shutdown();
     I_ShutdownSound();
     I_ShutdownCD();
     I_ShutdownJoystick();

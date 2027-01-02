@@ -670,19 +670,6 @@ class material_cache_t
 
 extern material_cache_t materials;
 
-// ============================================================================
-// Async Texture/Material Loading
-// ============================================================================
-
-/// Queue a texture for async loading
-void R_QueueTextureAsync(const char *name, int priority = 1);
-
-/// Queue a material for async loading
-void R_QueueMaterialAsync(const char *name, int priority = 1);
-
-/// Process any completed async texture loads
-void R_ProcessAsyncTextures();
-
 /// \brief Set of 34 lightlevel colormaps from COLORMAP lump, also called a fadetable.
 ///
 /// Used also for "colored lighting" colormaps from Boom etc.

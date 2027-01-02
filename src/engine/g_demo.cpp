@@ -66,7 +66,6 @@ byte *demo_p;
 byte *demoend;
 bool singledemo; // quit after playing a demo from cmdline
 
-bool precache = true; // if true, load all graphics at start
 
 // added:03-02-98:
 //

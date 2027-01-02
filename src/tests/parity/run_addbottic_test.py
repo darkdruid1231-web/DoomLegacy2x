@@ -11,8 +11,9 @@ import dltest
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 W = dltest.workdir()
 dump = os.path.join(W, "s.txt")
-dltest.run([dltest.exe(d2), "-headless", "-maxtics", "12", "-statedump", dump, "-addbottic", "5", "-iwad", iwad,
-            "-file", dltest.legacy_wad(d2), "-nosound", "-warp", "1"], cwd=W, limit=30, env=dltest.environment(W))
+GAME = [dltest.exe(d2), "-headless", "-maxtics", "12", "-statedump", dump, "-addbottic", "5", "-iwad", iwad,
+        "-file", dltest.legacy_wad(d2), "-nosound", "-warp", "1"]
+dltest.run(GAME, cwd=W, limit=30, env=dltest.environment(W))
 
 players = {int(block.split()[1]): sum(x.startswith("M 1 ") for x in block.splitlines())
            for block in dltest.blocks(dump)}
@@ -23,3 +24,11 @@ if players.get(4, 0) != 1:
 if players.get(12, 0) < 2:
     dltest.fail("-addbottic did not add a bot; players at tic 12 = %s" % players.get(12))
 print("addbottic added a bot")
+
+# The game may end while the bot still waits to come into the level.  It used to look at the bot after
+# that was deleted; only a build with AddressSanitizer is sure to notice.
+for tic in "5", "6", "7":
+    ended = dltest.run(GAME + ["-attic", tic, "quit"], cwd=W, limit=30, env=dltest.environment(W))
+    if ended != 0:
+        dltest.fail("quitting at tic %s, as the bot comes in, ended with %s" % (tic, ended))
+print("quitting as a bot comes in is fine")

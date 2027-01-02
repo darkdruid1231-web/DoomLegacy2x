@@ -1,0 +1,37 @@
+name: Build the game for the tests (Windows)
+description: Libraries, build and game data in src/build-windows; sccache keeps its cache in SCCACHE_DIR
+runs:
+  using: composite
+  steps:
+      - name: Setup sccache cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ github.workspace }}/.sccache
+          key: ${{ runner.os }}-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+          restore-keys: ${{ runner.os }}-sccache-
+
+      - name: Libraries
+        uses: ./.github/actions/windows-deps
+
+      - name: Configure CMake
+        shell: msys2 {0}
+        run: |
+          mkdir -p src/build-windows
+          cd src/build-windows
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DTEST_TIME_FACTOR=2 \
+            ..
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          cd src/build-windows
+          ninja -j4
+
+      # Freedoom stands in for Doom: the tests that need an IWAD run on it.
+      - name: Game data for the tests
+        shell: msys2 {0}
+        run: sh src/get_test_data.sh src/build-windows

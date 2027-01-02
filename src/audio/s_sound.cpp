@@ -1003,25 +1003,6 @@ void SoundSystem::UpdateSounds()
     }
 }
 
-// ============================================================================
-// Async Sound Loading
-// ============================================================================
-
-#include "z_ascache.h"
-
-void S_QueueSoundAsync(const char *name, int priority)
-{
-    if (!name)
-        return;
-    
-    AsyncCacheLoader::Instance().QueueSound(name, priority);
-}
-
-void S_ProcessAsyncSounds()
-{
-    // Completions are processed once per frame from d_main.cpp via AsyncCache_ProcessCompletions()
-}
-
 sounditem_t *S_PrecacheSound(const char *name)
 {
     return soundCache.Get(name);

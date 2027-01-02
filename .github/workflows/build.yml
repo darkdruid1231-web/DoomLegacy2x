@@ -45,38 +45,8 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v5
 
-    - name: Setup sccache cache
-      uses: actions/cache@v5
-      with:
-        path: ${{ github.workspace }}/.sccache
-        key: ${{ runner.os }}-sccache-${{ hashFiles('src/**.[ch]pp', 'src/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
-        restore-keys: ${{ runner.os }}-sccache-
-
-    - name: Libraries
-      uses: ./.github/actions/windows-deps
-
-    - name: Configure CMake
-      shell: msys2 {0}
-      run: |
-        mkdir -p src/build-windows
-        cd src/build-windows
-        cmake -G Ninja \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
-          -DTEST_TIME_FACTOR=2 \
-          ..
-
     - name: Build
-      shell: msys2 {0}
-      run: |
-        cd src/build-windows
-        ninja -j4
-
-    # Freedoom stands in for Doom: the tests that need an IWAD run on it.
-    - name: Game data for the tests
-      shell: msys2 {0}
-      run: sh src/get_test_data.sh src/build-windows
+      uses: ./.github/actions/windows-build
 
     # The daily run tests this build on other machines, at the same path.  Object files are
     # only needed for linking, so they stay behind.  So does the shareware Doom, which is not ours to
@@ -96,15 +66,16 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
-    # Twice as many as there are processors: the tests spend half their time waiting.
-    - name: Run the quick tests
+    # Twice as many as there are processors: the tests spend half their time waiting.  The other half
+    # is in windows-quick-test.
+    - name: Run half of the quick tests
       if: github.event_name == 'pull_request'
       shell: msys2 {0}
       env:
         DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
       run: |
         cd src/build-windows
-        ctest --output-on-failure -j8 -LE nightly
+        ctest --output-on-failure -j8 -LE nightly -I 1,,2
 
     - name: Keep the logs of failed tests
       if: failure()
@@ -155,6 +126,37 @@ jobs:
         path: src/doomlegacy-windows.zip
         retention-days: 30
         if-no-files-found: error
+
+  # Windows takes longest, so a second machine plays half of the quick tests.  It builds the game
+  # itself: that is sooner done than waiting for the build of the first one.
+  windows-quick-test:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    env:
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Build
+      uses: ./.github/actions/windows-build
+
+    - name: Run the other half of the quick tests
+      shell: msys2 {0}
+      env:
+        DL_TEST_LOG_DIR: ${{ github.workspace }}/test-logs
+      run: |
+        cd src/build-windows
+        ctest --output-on-failure -j8 -LE nightly -I 2,,2
+
+    - name: Keep the logs of failed tests
+      if: failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: test-logs-windows-other-half
+        path: test-logs
+        retention-days: 14
+        if-no-files-found: ignore
 
   windows-test:
     needs: windows-build

@@ -1898,7 +1898,6 @@ void Map::SetupSky()
 //
 bool Map::Setup(tic_t start, bool spawnthings)
 {
-    extern bool precache;
     P_LineTarget = NULL;
     extern void BloodTime_OnChange();
     BloodTime_OnChange(); // the blood duration depends on the game (vanilla Hexen: always 8 tics)
@@ -2233,9 +2232,6 @@ bool Map::Setup(tic_t start, bool spawnthings)
 
     if (info->lightning)
         effects = new MapEffect(this); // Hexen lightning effect
-
-    if (precache)
-        PrecacheMap();
 
     int minisegs = 0;
     int botnodes2 = 0;

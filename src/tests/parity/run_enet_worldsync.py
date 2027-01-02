@@ -132,7 +132,7 @@ elif SCENARIO == "flags":
     if dltest.run(dltest.script("mk_ctf_wad.py", path("flags.wad"), first_map, 3), log=path("mk.log")) != 0:
         dltest.fail("no map with flags\n" + dltest.read(path("mk.log")))
     PWAD = [path("flags.wad")]
-    s.update(CLIENTS=1, TICS=1500, JOIN_AT=(400,), JOIN_TICS=800, ATTIC="300 kill 1; kill 2; kill 3",
+    s.update(CLIENTS=1, TICS=1500, JOIN_AT=(400,), JOIN_TICS=800,
              SERVER_ARGS="-warp 1 -deathmatch -debug game +teamplay Sides +ctf 1 +capturelimit 0 +flagreturn 5")
 elif SCENARIO == "posts":
     # a player who joins later gets the posts from the server, wherever it has put them
@@ -296,7 +296,9 @@ def server_args():
     return (["-statedump", path("server.txt")] + hosted
             + ["-server", str(players), "-port", str(PORT), "-netpace", "28", "-maxtics", str(TICS * 3)]
             + SERVER_ARGS.split() + attic
-            + (["-attic", "5", "addbot; addbot"] if SCENARIO in ("sides", "flags") else []))
+            + (["-attic", "5", "addbot; addbot"] if SCENARIO in ("sides", "flags") else [])
+            # whoever has a flag then drops it; bots never take one at the same moment twice
+            + (["-atcarry", "300", "kill 1; kill 2; kill 3"] if SCENARIO == "flags" else []))
 
 
 server = start("server", server_args(), "server.log")

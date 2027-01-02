@@ -264,16 +264,6 @@ extern map<int, sfxinfo_t *> SoundID; // ID-number => sound
 typedef map<int, sfxinfo_t *>::iterator soundID_iter_t;
 
 // ============================================================================
-// Async Sound Loading
-// ============================================================================
-
-/// Queue a sound for async loading
-void S_QueueSoundAsync(const char *name, int priority = 1);
-
-/// Process any completed async sound loads
-void S_ProcessAsyncSounds();
-
-// ============================================================================
 // Sound Cache Access
 // ============================================================================
 
