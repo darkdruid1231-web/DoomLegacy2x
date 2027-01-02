@@ -99,8 +99,13 @@ jobs:
       run: |
         cd src/android
         /tmp/gradle-8.14.3/bin/gradle --no-daemon assembleDebug \
-          -PversionCode=${{ github.run_number }} -PversionName="$(git rev-parse --short HEAD)"
+          -PversionCode=${{ github.run_number }} -PversionName="$(git rev-parse --short HEAD)" \
+          -Pupdates="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/android/"
         cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/doomlegacy-android.apk"
+        # the same as an old build, which the test on the emulator has replace itself
+        /tmp/gradle-8.14.3/bin/gradle --no-daemon assembleDebug -PversionCode=1 -PversionName=old \
+          -Pupdates=http://10.0.2.2:8765/
+        cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/old.apk"
         ls -l "$GITHUB_WORKSPACE/doomlegacy-android.apk"
 
     - name: Upload the app
@@ -108,6 +113,13 @@ jobs:
       with:
         name: doomlegacy-android
         path: doomlegacy-android.apk
+
+    - name: Upload the old one for the test
+      uses: actions/upload-artifact@v5
+      with:
+        name: android-old
+        path: old.apk
+        retention-days: 1
         compression-level: 0
         retention-days: 30
         if-no-files-found: error
@@ -124,6 +136,11 @@ jobs:
       with:
         name: doomlegacy-android
 
+    - name: Fetch the old one
+      uses: actions/download-artifact@v5
+      with:
+        name: android-old
+
     - name: Let the emulator use the processor
       run: |
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -139,7 +156,9 @@ jobs:
         profile: pixel_6
         disable-animations: true
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-        script: bash src/android/try.sh doomlegacy-android.apk pictures
+        script: |
+          bash src/android/try_update.sh doomlegacy-android.apk ${{ github.run_number }} old.apk pictures/update
+          bash src/android/try.sh doomlegacy-android.apk pictures
 
     - name: Keep what it looked like
       if: always()
@@ -149,3 +168,44 @@ jobs:
         path: pictures
         retention-days: 14
         if-no-files-found: ignore
+
+  # The app looks here when it starts (UpdateActivity.java).  One release that is replaced with every build:
+  # files of a workflow run cannot be fetched without signing in.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: play
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD: ${{ github.run_number }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Fetch the app
+      uses: actions/download-artifact@v5
+      with:
+        name: doomlegacy-android
+
+    - name: Publish
+      run: |
+        apk=doomlegacy-android-$BUILD.apk
+        mv doomlegacy-android.apk "$apk"
+        python3 src/android/describe.py "$BUILD" "$GITHUB_SHA" "$apk" > android.json
+        cat android.json
+        notes="The newest build of main for phones and tablets: build $BUILD, commit $GITHUB_SHA. The installed app
+        updates itself from here. How to install it: [android.md](../../blob/main/src/docs/android.md)."
+        if gh release view android > /dev/null 2>&1; then
+          gh release edit android --notes "$notes" --prerelease --latest=false
+        else
+          gh release create android --target "$GITHUB_SHA" --title "Android, newest build" --notes "$notes" \
+            --prerelease --latest=false
+        fi
+        # the app first, then the file that names it, and only then the old ones away
+        gh release upload android "$apk" --clobber
+        gh release upload android android.json --clobber
+        gh release view android --json assets --jq '.assets[].name' | grep '^doomlegacy-android-' | sort -V | head -n -2 |
+          while read -r old; do gh release delete-asset android "$old" --yes; done
