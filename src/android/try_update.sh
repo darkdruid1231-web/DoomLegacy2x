@@ -37,12 +37,28 @@ for i in $(seq 30); do
     adb shell ping -c 1 -W 1 10.0.2.2 > /dev/null 2>&1 && break
     sleep 1
 done
+for i in $(seq 30); do
+    adb shell dumpsys connectivity | grep -q NOT_METERED && break
+    sleep 1
+done
 adb shell dumpsys connectivity | grep -m3 "NOT_METERED\|Active default network" || true
+tap_update() { # the phone asks when the network is not Wi-Fi
+    adb exec-out uiautomator dump /dev/tty 2>/dev/null | python3 -c '
+import re, sys
+m = re.search(r"text=.UPDATE. [^>]*bounds=.\W(\d+),(\d+)\W+(\d+),(\d+)\W", sys.stdin.read())
+if not m:
+    sys.exit(1)
+a, b, c, d = map(int, m.groups())
+print((a + c) // 2, (b + d) // 2)' | {
+        read -r x y && adb shell input tap "$x" "$y"
+    } || true
+}
 try_update() {
     adb shell am start -n "$app/.UpdateActivity"
-    for i in $(seq 60); do
+    for i in $(seq 90); do
         [ $((i % 5)) != 2 ] || picture "update$i"
         [ "$(build)" != "$number" ] || return 0
+        tap_update
         sleep 1
     done
     return 1
