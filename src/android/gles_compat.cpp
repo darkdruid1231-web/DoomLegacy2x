@@ -578,26 +578,27 @@ std::string GlesRewriteShader(const char *src, int len)
     const bool use_t = has_word(s, "gl_MultiTexCoord0") || has_word(s, "gl_TexCoord");
     const bool loc0 = has_word(s, "layout(location=0)") || has_word(s, "layout (location = 0)");
 
+    const bool need_matrix = vertex || fragment || has_word(s, "gl_Fog") || has_word(s, "gl_FragColor") ||
+                             has_word(s, "gl_ModelViewMatrix") || has_word(s, "gl_ProjectionMatrix");
     if (vertex)
     {
         if (use_v && !loc0)
             pre += "layout(location=0) in vec4 dl_Vertex;\n";
         else if (use_v && loc0)
-            pre += "layout(location=0) in vec4 dl_Vertex;\n"; // rewritten source should not also declare loc 0
+            pre += "layout(location=0) in vec4 dl_Vertex;\n";
         if (use_n)
             pre += "layout(location=2) in vec3 dl_Normal;\n";
         if (use_c)
             pre += "layout(location=3) in vec4 dl_Color;\n";
         if (use_t)
             pre += "layout(location=8) in vec4 dl_MultiTexCoord0;\n";
-        pre += "uniform mat4 dl_ModelView;\nuniform mat4 dl_Projection;\nuniform mat4 dl_MVP;\n";
         if (has_word(s, "gl_TexCoord"))
             pre += "out vec4 dl_TexCoord0;\n";
     }
-    if (fragment || has_word(s, "gl_Fog") || has_word(s, "gl_FragColor") || has_word(s, "gl_ModelViewMatrix") ||
-        has_word(s, "gl_ProjectionMatrix"))
-    {
+    if (need_matrix)
         pre += "uniform mat4 dl_ModelView;\nuniform mat4 dl_Projection;\nuniform mat4 dl_MVP;\n";
+    if (fragment || has_word(s, "gl_Fog") || has_word(s, "gl_FragColor"))
+    {
         pre += "uniform vec4 dl_FogColor;\nuniform float dl_FogDensity;\nuniform float dl_FogStart;\n"
                "uniform float dl_FogEnd;\n";
         if (has_word(s, "gl_TexCoord"))

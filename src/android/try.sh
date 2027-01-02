@@ -56,7 +56,7 @@ sleep 20 # a system that has just started still changes its settings, and that r
 
 # the title, then the menu with a tap
 start_game
-sleep 25
+sleep 35
 running "while it started"
 picture title
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$out/title.png').size)")
