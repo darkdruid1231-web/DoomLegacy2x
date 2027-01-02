@@ -855,6 +855,11 @@ void PostFX::Resize(int w, int h)
 bool PostFX::IsActive() const
 {
     if (!fbo_ready) return false;
+#ifdef __ANDROID__
+    // GLES shows a shader's extra color outputs on the default framebuffer.
+    // Draw the level into the scene buffer and copy the color out.
+    return true;
+#endif
     // reflections and the light pass need deferred rendering (cv_grdeferred)
     return cv_grbloom.value || cv_grssao.value || cv_grvolfog.value || cv_grfxaa.value ||
            cv_grgodrays.value || (cv_grdeferred.value && g_deferredRenderer &&

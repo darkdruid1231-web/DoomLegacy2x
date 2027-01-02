@@ -164,13 +164,11 @@ fi
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell am start -n "$app/.DoomActivity"
-sleep 4
 running "after coming back"
-picture back
+wait_drawn back 60
 # the system's Back is Esc
 adb shell input keyevent KEYCODE_BACK
-sleep 3
-picture paused
+wait_changed back paused 30
 differ back paused
 
 # a game of one's own, picked from the phone's files: Freedoom under another name.  The game starts again with it
