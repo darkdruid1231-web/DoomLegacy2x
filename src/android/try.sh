@@ -35,6 +35,8 @@ adb logcat -c
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 
+sleep 20 # a system that has just started still changes its settings, and that restarts apps
+
 # the title, then the menu with a tap
 adb shell am start -W -n "$app/.DoomActivity"
 sleep 25
