@@ -10,8 +10,9 @@ mkdir -p "$out"
 
 finish() {
     adb logcat -d > "$out/logcat.txt" || true
+    adb shell run-as "$app" find files "/storage/emulated/0/Android/data/$app/files" > "$out/files.txt" 2>&1 || true
     for f in stdout.txt stderr.txt config.cfg; do
-        adb pull "/sdcard/Android/data/$app/files/legacy/$f" "$out/" > /dev/null 2>&1 || true
+        adb shell run-as "$app" cat "/storage/emulated/0/Android/data/$app/files/legacy/$f" > "$out/$f" || true
     done
 }
 trap finish EXIT
@@ -84,5 +85,37 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 picture paused
 differ back paused
-running "at the end"
+
+# a game of one's own, picked from the phone's files: Freedoom under another name.  The game starts again with it
+unzip -p "$apk" assets/freedoom1.wad > "$out/doom.wad"
+adb push "$out/doom.wad" /sdcard/Download/doom.wad > /dev/null
+rm "$out/doom.wad"
+adb shell am force-stop "$app"
+adb shell am start -W -n "$app/.DoomActivity"
+sleep 15
+adb shell input tap $(at 500 500)
+sleep 2
+adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_ENTER
+sleep 2
+picture games
+adb shell input keyevent KEYCODE_DPAD_UP KEYCODE_ENTER # the last line: Add games
+sleep 6
+picture picker
+before=$(adb shell pidof "$app")
+spot() { # where the phone shows this text
+    adb exec-out uiautomator dump /dev/tty | python3 -c '
+import re, sys
+m = re.search("text=\"" + re.escape(sys.argv[1]) + "\"[^>]*bounds=\"\\[(\d+),(\d+)\\]\\[(\d+),(\d+)\\]", sys.stdin.read())
+if not m:
+    sys.exit("the phone does not show " + sys.argv[1])
+a, b, c, d = map(int, m.groups())
+print((a + c) // 2, (b + d) // 2)' "$1"
+}
+where=$(spot doom.wad)
+adb shell input tap $where
+sleep 25
+running "after adding a game"
+picture added
+[ "$(adb shell pidof "$app")" != "$before" ] || { echo "the game did not start again" >&2; exit 1; }
+adb shell run-as "$app" ls "/storage/emulated/0/Android/data/$app/files/doom.wad"
 echo "all good"
