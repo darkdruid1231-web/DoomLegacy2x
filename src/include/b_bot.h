@@ -42,6 +42,10 @@ class BotAI
 
     /// Called when Actors are about to be deleted: forget pointers to them.
     virtual void CheckPointers() {}
+
+    /// A map goes, and everything in it: forget it without looking at it.
+    virtual void ForgetMap() {}
+    bool In(const Map *m) const { return mp == m; }
 };
 
 extern unsigned num_bots;

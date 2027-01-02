@@ -140,8 +140,9 @@ elif SCENARIO == "posts":
              SERVER_ARGS="-warp 11 -deathmatch -debug game +teamplay Sides +domination 1 +domtake 0")
 elif SCENARIO == "assault":
     # one who joins in the middle of a match gets the goals, the clock and who waits; both rounds, and a goal taken by bots
-    # all fall once: the attackers are back long before the defenders and take it
-    s.update(CLIENTS=1, TICS=2000, JOIN_AT=(500,), JOIN_TICS=900,
+    # all fall: the attackers are back long before the defenders and take it.  When they do not,
+    # the clock ends the round
+    s.update(CLIENTS=1, TICS=3000, LIMIT=180, JOIN_AT=(500,), JOIN_TICS=900,
              ATTIC=["5 addbot; addbot; addbot", "200 kill 1; kill 2; kill 3; kill 4; kill 5"],
              SERVER_ARGS="-warp 11 -deathmatch -debug game -nomonsters +teamplay Sides +assault 1 +assaulttake 1 +assaultready 5 "
                          "+assaulttime 1 +assaultgoals 1 +assaultwait 30")

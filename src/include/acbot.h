@@ -149,6 +149,7 @@ class ACBot : public BotAI
     bool ReachablePoint(fixed_t x, fixed_t y);
     /// Forget the Actors that are about to be deleted.
     virtual void CheckPointers();
+    virtual void ForgetMap();
     void ClearTargets();
     void ReleaseHeldItem();
     /// Parity dump of the look result (tests/parity, -lookdump)

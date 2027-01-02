@@ -835,14 +835,9 @@ void ACBot::BuildInput(PlayerInfo *p, int elapsed)
 
     if (!mp || (pawn && pawn->mp != mp))
     {
-        // Between two levels, or not placed in the new one yet.  What the bot looked at went with
-        // the old map: these pointers must not even be followed to let go of an item.
+        // Between two levels, or not placed in the new one yet.
         cmd->Clear();
-        ClearPath();
-        held_item = NULL;
-        ClearTargets();
-        lastTarget = NULL;
-        was_dead = true; // ResetState when it is there
+        ForgetMap();
         if (!pawn)
             cmd->buttons |= ticcmd_t::BT_USE; // wants to come back, like anybody who is dead
         return;
