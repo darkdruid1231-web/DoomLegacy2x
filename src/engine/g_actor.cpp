@@ -614,7 +614,9 @@ void Actor::Think()
             const bool stale_onmobj = game.mode == gm_hexen && (flags & MF_CORPSE) && Inherits<PlayerPawn>() &&
                                       (eflags & MFE_ONMOBJ);
             eflags &= ~MFE_ONMOBJ;
-            ZMovement();
+            // vanilla Doom moves nothing that rests on the floor, so a lost soul there does not rise to its target
+            if (!VanillaDoomDemo() || pos.z != floorz || vel.z != 0)
+                ZMovement();
             if (stale_onmobj)
                 eflags |= MFE_ONMOBJ;
             // vanilla Heretic and Hexen enter the crash state on any z movement at the floor, falling or not
@@ -869,7 +871,8 @@ void Actor::XYMovement()
         }
 
         const bool was_missile = (flags & MF_MISSILE) != 0;
-        pair<bool, position_check_t *> check = TryMove(ptryx, ptryy, game.mode < gm_heretic); // vanilla Raven: momentum stops at a ledge too
+        pair<bool, position_check_t *> check = TryMove(
+            ptryx, ptryy, game.mode < gm_heretic && !VanillaDoomDemo()); // vanilla: momentum stops at a ledge too
         if (!check.first)
         {
             // blocked move
@@ -923,14 +926,15 @@ void Actor::XYMovement()
                 }
 
                 // explode a missile, but not against a sky wall
-                // Vanilla Hexen asks only whether the line that lowered the ceiling has a sky behind it,
+                // Vanilla Doom and Hexen ask only whether the line that lowered the ceiling has a sky behind it,
                 // wherever the missile was stopped.
                 // (a Wraithverge spirit explodes there instead)
                 const DActor *self = Inherits<DActor>();
                 const bool spirit = self && self->type == MT_HOLY_FX;
                 const line_t *cl = ccc->ceilingline;
-                if (ccc->skyimpact ||
-                    (game.mode == gm_hexen && !spirit && cl && cl->backsector && cl->backsector->SkyCeiling()))
+                const bool sky_behind = cl && cl->backsector && cl->backsector->SkyCeiling();
+                if (VanillaDoomDemo() ? sky_behind
+                                      : (ccc->skyimpact || (game.mode == gm_hexen && !spirit && sky_behind)))
                 {
                     // Hack to prevent missiles exploding against the sky.
                     // if (type == MT_HOLY_FX) ExplodeMissile(); // TODO some things do explode

@@ -400,8 +400,10 @@ pair<bool, position_check_t *> Actor::TryMove(fixed_t nx, fixed_t ny, bool allow
         // 1x P_TryMove only applies this when a contacted line lowered tmr_dropoffz
         // (tmr_dropoffline). A higher neighbor that raises the floor opening is not a ledge.
         // Vanilla Heretic and Hexen apply it for any ledge under the new position (tmfloorz -
-        // tmdropoffz > 24), not only when a contacted line is a dropoff line.
-        if ((ccc->dropoffline || game.mode >= gm_heretic) && !allowdropoff && !(flags & MF_DROPOFF) &&
+        // tmdropoffz > 24), not only when a contacted line is a dropoff line.  So does vanilla Doom,
+        // whose demos go out of step when a monster climbs two steps at once.
+        const bool any_ledge = game.mode >= gm_heretic || VanillaDoomDemo();
+        if ((ccc->dropoffline || any_ledge) && !allowdropoff && !(flags & MF_DROPOFF) &&
             !(eflags & MFE_BLASTED))
             if (ccc->op.Drop() > MAXSTEP)
             {
@@ -732,6 +734,7 @@ static bool PIT_CheckThing(Actor *thing)
     }
     const bool z_reach_check = (game.mode == gm_heretic) ? (heretic_passmobj || (tmthing->flags & MF_MISSILE))
                                : (game.mode >= gm_heretic) ? false // Hexen has its own test below
+                               : VanillaDoomDemo() ? (tmthing->flags & MF_MISSILE) != 0 // things are endlessly tall
                                : (tmthing->Inherits<PlayerPawn>() || (tmthing->flags & MF_MISSILE) ||
                                   ((tmthing->flags3 & MF3_BOUNCES) && !(tmthing->flags & MF_SOLID)));
     // 1x p_map.c:1183: before v1.12 a solid thing blocks a monster at any height.
@@ -1044,8 +1047,9 @@ position_check_t *Actor::CheckPosition(const vec_t<fixed_t> &p, poscheck_e mode)
         // based on their origin point, and can overlap into adjacent blocks by up to MAXRADIUS
         // units.
         // 1x p_map.c:1919 (DarkWolf95): a thing that is neither solid nor a missile (a falling
-        // corpse) is not checked against other things
-        if (!(flags & MF_NOCLIPTHING) && (game.mode >= gm_heretic || (flags & (MF_SOLID | MF_MISSILE))) &&
+        // corpse) is not checked against other things.  In vanilla a solid thing stops a sliding corpse.
+        if (!(flags & MF_NOCLIPTHING) &&
+            (game.mode >= gm_heretic || (flags & (MF_SOLID | MF_MISSILE)) || VanillaDoomDemo()) &&
             !WalkThings(mp->blockmap, p, radius + MAXRADIUS,
                         Inherits<DActor>() && Inherits<DActor>()->type == MT_HOLY_FX))
             ret = false;
@@ -1978,13 +1982,13 @@ static bool PTR_LineTrace(intercept_t *in)
 
         sector_t *front = li->sideptr[side]->sector;
 
-        // vanilla Heretic PTR_ShootTraverse only knows lines: a two sided line is hit only if its floors
+        // vanilla PTR_ShootTraverse only knows lines: a two sided line is hit only if its floors
         // differ and the ray is below the higher floor, or its ceilings differ and the ray is above the
         // lower ceiling (a ray above two equal ceilings flies on)
         bool forced_line = false;
         const float frac0 = trace.frac;
         bool zhit = false;
-        if (game.mode == gm_heretic)
+        if (game.mode == gm_heretic || VanillaDoomDemo())
         {
             trace.lastz = trace.start.z + trace.sin_pitch * trace.length * frac0;
             hitsky = false;
@@ -2047,9 +2051,9 @@ static bool PTR_LineTrace(intercept_t *in)
                 li->sideptr[0]->sector->SkyCeiling() &&
                 li->sideptr[1]->sector->SkyCeiling())
                 hitsky = true;
-            if (game.mode >= gm_heretic && li->sideptr[0])
+            if ((game.mode >= gm_heretic || VanillaDoomDemo()) && li->sideptr[0])
             {
-                // vanilla Heretic/Hexen PTR_ShootTraverse: no puff when the line's front sector has a sky
+                // vanilla PTR_ShootTraverse: no puff when the line's front sector has a sky
                 // ceiling and the hit is above it, or when the back sector has a sky ceiling too
                 sector_t *fs = li->sideptr[0]->sector;
                 sector_t *bs = li->sideptr[1] ? li->sideptr[1]->sector : NULL;
@@ -2094,7 +2098,7 @@ static bool PTR_LineTrace(intercept_t *in)
 
         sector_t *sec = m->GetSubsector(impact_point.x, impact_point.y)->sector;
 
-        if (trace.HitZPlane(sec))
+        if (!VanillaDoomDemo() && trace.HitZPlane(sec))
             ; // Z-plane shielded Actor, trace hit the plane
         else
             target_actor = th; // we hit a thing
@@ -2274,8 +2278,8 @@ Actor *Actor::LineAttack(angle_t ang, float distance, float sine, int damage, in
     // vanilla Hexen puffs only on a wall, a floor or ceiling, a thing, or the end of a flame's range
     const bool hexen_no_puff = game.mode == gm_hexen && !target_actor && !target_line && !trace_hit_zplane &&
                                PuffType != MT_FLAMEPUFF;
-    // vanilla Heretic puffs only on a wall or a thing, never on a floor, a ceiling or at the end of the range
-    const bool heretic_no_puff = game.mode == gm_heretic && !target_actor && !target_line;
+    // vanilla Doom and Heretic puff only on a wall or a thing, never on a floor, a ceiling or at the end of the range
+    const bool heretic_no_puff = (game.mode == gm_heretic || VanillaDoomDemo()) && !target_actor && !target_line;
     if (PuffType != MT_NONE && !hexen_no_puff && !heretic_no_puff)
         mp->SpawnPuff(ipoint, PuffType, target_actor != NULL);
 
@@ -2775,8 +2779,9 @@ void Actor::RadiusAttack(Actor *culprit, int damage, fixed_t rad, int dtype, boo
 static bool P_ThingHeightClip(Actor *thing)
 {
 #warning TODO check this
-    // vanilla Heretic and Hexen P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
-    bool onfloor = game.mode >= gm_heretic ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
+    // vanilla P_ThingHeightClip: z == floorz, and a floater standing on the floor rides it too
+    const bool vanilla = game.mode >= gm_heretic || VanillaDoomDemo();
+    bool onfloor = vanilla ? (thing->pos.z == thing->floorz) : (thing->Feet() <= thing->floorz);
 
     position_check_t *ccc = thing->CheckPosition(thing->pos, Actor::PC_MOVE);
 
@@ -2787,7 +2792,7 @@ static bool P_ThingHeightClip(Actor *thing)
     thing->dropoffz = ccc->op.lowfloor;
     thing->ceilingz = ccc->op.top;
 
-    if (onfloor && (game.mode >= gm_heretic || !(thing->flags & MF_NOGRAVITY)))
+    if (onfloor && (vanilla || !(thing->flags & MF_NOGRAVITY)))
     {
         // walking monsters rise and fall with the floor; Hexen only follows a floor that drops
         // less than 9 units, anything further falls (p_map.c P_ThingHeightClip)
@@ -2819,7 +2824,7 @@ static bool P_ThingHeightClip(Actor *thing)
         // lot of problem, mainly this is implementation of the stepping
         // for mobj (walk on solid corpse without jumping or fake 3d bridge)
         // problem is imp into imp at map01 and monster going at top of others
-        && thing->pos.z >= thing->floorz)
+        && (VanillaDoomDemo() || thing->pos.z >= thing->floorz))
         return false;
 
     return true;

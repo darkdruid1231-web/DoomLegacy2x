@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay the stock demo DEMO<k> in 1x (reference build with ref1x.patch) and in headless 2x for N
 tics and require identical state dumps (player position, monsters, RNG index).
+1x plays them by its own rules, which 2x does with -legacydemo; run_vanilla_demo_test.py compares with vanilla.
 
 Usage: run_demo_test.py <DOOM1.WAD> <2x dir> [demo=1] [tics=730]   (1x: see ref1x.py)
 """
@@ -38,7 +39,7 @@ ref1x.play("%s-demo%s" % (os.path.splitext(os.path.basename(iwad))[0].lower(), K
            ["-file", ref1x.LEGACY, "-nosound", "-nodraw", "-timedemo", "demo" + K], cwd=W, limit=240,
            hooks={"DL_MAXTICS": N}, outputs={"DL_STATEDUMP": path("s1.txt")})
 dltest.run([dltest.exe(d2), "-headless", "-maxtics", N, "-statedump", "s2.txt", "-iwad", iwad,
-            "-file", dltest.legacy_wad(d2), "-nosound", "-playdemo", "demo" + K],
+            "-file", dltest.legacy_wad(d2), "-nosound", "-legacydemo", "-playdemo", "demo" + K],
            cwd=W, limit=240, env=dltest.environment(headless=False))
 if not (dltest.read(path("s1.txt")) and dltest.read(path("s2.txt"))):
     dltest.fail("missing dump")

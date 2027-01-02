@@ -489,8 +489,8 @@ void PlayerPawn::PlayerThink()
     {
         cmd->forward = 100;
         cmd->side = 0;
-        // vanilla Heretic (gauntlets) also drops that tic's turn
-        if (game.mode == gm_heretic)
+        // vanilla also drops that tic's turn
+        if (game.mode == gm_heretic || VanillaDoomDemo())
         {
             player->demo_raw_turn = 0;
             // vanilla 0xc800 / 512 = 100 raw units (a 2x cmd is a signed char of doubled units)
@@ -598,12 +598,13 @@ void PlayerPawn::PlayerThink()
         //  (read: not in the middle of an attack).
 
         w = (w >> ticcmd_t::WEAPONSHIFT) - 1;
-        // vanilla Heretic P_PlayerThink: the staff key selects the gauntlets when they are owned, and a
-        // request for the weapon in hand is ignored (Doom would lower and raise it)
+        // vanilla Heretic P_PlayerThink: the staff key selects the gauntlets when they are owned. Vanilla ignores
+        // a request for the weapon in hand (Doom Legacy would lower and raise it)
         if (game.mode == gm_heretic && w == wp_staff && weaponowned[wp_gauntlets] && readyweapon != wp_gauntlets)
             w = wp_gauntlets;
         const bool left_out = (w == wp_skullrod || w == wp_phoenixrod || w == wp_mace) && G_HereticShareware();
-        if (w < NUMWEAPONS && weaponowned[w] && !left_out && !(game.mode >= gm_heretic && w == readyweapon))
+        const bool in_hand = (game.mode >= gm_heretic || VanillaDoomDemo()) && w == readyweapon;
+        if (w < NUMWEAPONS && weaponowned[w] && !left_out && !in_hand)
             pendingweapon = weapontype_t(w);
     }
 
@@ -968,8 +969,10 @@ void PlayerPawn::Move()
             bob_momy += (int)(((long long)bpush * sn) >> 16);
             return fixed_t(push, true);
         };
-        if (cmd->forward && (og || !move_doom))
-            movepushforward = thrust(cmd->forward, yaw);
+        // after a hit with the chain saw vanilla pushes more than a cmd can hold
+        const int forward = VanillaDoomDemo() && player->demo_raw_forward ? 2 * player->demo_raw_forward : cmd->forward;
+        if (forward && (og || !move_doom))
+            movepushforward = thrust(forward, yaw);
         if (cmd->side && (og || !move_doom))
             movepushside = thrust(cmd->side, yaw - ANG90);
     }
@@ -1118,9 +1121,9 @@ void PlayerPawn::CalcBob()
 {
     const int MAXBOB = 0x100000;
     auto fm = [](int a, int b) { return (int)(((long long)a * b) >> 16); };
-    if (game.mode == gm_heretic || game.mode == gm_hexen)
+    if (game.mode == gm_heretic || game.mode == gm_hexen || VanillaDoomDemo())
     {
-        // Heretic and Hexen p_user.c P_CalcHeight bob from the real momentum. The weapon bob it
+        // vanilla p_user.c P_CalcHeight bobs from the real momentum. The weapon bob it
         // drives moves the weapon's sy, which decides when a weapon change completes.
         bob = (fm(vel.x.value(), vel.x.value()) + fm(vel.y.value(), vel.y.value())) >> 2;
     }

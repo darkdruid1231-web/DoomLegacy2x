@@ -26,6 +26,10 @@ E1M1 to E1M9. A netgame keeps the lines of the players and leaves out the monste
 To record: `DL_CHOCOLATE_HERETIC=/path/to/chocolate-heretic DL_1X_RECORD=1 ctest -R 'parity_heretic_.*e1m'`, with
 chocolate-heretic built with the dump and the actors patch. Hexen has no recordings.
 
+`recorded/vanilla-*` are what chocolate-doom wrote for the title demos of Freedoom and the shareware Doom: the RNG
+index and the players. To record: `DL_CHOCOLATE_DOOM=/path/to/chocolate-doom DL_1X_RECORD=1 ctest -R '^vanilla_'`, with
+chocolate-doom built with `chocolate_doom_dump.patch`.
+
 Reference build of 1x (Doom Legacy 1.48.18, SVN mirror), patched with `ref1x.patch`:
 `console.c` echoes game messages to stdout, `p_tick.c` writes a per-tic state dump
 (`DL_STATEDUMP=file DL_MAXTICS=N`).  Apply with `patch -p1 -d <1x>/ < ref1x.patch`, build with

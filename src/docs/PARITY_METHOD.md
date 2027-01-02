@@ -34,7 +34,13 @@ The reference for Heretic and Hexen is **vanilla** (chocolate-heretic, chocolate
 | `parity_sweep.py` | Runs many cases in parallel and prints one table (in sync, or first bad tic and first bad actor). Vanilla dumps are cached, so the second sweep after a 2.x change only reruns 2.x. |
 | `raven_callers.py` | Side by side list of vanilla and 2.x `P_Random` callers at one tic. This is how you find *which* call is missing or extra. |
 | `run_raven_demo_test.py` | The shipped demos (`demo1` to `demo3`) against dumps made once with chocolate (`DL_RAVEN_REF`), or for the shareware Heretic against the recordings in `recorded/`. |
+| `chocolate_doom_dump.patch` | The same for `chocolate-doom` itself: `HX_DUMP=file` writes `T tic prndindex` and an `M` line per player and monster, the format of `-statedump`. |
+| `run_vanilla_demo_test.py` | The title demos of Freedoom and the shareware Doom against `recorded/vanilla-*`. `DL_CHOCOLATE_DOOM=<chocolate-doom> DL_1X_RECORD=1` records them again. |
 | `diff_trace.py`, `compare_dumps.py`, ... | The Doom (1.x) side; see the README. |
+
+Demos of Doom 1.9 or older play by vanilla's rules, not by Doom Legacy's (`VanillaDoomDemo()`): they were recorded
+with vanilla, so with any other rule they drift off and the player dies early. Doom Legacy 1.x did that, and
+`-legacydemo` plays them its way, for `run_demo_test.py`, which compares with 1.x.
 
 2.x switches used: `-headless -nosound -statedump FILE -maxtics N -playdemo XDEMO -demoextend`, plus
 `-tracedemo A:B -tracefile F -tracemonsters` for the per-call RNG trace (`RNG tic idx value caller`), `-deathmatch`

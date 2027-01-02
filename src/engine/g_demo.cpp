@@ -67,6 +67,52 @@ byte *demoend;
 bool singledemo; // quit after playing a demo from cmdline
 
 
+/// A demo of this version is played as vanilla Doom did.  Legacy 1.x used its own rules, and so does -legacydemo, for
+/// the tests that compare with it.
+static bool VanillaDoomVersion(int version)
+{
+    static const bool legacy_rules = M_CheckParm("-legacydemo") != 0;
+    return game.mode < gm_heretic && version <= 109 && !legacy_rules;
+}
+
+bool VanillaDoomDemo()
+{
+    return demoplayback && VanillaDoomVersion(game.demoversion);
+}
+
+/// Lamps, pillars, trees and the like are only 16 high in vanilla Doom, and a barrel is 42.  Doom Legacy gave them the
+/// heights they show.  A shot has to fly over them, or hit them, as it did when an old demo was recorded.
+static void SetVanillaHeights(bool on)
+{
+    static std::map<int, std::pair<fixed_t, fixed_t> > own; // type: the height to go back to, the one it got here
+    for (std::map<int, std::pair<fixed_t, fixed_t> >::iterator it = own.begin(); it != own.end(); ++it)
+    {
+        ActorInfo *ai = aid[mobjtype_t(it->first)];
+        if (ai && ai->height == it->second.second) // otherwise another game has been loaded
+            ai->height = it->second.first;
+    }
+    own.clear();
+    if (!on)
+        return;
+
+    for (int i = MT_DOOM; i <= MT_DOOM_END; i++)
+    {
+        ActorInfo *ai = aid[mobjtype_t(i)];
+        if (!ai)
+            continue;
+        const bool scenery = (ai->flags & MF_SOLID) && !(ai->flags & (MF_SHOOTABLE | MF_SPAWNCEILING));
+        fixed_t height = ai->height;
+        if (i == MT_BARREL)
+            height = 42;
+        else if (scenery || i == MT_BOSSBRAIN)
+            height = 16;
+        if (height == ai->height)
+            continue;
+        own[i] = std::make_pair(ai->height, height);
+        ai->height = height;
+    }
+}
+
 // added:03-02-98:
 //
 //  was G_Downgrade
@@ -96,6 +142,8 @@ bool GameInfo::Downgrade(int version)
         mobjinfo[MT_BLOOD].height = 0;
         mobjinfo[MT_BLOOD].flags = 0;
     }
+
+    SetVanillaHeights(VanillaDoomVersion(version));
 
     // smoke trails for skull head attack since v1.25
     if (version < 125)
@@ -376,9 +424,6 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
 
 /// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
 /// delta per tic, 2x wants the absolute angle.
-/// Turn of the vanilla demo cmd built before the pawn existed, for the spawn to apply (1x turns before moving)
-short demo_spawn_turn = 0;
-
 static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
 {
     PlayerPawn *pawn = p ? p->pawn : NULL;
@@ -563,9 +608,12 @@ bool GameInfo::RunDemoTic()
                     ticcmd_t cur = pending[n];
                     cur.yaw = short(facing + pending_turn[n]);
                     if (!it->second->pawn)
-                        demo_spawn_turn = pending_turn[n]; // the spawn sets the yaw: turn it then
+                        it->second->demo_spawn_turn = pending_turn[n]; // the spawn sets the yaw: turn it then
                     cur.pitch = c.pitch;
                     it->second->cmd = cur;
+                    it->second->demo_raw_forward = it->second->demo_raw_side = 0;
+                    it->second->demo_raw_turn = pending_turn[n];
+                    it->second->demo_raw_turn_valid = true;
                     pending[n] = c;
                     pending_turn[n] = d.angle;
                 }
@@ -604,7 +652,7 @@ bool GameInfo::RunDemoTic()
                     PlayerPawn *pw = it->second->pawn;
                     short facing = pw ? short(pw->yaw >> 16) : 0;
                     if (!pw)
-                        demo_spawn_turn = run.angle;
+                        it->second->demo_spawn_turn = run.angle;
                     RavenDemoToTiccmd(run, mode, demo_header.player_class[n], rstate[n], facing, c);
                     it->second->cmd = c;
                     // the exact values, a cmd cannot hold them (Heretic's are exact doubled)
@@ -620,7 +668,10 @@ bool GameInfo::RunDemoTic()
                 return false;
             player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it != Players.end())
+            {
                 it->second->cmd = c;
+                it->second->demo_raw_turn_valid = false;
+            }
         }
         else
         {
