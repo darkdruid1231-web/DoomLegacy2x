@@ -185,18 +185,24 @@ sleep 2
 picture games
 adb shell input tap $(at 240 350) # Add games
 sleep 6
-picture picker
 before=$(adb shell pidof "$app")
-spot() { # where the phone shows this text
+spot() { # where the phone shows this text, or else what it does show
     adb exec-out uiautomator dump /dev/tty | python3 -c '
 import re, sys
-m = re.search(r"text=.%s. [^>]*bounds=.\W(\d+),(\d+)\W+(\d+),(\d+)\W" % re.escape(sys.argv[1]), sys.stdin.read())
+page = sys.stdin.read()
+m = re.search(r"text=.%s. [^>]*bounds=.\W(\d+),(\d+)\W+(\d+),(\d+)\W" % re.escape(sys.argv[1]), page)
 if not m:
-    sys.exit("the phone does not show " + sys.argv[1])
+    sys.exit("the phone does not show %s but %s" % (sys.argv[1], re.findall(r"text=\"([^\"]+)", page) or page[:200]))
 a, b, c, d = map(int, m.groups())
 print((a + c) // 2, (b + d) // 2)' "$1"
 }
-where=$(spot doom.wad)
+where=
+for i in 1 2 3 4 5 6; do # the list of files can take a while
+    where=$(spot doom.wad) && break
+    sleep 5
+done
+picture picker
+[ -n "$where" ] || exit 1
 adb shell input tap $where
 sleep 25
 running "after adding a game"
