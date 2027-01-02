@@ -42,11 +42,11 @@ import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("L")
 w, h = im.size
-# skip the status bar.  The startup logo is a small patch on black; the title
-# and the level fill the screen.
+# skip the status bar.  The startup console is only partly lit; the Freedoom
+# title and a level fill the screen.
 pix = list(im.crop((0, 40, w, h - 40)).getdata())
 lit = sum(1 for p in pix if p > 12)
-need = 4 if sys.argv[2] == "title" else 20
+need = 2 if sys.argv[2] == "title" else 20
 sys.exit(0 if lit * need > len(pix) else 1)
 P
         sleep 1
@@ -127,6 +127,8 @@ P
 done
 wait_changed title menu 20
 running "in the menu"
+# Software Auto size at 2316x1080 pads 8-bit rows.  OpenGL draws the full screen.
+if [[ " ${game_args[*]-} " == *" -software "* ]]; then
 python3 - "$out/menu.png" <<'P' # a padded row pitch shears every later row sideways
 import sys
 from PIL import Image
@@ -148,6 +150,7 @@ print("menu row drift", best)
 if abs(best) > 2:
     sys.exit("the picture is sheared by %d px" % best)
 P
+fi
 
 # a level
 adb shell am force-stop "$app"
