@@ -41,6 +41,10 @@
 #include "assault.h"
 #include "d_event.h"
 #include "i_pad.h"
+#include "i_touch.h"
+#ifdef __ANDROID__
+#include "i_android.h"
+#endif
 #include "i_system.h"
 #include "i_video.h"
 #include "hardware/oglrenderer.hpp"
@@ -595,7 +599,7 @@ static void UseMode(int width, int height, int window)
         int w = 0, h = 0;
         I_GetDesktopResolution(w, h);
         if (w == width && h == height)
-            cv_borderless_size.Set(cv_borderless_size.defaultvalue);
+            cv_borderless_size.Set("Screen");
         else
             cv_borderless_size.Set((std::to_string(width) + "x" + std::to_string(height)).c_str());
         vid.setmodeneeded = 1; // any
@@ -1024,6 +1028,18 @@ static std::vector<Item> OptionItems(int tab)
     switch (tab)
     {
         case TAB_CONTROLLER:
+            if (I_HasTouch())
+            {
+                r.push_back(Choice("Touch controls",
+                                   "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
+                                   "while you play with a controller or keyboard.",
+                                   p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
+                                   [](int v) { I_Touch().show = v; }));
+                r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
+                                   25, 100, [](int v) { I_Touch().turning = v; }, "%"));
+                r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
+                                   OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
+            }
             r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
                                p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
             r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
@@ -1043,12 +1059,14 @@ static std::vector<Item> OptionItems(int tab)
             }
             else if (p.pad_gyro)
             {
-                r.push_back(Number("Gyro, left and right", "At 100% the view turns as far as the controller.",
-                                   p.pad_gyroturn, 25, 600, 25, padsetup::GYRO_TURN_SPEED,
-                                   Setter(0, &LocalPlayerInfo::pad_gyroturn), "%"));
-                r.push_back(Number("Gyro, up and down", "At 100% the view tilts as far as the controller.",
-                                   p.pad_gyrolook, 25, 600, 25, padsetup::GYRO_LOOK_SPEED,
-                                   Setter(0, &LocalPlayerInfo::pad_gyrolook), "%"));
+                for (bool up : {false, true})
+                    r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
+                                       up ? "At 100% the view tilts as far as the controller."
+                                          : "At 100% the view turns as far as the controller.",
+                                       up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
+                                       up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
+                                       Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
+                                       "%"));
             }
             r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1,
                                [](int v) {
@@ -1065,10 +1083,14 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Var("Use mouse", cv_usemouse[0],
                             "The mouse turns you and fires. Player 1 has the keyboard and mouse."));
             r.push_back(Var("Mouse look", cv_automlook[0], "Moving the mouse up and down looks up and down."));
-            r.push_back(Var("Mouse move", cv_mousemove[0], "Moving the mouse forward walks, as in 1993."));
-            r.push_back(Var("Invert mouse", cv_invertmouse[0], "Up looks down."));
-            r.push_back(Var("Speed, left and right", cv_mousesensx[0], "How far a turn of the hand turns you."));
-            r.push_back(Var("Speed, up and down", cv_mousesensy[0], "How far a push of the hand tilts the view."));
+            for (bool invert : {false, true})
+                r.push_back(Var(invert ? "Invert mouse" : "Mouse move", invert ? cv_invertmouse[0] : cv_mousemove[0],
+                                invert ? "Up looks down." : "Moving the mouse forward walks, as in 1993."));
+            for (bool up : {false, true})
+                r.push_back(Var(up ? "Speed, up and down" : "Speed, left and right",
+                                up ? cv_mousesensy[0] : cv_mousesensx[0],
+                                up ? "How far a push of the hand tilts the view."
+                                   : "How far a turn of the hand turns you."));
             r.push_back(Classic("Keyboard bindings", "Choose the keys and mouse buttons for everything you do.",
                                 CP_KEYS));
             break;
@@ -1078,6 +1100,11 @@ static std::vector<Item> OptionItems(int tab)
                                                      "Takes effect at the next start."));
             r.back().reset = nullptr; // its default is what was chosen earlier
             r.back().standard.clear();
+#ifdef __ANDROID__
+            r.back().off = true;
+            r.back().value = "Software";
+            r.back().help = "The OpenGL renderer does not run on Android yet.";
+#endif
             r.push_back(OpenGLOnly(Var("Quality", cv_glquality,
                                        "Texture filtering, lights, shadows and fog in one step. The pages below "
                                        "have them one by one.")));
@@ -2106,6 +2133,13 @@ static std::vector<Item> GameItems()
         };
         r.push_back(i);
     }
+#ifdef __ANDROID__
+    r.push_back(Link("Add games", "Choose WAD files on this device.", [] {
+        SaveSettings();
+        I_AndroidAddGames();
+    }));
+    return r;
+#endif
     r.push_back(Link("Add games", "Where to put them.", [] {
         M_Say("Games from Steam are found by themselves.\nPut other IWAD files, doom2.wad for example, in the folder of "
               "Doom Legacy. They show here the next time it starts.");

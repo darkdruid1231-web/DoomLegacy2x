@@ -45,7 +45,9 @@ ntexture.parser.c
 ntexture.parser.h
 )
 
-target_link_libraries(grammars PUBLIC stdc++)
+if(NOT ANDROID) # its toolchain links the C++ library by itself
+    target_link_libraries(grammars PUBLIC stdc++)
+endif()
 
 # Apply platform definitions needed for legacy code
 target_compile_definitions(grammars PRIVATE

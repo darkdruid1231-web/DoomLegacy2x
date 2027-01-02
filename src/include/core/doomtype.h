@@ -126,7 +126,7 @@ union RGBA_t
 // Predefined with some OS.
 #ifndef __WIN32__
 #ifndef __MACOS__
-#ifndef FREEBSD
+#if !defined(FREEBSD) && !defined(__ANDROID__)
 #include <values.h>
 #else
 #include <limits.h>

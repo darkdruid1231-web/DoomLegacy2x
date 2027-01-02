@@ -37,6 +37,12 @@ int I_PadMapHelpHeight();
 /// Call once a frame with the number of game tics gone by.
 void I_PadTicker(int tics);
 
+/// The player of a seat does something with their items: gc_invprev, gc_invnext or gc_invuse.
+void I_PadInventory(int seat, int control);
+
+/// A key goes down and up, as a controller's buttons do in the menus.
+void I_PadPressKey(int key);
+
 /// Fills in what the controller of a seat wants.  False if the seat has none.
 bool I_PadBuild(int seat, int forward_speed, int side_speed, PadInput &out);
 

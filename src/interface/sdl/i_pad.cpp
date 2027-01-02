@@ -24,6 +24,7 @@
 #include "i_pad.h"
 #include "chat.h"
 #include "i_system.h"
+#include "i_touch.h"
 #include "hud.h"
 #include "info.h"
 #include "keys.h"
@@ -664,8 +665,21 @@ void ButtonDown(SDL_JoystickID id, int button)
 
 } // namespace
 
+void I_PadPressKey(int key)
+{
+    PostKey(key);
+}
+
+void I_PadInventory(int seat, int control)
+{
+    Inventory(seat, control);
+}
+
 bool I_PadEvent(const SDL_Event &e)
 {
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+        (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && abs(e.gaxis.value) > 16000))
+        I_TouchPutAway();
     switch (e.type)
     {
         case SDL_EVENT_GAMEPAD_ADDED:

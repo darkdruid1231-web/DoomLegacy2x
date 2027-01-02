@@ -508,6 +508,9 @@ void GameList_Switch(const std::string &file)
         modern::StartLoading(file);
         I_NextGame(next, before, modern::DrawLoading);
     }
+#ifdef __ANDROID__
+    I_Restart(next); // no program of its own there that could run beside this one
+#endif
     if (headless::Active())
         I_Restart(next);
     modern::StartLoading(file);
