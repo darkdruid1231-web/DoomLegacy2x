@@ -68,6 +68,9 @@ class WaterSurfaces
     bool Use(int number) const;
     void Done() const;
 
+    /// GLSL that looks for what a ray from a surface meets, for other shaders.
+    static std::string Mirror();
+
     /// The OpenGL context is about to go.
     void ForgetGL();
 

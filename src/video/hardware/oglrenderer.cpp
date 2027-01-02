@@ -457,7 +457,8 @@ void OGLRenderer::BatchBegin() const
     batching = true;
     for (auto &b : batch_list)
         b.v.clear();
-    ovl_batch.clear();
+    for (auto &lights : ovl_batch)
+        lights.clear();
     masked_runs.clear();
     masked_polys.clear();
 }
@@ -492,16 +493,18 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
     unsigned fr = (unsigned)(fog_color[0] * 255.0f + 0.5f), fg = (unsigned)(fog_color[1] * 255.0f + 0.5f),
              fb = (unsigned)(fog_color[2] * 255.0f + 0.5f);
     unsigned long long key = ((unsigned long long)(uintptr_t)m * 1469598103934665603ull) ^
-                             (((unsigned long long)fr << 16 | fg << 8 | fb) * 0x9e3779b97f4a7c15ull);
+                             (((unsigned long long)fr << 16 | fg << 8 | fb) * 0x9e3779b97f4a7c15ull) ^
+                             ((unsigned long long)(batch_liquid + 1) * 0xc2b2ae3d27d4eb4full);
     size_t idx;
-    if (!batch_index.count(key) || batch_list[batch_index.at(key)].m != m || batch_list[batch_index.at(key)].fog[0] != fog_color[0] ||
-        batch_list[batch_index.at(key)].fog[1] != fog_color[1] || batch_list[batch_index.at(key)].fog[2] != fog_color[2])
+    if (!batch_index.count(key) || batch_list.at(batch_index.at(key)).m != m || batch_list.at(batch_index.at(key)).liquid != batch_liquid ||
+        batch_list.at(batch_index.at(key)).fog[0] != fog_color[0] ||
+        batch_list.at(batch_index.at(key)).fog[1] != fog_color[1] || batch_list.at(batch_index.at(key)).fog[2] != fog_color[2])
     {
         // hash collision or new bucket: linear fallback search, then create
         idx = batch_list.size();
         for (size_t i = 0; i < batch_list.size(); i++)
-            if (batch_list[i].m == m && batch_list[i].fog[0] == fog_color[0] && batch_list[i].fog[1] == fog_color[1] &&
-                batch_list[i].fog[2] == fog_color[2])
+            if (batch_list.at(i).m == m && batch_list.at(i).liquid == batch_liquid && batch_list.at(i).fog[0] == fog_color[0] && batch_list.at(i).fog[1] == fog_color[1] &&
+                batch_list.at(i).fog[2] == fog_color[2])
             {
                 idx = i;
                 break;
@@ -510,6 +513,7 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
         {
             batch_list.emplace_back();
             batch_list.back().m = m;
+            batch_list.back().liquid = batch_liquid;
             for (int k = 0; k < 3; k++) batch_list.back().fog[k] = fog_color[k];
         }
         batch_index[key] = idx;
@@ -542,8 +546,10 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     safe::ColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
     if (b.soft)
         soft::Use();
-    const bool is_water = waters.Use(b.water);
-    const bool is_solid = !b.soft && !is_water && UseSolid(b.m, p, count);
+    const bool is_water = waters.Use(b.water), is_liquid = b.liquid >= 0 && liquids_move;
+    if (is_liquid)
+        liquids.Use(mp->liquids.Pool(b.liquid));
+    const bool is_solid = !b.soft && !is_water && !is_liquid && UseSolid(b.m, p, count);
     safe::TexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
     safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
     if (b.soft)
@@ -552,6 +558,8 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
         ShaderProg::UsePlain();
     if (is_water)
         waters.Done();
+    if (is_liquid)
+        liquids.Done();
 }
 
 /// The average color of the picture that is in use.
@@ -693,13 +701,117 @@ bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
     return solid::Use(shape, depth, light, !v);
 }
 
+void OGLRenderer::DrawBuckets(bool of_liquids) const
+{
+    for (auto &b : batch_list)
+        if ((b.liquid >= 0) == of_liquids)
+            BatchDrawBucket(b);
+}
+
+/// The light of lamps, added to surfaces that have been drawn.
+void OGLRenderer::DrawLightRun(const std::vector<OvlVert> &v) const
+{
+    safe::Disable(GL_ALPHA_TEST);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
+    safe::DepthMask(GL_FALSE);
+    safe::DepthFunc(GL_LEQUAL);
+    safe::Enable(GL_POLYGON_OFFSET_FILL);
+    safe::PolygonOffset(-1.0f, -2.0f);
+    ShaderProg::DisableShaders();
+    safe::Enable(GL_TEXTURE_2D);
+    safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
+    const OvlVert *p = v.data();
+    safe::VertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
+    safe::ColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
+    safe::TexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
+    safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)v.size());
+    safe::Disable(GL_POLYGON_OFFSET_FILL);
+    safe::DepthMask(GL_TRUE);
+    safe::DepthFunc(GL_LESS);
+    safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    safe::Enable(GL_ALPHA_TEST);
+}
+
+/// Looks for the liquids of a new level.
+void OGLRenderer::FindLiquids()
+{
+    if (!cv_grliquids.value || (mp->liquids.level && mp->liquids.level == liquid_level))
+        return;
+    if (!mp->liquids.level)
+    {
+        mp->FindLiquids();
+        mp->liquids.level = ++liquid_levels;
+    }
+    liquid_level = mp->liquids.level;
+    liquids.NewLevel();
+}
+
+/// True if this lump is in the first file that has one of its name.
+static bool OriginalArt(const std::string &name, int lump)
+{
+    for (unsigned i = 0; i < fc.Size(); i++)
+    {
+        const int found = fc.FindNumForNameFile(name.c_str(), i);
+        if (found >= 0)
+            return found == lump;
+    }
+    return false;
+}
+
+/// Which pool the floor here belongs to, -1 if it is drawn as a picture.
+int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
+{
+    if (!cv_grliquids.value || mp->liquids.shore.empty())
+        return -1;
+    int shows = liquids.Known(m->id_number);
+    if (shows < 0)
+    {
+        // somebody else's picture under the same name is not replaced
+        shows = LiquidOfFlat(safe::text(m->GetName()));
+        // an animation moves its pictures from one material to the next, so it is the name of the picture
+        if (m->tex.empty() || !OriginalArt(safe::text(m->tex.front().t->GetName()), m->tex.front().t->lump))
+            shows = LIQUID_NONE;
+        liquids.Learn(m->id_number, shows);
+    }
+    if (!shows)
+        return -1;
+    const int pool = mp->liquids.PoolOf(ss->sector->number);
+    return pool >= 0 && mp->liquids.Pool(pool).liquid == shows ? pool : -1;
+}
+
+/// The liquids on floors, after everything else that is opaque: they mirror it.
+void OGLRenderer::DrawLiquids(const int (&port)[4])
+{
+    bool any = false;
+    for (size_t i = 0; i < batch_list.size(); i++)
+        any = any || (batch_list.at(i).liquid >= 0 && !batch_list.at(i).v.empty());
+    if (!any)
+        return;
+    liquids_move = liquids.Begin(port, (mp->maptic + Interp_Behind()) / TICRATE, mp->liquids);
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::Enable(GL_TEXTURE_2D);
+    safe::ClientActiveTexture(GL_TEXTURE0);
+    safe::EnableClientState(GL_VERTEX_ARRAY);
+    safe::EnableClientState(GL_COLOR_ARRAY);
+    safe::EnableClientState(GL_TEXTURE_COORD_ARRAY);
+    DrawBuckets(true);
+    if (!ovl_batch.at(1).empty())
+        DrawLightRun(ovl_batch.at(1));
+    ovl_batch.at(1).clear();
+    safe::DisableClientState(GL_VERTEX_ARRAY);
+    safe::DisableClientState(GL_COLOR_ARRAY);
+    safe::DisableClientState(GL_TEXTURE_COORD_ARRAY);
+    safe::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
+    current_material = NULL;
+}
+
 // transparent == false: opaque surfaces + their light overlays (before the actors are drawn).
 // transparent == true: translucent/masked surfaces, drawn after the actors like legacy_one's
 // HWR_Render3DWater, so sprites below a lava/water surface are seen through it.
 void OGLRenderer::BatchFlush(bool transparent) const
 {
     batching = false;
-    bool any = transparent ? !masked_runs.empty() || !trans_quads.empty() : !ovl_batch.empty();
+    bool any = transparent ? !masked_runs.empty() || !trans_quads.empty() : !ovl_batch.at(0).empty();
     if (!transparent)
         for (auto &b : batch_list)
             if (!b.v.empty()) { any = true; break; }
@@ -738,34 +850,15 @@ void OGLRenderer::BatchFlush(bool transparent) const
         }
     }
     if (!transparent)
-        for (auto &b : batch_list)
-            BatchDrawBucket(b);
+        DrawBuckets(false);
 
     // 2. additive dynamic-light overlays over the finished opaque surfaces
-    if (!transparent && !ovl_batch.empty())
+    if (!transparent && !ovl_batch.at(0).empty())
     {
-        safe::Disable(GL_ALPHA_TEST);
-        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
-        safe::DepthMask(GL_FALSE);
-        safe::DepthFunc(GL_LEQUAL);
-        safe::Enable(GL_POLYGON_OFFSET_FILL);
-        safe::PolygonOffset(-1.0f, -2.0f);
-        ShaderProg::DisableShaders();
-        safe::Enable(GL_TEXTURE_2D);
-        safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
         if (fog_on)
             safe::Fogfv(GL_FOG_COLOR, saved_fog);
-        const OvlVert *p = ovl_batch.data();
-        safe::VertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
-        safe::ColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
-        safe::TexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
-        safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)ovl_batch.size());
-        safe::Disable(GL_POLYGON_OFFSET_FILL);
-        safe::DepthMask(GL_TRUE);
-        safe::DepthFunc(GL_LESS);
-        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        safe::Enable(GL_ALPHA_TEST);
-        ovl_batch.clear();
+        DrawLightRun(ovl_batch.at(0));
+        ovl_batch.at(0).clear();
     }
 
     // 3. transparent surfaces (railings, grates, water) and their own overlays, in order,
@@ -826,27 +919,9 @@ void OGLRenderer::BatchFlush(bool transparent) const
         }
         if (b.ov.empty())
             continue;
-        safe::Disable(GL_ALPHA_TEST);
-        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE);
-        safe::DepthMask(GL_FALSE);
-        safe::DepthFunc(GL_LEQUAL);
-        safe::Enable(GL_POLYGON_OFFSET_FILL);
-        safe::PolygonOffset(-1.0f, -2.0f);
-        ShaderProg::DisableShaders();
-        safe::Enable(GL_TEXTURE_2D);
-        safe::BindTexture(GL_TEXTURE_2D, GetDynLightTex());
         if (fog_on)
             safe::Fogfv(GL_FOG_COLOR, saved_fog);
-        const OvlVert *p = b.ov.data();
-        safe::VertexPointer(3, GL_FLOAT, sizeof(OvlVert), &p->x);
-        safe::ColorPointer(4, GL_FLOAT, sizeof(OvlVert), &p->r);
-        safe::TexCoordPointer(2, GL_FLOAT, sizeof(OvlVert), &p->s);
-        safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)b.ov.size());
-        safe::Disable(GL_POLYGON_OFFSET_FILL);
-        safe::DepthMask(GL_TRUE);
-        safe::DepthFunc(GL_LESS);
-        safe::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        safe::Enable(GL_ALPHA_TEST);
+        DrawLightRun(b.ov);
     }
     drawSprites(size_t(-1));
 
@@ -946,7 +1021,7 @@ void OGLRenderer::DrawDynLightOverlay(const float *v, int n, float nx, float ny,
                     atten = 0.0f;
                 pv[i] = {px, py, pz, fl.r * atten, fl.g * atten, fl.b * atten, atten, s2, t2};
             }
-            std::vector<OvlVert> *dst = &ovl_batch;
+            std::vector<OvlVert> *dst = &ovl_batch.at(batch_liquid >= 0);
             if (batch_ordered)
             {
                 if (masked_runs.empty() || masked_runs.back().m != NULL)
@@ -2315,6 +2390,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     cast::ForgetGL();
     soft::ForgetGL();
     waters.ForgetGL();
+    liquids.ForgetGL();
     block::ForgetGL();
     bend::ForgetGL();
     ShaderProg::ForgetPlain();
@@ -3464,7 +3540,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) safe::Finish(); if (!nobatch) { BatchBegin(); FindEyeWater(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) safe::Finish(); } }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) safe::Finish(); if (!nobatch) { BatchBegin(); FindEyeWater(); FindLiquids(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) safe::Finish(); } }
         cur_sub_order = -1;
     }
 
@@ -3496,6 +3572,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         for (SpriteQuad &q : trans_quads)
             q.soft = false;
     }
+    DrawLiquids(view_port);
     waters.Begin(view_port, (mp->maptic + Interp_Behind()) / TICRATE, mp->rings);
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
@@ -4332,9 +4409,11 @@ void OGLRenderer::RenderGlSsecPolygon(
         for (int i = 0; i < numverts; i++)
             pv[i] = {vertices[i * 3 + 0], vertices[i * 3 + 1], vertices[i * 3 + 2], fr, fg, fb, 1.0f,
                      texcoords[i * 2 + 0], texcoords[i * 2 + 1]};
+        batch_liquid = isFloor && batch_water < 0 && !batch_ordered ? PoolNumber(ss, mat) : -1;
         BatchAddPoly(mat, pv.data(), numverts);
         if (dynActive && (slope || (isFloor ? z > height : z < height)))
             DrawDynLightOverlay(vertices, numverts, normal[0], normal[1], normal[2], false);
+        batch_liquid = -1;
         return;
     }
 

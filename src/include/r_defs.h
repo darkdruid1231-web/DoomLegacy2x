@@ -335,6 +335,7 @@ struct sector_t
     short special; ///< sector special
     short lightlevel;
     short floortype; ///< see floortype_t
+    int number = 0;  ///< in the array of the map
 
     unsigned short tag;    ///< sector id and grouping
     int nexttag, firsttag; // SoM: 3/6/2000: by killough: hash system for tags

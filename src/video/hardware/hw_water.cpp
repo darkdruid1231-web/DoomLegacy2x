@@ -24,6 +24,44 @@
 #include "hardware/hw_water.h"
 #include "hardware/oglshaders.h"
 
+/// What a ray from a surface meets, in GLSL.  Needs uDepth and uScene.
+static const char mirror_src[] =
+    "float EyeDepth(float d) { return gl_ProjectionMatrix[3][2] / (d * 2.0 - 1.0 + gl_ProjectionMatrix[2][2]); }\n"
+    "vec2 OnScreen(vec3 p) { vec4 c = gl_ProjectionMatrix * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }\n"
+    "// what a ray from the surface meets: the color, and how sure that is\n"
+    "vec4 Mirror(vec3 from, vec3 way) {\n"
+    "    float before = 0.0, t = 8.0;\n"
+    "    vec2 at = OnScreen(from);\n"
+    "    for (int i = 0; i < 26; i++) {\n"
+    "        vec3 p = from + way * t;\n"
+    "        if (p.z > -1.0) break;\n"
+    "        at = OnScreen(p);\n"
+    "        if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) break;\n"
+    "        float behind = -p.z - EyeDepth(textureLod(uDepth, at, 0.0).r);\n"
+    "        if (behind > 0.0 && behind < (t - before) * 1.5 + 24.0) {\n"
+    "            for (int j = 0; j < 5; j++) {\n"
+    "                float mid = (before + t) * 0.5;\n"
+    "                vec3 q = from + way * mid;\n"
+    "                vec2 c = OnScreen(q);\n"
+    "                if (-q.z > EyeDepth(textureLod(uDepth, c, 0.0).r)) { t = mid; at = c; } else before = mid;\n"
+    "            }\n"
+    "            break;\n"
+    "        }\n"
+    "        before = t;\n"
+    "        t *= 1.3;\n"
+    "    }\n"
+    "    // past the edge of the picture nothing is known: the last that was seen, and less of it\n"
+    "    vec2 past = max(max(-at, at - 1.0), vec2(0.0));\n"
+    "    vec2 rim = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);\n"
+    "    float sure = mix(0.45, 1.0, rim.x * rim.y) * clamp(1.0 - 1.2 * max(past.x, past.y), 0.3, 1.0);\n"
+    "    return vec4(textureLod(uScene, clamp(at, 0.003, 0.997), 0.0).rgb, sure);\n"
+    "}\n";
+
+std::string WaterSurfaces::Mirror()
+{
+    return mirror_src;
+}
+
 static const char vert_src[] =
     "#version 330 compatibility\n"
     "out vec3 v_eye;\n"
@@ -62,37 +100,9 @@ static const char frag_src[] =
     "in vec3 v_eye;\n"
     "in vec3 v_world;\n"
     "in vec4 v_color;\n"
-    "in vec2 v_uv;\n"
-    "float EyeDepth(float d) { return gl_ProjectionMatrix[3][2] / (d * 2.0 - 1.0 + gl_ProjectionMatrix[2][2]); }\n"
-    "vec2 OnScreen(vec3 p) { vec4 c = gl_ProjectionMatrix * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }\n"
-    "// what a ray from the surface meets: the color, and how sure that is\n"
-    "vec4 Mirror(vec3 from, vec3 way) {\n"
-    "    float before = 0.0, t = 8.0;\n"
-    "    vec2 at = OnScreen(from);\n"
-    "    for (int i = 0; i < 26; i++) {\n"
-    "        vec3 p = from + way * t;\n"
-    "        if (p.z > -1.0) break;\n"
-    "        at = OnScreen(p);\n"
-    "        if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) break;\n"
-    "        float behind = -p.z - EyeDepth(textureLod(uDepth, at, 0.0).r);\n"
-    "        if (behind > 0.0 && behind < (t - before) * 1.5 + 24.0) {\n"
-    "            for (int j = 0; j < 5; j++) {\n"
-    "                float mid = (before + t) * 0.5;\n"
-    "                vec3 q = from + way * mid;\n"
-    "                vec2 c = OnScreen(q);\n"
-    "                if (-q.z > EyeDepth(textureLod(uDepth, c, 0.0).r)) { t = mid; at = c; } else before = mid;\n"
-    "            }\n"
-    "            break;\n"
-    "        }\n"
-    "        before = t;\n"
-    "        t *= 1.3;\n"
-    "    }\n"
-    "    // past the edge of the picture nothing is known: the last that was seen, and less of it\n"
-    "    vec2 past = max(max(-at, at - 1.0), vec2(0.0));\n"
-    "    vec2 rim = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);\n"
-    "    float sure = mix(0.45, 1.0, rim.x * rim.y) * clamp(1.0 - 1.2 * max(past.x, past.y), 0.3, 1.0);\n"
-    "    return vec4(textureLod(uScene, clamp(at, 0.003, 0.997), 0.0).rgb, sure);\n"
-    "}\n"
+    "in vec2 v_uv;\n";
+
+static const char main_src[] =
     "void main() {\n"
     "    float far_off = length(v_eye);\n"
     "    vec3 view = -v_eye / far_off;\n"
@@ -206,7 +216,8 @@ static GLuint Part(GLenum type, const char *source)
 /// The program, or 0 if the chip does not take it.
 static GLuint Program()
 {
-    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src), frag = Part(GL_FRAGMENT_SHADER, frag_src);
+    const std::string frag_text = std::string(frag_src) + mirror_src + main_src;
+    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src), frag = Part(GL_FRAGMENT_SHADER, frag_text.c_str());
     const GLuint made = safe::CreateProgram();
     safe::AttachShader(made, vert);
     safe::AttachShader(made, frag);
