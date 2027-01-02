@@ -238,7 +238,8 @@ int I_PickGame(const std::vector<PickerGame> &games, int current)
             }
         }
 
-        const Uint64 now = SDL_GetTicks() * 35 / 1000;
+        // keys of a test go by pictures: on a slow computer a stick would repeat before it is let go
+        const Uint64 now = script.empty() ? SDL_GetTicks() * 35 / 1000 : tics + 1;
         for (auto &p : pads)
         {
             float x = 0, y = 0;
