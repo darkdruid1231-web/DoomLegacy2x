@@ -725,6 +725,8 @@ static std::string UseButton(const PlayerInfo *p)
         {
             if (i > 0 ? !I_PadOf(i).empty() : PadNames())
                 return I_PadButtonName(padextras::A);
+            if (i == 0 && TouchNames())
+                return "USE";
             return KeyNames(gamecontrol[LocalPlayers[i].controlkeyset][gc_use]);
         }
     return "Use";
@@ -1519,7 +1521,7 @@ void DrawTally(const Tally &t)
     else if (game.netgame)
         go = std::to_string(game.skip_for) + " of " + std::to_string(game.skip_voters) + " want to go on";
     else if (!dm)
-        go = t.counted ? PadNames() ? "Press any button" : "Press any key" : "";
+        go = t.counted ? modern::AnyButton() : "";
     if (t.left >= 0 && !t.going)
         go += (go.empty() ? "In " : ", in ") + std::to_string(t.left) + (t.left == 1 ? " second" : " seconds");
     canvas::Text(BODY, 25, X + 1224 - canvas::TextWidth(BODY, 25, go), H - 38, WHITE, go);

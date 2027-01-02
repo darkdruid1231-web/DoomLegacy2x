@@ -44,7 +44,7 @@ and the log files are in `legacy` there.
 | **<**, **ITEM**, **>** | Heretic and Hexen: choose and use an item |
 | **CHAT** | With players elsewhere |
 
-**Options > Controller** has how fast dragging turns you, whether it also looks up and down, and whether the
+**Options > Touch** has how fast dragging turns you, whether it also looks up and down, and whether the
 controls show. *Automatic* puts them away while you play with a controller, which works as on a computer. With several
 players on one screen there are no touch controls.
 

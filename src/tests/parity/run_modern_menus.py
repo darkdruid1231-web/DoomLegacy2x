@@ -120,14 +120,22 @@ if HOW == "keys":
            "pgup -> Options: More / Keyboard bindings",
            "enter -> OPTIONS / Public server", "esc -> Options: More / Server options")
 elif HOW == "mouse":
-    for how in "click", "tap":  # places in thousandths of the window
-        said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:190:956 wait:3 {0}:156:552 wait:3 "
-                    "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how))
-        expect(said, how + ":156:408 -> Options: Controller / Rumble = On", how + ":484:135 -> Options: Sound / Sound volume = 15",
-               how + ":190:956 -> Main menu / Options", how + ":156:552 -> message: " + QUIT,
+    for how, back, page in ("click", "190", "Controller / Rumble = On"), ("tap", "110", "Touch / Touch controls = Off"):
+        # places in thousandths of the window
+        said = play("wait:20 esc wait:3 {0}:156:408 wait:3 {0}:484:135 wait:3 {0}:{1}:956 wait:3 {0}:156:552 wait:3 "
+                    "{0}:600:500 wait:3 look swipe:156:200:156:552 wait:3 look".format(how, back))
+        expect(said, how + ":156:408 -> Options: " + page, how + ":484:135 -> Options: Sound / Sound volume = 15",
+               how + ":" + back + ":956 -> Main menu / Options", how + ":156:552 -> message: " + QUIT,
                "look -> Main menu / Quit game")
         if "message" in said[-1]:
             dltest.fail("a finger that slides chooses nothing: %s" % said[-1])
+    # fingers have a page of their own, which a controller or the arrows of a keyboard take back, but not
+    # Esc: that is the Back of a phone
+    said = play("wait:20 tap:500:500 wait:3 tap:156:408 wait:3 esc wait:3 enter wait:3 look pad:0:on wait:5 pad:0:dpdown "
+                "wait:9 look tap:900:700 wait:3 look down wait:3 look")
+    expect(said, "tap:156:408 -> Options: Touch / Touch controls = Off", "esc -> Main menu / Options",
+           "look -> Options: Touch / Touch controls = Off", "look -> Options: Mouse / Mouse look = Off",
+           "look -> Options: Touch / Touch turn speed = 100%", "look -> Options: Mouse / Mouse move = On")
 elif HOW == "pad":
     steps = [("deck", None), ("a", "Main menu / New game"), ("dpdown", "Main menu / Load game"),
              ("ly:32767", "Main menu / Multiplayer"), ("ly:0", "Main menu / Multiplayer"),

@@ -100,6 +100,8 @@ static int KeyUnicode(SDL_Keycode sym, SDL_Keymod mod)
 extern SDL_Window* GetSDLWindow();
 
 #include "command.h"
+#include "chat.h"
+#include "modern.h"
 #include "cvars.h"
 #include "doomdef.h"
 
@@ -363,6 +365,7 @@ static void MousePointer(Menu::pointer_t what, float x, float y)
     SDL_GetWindowSize(GetSDLWindow(), &w, &h);
     if (w <= 0 || h <= 0)
         return;
+    modern::UsedPad(false);
     Menu::Pointer(what, x / w, y / h);
 }
 
@@ -399,7 +402,11 @@ static void Finger(const SDL_TouchFingerEvent &f)
         else if (game.state == GameInfo::GS_INTERMISSION || game.state == GameInfo::GS_FINALE)
             ev.data1 = KEY_SPACE;
         else
-            return; // nothing to touch in the game itself
+        {
+            if (chat::Open())
+                chat::Press(chat::CLOSE);
+            return; // nothing else to touch in the game itself
+        }
         D_PostEvent(&ev);
         ev.type = ev_keyup;
         D_PostEvent(&ev);
@@ -463,6 +470,7 @@ void I_GetEvent()
             case SDL_EVENT_FINGER_UP:
             case SDL_EVENT_FINGER_CANCELED:
             {
+                modern::UsedTouch();
                 if (!I_TouchFinger(inputEvent.type == SDL_EVENT_FINGER_DOWN     ? touch::COMES_DOWN
                                    : inputEvent.type == SDL_EVENT_FINGER_MOTION ? touch::MOVES
                                                                        : touch::LEAVES,

@@ -54,6 +54,10 @@ void Centred(canvas::Font f, float size, float mid, float y, Rgb c, const std::s
 void DrawMarine(int ptype, int color, float x, float y, float w, float h, int turn = 0);
 /// The buttons of a controller are named, not keys.
 bool PadNames();
+/// ... or there are no names, because fingers do it all.
+bool TouchNames();
+/// "Press any key", or what there is to press.
+std::string AnyButton();
 std::string KeyNames(short (&gc)[2]);
 /// "2:05"
 std::string Clock(int seconds);

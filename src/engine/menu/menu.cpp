@@ -3311,7 +3311,6 @@ void Menu::Pointer(pointer_t what, float px, float py)
     if (mbox.Active() ? modern::Wanted() && mbox.type != MsgBox::EVENTHANDLER : active && modern_on)
     {
         pointer_used = true;
-        modern::UsedPad(false);
         I_WindowToScreen(px, py);
         const bool chosen = modern::Pointer(what, px, py);
         if (!chosen)
@@ -3512,7 +3511,12 @@ bool Menu::Responder(event_t *ev)
 
     // the names of the buttons shown follow what is used
     if (ev->type == ev_keydown && ch != KEY_F1)
-        modern::UsedPad(ev->data3 == KEY_FROM_PAD);
+    {
+        // the Back of a phone is Esc, and its keyboard on the screen types letters
+        const bool pad = ev->data3 == KEY_FROM_PAD;
+        if (pad || !modern::TouchNames() || (ch >= KEY_UPARROW && ch <= KEY_LEFTARROW))
+            modern::UsedPad(pad);
+    }
 
     // active message box swallows all input.
     if (mbox.Active())
