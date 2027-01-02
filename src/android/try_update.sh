@@ -27,13 +27,27 @@ adb install "$old"
 [ "$(build)" = 1 ]
 adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow # what the player allows once
 adb logcat -c
-adb shell dumpsys connectivity | grep -m3 "NOT_METERED\|Active default network" || true
-adb shell am start -n "$app/.UpdateActivity"
-for i in $(seq 60); do
-    [ $((i % 5)) != 2 ] || picture "update$i"
-    [ "$(build)" != "$number" ] || break
+# the emulator often has no route yet, and the old app looks only once
+for i in $(seq 30); do
+    curl -sf "http://127.0.0.1:8765/android.json" > /dev/null && break
     sleep 1
 done
+curl -sf "http://127.0.0.1:8765/android.json" > /dev/null
+for i in $(seq 30); do
+    adb shell ping -c 1 -W 1 10.0.2.2 > /dev/null 2>&1 && break
+    sleep 1
+done
+adb shell dumpsys connectivity | grep -m3 "NOT_METERED\|Active default network" || true
+try_update() {
+    adb shell am start -n "$app/.UpdateActivity"
+    for i in $(seq 60); do
+        [ $((i % 5)) != 2 ] || picture "update$i"
+        [ "$(build)" != "$number" ] || return 0
+        sleep 1
+    done
+    return 1
+}
+try_update || try_update
 [ "$(build)" = "$number" ] || { echo "still build $(build)" >&2; exit 1; }
 echo "updated to build $number"
 sleep 8
