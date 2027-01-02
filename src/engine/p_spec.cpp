@@ -1168,6 +1168,8 @@ void Map::SpawnLineSpecials()
                     if (ff_flags)
                         for (int s = -1; (s = FindSectorFromTag(tag, s)) >= 0;)
                             AddFakeFloor(&sectors[s], &sectors[sec], lines + i, ff_flags);
+                    if ((l->args[2] & 15) == WATER_FALL)
+                        AddThinker(new scroll_t(scroll_t::sc_side, 0, fixed_t(-7), NULL, l->sideptr[0] - sides, false));
                 }
                 break;
 
@@ -1212,36 +1214,15 @@ void Map::SpawnLineSpecials()
         {
                 // Hexen
             case 100: // Scroll_Texture_Left
-                AddThinker(new scroll_t(scroll_t::sc_side,
-                                        fixed_t(l->args[0]) >> 6,
-                                        0,
-                                        NULL,
-                                        l->sideptr[0] - sides,
-                                        false));
-                break;
             case 101: // Scroll_Texture_Right
-                AddThinker(new scroll_t(scroll_t::sc_side,
-                                        fixed_t(-l->args[0]) >> 6,
-                                        0,
-                                        NULL,
-                                        l->sideptr[0] - sides,
-                                        false));
-                break;
             case 102: // Scroll_Texture_Up
-                AddThinker(new scroll_t(scroll_t::sc_side,
-                                        0,
-                                        fixed_t(l->args[0]) >> 6,
-                                        NULL,
-                                        l->sideptr[0] - sides,
-                                        false));
-                break;
             case 103: // Scroll_Texture_Down
-                AddThinker(new scroll_t(scroll_t::sc_side,
-                                        0,
-                                        fixed_t(-l->args[0]) >> 6,
-                                        NULL,
-                                        l->sideptr[0] - sides,
-                                        false));
+            {
+                const fixed_t by = fixed_t(special & 1 ? -l->args[0] : l->args[0]) >> 6;
+                const bool across = special < 102;
+                AddThinker(new scroll_t(scroll_t::sc_side, across ? by : fixed_t(0), across ? fixed_t(0) : by, NULL,
+                                        l->sideptr[0] - sides, false));
+            }
                 break;
 
                 //============   ZDoom specials   =============
@@ -1322,6 +1303,8 @@ void Map::SpawnLineSpecials()
         if (special < 100 || special > 103)
             l->special = 0;
     }
+
+    SpawnWaterFlows();
 }
 
 //==========================================================================

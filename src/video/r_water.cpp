@@ -18,6 +18,7 @@
 
 #include "doomdef.h"
 #include "g_game.h"
+#include "interp.h"
 #include "r_data.h"
 #include "r_defs.h"
 #include "r_draw.h"
@@ -49,11 +50,6 @@ int WaterLight(const ffloor_t *water)
     return water && water->toplightlevel ? std::min(255, std::max(0, int(*water->toplightlevel))) : 255;
 }
 
-bool WaterToTheFloor(const ffloor_t *water, const sector_t *sector)
-{
-    return water && sector && (water->flags & FF_SWIMMABLE) && *water->bottomheight <= sector->floorheight;
-}
-
 water_color_t WaterDepths(float r, float g, float b)
 {
     // A picture of water is darker than a depth full of light, and its blue has hardly any other color in it.
@@ -65,6 +61,50 @@ water_color_t WaterDepths(float r, float g, float b)
     c.g = std::min(1.0f, g * up * 0.7f + pale * 1.2f);
     c.b = std::min(1.0f, b * up * 0.7f + pale);
     return c;
+}
+
+water_color_t RiverDepths(const water_color_t &still)
+{
+    water_color_t c;
+    c.r = still.r + still.b * 0.08f;
+    c.g = still.g * 1.1f + still.b * 0.3f;
+    c.b = still.b * 0.6f;
+    return c;
+}
+
+std::vector<byte> WaterRipples()
+{
+    const int WAVES = 44;
+    std::vector<float> dx(RIPPLES * RIPPLES, 0.0f), dy(RIPPLES * RIPPLES, 0.0f), h(RIPPLES * RIPPLES, 0.0f);
+    unsigned dice = 12345;
+    for (int k = 0; k < WAVES; k++)
+    {
+        dice = dice * 1103515245u + 12345u;
+        const float turn = ((dice >> 16) & 1023) * 2 * float(M_PI) / 1024;
+        dice = dice * 1103515245u + 12345u;
+        const float start = ((dice >> 16) & 1023) * 2 * float(M_PI) / 1024;
+        const float many = 3 + 13 * float(k) / WAVES;
+        const int u = int(std::lround(many * std::cos(turn))), v = int(std::lround(many * std::sin(turn)));
+        const float steep = 1 / std::sqrt(float(WAVES));
+        for (int i = 0; i < RIPPLES * RIPPLES; i++)
+        {
+            const float at = 2 * float(M_PI) * (u * (i % RIPPLES) + v * (i / RIPPLES)) / RIPPLES + start;
+            const float c = std::cos(at) * steep;
+            dx.at(i) += c * std::cos(turn);
+            dy.at(i) += c * std::sin(turn);
+            h.at(i) += std::sin(at) * steep;
+        }
+    }
+    const auto eight = [](float v) { return byte(std::min(255.0f, std::max(0.0f, v * 255))); };
+    std::vector<byte> px;
+    for (int i = 0; i < RIPPLES * RIPPLES; i++)
+    {
+        px.push_back(eight(0.5f + 0.3f * dx.at(i)));
+        px.push_back(eight(0.5f + 0.3f * dy.at(i)));
+        px.push_back(eight(0.5f + 0.4f * h.at(i)));
+        px.push_back(255);
+    }
+    return px;
 }
 
 //==================================================================
@@ -194,6 +234,11 @@ int WaterView::Surface(const ffloor_t *water, fixed_t height, bool above, int x1
     mirror = above;
     deep = known.at(Know(water)).deep;
     const float depth = (*water->topheight - *water->bottomheight).Float();
+    if (ripples.empty())
+    {
+        ripples = WaterRipples();
+        white = NearestColor(206, 210, 214);
+    }
     murk = !above || depth < 48 ? 0 : depth < 200 ? 1 : 2;
 
     // Where this water begins in each column: what is there is mirrored from there on.
@@ -226,23 +271,70 @@ static size_t Blend(int table, size_t over, size_t under)
     return safe::load_u8(*safe::item(transtables, MAXTRANSTABLES, table - 1), 256 * 256, over * 256 + under);
 }
 
-void WaterView::DrawSpan(float distance, float height, const byte *picture) const
+/// Where a span is read from, and how far it goes with each pixel, in the numbers of fixed_t.
+struct walk_t
+{
+    int x = 0, y = 0, go_x = 0, go_y = 0;
+
+    /// From one place to another in so many steps
+    void Begin(float x1, float y1, float x2, float y2, int steps)
+    {
+        x = int(x1 * 65536);
+        y = int(y1 * 65536);
+        go_x = int((x2 - x1) * 65536 / steps);
+        go_y = int((y2 - y1) * 65536 / steps);
+    }
+    void Go()
+    {
+        x += go_x;
+        y += go_y;
+    }
+};
+
+void WaterView::DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow, float scale_x,
+                         float scale_y) const
 {
     const size_t size = size_t(vid.width) * size_t(vid.height);
     const size_t texels = size_t(1) << (ds_xbits + ds_ybits);
     const int count = ds_x2 - ds_x1 + 1, y = ds_y;
     if (count <= 0 || ds_x1 < 0 || ds_x2 >= vid.width || y < 0 || y >= viewheight)
         return;
+    const int kind = mirror ? flow.kind : WATER_ANY; // from below they are all the same
+    const float time = (game.tic + Interp_Behind()) / TICRATE;
 
     // how much it mirrors: a lot far away, little straight below
     const float steep = height / std::sqrt(height * height + distance * distance + 1);
-    const float shine = 3.2f * (1 - steep) * (1 - steep);
-    // waves, by the distance and over time
-    const float time = game.tic * 0.11f;
-    const float wave = std::sin(distance * 0.06f + time) + std::sin(distance * 0.023f - time * 0.7f);
+    const float strong = kind == WATER_POND ? 4.2f : kind == WATER_RIVER ? 2.0f : 3.2f;
+    const float shine = strong * (1 - steep) * (1 - steep);
+    const int hides = kind == WATER_POND ? std::max(0, murk - 1) : murk;
     const float close = std::min(1.0f, 500 / (distance + 1));
+
+    // waves, by the distance and over time
+    float wave = std::sin(distance * 0.06f + time * 3.85f) + std::sin(distance * 0.023f - time * 2.7f);
+    if (kind == WATER_POND)
+        wave = 0;
+    else if (kind == WATER_LAKE)
+        wave = 1.6f * std::sin(distance * 0.0115f + time * 0.9f);
     const int bed_row = std::min(viewheight - 1, std::max(0, y + int(std::lround(wave * close))));
     const int sway = int(std::lround(wave * (0.7f + 1.8f * close)));
+    const int shines = int(4 * std::min(shine, 3.0f));
+
+    // the small ones lie in the world.  Those of a river go along with it: two sets by turns, as the picture
+    // would be torn apart where it runs faster than beside it, each unseen while it starts anew
+    const int small = int(128 * (kind == WATER_LAKE ? 3 + 3 * close : kind == WATER_RIVER ? 5 + 6 * close : 0));
+    const float turn = time * 0.28f, first = turn - std::floor(turn), second = first < 0.5f ? first + 0.5f : first - 0.5f;
+    const int share = int(16 * (1 - std::fabs(2 * first - 1)));
+    const float wx = ds_xfrac.Float() / scale_x, wy = -ds_yfrac.Float() / scale_y;
+    const float step_x = ds_xstep.Float() / scale_x, step_y = -ds_ystep.Float() / scale_y;
+    const int STEPS = 16;
+    const float calm = std::min(45.0f, distance / 55); // far away foam would only flicker
+    const float age_1 = (first - 0.5f) * 430, age_2 = (second - 0.5f) * 430;
+    const float wind_x = flow.wind_x * time * 24, wind_y = flow.wind_y * time * 24;
+    WaterFlow::spot_t here, there;
+    if (kind == WATER_RIVER)
+        there = flow.At(wx, wy);
+    walk_t one, other;
+    int dry = 999; // less than this in the pattern is no foam
 
     const size_t columns = MAXVIDWIDTH;
     byte *row = *safe::item(ylookup, MAXVIDHEIGHT, y);
@@ -253,27 +345,67 @@ void WaterView::DrawSpan(float distance, float height, const byte *picture) cons
     for (int x = ds_x1; x <= ds_x2; x++)
     {
         const size_t at = *safe::item(columnofs, columns, x);
-        const size_t spot = ((unsigned(xfrac.value()) & xmask) >> xshift) | (unsigned(yfrac.floor()) & ymask);
-        const size_t flat = safe::load_u8(ds_source, texels, spot);
-        size_t c = safe::load_u8(picture, size, size_t(bed_row) * vid.width + at);
-        if (murk == 2)
-            c = Blend(tr_transmed, deep, c);
-        else if (murk == 1)
-            c = Blend(tr_transmor, deep, c);
-        c = Blend(tr_transmor, flat, c);
-        if (mirror)
+        const int grain = ((x & 1) * 2 + (y & 1) * 3) & 3;
+        int push = sway, foam = 0; // 1 a little, 2 all white
+        walk_t from;
+        if (small)
         {
-            // three strengths, with a pattern of pixels between them
-            const int grain = ((x & 1) * 2 + (y & 1) * 3) & 3;
-            const int level = std::min(3, int(shine + grain * 0.25f));
-            const int up = std::min(y, 2 * edge.at(x) - y + sway);
-            const size_t seen = level ? safe::load_u8(picture, size, size_t(std::max(0, up)) * vid.width + at) : 0;
-            if (level == 1)
-                c = Blend(tr_transmor, seen, c);
-            else if (level == 2)
-                c = Blend(tr_transmed, seen, c);
-            else if (level == 3)
-                c = Blend(tr_transmor, c, seen);
+            if ((x - ds_x1) % STEPS == 0)
+            {
+                const float x1 = wx + (x - ds_x1) * step_x, y1 = wy + (x - ds_x1) * step_y;
+                const float x2 = x1 + STEPS * step_x, y2 = y1 + STEPS * step_y;
+                if (kind == WATER_RIVER)
+                {
+                    here = there;
+                    there = flow.At(x2, y2);
+                    dry = int(285 - 115 * (here.foam + there.foam) + calm);
+                    one.Begin(x1 - here.x * age_1, y1 - here.y * age_1, x2 - there.x * age_1, y2 - there.y * age_1, STEPS);
+                    other.Begin(x1 - here.x * age_2, y1 - here.y * age_2 - 91, x2 - there.x * age_2,
+                                y2 - there.y * age_2 - 91, STEPS);
+                }
+                else
+                    one.Begin(x1 - wind_x, y1 - wind_y, x2 - wind_x, y2 - wind_y, STEPS);
+            }
+            const int dot = grain * 4 + ((((x >> 1) & 1) * 2 + ((y >> 1) & 1) * 3) & 3);
+            from = kind == WATER_LAKE || dot < share ? one : other;
+            one.Go();
+            other.Go();
+            // a ripple is two units wide
+            const size_t spot = (size_t((from.y >> 17) & (RIPPLES - 1)) * RIPPLES + ((from.x >> 17) & (RIPPLES - 1))) * 4;
+            push += (ripples.at(spot + 1) - 128) * small / 8192;
+            const int over = ripples.at(spot + 2) - dry;
+            foam = over > 22 ? 2 : over > 0 ? 1 : 0;
+        }
+        size_t c = white;
+        if (foam < 2)
+        {
+            c = safe::load_u8(picture, size, size_t(bed_row) * vid.width + at);
+            if (hides == 2)
+                c = Blend(tr_transmed, deep, c);
+            else if (hides == 1)
+                c = Blend(tr_transmor, deep, c);
+            if (kind != WATER_POND) // so clear that it has no picture of its own
+            {
+                const unsigned px = kind == WATER_RIVER ? from.x : xfrac.value();
+                const int py = kind == WATER_RIVER ? -(from.y >> 16) : yfrac.floor();
+                const size_t spot = ((px & xmask) >> xshift) | (unsigned(py) & ymask);
+                c = Blend(tr_transmor, safe::load_u8(ds_source, texels, spot), c);
+            }
+            if (mirror)
+            {
+                // three strengths, with a pattern of pixels between them
+                const int level = (shines + grain) >> 2;
+                const int up = std::min(y, 2 * edge.at(x) - y + push);
+                const size_t seen = level ? safe::load_u8(picture, size, size_t(std::max(0, up)) * vid.width + at) : 0;
+                if (level == 1)
+                    c = Blend(tr_transmor, seen, c);
+                else if (level == 2)
+                    c = Blend(tr_transmed, seen, c);
+                else if (level == 3)
+                    c = Blend(tr_transmor, c, seen);
+            }
+            if (foam)
+                c = Blend(tr_transmor, white, c);
         }
         safe::store_u8(row, vid.width, at, safe::load_u8(ds_colormap, 256, c));
         xfrac += ds_xstep;

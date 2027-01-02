@@ -37,6 +37,7 @@
 #include "info.h" // mobjtype_t
 #include "m_bbox.h"
 #include "m_fixed.h"
+#include "p_flow.h"
 #include "r_defs.h"
 #include "vect.h"
 
@@ -122,6 +123,12 @@ class Map
 
     class Material *skytexture; ///< current sky texture
     class Actor *skybox_pov;    ///< default skybox viewpoint
+
+    std::vector<WaterFlow> flows; ///< the waters whose kind the level says
+    WaterFlow unsaid;             ///< for the others
+    const WaterFlow &Flow(int control) const; ///< by control sector
+    void SpawnWaterFlows();
+    void AddWaterFlow(int control, int said);
     //@}
 
     /// Blockmap for this Map

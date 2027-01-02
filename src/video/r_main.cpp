@@ -720,6 +720,11 @@ void R_Init()
     CONS_Debug(dbg::CAT_VIDEO, "R_Init: done\n");
 }
 
+const WaterFlow &Rend::Flow(int control) const
+{
+    return m->Flow(control);
+}
+
 //
 // R_SetupFrame
 //

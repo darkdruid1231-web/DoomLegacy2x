@@ -51,6 +51,8 @@ p_xenemy.cpp
 ai_mobjinfo.cpp
 ai_states.cpp
 p_map.cpp
+p_flow.cpp
+p_waterflow.cpp
 p_maputl.cpp
 p_sight.cpp
 p_telept.cpp

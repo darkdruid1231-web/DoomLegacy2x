@@ -12,6 +12,7 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 
 SOLID, CLEAR, WATER, MURK, FOG, LIGHT = 281, 300, 301, 304, 302, 303
+POND, LAKE, RIVER, FALL = 1, 2, 3, 4  # src/include/p_flow.h
 SKY = {"top": "F_SKY1", "light": 208}
 # the marks of assault; 0 added for the first goal, and of a gate that can be walked over this much stays when it is open
 GOAL, GATE, DEFENDERS, BEAM = 5150, 5160, 5170, 24
@@ -137,14 +138,18 @@ class Level:
             if a.poly.contains(Point(x, y)):
                 return a
 
-    def deck(self, shape, bot, top, flat="DLGRATE", under=None, side="DLGIRD", light=None, kind=SOLID, alpha=None):
+    def deck(self, shape, bot, top, flat="DLGRATE", under=None, side="DLGIRD", light=None, kind=SOLID, alpha=None, like=0):
         """a floor in the air.  Under it the light is `light`"""
         p = Polygon(shape) if not hasattr(shape, "area") else shape
-        self.decks.append(dict(poly=p, bot=bot, top=top, flat=flat, under=under or flat, side=side, light=light, kind=kind, alpha=alpha))
+        self.decks.append(
+            dict(poly=p, bot=bot, top=top, flat=flat, under=under or flat, side=side, light=light, kind=kind, alpha=alpha, like=like)
+        )
         return self.decks[-1]
 
-    def water(self, shape, top, bot, flat="DLWATER", alpha=150, light=176, murk=False):
-        return self.deck(shape, bot, top, flat, side=flat, light=light, kind=MURK if murk else WATER, alpha=alpha)
+    def water(self, shape, top, bot, flat="DLWATER", alpha=150, light=176, murk=False, like=0, to=0):
+        """like: POND, LAKE or RIVER, which flows, or has its wind, to `to` degrees"""
+        like += round(to / 22.5) % 16 * 16
+        return self.deck(shape, bot, top, flat, side=flat, light=light, kind=MURK if murk else WATER, alpha=alpha, like=like)
 
     def tint(self, shape, color):
         self.tints.append((Polygon(shape) if not hasattr(shape, "area") else shape, color))
@@ -441,7 +446,7 @@ class Level:
                 t = ts[q - 2] if 2 <= q < 2 + len(ts) else None
                 sides.append((0, 0, *texs, s))
                 v = [V.setdefault(c, len(V)) for c in (a, b)]
-                lines.append((*v, 1, 150 if t else 0, (*special, 0, t & 255, t >> 8) if t else (0,) * 5, len(sides) - 1, 0xFFFF))
+                lines.append((*v, 1, 150 if t else 0, (*special, t & 255, t >> 8) if t else (0,) * 5, len(sides) - 1, 0xFFFF))
 
         for i, dk in enumerate(self.decks):
             ts = [n for (h, t), n in tags.items() if i in h]
@@ -450,10 +455,10 @@ class Level:
                     ts,
                     (dk["bot"], dk["top"], dk["under"], dk["flat"], dk["light"] if dk["light"] is not None else 168, 0, 0),
                     ("#%03d" % dk["alpha"] if dk["alpha"] else "-", "-", dk["side"]),
-                    (10, dk["kind"] - 281),
+                    (10, dk["kind"] - 281, dk["like"]),
                 )
         for c in sorted({t for _, t in tags if t}):
-            box([n for (h, t), n in tags.items() if t == c], (0, 64, "FLOOR0_1", "FLOOR0_1", 160, 0, 0), (c, "-", "-"), (4, 4))
+            box([n for (h, t), n in tags.items() if t == c], (0, 64, "FLOOR0_1", "FLOOR0_1", 160, 0, 0), (c, "-", "-"), (4, 4, 0))
         assert len(lines) < 32000 and len(sides) < 65000
         th = self.deco
         e = lambda s: s.encode()

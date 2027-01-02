@@ -21,6 +21,7 @@
 
 #include "doomtype.h"
 #include "m_fixed.h"
+#include "p_flow.h"
 
 struct sector_t;
 struct ffloor_t;
@@ -37,9 +38,6 @@ const ffloor_t *WaterAround(const sector_t *sector, fixed_t z);
 /// The light in the water, 0 to 255.
 int WaterLight(const ffloor_t *water);
 
-/// The bottom of this water lies on the floor of the sector.  It is not drawn then: the floor is there.
-bool WaterToTheFloor(const ffloor_t *water, const sector_t *sector);
-
 /// The color of deep water, 0 to 1.
 struct water_color_t
 {
@@ -48,6 +46,14 @@ struct water_color_t
 
 /// The color of deep water whose surface has this color on average.
 water_color_t WaterDepths(float r, float g, float b);
+
+/// The same of a river: what it carries makes it greener.
+water_color_t RiverDepths(const water_color_t &still);
+
+/// Small waves in a square whose edges fit together: for each spot its slope to the east and to the north and
+/// a pattern for foam, with 128 (the slopes) in the middle, and 255.
+constexpr int RIPPLES = 128; ///< spots in a row
+std::vector<byte> WaterRipples();
 
 /// Water in the software renderer: what it looks like from inside, and its surface.
 class WaterView
@@ -72,7 +78,10 @@ class WaterView
 
     /// Draws the span that R_MapPlane() has set up, at this distance.
     /// \param picture a copy of the view so far
-    void DrawSpan(float distance, float height, const byte *picture) const;
+    /// \param flow what the level says about this water
+    /// \param scale_x,scale_y from the world to the water's picture
+    void DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow, float scale_x,
+                  float scale_y) const;
 
   private:
     struct known_t
@@ -98,6 +107,8 @@ class WaterView
     std::vector<shore_t> shores; ///< one for each height of water in this view
     size_t shore = 0;            ///< of the surface being drawn
     byte deep = 0;
+    byte white = 0;             ///< the color of foam
+    std::vector<byte> ripples;
     int murk = 0;                ///< how much the depth hides: 0 nothing, 1 some, 2 half
     bool mirror = false;
 };

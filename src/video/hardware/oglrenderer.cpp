@@ -615,6 +615,18 @@ int OGLRenderer::WaterNumber(const ffloor_t *f)
     body.depth.b = c.b * light;
     body.cover = (f->flags & FF_TRANSLUCENT) ? std::min(f->alpha, 255) / 255.0f * 0.4f : 1.0f;
     body.below = z < f->topheight->Float();
+    const WaterFlow &flow = mp->Flow(f->secnum);
+    if (flow.kind != WATER_ANY)
+    {
+        body.kind = flow.kind;
+        body.wind_x = flow.wind_x;
+        body.wind_y = flow.wind_y;
+        body.flow = waters.FlowTexture(flow);
+        body.wide = m->worldwidth;
+        body.high = m->worldheight;
+        if (body.kind == WATER_RIVER)
+            body.depth = RiverDepths(body.depth);
+    }
     return waters.Add(body);
 }
 
@@ -3484,7 +3496,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         for (SpriteQuad &q : trans_quads)
             q.soft = false;
     }
-    waters.Begin(view_port, mp->maptic / float(TICRATE));
+    waters.Begin(view_port, (mp->maptic + Interp_Behind()) / TICRATE);
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
     // Shadows and halos are only seen: they have no normals for the light pass.
