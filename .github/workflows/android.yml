@@ -163,7 +163,7 @@ jobs:
           test -f pictures/gl/menu.png
           test -f pictures/gl/level.png
           grep -q "Set OpenGL video mode" pictures/gl/stdout.txt
-          grep -q "I_StartupGraphics" pictures/software/stdout.txt
+          python3 -c "from PIL import Image, ImageChops as C; a, b = (Image.open('pictures/%s/level.png' % d).convert('L').resize((240, 108)) for d in ('gl', 'software')); n = sum(C.difference(a, b).histogram()[24:]); assert n > 2000, 'both runs drew the same way (%d)' % n"
           python3 -c "from PIL import Image; im=Image.open('pictures/gl/menu.png'); assert im.size==(2316,1080), im.size"
           python3 -c "from PIL import Image; im=Image.open('pictures/gl/level.png'); assert im.size==(2316,1080), im.size"
 
