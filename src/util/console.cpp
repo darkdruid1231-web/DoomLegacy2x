@@ -184,19 +184,31 @@ consvar_t cons_speed = {"con_speed", "8", CV_SAVE, CV_Positive};
 // percentage of screen height to use for console
 consvar_t cons_height = {"con_height", "50", CV_SAVE, CV_Positive};
 
-CV_PossibleValue_t backpic_cons_t[] = {{0, "translucent"}, {1, "picture"}, {0, NULL}};
+static const CV_PossibleValue_t backpic_cons_t[] = {{0, "translucent"}, {1, "picture"}, {0, NULL}};
 // whether to use console background picture, or translucent mode
 consvar_t cons_backpic = {"con_backpic", "1", CV_SAVE, backpic_cons_t};
 
 // console width in pixels (0 = full screen width)
-consvar_t cons_conwidth = {"con_width", "0", CV_SAVE, CV_Unsigned};
+static consvar_t cons_conwidth = {"con_width", "0", CV_SAVE, CV_Unsigned};
 
 // console background opacity 0-100 (only in translucent mode)
-static CV_PossibleValue_t CV_Alpha[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
-consvar_t cons_alpha = {"con_alpha", "80", CV_SAVE, CV_Alpha};
+static const CV_PossibleValue_t CV_Alpha[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
+static consvar_t cons_alpha = {"con_alpha", "80", CV_SAVE, CV_Alpha};
 
 // console log file path (empty = disabled)
 consvar_t cons_logfile = {"con_logfile", "", CV_SAVE, NULL};
+
+// whether the console key opens the console.  A Steam Deck has no keyboard: there it is Steam that
+// sends the key, for a button or from its own keyboard, and hardly ever on purpose.
+enum
+{
+    KEY_AUTOMATIC,
+    KEY_ON,
+    KEY_OFF
+};
+static const CV_PossibleValue_t conkey_cons_t[] = {
+    {KEY_AUTOMATIC, "Automatic"}, {KEY_ON, "On"}, {KEY_OFF, "Off"}, {0, NULL}};
+consvar_t cons_key = {"con_key", "Automatic", CV_SAVE, conkey_cons_t};
 
 //  Clear console text buffer
 void Command_Clear_f()
@@ -317,6 +329,7 @@ void Console::Init()
     cons_conwidth.Reg();
     cons_alpha.Reg();
     cons_logfile.Reg();
+    cons_key.Reg();
 
     graphic = true;
 
@@ -366,6 +379,22 @@ void Console::RecalcSize()
     // re-arrange console text buffer to keep text
     for (int i = old_cy + 1; i < old_cy + CON_LINES; i++)
         Print(tmp_buffer[i % CON_LINES]);
+}
+
+// Does this key open the console, or close it?
+bool Console::TogglesOn(int key) const
+{
+    if (key != commoncontrols[gk_console][0] && key != commoncontrols[gk_console][1])
+        return false;
+    // KEY_BACKSPACE is there for keyboards that lack the backtick key. In the open console it
+    // erases a letter.
+    if (active && key == KEY_BACKSPACE)
+        return false;
+    if (active || game.dedicated)
+        return true;
+    if (key >= KEY_JOY0BUT0)
+        return false; // it is for typing, so it takes a keyboard
+    return cons_key.value == KEY_ON || (cons_key.value == KEY_AUTOMATIC && !I_OnSteamDeck());
 }
 
 // Toggle console on and off
@@ -507,18 +536,10 @@ bool Console::Responder(event_t *ev)
     int key = ev->data1;
 
     // check for console toggle key
-    // KEY_BACKSPACE is bound as a fallback toggle for non-US keyboards that lack the
-    // backtick key. When the console is already open, let BACKSPACE fall through to the
-    // text-editing handler instead of closing the console.
-    if (key == commoncontrols[gk_console][0] || key == commoncontrols[gk_console][1])
+    if (TogglesOn(key))
     {
-        if (active && key == KEY_BACKSPACE)
-            ; // fall through to text editing
-        else
-        {
-            Toggle();
-            return true;
-        }
+        Toggle();
+        return true;
     }
 
     //  check other keys only if console prompt is active

@@ -4,7 +4,7 @@
   "scope": "project sources (tests, thirdparty, generated grammars excluded)",
   "unique_site": "file:line:col:code",
   "compare": "per-file unique-site counts; SCX0028 and SCX0030 share one bucket",
-  "unique_sites": 31703,
+  "unique_sites": 31679,
   "files": {
     "src/audio/qmus2mid.cpp": {
       "SCX0024": 8,
@@ -287,7 +287,7 @@
       "SCX0026": 17,
       "SCX0028": 35,
       "SCX0030": 25,
-      "SCX0036": 52,
+      "SCX0036": 50,
       "SCX0054": 3,
       "SCX0055": 4,
       "SCX0056": 6,
@@ -915,9 +915,9 @@
       "SCX0022": 3,
       "SCX0024": 52,
       "SCX0025": 2,
-      "SCX0026": 412,
+      "SCX0026": 405,
       "SCX0028": 20,
-      "SCX0030": 81,
+      "SCX0030": 73,
       "SCX0036": 148,
       "SCX0048": 1,
       "SCX0055": 7,
@@ -933,7 +933,6 @@
       "SCX0180": 35,
       "SCX0188": 5,
       "SCX0194": 11,
-      "SCX0198": 1,
       "SCX0199": 11,
       "SCX0215": 7,
       "SCX0216": 1,
@@ -1729,8 +1728,8 @@
       "SCX0024": 1
     },
     "src/include/cvars.h": {
-      "SCX0024": 202,
-      "SCX0194": 200
+      "SCX0024": 201,
+      "SCX0194": 199
     },
     "src/include/d_main.h": {
       "SCX0024": 12,
@@ -2815,7 +2814,7 @@
       "SCX0002": 2,
       "SCX0004": 2,
       "SCX0016": 1,
-      "SCX0024": 23,
+      "SCX0024": 22,
       "SCX0025": 1,
       "SCX0026": 3,
       "SCX0028": 15,
@@ -2827,7 +2826,7 @@
       "SCX0132": 1,
       "SCX0135": 1,
       "SCX0173": 3,
-      "SCX0194": 15,
+      "SCX0194": 14,
       "SCX0199": 1,
       "SCX0218": 6,
       "SCX0228": 12
@@ -3526,7 +3525,7 @@
       "SCX0054": 6,
       "SCX0055": 13,
       "SCX0194": 1,
-      "SCX0228": 9
+      "SCX0228": 8
     },
     "src/video/r_draw8.cpp": {
       "SCX0036": 70,
@@ -3749,5 +3748,5 @@
     }
   },
   "tu_count": 211,
-  "elapsed_s": 55.242
+  "elapsed_s": 63.534
 }
