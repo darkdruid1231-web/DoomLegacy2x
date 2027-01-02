@@ -313,6 +313,9 @@ static bool HexenCheckSight(Map *m, Actor *t1, Actor *t2)
             mapy += mapystep;
         }
     }
+    for (size_t i = 0; i < hx_hits.size(); i++)
+        if (hx_hits.at(i).first->barrier && m->Barred(hx_hits.at(i).first, NULL))
+            return false;
     return HexTraverseIntercepts();
 }
 
@@ -364,7 +367,7 @@ bool Map::CrossSubsector(int num)
             continue;
 
         // stop because it is not two sided anyway
-        if (!(line->flags & ML_TWOSIDED))
+        if (!(line->flags & ML_TWOSIDED) || (line->barrier && Barred(line, NULL)))
             return false;
 
         // crosses a two sided line

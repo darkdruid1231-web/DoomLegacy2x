@@ -174,6 +174,14 @@ def main(palette):
     v[58] += 0.25
     v[63] -= 0.3
     save("DLTRUSS", ramp(v, (30, 12, 8), (92, 44, 30), (150, 82, 56), (200, 130, 96)), a)
+    # the barrier after a goal: a net of light, as high as the highest way
+    h, w = 256, 64
+    down, across = np.mgrid[:h, :w]
+    a = (((down + across) % 32 < 3) | ((down - across) % 32 < 3) | (down % 16 == 0)).astype(float)
+    a[:3] = a[-4:] = 1
+    v = 0.55 + 0.3 * noise(h, w, (8, 8), 67)
+    v[::16] += 0.25
+    save("DLFIELD", ramp(v, (150, 20, 0), (255, 90, 10), (255, 200, 90)), a)
     h, w = 64, 16
     a = np.zeros((h, w))
     v = np.full((h, w), 0.5)

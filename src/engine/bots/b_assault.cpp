@@ -87,7 +87,9 @@ vec_t<fixed_t> ACBot::AssaultGoal(const PlayerInfo *p) const
     vec_t<fixed_t> gun;
     if (mp->AssaultGun(p, gun))
         return gun;
-    const int next = mp->match.next, taker = mp->posts.at(next).taker;
+    // until the barriers fall the attackers stay at the goal that they have
+    const bool waits = mp->match.hold && p->team == mp->match.Attacker();
+    const int next = mp->match.next - waits, taker = mp->posts.at(next).taker;
     const vec_t<fixed_t> goal = mp->posts.at(next).pos;
     int me = 0, others = 0, foes = 0;
     for (size_t i = 0; i < mp->players.size(); i++)
@@ -100,7 +102,7 @@ vec_t<fixed_t> ACBot::AssaultGoal(const PlayerInfo *p) const
         if (o->bot && o->team == p->team && o->number < p->number)
             me++;
     }
-    const bool needed = p->team == mp->match.Attacker() ? others < 3 : foes > 0 || taker != sides::EITHER;
+    const bool needed = waits ? false : p->team == mp->match.Attacker() ? others < 3 : foes > 0 || taker != sides::EITHER;
     // and not in the same places all the time
     return Around(mp->Nav(), goal, me + mp->maptic / (12 * TICRATE), needed);
 }

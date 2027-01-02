@@ -858,6 +858,13 @@ static bool PIT_CheckThing(Actor *thing)
   Adjusts PC_data.op.bottom and PC_data.op.top as lines are contacted.
   Sets PC_data.block_line, pushes lines, adds them to spechit vector.
 */
+/// The player whose body that is, or NULL.
+static const PlayerInfo *Moves(Actor *a)
+{
+    const PlayerPawn *w = a->Inherits<PlayerPawn>();
+    return w ? w->player : NULL;
+}
+
 /// The thing is in this railing where it is now, and would not get to the other side of it.
 static bool InRail(const line_t *ld)
 {
@@ -906,6 +913,10 @@ static bool PIT_CheckLine(line_t *ld)
 
         return false;
     }
+
+    // who stands in a barrier when it goes up may get out
+    if (ld->barrier && tmthing->mp->Barred(ld, Moves(tmthing)) && !InRail(ld))
+        return false;
 
     // vanilla Hexen P_LineOpening writes tmfloorpic as a side effect: every two-sided line contacted leaves the
     // flat of its higher side there, whether or not it raises the floor
@@ -1213,7 +1224,7 @@ static bool PTR_SlideTraverse(intercept_t *in)
     {
         line_opening_t *open = line_opening_t::Get(li, slidemo);
 
-        if (!(open->Range() < slidemo->height || open->top < slidemo->Top() ||
+        if (!(li->barrier && slidemo->mp->Barred(li, Moves(slidemo))) && !(open->Range() < slidemo->height || open->top < slidemo->Top() ||
               open->bottom > slidemo->Feet() + MAXSTEP))
             return true; // this line doesn't block movement
     }
@@ -1623,7 +1634,7 @@ static bool PTR_AimTraverse(intercept_t *in)
     {
         line_t *li = in->line;
 
-        if (!(li->flags & ML_TWOSIDED))
+        if (!(li->flags & ML_TWOSIDED) || (li->barrier && shootthing->mp->Barred(li, NULL)))
             return false; // stop
 
         // Crosses a two sided line.
@@ -2009,7 +2020,7 @@ static bool PTR_LineTrace(intercept_t *in)
                     0,
                     SPAC_IMPACT); // your documentation no longer confuses me, old version
 
-            if ((li->flags & ML_TWOSIDED) && !forced_line)
+            if ((li->flags & ML_TWOSIDED) && !forced_line && !(li->barrier && m->Barred(li, NULL)))
             {
                 // HitZPlane updated trace.lastz
                 // Let's see what happens with backsector geometry:

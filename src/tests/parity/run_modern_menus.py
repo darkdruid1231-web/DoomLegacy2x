@@ -322,17 +322,17 @@ elif HOW == "posts":
 elif HOW == "goals":
     # assault: the fifth kind, in the second row
     said = play("wait:20 esc down down enter wait:3 enter wait:3 down up right down look left left down up look down right right enter wait:3 "
-                "down down look right down right down right down right down right down left down right down down right look "
-                "up up up up up up up up up up enter wait:3 enter type:p wait:60",
-                args=["-attic", "20", "assault; assaultgoals; assaulttake; assaultready; assaulttime; assaultwait; assaultarms; domination; ctf; teamplay; timelimit"])
+                "down down look right down right down right down right down right down right down left down right down down right look "
+                "up up up up up up up up up up up enter wait:3 enter type:p wait:60",
+                args=["-attic", "20", "assault; assaultgoals; assaulttake; assaultready; assaultregroup; assaulttime; assaultwait; assaultarms; domination; ctf; teamplay; timelimit"])
     kinds, here = "What will you play? / ", "Play on this screen: Assault / "
     expect(said, "down -> " + kinds + "Capture the flag", "up -> " + kinds + "Co-op", "look -> " + kinds + "Assault",
            "look -> " + kinds + "Co-op", "look -> " + here + "Level = The Dam", "right -> " + here + "Goals on the way = 4", "right -> " + here + "Taking a goal = 25",
-           "right -> " + here + "Defenders get ready = 25", "right -> " + here + "Minutes for each goal = 3",
+           "right -> " + here + "Defenders get ready = 25", "right -> " + here + "Time to regroup = 25", "right -> " + here + "Minutes for each goal = 3",
            "left -> " + here + "Respawn time = 11", "right -> " + here + "Respawn with = Supplies nearby",
            "look -> " + here + "Bots = 1", "type:p -> closed")
     log = dltest.read(os.path.join(T, "stdout.txt"))
-    for line in ('"assault" is "On"', '"assaultgoals" is "4"', '"assaulttake" is "25"', '"assaultready" is "25"', '"assaulttime" is "3"',
+    for line in ('"assault" is "On"', '"assaultgoals" is "4"', '"assaulttake" is "25"', '"assaultready" is "25"', '"assaultregroup" is "25"', '"assaulttime" is "3"',
                  '"assaultwait" is "11"', '"assaultarms" is "Supplies"', '"domination" is "Off"', '"ctf" is "Off"', '"teamplay" is "Sides"', '"timelimit" is "0"'):
         if line not in log:
             dltest.fail("not " + line)

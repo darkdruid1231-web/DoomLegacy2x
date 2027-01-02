@@ -73,6 +73,7 @@ extern consvar_t cv_assault;
 extern consvar_t cv_assaultgoals;
 extern consvar_t cv_assaulttake;
 extern consvar_t cv_assaultready;
+extern consvar_t cv_assaultregroup;
 extern consvar_t cv_assaulttime;
 extern consvar_t cv_assaultwait;
 extern consvar_t cv_assaultarms;
@@ -170,7 +171,6 @@ extern consvar_t cv_chatmacro6;
 extern consvar_t cv_chatmacro7;
 extern consvar_t cv_chatmacro8;
 extern consvar_t cv_chatmacro9;
-extern consvar_t cv_chatmacro0;
 
 // client audio (s_sound.cpp)
 extern consvar_t cv_soundvolume;

@@ -2353,7 +2353,7 @@ void Map::SerializeExact(LArchive &a)
         bodyqueue.assign(v.begin(), v.end());
 
     // how many posts there are for domination hides above the dogs, so that older savegames have none
-    int dogs = extra_dog_count | int(posts.size()) << 16 | (match.On() ? 1 << 24 : 0);
+    int dogs = extra_dog_count | int(posts.size()) << 16 | (match.On() ? 3 << 24 : 0);
     a << come_here << come_here_pnum << teleport_delay << dogs << extra_dog_respawn;
     extra_dog_count = dogs & 0xffff;
     posts.resize(dogs >> 16 & 0xff);
@@ -2376,6 +2376,8 @@ void Map::SerializeExact(LArchive &a)
         // the match of assault; its goals are the posts
         int places = match.defend.size(), men = match.men.size();
         a << places << men << match.goals << match.gate << match.phase << match.round << match.next << match.clock << match.used << match.result;
+        if (dogs >> 25 & 1)
+            a << match.hold;
         match.defend.resize(places);
         match.men.resize(men);
         for (assault::Man &m : match.men)

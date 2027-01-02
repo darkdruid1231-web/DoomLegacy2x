@@ -135,7 +135,7 @@ The Doom (and Hexen) map format refers to different types of THINGs (a.k.a. mapt
 | 5130, 5131 | The flag of the blue / red side, for capture the flag. A level needs both | ZDoom |
 | 5140 to 5144 | Posts A to E of domination. A level with at least two is played with them; asked for fewer, the game takes the two ends and evenly between. Without any it picks places | |
 | 5150 to 5155 | Goals 1 to 6 of assault, in the order they are taken; the last belongs at the exit. Without any the game puts them on the way from player 1's start to the exit. Above a 3D floor, by the height of the thing, a goal is on that floor; the same goes for 5140 to 5144 and 5170 to 5175 | |
-| 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and so on. Draw the sector open; the game shuts it. With a solid 3D floor in the sector, the lowest one is the gate instead: its underside comes down to the floor and goes up again until 24 units are left, so that one can walk over it. Without a 5160 the attackers are kept near their start | |
+| 5160 to 5165 | A gate for assault, placed in its sector: 5160 opens when the attack begins, 5161 when goal 1 has fallen and the defenders have had their time to regroup, and so on. Draw the sector open; the game shuts it. With a solid 3D floor in the sector, the lowest one is the gate instead: its underside comes down to the floor and goes up again until 24 units are left, so that one can walk over it. Without a 5160 the attackers are kept near their start | |
 | 5180 | Hexen format: water that shoots out of a wall where the thing looks, at its height. args: how deep it falls in units of 8, half its width (60) | |
 | 5170 to 5175 | A place for the defenders behind goal 1 to 6. They begin at the first and come back at the one of the last goal; bots that hold a goal watch the one that belongs to it. If one is missing, the game looks for places of its own | |
 | 8090 | Skybox Viewpoint | ZDoom |
@@ -199,6 +199,8 @@ The bottom and top heights of the fake floor are determined by the floor and cei
 ### Hexen-format maps
 
 All the new linedef types can also be used in Hexen-format maps. We have extended the Hexen linedef system by one new type, 150. Under this type, the arg1 and arg2 fields determine the subtype of the effect. Also, you can use full 16-bit tags with linedeftype 150. arg4 holds the low byte and arg5 the high byte of the tag.
+
+In assault, a line of type 121 (Line_SetIdentification) with a goal's number (1 to 5) as its third arg is a barrier. For a while after that goal has fallen (`assaultregroup`) a net of light stands on it, and only the defenders get through. Put one in every way to the next goal, in the middle of a sector as well, and leave the line without a middle texture.
 
 A sector of type 69 (not in Hexen) costs who stands in it 10 health about every second, as ZDoom's does. Give it to the control sector of water, and swimming in it hurts.
 

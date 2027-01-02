@@ -475,6 +475,13 @@ def dam():
     m.ring(17100, 6400, 144)
     m.ring(19700, 1750, 144)
     courts(m)
+    # what holds the attackers up after each goal: every way from it to the next
+    m.barrier(1, (9100, 6230), (9100, 6570))
+    m.barrier(1, (8900, 5150 - SIDE // 2), (8900, 5150 + SIDE // 2))
+    m.barrier(2, (11790, 6100), (11790, 6700))
+    m.barrier(3, (18480, 6230), (18480, 6570))
+    m.barrier(4, (18600, 1240), (18600, 1560))
+    m.barrier(4, (18600, 2200), (18600, 2360))
     things(m)
     return m
 

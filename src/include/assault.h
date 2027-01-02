@@ -163,6 +163,7 @@ struct Match
     int next = 0;  ///< the goal that is fought for
     int clock = 0; ///< tics left of the phase
     int used = 0;  ///< tics since the gate has opened
+    int hold = 0;  ///< tics until the attackers may go on after a goal has fallen; the clocks stand still
     int result = OPEN;
     std::array<Done, 2> done; ///< by round
     std::vector<Man> men;     ///< by player number
