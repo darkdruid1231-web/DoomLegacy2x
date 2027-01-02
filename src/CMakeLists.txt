@@ -108,21 +108,30 @@ if(USE_TTF STREQUAL "ON")
     endif()
 endif()
 # OpenGL
-if(ANDROID)
+# USE_GLES builds the phones' OpenGL ES renderer for Linux too, where it can be tested and its errors seen.
+option(USE_GLES "Draw with OpenGL ES 3, as on Android" ${ANDROID})
+if(USE_GLES)
+    add_compile_definitions(DL_GLES)
     # OpenGL ES 3, with the desktop calls the renderer still uses filled in by
     # android/gles_compat.cpp. See docs/android.md.
     add_library(gles_compat STATIC android/gles_compat.cpp)
     target_include_directories(gles_compat PUBLIC ${CMAKE_SOURCE_DIR}/android/include
                                                  ${CMAKE_SOURCE_DIR}/android)
-    set(OPENGL_LIBRARIES gles_compat GLESv3 EGL)
+    if(ANDROID)
+        set(OPENGL_LIBRARIES gles_compat GLESv3 EGL)
+    else()
+        set(OPENGL_LIBRARIES gles_compat GLESv2)
+    endif()
     set(OPENGL_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/android/include)
     include_directories(${CMAKE_SOURCE_DIR}/android)
     # before SDL's own copy of gl.h
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:GL/glew.h>)
-    # char has no sign on ARM, and the game counts on one
-    add_compile_options(-fsigned-char)
 else()
     find_package(OpenGL REQUIRED)
+endif()
+if(ANDROID)
+    # char has no sign on ARM, and the game counts on one
+    add_compile_options(-fsigned-char)
 endif()
 include_directories(${OPENGL_INCLUDE_DIR})
 
@@ -132,7 +141,7 @@ include_directories(${OPENGL_INCLUDE_DIR})
 # GLEW_INCLUDE_DIR variables, so referencing those leaves them NOTFOUND and
 # fails the generate step. Prefer the imported target; fall back to the legacy
 # variables for older module-mode GLEW packages.
-if(ANDROID)
+if(USE_GLES)
     add_library(glew_for_android INTERFACE)
     target_include_directories(glew_for_android INTERFACE ${CMAKE_SOURCE_DIR}/android/include)
     set(GLEW_LINK_TARGET glew_for_android)

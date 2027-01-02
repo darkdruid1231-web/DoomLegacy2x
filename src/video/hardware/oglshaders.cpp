@@ -184,7 +184,7 @@ static const char *plain_frag_src =
     "    fragColor = vec4(mix(gl_Fog.color.rgb, c.rgb, f), c.a);\n"
     "}\n";
 
-#ifdef __ANDROID__
+#ifdef DL_GLES
 // The default framebuffer has one color output. Extra outputs from the plain
 // shader land on the screen as packed normals, so Android uses this one unless
 // the G-buffer is bound.
@@ -257,7 +257,7 @@ static void NeedPlain()
     safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 9);
 }
 
-#ifdef __ANDROID__
+#ifdef DL_GLES
 static void NeedPlainColor()
 {
     if (plain_color_prog)
@@ -283,7 +283,7 @@ void ShaderProg::ForgetPlain()
         delete plain_prog;
         plain_prog = NULL;
     }
-#ifdef __ANDROID__
+#ifdef DL_GLES
     if (plain_color_prog)
     {
         delete plain_color_prog;
@@ -316,7 +316,7 @@ void ShaderProg::UsePlain(float width, float height)
         safe::UseProgram(0);
         return;
     }
-#ifdef __ANDROID__
+#ifdef DL_GLES
     if (!plain_on)
     {
         NeedPlainColor();

@@ -39,7 +39,7 @@
 #endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
-#ifdef __ANDROID__
+#ifdef DL_GLES
 #include "gles_compat.h"
 #endif
 
@@ -2553,7 +2553,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
 
     // Request OpenGL 3.3 compatibility profile (unlocks modern features while
     // keeping legacy fixed-function calls working during the transition)
-#ifdef __ANDROID__
+#ifdef DL_GLES
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -2615,7 +2615,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" GLEW initialization failed: %s\n", glewGetErrorString(glewErr));
         return false;
     }
-#ifdef __ANDROID__
+#ifdef DL_GLES
     GlesCompatInit();
 #endif
 
@@ -2631,7 +2631,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
         CONS_Printf(" OpenGL vendor:   %s\n", safe::GetString(GL_VENDOR));
         CONS_Printf(" OpenGL renderer: %s\n", safe::GetString(GL_RENDERER));
         const char *str = reinterpret_cast<const char *>(safe::GetString(GL_VERSION));
-#ifdef __ANDROID__
+#ifdef DL_GLES
         const char *digits = str;
         while (digits && *digits && (*digits < '0' || *digits > '9'))
             digits++;

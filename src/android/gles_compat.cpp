@@ -5,6 +5,7 @@
 #include "gles_compat.h"
 
 #include <GLES3/gl3.h>
+#include <ctype.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <string.h>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef GL_TEXTURE_SWIZZLE_R
@@ -58,17 +60,22 @@ struct ImmVert
 struct TexInfo
 {
     GLsizei w, h;
-    GLenum internal_format;
+    GLenum internal_format; // what the program asked for
     bool mips;
+    GLint min_filter; // what the program asked for: GLES reads black from a texture that lacks its smaller pictures
 };
 
 struct AttribSave
 {
+    GLbitfield bits;
     bool texture, alpha, fog, lighting, blend, depth, cull, scissor, polyoff;
     GLfloat color[4];
     GLenum texenv;
     GLenum alphafunc;
     GLclampf alpharef;
+    GLint blend_func[4], depth_func, cull_face, front_face, viewport[4], scissor_box[4];
+    GLboolean depth_mask, color_mask[4];
+    GLfloat poly_factor, poly_units, clear[4];
 };
 
 Mat4 ident()
@@ -90,6 +97,8 @@ Mat4 mul(const Mat4 &a, const Mat4 &b)
 }
 
 bool ready = false;
+bool has_anisotropy = false;
+bool can_draw_float = false; // textures with half floats can be drawn into
 GLuint default_vao = 0, imm_vbo = 0, client_vbo[4] = {0, 0, 0, 0}, quad_ebo = 0, ff_prog = 0;
 GLuint current_prog = 0, current_vao = 0, array_buffer = 0, element_buffer = 0;
 GLenum matrix_mode = GL_MODELVIEW;
@@ -118,17 +127,17 @@ std::map<GLuint, TexInfo> texinfo;
 std::vector<AttribSave> attrib_stack;
 std::string extensions;
 std::string rewrite_keep;
-GLint ff_mv = -1, ff_pr = -1, ff_mvp = -1, ff_fogc = -1, ff_fogd = -1, ff_fogs = -1, ff_foge = -1;
-GLint ff_fogon = -1, ff_alphaon = -1, ff_alpharef = -1, ff_alphafn = -1, ff_texon = -1, ff_texenv = -1, ff_tex = -1;
 
 // glGetUniformLocation is a round trip on the emulator, and a texture redraw
 // asks for the same names on every pass. Keep the answers for each program.
 struct CompatLocs
 {
-    GLint mv, pr, mvp, fogc, fogd, fogs, foge, fogon, alphaon, alpharef, alphafn, texon, texenv, tex;
+    GLint mv, pr, mvp, fogc, fogd, fogs, foge, fogon, alphaon, alpharef, alphafn, texon, texenv, tex, point;
     bool any;
 };
 std::map<GLuint, CompatLocs> compat_locs;
+
+GLuint bound_texture() { return bound_tex[active_unit]; }
 
 Mat4 *current_matrix()
 {
@@ -167,6 +176,7 @@ void make_fixed_program()
         "layout(location=3) in vec4 dl_Color;\n"
         "layout(location=8) in vec4 dl_MultiTexCoord0;\n"
         "uniform mat4 dl_MVP;\n"
+        "uniform float dl_PointSize;\n"
         "out vec4 v_color;\n"
         "out vec2 v_uv;\n"
         "out float v_eye_z;\n"
@@ -176,7 +186,7 @@ void make_fixed_program()
         "    v_uv = dl_MultiTexCoord0.xy;\n"
         "    v_eye_z = (dl_ModelView * dl_Vertex).z;\n"
         "    gl_Position = dl_MVP * dl_Vertex;\n"
-        "    gl_PointSize = 8.0;\n"
+        "    gl_PointSize = dl_PointSize;\n"
         "}\n";
     static const char *fs =
         "#version 300 es\n"
@@ -225,20 +235,6 @@ void make_fixed_program()
     glLinkProgram(ff_prog);
     glDeleteShader(v);
     glDeleteShader(f);
-    ff_mv = glGetUniformLocation(ff_prog, "dl_ModelView");
-    ff_pr = glGetUniformLocation(ff_prog, "dl_Projection");
-    ff_mvp = glGetUniformLocation(ff_prog, "dl_MVP");
-    ff_fogc = glGetUniformLocation(ff_prog, "dl_FogColor");
-    ff_fogd = glGetUniformLocation(ff_prog, "dl_FogDensity");
-    ff_fogs = glGetUniformLocation(ff_prog, "dl_FogStart");
-    ff_foge = glGetUniformLocation(ff_prog, "dl_FogEnd");
-    ff_fogon = glGetUniformLocation(ff_prog, "dl_FogOn");
-    ff_alphaon = glGetUniformLocation(ff_prog, "dl_AlphaOn");
-    ff_alpharef = glGetUniformLocation(ff_prog, "dl_AlphaRef");
-    ff_alphafn = glGetUniformLocation(ff_prog, "dl_AlphaFn");
-    ff_texon = glGetUniformLocation(ff_prog, "dl_TexOn");
-    ff_texenv = glGetUniformLocation(ff_prog, "dl_TexEnv");
-    ff_tex = glGetUniformLocation(ff_prog, "dl_Tex0");
 }
 
 int alpha_fn_code(GLenum f)
@@ -251,6 +247,8 @@ int alpha_fn_code(GLenum f)
         return 2;
     if (f == GL_GREATER)
         return 3;
+    if (f == GL_ALWAYS)
+        return 5;
     return 4;
 }
 
@@ -282,7 +280,8 @@ CompatLocs &locs_for(GLuint prog)
     L.texon = glGetUniformLocation(prog, "dl_TexOn");
     L.texenv = glGetUniformLocation(prog, "dl_TexEnv");
     L.tex = glGetUniformLocation(prog, "dl_Tex0");
-    L.any = L.mv >= 0 || L.pr >= 0 || L.mvp >= 0 || L.fogc >= 0 || L.fogd >= 0 || L.fogs >= 0 || L.foge >= 0 ||
+    L.point = glGetUniformLocation(prog, "dl_PointSize");
+    L.any = L.point >= 0 || L.mv >= 0 || L.pr >= 0 || L.mvp >= 0 || L.fogc >= 0 || L.fogd >= 0 || L.fogs >= 0 || L.foge >= 0 ||
             L.fogon >= 0 || L.alphaon >= 0 || L.alpharef >= 0 || L.alphafn >= 0 || L.texon >= 0 || L.texenv >= 0 ||
             L.tex >= 0;
     compat_locs[prog] = L;
@@ -325,6 +324,8 @@ void upload_compat_uniforms(GLuint prog)
         glUniform1i(L.texenv, texenv_code());
     if (L.tex >= 0)
         glUniform1i(L.tex, 0);
+    if (L.point >= 0)
+        glUniform1f(L.point, point_size);
 }
 
 void ensure_ready()
@@ -338,6 +339,16 @@ void ensure_ready()
     glGenBuffers(4, client_vbo);
     glGenBuffers(1, &quad_ebo);
     make_fixed_program();
+    GLint n = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    for (GLint i = 0; i < n; i++)
+    {
+        const char *e = reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, GLuint(i)));
+        if (e && (!strcmp(e, "GL_EXT_color_buffer_float") || !strcmp(e, "GL_EXT_color_buffer_half_float")))
+            can_draw_float = true;
+        if (e && !strcmp(e, "GL_EXT_texture_filter_anisotropic"))
+            has_anisotropy = true;
+    }
     ready = true;
 }
 
@@ -388,24 +399,16 @@ void bind_client(GLuint index, const ClientArray &a, GLint first, GLsizei count,
     glEnableVertexAttribArray(index);
 }
 
+// They belong to vertex array 0: another one that is bound has its own.
 bool using_client_arrays()
 {
-    return arr_v.on || arr_c.on || arr_n.on || arr_t[0].on;
-}
-
-void bind_default_framebuffer_if_incomplete()
-{
-    GLint fbo = 0;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
-    if (fbo != 0 && glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return current_vao == default_vao && (arr_v.on || arr_c.on || arr_n.on || arr_t[0].on);
 }
 
 void prepare_draw(GLint first, GLsizei count)
 {
     ensure_ready();
-    bind_default_framebuffer_if_incomplete();
-    if (using_client_arrays() || current_vao == 0)
+    if (current_vao == 0)
     {
         glBindVertexArray(default_vao);
         current_vao = default_vao;
@@ -435,6 +438,11 @@ void prepare_draw(GLint first, GLsizei count)
     }
 }
 
+GLenum es_mode(GLenum mode)
+{
+    return mode == GL_QUAD_STRIP ? GL_TRIANGLE_STRIP : mode == GL_POLYGON ? GL_TRIANGLE_FAN : mode;
+}
+
 void draw_quads_as_tris(GLint first, GLsizei count)
 {
     const int quads = count / 4;
@@ -458,76 +466,113 @@ void draw_quads_as_tris(GLint first, GLsizei count)
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, GLuint(old));
 }
 
-void convert_format(GLint &internalformat, GLenum &format, bool uploading, std::vector<unsigned char> &scratch,
-                    GLsizei width, GLsizei height, const void *pixels)
+// What a desktop texture becomes: GLES converts nothing, so the pixels have to come in the texture's own format.
+struct TexFormat
 {
-    if (internalformat == GL_ALPHA || internalformat == GL_ALPHA8 || format == GL_ALPHA)
-    {
-        internalformat = GL_R8;
-        format = GL_RED;
-    }
-    else if (internalformat == GL_LUMINANCE || format == GL_LUMINANCE)
-    {
-        internalformat = GL_R8;
-        format = GL_RED;
-    }
-    else if (internalformat == GL_LUMINANCE_ALPHA || format == GL_LUMINANCE_ALPHA)
-    {
-        internalformat = GL_RG8;
-        format = GL_RG;
-    }
-    else if (internalformat == 4)
-        internalformat = GL_RGBA;
-    else if (internalformat == 3)
-        internalformat = GL_RGB;
+    GLenum internal, format, type;
+    int parts;         // bytes of a pixel, 0 for one that is uploaded as it is
+    GLint swizzle[4];  // what the shader reads as red, green, blue and alpha
+};
 
-    if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
-        format = GL_RGBA;
-    if (internalformat == GL_RGB8)
-        format = GL_RGB;
-    if (internalformat == GL_RGBA8)
-        format = GL_RGBA;
-    if (internalformat == GL_R8)
-        format = GL_RED;
-    if (internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16 ||
-        internalformat == GL_DEPTH_COMPONENT)
-        format = GL_DEPTH_COMPONENT;
-
-    if (!uploading || !pixels)
-        return;
-    if (format == GL_BGR || format == GL_BGRA)
+TexFormat tex_format(GLenum internal)
+{
+    switch (internal)
     {
-        const int src_bpp = format == GL_BGRA ? 4 : 3;
-        scratch.resize(size_t(width) * size_t(height) * 4);
-        const unsigned char *s = static_cast<const unsigned char *>(pixels);
-        for (int i = 0; i < width * height; i++)
-        {
-            scratch[i * 4 + 0] = s[i * src_bpp + 2];
-            scratch[i * 4 + 1] = s[i * src_bpp + 1];
-            scratch[i * 4 + 2] = s[i * src_bpp + 0];
-            scratch[i * 4 + 3] = src_bpp == 4 ? s[i * src_bpp + 3] : 255;
-        }
-        format = GL_RGBA;
-        internalformat = GL_RGBA8;
+    case GL_ALPHA:
+    case GL_ALPHA8:
+        // white, so that text keeps its color: OpenGL takes nothing but the alpha from such a texture
+        return {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1, {GL_ONE, GL_ONE, GL_ONE, GL_RED}};
+    case GL_LUMINANCE:
+    case 1:
+        return {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1, {GL_RED, GL_RED, GL_RED, GL_ONE}};
+    case GL_LUMINANCE_ALPHA:
+    case 2:
+        return {GL_RG8, GL_RG, GL_UNSIGNED_BYTE, 2, {GL_RED, GL_RED, GL_RED, GL_GREEN}};
+    case GL_INTENSITY:
+        return {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1, {GL_RED, GL_RED, GL_RED, GL_RED}};
+    case GL_RED:
+    case GL_R8:
+        return {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
+    case GL_RGB:
+    case GL_RGB8:
+    case 3:
+        return {GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, 3, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
+    case GL_DEPTH_COMPONENT:
+    case GL_DEPTH_COMPONENT16:
+    case GL_DEPTH_COMPONENT24:
+        return {GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, 0, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
+    case GL_R32F:
+        return {GL_R32F, GL_RED, GL_FLOAT, 0, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
+    case GL_RGBA16F:
+    case GL_RGBA32F:
+        if (can_draw_float)
+            return {GL_RGBA16F, GL_RGBA, GL_FLOAT, 0, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
+        // fall through: RGBA8 keeps the framebuffers complete
+    default:
+        return {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, 4, {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}};
     }
 }
 
-void apply_swizzle_for_legacy(GLenum orig_internal)
+int format_parts(GLenum format)
 {
-    if (orig_internal == GL_ALPHA || orig_internal == GL_ALPHA8)
+    switch (format)
     {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_ZERO);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_ZERO);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_ZERO);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
+    case GL_ALPHA:
+    case GL_LUMINANCE:
+    case GL_RED:
+        return 1;
+    case GL_LUMINANCE_ALPHA:
+    case GL_RG:
+        return 2;
+    case GL_RGB:
+    case GL_BGR:
+        return 3;
+    default:
+        return 4;
     }
-    else if (orig_internal == GL_LUMINANCE)
+}
+
+// Pixels as the program has them, in the format and with the row padding it said, as the texture wants them: bytes,
+// without padding.
+std::vector<unsigned char> convert_pixels(const TexFormat &to, GLsizei width, GLsizei height, GLenum format, GLenum type,
+                                          const void *pixels)
+{
+    const int from = format_parts(format), size = type == GL_FLOAT ? 4 : 1;
+    GLint align = 4;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+    const size_t row = (size_t(width) * from * size + align - 1) / align * align;
+    std::vector<unsigned char> out(size_t(width) * height * to.parts);
+    unsigned char *d = out.data();
+    for (GLsizei y = 0; y < height; y++)
     {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_RED);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+        const unsigned char *s = static_cast<const unsigned char *>(pixels) + y * row;
+        for (GLsizei x = 0; x < width; x++, s += from * size, d += to.parts)
+        {
+            unsigned char v[4] = {0, 0, 0, 255};
+            for (int i = 0; i < from; i++)
+            {
+                float f = 0;
+                if (size == 4)
+                    memcpy(&f, s + i * 4, 4);
+                v[i] = size == 1 ? s[i] : (unsigned char)(f <= 0 ? 0 : f >= 1 ? 255 : f * 255.0f + 0.5f);
+            }
+            if (format == GL_BGR || format == GL_BGRA)
+                std::swap(v[0], v[2]);
+            else if (format == GL_ALPHA)
+                v[3] = v[0], v[0] = 0;
+            else if (format == GL_LUMINANCE)
+                v[1] = v[2] = v[0];
+            else if (format == GL_LUMINANCE_ALPHA)
+                v[3] = v[1], v[1] = v[2] = v[0];
+            if (to.parts == 1)
+                d[0] = to.swizzle[0] == GL_ONE ? v[3] : v[0];
+            else if (to.parts == 2)
+                d[0] = v[0], d[1] = v[3];
+            else
+                memcpy(d, v, to.parts);
+        }
     }
+    return out;
 }
 
 std::string replace_all(std::string s, const char *a, const char *b)
@@ -570,6 +615,37 @@ void GlesCompatShutdown()
     ready = false;
     ff_prog = default_vao = imm_vbo = quad_ebo = 0;
     compat_locs.clear();
+}
+
+// Desktop OpenGL does the alpha test after a program's own fragment shader as well.  Without it the clear parts of a
+// sprite write their depth, and their normals into the G-buffer.
+static void add_alpha_test(std::string &s)
+{
+    std::string out = "dl_FragColor";
+    size_t at = s.find("location=0) out vec4 ");
+    if (at != std::string::npos)
+    {
+        at += strlen("location=0) out vec4 ");
+        size_t end = at;
+        while (end < s.size() && (isalnum((unsigned char)s[end]) || s[end] == '_'))
+            end++;
+        out = s.substr(at, end - at);
+    }
+    const size_t start = s.find("void main()");
+    if (start == std::string::npos || !has_word(s, out.c_str()))
+        return;
+    s.replace(start, strlen("void main()"), "void dl_main()");
+    s += "\nuniform int dl_AlphaOn;\nuniform int dl_AlphaFn;\nuniform float dl_AlphaRef;\n"
+         "void main() {\n"
+         "    dl_main();\n"
+         "    if (dl_AlphaOn != 0) {\n"
+         "        float a = " + out + ".a;\n"
+         "        bool pass = dl_AlphaFn == 0 ? a < dl_AlphaRef : dl_AlphaFn == 1 ? a <= dl_AlphaRef :\n"
+         "            dl_AlphaFn == 2 ? a == dl_AlphaRef : dl_AlphaFn == 3 ? a > dl_AlphaRef :\n"
+         "            dl_AlphaFn == 5 ? true : a >= dl_AlphaRef;\n"
+         "        if (!pass) discard;\n"
+         "    }\n"
+         "}\n";
 }
 
 std::string GlesRewriteShader(const char *src, int len)
@@ -664,10 +740,8 @@ std::string GlesRewriteShader(const char *src, int len)
     s = replace_all(s, "texture2D", "texture");
     s = replace_all(s, "textureCube", "texture");
 
-    if (vertex && has_word(s, "dl_TexCoord0") && has_word(s, "dl_MultiTexCoord0") && !has_word(s, "dl_TexCoord0 ="))
-    {
-        // gamma pass assigns gl_TexCoord[0] itself; nothing extra
-    }
+    if (!vertex)
+        add_alpha_test(s);
     return s;
 }
 
@@ -676,7 +750,7 @@ std::string GlesRewriteShader(const char *src, int len)
 void gles_ActiveTexture(GLenum texture)
 {
     active_unit = int(texture - GL_TEXTURE0);
-    if (active_unit < 0)
+    if (active_unit < 0 || active_unit > 31)
         active_unit = 0;
     glActiveTexture(texture);
 }
@@ -704,22 +778,6 @@ void gles_Clear(GLbitfield mask) { glClear(mask); }
 void gles_ClearColor(GLclampf r, GLclampf g, GLclampf b, GLclampf a) { glClearColor(r, g, b, a); }
 void gles_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) { glColorMask(r, g, b, a); }
 void gles_CompileShader(GLuint shader) { glCompileShader(shader); }
-void gles_CopyTexSubImage2D(GLenum t, GLint l, GLint xo, GLint yo, GLint x, GLint y, GLsizei w, GLsizei h)
-{
-    GLint tex = 0, read_fbo = 0, draw_fbo = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
-    GLuint to = 0;
-    glGenFramebuffers(1, &to);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, t, GLuint(tex), l);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
-    glBlitFramebuffer(x, y, x + w, y + h, xo, yo, xo + w, yo + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(draw_fbo));
-    glDeleteFramebuffers(1, &to);
-}
 GLuint gles_CreateProgram() { return glCreateProgram(); }
 GLuint gles_CreateShader(GLenum type) { return glCreateShader(type); }
 void gles_CullFace(GLenum mode) { glCullFace(mode); }
@@ -736,7 +794,12 @@ void gles_DeleteShader(GLuint s) { glDeleteShader(s); }
 void gles_DeleteTextures(GLsizei n, const GLuint *t)
 {
     for (GLsizei i = 0; i < n; i++)
+    {
         texinfo.erase(t[i]);
+        for (GLuint &b : bound_tex)
+            if (b == t[i])
+                b = 0;
+    }
     glDeleteTextures(n, t);
 }
 void gles_DeleteVertexArrays(GLsizei n, const GLuint *a) { glDeleteVertexArrays(n, a); }
@@ -761,17 +824,14 @@ void gles_GenTextures(GLsizei n, GLuint *t) { glGenTextures(n, t); }
 void gles_GenVertexArrays(GLsizei n, GLuint *a) { glGenVertexArrays(n, a); }
 void gles_GenerateMipmap(GLenum target)
 {
-    while (glGetError() != GL_NO_ERROR)
-    {
-    }
     glGenerateMipmap(target);
-    if (target == GL_TEXTURE_2D && glGetError() == GL_NO_ERROR)
-    {
-        GLint tex = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-        if (tex)
-            texinfo[GLuint(tex)].mips = true;
-    }
+    if (target != GL_TEXTURE_2D)
+        return;
+    const GLuint tex = bound_texture();
+    TexInfo &info = texinfo[tex];
+    info.mips = true;
+    if (info.min_filter)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, info.min_filter);
 }
 GLint gles_GetAttribLocation(GLuint p, const GLchar *n) { return glGetAttribLocation(p, n); }
 GLenum gles_GetError() { return glGetError(); }
@@ -911,7 +971,15 @@ GLboolean gles_IsEnabled(GLenum cap)
     return glIsEnabled(cap);
 }
 
-void gles_GetBooleanv(GLenum pname, GLboolean *params) { glGetBooleanv(pname, params); }
+void gles_GetBooleanv(GLenum pname, GLboolean *params)
+{
+    if (legacy_cap(pname))
+        *params = gles_IsEnabled(pname);
+    else if (pname == GL_DOUBLEBUFFER)
+        *params = GL_TRUE;
+    else
+        glGetBooleanv(pname, params);
+}
 
 void gles_GetIntegerv(GLenum pname, GLint *params)
 {
@@ -922,6 +990,15 @@ void gles_GetIntegerv(GLenum pname, GLint *params)
         *params = (GLuint(v) == default_vao) ? 0 : v;
         return;
     }
+    if (pname == GL_DOUBLEBUFFER)
+    {
+        *params = 1;
+        return;
+    }
+    if (pname == GL_BLEND_SRC)
+        pname = GL_BLEND_SRC_RGB;
+    else if (pname == GL_BLEND_DST)
+        pname = GL_BLEND_DST_RGB;
     glGetIntegerv(pname, params);
 }
 
@@ -1182,10 +1259,10 @@ void gles_End()
     glEnableVertexAttribArray(8);
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(ImmVert), reinterpret_cast<void *>(offsetof(ImmVert, nx)));
     glEnableVertexAttribArray(2);
-    if (imm_mode == GL_QUADS || imm_mode == GL_POLYGON)
+    if (imm_mode == GL_QUADS)
         draw_quads_as_tris(0, GLsizei(imm.size() - imm.size() % 4));
     else
-        glDrawArrays(imm_mode == GL_QUAD_STRIP ? GL_TRIANGLE_STRIP : imm_mode, 0, GLsizei(imm.size()));
+        glDrawArrays(es_mode(imm_mode), 0, GLsizei(imm.size()));
     glBindBuffer(GL_ARRAY_BUFFER, array_buffer);
     glBindVertexArray(saved ? saved : default_vao);
     current_vao = saved ? saved : default_vao;
@@ -1248,28 +1325,42 @@ void gles_DrawArrays(GLenum mode, GLint first, GLsizei count)
 {
     if (count <= 0)
         return;
-    prepare_draw(first, count);
-    if (mode == GL_QUADS || mode == GL_POLYGON)
-        draw_quads_as_tris(first, count);
+    // arrays in the program's own memory are uploaded from the first vertex on, those in buffers stay where they are
+    const bool own = using_client_arrays() && !arr_v.buffer;
+    prepare_draw(own ? first : 0, own ? count : first + count);
+    if (mode == GL_QUADS)
+        draw_quads_as_tris(own ? 0 : first, count);
     else
-        glDrawArrays(mode, using_client_arrays() && current_vao == default_vao ? 0 : first, count);
+        glDrawArrays(es_mode(mode), own ? 0 : first, count);
 }
 
 void gles_DrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices)
 {
     if (count <= 0)
         return;
-    prepare_draw(0, count);
+    GLsizei vertices = count;
+    if (!element_buffer && indices && using_client_arrays() && !arr_v.buffer)
+    {
+        GLuint most = 0;
+        for (GLsizei i = 0; i < count; i++)
+        {
+            const GLuint n = type == GL_UNSIGNED_INT     ? static_cast<const GLuint *>(indices)[i]
+                             : type == GL_UNSIGNED_SHORT ? static_cast<const GLushort *>(indices)[i]
+                                                         : static_cast<const GLubyte *>(indices)[i];
+            most = n > most ? n : most;
+        }
+        vertices = GLsizei(most) + 1;
+    }
+    prepare_draw(0, vertices);
     if (!element_buffer && indices)
     {
-        const int isz = type_size(type);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, quad_ebo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(count) * isz, indices, GL_STREAM_DRAW);
-        glDrawElements(mode == GL_QUADS ? GL_TRIANGLES : mode, count, type, 0);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(count) * type_size(type), indices, GL_STREAM_DRAW);
+        glDrawElements(es_mode(mode), count, type, 0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, element_buffer);
         return;
     }
-    glDrawElements(mode, count, type, indices);
+    glDrawElements(es_mode(mode), count, type, indices);
 }
 
 // --- fixed function leftovers ---------------------------------------------------
@@ -1311,9 +1402,10 @@ void gles_PointParameterf(GLenum, GLfloat) {}
 void gles_PointParameterfv(GLenum, const GLfloat *) {}
 void gles_PolygonMode(GLenum, GLenum) {}
 
-void gles_PushAttrib(GLbitfield)
+void gles_PushAttrib(GLbitfield bits)
 {
     AttribSave s;
+    s.bits = bits;
     s.texture = cap_texture;
     s.alpha = cap_alpha;
     s.fog = cap_fog;
@@ -1327,43 +1419,85 @@ void gles_PushAttrib(GLbitfield)
     s.texenv = texenv;
     s.alphafunc = alphafunc;
     s.alpharef = alpharef;
+    glGetIntegerv(GL_BLEND_SRC_RGB, &s.blend_func[0]);
+    glGetIntegerv(GL_BLEND_DST_RGB, &s.blend_func[1]);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &s.blend_func[2]);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &s.blend_func[3]);
+    glGetIntegerv(GL_DEPTH_FUNC, &s.depth_func);
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &s.depth_mask);
+    glGetBooleanv(GL_COLOR_WRITEMASK, s.color_mask);
+    glGetIntegerv(GL_CULL_FACE_MODE, &s.cull_face);
+    glGetIntegerv(GL_FRONT_FACE, &s.front_face);
+    glGetIntegerv(GL_VIEWPORT, s.viewport);
+    glGetIntegerv(GL_SCISSOR_BOX, s.scissor_box);
+    glGetFloatv(GL_POLYGON_OFFSET_FACTOR, &s.poly_factor);
+    glGetFloatv(GL_POLYGON_OFFSET_UNITS, &s.poly_units);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, s.clear);
     attrib_stack.push_back(s);
+}
+
+static void set_cap(GLenum cap, bool on)
+{
+    if (on)
+        glEnable(cap);
+    else
+        glDisable(cap);
 }
 
 void gles_PopAttrib()
 {
     if (attrib_stack.empty())
         return;
-    AttribSave s = attrib_stack.back();
+    const AttribSave s = attrib_stack.back();
     attrib_stack.pop_back();
-    cap_texture = s.texture;
-    cap_alpha = s.alpha;
-    cap_fog = s.fog;
-    cap_lighting = s.lighting;
-    if (s.blend)
-        glEnable(GL_BLEND);
-    else
-        glDisable(GL_BLEND);
-    if (s.depth)
-        glEnable(GL_DEPTH_TEST);
-    else
-        glDisable(GL_DEPTH_TEST);
-    if (s.cull)
-        glEnable(GL_CULL_FACE);
-    else
-        glDisable(GL_CULL_FACE);
-    if (s.scissor)
-        glEnable(GL_SCISSOR_TEST);
-    else
-        glDisable(GL_SCISSOR_TEST);
-    if (s.polyoff)
-        glEnable(GL_POLYGON_OFFSET_FILL);
-    else
-        glDisable(GL_POLYGON_OFFSET_FILL);
-    memcpy(cur_color, s.color, sizeof(cur_color));
-    texenv = s.texenv;
-    alphafunc = s.alphafunc;
-    alpharef = s.alpharef;
+    if (s.bits & (GL_ENABLE_BIT | GL_TEXTURE_BIT))
+        cap_texture = s.texture;
+    if (s.bits & (GL_ENABLE_BIT | GL_FOG_BIT))
+        cap_fog = s.fog;
+    if (s.bits & (GL_ENABLE_BIT | GL_LIGHTING_BIT))
+        cap_lighting = s.lighting;
+    if (s.bits & (GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT))
+    {
+        cap_alpha = s.alpha;
+        set_cap(GL_BLEND, s.blend);
+    }
+    if (s.bits & (GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT))
+        set_cap(GL_DEPTH_TEST, s.depth);
+    if (s.bits & (GL_ENABLE_BIT | GL_POLYGON_BIT))
+    {
+        set_cap(GL_CULL_FACE, s.cull);
+        set_cap(GL_POLYGON_OFFSET_FILL, s.polyoff);
+    }
+    if (s.bits & (GL_ENABLE_BIT | GL_SCISSOR_BIT))
+        set_cap(GL_SCISSOR_TEST, s.scissor);
+    if (s.bits & GL_COLOR_BUFFER_BIT)
+    {
+        alphafunc = s.alphafunc;
+        alpharef = s.alpharef;
+        glBlendFuncSeparate(GLenum(s.blend_func[0]), GLenum(s.blend_func[1]), GLenum(s.blend_func[2]),
+                            GLenum(s.blend_func[3]));
+        glColorMask(s.color_mask[0], s.color_mask[1], s.color_mask[2], s.color_mask[3]);
+        glClearColor(s.clear[0], s.clear[1], s.clear[2], s.clear[3]);
+    }
+    if (s.bits & GL_DEPTH_BUFFER_BIT)
+    {
+        glDepthFunc(GLenum(s.depth_func));
+        glDepthMask(s.depth_mask);
+    }
+    if (s.bits & GL_POLYGON_BIT)
+    {
+        glCullFace(GLenum(s.cull_face));
+        glFrontFace(GLenum(s.front_face));
+        glPolygonOffset(s.poly_factor, s.poly_units);
+    }
+    if (s.bits & GL_VIEWPORT_BIT)
+        glViewport(s.viewport[0], s.viewport[1], s.viewport[2], s.viewport[3]);
+    if (s.bits & GL_SCISSOR_BIT)
+        glScissor(s.scissor_box[0], s.scissor_box[1], s.scissor_box[2], s.scissor_box[3]);
+    if (s.bits & GL_TEXTURE_BIT)
+        texenv = s.texenv;
+    if (s.bits & GL_CURRENT_BIT)
+        memcpy(cur_color, s.color, sizeof(cur_color));
 }
 
 void gles_DrawBuffer(GLenum mode)
@@ -1376,105 +1510,96 @@ void gles_DrawBuffer(GLenum mode)
 
 void gles_ReadBuffer(GLenum mode) { glReadBuffer(mode == GL_FRONT ? GL_BACK : mode); }
 
-void gles_CopyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width,
-                         GLsizei height, GLint border)
+static void set_min_filter(TexInfo &info)
 {
-    (void)internalFormat;
-    (void)border;
-    GLint tex = 0, read_fbo = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
-    glTexImage2D(target, level, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    GLint f = info.min_filter;
+    if (!info.mips && f == GL_LINEAR_MIPMAP_LINEAR || !info.mips && f == GL_LINEAR_MIPMAP_NEAREST)
+        f = GL_LINEAR;
+    else if (!info.mips && f != GL_NEAREST)
+        f = f == GL_LINEAR ? GL_LINEAR : GL_NEAREST;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+}
+
+void gles_CopyTexSubImage2D(GLenum target, GLint level, GLint xo, GLint yo, GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    // glCopyTexSubImage2D of GLES takes no depth, and only colors of the same kind: blit them
+    const GLuint tex = bound_texture();
+    const bool depth = tex_format(texinfo[tex].internal_format).format == GL_DEPTH_COMPONENT;
+    GLint draw_fbo = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+    glDisable(GL_SCISSOR_TEST);
     GLuint to = 0;
     glGenFramebuffers(1, &to);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(tex), level);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(read_fbo));
-    glBlitFramebuffer(x, y, x + width, y + height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, GLuint(read_fbo));
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, depth ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0, target, tex, level);
+    glBlitFramebuffer(x, y, x + w, y + h, xo, yo, xo + w, yo + h, depth ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT,
+                      GL_NEAREST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(draw_fbo));
     glDeleteFramebuffers(1, &to);
-    texinfo[GLuint(tex)] = {width, height, GL_RGBA8, false};
+    if (scissor)
+        glEnable(GL_SCISSOR_TEST);
+}
+
+void gles_CopyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width,
+                         GLsizei height, GLint border)
+{
+    gles_TexImage2D(target, level, GLint(internalFormat), width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    gles_CopyTexSubImage2D(target, level, 0, 0, x, y, width, height);
 }
 
 void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,
                      GLenum format, GLenum type, const void *pixels)
 {
-    GLint orig = internalformat;
-    std::vector<unsigned char> scratch;
-    GLenum fmt = format;
-    convert_format(internalformat, fmt, true, scratch, width, height, pixels);
-    if (internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16 ||
-        internalformat == GL_DEPTH_COMPONENT)
+    const TexFormat to = tex_format(GLenum(internalformat));
+    if (to.parts && pixels && width > 0 && height > 0)
     {
-        if (type == GL_FLOAT)
-            type = GL_UNSIGNED_INT;
-        fmt = GL_DEPTH_COMPONENT;
+        const std::vector<unsigned char> bytes = convert_pixels(to, width, height, format, type, pixels);
+        GLint align = 4;
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(target, level, to.internal, width, height, border, to.format, to.type, bytes.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, align);
     }
-    // GLES can sample RGBA16F, but many devices cannot draw into it.  RGBA8 keeps the FBOs complete.
-    if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
+    else
+        glTexImage2D(target, level, to.internal, width, height, border, to.format, to.type, to.parts ? NULL : pixels);
+    if (target != GL_TEXTURE_2D)
+        return;
+    TexInfo &info = texinfo[bound_texture()];
+    if (level)
     {
-        if (pixels && width > 0 && height > 0 && type == GL_FLOAT)
-        {
-            const size_t n = size_t(width) * size_t(height) * 4;
-            const float *srcf = static_cast<const float *>(pixels);
-            scratch.resize(n);
-            for (size_t i = 0; i < n; i++)
-            {
-                float v = srcf[i];
-                if (v < 0.0f)
-                    v = 0.0f;
-                if (v > 1.0f)
-                    v = 1.0f;
-                scratch.at(i) = (unsigned char)(v * 255.0f + 0.5f);
-            }
-            pixels = scratch.data();
-        }
-        else
-            pixels = NULL;
-        internalformat = GL_RGBA8;
-        fmt = GL_RGBA;
-        type = GL_UNSIGNED_BYTE;
+        info.mips = true;
+        set_min_filter(info);
+        return;
     }
-    const void *data = scratch.empty() ? pixels : scratch.data();
-    while (glGetError() != GL_NO_ERROR)
-    {
-    }
-    glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
-    GLenum tex_err = glGetError();
-    if (tex_err != GL_NO_ERROR)
-    {
-        static int said = 0;
-        if (said < 8)
-        {
-            said++;
-            printf("GLES TexImage2D failed 0x%x target=0x%x internal=0x%x format=0x%x type=0x%x %dx%d\n",
-                   tex_err, target, internalformat, fmt, type, width, height);
-            fflush(stdout);
-        }
-        if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
-            glTexImage2D(target, level, GL_RGBA8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
-    }
-    if (target == GL_TEXTURE_2D)
-        apply_swizzle_for_legacy(GLenum(orig));
-    if (target == GL_TEXTURE_2D)
-    {
-        GLint tex = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-        if (level == 0)
-            texinfo[GLuint(tex)] = {width, height, GLenum(internalformat), false};
-        else if (level > 0 && tex)
-            texinfo[GLuint(tex)].mips = true;
-    }
+    if (!info.min_filter)
+        info.min_filter = GL_NEAREST_MIPMAP_LINEAR; // as OpenGL has it at first
+    info.w = width;
+    info.h = height;
+    info.internal_format = GLenum(internalformat);
+    info.mips = false;
+    set_min_filter(info);
+    static const GLenum part[4] = {GL_TEXTURE_SWIZZLE_R, GL_TEXTURE_SWIZZLE_G, GL_TEXTURE_SWIZZLE_B,
+                                   GL_TEXTURE_SWIZZLE_A};
+    for (int i = 0; i < 4; i++)
+        glTexParameteri(GL_TEXTURE_2D, part[i], to.swizzle[i]);
 }
 
 void gles_TexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height,
                         GLenum format, GLenum type, const void *pixels)
 {
-    GLint internal = GL_RGBA8;
-    std::vector<unsigned char> scratch;
-    convert_format(internal, format, true, scratch, width, height, pixels);
-    glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type,
-                    scratch.empty() ? pixels : scratch.data());
+    const TexFormat to = tex_format(texinfo[bound_texture()].internal_format);
+    if (!to.parts)
+    {
+        glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels);
+        return;
+    }
+    const std::vector<unsigned char> bytes = convert_pixels(to, width, height, format, type, pixels);
+    GLint align = 4;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(target, level, xoffset, yoffset, width, height, to.format, to.type, bytes.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, align);
 }
 
 static GLenum map_clamp(GLenum v)
@@ -1484,35 +1609,29 @@ static GLenum map_clamp(GLenum v)
     return v;
 }
 
-GLint min_filter_for(GLint param)
-{
-    if (param != GL_NEAREST_MIPMAP_NEAREST && param != GL_LINEAR_MIPMAP_NEAREST &&
-        param != GL_NEAREST_MIPMAP_LINEAR && param != GL_LINEAR_MIPMAP_LINEAR)
-        return param;
-    GLint tex = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    if (tex && texinfo[GLuint(tex)].mips)
-        return param;
-    // Sampling a mipmap filter with no chain is black on GLES.
-    if (param == GL_LINEAR_MIPMAP_NEAREST || param == GL_LINEAR_MIPMAP_LINEAR)
-        return GL_LINEAR;
-    return GL_NEAREST;
-}
-
 void gles_TexParameteri(GLenum target, GLenum pname, GLint param)
 {
     if (pname == GL_TEXTURE_WRAP_S || pname == GL_TEXTURE_WRAP_T)
         param = GLint(map_clamp(GLenum(param)));
     if (pname == GL_GENERATE_MIPMAP)
         return;
-    if (pname == GL_TEXTURE_MIN_FILTER)
-        param = min_filter_for(param);
+    if (pname == GL_TEXTURE_MIN_FILTER && target == GL_TEXTURE_2D)
+    {
+        TexInfo &info = texinfo[bound_texture()];
+        info.min_filter = param;
+        set_min_filter(info);
+        return;
+    }
     glTexParameteri(target, pname, param);
 }
 void gles_TexParameterf(GLenum target, GLenum pname, GLfloat param)
 {
     if (pname == GL_TEXTURE_MAX_ANISOTROPY_EXT)
+    {
+        if (has_anisotropy)
+            glTexParameterf(target, pname, param);
         return;
+    }
     gles_TexParameteri(target, pname, GLint(param));
 }
 void gles_TexParameterfv(GLenum target, GLenum pname, const GLfloat *params)
@@ -1545,9 +1664,8 @@ void mip_size(const TexInfo &info, GLint level, GLsizei &w, GLsizei &h)
 
 void gles_GetTexLevelParameteriv(GLenum, GLint level, GLenum pname, GLint *params)
 {
-    GLint tex = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    TexInfo info = texinfo[GLuint(tex)];
+    const GLuint tex = bound_texture();
+    TexInfo info = texinfo[tex];
     GLsizei w = 0, h = 0;
     mip_size(info, level, w, h);
     if (pname == GL_TEXTURE_WIDTH)
@@ -1558,41 +1676,71 @@ void gles_GetTexLevelParameteriv(GLenum, GLint level, GLenum pname, GLint *param
         *params = 0;
 }
 
+// GLES reads RGBA bytes from everything but floats.  Put them in the format and the row padding that was asked for.
+static void read_pixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels,
+                        const TexFormat &from)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    const bool real = from.type == GL_FLOAT;
+    std::vector<unsigned char> bytes(real ? 0 : size_t(width) * height * 4);
+    std::vector<float> floats(real ? size_t(width) * height * 4 : 0);
+    if (real)
+        glReadPixels(x, y, width, height, GL_RGBA, GL_FLOAT, floats.data());
+    else
+        glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, bytes.data());
+    const int parts = format_parts(format), size = type == GL_FLOAT ? 4 : 1;
+    GLint align = 4;
+    glGetIntegerv(GL_PACK_ALIGNMENT, &align);
+    const size_t row = (size_t(width) * parts * size + align - 1) / align * align;
+    for (GLsizei py = 0; py < height; py++)
+        for (GLsizei px = 0; px < width; px++)
+        {
+            const size_t at = (size_t(py) * width + px) * 4;
+            float raw[4], v[4];
+            for (int i = 0; i < 4; i++)
+                raw[i] = real ? floats[at + i] : bytes[at + i] / 255.0f;
+            for (int i = 0; i < 4; i++)
+            {
+                const GLint s = from.swizzle[i];
+                v[i] = s == GL_ONE ? 1 : s == GL_RED ? raw[0] : s == GL_GREEN ? raw[1]
+                     : s == GL_BLUE ? raw[2] : raw[3];
+            }
+            if (format == GL_BGR || format == GL_BGRA)
+                std::swap(v[0], v[2]);
+            else if (format == GL_ALPHA)
+                v[0] = v[3];
+            unsigned char *d = static_cast<unsigned char *>(pixels) + py * row + size_t(px) * parts * size;
+            for (int i = 0; i < parts; i++)
+                if (size == 4)
+                    memcpy(d + i * 4, &v[i], 4);
+                else
+                    d[i] = (unsigned char)(v[i] <= 0 ? 0 : v[i] >= 1 ? 255 : v[i] * 255.0f + 0.5f);
+        }
+}
+
 void gles_GetTexImage(GLenum, GLint level, GLenum format, GLenum type, void *pixels)
 {
-    GLint tex = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    TexInfo info = texinfo[GLuint(tex)];
+    const GLuint tex = bound_texture();
+    TexInfo info = texinfo[tex];
     GLsizei w = 0, h = 0;
     mip_size(info, level, w, h);
     if (w <= 0 || h <= 0)
         return;
-    GLuint fbo = 0, old = 0;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, reinterpret_cast<GLint *>(&old));
+    GLint old = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &old);
+    GLuint fbo = 0;
     glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(tex), level);
-    gles_ReadPixels(0, 0, w, h, format, type, pixels);
-    glBindFramebuffer(GL_FRAMEBUFFER, old);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, level);
+    read_pixels(0, 0, w, h, format, type, pixels, tex_format(info.internal_format));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(old));
     glDeleteFramebuffers(1, &fbo);
 }
 
 void gles_ReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels)
 {
-    if (format == GL_BGR && type == GL_UNSIGNED_BYTE)
-    {
-        std::vector<unsigned char> rgba(size_t(width) * size_t(height) * 4);
-        glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        unsigned char *d = static_cast<unsigned char *>(pixels);
-        for (int i = 0; i < width * height; i++)
-        {
-            d[i * 3 + 0] = rgba[i * 4 + 2];
-            d[i * 3 + 1] = rgba[i * 4 + 1];
-            d[i * 3 + 2] = rgba[i * 4 + 0];
-        }
-        return;
-    }
-    glReadPixels(x, y, width, height, format, type, pixels);
+    read_pixels(x, y, width, height, format, type, pixels, tex_format(GL_RGBA));
 }
 
 // --- GLU ------------------------------------------------------------------------

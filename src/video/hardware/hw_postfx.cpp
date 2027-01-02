@@ -855,7 +855,7 @@ void PostFX::Resize(int w, int h)
 bool PostFX::IsActive() const
 {
     if (!fbo_ready) return false;
-#ifdef __ANDROID__
+#ifdef DL_GLES
     // GLES shows a shader's extra color outputs on the default framebuffer.
     // Draw the level into the scene buffer and copy the color out.
     return true;

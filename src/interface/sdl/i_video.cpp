@@ -1046,7 +1046,7 @@ bool I_WantOpenGL()
 /// Can a window with OpenGL be opened at all?
 static bool OpenGLWorks()
 {
-#ifdef __ANDROID__
+#ifdef DL_GLES
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);

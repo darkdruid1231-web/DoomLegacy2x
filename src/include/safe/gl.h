@@ -29,11 +29,11 @@
 #include <GL/glew.h>
 #include <GL/glu.h>
 
-#ifdef __ANDROID__
+#ifdef DL_GLES
 #include "gles_compat.h"
 #endif
 
-#ifdef __ANDROID__
+#ifdef DL_GLES
 #define DL_GL(name) gles_##name
 #else
 #define DL_GL(name) gl##name
