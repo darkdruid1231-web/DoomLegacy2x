@@ -101,7 +101,7 @@ for abi in "$@"; do
     # what the game's CMakeLists.txt asks pkg-config for and nobody here has written
     printf 'Name: zlib\nDescription: in the NDK\nVersion: 1.3\nLibs: -lz\n' > "$lib/lib/pkgconfig/zlib.pc"
     printf 'Name: libenet\nDescription: ENet\nVersion: 1.3.18\nLibs: -L%s -lenet\nCflags: -I%s\n' \
-        "$lib/lib" "$lib/include" > "$lib/lib/pkgconfig/libenet.pc"
+        "$lib/lib/static" "$lib/include" > "$lib/lib/pkgconfig/libenet.pc" # its install puts the library there
 
     [ -n "$game" ] || continue
     echo "== the game for $abi"
