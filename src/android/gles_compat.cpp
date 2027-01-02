@@ -1355,8 +1355,19 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
     convert_format(internalformat, fmt, true, scratch, width, height, pixels);
     const void *data = scratch.empty() ? pixels : scratch.data();
     glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
-    if (glGetError() != GL_NO_ERROR && (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F))
-        glTexImage2D(target, level, GL_RGBA8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    GLenum tex_err = glGetError();
+    if (tex_err != GL_NO_ERROR)
+    {
+        static int said = 0;
+        if (said < 8)
+        {
+            said++;
+            fprintf(stderr, "GLES TexImage2D failed 0x%x target=0x%x internal=0x%x format=0x%x type=0x%x %dx%d\n",
+                    tex_err, target, internalformat, fmt, type, width, height);
+        }
+        if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
+            glTexImage2D(target, level, GL_RGBA8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+    }
     if (target == GL_TEXTURE_2D)
         apply_swizzle_for_legacy(GLenum(orig));
     if (level == 0)
