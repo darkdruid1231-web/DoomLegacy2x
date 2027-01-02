@@ -1664,6 +1664,11 @@ foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
                 ${CMAKE_SOURCE_DIR}/../common/wads)
     set_tests_properties(parity_frame_${scene} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endforeach()
+# Software present path: a width SDL pads (1366) must not shear the picture.
+add_test(NAME frame_present_pitch
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_present_pitch.py
+            ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(frame_present_pitch PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
 # OpenGL frames, same scenes. Skips (77) without the shareware DOOM1.WAD or OpenGL.
 foreach(scene e1m1_open demo1_e1m5 colortst e1m1_corona e1m1_skygen)
     add_test(NAME parity_gl_frame_${scene}

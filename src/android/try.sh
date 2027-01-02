@@ -36,6 +36,9 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+# Pixel 6 is 2400x1080: Auto draws 1200x540, a multiple of 4, and a padded pitch stays hidden.
+# 2316x1080 is the Galaxy S22 Ultra default; Auto draws 1158x540, whose 8-bit rows SDL pads.
+adb shell wm size 1080x2316
 
 sleep 20 # a system that has just started still changes its settings, and that restarts apps
 
@@ -53,6 +56,27 @@ adb shell input tap $(at 500 500)
 sleep 3
 picture menu
 running "in the menu"
+python3 - "$out/menu.png" <<'P' # a padded row pitch shears every later row sideways
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("L")
+w, h = im.size
+pix = im.load()
+y0, y1 = h - 40, h - 8
+best, score0 = 0, -1
+for shift in range(-30, 31):
+    score = n = 0
+    for x in range(0, w, 2):
+        xx = x + shift
+        if 0 <= xx < w:
+            score += 255 - abs(pix[x, y0] - pix[xx, y1])
+            n += 1
+    if n and score / n > score0:
+        score0, best = score / n, shift
+print("menu row drift", best)
+if abs(best) > 2:
+    sys.exit("the picture is sheared by %d px" % best)
+P
 
 # a level
 adb shell am force-stop "$app"
