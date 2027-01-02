@@ -1027,83 +1027,71 @@ static std::vector<Item> GraphicsItems(int tab)
     return r;
 }
 
-/// How the controls on the touchscreen are.
-static void AddTouchItems(std::vector<Item> &r)
-{
-    const LocalPlayerInfo &p = LocalPlayers[0];
-    r.push_back(Choice("Touch controls",
-                       "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
-                       "while you play with a controller or keyboard.",
-                       p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
-                       [](int v) { I_Touch().show = v; }));
-    r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
-                       25, 100, [](int v) { I_Touch().turning = v; }, "%"));
-    r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
-                       OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
-}
-
-static Item AutoAim()
-{
-    return Choice("Autoaim", "Shots find targets above and below you.", LocalPlayers[0].autoaim, OFF_ON, 1, [](int v) {
-        LocalPlayers[0].autoaim = v != 0;
-        LocalPlayers[0].UpdatePreferences();
-    });
-}
-
 static std::vector<Item> OptionItems(int tab)
 {
     const LocalPlayerInfo &p = LocalPlayers[0];
     std::vector<Item> r;
-    switch (tab)
+    // their page is in the place of the mouse's while fingers are used, else the rows are with the controller's
+    const bool fingers = tab == TAB_MOUSE && TouchNames();
+    if (fingers || (tab == TAB_CONTROLLER && I_HasTouch() && !TouchNames()))
+    {
+        r.push_back(Choice("Touch controls",
+                           "A stick and buttons on the touchscreen, for one player. Automatic puts them away "
+                           "while you play with a controller or keyboard.",
+                           p.touch.show, {"Off", "Automatic", "On"}, touch::Pad().show,
+                           [](int v) { I_Touch().show = v; }));
+        r.push_back(Number("Touch turn speed", "How far dragging a finger turns you.", p.touch.turning, 25, 300,
+                           25, 100, [](int v) { I_Touch().turning = v; }, "%"));
+        r.push_back(Choice("Touch look up and down", "Dragging up and down tilts the view too.", p.touch.look,
+                           OFF_ON, 0, [](int v) { I_Touch().look = v != 0; }));
+    }
+    switch (fingers ? int(TAB_CONTROLLER) : tab)
     {
         case TAB_CONTROLLER:
-            if (I_HasTouch() && !TouchNames())
-                AddTouchItems(r);
-            r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
-                               p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
-            r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
-                               Setter(0, &LocalPlayerInfo::pad_turning), "%"));
-            r.push_back(Number("Deadzone",
-                               "How far a stick moves before anything happens. Raise it if a worn stick drifts.",
-                               p.pad_deadzone, 5, 40, 5, 20, Setter(0, &LocalPlayerInfo::pad_deadzone), "%"));
-            r.push_back(Choice("Gyro aim",
-                               "Turning the controller itself turns the view, on top of the right stick. For "
-                               "controllers that can feel it, the Steam Deck among them.",
-                               p.pad_gyro, OFF_ON, 0, Setter(0, &LocalPlayerInfo::pad_gyro)));
-            if (!I_PadFeelsTurning())
+            if (!fingers)
             {
-                r.back().off = true;
-                r.back().help = "This controller does not tell the game when it is turned. On a Steam Deck, switch Steam "
-                                "Input off for the game: Properties, Controller.";
+                r.push_back(Choice("Rumble", "The controller shakes when you fire, and harder when you are hit.",
+                                   p.pad_rumble, OFF_ON, 1, Setter(0, &LocalPlayerInfo::pad_rumble)));
+                r.push_back(Number("Turn speed", "How fast the right stick turns you.", p.pad_turning, 25, 200, 25, 100,
+                                   Setter(0, &LocalPlayerInfo::pad_turning), "%"));
+                r.push_back(Number("Deadzone",
+                                   "How far a stick moves before anything happens. Raise it if a worn stick drifts.",
+                                   p.pad_deadzone, 5, 40, 5, 20, Setter(0, &LocalPlayerInfo::pad_deadzone), "%"));
+                r.push_back(Choice("Gyro aim",
+                                   "Turning the controller itself turns the view, on top of the right stick. For "
+                                   "controllers that can feel it, the Steam Deck among them.",
+                                   p.pad_gyro, OFF_ON, 0, Setter(0, &LocalPlayerInfo::pad_gyro)));
+                if (!I_PadFeelsTurning())
+                {
+                    r.back().off = true;
+                    r.back().help = "This controller does not tell the game when it is turned. On a Steam Deck, switch Steam "
+                                    "Input off for the game: Properties, Controller.";
+                }
+                else if (p.pad_gyro)
+                {
+                    for (bool up : {false, true})
+                        r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
+                                           up ? "At 100% the view tilts as far as the controller."
+                                              : "At 100% the view turns as far as the controller.",
+                                           up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
+                                           up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
+                                           Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
+                                           "%"));
+                }
             }
-            else if (p.pad_gyro)
-            {
-                for (bool up : {false, true})
-                    r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
-                                       up ? "At 100% the view tilts as far as the controller."
-                                          : "At 100% the view turns as far as the controller.",
-                                       up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
-                                       up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
-                                       Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
-                                       "%"));
-            }
-            r.push_back(AutoAim());
+            r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1,
+                               [](int v) {
+                                   LocalPlayers[0].autoaim = v != 0;
+                                   LocalPlayers[0].UpdatePreferences();
+                               }));
             r.push_back(Choice("Always run", "You move at running speed without holding a button.", p.autorun, OFF_ON,
                                0, Setter(0, &LocalPlayerInfo::autorun)));
-            r.push_back(Link("Change buttons", "Choose what each button does.", [] { Go(BUTTONS, 0); }));
-            r.push_back(Link("Button layout", "What every button does in the game.", [] { Go(INFO, 0); }));
+            if (!fingers)
+                r.push_back(Link("Change buttons", "Choose what each button does.", [] { Go(BUTTONS, 0); }));
+            r.push_back(Link("Button layout", "What every button does in the game.", [] { Go(INFO, TouchNames() ? 1 : 0); }));
             break;
 
         case TAB_MOUSE:
-            if (TouchNames())
-            {
-                AddTouchItems(r);
-                r.push_back(AutoAim());
-                r.push_back(Choice("Always run", "The stick goes up to running speed.", p.autorun, OFF_ON, 0,
-                                   Setter(0, &LocalPlayerInfo::autorun)));
-                r.push_back(Link("Touch layout", "What every button on the screen does.", [] { Go(INFO, 1); }));
-                break;
-            }
             r.push_back(Var("Use mouse", cv_usemouse[0],
                             "The mouse turns you and fires. Player 1 has the keyboard and mouse."));
             r.push_back(Var("Mouse look", cv_automlook[0], "Moving the mouse up and down looks up and down."));
@@ -4020,7 +4008,6 @@ void DrawMessage(const char *text, int kind)
         const bool pad = PadNames();
         const bool touch = TouchNames();
         const std::string names[2] = {pad ? I_PadButtonName(A) : "Enter", pad ? I_PadButtonName(B) : "Esc"};
-        const char *const what[2] = {kind == 1 ? "Yes" : "OK", "No"};
         const int buttons = kind == 1 ? 2 : 1;
         for (int i = 0; i < buttons; i++)
         {
@@ -4028,16 +4015,17 @@ void DrawMessage(const char *text, int kind)
                         bx = W / 2 - buttons * (bw + 20) / 2 + 10 + i * (bw + 20), by = y + h - bh - 26;
             Chosen(bx, by, bw, bh, false);
             AddSpot(bx, by, bw, bh, -1, i ? KEY_ESCAPE : kind == 1 ? 'y' : KEY_ENTER);
+            const std::string word = i ? "No" : kind == 1 ? "Yes" : "OK";
             if (touch)
             {
-                Centred(BODY, 30, bx + bw / 2, by + bh / 2, WHITE, what[i]);
+                Centred(BODY, 30, bx + bw / 2, by + bh / 2, WHITE, word);
                 continue;
             }
             const float pw = max(38.0f, canvas::TextWidth(BODY, 21, names[i]) + 22),
-                        tw = canvas::TextWidth(BODY, 26, what[i]), start = bx + (bw - pw - 12 - tw) / 2;
+                        tw = canvas::TextWidth(BODY, 26, word), start = bx + (bw - pw - 12 - tw) / 2;
             canvas::Pill(start, by + 10, pw, 38, canvas::Rgb{18, 14, 13});
             Centred(BODY, 21, start + pw / 2, by + 29, WHITE, names[i]);
-            canvas::Text(BODY, 26, start + pw + 12, by + 29, WHITE, what[i]);
+            canvas::Text(BODY, 26, start + pw + 12, by + 29, WHITE, word);
         }
     }
     canvas::End();

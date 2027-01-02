@@ -17,8 +17,6 @@
 #include "cl_splitscreen.h"
 #include "command.h"
 #include "cvars.h"
-#include "d_event.h"
-#include "d_main.h"
 #include "g_game.h"
 #include "g_input.h"
 #include "i_pad.h"
@@ -122,12 +120,7 @@ bool I_TouchFinger(touch::Doing doing, unsigned long long id, float x, float y)
         case touch::COMES_DOWN:
             // the menu opens with the finger, also while the game is paused and no tic asks for it
             if (I_Touch().At(x, y) == touch::MENU)
-            {
-                event_t ev = {ev_keydown, KEY_ESCAPE, 0, 0}; // no button of a controller, or the menu names those
-                D_PostEvent(&ev);
-                ev.type = ev_keyup;
-                D_PostEvent(&ev);
-            }
+                I_PadPressKey(KEY_ESCAPE, false);
             I_Touch().Down(id, x, y);
             break;
         case touch::MOVES: I_Touch().Move(id, x, y); break;
