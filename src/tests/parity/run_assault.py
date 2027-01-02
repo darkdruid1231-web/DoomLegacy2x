@@ -10,12 +10,13 @@ leash   a level without marks: the goals are on the way to its exit, the last on
 save    a game saved while a goal is being taken goes on from there.
 bots    bots play it alone: the defenders stand around the goal when the attack begins, both sides take some.
 drop    the weapon of whoever is fragged lies there for a while, if that is asked for.
+regroup after a goal has fallen, a barrier holds the attackers and their shots up, and lets the defenders through; the clock waits.
 storeys bots swim through deep water, climb to a goal on a floor in the air, and take the one right below it.
 levels  the game finds goals on any level, the same ones each time and not close together.
 dam     our own level (tools/assault_maps): the gates hold everybody until the attack, all pictures are there, bots of both
         sides take goals, and it is played again after the match.
 
-Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|arms|drop|storeys|levels|dam>
+Usage: run_assault.py <IWAD> <dir with doomlegacy and legacy.wad> <rules|fight|leash|save|bots|arms|drop|regroup|storeys|levels|dam>
 """
 import os
 import re
@@ -29,15 +30,15 @@ work = dltest.workdir()
 episodes = b"E1M1\0" in open(iwad, "rb").read()
 corridor = os.path.join(work, "corridor.wad")
 if dltest.run(dltest.script("mk_assault_wad.py", corridor, "E1M1,E1M2" if episodes else "MAP01,MAP02",
-                            *([{"leash": "plain"}.get(HOW, HOW)] if HOW in ("leash", "storeys") else []))) != 0:
+                            *([{"leash": "plain", "regroup": "barrier"}.get(HOW, HOW)] if HOW in ("leash", "regroup", "storeys") else []))) != 0:
     dltest.fail("no map for assault")
 
 READY, FIGHT, CHANGE, OVER = range(4)
 OPEN, FIRST, SECOND, DRAW = range(4)
 # blue is player 1
 JOIN = "wait:20 pad:1:on wait:5 pad:1:a wait:3 pad:2:on wait:5 pad:2:start wait:20 do:side=blue wait:10 "
-SHORT = ["+assaultready", "3", "+assaulttake", "2", "+assaulttime", "1"]
-Tic = namedtuple("Tic", "phase round next clock used work result goals defend men arms things")
+SHORT = ["+assaultready", "3", "+assaulttake", "2", "+assaulttime", "1", "+assaultregroup", "0"]
+Tic = namedtuple("Tic", "phase round next clock used work result goals defend men arms things hold")
 
 
 def go(player, tics, rest=0):
@@ -76,7 +77,7 @@ def play(args, name="dump.txt"):
         if len(goals) != n:
             dltest.fail("not as many posts as goals")
         tics.append(Tic(phase, rnd, now, clock, used, goals[now][2] if now < n else 0, result, [tuple(g[3:]) for g in goals],
-                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men, arms, things))
+                        [tuple(found[7 + 2 * i:9 + 2 * i]) for i in range(n)], men, arms, things, found[-1]))
     return said, tics
 
 
@@ -135,7 +136,7 @@ elif HOW == "fight":
     expect(all(415 <= b < 435 for b in back), "they are back after %s tics" % back)
 elif HOW == "leash":
     said, tics = corridor_with(go(1, 40, 60) + go(1, 20, 60) + "do:kill=2 " + go(1, 31, 60),  # red would stand in the ring
-                               "+assaultready", "4", "+assaulttake", "1", "+assaultgoals", "2")
+                               "+assaultready", "4", "+assaulttake", "1", "+assaultgoals", "2", "+assaultregroup", "0")
     print(tics[0].goals, tics[0].defend)
     expect(len(tics[0].goals) == 2 and tics[0].goals[1][0] > 1250 and 400 < tics[0].goals[0][0] < 1000, "the goals are at " + str(tics[0].goals))
     far = max(m[0] for t in tics if t.phase == READY for m in t.men if m[0] < 700)
@@ -164,6 +165,16 @@ elif HOW == "bots":
             expect(len(guards) >= 3, "the defenders are not at the goal")
             expect(all(abs(m[0] - goal[0]) + abs(m[1] - goal[1]) < 560 for m in guards), "a guard is far away")
             expect(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 60 for i, a in enumerate(guards) for b in guards[:i]), "guards are all in one place")
+            # a defender who fell comes back at the place behind the goal that is fought for
+            before = set()
+            for a, b in zip(tics, tics[1:]):
+                down = {m[0] for m in a.arms if m[2] <= 0 and m[1] == (1 if a.round else 2)}
+                if a.phase == b.phase == FIGHT and a.next == b.next and any(m[0] in down and m[2] > 0 for m in b.arms):
+                    place = b.defend[b.next]
+                    expect(any(m[2] > 0 and abs(m[0] - place[0]) <= 160 and abs(m[1] - place[1]) <= 160 for m in b.men), "a defender did not come back at %s" % (place,))
+                    before.add(b.next)
+            print("defenders came back while these goals were fought for", sorted(before))
+            expect(min(before, default=9) < len(start.goals) - 1, "no defender came back before the last goal")
 elif HOW == "arms":
     # what somebody has who comes back: nothing, a shotgun that lies there, one at once, or what they had found
     SHOTGUN, FIRST = 1 << 3, 0b101
@@ -205,6 +216,23 @@ elif HOW == "drop":
             longest = max([longest] + list(lie.values()))
         print("weapons left behind", seen, "the longest for", longest)
         expect(seen > 3 and longest <= 1050 if on else not seen, "the weapons are not right")
+elif HOW == "regroup":
+    shoot = "pad:1:rt:32767 wait:30 pad:1:rt:0 wait:5 "
+    said, tics = corridor_with(
+        # blue takes the first goal; red backs off through the barrier, blue runs against it and shoots
+        GATE + go(1, 14, 75) + "pad:2:ly:32767 wait:14 pad:2:ly:0 " + go(1, 20) + shoot + "wait:130 " + shoot + go(1, 20), *SHORT[:-1], "6")
+    hold = [t for t in tics if t.hold]
+    after = tics[tics.index(hold[-1]) + 1:]
+    red = lambda t: max(t.men[:2], key=lambda m: m[0])
+    blue = lambda t: min(t.men[:2], key=lambda m: m[0])
+    print("held", len(hold), "tics, blue up to", max(blue(t)[0] for t in hold), "and then", max(blue(t)[0] for t in after),
+          "red from", red(hold[0])[0], "to", red(hold[-1])[0], "health", red(hold[-1])[2], min(red(t)[2] for t in after))
+    expect(len(hold) == 6 * 35 and len({(t.clock, t.used, t.work) for t in hold}) == 1, "the clock did not wait for 6 seconds")
+    expect(780 < max(blue(t)[0] for t in hold) <= 816, "the barrier did not stop blue")
+    expect(red(hold[0])[0] < 832 < red(hold[-1])[0], "red did not get through")
+    expect(red(hold[-1])[2] == 100, "a shot went through the barrier")
+    expect(min(red(t)[2] for t in after) < 100 and max(blue(t)[0] for t in after) > 832, "the barrier is still there")
+    expect("Red falls back to goal 2" in said and "Blue attacks goal 2" in said, "no news")
 elif HOW == "storeys":
     bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
     said, tics = play([corridor, "-warp", "1", "-maxtics", "9000", "+assaultready", "2", "+assaulttake", "3"] + bots)
@@ -234,7 +262,7 @@ elif HOW == "levels":
         expect(again[-1] == tics[-1], "other goals the second time")
 elif HOW == "dam":
     bots = [x for n in range(7) for x in ("-attic", str(5 + n), "addbot")]
-    said, tics = play(["-warp", "911", "-maxtics", "45000"] + bots)
+    said, tics = play(["-warp", "911", "-maxtics", "24000", "+assaulttime", "1", "+assaulttake", "8"] + bots)
     over = next((i for i, t in enumerate(tics) if t.phase == OVER), len(tics) - 1)
     print(tics[0].goals, changes([(t.round, t.next) for t in tics[:over + 1]]))
     expect(len(tics[0].goals) == 5, "not its own five goals")

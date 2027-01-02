@@ -730,7 +730,7 @@ foreach(_s rules limit exit save levels bots)
 endforeach()
 
 # Assault: the goals, the gate, both rounds and who wins, a saved game, and where the goals are on any level.
-foreach(_s rules fight leash save bots arms drop storeys levels dam)
+foreach(_s rules fight leash save bots arms drop regroup storeys levels dam)
   add_test(NAME assault_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_assault.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})

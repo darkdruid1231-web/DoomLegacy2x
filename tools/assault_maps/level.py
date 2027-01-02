@@ -202,6 +202,11 @@ class Level:
         """h: how high it stops people; rise: (how long a step is, how high), for one that goes up from the first point to the second"""
         self.rails.append(dict(line=LineString(pts), z=z, tex=tex, h=h, block=block, rise=rise))
 
+    def barrier(self, goal, *pts):
+        """stands there for a while after that goal (1...) has fallen, for the attackers only"""
+        x, y = ((pts[0][k] + pts[-1][k]) / 2 for k in (0, 1))
+        self.rails.append(dict(line=LineString(pts), z=self.under(x + 1, y + 1).floor, tex="-", h=0, block=False, rise=None, barrier=goal))
+
     def decal(self, x0, y0, x1, y1, z, tex, h=128):
         self.rails.append(dict(line=LineString([(x0, y0), (x1, y1)]), z=z, tex=tex, h=h, block=False, decal=True))
 
@@ -467,8 +472,9 @@ class Level:
                     shown = next((t for t in (mi, lo, hi) if t != "-"), None) or (me[1], me[2], other[1], other[2])
                     faces.append((len(sides) - 1, shown, start, end))
             # Line_SetIdentification with a solid middle texture, and how high that is
-            solid = rl and not rl.get("decal") and rl["h"] + (2 * rl["rise"][1] if rl["rise"] else 0)
-            lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, *((121, (0, 32, 0, solid, 0)) if solid else (0, (0,) * 5)), *num))
+            stops = rl.get("barrier", 0) if rl else 0
+            solid = rl and not stops and not rl.get("decal") and rl["h"] + (2 * rl["rise"][1] if rl["rise"] else 0)
+            lines.append((V.setdefault(a, len(V)), V.setdefault(b, len(V)), flags, *((121, (0, 32, 0, solid, 0)) if solid else (121, (0, 0, stops, 0, 0)) if stops else (0, (0,) * 5)), *num))
         for n, x in run_on(faces).items():
             sides[n] = (round(x) % 1024, *sides[n][1:])
         # the parts that are somewhere else: one box for each floor in the air, with a line for each tag

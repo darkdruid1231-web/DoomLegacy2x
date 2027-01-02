@@ -1330,7 +1330,7 @@ static struct
     bool posts = false;    ///< or for posts: domination
     int score = 100, num_posts = 3, take = 2;
     bool goals = false;    ///< or for the way to the exit: assault
-    int num_goals = 3, work = 20, ready = 20, time = 2, back = 12, arms = 0;
+    int num_goals = 3, work = 20, ready = 20, regroup = 20, time = 2, back = 12, arms = 0;
     int flag_items = 3;    ///< as <items>, for those three
     int where = HERE;
     int teams = 0;         ///< cv_teamplay
@@ -1586,9 +1586,11 @@ static std::vector<Item> MatchItems(int tab)
                            match.work, 5, 60, 5, 20, [](int v) { match.work = v; });
         r.Add("Defenders get ready", "For so many seconds the attackers cannot leave their start.",
                            match.ready, 5, 60, 5, 20, [](int v) { match.ready = v; });
+        r.Add("Time to regroup", "Seconds after a goal falls until the attackers can go on to the next one. The clock waits too.",
+                           match.regroup, 0, 60, 5, 20, [](int v) { match.regroup = v; });
         r.Add("Minutes for each goal", "How long the first side has. If it takes every goal, the second has the time the first needed.",
                            match.time, 1, 10, 1, 2, [](int v) { match.time = v; });
-        r.Add("Respawn time", "Seconds a fallen player waits. Attackers come back at the last goal they took, defenders at the last one of the level.",
+        r.Add("Respawn time", "Seconds a fallen player waits. Attackers come back at the last goal they took, defenders behind the one they defend.",
                            match.back, 2, 30, 1, 12, [](int v) { match.back = v; });
         const std::vector<std::string> arms = {"What a player has after dying: only the first weapon. All others have to be found again.",
                                            "What a player has after dying: the first weapon. A shotgun, shells and a medikit lie next to them.",
@@ -1920,6 +1922,7 @@ static void Launch()
         Change(cv_assaultgoals, match.num_goals);
         Change(cv_assaulttake, match.work);
         Change(cv_assaultready, match.ready);
+        Change(cv_assaultregroup, match.regroup);
         Change(cv_assaulttime, match.time);
         Change(cv_assaultwait, match.back);
         Change(cv_assaultarms, match.arms);

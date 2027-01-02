@@ -203,6 +203,9 @@ struct line_t
     /// How high its middle texture is, if that stops people like a railing (3DMIDTEX of ZDoom), else 0
     byte rail = 0;
 
+    /// Assault: once that goal has fallen, a barrier stands here until the defenders have regrouped, else 0
+    byte barrier = 0;
+
     /// Visual appearance: SideDefs. sideptr[1] will be NULL if one-sided.
     side_t *sideptr[2];
 
