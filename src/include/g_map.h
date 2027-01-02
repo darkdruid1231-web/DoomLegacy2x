@@ -128,6 +128,8 @@ class Map
     WaterFlow unsaid;             ///< for the others
     const WaterFlow &Flow(int control) const; ///< by control sector
     void SpawnWaterFlows();
+    std::vector<WaterRing> rings; ///< on them, the oldest first
+    void Ripple(const vec_t<fixed_t> &pos, float strength); ///< something touches the water here, if there is some
     void AddWaterFlow(int control, int said);
     //@}
 

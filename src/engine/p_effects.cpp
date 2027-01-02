@@ -121,6 +121,7 @@ void Map::SpawnSmoke(const vec_t<fixed_t> &r)
 /// Spawn a "puff" sprite denoting a weapon hitting a thing/wall.
 void Map::SpawnPuff(const vec_t<fixed_t> &r, mobjtype_t pufftype, bool hit_thing)
 {
+    Ripple(r, 0.7f); // a shot into shallow water
     vec_t<fixed_t> p = r;
     // 1x p_mobj.c:4173: z += PP_SignedRandom(pr_spawnpuff) << 10 (play RNG, +-4 units)
     p.z += P_SignedRandom() / 64.0f;

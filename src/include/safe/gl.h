@@ -602,6 +602,12 @@ DL_UNSAFE inline void ShaderSource(GLuint shader, GLsizei count, const GLchar *c
     glShaderSource(shader, count, string, length);
 }
 
+/// An array of vec4.
+DL_UNSAFE inline void Uniform4fv(GLint location, const std::vector<float> &values)
+{
+    glUniform4fv(location, GLsizei(values.size() / 4), values.data());
+}
+
 /// A picture of four bytes a pixel, or of four numbers.
 DL_UNSAFE inline void TexPixels(GLsizei width, GLsizei height, const std::vector<unsigned char> &pixels)
 {

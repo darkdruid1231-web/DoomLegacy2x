@@ -39,6 +39,7 @@
 #include "r_sky.h"
 #include "r_splats.h" //faB(21jan):testing
 #include "safe/bytes.h"
+#include "safe/cstr.h"
 #include "v_video.h"
 
 #include "w_wad.h"
@@ -321,7 +322,7 @@ void Rend::R_ClearPlanes()
     lastopening = openings;
 
     // texture calculation
-    memset(cachedheight, 0, sizeof(cachedheight));
+    safe::fill(static_cast<void *>(cachedheight), sizeof(cachedheight), 0, sizeof(cachedheight));
 
     // left to right mapping
     angle = (viewangle - ANG90) >> ANGLETOFINESHIFT;
@@ -397,7 +398,7 @@ visplane_t *Rend::R_FindPlane(fixed_t height,
     check->viewz = viewz;
     check->viewangle = viewangle;
 
-    memset(check->top, 0xff, sizeof(check->top));
+    safe::fill(static_cast<void *>(check->top), sizeof(check->top), 0xff, sizeof(check->top));
 
     return check;
 }
@@ -461,7 +462,7 @@ visplane_t *R_CheckPlane(visplane_t *pl, int start, int stop)
         pl = new_pl;
         pl->minx = start;
         pl->maxx = stop;
-        memset(pl->top, 0xff, sizeof pl->top);
+        safe::fill(static_cast<void *>(pl->top), sizeof(pl->top), 0xff, sizeof(pl->top));
     }
     return pl;
 }
@@ -615,7 +616,7 @@ void R_DrawWaterSpan_8(void)
 static void R_DrawDeepWaterSpan_8()
 {
     R.water.DrawSpan(safe::item(cacheddistance, MAXVIDHEIGHT, ds_y)->Float(), planeheight.Float(), water_screen,
-                     R.Flow(currentplane->ffloor->secnum), ds_tex_xscale.Float(), ds_tex_yscale.Float());
+                     R.Flow(currentplane->ffloor->secnum), R.Rings(), ds_tex_xscale.Float(), ds_tex_yscale.Float());
 }
 
 int sw_water_phase = 0;
@@ -760,7 +761,7 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
 
     if (viewangle != pl->viewangle)
     {
-        memset(cachedheight, 0, sizeof(cachedheight));
+        safe::fill(static_cast<void *>(cachedheight), sizeof(cachedheight), 0, sizeof(cachedheight));
 
         angle = (pl->viewangle - ANG90) >> ANGLETOFINESHIFT;
 

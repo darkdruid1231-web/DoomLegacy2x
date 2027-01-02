@@ -271,6 +271,13 @@ static size_t Blend(int table, size_t over, size_t under)
     return safe::load_u8(*safe::item(transtables, MAXTRANSTABLES, table - 1), 256 * 256, over * 256 + under);
 }
 
+/// A ring on the water, as a span sees it.
+struct seen_ring_t
+{
+    float x = 0, y = 0, wide = 0, high = 0;
+};
+const float RING_EDGE = 26; ///< its waves end so far from its middle
+
 /// Where a span is read from, and how far it goes with each pixel, in the numbers of fixed_t.
 struct walk_t
 {
@@ -291,8 +298,8 @@ struct walk_t
     }
 };
 
-void WaterView::DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow, float scale_x,
-                         float scale_y) const
+void WaterView::DrawSpan(float distance, float height, const byte *picture, const WaterFlow &flow,
+                         const std::vector<WaterRing> &rings, float scale_x, float scale_y) const
 {
     const size_t size = size_t(vid.width) * size_t(vid.height);
     const size_t texels = size_t(1) << (ds_xbits + ds_ybits);
@@ -336,6 +343,24 @@ void WaterView::DrawSpan(float distance, float height, const byte *picture, cons
     walk_t one, other;
     int dry = 999; // less than this in the pattern is no foam
 
+    // the rings that this span meets
+    std::vector<seen_ring_t> meets;
+    for (const WaterRing &r : rings)
+    {
+        const float age = time - r.born / float(TICRATE);
+        if (!mirror || r.sector != flow.sector || age < 0 || age > WaterRing::SECONDS)
+            continue;
+        const float along = ((r.x - wx) * step_x + (r.y - wy) * step_y) / (step_x * step_x + step_y * step_y + 1e-9f);
+        const float nearest = std::min(float(count), std::max(0.0f, along));
+        seen_ring_t s;
+        s.x = r.x;
+        s.y = r.y;
+        s.wide = age * WaterRing::SPEED;
+        s.high = 11 * close * r.strength * (1 - age / WaterRing::SECONDS);
+        if (std::hypot(wx + nearest * step_x - r.x, wy + nearest * step_y - r.y) < s.wide + RING_EDGE)
+            meets.push_back(s);
+    }
+
     const size_t columns = MAXVIDWIDTH;
     byte *row = *safe::item(ylookup, MAXVIDHEIGHT, y);
     const std::vector<int> &edge = shores.at(shore).row;
@@ -375,6 +400,18 @@ void WaterView::DrawSpan(float distance, float height, const byte *picture, cons
             push += (ripples.at(spot + 1) - 128) * small / 8192;
             const int over = ripples.at(spot + 2) - dry;
             foam = over > 22 ? 2 : over > 0 ? 1 : 0;
+        }
+        for (const seen_ring_t &r : meets)
+        {
+            const float dx = wx + (x - ds_x1) * step_x - r.x, dy = wy + (x - ds_x1) * step_y - r.y, d = dx * dx + dy * dy;
+            const float in = std::max(0.0f, r.wide - RING_EDGE), out = r.wide + RING_EDGE;
+            if (d < in * in || d > out * out)
+                continue;
+            const float off = std::sqrt(d) - r.wide;
+            const float wave = r.high * std::cos(off * 0.24f) * (1 - std::fabs(off) / RING_EDGE);
+            push += int(std::lround(wave));
+            if (wave * 4 > 9 + grain * 3)
+                foam = 1; // the light on it
         }
         size_t c = white;
         if (foam < 2)

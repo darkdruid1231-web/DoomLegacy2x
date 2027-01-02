@@ -725,6 +725,11 @@ const WaterFlow &Rend::Flow(int control) const
     return m->Flow(control);
 }
 
+const std::vector<WaterRing> &Rend::Rings() const
+{
+    return m->rings;
+}
+
 //
 // R_SetupFrame
 //

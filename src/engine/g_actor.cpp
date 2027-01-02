@@ -1634,7 +1634,12 @@ void Actor::CheckWater()
 
             if (!(oldeflags & (MFE_TOUCHWATER | MFE_UNDERWATER)) &&
                 (eflags & (MFE_TOUCHWATER | MFE_UNDERWATER))) // && game.mode != gm_heretic
+            {
                 mp->SpawnSplash(pos, *rover->topheight, sfx_splash, MT_SPLASH);
+                mp->Ripple(pos, 1);
+            }
+            else if ((eflags & MFE_TOUCHWATER) && mp->maptic % 9 == 0 && abs(vel.x) + abs(vel.y) > 1)
+                mp->Ripple(pos, 0.5f); // somebody wades
         }
         return;
     }

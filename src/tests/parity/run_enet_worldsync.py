@@ -693,7 +693,8 @@ if SCENARIO == "smooth":
     print("stutters in %d tics: %d with smoothnet, %d without" % (tics, even, uneven))
     if uneven < 30:
         dltest.fail("the connection was not uneven")
-    if even * 3 > uneven:
+    # With sanitizers the game itself does not keep an even beat on a slow machine
+    if dltest.SLOW < 3 and even * 3 > uneven:
         dltest.fail("smoothnet did not help")
 if SCENARIO in ("vote", "vote_late"):
     if level_starts(1) < 2:
