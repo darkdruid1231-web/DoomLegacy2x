@@ -452,23 +452,19 @@ void convert_format(GLint &internalformat, GLenum &format, bool uploading, std::
         internalformat = GL_RG8;
         format = GL_RG;
     }
-    else if (internalformat == GL_RGBA || internalformat == 4)
-        internalformat = GL_RGBA8;
-    else if (internalformat == GL_RGB || internalformat == 3)
-        internalformat = GL_RGB8;
-    else if (internalformat == GL_RED)
-        internalformat = GL_R8;
-    else if (internalformat == GL_RG)
-        internalformat = GL_RG8;
+    else if (internalformat == 4)
+        internalformat = GL_RGBA;
+    else if (internalformat == 3)
+        internalformat = GL_RGB;
 
-    if (internalformat == GL_RGBA8 && (format == GL_RGB || format == GL_BGR))
-        internalformat = GL_RGB8;
-    if (internalformat == GL_RGBA16F)
+    if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
         format = GL_RGBA;
-    if (internalformat == GL_RGB8 && format != GL_BGR)
+    if (internalformat == GL_RGB8)
         format = GL_RGB;
-    if (internalformat == GL_RGBA8 && format != GL_BGRA)
+    if (internalformat == GL_RGBA8)
         format = GL_RGBA;
+    if (internalformat == GL_R8)
+        format = GL_RED;
     if (internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16 ||
         internalformat == GL_DEPTH_COMPONENT)
         format = GL_DEPTH_COMPONENT;
