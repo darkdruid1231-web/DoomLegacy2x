@@ -107,10 +107,9 @@ echo "the screen is $w x $h"
 [ "$w" -eq 2316 ] && [ "$h" -eq 1080 ] || echo "note: screen is $w x $h, not 2316x1080"
 # X and Y in thousandths of the screen
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
-# Escape opens the menu from the title.  The first menu frame on the emulator
-# can take tens of seconds, and a demo map load ignores input until it draws.
+# A finger or Enter opens the menu from the title.  Escape is the phone's Back
+# and leaves the game.  The first menu frame on the emulator can take a while.
 for i in 1 2 3 4 5 6 7 8; do
-    adb shell input keyevent KEYCODE_ESCAPE
     adb shell input tap $(at 500 500)
     adb shell input keyevent KEYCODE_ENTER
     picture menu
