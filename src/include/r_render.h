@@ -15,6 +15,7 @@
 
 #include "m_fixed.h"
 #include "r_main.h"
+#include "r_water.h"
 
 class PlayerInfo;
 class PlayerPawn;
@@ -84,6 +85,8 @@ class Rend
     bool drawPsprites; // true when pov == player pawn (not a camera)
 
   public:
+    WaterView water;
+
     /// Currently used fadetable
     lighttable_t *base_colormap;
 

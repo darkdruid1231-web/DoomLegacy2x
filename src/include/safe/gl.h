@@ -601,6 +601,13 @@ DL_UNSAFE inline void ShaderSource(GLuint shader, GLsizei count, const GLchar *c
     glShaderSource(shader, count, string, length);
 }
 
+/// The whole source of a shader, ended by a zero.
+DL_UNSAFE inline void ShaderText(GLuint shader, const GLchar *text)
+{
+    if (text == 0) std::abort();
+    glShaderSource(shader, 1, &text, 0);
+}
+
 DL_UNSAFE inline void TexCoord2f(GLfloat s, GLfloat t)
 {
     glTexCoord2f(s, t);

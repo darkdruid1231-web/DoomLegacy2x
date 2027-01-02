@@ -360,7 +360,7 @@ static int PointOnNodeSide(const node_t *node, fixed_t x, fixed_t y)
     return (right < left) ? 0 : 1;
 }
 
-subsector_t *Map::GetSubsector(fixed_t x, fixed_t y)
+subsector_t *Map::GetSubsector(fixed_t x, fixed_t y) const
 {
     // single subsector is a special case
     if (!numnodes)

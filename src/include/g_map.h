@@ -480,7 +480,7 @@ class Map
     bool CheckSight2(Actor *t1, Actor *t2, fixed_t nx, fixed_t ny, fixed_t nz);
 
     // in p_maputl.cpp
-    subsector_t *GetSubsector(fixed_t x, fixed_t y);
+    subsector_t *GetSubsector(fixed_t x, fixed_t y) const;
     subsector_t *FindSubsector(fixed_t x, fixed_t y);
     bool IterateThinkers(thinker_iterator_t func);
     bool IterateActors(thing_iterator_t func);

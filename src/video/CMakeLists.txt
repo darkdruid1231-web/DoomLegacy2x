@@ -23,6 +23,7 @@ r_things.cpp
 r_corona.cpp
 r_skin.cpp
 r_fogwater.cpp
+r_water.cpp
 r_anim.cpp
 hardware/oglrenderer.cpp
 hardware/md3.cpp
@@ -36,6 +37,7 @@ hardware/hw_block.cpp
 hardware/hw_cast.cpp
 hardware/hw_soft.cpp
 hardware/hw_solid.cpp
+hardware/hw_water.cpp
 hardware/ogl_speed.cpp
 hardware/hw_lightdefs.cpp
 hardware/hw_quadbatch.cpp

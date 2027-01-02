@@ -65,6 +65,8 @@
 #include"vect.h"
 #include"r_defs.h"
 #include <vector>
+#include "hardware/hw_water.h"
+#include "r_water.h"
 class PlayerPawn;
 namespace solid { struct light_t; }
 namespace bend { struct field_t; }
@@ -243,12 +245,19 @@ private:
   {
       Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
       bool soft = false;  ///< sprites that fade where they touch something
+      int water = -1;     ///< the surface of one of the waters
       float fog[3] = {0, 0, 0};
       std::vector<BatchVert> v;
       std::vector<OvlVert> ov;
+      void Begin(Material *of, int of_water) { m = of; water = of_water; }
+      bool Is(const Material *of, int of_water) const { return m == of && water == of_water; }
   };
   mutable bool batching = false;
   mutable bool batch_ordered = false; ///< current surface blends with what is behind it: keep it (and its overlay) in draw order
+  int batch_water = -1; ///< the current surface is that of one of the waters
+  WaterSurfaces waters; ///< those in this view
+  int WaterNumber(const struct ffloor_t *f);
+  void FindEyeWater();
   mutable std::vector<BatchBucket> batch_list;
   mutable std::unordered_map<unsigned long long, size_t> batch_index;
   mutable std::vector<OvlVert> ovl_batch;

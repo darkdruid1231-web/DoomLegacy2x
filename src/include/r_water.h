@@ -1,0 +1,108 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by DooM Legacy Team.
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief Water that people swim in: what both renderers have to know about it.
+
+#ifndef r_water_h
+#define r_water_h 1
+
+#include <string>
+#include <vector>
+
+#include "doomtype.h"
+#include "m_fixed.h"
+
+struct sector_t;
+struct ffloor_t;
+
+/// How much of what is this many units away is still seen under water: 1 near the eye, 0 far away.
+float WaterClearness(float distance);
+
+/// One over the distance at which only a third is seen.
+constexpr float WATER_DENSITY = 1 / 850.0f;
+
+/// The water around a point of a sector, NULL if it is dry there.
+const ffloor_t *WaterAround(const sector_t *sector, fixed_t z);
+
+/// The light in the water, 0 to 255.
+int WaterLight(const ffloor_t *water);
+
+/// The bottom of this water lies on the floor of the sector.  It is not drawn then: the floor is there.
+bool WaterToTheFloor(const ffloor_t *water, const sector_t *sector);
+
+/// The color of deep water, 0 to 1.
+struct water_color_t
+{
+    float r = 0, g = 0, b = 0;
+};
+
+/// The color of deep water whose surface has this color on average.
+water_color_t WaterDepths(float r, float g, float b);
+
+/// Water in the software renderer: what it looks like from inside, and its surface.
+class WaterView
+{
+  public:
+    /// A new view begins, whose eye is in this water, or in none.
+    void Begin(const ffloor_t *around);
+
+    /// The eye is under water now.
+    bool Under() const { return under; }
+
+    /// The colormaps then: 32 steps from clear to all water, instead of from light to dark.
+    byte *Colormaps() { return fog; }
+    byte *SkyColormap() { return sky; } ///< for the sky above the surface
+
+    /// Begins the surface of a water.
+    /// \param above it is seen from above
+    /// \param top,bottom the first and last row of each column from \p x1 to \p x2
+    /// \return the highest row that is needed of the picture so far, below 0 if this water is drawn as before
+    int Surface(const ffloor_t *water, fixed_t height, bool above, int x1, int x2, const unsigned short *top,
+                const unsigned short *bottom);
+
+    /// Draws the span that R_MapPlane() has set up, at this distance.
+    /// \param picture a copy of the view so far
+    void DrawSpan(float distance, float height, const byte *picture) const;
+
+  private:
+    struct known_t
+    {
+        std::string name; ///< of the picture
+        water_color_t color;
+        byte deep = 0; ///< the palette's number for that color
+    };
+    struct shore_t
+    {
+        int height = 0;
+        std::vector<int> row; ///< where the water begins in each column
+    };
+    size_t Know(const ffloor_t *water);
+    void MakeFog(const water_color_t &deep, int light);
+
+    bool under = false;
+    std::string fog_of;    ///< the picture that \p fog was made for
+    int fog_light = -1;    ///< and its light
+    byte fog[32 * 256] = {}; ///< 32 colormaps
+    byte sky[256] = {};
+    std::vector<known_t> known;
+    std::vector<shore_t> shores; ///< one for each height of water in this view
+    size_t shore = 0;            ///< of the surface being drawn
+    byte deep = 0;
+    int murk = 0;                ///< how much the depth hides: 0 nothing, 1 some, 2 half
+    bool mirror = false;
+};
+
+/// The light tables of the software renderer as they are under water: only the distance counts.
+void R_WaterLightTables();
+
+#endif
