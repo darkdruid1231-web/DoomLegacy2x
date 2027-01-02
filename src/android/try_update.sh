@@ -54,6 +54,7 @@ print((a + c) // 2, (b + d) // 2)' | {
     } || true
 }
 try_update() {
+    adb shell am force-stop "$app" # it looks for a newer build only when it starts
     adb shell am start -n "$app/.UpdateActivity"
     for i in $(seq 90); do
         [ $((i % 5)) != 2 ] || picture "update$i"

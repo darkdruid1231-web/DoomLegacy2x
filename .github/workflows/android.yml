@@ -7,10 +7,8 @@ on:
     branches: [main]
     # only what is for Android alone: main builds the app after every merge, and a broken one is not published
     paths:
-      - 'src/**'
-      - '!src/**/*.md'
-      - '!src/docs/**'
-      - '!src/tests/**'
+      - 'src/android/**'
+      - 'src/interface/sdl/i_android.cpp'
       - '.github/workflows/android.yml'
   push:
     branches: [main]

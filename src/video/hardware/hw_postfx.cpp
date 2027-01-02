@@ -856,8 +856,8 @@ bool PostFX::IsActive() const
 {
     if (!fbo_ready) return false;
 #ifdef DL_GLES
-    // GLES shows a shader's extra color outputs on the default framebuffer.
-    // Draw the level into the scene buffer and copy the color out.
+    // OpenGL ES copies depth only between buffers of the same kind, and that of the screen is another: with the level
+    // in the scene buffer the shadows and the soft edges can read its depth.
     return true;
 #endif
     // reflections and the light pass need deferred rendering (cv_grdeferred)

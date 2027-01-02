@@ -75,4 +75,9 @@ those from this repository. A version for a store needs a key of its own.
 - `android/gles_compat.cpp` and `android/include/GL`: OpenGL ES 3 for the renderer in `video/hardware`. Desktop
   OpenGL is unchanged. The compatibility layer fills in immediate mode, the matrix stack, GLU, fog, alpha test
   and client arrays, and rewrites GLSL `#version 330 compatibility` to `#version 300 es`. Targets that ask for
-  RGBA16F are stored as RGBA8, because many phones cannot draw into float buffers.
+  RGBA16F become RGBA8 on a phone that cannot draw into float buffers.
+
+The OpenGL ES renderer can be built for Linux too, which is much quicker than an emulator: configure with
+`-DUSE_GLES=ON`, and take a picture with that build and one with a normal build (`LIBGL_ALWAYS_SOFTWARE=1
+SDL_VIDEO_DRIVER=offscreen doomlegacy -opengl -window -warp 1 -framedump a.ppm -frametic 60`). They should look the
+same. `MESA_DEBUG=context` writes every call that OpenGL ES refuses to `stderr.txt`.
