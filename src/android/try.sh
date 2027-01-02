@@ -37,18 +37,20 @@ wait_drawn() { # $1 picture name, $2 seconds
     local name=$1 left=$2
     while [ "$left" -gt 0 ]; do
         picture "$name"
-        python3 - "$out/$name.png" <<'P' && return 0
+        python3 - "$out/$name.png" "$name" <<'P' && return 0
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("L")
 w, h = im.size
-# skip the status bar; a black frame is the game still loading
+# skip the status bar.  The startup logo is a small patch on black; the title
+# and the level fill the screen.
 pix = list(im.crop((0, 40, w, h - 40)).getdata())
 lit = sum(1 for p in pix if p > 12)
-sys.exit(0 if lit * 20 > len(pix) else 1)
+need = 4 if sys.argv[2] == "title" else 20
+sys.exit(0 if lit * need > len(pix) else 1)
 P
-        sleep 5
-        left=$((left - 5))
+        sleep 1
+        left=$((left - 1))
         running "while waiting for $name"
     done
     echo "the $name picture stayed black" >&2
