@@ -15,19 +15,21 @@
 #include <map>
 #include <vector>
 
+#include "safe/cstr.h"
+
 static int RampStart(const char *name)
 {
-    if (!strcasecmp(name, "red"))
+    if (!safe::strcasecmp(name, "red"))
         return 0x20;
-    if (!strcasecmp(name, "brown"))
+    if (!safe::strcasecmp(name, "brown"))
         return 0x40;
-    if (!strcasecmp(name, "gray") || !strcasecmp(name, "grey"))
+    if (!safe::strcasecmp(name, "gray") || !safe::strcasecmp(name, "grey"))
         return 0x60;
-    if (!strcasecmp(name, "lightred"))
+    if (!safe::strcasecmp(name, "lightred"))
         return 0xb0;
-    if (!strcasecmp(name, "blue") || !strcasecmp(name, "lightblue"))
+    if (!safe::strcasecmp(name, "blue") || !safe::strcasecmp(name, "lightblue"))
         return 0xc0;
-    if (!strcasecmp(name, "yellow"))
+    if (!safe::strcasecmp(name, "yellow"))
         return 0xe0;
     return -1;
 }
@@ -84,14 +86,14 @@ byte *R_BuildSkinTranslation(const char *text)
         if (!key[0])
             continue;
         int ramp = -1;
-        if (!strcasecmp(key, "translation") || !strcasecmp(key, "color") || !strcasecmp(key, "colour"))
+        if (!safe::strcasecmp(key, "translation") || !safe::strcasecmp(key, "color") || !safe::strcasecmp(key, "colour"))
             ramp = RampStart(val);
         if (ramp >= 0)
         {
             MapGreen(map, ramp);
             any = true;
         }
-        else if (!strcasecmp(key, "translation") && ApplyRange(map, val))
+        else if (!safe::strcasecmp(key, "translation") && ApplyRange(map, val))
             any = true;
     }
     if (!any)
@@ -154,13 +156,13 @@ static const species_t *FindSpecies(const char *sprite)
     if (game.mode < gm_heretic)
     {
         for (const species_t &s : doom_species)
-            if (!strncasecmp(s.sprite, sprite, 4))
+            if (!safe::strncasecmp(s.sprite, sprite, 4))
                 return &s;
     }
     else if (game.mode == gm_heretic)
     {
         for (const species_t &s : heretic_species)
-            if (!strncasecmp(s.sprite, sprite, 4))
+            if (!safe::strncasecmp(s.sprite, sprite, 4))
                 return &s;
     }
     return NULL;
