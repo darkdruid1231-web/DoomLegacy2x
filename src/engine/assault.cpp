@@ -30,6 +30,7 @@
 #include "info.h"
 #include "p_maputl.h"
 #include "p_spec.h"
+#include "r_data.h"
 #include "r_defs.h"
 #include "safe/bytes.h"
 #include "safe/cstr.h"
@@ -432,12 +433,29 @@ bool Map::MoveGates(int goal, bool open)
     return any;
 }
 
+bool Map::Barred(const line_t *l, const PlayerInfo *p) const
+{
+    return l->barrier && match.hold && l->barrier == match.next && (!p || p->team != match.Defender());
+}
+
+void Map::ShowBarriers()
+{
+    Material *const wall = match.hold ? materials.Get8char("DLFIELD") : NULL;
+    for (int i = 0; i < numlines; i++)
+    {
+        const int goal = safe::item(lines, numlines, i)->barrier;
+        for (int k = 0; goal && k < 2; k++)
+            if (side_t *s = *safe::item(safe::item(lines, numlines, i)->sideptr, 2, k))
+                s->midtexture = goal == match.next ? wall : NULL;
+    }
+}
+
 /// Everybody to the beginning.
 void Map::AssaultRound(int round)
 {
     match.round = round;
     match.phase = READY;
-    match.next = match.used = 0;
+    match.next = match.used = match.hold = 0;
     match.clock = cv_assaultready.value * TICRATE;
     for (Man &m : match.men)
         m.back = m.arms = 0;
@@ -449,6 +467,7 @@ void Map::AssaultRound(int round)
     }
     for (int i = 0; i <= match.goals; i++)
         MoveGates(i, false);
+    ShowBarriers();
     if (cv_assaultarms.value == SUPPLIES)
     {
         for (int side : {int(sides::BLUE), int(sides::RED)})
@@ -530,12 +549,12 @@ bool Map::InRing(const PlayerInfo *p, int goal)
     return up >= -dom::LOW && up <= dom::HIGH && (far_off <= dom::RING || !mo || CheckSight(p->pawn, mo));
 }
 
-/// The defenders begin at the first goal and come back at the last one.  At the place of their side, or somewhere around it that they could walk to.
+/// The defenders come back behind the goal that is fought for, the attackers at the last one they took.  At the place of their side, or somewhere around it that they could walk to.
 Start Map::AssaultBase(int side, int next)
 {
     const int ahead = min(next, match.goals - 1);
     if (side == match.Defender())
-        return match.defend.at(match.phase == READY ? 0 : match.defend.size() - 1);
+        return match.defend.at(max(ahead, 0));
     if (next <= 0)
         return match.begin;
     const vec_t<fixed_t> won = posts.at(next - 1).pos, to = posts.at(ahead).pos;
@@ -682,7 +701,7 @@ void Map::AssaultTicker()
     }
 
     // what they have used up, and what lies at a new place
-    if (cv_assaultarms.value == SUPPLIES && match.phase == FIGHT && match.used % (SUPPLY * TICRATE) == 0)
+    if (cv_assaultarms.value == SUPPLIES && match.phase == FIGHT && !match.hold && match.used % (SUPPLY * TICRATE) == 0)
         for (int side : {int(sides::BLUE), int(sides::RED)})
             AssaultSupplies(AssaultBase(side, match.next), true);
 
@@ -698,6 +717,15 @@ void Map::AssaultTicker()
         const int first = match.done.at(0).goals;
         match.clock = match.round && first == match.goals ? match.done.at(0).Last() : cv_assaulttime.value * 60 * TICRATE * match.goals;
         tell(match.gate ? "The gate is open: " + attackers + " attacks" : attackers + " attacks", sfx_keyup);
+    }
+    else if (match.phase == FIGHT && match.hold)
+    {
+        if (!--match.hold)
+        {
+            MoveGates(match.next, true);
+            ShowBarriers();
+            tell(attackers + " attacks " + GoalName(match.next), sfx_keyup);
+        }
     }
     else if (match.phase == FIGHT)
     {
@@ -744,7 +772,16 @@ void Map::AssaultTicker()
                     AssaultSupplies(AssaultBase(side, match.next + 1), true);
                 }
             match.next++;
-            MoveGates(match.next, true);
+            // not where it is the last chance: then it is over
+            if (match.next < match.goals && match.clock)
+                match.hold = cv_assaultregroup.value * TICRATE;
+            if (match.hold)
+            {
+                ShowBarriers();
+                tell(safe::text(sides::Name(match.Defender())) + " falls back to " + GoalName(match.next), sfx_keyup);
+            }
+            else
+                MoveGates(match.next, true);
         }
         const bool all = match.next >= match.goals;
         // with somebody in the ring it goes on

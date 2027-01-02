@@ -61,7 +61,7 @@ def main():
             # the game makes these two itself
             with open(os.path.join(out, "%s_%s.lmp" % (name, lump)), "wb") as f:
                 f.write(b"" if lump in ("REJECT", "BLOCKMAP") else data)
-        used |= {sky} | {p for a in level.areas for p in (a.flat, a.top, a.wall, a.riser)}
+        used |= {sky, "DLFIELD"} | {p for a in level.areas for p in (a.flat, a.top, a.wall, a.riser)}
         used |= {d[k] for d in level.decks for k in ("flat", "under", "side")} | {r["tex"] for r in level.rails}
         for tex, rise in {(r["tex"], r["rise"]) for r in level.rails if r.get("rise")}:
             for up in (True, False):

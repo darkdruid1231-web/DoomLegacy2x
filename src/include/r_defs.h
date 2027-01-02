@@ -203,6 +203,9 @@ struct line_t
     /// How high its middle texture is, if that stops people like a railing (3DMIDTEX of ZDoom), else 0
     byte rail = 0;
 
+    /// Assault: once that goal has fallen, a barrier stands here until the defenders have regrouped, else 0
+    byte barrier = 0;
+
     /// Visual appearance: SideDefs. sideptr[1] will be NULL if one-sided.
     side_t *sideptr[2];
 
@@ -332,6 +335,7 @@ struct sector_t
     short special; ///< sector special
     short lightlevel;
     short floortype; ///< see floortype_t
+    int number = 0;  ///< in the array of the map
 
     unsigned short tag;    ///< sector id and grouping
     int nexttag, firsttag; // SoM: 3/6/2000: by killough: hash system for tags

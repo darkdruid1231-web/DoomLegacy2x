@@ -68,6 +68,15 @@ class WaterSurfaces
     bool Use(int number) const;
     void Done() const;
 
+    /// GLSL that looks for what a ray from a surface meets, for other shaders.
+    static std::string Mirror();
+    /// GLSL for the waves of ponds, lakes and rivers, and the rings on them.
+    static std::string Waves();
+    /// The rings on these sectors, four numbers each: where, how wide, how strong.
+    static std::vector<float> RingsOn(const std::vector<WaterRing> &all, float time, const std::vector<int> &sectors);
+    /// The texture of small waves.  Bound to the unit in use when it is made.
+    unsigned Ripples();
+
     /// The OpenGL context is about to go.
     void ForgetGL();
 
@@ -84,7 +93,6 @@ class WaterSurfaces
         float left = 0, low = 0, cell = 1;
     };
     bool Ready();
-    void MakeRipples();
 
     std::vector<body_t> bodies;
     std::vector<picture_t> pictures;

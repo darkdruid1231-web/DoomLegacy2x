@@ -41,7 +41,7 @@ def dam():
     ]
     m.start = (400, 6600)
     m.goals = [(5600, 8400), (10500, 6400), (17100, 6400), (19700, 1750), (11300, 1400)]
-    m.back = [(7000, 7000), (12700, 6400), (19900, 6900), (17000, 700), (10300, 2500)]
+    m.back = [(7000, 7000), (12700, 6400), (19900, 6900), (17000, 700), (9560, 1420)]
     yard = dict(flat="DLCONC", wall="DLCONC", riser="DLCONC", ceil=H, **SKY)
     base = {**yard, "ceil": 480}
     grid = {**yard, "ceil": 720}
@@ -409,6 +409,13 @@ def dam():
         m.add(rect(13760, y, 13840, y + 80), 144, 352, 255, "DLTILE", "TLITE6_1", "STARGR1")
     m.gate(12900, 1240, 13100, 1560, 144, 320)
     m.add(cut(9800, 0, 12900, 2900, 420), 144, 760, **{**tech, "light": 176, "flat": "DLGRATE", "wall": "DLCONC", "riser": "DLCONC"})
+    # where the defenders come back for the last goal: a room behind the hall, whose two doors do not face the goal
+    m.add(rect(9340, 980, 9760, 1820), 144, 336, **{**tech, "light": 190, "flat": "FLOOR0_3"})
+    for y in (1000, 1620):
+        m.add(rect(9760, y, 9800, y + 180), 144, 304, **{**tech, "wall": "DLPIPE"})
+    for y in (1090, 1380, 1670):
+        m.add(rect(9520, y, 9584, y + 64), 144, 328, 255, "FLOOR0_3", "TLITE6_6", "STARGR1")
+    m.add(rect(9340, 1300, 9380, 1500), 200, 336, 210, "FLOOR0_6", "CEIL3_5", "STARGR1", "COMPTALL")
     X, Y = 11300, 1400
     for r, z in ((900, 120), (864, 96), (828, -120)):
         m.add(m.octa(X, Y, r), z, 760, 200, "DLCONC", "CEIL3_5", "DLCONC", "DLCONC")
@@ -475,6 +482,13 @@ def dam():
     m.ring(17100, 6400, 144)
     m.ring(19700, 1750, 144)
     courts(m)
+    # what holds the attackers up after each goal: every way from it to the next
+    m.barrier(1, (9100, 6230), (9100, 6570))
+    m.barrier(1, (8900, 5150 - SIDE // 2), (8900, 5150 + SIDE // 2))
+    m.barrier(2, (11790, 6100), (11790, 6700))
+    m.barrier(3, (18480, 6230), (18480, 6570))
+    m.barrier(4, (18600, 1240), (18600, 1560))
+    m.barrier(4, (18600, 2200), (18600, 2360))
     things(m)
     return m
 

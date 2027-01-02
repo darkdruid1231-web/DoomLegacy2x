@@ -38,6 +38,7 @@
 #include "m_bbox.h"
 #include "m_fixed.h"
 #include "p_flow.h"
+#include "p_liquid.h"
 #include "r_defs.h"
 #include "vect.h"
 
@@ -130,7 +131,10 @@ class Map
     void SpawnWaterFlows();
     std::vector<WaterRing> rings; ///< on them, the oldest first
     void Ripple(const vec_t<fixed_t> &pos, float strength); ///< something touches the water here, if there is some
+    void AddRing(int sector, const vec_t<fixed_t> &pos, float strength);
     void AddWaterFlow(int control, int said);
+    LiquidMap liquids; ///< those on its floors
+    void FindLiquids();
     //@}
 
     /// Blockmap for this Map
@@ -265,6 +269,8 @@ class Map
     void AssaultFell(const PlayerInfo *p, PlayerInfo *by);
     /// Attackers stay at their start until the attack begins, also where no gate is in the way.
     bool AssaultHolds(const class PlayerPawn *w) const;
+    /// A barrier stands on that line for this player; NULL: for a shot and all else.
+    bool Barred(const line_t *l, const PlayerInfo *p) const;
     bool InRing(const PlayerInfo *p, int goal);
     bool AssaultGun(const PlayerInfo *p, vec_t<fixed_t> &at); ///< where they come back, if it lies there and they have none
     //@}
@@ -277,6 +283,7 @@ class Map
     vec_t<fixed_t> SupplyPlace(const assault::Start &base, int n);
     void AssaultSupplies(const assault::Start &base, bool there); ///< lays out what is missing, or takes it away
     bool MoveGates(int goal, bool open);
+    void ShowBarriers(); ///< those that stand now, and only those
     void FlagHome(int side);
     void FlagDrop(int side, const class Actor *where);
     void FlagSetPosition(class DActor *mo, const struct vec_t<fixed_t> &to);

@@ -656,6 +656,7 @@ void OnTic(Map *m)
             said += " " + std::to_string(v);
         for (const assault::Start &s : m->match.defend)
             said += " " + std::to_string(s.x) + " " + std::to_string(s.y);
+        said += " " + std::to_string(m->match.hold);
         said += "\n";
         // who is in it: the player, the side, the health, the weapon, its ammunition, all they have
         for (size_t i = 0; i < m->players.size(); i++)

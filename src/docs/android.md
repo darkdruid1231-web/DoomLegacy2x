@@ -6,11 +6,21 @@ renderer instead and says so in the console. **Options > Video > Renderer** stil
 
 ## Installing
 
-1. Get `doomlegacy-android.apk`: on GitHub, **Actions > Android**, the newest run, **Artifacts**. It comes in a zip file.
+1. Get `doomlegacy-android.apk`: on GitHub, **Releases > Android, newest build**.
 2. Open the APK on the phone. Android asks once whether this app may install others.
 3. Start **Doom Legacy**. Freedoom: Phase 1 is in the app, so there is something to play at once.
 
-A newer APK installs over the old one and keeps the saved games.
+## Newer builds
+
+The app updates itself. When it starts, it looks for a newer build of `main`, downloads it and installs it, and
+then closes: open it again. Saved games and added WADs stay. The first time, Android asks whether Doom Legacy may
+install apps. Before Android 12 it asks at every update.
+
+- On Wi-Fi this happens by itself. On mobile data the app asks first, because a build is about 50 MB.
+- **Play without updating** starts the game at once. Without a connection it starts by itself after a few seconds.
+- A game in progress is never interrupted: the app only looks when it starts.
+
+A newer APK can also be installed by hand over the old one. Versions from before this was added need that once.
 
 ## Your own games
 
@@ -58,6 +68,9 @@ those from this repository. A version for a store needs a key of its own.
 ## The code
 
 - `interface/sdl/i_android.cpp` and `android/app/src/main/java`: unpacking the game's files, adding games, starting again.
+- `UpdateActivity.java` and `InstallReceiver.java` there: newer builds. The workflow publishes each build of `main` that
+  passed its test in the release `android`, and `android.json` there names the newest. Only builds made with
+  `-Pupdates=<address>` look for others, so your own stay.
 - `include/touchpad.h`, `interface/sdl/i_touch.cpp`: the touch controls.
 - `android/gles_compat.cpp` and `android/include/GL`: OpenGL ES 3 for the renderer in `video/hardware`. Desktop
   OpenGL is unchanged. The compatibility layer fills in immediate mode, the matrix stack, GLU, fog, alpha test

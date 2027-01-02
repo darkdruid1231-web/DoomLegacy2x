@@ -226,6 +226,7 @@ void Map::LoadSectors2(int lump)
 
         ss->lightlevel = SHORT(ms->lightlevel);
 
+        ss->number = i;
         ss->tag = SHORT(ms->tag);
 
         ss->thinglist = NULL;
@@ -833,6 +834,8 @@ void Map::LoadLineDefs(int lump)
                     ld->lineid = ld->args[0] + (ld->args[4] << 8); // high byte is a ZDoom extension
                     if (safe::load_u8(ld->args, 5, 1) & 32) // the middle texture is solid.  Its height is our own extension
                         ld->rail = safe::load_u8(ld->args, 5, 3);
+                    if (const int goal = safe::load_u8(ld->args, 5, 2)) // our own extension
+                        ld->barrier = goal;
                     ld->special = 0;
                     break;
 

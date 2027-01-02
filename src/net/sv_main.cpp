@@ -144,11 +144,12 @@ void G_SetTurbo(int scale); // engine/g_input.cpp
 //        Server consvars
 //========================================================================
 
-static consvar_t cv_playdemospeed = {"playdemospeed", "0", 0, CV_Unsigned};
 
 #define MS_PORT "28910"
 consvar_t cv_masterserver = {"masterserver", netserver::DEFAULT_MASTER, CV_SAVE, NULL}; // mserv.c:245
-static consvar_t cv_netstat = {"netstat", "0", 0, CV_OnOff};
+// 1.x has these, and here they do nothing
+static std::array<consvar_t, 2> cv_idle = {
+    {{"playdemospeed", "0", 0, CV_Unsigned}, {"netstat", "0", 0, CV_OnOff}}};
 
 // server info, under the names 1x uses (mserv.c:244, d_clisrv.c:3627); the 2x names that were
 // used before are kept as commands that set the new variables, so old config files still work
@@ -273,6 +274,7 @@ consvar_t cv_domtake = {"domtake", "2", CV_NETVAR, domtake_cons_t}; // seconds i
 static const CV_PossibleValue_t assaultgoals_cons_t[] = {{1, "MIN"}, {assault::MOST, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaulttake_cons_t[] = {{1, "MIN"}, {60, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaultready_cons_t[] = {{1, "MIN"}, {120, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t assaultregroup_cons_t[] = {{0, "MIN"}, {60, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaulttime_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaultwait_cons_t[] = {{0, "MIN"}, {30, "MAX"}, {0, NULL}};
 static const CV_PossibleValue_t assaultarms_cons_t[] = {{assault::CLASSIC, "Classic"}, {assault::SUPPLIES, "Supplies"},
@@ -281,6 +283,7 @@ consvar_t cv_assault = {"assault", "0", CV_NETVAR, CV_OnOff};
 consvar_t cv_assaultgoals = {"assaultgoals", "3", CV_NETVAR, assaultgoals_cons_t}; // where the level marks none
 consvar_t cv_assaulttake = {"assaulttake", "20", CV_NETVAR, assaulttake_cons_t};   // seconds in the ring, alone
 consvar_t cv_assaultready = {"assaultready", "20", CV_NETVAR, assaultready_cons_t}; // seconds behind the gate
+consvar_t cv_assaultregroup = {"assaultregroup", "20", CV_NETVAR, assaultregroup_cons_t}; // seconds between a goal and the next
 consvar_t cv_assaulttime = {"assaulttime", "2", CV_NETVAR, assaulttime_cons_t};    // minutes for each goal
 consvar_t cv_assaultwait = {"assaultwait", "12", CV_NETVAR, assaultwait_cons_t};   // seconds until who fell comes back
 consvar_t cv_assaultarms = {"assaultarms", "0", CV_NETVAR, assaultarms_cons_t};    // what one comes back with
@@ -1107,6 +1110,7 @@ void SV_Init()
     cv_assaultgoals.Reg();
     cv_assaulttake.Reg();
     cv_assaultready.Reg();
+    cv_assaultregroup.Reg();
     cv_assaulttime.Reg();
     cv_assaultwait.Reg();
     cv_assaultarms.Reg();
@@ -1156,8 +1160,8 @@ void SV_Init()
     cv_monsterfriction.Reg();
     cv_doorstuck.Reg();
 
-    cv_playdemospeed.Reg();
-    cv_netstat.Reg();
+    cv_idle.at(0).Reg();
+    cv_idle.at(1).Reg();
 
     // add chat macro consvars
     HU_HackChatmacros();

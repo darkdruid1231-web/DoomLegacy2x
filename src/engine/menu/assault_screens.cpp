@@ -51,9 +51,9 @@ void DrawGoal(float x, float y, float s, const Map *m, int i)
 {
     const int next = m->match.next, owner = m->posts.at(i).owner;
     const std::string name = std::to_string(i + 1);
-    if (i == next)
+    if (i == next && !m->match.hold)
         DrawSign(x, y, s, name, owner, m->posts.at(i).taker, GoalPart(m, i));
-    else if (i > next)
+    else if (i >= next)
         DrawSign(x + s * 0.08f, y + s * 0.08f, s * 0.84f, name, owner, sides::EITHER, 0, true);
     else
     {
@@ -113,6 +113,8 @@ void DrawGoalScores(const PlayerInfo *me, const PlayerInfo *any, float right, fl
         time = modern::Clock(a.used / TICRATE);
         note = a.phase == assault::OVER ? "It is over" : "Change places";
     }
+    else if (a.hold)
+        note = "The clock waits";
     else if (!a.clock)
         note = "Last chance";
     else if (a.round && first.goals)
@@ -144,16 +146,19 @@ void DrawGoalScores(const PlayerInfo *me, const PlayerInfo *any, float right, fl
 void DrawWait(const PlayerInfo *p, float x, float y, float w, bool split)
 {
     const assault::Match &a = p->mp->match;
-    if (a.phase != assault::READY || !sides::Real(p->team))
+    if ((a.phase != assault::READY && !a.hold) || !sides::Real(p->team))
         return;
     const bool attacks = p->team == a.Attacker();
     const std::string other = SideName(attacks ? a.Defender() : a.Attacker());
-    const std::string head = !attacks ? "Get ready" : a.gate ? "The gate is shut" : "Wait for the start";
+    const std::string now = "goal " + std::to_string(a.next + 1);
+    const std::string head = a.hold ? attacks ? "Wait for " + now : "Fall back to " + now : !attacks ? "Get ready" : a.gate ? "The gate is shut" : "Wait for the start";
     const std::string sub = split     ? ""
+                            : a.hold  ? attacks ? other + " is getting ready there. The way is open again after this."
+                                                : other + " has to wait. You can walk through the barriers."
                             : attacks ? other + " is getting ready at goal 1. Take it by standing in its ring."
                             : a.gate  ? other + " is still behind the gate. Keep them out of the ring of goal 1."
                                       : other + " cannot leave its start yet. Keep them out of the ring of goal 1.";
-    const std::string left = std::to_string(Seconds(a.clock));
+    const std::string left = std::to_string(Seconds(a.hold ? a.hold : a.clock));
     const float big = split ? 20 : 30, small = 21, num = split ? 32 : 60, pad = split ? 10 : 18;
     const float nw = canvas::TextWidth(HEAD, num, "20");
     const float bw = nw + 3 * pad + max(canvas::TextWidth(HEAD, big, head), canvas::TextWidth(BODY, small, sub)), bh = split ? 44 : 88;

@@ -885,7 +885,7 @@ consvar_t cv_chatmacro6 = {"_chatmacro6", NULL, CV_SAVE, NULL};
 consvar_t cv_chatmacro7 = {"_chatmacro7", NULL, CV_SAVE, NULL};
 consvar_t cv_chatmacro8 = {"_chatmacro8", NULL, CV_SAVE, NULL};
 consvar_t cv_chatmacro9 = {"_chatmacro9", NULL, CV_SAVE, NULL};
-consvar_t cv_chatmacro0 = {"_chatmacro0", NULL, CV_SAVE, NULL};
+static consvar_t cv_chatmacro0 = {"_chatmacro0", NULL, CV_SAVE, NULL};
 
 // set the chatmacros original text, before config is executed
 // if a dehacked patch was loaded, it will set the hacked texts,

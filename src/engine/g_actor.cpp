@@ -1647,7 +1647,11 @@ void Actor::CheckWater()
         return;
     }
     else
+    {
         eflags &= ~(MFE_UNDERWATER | MFE_TOUCHWATER);
+        if (mp->maptic % 9 == 0 && abs(vel.x) + abs(vel.y) > 1)
+            mp->Ripple(pos, 0.5f); // it may wade through a liquid on the floor
+    }
 
     /*
       if ((eflags ^ oldeflags) & MFE_TOUCHWATER)

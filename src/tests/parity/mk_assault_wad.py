@@ -12,7 +12,8 @@ import struct
 import sys
 
 out, names = sys.argv[1], (sys.argv[2:] or ["MAP01"])[0].split(",")
-plain, storeys = "plain" in sys.argv[3:], "storeys" in sys.argv[3:]
+plain, storeys, barrier = ("%s" % x in sys.argv[3:] for x in ("plain", "storeys", "barrier"))
+hexen = storeys or barrier  # the format
 H = 512
 walls = [0, 256, 288, 800, 832, 1408]
 floors = [(0, 128 if i % 2 else 160, 0) for i in range(5)]  # and the tag
@@ -37,8 +38,9 @@ def line(a, b, front, back=None, special=0, air=None):
     fs = side(front, air[2] if air else b"-")
     bs = -1 if back is None else side(back)
     flags = 1 if back is None else 4
-    if storeys:
-        lines.append(struct.pack("<3h6B2h", a, b, flags, 150 if air else 0, *((10, air[0], 0, air[1], 0) if air else (0,) * 5), fs, bs))
+    if hexen:
+        how = (150, 10, air[0], 0, air[1], 0) if air else (121, 0, 0, 1, 0, 0) if barrier and a == 8 and back is not None else (0,) * 6
+        lines.append(struct.pack("<3h6B2h", a, b, flags, *how, fs, bs))
     else:
         lines.append(struct.pack("<7h", a, b, flags, special, 0, fs, bs))
     dx, dy = (points[b][0] > points[a][0]) - (points[b][0] < points[a][0]), (points[b][1] > points[a][1]) - (points[b][1] < points[a][1])
@@ -62,6 +64,8 @@ things += [(1000, 64 + 96 * i, 180, 11) for i in range(4)]
 things += [(160, 480, 0, 2008)]  # shells
 if storeys:
     things += [(*where, 0, 5150, 120), (*where, 0, 5151), (240, 256, 0, 5160), (1600, 400, 180, 5170), (1600, 400, 180, 5171)]
+elif barrier:
+    things += [(544, 256, 0, 5150), (1120, 256, 0, 5151), (272, 256, 0, 5160), (740, 256, 180, 5170), (1340, 400, 180, 5171)]
 elif not plain:
     things += [(544, 256, 0, 5150), (1120, 256, 0, 5151), (272, 256, 0, 5160), (816, 256, 0, 5161)]
     things += [(740, 400, 180, 5170), (1340, 400, 180, 5171)]
@@ -77,7 +81,7 @@ for s in segs:
     first += len(s)
 lumps = [
     ("THINGS", b"".join(
-        struct.pack("<7h6B", 0, x, y, *(z or [0]), a, t, 0x07E7, *[0] * 6) if storeys else struct.pack("<5h", x, y, a, t, 7) for x, y, a, t, *z in things)),
+        struct.pack("<7h6B", 0, x, y, *(z or [0]), a, t, 0x07E7, *[0] * 6) if hexen else struct.pack("<5h", x, y, a, t, 7) for x, y, a, t, *z in things)),
     ("LINEDEFS", b"".join(lines)),
     ("SIDEDEFS", b"".join(sides)),
     ("VERTEXES", b"".join(struct.pack("<hh", *p) for p in points)),
@@ -87,7 +91,7 @@ lumps = [
     ("SECTORS", b"".join(struct.pack("<hh8s8shhh", low, high, b"FLOOR4_8", b"CEIL3_5", 200, 0, tag) for low, high, tag in floors)),
     ("REJECT", b"\0" * ((rooms * rooms + 7) // 8)),
     ("BLOCKMAP", b""),
-] + ([("BEHAVIOR", b"ACS\0\x10\0\0\0" + b"\0" * 16)] if storeys else [])
+] + ([("BEHAVIOR", b"ACS\0\x10\0\0\0" + b"\0" * 16)] if hexen else [])
 body, table = b"", b""
 for lump, data in [x for name in names for x in [(name, b"")] + lumps]:
     table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())

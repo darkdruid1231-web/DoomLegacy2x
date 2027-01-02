@@ -19,10 +19,102 @@
 #include "safe/gl.h"
 #include <GL/glew.h>
 
+#include <algorithm>
+
 #include "console.h"
 #include "hardware/hw_cast.h"
 #include "hardware/hw_water.h"
 #include "hardware/oglshaders.h"
+
+/// What a ray from a surface meets, in GLSL.  Needs uDepth and uScene.
+static const char mirror_src[] =
+    "float EyeDepth(float d) { return gl_ProjectionMatrix[3][2] / (d * 2.0 - 1.0 + gl_ProjectionMatrix[2][2]); }\n"
+    "vec2 OnScreen(vec3 p) { vec4 c = gl_ProjectionMatrix * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }\n"
+    "// what a ray from the surface meets: the color, and how sure that is\n"
+    "vec4 Mirror(vec3 from, vec3 way) {\n"
+    "    float before = 0.0, t = 8.0;\n"
+    "    vec2 at = OnScreen(from);\n"
+    "    for (int i = 0; i < 26; i++) {\n"
+    "        vec3 p = from + way * t;\n"
+    "        if (p.z > -1.0) break;\n"
+    "        at = OnScreen(p);\n"
+    "        if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) break;\n"
+    "        float behind = -p.z - EyeDepth(textureLod(uDepth, at, 0.0).r);\n"
+    "        if (behind > 0.0 && behind < (t - before) * 1.5 + 24.0) {\n"
+    "            for (int j = 0; j < 5; j++) {\n"
+    "                float mid = (before + t) * 0.5;\n"
+    "                vec3 q = from + way * mid;\n"
+    "                vec2 c = OnScreen(q);\n"
+    "                if (-q.z > EyeDepth(textureLod(uDepth, c, 0.0).r)) { t = mid; at = c; } else before = mid;\n"
+    "            }\n"
+    "            break;\n"
+    "        }\n"
+    "        before = t;\n"
+    "        t *= 1.3;\n"
+    "    }\n"
+    "    // past the edge of the picture nothing is known: the last that was seen, and less of it\n"
+    "    vec2 past = max(max(-at, at - 1.0), vec2(0.0));\n"
+    "    vec2 rim = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);\n"
+    "    float sure = mix(0.45, 1.0, rim.x * rim.y) * clamp(1.0 - 1.2 * max(past.x, past.y), 0.3, 1.0);\n"
+    "    return vec4(textureLod(uScene, clamp(at, 0.003, 0.997), 0.0).rgb, sure);\n"
+    "}\n";
+
+std::string WaterSurfaces::Mirror()
+{
+    return mirror_src;
+}
+
+/// The waves of each kind of water and the rings on it, in GLSL.  Needs uRipples, uWind, uTime, uRings and uMany.
+static const char waves_src[] =
+    "// a pond: hardly a breath on it\n"
+    "vec2 PondWaves(vec2 w) {\n"
+    "    return (texture(uRipples, w / 410.0 + uTime * vec2(0.006, 0.004)).xy +\n"
+    "             texture(uRipples, w / 290.0 - uTime * vec2(0.005, 0.007)).xy - 1.0) * 0.012;\n"
+    "}\n"
+    "// a lake: long waves roll with the wind, and ripples run over them\n"
+    "vec2 LakeWaves(vec2 w, float shore, float far_off) {\n"
+    "    vec2 side = vec2(-uWind.y, uWind.x), d1 = normalize(uWind + side * 0.35), d2 = normalize(uWind - side * 0.5);\n"
+    "    vec2 slope = d1 * cos(dot(w, d1) * 0.0105 - uTime * 0.9) * 0.020 + d2 * cos(dot(w, d2) * 0.017 - uTime * 1.2) * 0.014;\n"
+    "    slope += (texture(uRipples, w / 520.0 - uWind * uTime * 0.045).xy - 0.5) * 0.10;\n"
+    "    slope += (texture(uRipples, w / 230.0 - d2 * uTime * 0.11).xy - 0.5) * 0.06;\n"
+    "    return slope * (0.3 + 0.7 * smoothstep(0.0, 300.0, shore)) / (1.0 + far_off / 3500.0);\n"
+    "}\n"
+    "// A river carries its waves along.  They would be torn apart where it runs faster than beside it, so\n"
+    "// they start anew all the time, two sets by turns, each unseen while it starts.\n"
+    "float RiverAge(int i) { return fract(uTime * 0.28 + 0.5 * float(i)); }\n"
+    "vec2 RiverBack(vec2 flow, int i) { return flow * (RiverAge(i) - 0.5) * 430.0; }\n"
+    "float RiverPart(int i) { return 1.0 - abs(2.0 * RiverAge(i) - 1.0); }\n"
+    "vec3 RiverWaves(vec2 w, vec3 flow, float far_off) {\n"
+    "    float speed = length(flow.xy), foam = 0.0, white = max(flow.z, 0.18 * min(speed, 1.4));\n"
+    "    vec2 to = flow.xy / max(speed, 0.01), slope = vec2(0.0);\n"
+    "    for (int i = 0; i < 2; i++) {\n"
+    "        vec2 p = w - RiverBack(flow.xy, i) + float(i) * 91.0;\n"
+    "        vec3 r = vec3(0.0);\n"
+    "        for (int j = 0; j < 4; j++) r += texture(uRipples, (p + to * float(j) * 9.0) / 250.0).xyz;\n"
+    "        slope += (r.xy * 0.25 - 0.5) * RiverPart(i);\n"
+    "        foam += smoothstep(0.0, 0.16, r.z * 0.25 - 0.82 + 0.58 * white) * RiverPart(i);\n"
+    "    }\n"
+    "    slope *= 0.25 * (0.35 + 0.65 * min(speed, 1.5)) / (1.0 + far_off / 2500.0);\n"
+    "    return vec3(slope, foam * min(1.0, 0.15 + 1.5 * white));\n"
+    "}\n"
+    "// what the rings do to the slope, and the light on them\n"
+    "vec3 Rings(vec2 w) {\n"
+    "    vec2 slope = vec2(0.0);\n"
+    "    float crest = 0.0;\n"
+    "    for (int i = 0; i < uMany; i++) {\n"
+    "        vec2 out_ = w - uRings[i].xy;\n"
+    "        float r = length(out_), x = r - uRings[i].z;\n"
+    "        float wave = exp(-x * x / 220.0) * uRings[i].w;\n"
+    "        slope += out_ / max(r, 1.0) * cos(x * 0.24) * wave;\n"
+    "        crest += cos(x * 0.24 + 0.9) * wave;\n"
+    "    }\n"
+    "    return vec3(slope, crest);\n"
+    "}\n";
+
+std::string WaterSurfaces::Waves()
+{
+    return waves_src;
+}
 
 static const char vert_src[] =
     "#version 330 compatibility\n"
@@ -62,37 +154,9 @@ static const char frag_src[] =
     "in vec3 v_eye;\n"
     "in vec3 v_world;\n"
     "in vec4 v_color;\n"
-    "in vec2 v_uv;\n"
-    "float EyeDepth(float d) { return gl_ProjectionMatrix[3][2] / (d * 2.0 - 1.0 + gl_ProjectionMatrix[2][2]); }\n"
-    "vec2 OnScreen(vec3 p) { vec4 c = gl_ProjectionMatrix * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; }\n"
-    "// what a ray from the surface meets: the color, and how sure that is\n"
-    "vec4 Mirror(vec3 from, vec3 way) {\n"
-    "    float before = 0.0, t = 8.0;\n"
-    "    vec2 at = OnScreen(from);\n"
-    "    for (int i = 0; i < 26; i++) {\n"
-    "        vec3 p = from + way * t;\n"
-    "        if (p.z > -1.0) break;\n"
-    "        at = OnScreen(p);\n"
-    "        if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) break;\n"
-    "        float behind = -p.z - EyeDepth(textureLod(uDepth, at, 0.0).r);\n"
-    "        if (behind > 0.0 && behind < (t - before) * 1.5 + 24.0) {\n"
-    "            for (int j = 0; j < 5; j++) {\n"
-    "                float mid = (before + t) * 0.5;\n"
-    "                vec3 q = from + way * mid;\n"
-    "                vec2 c = OnScreen(q);\n"
-    "                if (-q.z > EyeDepth(textureLod(uDepth, c, 0.0).r)) { t = mid; at = c; } else before = mid;\n"
-    "            }\n"
-    "            break;\n"
-    "        }\n"
-    "        before = t;\n"
-    "        t *= 1.3;\n"
-    "    }\n"
-    "    // past the edge of the picture nothing is known: the last that was seen, and less of it\n"
-    "    vec2 past = max(max(-at, at - 1.0), vec2(0.0));\n"
-    "    vec2 rim = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);\n"
-    "    float sure = mix(0.45, 1.0, rim.x * rim.y) * clamp(1.0 - 1.2 * max(past.x, past.y), 0.3, 1.0);\n"
-    "    return vec4(textureLod(uScene, clamp(at, 0.003, 0.997), 0.0).rgb, sure);\n"
-    "}\n"
+    "in vec2 v_uv;\n";
+
+static const char main_src[] =
     "void main() {\n"
     "    float far_off = length(v_eye);\n"
     "    vec3 view = -v_eye / far_off;\n"
@@ -103,38 +167,17 @@ static const char frag_src[] =
     "    vec4 tex, flow = uKind > 0 ? texture(uFlow, w * uGrid.zw + uGrid.xy) : vec4(0.0);\n"
     "    float shore = flow.a, foam = 0.0;\n"
     "    if (uKind == 1) {\n"
-    "        // a pond: hardly a breath on it\n"
-    "        slope = (texture(uRipples, w / 410.0 + uTime * vec2(0.006, 0.004)).xy +\n"
-    "                 texture(uRipples, w / 290.0 - uTime * vec2(0.005, 0.007)).xy - 1.0) * 0.012;\n"
+    "        slope = PondWaves(w);\n"
     "        tex = texture(tex0, v_uv + slope) * v_color;\n"
     "    } else if (uKind == 2) {\n"
-    "        // a lake: long waves roll with the wind, and ripples run over them\n"
-    "        vec2 side = vec2(-uWind.y, uWind.x), d1 = normalize(uWind + side * 0.35), d2 = normalize(uWind - side * 0.5);\n"
-    "        slope = d1 * cos(dot(w, d1) * 0.0105 - uTime * 0.9) * 0.020 + d2 * cos(dot(w, d2) * 0.017 - uTime * 1.2) * 0.014;\n"
-    "        slope += (texture(uRipples, w / 520.0 - uWind * uTime * 0.045).xy - 0.5) * 0.10;\n"
-    "        slope += (texture(uRipples, w / 230.0 - d2 * uTime * 0.11).xy - 0.5) * 0.06;\n"
-    "        slope *= (0.3 + 0.7 * smoothstep(0.0, 300.0, shore)) / (1.0 + far_off / 3500.0);\n"
+    "        slope = LakeWaves(w, shore, far_off);\n"
     "        tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
     "    } else if (uKind == 3) {\n"
-    "        // a river carries its waves along.  They would be torn apart where it runs faster than beside it, so\n"
-    "        // they start anew all the time, two sets by turns, each unseen while it starts.\n"
-    "        float speed = length(flow.xy);\n"
-    "        vec2 to = flow.xy / max(speed, 0.01);\n"
-    "        slope = vec2(0.0);\n"
+    "        vec3 waves = RiverWaves(w, flow.xyz, far_off);\n"
+    "        slope = waves.xy;\n"
+    "        foam = waves.z;\n"
     "        tex = vec4(0.0);\n"
-    "        float white = max(flow.b, 0.18 * min(speed, 1.4));\n"
-    "        for (int i = 0; i < 2; i++) {\n"
-    "            float age = fract(uTime * 0.28 + 0.5 * float(i));\n"
-    "            float part = 1.0 - abs(2.0 * age - 1.0);\n"
-    "            vec2 back = flow.xy * (age - 0.5) * 430.0, p = w - back + float(i) * 91.0;\n"
-    "            vec3 r = vec3(0.0);\n"
-    "            for (int j = 0; j < 4; j++) r += texture(uRipples, (p + to * float(j) * 9.0) / 250.0).xyz;\n"
-    "            slope += (r.xy * 0.25 - 0.5) * part;\n"
-    "            foam += smoothstep(0.0, 0.16, r.z * 0.25 - 0.82 + 0.58 * white) * part;\n"
-    "            tex += texture(tex0, v_uv - back * uPicture) * part;\n"
-    "        }\n"
-    "        slope *= 0.25 * (0.35 + 0.65 * min(speed, 1.5)) / (1.0 + far_off / 2500.0);\n"
-    "        foam *= min(1.0, 0.15 + 1.5 * white);\n"
+    "        for (int i = 0; i < 2; i++) tex += texture(tex0, v_uv - RiverBack(flow.xy, i) * uPicture) * RiverPart(i);\n"
     "        tex *= v_color;\n"
     "    } else {\n"
     "        // small waves, calmer far away where they would only flicker\n"
@@ -143,14 +186,9 @@ static const char frag_src[] =
     "        slope *= 0.022 / (1.0 + far_off / 700.0);\n"
     "        tex = texture(tex0, v_uv + slope * 0.9) * v_color;\n"
     "    }\n"
-    "    float crest = 0.0;\n"
-    "    for (int i = 0; i < uMany; i++) {\n"
-    "        vec2 out_ = w - uRings[i].xy;\n"
-    "        float r = length(out_), x = r - uRings[i].z;\n"
-    "        float wave = exp(-x * x / 220.0) * uRings[i].w;\n"
-    "        slope += out_ / max(r, 1.0) * cos(x * 0.24) * wave;\n"
-    "        crest += cos(x * 0.24 + 0.9) * wave;\n"
-    "    }\n"
+    "    vec3 rings = Rings(w);\n"
+    "    slope += rings.xy;\n"
+    "    float crest = rings.z;\n"
     "    vec3 color = tex.rgb;\n"
     "    float cover = uDeep.a * (uKind == 1 ? 0.45 : uKind == 2 ? 0.75 : uKind == 3 ? 0.4 : 1.0), through;\n"
     "    if (!level) {\n"
@@ -206,7 +244,8 @@ static GLuint Part(GLenum type, const char *source)
 /// The program, or 0 if the chip does not take it.
 static GLuint Program()
 {
-    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src), frag = Part(GL_FRAGMENT_SHADER, frag_src);
+    const std::string frag_text = std::string(frag_src) + mirror_src + waves_src + main_src;
+    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src), frag = Part(GL_FRAGMENT_SHADER, frag_text.c_str());
     const GLuint made = safe::CreateProgram();
     safe::AttachShader(made, vert);
     safe::AttachShader(made, frag);
@@ -325,9 +364,10 @@ static GLuint NewTexture()
     return 0;
 }
 
-/// The texture of small waves.
-void WaterSurfaces::MakeRipples()
+unsigned WaterSurfaces::Ripples()
 {
+    if (ripple_tex)
+        return ripple_tex;
     const std::vector<byte> px = WaterRipples();
     ripple_tex = NewTexture();
     safe::BindTexture(GL_TEXTURE_2D, ripple_tex);
@@ -335,6 +375,7 @@ void WaterSurfaces::MakeRipples()
     safe::GenerateMipmap(GL_TEXTURE_2D);
     safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    return ripple_tex;
 }
 
 int WaterSurfaces::FlowTexture(const WaterFlow &flow)
@@ -407,8 +448,7 @@ void WaterSurfaces::Begin(const int (&port)[4], float time, const std::vector<Wa
         safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, w, h);
-    if (!ripple_tex)
-        MakeRipples();
+    Ripples();
     safe::ActiveTexture(GL_TEXTURE0);
 
     safe::UseProgram(prog);
@@ -416,6 +456,23 @@ void WaterSurfaces::Begin(const int (&port)[4], float time, const std::vector<Wa
     safe::Uniform1f(at_time, time);
     ShaderProg::DisableShaders();
     drawing = true;
+}
+
+std::vector<float> WaterSurfaces::RingsOn(const std::vector<WaterRing> &all, float time, const std::vector<int> &sectors)
+{
+    std::vector<float> round;
+    for (const WaterRing &r : all)
+    {
+        const float age = time - r.born / float(TICRATE);
+        if (age < 0 || age > WaterRing::SECONDS || std::find(sectors.begin(), sectors.end(), r.sector) == sectors.end())
+            continue;
+        const float wide = age * WaterRing::SPEED, left = 1 - age / WaterRing::SECONDS;
+        round.push_back(r.x);
+        round.push_back(r.y);
+        round.push_back(wide);
+        round.push_back(0.2f * r.strength * left / (1 + wide / 160));
+    }
+    return round;
 }
 
 bool WaterSurfaces::Use(int number) const
@@ -445,18 +502,7 @@ bool WaterSurfaces::Use(int number) const
     safe::UseProgram(prog);
     safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
     safe::Uniform4f(at_deep, body.depth.r, body.depth.g, body.depth.b, body.cover);
-    std::vector<float> round;
-    for (const WaterRing &r : rings)
-    {
-        const float age = now - r.born / float(TICRATE);
-        if (r.sector != body.sector || age < 0 || age > WaterRing::SECONDS)
-            continue;
-        const float wide = age * WaterRing::SPEED, left = 1 - age / WaterRing::SECONDS;
-        round.push_back(r.x);
-        round.push_back(r.y);
-        round.push_back(wide);
-        round.push_back(0.2f * r.strength * left / (1 + wide / 160));
-    }
+    const std::vector<float> round = RingsOn(rings, now, {body.sector});
     safe::Uniform1i(at_many, int(round.size() / 4));
     if (!round.empty())
         safe::Uniform4fv(at_rings, round);

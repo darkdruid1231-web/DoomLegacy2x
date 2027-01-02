@@ -40,6 +40,9 @@ public class DoomActivity extends SDLActivity {
         "doom2.wad", "doomu.wad", "doom.wad", "heretic.wad", "hexen.wad", "tnt.wad", "plutonia.wad", "doom1.wad",
         "heretic1.wad", "chex1.wad", "chex.wad", "chex3.wad", "freedoom2.wad", "freedoom1.wad");
 
+    /** For UpdateActivity: there is a game already. */
+    static boolean running;
+
     private WifiManager.MulticastLock lanGames;
 
     @Override
@@ -55,6 +58,7 @@ public class DoomActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        running = true;
         super.onCreate(state);
         // without it a phone does not hear the games on its network
         WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -62,6 +66,12 @@ public class DoomActivity extends SDLActivity {
             lanGames = wifi.createMulticastLock(TAG);
             lanGames.setReferenceCounted(false);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        running = false;
+        super.onDestroy();
     }
 
     @Override

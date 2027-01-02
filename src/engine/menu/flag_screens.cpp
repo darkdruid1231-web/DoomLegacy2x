@@ -64,7 +64,7 @@ struct News
     int owner[dom::MOST] = {};
     int all = sides::EITHER; ///< who has every post
     int post = -1;           ///< the one it is about
-    int phase = 0, next = 0; ///< assault
+    int phase = 0, next = 0, hold = 0; ///< assault
     bool last = false;       ///< the time is up
     int side = 0;            ///< whose color it has
     std::string head, sub;
@@ -200,6 +200,7 @@ static void WatchGoals(const PlayerInfo *p)
     const int goals = a.goals, next = min(a.next, goals - 1);
     const std::string on = "goal " + std::to_string(next + 1);
     const bool last = a.phase == assault::FIGHT && !a.clock;
+    const std::string soon = std::to_string(Seconds(a.hold)) + " seconds";
     if (!first)
     {
         if (a.phase == assault::FIGHT && n.phase == assault::READY)
@@ -208,8 +209,10 @@ static void WatchGoals(const PlayerInfo *p)
         {
             const std::string fell = "oal " + std::to_string(a.next);
             Announce(p->number, now, a.Attacker(), a.next - 1, !attacks ? "G" + fell + " is lost" : p->captures > n.captures ? "You took g" + fell : "G" + fell + " is done",
-                 attacks ? "On to " + on + ". Your side comes back here now" : "Fall back to " + on + (a.next == goals - 1 ? ", the last one" : ""));
+                 attacks ? a.hold ? "The way to " + on + " opens in " + soon : "On to " + on + ". Your side comes back here now" : "Fall back to " + on + (a.next == goals - 1 ? ", the last one" : ""));
         }
+        else if (n.hold && !a.hold)
+            Announce(p->number, now, a.Attacker(), next, attacks ? "Attack!" : attacker + " attacks", attacks ? "On to " + on : "Keep them out of the ring of " + on);
         else if (last && !n.last)
             Announce(p->number, now, a.Defender(), next, attacks ? "Time is up" : attacker + " is in the ring",
                  attacks ? "Stay in the ring: it goes on until it is empty" : "Time is up, but it goes on until the ring is empty");
@@ -228,6 +231,7 @@ static void WatchGoals(const PlayerInfo *p)
     n.seen = now;
     n.phase = a.phase;
     n.next = a.next;
+    n.hold = a.hold;
     n.last = last;
     n.captures = p->captures;
 }
@@ -246,6 +250,7 @@ static void LookForGoals(const PlayerInfo *p)
     const std::string meters = Meters(p, place);
     const std::string text = taker != sides::EITHER          ? SideName(taker) + " is taking it, " + meters
                              : a.phase == assault::READY       ? "First goal, " + meters
+                             : a.hold                          ? "Next goal, " + meters
                              : p->team == a.Attacker()         ? "Take it, " + meters
                                                                : "Defend it, " + meters;
     PointTo(p, place, p->mp->posts.at(a.next).owner, taker, a.next, std::to_string(a.next + 1), GoalPart(p->mp, a.next), text, text);
@@ -567,7 +572,7 @@ void DrawFlagNews()
         const bool posts = Posts(p), goals = Goals(p);
         if (posts || goals)
             DrawTaking(p, x, y, w, h, split);
-        if (goals)
+        if (goals && (now >= n.until || !p->mp->match.hold)) // the news that a goal fell come first
             DrawWait(p, x, y + (split ? 34 : 112), w, split);
         if (const int side = p->mp->CarriedFlag(p))
         {

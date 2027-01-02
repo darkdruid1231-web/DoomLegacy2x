@@ -48,6 +48,7 @@ static std::vector<Row> All()
             {"Fine grain", &cv_grgrain, 20, false, -1},
             {"Solid monsters", &cv_grsolid, 2, false, -1},
             {"Soft contact", &cv_grsoft, 1, false, -1},
+            {"Liquids", &cv_grliquids, 1, false, -1},
             {"In-between frames", &cv_grbetween, 1, false, -1},
             {"Items made of blocks", &cv_grblocks, 1, false, -1},
             {"Smooth edges (FXAA)", &cv_grfxaa, 1, false, -1},
@@ -199,15 +200,16 @@ void Step()
     {
         float sum = plain;
         int n = 0;
+        float least = 1e9f;
         for (const Row &r : rows)
         {
             sum += r.ms;
-            n += Shares(r);
+            if (!Shares(r))
+                continue;
+            n++;
+            least = std::min(least, r.ms);
         }
-        shared = std::max(0.0f, sum - MeasureWith(NULL, true)) / (n - 1);
-        for (const Row &r : rows)
-            if (Shares(r))
-                shared = std::min(shared, r.ms);
+        shared = std::min(least, std::max(0.0f, sum - MeasureWith(NULL, true)) / (n - 1));
     }
     else
     {
@@ -246,18 +248,20 @@ void Choose(int fps)
     const float budget = 0.7f * 1000 / fps;
     float ms = plain;
     bool sharing = false;
-    // The two fogs, the grain and solid monsters change how a level looks: they stay as they are.
-    for (const Row &r : rows)
-        if ((r.cv == &cv_grfog || r.cv == &cv_grvolfog || r.cv == &cv_grgrain ||
-             r.cv == &cv_grsolid || r.cv == &cv_grsoft ||
-             r.cv == &cv_grblocks || r.cv == &cv_grbetween) && r.cv->value)
-        {
-            ms += r.ms;
-            sharing |= Shares(r);
-        }
     // what one sees most comes first
     consvar_t *const order[] = {&cv_grdynamiclighting, &cv_grcoronas, &cv_grshadows, &cv_grfxaa, &cv_grssao, &cv_grbloom,
                                 &cv_grgodrays, &cv_grdeferred, &cv_grssr, &cv_grcubeshadows};
+    // The others, such as fog, grain and liquids, change how a level looks: they stay as they are.
+    for (const Row &r : rows)
+    {
+        bool chosen = !r.cv->value;
+        for (const consvar_t *cv : order)
+            chosen = chosen || r.cv == cv;
+        if (chosen)
+            continue;
+        ms += r.ms;
+        sharing |= Shares(r);
+    }
     for (consvar_t *cv : order)
         for (const Row &r : rows)
             if (r.cv == cv)

@@ -18,8 +18,11 @@
 
 #include "g_map.h"
 #include "p_flow.h"
+#include "r_data.h"
 #include "r_defs.h"
+#include "tables.h"
 #include "safe/bytes.h"
+#include "safe/cstr.h"
 
 /// The water of this control sector in a sector, as it stands above the floor.
 static const ffloor_t *WaterOf(const sector_t *sector, int control)
@@ -109,27 +112,85 @@ void Map::AddWaterFlow(int control, int said)
     flows.push_back(f);
 }
 
+/// One more ring on the water of this sector.
+void Map::AddRing(int sector, const vec_t<fixed_t> &pos, float strength)
+{
+    WaterRing r;
+    r.sector = sector;
+    r.x = pos.x.Float();
+    r.y = pos.y.Float();
+    r.strength = strength;
+    r.born = maptic;
+    for (size_t i = 0; i < rings.size(); i++)
+        if (rings.at(i).born == r.born && rings.at(i).x == r.x && rings.at(i).y == r.y)
+            return; // the same one, seen twice in a tic
+    if (rings.size() >= size_t(WaterRing::MOST))
+        rings.erase(rings.begin());
+    rings.push_back(r);
+}
+
 void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
 {
+    const sector_t *here = GetSubsector(pos.x, pos.y)->sector;
+    const int pool = liquids.PoolOf(here->number);
+    if (pool >= 0 && pos.z <= here->floorheight + 8)
+    {
+        if (liquids.Pool(pool).liquid != LIQUID_LAVA && liquids.Pool(pool).place != LiquidMap::RIVER)
+            AddRing(here->number, pos, strength);
+        return;
+    }
     if (flows.empty())
         return;
-    for (const ffloor_t *f = GetSubsector(pos.x, pos.y)->sector->ffloors; f; f = f->next)
+    for (const ffloor_t *f = here->ffloors; f; f = f->next)
     {
         const int kind = Flow(f->secnum).kind;
         if ((kind != WATER_POND && kind != WATER_LAKE) || pos.z > *f->topheight || pos.z < *f->bottomheight)
             continue;
-        WaterRing r;
-        r.sector = f->secnum;
-        r.x = pos.x.Float();
-        r.y = pos.y.Float();
-        r.strength = strength;
-        r.born = maptic;
-        for (size_t i = 0; i < rings.size(); i++)
-            if (rings.at(i).born == r.born && rings.at(i).x == r.x && rings.at(i).y == r.y)
-                return; // the same one, seen twice in a tic
-        if (rings.size() >= size_t(WaterRing::MOST))
-            rings.erase(rings.begin());
-        rings.push_back(r);
+        AddRing(f->secnum, pos, strength);
         return;
     }
+}
+
+/// What the floors show as the level begins.
+void Map::FindLiquids()
+{
+    std::vector<int> kinds;
+    for (int i = 0; i < numsectors; i++)
+    {
+        Material *pic = safe::item(sectors, numsectors, i)->floorpic;
+        Material *above = safe::item(sectors, numsectors, i)->ceilingpic;
+        int kind = pic ? LiquidOfFlat(safe::text(pic->GetName())) : LIQUID_NONE;
+        if (kind == LIQUID_ROCK)
+            kind = above && LiquidOfFlat(safe::text(above->GetName())) == LIQUID_BLOOD ? LIQUID_BLOOD : LIQUID_NONE;
+        kinds.push_back(kind);
+    }
+    std::vector<LiquidMap::line_t> edges;
+    for (int i = 0; i < numlines; i++)
+    {
+        const line_t *l = safe::item(lines, numlines, i);
+        LiquidMap::line_t e;
+        e.x1 = l->v1->x.Float();
+        e.y1 = l->v1->y.Float();
+        e.x2 = l->v2->x.Float();
+        e.y2 = l->v2->y.Float();
+        e.front = l->frontsector ? l->frontsector->number : -1;
+        e.back = l->backsector ? l->backsector->number : -1;
+        edges.push_back(e);
+    }
+    if (!liquids.Begin(edges, kinds))
+        return;
+    std::vector<int> at;
+    for (int i = 0; i < liquids.Spots(); i++)
+        at.push_back(GetSubsector(fixed_t(liquids.X(i)), fixed_t(liquids.Y(i)))->sector->number);
+    std::vector<LiquidMap::current_t> currents;
+    for (int i = 0; i < numsectors; i++)
+        if (hexen_push.count(i))
+        {
+            LiquidMap::current_t c;
+            c.sector = i;
+            c.x = Cos(hexen_push.at(i).first).Float();
+            c.y = Sin(hexen_push.at(i).first).Float();
+            currents.push_back(c);
+        }
+    liquids.Finish(at, currents);
 }

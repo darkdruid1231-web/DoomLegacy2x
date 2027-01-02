@@ -37,6 +37,7 @@ hardware/hw_block.cpp
 hardware/hw_cast.cpp
 hardware/hw_soft.cpp
 hardware/hw_solid.cpp
+hardware/hw_liquid.cpp
 hardware/hw_water.cpp
 hardware/ogl_speed.cpp
 hardware/hw_lightdefs.cpp
