@@ -217,8 +217,12 @@ void R_DrawTranslucentColumn_16(void)
     // Here we do an additional index re-mapping.
     do
     {
+        // A wall picture repeats, dc_texheight is 0 for what does not
+        int row = frac.floor();
+        if (dc_texheight > 0)
+            row = ((row % dc_texheight) + dc_texheight) % dc_texheight;
         // 50/50 blend in 5:5:5
-        *dest = (short)((((color8to16[dc_source[frac.floor()]] >> 1) & 0x3def) +
+        *dest = (short)((((color8to16[dc_source[row]] >> 1) & 0x3def) +
                          ((*dest >> 1) & 0x3def)) & 0x7fff);
 
         dest += vid.width;
