@@ -59,6 +59,7 @@
 #include "p_effects.h"
 #include "p_setup.h"
 #include "p_spec.h"
+#include "safe/bytes.h"
 #include "tables.h"
 #include "gl_bsp.h"
 #include "bsp_compiler.h"
@@ -362,6 +363,7 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
     const int EN_ZDOOM_FOUNTAIN = 9033, EN_ZDOOM_UPPERSTACK = 9077, EN_ZDOOM_LOWERSTACK = 9078;
     std::vector<const mapthing_t *> uppers, lowers;
     fountains.clear();
+    jets.clear();
 
     // flag checks
     int ffail = 0;
@@ -623,6 +625,24 @@ void Map::LoadThings(int lump, bool heed_spawnflags)
         ActorInfo *ai = aid.FindDoomEdNum(ednum);
         if (!ai && hexen_format)
         {
+            if (ednum == WaterJet::EDITOR)
+            {
+                const sector_t *s = GetSubsector(t->x, t->y)->sector;
+                const angle_t way = angle_t(t->angle * (4294967296.0 / 360));
+                WaterJet jet;
+                jet.x = t->x;
+                jet.y = t->y;
+                jet.z = float(t->height) + s->FloorAt(t->x, t->y).Float();
+                jet.ahead_x = Cos(way).Float();
+                jet.ahead_y = Sin(way).Float();
+                jet.fall = safe::load_u8(t->args, 5, 0) * 8.0f;
+                while (WaterJet::GRAVITY * jet.down * jet.down < 2 * jet.fall)
+                    jet.down += 0.5f;
+                if (const int half = safe::load_u8(t->args, 5, 1))
+                    jet.half = half;
+                jets.push_back(jet);
+                continue;
+            }
             if (ednum == EN_ZDOOM_FOUNTAIN)
             {
                 fountains.push_back(vec_t<fixed_t>(fixed_t(t->x), fixed_t(t->y), GetSubsector(t->x, t->y)->sector->FloorAt(t->x, t->y) + fixed_t(t->height)));
@@ -811,6 +831,8 @@ void Map::LoadLineDefs(int lump)
             {
                 case 121:                                          // Line_SetIdentification
                     ld->lineid = ld->args[0] + (ld->args[4] << 8); // high byte is a ZDoom extension
+                    if (safe::load_u8(ld->args, 5, 1) & 32) // the middle texture is solid.  Its height is our own extension
+                        ld->rail = safe::load_u8(ld->args, 5, 3);
                     ld->special = 0;
                     break;
 

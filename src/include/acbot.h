@@ -120,6 +120,7 @@ class ACBot : public BotAI
     vec_t<fixed_t> AssaultGoal(const PlayerInfo *p) const;
     vec_t<fixed_t> AssaultWatch(const PlayerInfo *p) const;
     void LookOut(const PlayerInfo *p);
+    angle_t Apart(const PlayerInfo *p, angle_t way) const;
     bool DoorMoves(angle_t way) const;
     vec_t<fixed_t> flag_goal; ///< where to, looked up now and then
     vec_t<fixed_t> flag_last; ///< where it was a tic ago

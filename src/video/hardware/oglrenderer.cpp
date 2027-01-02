@@ -3510,7 +3510,7 @@ void OGLRenderer::Render3DView(Actor *pov)
 
     if (cv_splats.value)
         DrawAllSplats();
-    if (!mp->fountains.empty())
+    if (!mp->fountains.empty() || !mp->jets.empty())
         DrawFountains();
 
     // Draw all blob shadows in one final pass after all floor geometry is in

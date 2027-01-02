@@ -195,6 +195,7 @@ class Map
     void SetupSlopes();
     void AlignPlane(const struct line_t &line, struct sector_t *s, const struct sector_t *to, bool floor);
     std::vector<vec_t<fixed_t>> fountains; ///< white particles
+    std::vector<WaterJet> jets;
     void SetupStacks(const std::vector<const struct mapthing_t *> &uppers, const std::vector<const struct mapthing_t *> &lowers);
 
     Thinker
@@ -264,14 +265,14 @@ class Map
     void AssaultFell(const PlayerInfo *p, PlayerInfo *by);
     /// Attackers stay at their start until the attack begins, also where no gate is in the way.
     bool AssaultHolds(const class PlayerPawn *w) const;
-    bool InRing(const PlayerInfo *p, const vec_t<fixed_t> &post) const;
+    bool InRing(const PlayerInfo *p, int goal);
     bool AssaultGun(const PlayerInfo *p, vec_t<fixed_t> &at); ///< where they come back, if it lies there and they have none
     //@}
 
   private:
     void AssaultRound(int round);
     void AssaultAfresh(PlayerInfo *p); ///< back to the place of their side
-    assault::Start AssaultBase(int side, int next); ///< where a side comes back while that goal is fought for
+    assault::Start AssaultBase(int side, int next); ///< where a side begins or comes back while that goal is fought for
     void AssaultArm(PlayerInfo *p);
     vec_t<fixed_t> SupplyPlace(const assault::Start &base, int n);
     void AssaultSupplies(const assault::Start &base, bool there); ///< lays out what is missing, or takes it away

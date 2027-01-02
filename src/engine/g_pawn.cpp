@@ -1056,7 +1056,7 @@ void PlayerPawn::Move()
             fly_zspeed = 10;
         else if (eflags & MFE_UNDERWATER)
             // TODO: goub gloub when push up in water
-            vel.z = 0.5f;
+            vel.z = game.demoversion >= LEGACY_VERSION && subsector->sector->ffloors ? 5.0f : 0.5f;
         else if (onground && (game.mode == gm_hexen ? jump_tics == 0 : !jumpdown) &&
                  cv_jumpspeed.value) // can't jump while in air or while jumping
         {

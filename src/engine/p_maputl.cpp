@@ -37,6 +37,7 @@
 #include "p_polyobj.h"
 #include "r_sky.h"
 
+#include "safe/bytes.h"
 #include "tables.h"
 #include "z_zone.h"
 
@@ -619,6 +620,36 @@ void line_opening_t::SubtractFromOpening(const Actor *a, sector_t *s, fixed_t x,
 #endif
 }
 
+bool line_opening_t::SubtractRail(const Actor *a, const line_t *l)
+{
+    fixed_t low, high;
+    if (!l->rail || a->flags & MF_MISSILE || !P_RailHeights(l, low, high))
+        return false;
+    if (a->Feet() + a->height / 2 >= (low + high) / 2)
+    {
+        if (high <= bottom)
+            return false;
+        bottom = high;
+    }
+    else
+    {
+        if (low >= top)
+            return false;
+        top = low;
+        top_sky = false;
+    }
+    return true;
+}
+
+bool P_RailHeights(const line_t *l, fixed_t &low, fixed_t &high)
+{
+    if (!l->rail || !l->frontsector || !l->backsector)
+        return false;
+    low = max(l->frontsector->floorheight, l->backsector->floorheight) + (*safe::item(l->sideptr, 2, 0))->rowoffset;
+    high = low + int(l->rail);
+    return true;
+}
+
 static line_opening_t Opening;
 
 /// Sets Opening to the window through a two sided line.
@@ -635,6 +666,7 @@ line_opening_t *line_opening_t::Get(line_t *line, Actor *thing)
 
     Opening.SubtractFromOpening(thing, line->frontsector);
     Opening.SubtractFromOpening(thing, line->backsector);
+    Opening.SubtractRail(thing, line);
 
     return &Opening;
 }

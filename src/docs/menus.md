@@ -169,7 +169,7 @@ far it is, with marks at the thirds that stay. Between the rounds a page says wh
 second has to do (`engine/menu/assault_screens.cpp`). `engine/assault.cpp`
 has the rules, [console.md](console.md) the settings, [editing.md](editing.md#new-thing-types) what a level can mark.
 The page with the rules asks for the goals on the way, the seconds for each, how long the defenders get ready, the minutes per
-goal and how long defenders stay away. The end screen says who won with how many goals, or who was faster, and when each
+goal, how long everybody waits to come back, and with which weapons. The end screen says who won with how many goals, or who was faster, and when each
 side took which. Bots play both
 sides (`engine/bots/b_assault.cpp`): up to three attackers go into the ring while the others stand guard around it, and the
 defenders stand around the goal, watch the way that the attackers come, and go into the ring when somebody is at work there.

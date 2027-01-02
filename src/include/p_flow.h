@@ -29,6 +29,22 @@ enum waterkind_t
     WATER_FALL = 4,  ///< falls: its sides run down
 };
 
+/// Water that shoots out of a wall and comes down as drops: thing 5180.
+struct WaterJet
+{
+    enum
+    {
+        EDITOR = 5180
+    };
+    float x = 0, y = 0, z = 0; ///< the middle of the opening
+    float ahead_x = 0, ahead_y = 0; ///< where it goes
+    float fall = 0;            ///< how deep the water is below it that it falls into
+    float down = 0;            ///< how many tics that takes
+    float half = 60;           ///< half its width
+
+    static constexpr float SPEED = 4.3f, GRAVITY = 0.6f; ///< units and tics
+};
+
 /// A ring that spreads on still water from where something touched it.
 struct WaterRing
 {

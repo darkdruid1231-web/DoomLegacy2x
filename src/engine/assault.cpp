@@ -195,9 +195,9 @@ static std::vector<vec_t<fixed_t>> FindGoals(BotNav *nav, const vec_t<fixed_t> &
         for (int i = max(after + 7, mid - reach); i <= mid + reach && i < steps; i++)
         {
             const vec_t<fixed_t> pos = nav->Pos(way.at(i));
-            bool apart = P_XYdist(pos, nav->Pos(last)) >= 4 * dom::RING && P_XYdist(pos, from) >= 4 * dom::RING;
+            bool apart = P_XYdist(pos, nav->Pos(last)) >= 2 * RING + 64 && P_XYdist(pos, from) >= 2 * RING + 64;
             for (const vec_t<fixed_t> &g : goals)
-                apart &= P_XYdist(pos, g) >= 4 * dom::RING;
+                apart &= P_XYdist(pos, g) >= 2 * RING + 64;
             const int good = Room(nav, pos) * 8 - abs(i - mid);
             if (apart && good > most)
             {
@@ -511,26 +511,31 @@ void Map::AssaultFell(const PlayerInfo *p, PlayerInfo *by)
         }
         match.Set(p->number, m);
     }
-    match.Wait(p->number, maptic + (p->team == match.Attacker() ? int(BACK) : cv_assaultwait.value * TICRATE));
+    match.Wait(p->number, maptic + cv_assaultwait.value * TICRATE);
     // an attacker at work is one that has been stopped
-    if (by && by->team != p->team && p->team == match.Attacker() && InRing(p, posts.at(match.next).pos))
+    if (by && by->team != p->team && p->team == match.Attacker() && InRing(p, match.next))
         by->returns++;
 }
 
-bool Map::InRing(const PlayerInfo *p, const vec_t<fixed_t> &post) const
+/// Also of a post of domination.
+bool Map::InRing(const PlayerInfo *p, int goal)
 {
-    if (!p->pawn || P_XYdist(p->pawn->pos, post) > dom::RING)
+    const vec_t<fixed_t> middle = posts.at(goal).pos;
+    DActor *const mo = posts.at(goal).mo;
+    const fixed_t far_off = p->pawn ? P_XYdist(p->pawn->pos, middle) : fixed_t(RING + 1);
+    if (far_off > (match.On() ? int(RING) : int(dom::RING)))
         return false;
-    const int up = (p->pawn->pos.z - post.z).floor();
-    return up >= -dom::LOW && up <= dom::HIGH;
+    const int up = (p->pawn->pos.z - middle.z).floor();
+    // not from the next room
+    return up >= -dom::LOW && up <= dom::HIGH && (far_off <= dom::RING || !mo || CheckSight(p->pawn, mo));
 }
 
-/// At the place of their side, or somewhere around it that they could walk to.
+/// The defenders begin at the first goal and come back at the last one.  At the place of their side, or somewhere around it that they could walk to.
 Start Map::AssaultBase(int side, int next)
 {
     const int ahead = min(next, match.goals - 1);
     if (side == match.Defender())
-        return match.defend.at(ahead);
+        return match.defend.at(match.phase == READY ? 0 : match.defend.size() - 1);
     if (next <= 0)
         return match.begin;
     const vec_t<fixed_t> won = posts.at(next - 1).pos, to = posts.at(ahead).pos;
@@ -699,13 +704,12 @@ void Map::AssaultTicker()
         match.used++;
         match.clock = max(0, match.clock - 1);
         const int goal = match.next;
-        const vec_t<fixed_t> place = posts.at(goal).pos;
         const PlayerInfo *taking = NULL; // the first of them
         int in = 0, against = 0;
         for (size_t i = 0; i < players.size(); i++)
         {
             const PlayerInfo *p = players.at(i);
-            if (!ctf::Alive(p, this) || !sides::Real(p->team) || !InRing(p, place))
+            if (!ctf::Alive(p, this) || !sides::Real(p->team) || !InRing(p, goal))
                 continue;
             if (p->team != attacker)
                 against++;
@@ -725,7 +729,7 @@ void Map::AssaultTicker()
             for (size_t i = 0; i < players.size(); i++)
             {
                 PlayerInfo *p = players.at(i);
-                if (ctf::Alive(p, this) && p->team == attacker && InRing(p, place))
+                if (ctf::Alive(p, this) && p->team == attacker && InRing(p, goal))
                     p->captures++;
             }
             match.done.at(match.round).Take(match.used);

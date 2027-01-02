@@ -4,11 +4,12 @@
 A player stands on the bed of the river in The Dam, which is brown, in both renderers.  Near the feet it has
 to be brown and not the blue of the water, and far away everything has to be blue, or green in OpenGL, where
 a river is murkier.  In the pond at the start there is the brown cliff on the other bank in the water, not
-only blue.  A barrel that falls into it makes a ring, and a column that stands in it is seen twice.
+only blue.  The pool of the reactor hurts, and one gets out of it.  A barrel that falls into it makes a ring, and a column that stands in it is seen twice.
 
 Usage: run_water.py <DOOM1.WAD> <2x dir> <resources>
 """
 import os
+import re
 import struct
 
 import dltest
@@ -84,7 +85,20 @@ def changed(a, b, x0, y0, x1, y1):
     return 100 - 100 * same // n
 
 
-river, pond = level("river", 16100, 4200, 180), level("pond", 3200, 5900, 280)
+pool, work = level("pool", 11560, 2000, 90), os.path.join(T, "pool_work")
+os.mkdir(work)
+dltest.run([dltest.exe(d2), "-headless", "-nosound", "-nomonsters", "-iwad", iwad, "-file", dltest.legacy_wad(d2), pool,
+            "-warp", "911", "-statedump", os.path.join(work, "dump.txt"), "-keys", "wait:20 pad:1:deck wait:60 "
+            "pad:1:lt:32767 wait:60 pad:1:ly:-32768 wait:60 pad:1:ly:0 quit"],
+           cwd=work, log=os.path.join(work, "run.log"), limit=100, env=dltest.environment(work))
+with open(os.path.join(work, "dump.txt")) as f:
+    me = [list(map(float, x.split())) for x in re.findall(r"^M 1 (.*)$", f.read(), re.M)]
+print("pool: from height %d to %d, health %d" % (min(m[2] for m in me), me[-1][2], me[-1][3]))
+if me[-1][3] > 80:
+    dltest.fail("the pool of the reactor does not hurt")
+if me[-1][2] < 110:
+    dltest.fail("no way out of the pool of the reactor")
+river, pond = level("river", 15889, 5437, 180), level("pond", 3200, 5900, 280)
 barrel = level("barrel", 3200, 5900, 280, (3250, 5720, 150, 2035))
 column, alone = level("column", 3250, 6100, 280, (3190, 5620, 0, 48)), level("alone", 3250, 6100, 280)
 done = 0

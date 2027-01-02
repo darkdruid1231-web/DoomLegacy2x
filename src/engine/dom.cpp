@@ -14,6 +14,7 @@
 #include <climits>
 
 #include "doomdef.h"
+#include "assault.h"
 #include "b_nav.h"
 #include "chat.h"
 #include "command.h"
@@ -242,17 +243,31 @@ void Map::ChoosePosts()
 
 void Map::SpawnPosts()
 {
+    const int ring = match.On() ? int(assault::RING) : int(RING);
+    // none behind a wall
+    std::vector<int> open;
+    for (size_t n = 0; n < posts.size(); n++)
+        for (int i = 0; i < LAMPS; i++)
+        {
+            const vec_t<fixed_t> from = posts.at(n).pos;
+            const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
+            vec_t<fixed_t> at(from.x + Cos(a) * ring, from.y + Sin(a) * ring, from.z);
+            at.z = BotNav::FloorUnder(this, at);
+            open.push_back(!match.On() || BotNav::Reaches(this, from, at));
+        }
+    size_t lamp = 0;
     for (Post &p : posts)
     {
         p.mo = SpawnDActor(p.pos.x, p.pos.y, p.pos.z, MT_DOMPOST);
         for (int i = 0; i < LAMPS; i++)
         {
+            const bool free = open.at(lamp++) != 0;
             const angle_t a = angle_t(i) * (angle_t(0x80000000u) / (LAMPS / 2));
-            const fixed_t x = p.pos.x + Cos(a) * int(RING), y = p.pos.y + Sin(a) * int(RING);
+            const fixed_t x = p.pos.x + Cos(a) * ring, y = p.pos.y + Sin(a) * ring;
             // on the floor there, and none where the floor is another storey
             const fixed_t z = BotNav::FloorUnder(this, vec_t<fixed_t>(x, y, p.pos.z));
             const int up = (z - p.pos.z).floor();
-            if (up < -LOW || up > LOW)
+            if (up < -LOW || up > LOW || !free)
                 continue;
             p.lamp[i] = SpawnDActor(x, y, z, MT_DOMPOST);
             p.lamp[i]->SetState(&states[S_DOMLAMP]);
