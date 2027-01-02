@@ -691,12 +691,17 @@ static videosize_t Nearest(const std::vector<videosize_t> &sizes, videosize_t to
 
 static std::string ShapeName(int shape)
 {
-    static const std::pair<int, const char *> names[] = {{5, "5:4"},    {4, "4:3"},   {3, "3:2"},  {10, "16:10"},
-                                                         {16, "16:9"}, {21, "21:9"}, {32, "32:9"}};
-    for (const auto &n : names)
-        if (n.first == shape)
-            return n.second;
-    return "Other";
+    switch (shape)
+    {
+        case 3: return "3:2";
+        case 4: return "4:3";
+        case 5: return "5:4";
+        case 10: return "16:10";
+        case 16: return "16:9";
+        case 21: return "21:9";
+        case 32: return "32:9";
+        default: return "Other";
+    }
 }
 
 static std::string SizeName(videosize_t s) { return std::to_string(s.w) + " x " + std::to_string(s.h); }
@@ -1151,6 +1156,9 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Var("Button names", cv_menubuttons,
                             "Automatic follows what you touched last. The names in the bar at the bottom change "
                             "with it."));
+            r.push_back(Var("Console key", cons_key,
+                            "Whether the key below Esc opens the console, where commands are typed. Automatic: not on "
+                            "a Steam Deck. Any button of a controller closes the console."));
             break;
 
         case TAB_MORE:

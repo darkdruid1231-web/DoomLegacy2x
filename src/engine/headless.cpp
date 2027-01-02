@@ -30,6 +30,7 @@
 
 #include "cl_splitscreen.h"
 #include "command.h"
+#include "console.h"
 #include "d_event.h"
 #include "i_pad.h"
 #include "keys.h"
@@ -452,7 +453,7 @@ void PostKeys()
     if (!last.empty())
     {
         printf("KEY %s -> %s\n", last.c_str(),
-               (Menu::Describe() + G_DescribeMaps() + chat::Describe()).c_str());
+               (Menu::Describe() + G_DescribeMaps() + chat::Describe() + (con.Typing() ? " console" : "")).c_str());
         fflush(stdout);
         last.clear();
     }
@@ -517,6 +518,8 @@ void PostKeys()
         keys.push_back(KEY_F5);
     else if (word == "f6")
         keys.push_back(KEY_F6);
+    else if (word == "console")
+        keys.push_back(KEY_CONSOLE);
     else if (word == "bs")
         keys.push_back(KEY_BACKSPACE);
     else if (!I_PointerScript(word))

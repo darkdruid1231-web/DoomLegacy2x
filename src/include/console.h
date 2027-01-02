@@ -127,6 +127,9 @@ class Console
     /// client init
     void Init();
 
+    /// whether the key opens the console, or closes it
+    bool TogglesOn(int key) const;
+
     /// change console state (on/off)
     void Toggle(bool forceoff = false);
 
@@ -147,6 +150,9 @@ class Console
 
     /// returns true if the console panel is currently visible (sliding in or fully open)
     bool IsOpen() const { return con_height > 0; }
+
+    /// returns true if what is typed goes to the console
+    bool Typing() const { return active; }
 
     /// wrapper
     friend void CONS_PrintText(const char *txt, bool onscreen, bool message);

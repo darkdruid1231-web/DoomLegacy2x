@@ -706,7 +706,7 @@ foreach(_s lan address noanswer screen modern modern_noanswer)
 endforeach()
 
 # The modern menus: keyboard, mouse, controller, the switch to the classic ones.
-foreach(_s keys mouse pad style small demo look episodes lobby hosting flags posts goals match frags minute buttons video)
+foreach(_s keys mouse pad style small demo look episodes lobby hosting flags posts goals match frags minute buttons console video)
   add_test(NAME modern_menus_${_s}
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/parity/run_modern_menus.py
           ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${_s})
