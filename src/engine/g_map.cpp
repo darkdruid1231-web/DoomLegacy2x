@@ -35,6 +35,8 @@
 #include "g_mapinfo.h"
 #include "g_umapinfo.h"
 #include "g_pawn.h"
+#include "b_bot.h"
+#include "safe/bytes.h"
 #include "g_player.h"
 
 #include "command.h"
@@ -121,6 +123,11 @@ Map::Map(MapInfo *i)
 Map::~Map()
 {
     automap.Forget(this);
+
+    // The next map may be running before the bots think again (the second round of assault).
+    for (int i = 0; i < NUM_LOCALPLAYERS; i++)
+        if (safe::item(LocalPlayers, NUM_LOCALPLAYERS, i)->ai && safe::item(LocalPlayers, NUM_LOCALPLAYERS, i)->ai->In(this))
+            safe::item(LocalPlayers, NUM_LOCALPLAYERS, i)->ai->ForgetMap();
 
     // actors that outlive the map (player pawns) must not keep iterators into the lists
     for (int c = 0; c < CL_COUNT; c++)
