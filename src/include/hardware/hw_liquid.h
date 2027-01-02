@@ -36,6 +36,9 @@ class LiquidSurfaces
     /// \param color_only the framebuffer has normals and albedo too: they stay as they are
     void Light(const int (&port)[4], float time, const LiquidMap &map, bool color_only);
 
+    /// Where somebody waded through algae, for Begin.
+    void Trail(const std::vector<WaterRing> &steps, float time, float eye_x, float eye_y);
+
     /// Begins them: everything else that is opaque has been drawn.  Returns false if the chip cannot.
     /// \param port x, y, width and height of the view in the framebuffer
     /// \param time in seconds
@@ -77,10 +80,10 @@ class LiquidSurfaces
     std::vector<int> pictures; ///< the liquid on each
     unsigned prog = 0, glow_prog = 0; ///< the GLSL programs
     bool tried = false, new_shore = false, new_light = false;
-    unsigned depth_tex = 0, scene_tex = 0, noise_tex = 0, shore_tex = 0, light_tex = 0;
+    unsigned depth_tex = 0, scene_tex = 0, noise_tex = 0, shore_tex = 0, light_tex = 0, step_tex = 0;
     int glow_grid = -1, glow_port = -1, glow_fog = -1, glow_time = -1;
     int scene_w = 0, scene_h = 0;
-    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1, at_rings = -1, at_many = -1, at_fall = -1;
+    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1, at_rings = -1, at_many = -1, at_fall = -1, at_trail = -1;
 };
 
 #endif

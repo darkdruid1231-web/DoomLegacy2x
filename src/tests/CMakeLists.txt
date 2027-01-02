@@ -1426,6 +1426,11 @@ add_test(NAME liquids
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_liquids.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(liquids PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# swamp - algae break up where the player wades (off screen, shareware Heretic).
+add_test(NAME swamp
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_swamp.py ${CMAKE_BINARY_DIR})
+set_tests_properties(swamp PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # gl_sky - the sky looks the same in both renderers (off screen).
 add_test(NAME gl_sky
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_sky.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

@@ -57,6 +57,7 @@ void Map::SpawnWaterFlows()
 {
     flows.clear();
     rings.clear();
+    trail.clear();
     for (int i = 0; i < numsectors; i++)
         for (const ffloor_t *f = safe::item(sectors, numsectors, i)->ffloors; f; f = f->next)
             if (f->flags & FF_SWIMMABLE)
@@ -136,7 +137,7 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
     const int pool = liquids.PoolOf(here->number);
     if (pool >= 0 && pos.z <= here->floorheight + 8)
     {
-        if (liquids.Pool(pool).liquid != LIQUID_LAVA && liquids.Pool(pool).place != LiquidMap::RIVER)
+        if (liquids.Pool(pool).liquid != LIQUID_LAVA && (liquids.Pool(pool).place != LiquidMap::RIVER || liquids.Pool(pool).liquid == LIQUID_SWAMP))
             AddRing(here->number, pos, strength);
         return;
     }
@@ -150,6 +151,29 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
         AddRing(f->secnum, pos, strength);
         return;
     }
+}
+
+void Map::Wade(const vec_t<fixed_t> &pos)
+{
+    if (!liquids.swamp)
+        return;
+    const sector_t *here = GetSubsector(pos.x, pos.y)->sector;
+    const int pool = liquids.PoolOf(here->number);
+    if (pool < 0 || liquids.Pool(pool).liquid != LIQUID_SWAMP || pos.z > here->floorheight + 8)
+        return;
+    WaterRing step;
+    step.sector = here->number;
+    step.x = pos.x.Float();
+    step.y = pos.y.Float();
+    step.strength = 1;
+    step.born = maptic;
+    // a step every few units is enough
+    for (size_t i = trail.size() > 32 ? trail.size() - 32 : 0; i < trail.size(); i++)
+        if (trail.at(i).born + TICRATE > maptic && std::hypot(trail.at(i).x - step.x, trail.at(i).y - step.y) < 10)
+            return;
+    while (trail.size() >= LiquidMap::STEPS || (!trail.empty() && trail.at(0).born + LiquidMap::TRAIL * TICRATE < maptic))
+        trail.erase(trail.begin());
+    trail.push_back(step);
 }
 
 bool OriginalArt(const std::string &name, int lump)

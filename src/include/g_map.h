@@ -130,7 +130,9 @@ class Map
     const WaterFlow &Flow(int control) const; ///< by control sector
     void SpawnWaterFlows();
     std::vector<WaterRing> rings; ///< on them, the oldest first
+    std::vector<WaterRing> trail; ///< where somebody waded through algae, the oldest first
     void Ripple(const vec_t<fixed_t> &pos, float strength); ///< something touches the water here, if there is some
+    void Wade(const vec_t<fixed_t> &pos); ///< somebody moves here: algae give way
     void AddRing(int sector, const vec_t<fixed_t> &pos, float strength);
     void AddWaterFlow(int control, int said);
     LiquidMap liquids; ///< those on its floors
