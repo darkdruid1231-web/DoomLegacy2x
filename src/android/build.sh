@@ -112,6 +112,8 @@ for abi in "$@"; do
     mkdir -p "$out/jniLibs/$abi"
     cp "$lib"/lib/lib{SDL3,SDL3_mixer,fluidsynth}.so "$out/jniLibs/$abi/"
     cp "$(find "$out/$abi/game" -name libmain.so)" "$out/jniLibs/$abi/"
+    # names of functions stay, for crash reports
+    "$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-debug "$out/jniLibs/$abi"/*.so
 done
 
 [ -n "$game" ] || exit 0
