@@ -94,9 +94,10 @@ adb shell wm size 1080x2316
 
 sleep 20 # a system that has just started still changes its settings, and that restarts apps
 
-# the title, then the menu with a tap
+# the title, then the menu with a tap.  Do not wait so long that the demo starts:
+# a map load on the emulator can sit for tens of seconds and ignore the tap.
 start_game
-sleep 35
+sleep 8
 running "while it started"
 wait_drawn title 60
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$out/title.png').size)")
@@ -107,7 +108,7 @@ echo "the screen is $w x $h"
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
 adb shell input tap $(at 500 500)
 adb shell input keyevent KEYCODE_ENTER
-wait_changed title menu 30
+wait_changed title menu 45
 running "in the menu"
 python3 - "$out/menu.png" <<'P' # a padded row pitch shears every later row sideways
 import sys
