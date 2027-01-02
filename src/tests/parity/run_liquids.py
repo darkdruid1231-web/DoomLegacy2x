@@ -16,6 +16,7 @@ import dltest
 iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
 T = dltest.workdir()
 W, H = 320, 200
+WALLS = range(W * H * 3 // 10, W * H // 2)
 LOW = range(W * H * 2 // 3, W * H * 9 // 10)  # the pixels of the floor before the player's feet
 
 
@@ -91,6 +92,17 @@ if moved < 5:
 if blue and (differ("water, off", "water") < 40 or differ("water", "water, later") < 3):
     dltest.fail("the water looks as before, or stands still: %.0f%%, %.1f%%" %
                 (differ("water, off", "water"), differ("water", "water, later")))
+
+
+def tint(name):
+    """how green the walls beside the acid are"""
+    red, green, other = (sum(pictures[name][3 * i + k] for i in WALLS) for k in range(3))
+    return 2.0 * green / max(1, red + other)
+
+
+print("walls: green x %.2f, %.2f with the light of the acid" % (tint("off"), tint("on")))
+if tint("on") < tint("off") + 0.03:
+    dltest.fail("the acid throws no light on the walls")
 if kept > 0.5:
     dltest.fail("the picture of a WAD was replaced")
 print("PASS")

@@ -188,13 +188,15 @@ static const char acid_src[] =
     "    return mix(c, vec3(0.30, 0.55, 0.14) * (0.35 + 0.6 * light), scum * 0.5);\n"
     "}\n";
 
-static const char water_src[] =
-    "// the light that waves gather on the bed\n"
-    "float Web(vec2 p) {\n"
-    "    float t = uTime * 0.8, a = Noise(p + t * 0.35).x - Noise(p * 1.1 - t * 0.3 + 9.0).x;\n"
+static const char web_src[] =
+    "// light that waves gather into lines\n"
+    "float Web(vec2 p, float t) {\n"
+    "    float a = Noise(p + t * 0.35).x - Noise(p * 1.1 - t * 0.3 + 9.0).x;\n"
     "    float b = Noise(p * 1.9 - t * 0.4 + 4.0).x - Noise(p * 1.7 + t * 0.45 + 2.0).x;\n"
     "    return pow(1.0 - min(1.0, abs(a) * 3.2), 5.0) + 0.7 * pow(1.0 - min(1.0, abs(b) * 3.2), 5.0);\n"
-    "}\n"
+    "}\n";
+
+static const char water_src[] =
     "// drops fall into a pond now and then, each into a square of its own\n"
     "vec2 Drops(vec2 w) {\n"
     "    vec2 p = w / 340.0, i = floor(p), sum = vec2(0.0);\n"
@@ -232,7 +234,7 @@ static const char water_src[] =
     "    vec3 body = mix(mix(vec3(0.07, 0.25, 0.28), vec3(0.010, 0.055, 0.115), deep),\n"
     "                    mix(vec3(0.022, 0.085, 0.205), vec3(0.004, 0.016, 0.070), smoothstep(0.0, 90.0, shore)), blue);\n"
     "    body *= (0.45 + 1.1 * light) * (1.0 + dot(slope, ahead) * 3.2);\n"
-    "    float bed = Web((w + slope * 90.0) / 46.0) * (uPlace == 0 ? 1.0 - deep * 0.75 : (1.0 - deep) * (1.0 - deep) * 0.6);\n"
+    "    float bed = Web((w + slope * 90.0) / 46.0, uTime * 0.8) * (uPlace == 0 ? 1.0 - deep * 0.75 : (1.0 - deep) * (1.0 - deep) * 0.6);\n"
     "    bed *= (1.0 - seen.a) * smoothstep(900.0, 200.0, far_off);\n"
     "    body += bed * mix(vec3(0.05, 0.17, 0.17), vec3(0.025, 0.085, 0.19), blue) * light;\n"
     "    vec3 c = mix(body, seen.rgb, seen.a);\n"
@@ -312,7 +314,72 @@ static const char main_src[] =
     "    gAlbedo = vec4(color * mix(1.0, 0.3, glow), 1.0); // what shines by itself takes less light\n"
     "}\n";
 
-/// One of the two parts of the program.
+static const char glow_vert_src[] =
+    "#version 330 compatibility\n"
+    "void main() { gl_Position = vec4(gl_Vertex.xy, 0.0, 1.0); }\n";
+
+static const char glow_src[] =
+    "#version 330 compatibility\n"
+    "layout(location=0) out vec4 fragColor;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform sampler2D uScene;\n"
+    "uniform sampler2D uLight;  // how far it is to a pool, its height, liquid and place\n"
+    "uniform sampler2D uNoise;\n"
+    "uniform vec4 uGrid;\n"
+    "uniform vec4 uPort;\n"
+    "uniform float uFog;\n"
+    "uniform float uTime;\n";
+
+static const char glow_main_src[] =
+    "void main() {\n"
+    "    vec2 uv = (gl_FragCoord.xy - uPort.xy) / uPort.zw;\n"
+    "    float d = texture(uDepth, uv).r;\n"
+    "    vec4 eye = gl_ProjectionMatrixInverse * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);\n"
+    "    eye /= eye.w;\n"
+    "    vec3 p = (gl_ModelViewMatrixInverse * vec4(eye.xyz, 1.0)).xyz, face = cross(dFdx(p), dFdy(p));\n"
+    "    if (d >= 1.0) discard;\n"
+    "    face = normalize(face + vec3(0.0, 0.0, 1e-6));\n"
+    "    // beside the wall, not in it.  Spots behind it know of no light and do not count.\n"
+    "    vec2 g = ((p.xy + face.xy * 12.0) * uGrid.zw + uGrid.xy) * vec2(textureSize(uLight, 0)) - 0.5, f = fract(g);\n"
+    "    float sum = 0.0, part = 0.0;\n"
+    "    vec4 pool = vec4(1e5);\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "        ivec2 k = ivec2(i & 1, i >> 1), at = ivec2(floor(g)) + k;\n"
+    "        if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, textureSize(uLight, 0)))) continue;\n"
+    "        vec4 l = texelFetch(uLight, at, 0);\n"
+    "        if (l.r > 9000.0) continue;\n"
+    "        float w = (k.x == 1 ? f.x : 1.0 - f.x) * (k.y == 1 ? f.y : 1.0 - f.y);\n"
+    "        sum += l.r * w;\n"
+    "        part += w;\n"
+    "        if (l.r < pool.r) pool = l;\n"
+    "    }\n"
+    "    if (part < 0.3 || p.z < pool.g - 24.0) discard;\n"
+    "    float near = length(vec2(sum / part, p.z - pool.g));\n"
+    "    vec2 q = abs(face.z) > 0.5 ? p.xy : vec2(dot(p.xy, vec2(-face.y, face.x)), p.z);\n"
+    "    vec3 c = texture(uScene, uv).rgb, more;\n"
+    "    if (pool.b < 1.5) { // lava\n"
+    "        float g = pow(max(0.0, 1.0 - near / 420.0), 2.2);\n"
+    "        if (g <= 0.0) discard;\n"
+    "        g *= 0.8 + 0.2 * Noise(vec2(uTime * 1.7, dot(p.xy, vec2(0.004)))).x + 0.12 * Clouds(q / 90.0 + vec2(0.0, -uTime * 0.5), 3);\n"
+    "        more = c * vec3(1.35, 0.42, 0.03) * g + vec3(0.16, 0.035, 0.003) * g * g;\n"
+    "    } else if (pool.b < 2.5) { // acid\n"
+    "        float g = pow(max(0.0, 1.0 - near / 230.0), 2.0);\n"
+    "        if (g <= 0.0) discard;\n"
+    "        g *= 0.82 + 0.3 * Web(q / 70.0, uTime * 0.5);\n"
+    "        more = c * vec3(-0.12, 0.62, -0.02) * g + vec3(0.004, 0.05, 0.004) * g * g;\n"
+    "    } else { // water throws the light about that falls on it\n"
+    "        bool pond = pool.a < 0.5;\n"
+    "        float g = pond ? pow(max(0.0, 1.0 - near / 480.0), 0.9) : pow(max(0.0, 1.0 - near / 190.0), 1.5);\n"
+    "        if (g <= 0.0) discard;\n"
+    "        float web = Web((q + Slopes(q / 90.0 + uTime * 0.1) * 14.0) / mix(44.0, 70.0, min(1.0, near / 400.0)), uTime * 0.8);\n"
+    "        float light = min(1.0, 0.3 + dot(c, vec3(1.2)));\n"
+    "        more = c * g * (pond ? 1.3 : 0.9) * web * vec3(0.75, 1.0, 1.15) + (pond ? 0.13 : 0.02) * g * web * vec3(0.35, 0.7, 1.0) * light;\n"
+    "    }\n"
+    "    float clear = mix(1.0, clamp(exp(-gl_Fog.density * length(eye.xyz)), 0.0, 1.0), uFog);\n"
+    "    fragColor = vec4(c + more * clear, 1.0);\n"
+    "}\n";
+
+/// One of the two parts of a program.
 static GLuint Part(GLenum type, const std::string &source)
 {
     const GLuint part = safe::CreateShader(type);
@@ -321,12 +388,11 @@ static GLuint Part(GLenum type, const std::string &source)
     return part;
 }
 
-/// The program, or 0 if the chip does not take it.
-static GLuint Program()
+/// A program, or 0 if the chip does not take it.
+static GLuint Program(const std::string &vert_text, const std::string &frag_text)
 {
-    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src);
-    const GLuint frag = Part(GL_FRAGMENT_SHADER, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + WaterSurfaces::Waves() + lava_src +
-                                                     acid_src + water_src + main_src);
+    const GLuint vert = Part(GL_VERTEX_SHADER, vert_text);
+    const GLuint frag = Part(GL_FRAGMENT_SHADER, frag_text);
     const GLuint made = safe::CreateProgram();
     safe::AttachShader(made, vert);
     safe::AttachShader(made, frag);
@@ -402,7 +468,7 @@ void LiquidSurfaces::Learn(int picture, int liquid)
 
 void LiquidSurfaces::NewLevel()
 {
-    new_shore = true;
+    new_shore = new_light = true;
     pictures.clear();
 }
 
@@ -410,22 +476,27 @@ void LiquidSurfaces::ForgetGL()
 {
     if (prog)
         safe::DeleteProgram(prog);
-    prog = 0;
+    if (glow_prog)
+        safe::DeleteProgram(glow_prog);
+    prog = glow_prog = 0;
     tried = false;
     Forget(scene_tex);
     Forget(noise_tex);
     Forget(shore_tex);
+    Forget(light_tex);
     scene_w = scene_h = 0;
-    new_shore = true;
+    new_shore = new_light = true;
 }
 
 bool LiquidSurfaces::Ready()
 {
     if (tried)
-        return prog != 0;
+        return prog && glow_prog;
     tried = true;
-    prog = Program();
-    if (!prog)
+    prog = Program(vert_src, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + web_src + WaterSurfaces::Waves() +
+                                 lava_src + acid_src + water_src + main_src);
+    glow_prog = Program(glow_vert_src, std::string(glow_src) + tools_src + web_src + glow_main_src);
+    if (!prog || !glow_prog)
         return false;
     safe::UseProgram(prog);
     const GLuint id = prog;
@@ -442,6 +513,16 @@ bool LiquidSurfaces::Ready()
     at_liquid = safe::GetUniformLocation(id, "uLiquid");
     at_place = safe::GetUniformLocation(id, "uPlace");
     at_way = safe::GetUniformLocation(id, "uWay");
+    const GLuint light = glow_prog;
+    safe::UseProgram(light);
+    safe::Uniform1i(safe::GetUniformLocation(light, "uDepth"), 1);
+    safe::Uniform1i(safe::GetUniformLocation(light, "uScene"), 2);
+    safe::Uniform1i(safe::GetUniformLocation(light, "uLight"), 3);
+    safe::Uniform1i(safe::GetUniformLocation(light, "uNoise"), 4);
+    glow_grid = safe::GetUniformLocation(light, "uGrid");
+    glow_port = safe::GetUniformLocation(light, "uPort");
+    glow_fog = safe::GetUniformLocation(light, "uFog");
+    glow_time = safe::GetUniformLocation(light, "uTime");
     return true;
 }
 
@@ -471,6 +552,83 @@ void LiquidSurfaces::CopyScene(const int (&port)[4])
     safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, w, h);
 }
 
+void LiquidSurfaces::BindNoise()
+{
+    safe::ActiveTexture(GL_TEXTURE4);
+    if (!noise_tex)
+    {
+        noise_tex = NewTexture();
+        safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+        safe::TexPixels(256, 256, Dice());
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+}
+
+void LiquidSurfaces::Light(const int (&port)[4], float time, const LiquidMap &map, bool color_only)
+{
+    if (map.lights.empty() || !Ready())
+        return;
+    CopyScene(port);
+    safe::ActiveTexture(GL_TEXTURE3);
+    if (!light_tex)
+        light_tex = NewTexture();
+    safe::BindTexture(GL_TEXTURE_2D, light_tex);
+    if (new_light)
+    {
+        std::vector<float> px;
+        for (const LiquidMap::light_t &l : map.lights)
+        {
+            px.push_back(l.far_off);
+            px.push_back(l.height);
+            px.push_back(l.liquid);
+            px.push_back(l.place);
+        }
+        safe::TexPixels(map.columns, map.rows, px);
+        Smooth();
+        new_light = false;
+    }
+    BindNoise();
+    safe::ActiveTexture(GL_TEXTURE1);
+    safe::BindTexture(GL_TEXTURE_2D, depth_tex);
+    safe::ActiveTexture(GL_TEXTURE0);
+
+    const float fog = safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f;
+    safe::PushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT);
+    safe::Disable(GL_DEPTH_TEST);
+    safe::Disable(GL_BLEND);
+    safe::Disable(GL_ALPHA_TEST);
+    safe::Disable(GL_CULL_FACE);
+    safe::DepthMask(GL_FALSE);
+    const GLenum targets[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2};
+    if (color_only)
+        safe::DrawBuffers(1, targets);
+    const float wide = 1 / (map.cell * map.columns), high = 1 / (map.cell * map.rows);
+    float x = 0, y = 0, w = 0, h = 0;
+    for (const int v : port) // one after the other
+    {
+        x = y;
+        y = w;
+        w = h;
+        h = float(v);
+    }
+    safe::UseProgram(glow_prog);
+    safe::Uniform1f(glow_time, time);
+    safe::Uniform1f(glow_fog, fog);
+    safe::Uniform4f(glow_grid, -map.left * wide, -map.low * high, wide, high);
+    safe::Uniform4f(glow_port, x, y, w, h);
+    safe::Begin(GL_TRIANGLES);
+    safe::Vertex3f(-1, -1, 0);
+    safe::Vertex3f(3, -1, 0);
+    safe::Vertex3f(-1, 3, 0);
+    safe::End();
+    if (color_only)
+        safe::DrawBuffers(3, targets);
+    safe::PopAttrib();
+    ShaderProg::DisableShaders();
+}
+
 bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map, unsigned ripples)
 {
     if (!Ready() || map.spots.empty())
@@ -494,16 +652,7 @@ bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &ma
         Smooth();
         new_shore = false;
     }
-    safe::ActiveTexture(GL_TEXTURE4);
-    if (!noise_tex)
-    {
-        noise_tex = NewTexture();
-        safe::BindTexture(GL_TEXTURE_2D, noise_tex);
-        safe::TexPixels(256, 256, Dice());
-        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    }
-    safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+    BindNoise();
     safe::ActiveTexture(GL_TEXTURE5);
     safe::BindTexture(GL_TEXTURE_2D, ripples);
     safe::ActiveTexture(GL_TEXTURE1);
