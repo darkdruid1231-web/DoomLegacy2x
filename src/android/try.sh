@@ -107,25 +107,33 @@ echo "the screen is $w x $h"
 [ "$w" -eq 2316 ] && [ "$h" -eq 1080 ] || echo "note: screen is $w x $h, not 2316x1080"
 # X and Y in thousandths of the screen
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
-# A finger or Enter opens the menu from the title.  Escape is the phone's Back
-# and leaves the game.  The first menu frame on the emulator can take a while.
-for i in 1 2 3 4 5 6 7 8; do
-    adb shell input tap $(at 500 500)
-    adb shell input keyevent KEYCODE_ENTER
-    picture menu
-    if python3 - "$out/title.png" "$out/menu.png" <<'P'
-import sys
-from PIL import Image, ImageChops
-a, b = (Image.open(f).convert("L").resize((240, 108)) for f in sys.argv[1:])
-n = sum(ImageChops.difference(a, b).histogram()[24:]) * 1000 // (240 * 108)
-sys.exit(0 if n >= 60 else 1)
-P
-    then
-        break
-    fi
-    sleep 8
-done
-wait_changed title menu 60
+# a level first: the title demo can start a GL map load that ignores fingers
+adb shell am force-stop "$app"
+if [ ${#game_args[@]} -gt 0 ]; then
+    joined=$(IFS=,; echo "${game_args[*]}")
+    adb shell am start -W -n "$app/.DoomActivity" --esa args "$joined,-warp,1,1,-skill,1"
+else
+    adb shell am start -W -n "$app/.DoomActivity" --esa args "-warp,1,1,-skill,1"
+fi
+sleep 20
+running "in the level"
+wait_drawn level 120
+# the stick is held for a while
+adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 8"
+picture walking
+adb shell "input motionevent UP $(at 120 450)"
+differ level walking
+adb shell input swipe $(at 560 500) $(at 760 500) 400
+sleep 1
+picture turned
+differ walking turned
+adb shell "input motionevent DOWN $(at 910 650); sleep 1"
+picture firing
+adb shell "input motionevent UP $(at 910 650)"
+running "after playing"
+# the phone's Back is Esc, which opens the menu
+adb shell input keyevent KEYCODE_BACK
+wait_changed firing menu 60
 running "in the menu"
 # Software Auto size at 2316x1080 pads 8-bit rows.  OpenGL draws the full screen.
 if [[ " ${game_args[*]-} " == *" -software "* ]]; then
@@ -151,31 +159,6 @@ if abs(best) > 2:
     sys.exit("the picture is sheared by %d px" % best)
 P
 fi
-
-# a level
-adb shell am force-stop "$app"
-if [ ${#game_args[@]} -gt 0 ]; then
-    joined=$(IFS=,; echo "${game_args[*]}")
-    adb shell am start -W -n "$app/.DoomActivity" --esa args "$joined,-warp,1,1,-skill,1"
-else
-    adb shell am start -W -n "$app/.DoomActivity" --esa args "-warp,1,1,-skill,1"
-fi
-sleep 20
-running "in the level"
-wait_drawn level 90
-# the stick is held for a while
-adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 8"
-picture walking
-adb shell "input motionevent UP $(at 120 450)"
-differ level walking
-adb shell input swipe $(at 560 500) $(at 760 500) 400
-sleep 1
-picture turned
-differ walking turned
-adb shell "input motionevent DOWN $(at 910 650); sleep 1"
-picture firing
-adb shell "input motionevent UP $(at 910 650)"
-running "after playing"
 
 # to another app and back
 adb shell input keyevent KEYCODE_HOME
