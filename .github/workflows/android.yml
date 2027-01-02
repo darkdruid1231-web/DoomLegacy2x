@@ -111,6 +111,9 @@ jobs:
       with:
         name: doomlegacy-android
         path: doomlegacy-android.apk
+        retention-days: 30
+        if-no-files-found: error
+        compression-level: 0
 
     - name: Upload the old one for the test
       uses: actions/upload-artifact@v5
@@ -119,8 +122,6 @@ jobs:
         path: old.apk
         retention-days: 1
         compression-level: 0
-        retention-days: 30
-        if-no-files-found: error
 
   play:
     needs: app
