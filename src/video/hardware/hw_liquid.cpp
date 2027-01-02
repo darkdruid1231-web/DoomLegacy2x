@@ -1,0 +1,415 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by DooM Legacy Team.
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief OpenGL: lava and acid that move.
+///
+/// Everything is worked out from the place in the level, so the surface goes on from one sector to the next
+/// and does not repeat every 64 units.
+
+#include "safe/gl.h"
+#include <GL/glew.h>
+
+#include "console.h"
+#include "hardware/hw_cast.h"
+#include "hardware/hw_liquid.h"
+#include "hardware/hw_water.h"
+#include "hardware/oglshaders.h"
+
+static const char vert_src[] =
+    "#version 330 compatibility\n"
+    "out vec3 v_eye;\n"
+    "out vec3 v_world;\n"
+    "out vec4 v_color;\n"
+    "void main() {\n"
+    "    v_eye = (gl_ModelViewMatrix * gl_Vertex).xyz;\n"
+    "    v_world = gl_Vertex.xyz;\n"
+    "    v_color = gl_Color;\n"
+    "    gl_Position = ftransform();\n"
+    "}\n";
+
+static const char head_src[] =
+    "#version 330 compatibility\n"
+    "layout(location=0) out vec4 fragColor;\n"
+    "layout(location=1) out vec4 gNormal;\n"
+    "layout(location=2) out vec4 gAlbedo;\n"
+    "uniform sampler2D uDepth;\n"
+    "uniform sampler2D uScene;\n"
+    "uniform sampler2D uShore;  // how far it is to the bank\n"
+    "uniform sampler2D uNoise;  // random numbers: one, and those to the right, above, and both\n"
+    "uniform vec4 uGrid;        // from the world to uShore\n"
+    "uniform float uFog;\n"
+    "uniform float uTime;\n"
+    "uniform int uLiquid;       // 1 lava, 2 acid\n"
+    "uniform int uPlace;        // 0 pond, 1 lake, 2 river\n"
+    "uniform vec2 uWay;         // along a river\n"
+    "in vec3 v_eye;\n"
+    "in vec3 v_world;\n"
+    "in vec4 v_color;\n";
+
+static const char tools_src[] =
+    "vec4 Dice(ivec2 i) { return texelFetch(uNoise, i & 255, 0); }\n"
+    "vec2 Two(ivec2 i) { return vec2(Dice(i).r, Dice(i + ivec2(101, 57)).r); }\n"
+    "// smooth noise and its slope\n"
+    "vec3 Noise(vec2 p) {\n"
+    "    vec2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);\n"
+    "    vec2 d = 30.0 * f * f * (f * (f - 2.0) + 1.0);\n"
+    "    vec4 n = Dice(ivec2(i));\n"
+    "    float k = n.r - n.g - n.b + n.a;\n"
+    "    return vec3(n.r + (n.g - n.r) * u.x + (n.b - n.r) * u.y + k * u.x * u.y,\n"
+    "                d * (n.gb - n.r + k * u.yx));\n"
+    "}\n"
+    "const mat2 TURN = mat2(1.6, 1.2, -1.2, 1.6);\n"
+    "// several sizes of it.  What is smaller than a pixel would only flicker.\n"
+    "float Clouds(vec2 p, int sizes) {\n"
+    "    float sum = 0.0, part = 0.5, pixel = max(length(dFdx(p)), length(dFdy(p)));\n"
+    "    for (int i = 0; i < sizes; i++) {\n"
+    "        float seen = clamp(1.6 - 2.0 * pixel, 0.0, 1.0);\n"
+    "        sum += part * (seen > 0.0 ? mix(0.5, Noise(p).x, seen) : 0.5);\n"
+    "        p = TURN * p + 7.3;\n"
+    "        part *= 0.5;\n"
+    "        pixel *= 2.0;\n"
+    "    }\n"
+    "    return sum + part;\n"
+    "}\n"
+    "vec2 Slopes(vec2 p) {\n"
+    "    vec2 sum = vec2(0.0);\n"
+    "    float part = 0.5, pixel = max(length(dFdx(p)), length(dFdy(p)));\n"
+    "    mat2 turned = mat2(1.0);\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "        sum += part * clamp(1.6 - 2.0 * pixel, 0.0, 1.0) * (Noise(p).yz * turned);\n"
+    "        p = TURN * p + 3.1;\n"
+    "        turned = TURN * turned;\n"
+    "        part *= 0.42;\n"
+    "        pixel *= 2.0;\n"
+    "    }\n"
+    "    return sum;\n"
+    "}\n"
+    "// plates that drift against each other: how far the edge is, and the number of the plate\n"
+    "vec2 Plates(vec2 p, float t) {\n"
+    "    vec2 i = floor(p), f = p - i, mine = vec2(0.0), middle = vec2(0.0);\n"
+    "    float best = 9.0, edge = 9.0;\n"
+    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
+    "        vec2 g = vec2(x, y), r = g + 0.5 + 0.38 * sin(t + 6.28 * Two(ivec2(i + g))) - f;\n"
+    "        float d = dot(r, r);\n"
+    "        if (d < best) { best = d; middle = r; mine = g; }\n"
+    "    }\n"
+    "    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {\n"
+    "        vec2 g = mine + vec2(x, y), r = g + 0.5 + 0.38 * sin(t + 6.28 * Two(ivec2(i + g))) - f, to = r - middle;\n"
+    "        if (dot(to, to) > 1e-5) edge = min(edge, dot(0.5 * (middle + r), normalize(to)));\n"
+    "    }\n"
+    "    return vec2(edge, Dice(ivec2(i + mine)).r);\n"
+    "}\n"
+    "// bubbles swell, burst and leave a ring: its slope, and the height of the bubble\n"
+    "vec3 Bubbles(vec2 p, float t, float rare) {\n"
+    "    vec2 i = floor(p), f = p - i;\n"
+    "    vec3 sum = vec3(0.0);\n"
+    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n"
+    "        vec2 g = vec2(x, y);\n"
+    "        ivec2 c = ivec2(i + g);\n"
+    "        float k = Dice(c + 29).r, turn = t / (3.0 + 5.0 * k) + k * 9.0, age = fract(turn);\n"
+    "        vec2 at = Two(c + int(turn) * 7);\n"
+    "        if (at.x < rare) continue;\n"
+    "        vec2 r = g + 0.2 + 0.6 * at - f;\n"
+    "        float d = length(r), size = 0.05 + 0.13 * k;\n"
+    "        if (age < 0.45) {\n"
+    "            size *= smoothstep(0.0, 0.45, age);\n"
+    "            if (d < size) {\n"
+    "                float high = sqrt(1.0 - d * d / (size * size));\n"
+    "                sum += vec3(-r / size * (1.0 - high * 0.3), high);\n"
+    "            }\n"
+    "        } else {\n"
+    "            float gone = (age - 0.45) / 0.55, off = (d - size - gone * 0.45) * 22.0;\n"
+    "            sum.xy -= r / max(d, 0.001) * exp(-off * off) * (1.0 - gone) * 0.5;\n"
+    "        }\n"
+    "    }\n"
+    "    return sum;\n"
+    "}\n";
+
+static const char lava_src[] =
+    "// the color of something as hot as this\n"
+    "vec3 Hot(float t) {\n"
+    "    t = clamp(t, 0.0, 1.0);\n"
+    "    return vec3(smoothstep(0.02, 0.5, t) * 1.25, pow(smoothstep(0.22, 0.98, t), 1.7) * 0.92,\n"
+    "                pow(smoothstep(0.7, 1.15, t), 2.0) * 0.7);\n"
+    "}\n"
+    "// a dark crust over what glows, in plates that creep\n"
+    "vec3 Lava(vec2 w, float shore, float light) {\n"
+    "    float t = uTime;\n"
+    "    vec2 q = (w - uWay * t * (uPlace == 0 ? 0.0 : 3.5)) / (uPlace == 0 ? 150.0 : 105.0);\n"
+    "    vec2 warp = vec2(Clouds(q + vec2(0.0, t * 0.035), 4), Clouds(q + vec2(5.2, -t * 0.03), 4)) - 0.5;\n"
+    "    vec2 plate = Plates(q * 1.25 + warp * 1.25, t * 0.05);\n"
+    "    float rough = Clouds(q * 3.4 + warp * 2.6 + t * 0.03, 5), fine = Clouds(q * 9.0, 4);\n"
+    "    float crack = 1.0 - pow(smoothstep(0.0, 0.16 + 0.34 * rough, plate.x + 0.05 * (fine - 0.5)), 0.55);\n"
+    "    float heat = crack * 0.86 + 0.30 * (rough - 0.34) + 0.10 * sin(t * 0.6 + plate.y * 30.0);\n"
+    "    heat += 0.34 * smoothstep(0.56, 0.80, Clouds(q * 0.8 + warp - t * 0.02, 3));\n"
+    "    heat -= 0.25 * smoothstep(26.0, 0.0, shore) * (0.5 + rough);\n"
+    "    vec3 bubble = Bubbles(w / 85.0, t, uPlace == 0 ? 0.45 : 0.78);\n"
+    "    heat += bubble.z * 0.45 + length(bubble.xy) * (1.0 - bubble.z) * 0.35;\n"
+    "    float lump = Clouds(q * 7.0 + warp * 3.0, 4);\n"
+    "    vec3 crust = vec3(0.115, 0.070, 0.058) * (0.25 + 1.1 * lump + 0.5 * fine) * (0.75 + 0.7 * light);\n"
+    "    crust += vec3(0.16, 0.025, 0.0) * pow(max(0.0, 1.0 - plate.x * 1.6), 3.0);\n"
+    "    crust *= 1.0 + 1.1 * dot(Slopes(q * 6.0), vec2(0.5, 0.6));\n"
+    "    return Hot(heat) * 1.06 + max(crust, 0.0) * (1.0 - smoothstep(0.1, 0.45, heat));\n"
+    "}\n";
+
+static const char acid_src[] =
+    "// thick, with a glow of its own; it mirrors only a little, and that in green\n"
+    "vec3 Acid(vec2 w, float shore, float light, vec3 view, mat3 to_eye) {\n"
+    "    float t = uTime;\n"
+    "    vec2 drift = uPlace == 2 ? uWay : vec2(0.0), q = w / 95.0 - drift * t * 0.10;\n"
+    "    vec2 warp = vec2(Clouds(q + t * 0.05, 4), Clouds(q + 3.7 - t * 0.045, 4)) - 0.5;\n"
+    "    float v = Clouds(q * 2.3 + warp * 2.9, 5), vein = pow(1.0 - abs(2.0 * v - 1.0), 9.0) * 0.7;\n"
+    "    vec3 bubble = Bubbles(w / 46.0, t, 0.42);\n"
+    "    vec2 slope = Slopes(w / 70.0 - drift * t * 0.25) * 0.05 + bubble.xy * 0.20;\n"
+    "    vec3 c = mix(vec3(0.018, 0.125, 0.016), vec3(0.085, 0.36, 0.04), smoothstep(0.22, 0.72, v));\n"
+    "    c += vein * vec3(0.20, 0.66, 0.07) * (0.75 + 0.25 * sin(t * 0.8 + v * 9.0));\n"
+    "    c += bubble.z * vec3(0.16, 0.42, 0.06) + pow(bubble.z, 6.0) * vec3(0.17, 0.25, 0.12);\n"
+    "    vec3 n = normalize(to_eye * vec3(-slope, 1.0)), up = to_eye[2];\n"
+    "    vec3 ray = reflect(-view, n);\n"
+    "    ray = normalize(ray + up * max(0.0, 0.02 - dot(ray, up)));\n"
+    "    vec4 seen = Mirror(v_eye, ray);\n"
+    "    float shine = (0.03 + 0.45 * pow(1.0 - max(dot(view, up), 0.0), 4.0)) * seen.a;\n"
+    "    c = mix(c, dot(seen.rgb, vec3(0.34, 0.5, 0.16)) * vec3(0.62, 1.0, 0.5), shine);\n"
+    "    float scum = smoothstep(14.0, 0.0, shore - 6.0 * Noise(w / 9.0).x);\n"
+    "    return mix(c, vec3(0.30, 0.55, 0.14) * (0.35 + 0.6 * light), scum * 0.5);\n"
+    "}\n";
+
+static const char main_src[] =
+    "void main() {\n"
+    "    float far_off = length(v_eye);\n"
+    "    vec3 view = -v_eye / far_off;\n"
+    "    mat3 to_eye = mat3(gl_ModelViewMatrix);\n"
+    "    vec2 w = v_world.xy;\n"
+    "    float shore = texture(uShore, w * uGrid.zw + uGrid.xy).r;\n"
+    "    float light = dot(v_color.rgb, vec3(0.3, 0.59, 0.11));\n"
+    "    vec3 color;\n"
+    "    if (uLiquid == 1) {\n"
+    "        color = Lava(w, shore, light) * mix(0.72, 1.0, exp(-far_off / 5200.0));\n"
+    "    } else {\n"
+    "        color = Acid(w, shore, light, view, to_eye) * mix(0.65, 1.0, exp(-far_off / 5200.0));\n"
+    "    }\n"
+    "    float clear = mix(1.0, clamp(exp(-gl_Fog.density * far_off), 0.0, 1.0), uFog);\n"
+    "    fragColor = vec4(mix(gl_Fog.color.rgb, color, clear), 1.0);\n"
+    "    gNormal = vec4(normalize(to_eye[2]) * 0.5 + 0.5, 1.0);\n"
+    "    gAlbedo = vec4(color * 0.3, 1.0); // it shines by itself\n"
+    "}\n";
+
+/// One of the two parts of the program.
+static GLuint Part(GLenum type, const std::string &source)
+{
+    const GLuint part = safe::CreateShader(type);
+    safe::ShaderText(part, source.c_str());
+    safe::CompileShader(part);
+    return part;
+}
+
+/// The program, or 0 if the chip does not take it.
+static GLuint Program()
+{
+    const GLuint vert = Part(GL_VERTEX_SHADER, vert_src);
+    const GLuint frag = Part(GL_FRAGMENT_SHADER, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + lava_src +
+                                                     acid_src + main_src);
+    const GLuint made = safe::CreateProgram();
+    safe::AttachShader(made, vert);
+    safe::AttachShader(made, frag);
+    safe::LinkProgram(made);
+    safe::DeleteShader(vert);
+    safe::DeleteShader(frag);
+    GLint good[1] = {GL_FALSE};
+    safe::GetProgramiv(made, GL_LINK_STATUS, good);
+    for (const GLint yes : good)
+        if (yes)
+            return made;
+    CONS_Printf("OpenGL: no shader for liquids, they are drawn as plain pictures.\n");
+    safe::DeleteProgram(made);
+    return 0;
+}
+
+static GLuint NewTexture()
+{
+    GLuint made[1] = {0};
+    safe::GenTextures(1, made);
+    for (const GLuint name : made)
+        return name;
+    return 0;
+}
+
+static void Forget(unsigned &tex)
+{
+    const unsigned old[1] = {tex};
+    if (tex)
+        safe::DeleteTextures(1, old);
+    tex = 0;
+}
+
+static void Smooth()
+{
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/// 256 by 256 random numbers.  Each texel also has its neighbors', so that one look is enough.
+static std::vector<float> Dice()
+{
+    const size_t n = 256;
+    std::vector<float> roll;
+    unsigned seed = 1993;
+    for (size_t i = 0; i < n * n; i++)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        roll.push_back((seed >> 12) / 1048576.0f);
+    }
+    std::vector<float> px;
+    for (size_t i = 0; i < n * n; i++)
+    {
+        const size_t x = i % n, y = i / n, right = (x + 1) % n, up = (y + 1) % n;
+        px.push_back(roll.at(y * n + x));
+        px.push_back(roll.at(y * n + right));
+        px.push_back(roll.at(up * n + x));
+        px.push_back(roll.at(up * n + right));
+    }
+    return px;
+}
+
+void LiquidSurfaces::Learn(int picture, int liquid)
+{
+    if (picture < 0)
+        return;
+    if (size_t(picture) >= pictures.size())
+        pictures.resize(picture + 1, -1);
+    pictures.at(picture) = liquid;
+}
+
+void LiquidSurfaces::NewLevel()
+{
+    new_shore = true;
+    pictures.clear();
+}
+
+void LiquidSurfaces::ForgetGL()
+{
+    if (prog)
+        safe::DeleteProgram(prog);
+    prog = 0;
+    tried = false;
+    Forget(scene_tex);
+    Forget(noise_tex);
+    Forget(shore_tex);
+    scene_w = scene_h = 0;
+    new_shore = true;
+}
+
+bool LiquidSurfaces::Ready()
+{
+    if (tried)
+        return prog != 0;
+    tried = true;
+    prog = Program();
+    if (!prog)
+        return false;
+    safe::UseProgram(prog);
+    const GLuint id = prog;
+    safe::Uniform1i(safe::GetUniformLocation(id, "uDepth"), 1);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uScene"), 2);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uShore"), 3);
+    safe::Uniform1i(safe::GetUniformLocation(id, "uNoise"), 4);
+    at_fog = safe::GetUniformLocation(id, "uFog");
+    at_time = safe::GetUniformLocation(id, "uTime");
+    at_grid = safe::GetUniformLocation(id, "uGrid");
+    at_liquid = safe::GetUniformLocation(id, "uLiquid");
+    at_place = safe::GetUniformLocation(id, "uPlace");
+    at_way = safe::GetUniformLocation(id, "uWay");
+    return true;
+}
+
+/// The picture so far, for what is mirrored.
+void LiquidSurfaces::CopyScene(const int (&port)[4])
+{
+    int x = 0, y = 0, w = 0, h = 0;
+    for (const int v : port) // one after the other
+    {
+        x = y;
+        y = w;
+        w = h;
+        h = v;
+    }
+    depth_tex = cast::CopyDepth(port);
+    safe::ActiveTexture(GL_TEXTURE2);
+    if (!scene_tex)
+        scene_tex = NewTexture();
+    safe::BindTexture(GL_TEXTURE_2D, scene_tex);
+    if (scene_w != w || scene_h != h)
+    {
+        scene_w = w;
+        scene_h = h;
+        safe::TexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+        Smooth();
+    }
+    safe::CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x, y, w, h);
+}
+
+bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map)
+{
+    if (!Ready() || map.shore.empty())
+        return false;
+    CopyScene(port);
+    safe::ActiveTexture(GL_TEXTURE3);
+    if (!shore_tex)
+        shore_tex = NewTexture();
+    safe::BindTexture(GL_TEXTURE_2D, shore_tex);
+    if (new_shore)
+    {
+        std::vector<float> px;
+        for (const float s : map.shore)
+            for (int k = 0; k < 4; k++)
+                px.push_back(s);
+        safe::TexPixels(map.columns, map.rows, px);
+        Smooth();
+        new_shore = false;
+    }
+    safe::ActiveTexture(GL_TEXTURE4);
+    if (!noise_tex)
+    {
+        noise_tex = NewTexture();
+        safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+        safe::TexPixels(256, 256, Dice());
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        safe::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    safe::BindTexture(GL_TEXTURE_2D, noise_tex);
+    safe::ActiveTexture(GL_TEXTURE1);
+    safe::BindTexture(GL_TEXTURE_2D, depth_tex);
+    safe::ActiveTexture(GL_TEXTURE0);
+
+    const float wide = 1 / (map.cell * map.columns), high = 1 / (map.cell * map.rows);
+    safe::UseProgram(prog);
+    safe::Uniform1f(at_time, time);
+    safe::Uniform4f(at_grid, -map.left * wide, -map.low * high, wide, high);
+    return true;
+}
+
+void LiquidSurfaces::Use(const LiquidMap::pool_t &p) const
+{
+    safe::UseProgram(prog);
+    safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    safe::Uniform1i(at_liquid, p.liquid);
+    safe::Uniform1i(at_place, p.place);
+    safe::Uniform2f(at_way, p.way_x, p.way_y);
+}
+
+void LiquidSurfaces::Done() const
+{
+    ShaderProg::UsePlain();
+}

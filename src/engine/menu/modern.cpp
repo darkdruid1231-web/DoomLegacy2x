@@ -936,16 +936,22 @@ static std::vector<Item> GraphicsItems(int tab)
                                              "Your weapon swings in your hands as you walk, and follows a little late when "
                                              "you turn.")),
                               cv_grsolid.value, "Switch on Solid monsters first."));
-            r.push_back(OpenGLOnly(Var("In-between frames", cv_grbetween,
-                                       "Monsters bend from one picture to the next, so they walk and attack more "
-                                       "smoothly. Best with Smooth motion.")));
-            r.push_back(OpenGLOnly(Var("Items made of blocks", cv_grblocks,
-                                       "Barrels, keys, ammo and other items are models that you can walk around, "
-                                       "built of small blocks from their pictures.")));
-            r.push_back(OpenGLOnly(Var("Fine grain", cv_grgrain, "Walls and floors get a fine grain when you stand right "
-                                                                 "in front of them. 20% looks like stone.", 5, "%")));
-            r.push_back(OpenGLOnly(Var("Relief", cv_grnormalmapstrength,
-                                       "How deep the bumps of textures look, where a texture pack has them.")));
+            const size_t first = r.size();
+            r.push_back(Var("In-between frames", cv_grbetween,
+                            "Monsters bend from one picture to the next, so they walk and attack more "
+                            "smoothly. Best with Smooth motion."));
+            r.push_back(Var("Items made of blocks", cv_grblocks,
+                            "Barrels, keys, ammo and other items are models that you can walk around, "
+                            "built of small blocks from their pictures."));
+            r.push_back(Var("Moving liquids", cv_grliquids,
+                            "Lava has a crust that drifts over the heat, and acid swirls and bubbles. Off: "
+                            "the pictures of the original games."));
+            r.push_back(Var("Fine grain", cv_grgrain, "Walls and floors get a fine grain when you stand right "
+                                                      "in front of them. 20% looks like stone.", 5, "%"));
+            r.push_back(Var("Relief", cv_grnormalmapstrength,
+                            "How deep the bumps of textures look, where a texture pack has them."));
+            for (size_t i = first; i < r.size(); i++)
+                r.at(i) = OpenGLOnly(r.at(i));
             r.push_back(Var("Red", cv_grgammared, "How bright the red in the picture is. Brightness sets all three."));
             r.push_back(Var("Green", cv_grgammagreen, "How bright the green in the picture is."));
             r.push_back(Var("Blue", cv_grgammablue, "How bright the blue in the picture is."));

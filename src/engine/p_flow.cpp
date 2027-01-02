@@ -18,8 +18,10 @@
 
 #include "g_map.h"
 #include "p_flow.h"
+#include "r_data.h"
 #include "r_defs.h"
 #include "safe/bytes.h"
+#include "safe/cstr.h"
 
 /// The water of this control sector in a sector, as it stands above the floor.
 static const ffloor_t *WaterOf(const sector_t *sector, int control)
@@ -132,4 +134,34 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
         rings.push_back(r);
         return;
     }
+}
+
+/// What the floors show as the level begins.
+void Map::FindLiquids()
+{
+    std::vector<int> kinds;
+    for (int i = 0; i < numsectors; i++)
+    {
+        Material *pic = safe::item(sectors, numsectors, i)->floorpic;
+        kinds.push_back(pic ? LiquidOfFlat(safe::text(pic->GetName())) : LIQUID_NONE);
+    }
+    std::vector<LiquidMap::line_t> edges;
+    for (int i = 0; i < numlines; i++)
+    {
+        const line_t *l = safe::item(lines, numlines, i);
+        LiquidMap::line_t e;
+        e.x1 = l->v1->x.Float();
+        e.y1 = l->v1->y.Float();
+        e.x2 = l->v2->x.Float();
+        e.y2 = l->v2->y.Float();
+        e.front = l->frontsector ? l->frontsector->number : -1;
+        e.back = l->backsector ? l->backsector->number : -1;
+        edges.push_back(e);
+    }
+    if (!liquids.Begin(edges, kinds))
+        return;
+    std::vector<int> at;
+    for (int i = 0; i < liquids.Spots(); i++)
+        at.push_back(GetSubsector(fixed_t(liquids.X(i)), fixed_t(liquids.Y(i)))->sector->number);
+    liquids.Finish(at);
 }

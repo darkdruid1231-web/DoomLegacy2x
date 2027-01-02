@@ -1333,6 +1333,14 @@ target_include_directories(test_flow_gtest PRIVATE
 target_link_libraries(test_flow_gtest PRIVATE gtest gtest_main)
 add_test(NAME flow_gtest COMMAND test_flow_gtest)
 
+# test_liquid_gtest — the pools of a level: which floors are one, how big, which way they run.
+add_executable(test_liquid_gtest unit/test_liquid_gtest.cpp ${CMAKE_SOURCE_DIR}/engine/p_liquid.cpp)
+target_include_directories(test_liquid_gtest PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+)
+target_link_libraries(test_liquid_gtest PRIVATE gtest gtest_main)
+add_test(NAME liquid_gtest COMMAND test_liquid_gtest)
+
 # test_assault_gtest — how the goals of assault are taken, and who wins.
 add_executable(test_assault_gtest unit/test_assault_gtest.cpp)
 target_include_directories(test_assault_gtest PRIVATE
@@ -1412,6 +1420,11 @@ set_tests_properties(gl_puff_walls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME water
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_water.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}/resources)
 set_tests_properties(water PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+# liquids - acid moves, and is the old picture when that is off or a WAD has its own (off screen).
+add_test(NAME liquids
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_liquids.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
+set_tests_properties(liquids PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
 # gl_sky - the sky looks the same in both renderers (off screen).
 add_test(NAME gl_sky

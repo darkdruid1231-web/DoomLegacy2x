@@ -61,10 +61,12 @@
 #include <map>
 #include <tuple>
 #include <unordered_map>
+#include <array>
 #include <vector>
 #include"vect.h"
 #include"r_defs.h"
 #include <vector>
+#include "hardware/hw_liquid.h"
 #include "hardware/hw_water.h"
 #include "r_water.h"
 class PlayerPawn;
@@ -246,6 +248,7 @@ private:
       Material *m = NULL; ///< NULL = this item is a light-overlay run (in 'ov')
       bool soft = false;  ///< sprites that fade where they touch something
       int water = -1;     ///< the surface of one of the waters
+      int liquid = -1;    ///< the number of its pool
       float fog[3] = {0, 0, 0};
       std::vector<BatchVert> v;
       std::vector<OvlVert> ov;
@@ -258,9 +261,18 @@ private:
   WaterSurfaces waters; ///< those in this view
   int WaterNumber(const struct ffloor_t *f);
   void FindEyeWater();
+  bool liquids_move = false; ///< the chip has a shader for them
+  int batch_liquid = -1; ///< the current surface is the floor of this pool
+  LiquidSurfaces liquids;
+  unsigned liquid_level = 0, liquid_levels = 0; ///< the one they know, and how many there have been
+  void FindLiquids();
+  int PoolNumber(const subsector_t *ss, Material *m);
+  void DrawBuckets(bool of_liquids) const;
+  void DrawLiquids(const int (&port)[4]);
+  void DrawLightRun(const std::vector<OvlVert> &v) const;
   mutable std::vector<BatchBucket> batch_list;
   mutable std::unordered_map<unsigned long long, size_t> batch_index;
-  mutable std::vector<OvlVert> ovl_batch;
+  mutable std::array<std::vector<OvlVert>, 2> ovl_batch; ///< the second one is for liquids
   mutable std::vector<BatchBucket> masked_runs; ///< transparent walls: kept in draw order, drawn after opaque + overlays
   void BatchBegin() const;
   void BatchFlush(bool transparent = false) const;

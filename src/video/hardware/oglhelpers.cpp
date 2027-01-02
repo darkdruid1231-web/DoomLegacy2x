@@ -146,18 +146,19 @@ static CV_PossibleValue_t specexp_cons_t[] = {{4, "MIN"}, {128, "MAX"}, {0, NULL
 consvar_t cv_grspecularexp     = {"gr_specularexp",     "32",  CV_SAVE, specexp_cons_t, NULL, 0};
 
 // Redraws textures at four times the size when they are loaded (hw_detail.cpp).
-static CV_PossibleValue_t redraw_cons_t[] = {{0, "Off"}, {1, "Walls"}, {2, "All"}, {0, NULL}};
+static const CV_PossibleValue_t redraw_cons_t[] = {{0, "Off"}, {1, "Walls"}, {2, "All"}, {0, NULL}};
 consvar_t cv_grredraw          = {"gr_redraw",          "All", CV_SAVE, redraw_cons_t, NULL, 0};
 
 // Light and shade on monsters, items and weapons (hw_solid.cpp).
-static CV_PossibleValue_t solid_cons_t[] = {{0, "Off"}, {1, "Light"}, {2, "Turn"}, {0, NULL}};
+static const CV_PossibleValue_t solid_cons_t[] = {{0, "Off"}, {1, "Light"}, {2, "Turn"}, {0, NULL}};
 consvar_t cv_grbetween         = {"gr_between",         "Off", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grhands           = {"gr_hands",           "Off", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grblocks          = {"gr_blocks",          "Off", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grsoft            = {"gr_soft",            "On", CV_SAVE, CV_OnOff, NULL, 0};
+consvar_t cv_grliquids         = {"gr_liquids",         "On", CV_SAVE, CV_OnOff, NULL, 0};
 consvar_t cv_grsolid           = {"gr_solid",           "Light", CV_SAVE, solid_cons_t, NULL, 0};
 
-static CV_PossibleValue_t grain_cons_t[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
+static const CV_PossibleValue_t grain_cons_t[] = {{0, "MIN"}, {100, "MAX"}, {0, NULL}};
 consvar_t cv_grgrain           = {"gr_grain",           "20", CV_SAVE, grain_cons_t, NULL, 0};
 
 // On once saved settings are known to be choices, not what was the default before the four looks
@@ -234,6 +235,7 @@ void OGL_AddCommands()
     cv_grhands.Reg();
     cv_grblocks.Reg();
     cv_grsoft.Reg();
+    cv_grliquids.Reg();
     cv_grsolid.Reg();
     cv_grgrain.Reg();
     cv_grlooks_upgraded.Reg();

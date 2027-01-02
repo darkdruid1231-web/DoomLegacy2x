@@ -226,6 +226,7 @@ void Map::LoadSectors2(int lump)
 
         ss->lightlevel = SHORT(ms->lightlevel);
 
+        ss->number = i;
         ss->tag = SHORT(ms->tag);
 
         ss->thinglist = NULL;

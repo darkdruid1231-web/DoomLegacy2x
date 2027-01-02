@@ -38,6 +38,7 @@
 #include "m_bbox.h"
 #include "m_fixed.h"
 #include "p_flow.h"
+#include "p_liquid.h"
 #include "r_defs.h"
 #include "vect.h"
 
@@ -131,6 +132,8 @@ class Map
     std::vector<WaterRing> rings; ///< on them, the oldest first
     void Ripple(const vec_t<fixed_t> &pos, float strength); ///< something touches the water here, if there is some
     void AddWaterFlow(int control, int said);
+    LiquidMap liquids; ///< those on its floors
+    void FindLiquids();
     //@}
 
     /// Blockmap for this Map

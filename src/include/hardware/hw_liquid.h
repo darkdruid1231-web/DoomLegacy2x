@@ -1,0 +1,58 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// Copyright (C) 2026 by DooM Legacy Team.
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version 2
+// of the License, or (at your option) any later version.
+//
+//-----------------------------------------------------------------------------
+
+/// \file
+/// \brief OpenGL: liquids on the floor of a level that move, instead of an animated picture.
+
+#ifndef hw_liquid_h
+#define hw_liquid_h 1
+
+#include <string>
+#include <vector>
+
+#include "p_liquid.h"
+
+class LiquidSurfaces
+{
+  public:
+    /// What the picture with this number shows.  Less than 0: not asked yet.
+    int Known(int picture) const { return size_t(picture) < pictures.size() ? pictures.at(picture) : -1; }
+    void Learn(int picture, int liquid);
+
+    /// Another level begins.
+    void NewLevel();
+
+    /// Begins them: everything else that is opaque has been drawn.  Returns false if the chip cannot.
+    /// \param port x, y, width and height of the view in the framebuffer
+    /// \param time in seconds
+    bool Begin(const int (&port)[4], float time, const LiquidMap &map);
+
+    /// Makes OpenGL draw the surface of this pool.
+    void Use(const LiquidMap::pool_t &p) const;
+    void Done() const;
+
+    /// The OpenGL context is about to go.
+    void ForgetGL();
+
+  private:
+    bool Ready();
+    void CopyScene(const int (&port)[4]);
+
+    std::vector<int> pictures; ///< the liquid on each
+    unsigned prog = 0;         ///< the GLSL program
+    bool tried = false, new_shore = false;
+    unsigned depth_tex = 0, scene_tex = 0, noise_tex = 0, shore_tex = 0;
+    int scene_w = 0, scene_h = 0;
+    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1;
+};
+
+#endif
