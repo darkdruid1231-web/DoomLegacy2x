@@ -31,10 +31,22 @@ enum liquid_t
     LIQUID_BLOOD = 5,
     LIQUID_SILT = 6, ///< brown water
     LIQUID_ROCK = 7, ///< none, but rock with something red in its cracks: blood where blood drips from above
+    LIQUID_SWAMP = 8,  ///< green sludge, so far only on walls
+    LIQUID_CRACKS = 9, ///< a wall of dark rock that glows in its cracks
 };
 
 /// What the picture of a floor shows.
 int LiquidOfFlat(const std::string &name);
+
+/// A wall on which a liquid runs down.
+struct fall_art_t
+{
+    int liquid = LIQUID_NONE;
+    std::string patch; ///< the picture that the original game has there
+};
+
+/// What the texture of a wall shows.  Faces that spit blood stay pictures.
+fall_art_t LiquidOfWall(const std::string &name);
 
 /// True if this lump is in the first file that has one of its name.
 bool OriginalArt(const std::string &name, int lump);

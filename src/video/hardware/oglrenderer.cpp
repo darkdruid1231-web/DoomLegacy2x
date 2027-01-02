@@ -25,6 +25,7 @@
 #if defined(_WIN32) || defined(__MINGW32__)
 #define GLEW_STATIC
 #endif
+#include "safe/bytes.h"
 #include "safe/cstr.h"
 #include "safe/gl.h"
 
@@ -547,7 +548,9 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     if (b.soft)
         soft::Use();
     const bool is_water = waters.Use(b.water), is_liquid = b.liquid >= 0 && liquids_move;
-    if (is_liquid)
+    if (is_liquid && b.liquid >= LiquidSurfaces::FALLS)
+        liquids.UseFall(b.liquid);
+    else if (is_liquid)
         liquids.Use(mp->liquids.Pool(b.liquid), WaterSurfaces::RingsOn(mp->rings, (mp->maptic + Interp_Behind()) / TICRATE,
                                                                        mp->liquids.SectorsOf(b.liquid)));
     const bool is_solid = !b.soft && !is_water && !is_liquid && UseSolid(b.m, p, count);
@@ -702,10 +705,11 @@ bool OGLRenderer::UseSolid(Material *m, const BatchVert *v, size_t count) const
     return solid::Use(shape, depth, light, !v);
 }
 
-void OGLRenderer::DrawBuckets(bool of_liquids) const
+/// \param kind 0: no liquids, 1: falls, 2: pools
+void OGLRenderer::DrawBuckets(int kind) const
 {
     for (auto &b : batch_list)
-        if ((b.liquid >= 0) == of_liquids)
+        if (kind == (b.liquid < 0 ? 0 : b.liquid >= LiquidSurfaces::FALLS ? 1 : 2))
             BatchDrawBucket(b);
 }
 
@@ -736,6 +740,7 @@ void OGLRenderer::DrawLightRun(const std::vector<OvlVert> &v) const
 /// Looks for the liquids of a new level.
 void OGLRenderer::FindLiquids()
 {
+    liquids.NoFalls();
     if (!cv_grliquids.value || (mp->liquids.level && mp->liquids.level == liquid_level))
         return;
     if (!mp->liquids.level)
@@ -752,7 +757,7 @@ int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
 {
     if (!cv_grliquids.value || mp->liquids.spots.empty())
         return -1;
-    int shows = liquids.Known(m->id_number);
+    int shows = liquids.Known(2 * m->id_number);
     if (shows < 0)
     {
         // somebody else's picture under the same name is not replaced
@@ -760,7 +765,7 @@ int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
         // an animation moves its pictures from one material to the next, so it is the name of the picture
         if (m->tex.empty() || !OriginalArt(safe::text(m->tex.front().t->GetName()), m->tex.front().t->lump))
             shows = LIQUID_NONE;
-        liquids.Learn(m->id_number, shows);
+        liquids.Learn(2 * m->id_number, shows);
     }
     if (!shows)
         return -1;
@@ -769,6 +774,36 @@ int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
         return -1;
     const int liquid = mp->liquids.Pool(pool).liquid;
     return liquid == shows || (liquid == LIQUID_BLOOD && shows == LIQUID_ROCK) ? pool : -1;
+}
+
+/// Which fall this part of a wall is, -1 if it is drawn as a picture.
+int OGLRenderer::FallNumber(Material *m, float foot, float top, const sector_t *front)
+{
+    if (!cv_grliquids.value || !m || !front || batch_water >= 0 || batch_ordered)
+        return -1;
+    LiquidSurfaces::fall_t f;
+    f.liquid = liquids.Known(2 * m->id_number + 1);
+    if (f.liquid < 0)
+    {
+        f.liquid = LIQUID_NONE;
+        if (!m->tex.empty())
+        {
+            DoomTexture *t = dynamic_cast<DoomTexture *>(m->tex.at(0).t);
+            const fall_art_t art = LiquidOfWall(t ? safe::text(t->GetName()) : std::string());
+            // somebody else's picture under the same name is not replaced
+            if (art.liquid && t->patchcount == 1 && OriginalArt(art.patch, safe::item(t->patches, 1, 0)->patchlump))
+                f.liquid = art.liquid;
+        }
+        liquids.Learn(2 * m->id_number + 1, f.liquid);
+    }
+    if (!f.liquid)
+        return -1;
+    f.foot = foot;
+    f.top = top;
+    f.wide = m->worldwidth;
+    if (std::fabs(foot - front->floorheight.Float()) < 8)
+        f.foam = mp->liquids.PoolOf(front->number) >= 0 ? 1.0f : 0.4f;
+    return liquids.Fall(f);
 }
 
 /// True if light from one of the pools can be in the view.
@@ -794,21 +829,34 @@ void OGLRenderer::DrawLiquids(const int (&port)[4])
     const float now = (mp->maptic + Interp_Behind()) / TICRATE;
     if (cv_grliquids.value && LiquidLight())
         liquids.Light(port, now, mp->liquids, postfx.GBufferBound());
-    bool any = false;
+    bool pools = false, falls = false;
     for (size_t i = 0; i < batch_list.size(); i++)
-        any = any || (batch_list.at(i).liquid >= 0 && !batch_list.at(i).v.empty());
-    if (!any)
+        if (!batch_list.at(i).v.empty())
+        {
+            falls = falls || batch_list.at(i).liquid >= LiquidSurfaces::FALLS;
+            pools = pools || (batch_list.at(i).liquid >= 0 && batch_list.at(i).liquid < LiquidSurfaces::FALLS);
+        }
+    if (!pools && !falls)
         return;
-    safe::ActiveTexture(GL_TEXTURE5);
-    const unsigned ripples = waters.Ripples();
-    liquids_move = liquids.Begin(port, now, mp->liquids, ripples);
     safe::ActiveTexture(GL_TEXTURE0);
     safe::Enable(GL_TEXTURE_2D);
     safe::ClientActiveTexture(GL_TEXTURE0);
     safe::EnableClientState(GL_VERTEX_ARRAY);
     safe::EnableClientState(GL_COLOR_ARRAY);
     safe::EnableClientState(GL_TEXTURE_COORD_ARRAY);
-    DrawBuckets(true);
+    if (falls)
+    {
+        liquids_move = liquids.BeginFalls(now);
+        DrawBuckets(1);
+    }
+    if (pools)
+    {
+        safe::ActiveTexture(GL_TEXTURE5);
+        const unsigned ripples = waters.Ripples();
+        liquids_move = liquids.Begin(port, now, mp->liquids, ripples);
+        safe::ActiveTexture(GL_TEXTURE0);
+        DrawBuckets(2);
+    }
     if (!ovl_batch.at(1).empty())
         DrawLightRun(ovl_batch.at(1));
     ovl_batch.at(1).clear();
@@ -864,7 +912,7 @@ void OGLRenderer::BatchFlush(bool transparent) const
         }
     }
     if (!transparent)
-        DrawBuckets(false);
+        DrawBuckets(0);
 
     // 2. additive dynamic-light overlays over the finished opaque surfaces
     if (!transparent && !ovl_batch.at(0).empty())
@@ -5105,6 +5153,7 @@ void OGLRenderer::RenderGLSeg(seg_t *s, sector_t *at)
     sector_t *fs = at ? at : s->frontsector;
     auto draw = [&](const quad &q)
     {
+        batch_liquid = FallNumber(q.m, q.bottom, q.top, fs);
         if (!fs || !fs->ffloors || !fs->lightlist || fs->numlights < 1 || q.top <= q.bottom)
         {
             DrawSingleQuad(&q);
@@ -5155,6 +5204,7 @@ void OGLRenderer::RenderGLSeg(seg_t *s, sector_t *at)
         draw(m);
     if (l.m)
         draw(l);
+    batch_liquid = -1;
 }
 
 /// Fits the quads of a seg to sectors with slopes.  A wall gets heights of its own at each end; its texture stays

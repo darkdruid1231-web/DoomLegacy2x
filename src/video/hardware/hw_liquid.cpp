@@ -30,10 +30,12 @@ static const char vert_src[] =
     "out vec3 v_eye;\n"
     "out vec3 v_world;\n"
     "out vec4 v_color;\n"
+    "out vec2 v_picture;\n"
     "void main() {\n"
     "    v_eye = (gl_ModelViewMatrix * gl_Vertex).xyz;\n"
     "    v_world = gl_Vertex.xyz;\n"
     "    v_color = gl_Color;\n"
+    "    v_picture = gl_MultiTexCoord0.xy;\n"
     "    gl_Position = ftransform();\n"
     "}\n";
 
@@ -58,7 +60,10 @@ static const char head_src[] =
     "uniform vec2 uWay;         // along a river\n"
     "in vec3 v_eye;\n"
     "in vec3 v_world;\n"
-    "in vec4 v_color;\n";
+    "in vec4 v_color;\n"
+    "in vec2 v_picture;\n"
+    "uniform sampler2D uPicture; // of the game\n"
+    "uniform vec4 uFall;         // a wall: its foot, its top, how wide the picture is, foam where it lands. Width 0: a floor\n";
 
 static const char tools_src[] =
     "vec4 Dice(ivec2 i) { return texelFetch(uNoise, i & 255, 0); }\n"
@@ -285,6 +290,111 @@ static const char water_src[] =
     "    return mix(c, vec3(0.17, 0.14, 0.08) * (0.5 + light), flakes * 0.7);\n"
     "}\n";
 
+static const char fall_src[] =
+    "// noise that fades where it is finer than a pixel\n"
+    "float Fine(vec2 p) {\n"
+    "    float pixel = max(length(dFdx(p)), length(dFdy(p)));\n"
+    "    return mix(0.5, Noise(p).x, clamp(1.6 - 2.0 * pixel, 0.0, 1.0));\n"
+    "}\n"
+    "// Falling water speeds up.  Its pattern is laid out in the time since the lip, so it stretches by itself.\n"
+    "vec3 WaterFall(float u, float drop, float foot, float tall, float light, float dark) {\n"
+    "    float t = uTime, big = clamp(tall / 300.0, 0.35, 1.0), k = drop / tall, since = sqrt(2.0 * (drop + 34.0) / 620.0);\n"
+    "    vec2 w = vec2(u + 7.0 * (Noise(vec2(u / 60.0, since * 2.0 - t * 2.0)).x - 0.5) * (1.0 + 2.0 * k), since - t);\n"
+    "    float sway = 3.0 * Noise(vec2(w.x / 30.0, 0.0)).x;\n"
+    "    float sheet = Fine(vec2(w.x / 46.0, w.y * 2.3)) * 0.6 + Fine(vec2(w.x / 19.0 + 9.0, w.y * 4.1)) * 0.4;\n"
+    "    float rope = Fine(vec2(w.x / 8.5, w.y * 5.6 + sway)), thread = Fine(vec2(w.x / 3.1, w.y * 9.0));\n"
+    "    float hair = Fine(vec2(w.x / 1.3, w.y * 15.0)), clump = Clouds(vec2(w.x / 13.0, w.y * 11.0), 5);\n"
+    "    float body = sheet * 0.42 + rope * 0.26 + thread * 0.19 + hair * 0.13;\n"
+    "    float white = smoothstep(mix(0.60, 0.40, k), mix(0.86, 0.74, k), body + 0.32 * (clump - 0.45) * (0.4 + k));\n"
+    "    // the sheet tears open further down\n"
+    "    float gap = smoothstep(0.36, 0.22, sheet + 0.25 * (rope - 0.5)) * smoothstep(0.04, 0.5, k);\n"
+    "    float lean = (Fine(vec2((w.x + 1.2) / 8.5, w.y * 5.6 + sway)) - rope) * 2.0;\n"
+    "    lean += (Fine(vec2((w.x + 1.0) / 46.0, w.y * 2.3)) - Fine(vec2(w.x / 46.0, w.y * 2.3))) * 3.0;\n"
+    "    vec3 glass = mix(mix(vec3(0.030, 0.120, 0.185), vec3(0.10, 0.30, 0.37), sheet),\n"
+    "                     mix(vec3(0.016, 0.060, 0.150), vec3(0.060, 0.19, 0.34), sheet), dark) * (0.45 + 0.95 * light);\n"
+    "    glass = mix(glass * (1.0 - lean * 1.5), vec3(0.012, 0.035, 0.055) * (0.5 + light), gap * 0.8);\n"
+    "    vec3 foam = mix(vec3(0.42, 0.56, 0.64), vec3(0.90, 0.95, 0.97), clamp(0.45 + 0.8 * (clump - 0.3) - lean * 0.9, 0.0, 1.0));\n"
+    "    vec3 c = mix(glass, foam * (0.22 + 0.72 * light), white * 0.92 * (1.0 - 0.6 * gap));\n"
+    "    c = mix(c, mix(vec3(0.10, 0.30, 0.36), vec3(0.035, 0.13, 0.27), dark) * (0.5 + light) + vec3(0.25) * smoothstep(0.55, 0.8, rope) * light, exp(-drop / 16.0) * 0.8);\n"
+    "    // mist and boiling foam where it lands\n"
+    "    float puff = Clouds(vec2(u / 52.0, foot / 40.0 - t * 0.55) + vec2(0.7 * Clouds(vec2(u / 30.0 + t * 0.2, foot / 30.0 - t * 0.7), 4), 0.0), 5);\n"
+    "    float low = smoothstep(16.0, 160.0, uFall.y - uFall.x); // a step makes no mist\n"
+    "    float mist = clamp(exp(-foot / (24.0 + 40.0 * big)) * 1.15 * (0.35 + 1.1 * puff), 0.0, 1.0) * uFall.w * low;\n"
+    "    c = mix(c, vec3(0.74, 0.83, 0.88) * (0.2 + 0.66 * light), mist * 0.92);\n"
+    "    float boil = smoothstep(0.45, 0.75, Clouds(vec2(u / 9.0, foot / 7.0 - t * 3.0), 4) + exp(-foot / 9.0) * 0.45) * exp(-foot / mix(5.0, 20.0, low));\n"
+    "    return mix(c, vec3(0.93, 0.97, 1.0) * (0.2 + 0.76 * light), boil * 0.85 * uFall.w);\n"
+    "}\n"
+    "// thick runs of different weight\n"
+    "float Runs(vec2 p) {\n"
+    "    float high = 0.0, part = 1.0, wide = 46.0, far = 230.0, speed = 15.0;\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "        float k = float(i), sway = (Noise(vec2(p.x / (wide * 3.5) + k * 5.0, (p.y + uTime * speed * 0.5) / (far * 0.7))).x - 0.5) * wide * 1.5;\n"
+    "        vec2 e = vec2((p.x + sway) / wide + k * 17.0, (p.y + uTime * speed) / far);\n"
+    "        high += smoothstep(0.22, 0.80, 0.72 * Fine(e) + 0.28 * Fine(vec2(e.x * 1.02 + 3.0, e.y * 3.1))) * part;\n"
+    "        part *= 0.56;\n"
+    "        wide /= 1.9;\n"
+    "        far /= 1.45;\n"
+    "        speed += 9.0;\n"
+    "    }\n"
+    "    return high + 0.10 * Clouds(vec2(p.x / 16.0, p.y / 60.0 + uTime * 0.2), 4);\n"
+    "}\n"
+    "// colors: in the depth, on top, two kinds of shine, at the foot\n"
+    "vec3 ThickFall(float u, float z, float foot, float light, mat3 tint, vec3 shine, vec3 low) {\n"
+    "    vec2 p = vec2(u, z);\n"
+    "    float high = Runs(p);\n"
+    "    vec3 n = normalize(vec3(-(Runs(p + vec2(0.9, 0.0)) - high) * 16.0, -(Runs(p + vec2(0.0, 2.5)) - high) * 16.0, 3.0));\n"
+    "    vec3 c = mix(tint[0], tint[1], smoothstep(0.35, 1.7, high)) * (0.45 + 0.75 * light);\n"
+    "    c *= 0.62 + 0.75 * max(0.0, dot(n, normalize(vec3(-0.5, 0.55, 0.7))));\n"
+    "    c += tint[2] * pow(max(0.0, dot(n, normalize(vec3(-0.42, 0.38, 1.0)))), 46.0) * 0.42 * smoothstep(0.3, 0.9, high) * (0.4 + 0.7 * light);\n"
+    "    c += shine * pow(max(0.0, dot(n, normalize(vec3(0.55, 0.05, 0.8)))), 22.0) * 0.30 * (0.3 + 0.7 * light);\n"
+    "    c *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 40.0, foot + 14.0 * Clouds(vec2(u / 18.0, uTime * 0.2), 4))), uFall.w);\n"
+    "    return mix(c, low * (0.5 + 0.6 * light), exp(-foot / 10.0) * 0.7 * uFall.w);\n"
+    "}\n"
+    "// the picture of the game: its cracks glow from inside, its plates are wet\n"
+    "vec3 Cracks(float u, float z) {\n"
+    "    vec2 p = v_picture, e = 0.75 / vec2(textureSize(uPicture, 0));\n"
+    "    vec3 rock = texture(uPicture, p).rgb;\n"
+    "    float lean = texture(uPicture, p + vec2(e.x, 0.0)).r - texture(uPicture, p - vec2(e.x, 0.0)).r;\n"
+    "    lean -= texture(uPicture, p + vec2(0.0, e.y)).r - texture(uPicture, p - vec2(0.0, e.y)).r;\n"
+    "    float crack = smoothstep(0.22, 0.62, rock.g), halo = 0.0;\n"
+    "    for (int i = 0; i < 12; i++) {\n"
+    "        float a = float(i) * 2.4, r = 0.9 * float(i + 1);\n"
+    "        halo += smoothstep(0.25, 0.6, texture(uPicture, p + vec2(cos(a), sin(a)) * r / vec2(uFall.z, 128.0)).g) / 12.0;\n"
+    "    }\n"
+    "    vec2 q = vec2(u, z);\n"
+    "    float beat = 0.55 + 0.45 * sin(uTime * 0.9 + Clouds(q / 120.0, 4) * 9.0 - z * 0.012);\n"
+    "    vec3 plate = rock * vec3(0.42, 0.30, 0.30) * (1.0 + lean * 1.2) + vec3(0.55, 0.20, 0.17) * pow(max(0.0, lean), 2.0) * 0.8;\n"
+    "    vec3 c = mix(plate * v_color.rgb, Hot(0.45 + 0.45 * Clouds(vec2(u / 26.0, z / 40.0 + uTime * 0.25), 4) + 0.22 * beat), crack);\n"
+    "    return c + vec3(0.55, 0.09, 0.01) * halo * (1.0 - crack) * (0.45 + 0.75 * beat);\n"
+    "}\n"
+    "// crust that breaks up in what runs down below it\n"
+    "vec3 LavaFall(float u, float z, float foot, float light) {\n"
+    "    float t = uTime;\n"
+    "    vec2 p = vec2(u + 22.0 * (Noise(vec2(u / 90.0, z / 130.0 + t * 0.10)).x - 0.5), z + t * 16.0);\n"
+    "    float runs = Clouds(vec2(p.x / 17.0, p.y / 150.0), 4), rough = Clouds(p / vec2(13.0, 34.0), 5);\n"
+    "    vec2 plate = Plates(vec2(p.x / 34.0, p.y / 96.0) + 0.5 * (rough - 0.5), t * 0.05);\n"
+    "    float crack = 1.0 - smoothstep(0.02, 0.24 + 0.22 * rough, plate.x);\n"
+    "    float heat = crack * 0.60 + 0.55 * smoothstep(0.46, 0.80, runs) + 0.22 * (rough - 0.4) + 0.30 * exp(-foot / 14.0) * uFall.w;\n"
+    "    vec3 crust = vec3(0.125, 0.066, 0.050) * (0.3 + 1.3 * rough) * (0.7 + 0.6 * light) + vec3(0.16, 0.022, 0.0) * (1.0 - plate.x);\n"
+    "    return Hot(heat) + crust * (1.0 - smoothstep(0.1, 0.45, heat));\n"
+    "}\n"
+    "vec3 Fall(float light) {\n"
+    "    float u = v_picture.x * uFall.z, z = v_world.z, foot = max(0.0, z - uFall.x);\n"
+    "    float tall = max(uFall.y - uFall.x, 60.0), drop = max(0.0, uFall.y - z);\n"
+    "    if (uLiquid == 1) return LavaFall(u, z, foot, light);\n"
+    "    if (uLiquid == 2)\n"
+    "        return ThickFall(u, z, foot, light, mat3(0.006, 0.045, 0.006, 0.055, 0.30, 0.03, 0.55, 0.95, 0.45),\n"
+    "                         vec3(0.10, 0.35, 0.05), vec3(0.06, 0.22, 0.03));\n"
+    "    if (uLiquid == 5)\n"
+    "        return ThickFall(u, z, foot, light, mat3(0.040, 0.0, 0.002, 0.36, 0.010, 0.012, 0.95, 0.55, 0.50),\n"
+    "                         vec3(0.50, 0.10, 0.03), vec3(0.30, 0.008, 0.010));\n"
+    "    if (uLiquid == 8)\n"
+    "        return ThickFall(u, z, foot, light, mat3(0.010, 0.020, 0.006, 0.090, 0.145, 0.038, 0.50, 0.64, 0.38),\n"
+    "                         vec3(0.09, 0.14, 0.04), vec3(0.07, 0.11, 0.03));\n"
+    "    if (uLiquid == 9) return Cracks(u, z);\n"
+    "    return WaterFall(u, drop, foot, tall, light, uLiquid == 4 ? 1.0 : 0.0);\n"
+    "}\n";
+
 static const char main_src[] =
     "void main() {\n"
     "    float far_off = length(v_eye);\n"
@@ -294,8 +404,12 @@ static const char main_src[] =
     "    vec4 flow = texture(uFlow, w * uGrid.zw + uGrid.xy);\n"
     "    float shore = flow.a, fade = exp(-far_off / 5200.0), glow = 0.0;\n"
     "    float light = dot(v_color.rgb, vec3(0.3, 0.59, 0.11));\n"
-    "    vec3 color;\n"
-    "    if (uLiquid == 1) {\n"
+    "    vec3 color, face = to_eye[2];\n"
+    "    if (uFall.z > 0.0) {\n"
+    "        color = Fall(light) * mix(0.55, 1.0, fade);\n"
+    "        face = cross(dFdx(v_eye), dFdy(v_eye));\n"
+    "        glow = uLiquid == 1 || uLiquid == 2 || uLiquid == 9 ? 1.0 : 0.0;\n"
+    "    } else if (uLiquid == 1) {\n"
     "        color = Lava(w, shore, light) * mix(0.72, 1.0, fade);\n"
     "        glow = 1.0;\n"
     "    } else if (uLiquid == 2) {\n"
@@ -310,7 +424,7 @@ static const char main_src[] =
     "    }\n"
     "    float clear = mix(1.0, clamp(exp(-gl_Fog.density * far_off), 0.0, 1.0), uFog);\n"
     "    fragColor = vec4(mix(gl_Fog.color.rgb, color, clear), 1.0);\n"
-    "    gNormal = vec4(normalize(to_eye[2]) * 0.5 + 0.5, 1.0);\n"
+    "    gNormal = vec4(normalize(face) * 0.5 + 0.5, 1.0);\n"
     "    gAlbedo = vec4(color * mix(1.0, 0.3, glow), 1.0); // what shines by itself takes less light\n"
     "}\n";
 
@@ -494,7 +608,7 @@ bool LiquidSurfaces::Ready()
         return prog && glow_prog;
     tried = true;
     prog = Program(vert_src, std::string(head_src) + WaterSurfaces::Mirror() + tools_src + web_src + WaterSurfaces::Waves() +
-                                 lava_src + acid_src + water_src + main_src);
+                                 lava_src + acid_src + water_src + fall_src + main_src);
     glow_prog = Program(glow_vert_src, std::string(glow_src) + tools_src + web_src + glow_main_src);
     if (!prog || !glow_prog)
         return false;
@@ -513,6 +627,8 @@ bool LiquidSurfaces::Ready()
     at_liquid = safe::GetUniformLocation(id, "uLiquid");
     at_place = safe::GetUniformLocation(id, "uPlace");
     at_way = safe::GetUniformLocation(id, "uWay");
+    at_fall = safe::GetUniformLocation(id, "uFall");
+    safe::Uniform1i(safe::GetUniformLocation(id, "uPicture"), 0);
     const GLuint light = glow_prog;
     safe::UseProgram(light);
     safe::Uniform1i(safe::GetUniformLocation(light, "uDepth"), 1);
@@ -629,6 +745,38 @@ void LiquidSurfaces::Light(const int (&port)[4], float time, const LiquidMap &ma
     ShaderProg::DisableShaders();
 }
 
+int LiquidSurfaces::Fall(const fall_t &f)
+{
+    for (size_t i = 0; i < falls.size(); i++)
+    {
+        const fall_t g = falls.at(i);
+        if (g.liquid == f.liquid && g.foot == f.foot && g.top == f.top && g.wide == f.wide && g.foam == f.foam)
+            return FALLS + int(i);
+    }
+    falls.push_back(f);
+    return FALLS + int(falls.size()) - 1;
+}
+
+bool LiquidSurfaces::BeginFalls(float time)
+{
+    if (!Ready())
+        return false;
+    BindNoise();
+    safe::ActiveTexture(GL_TEXTURE0);
+    safe::UseProgram(prog);
+    safe::Uniform1f(at_time, time);
+    return true;
+}
+
+void LiquidSurfaces::UseFall(int number) const
+{
+    const fall_t f = falls.at(number - FALLS);
+    safe::UseProgram(prog);
+    safe::Uniform1f(at_fog, safe::IsEnabled(GL_FOG) ? 1.0f : 0.0f);
+    safe::Uniform1i(at_liquid, f.liquid);
+    safe::Uniform4f(at_fall, f.foot, f.top, f.wide, f.foam);
+}
+
 bool LiquidSurfaces::Begin(const int (&port)[4], float time, const LiquidMap &map, unsigned ripples)
 {
     if (!Ready() || map.spots.empty())
@@ -676,6 +824,7 @@ void LiquidSurfaces::Use(const LiquidMap::pool_t &p, const std::vector<float> &r
     safe::Uniform1i(at_liquid, p.liquid);
     safe::Uniform1i(at_place, p.place);
     safe::Uniform2f(at_way, p.way_x, p.way_y);
+    safe::Uniform4f(at_fall, 0, 0, 0, 0);
 }
 
 void LiquidSurfaces::Done() const

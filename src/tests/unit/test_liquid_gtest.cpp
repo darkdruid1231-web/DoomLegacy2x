@@ -151,3 +151,17 @@ TEST(Liquid, LightStaysInTheRoom)
         }
     }
 }
+
+TEST(Liquid, RunsDownWalls)
+{
+    EXPECT_EQ(LIQUID_ACID, LiquidOfWall("SFALL4").liquid);
+    EXPECT_EQ("SFALL4", LiquidOfWall("SFALL4").patch);
+    EXPECT_EQ(LIQUID_WATER, LiquidOfWall("WATRWAL2").liquid);
+    EXPECT_EQ("WLLWTFL2", LiquidOfWall("WATRWAL2").patch);
+    EXPECT_EQ(LIQUID_LAVA, LiquidOfWall("X_FIRE04").liquid);
+    EXPECT_EQ("W_248", LiquidOfWall("X_FIRE04").patch);
+    EXPECT_EQ(LIQUID_BLUE, LiquidOfWall("WFALL1").liquid);
+    EXPECT_EQ(LIQUID_NONE, LiquidOfWall("GSTFONT1").liquid); // a face
+    EXPECT_EQ(LIQUID_NONE, LiquidOfWall("SFALL5").liquid);
+    EXPECT_EQ(LIQUID_NONE, LiquidOfWall("").liquid);
+}

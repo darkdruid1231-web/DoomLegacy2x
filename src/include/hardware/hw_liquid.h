@@ -24,7 +24,8 @@
 class LiquidSurfaces
 {
   public:
-    /// What the picture with this number shows.  Less than 0: not asked yet.
+    /// What a picture shows: twice its number for one on a floor, and one more for one on a wall.
+    /// Less than 0: not asked yet.
     int Known(int picture) const { return size_t(picture) < pictures.size() ? pictures.at(picture) : -1; }
     void Learn(int picture, int liquid);
 
@@ -46,6 +47,24 @@ class LiquidSurfaces
     void Use(const LiquidMap::pool_t &p, const std::vector<float> &rings) const;
     void Done() const;
 
+    /// A liquid that runs down a wall
+    struct fall_t
+    {
+        int liquid = 0;
+        float foot = 0, top = 0;
+        float wide = 64; ///< the picture of the game
+        float foam = 0;  ///< where it lands, 0 to 1
+    };
+    static constexpr int FALLS = 1000000; ///< numbers from here on are falls, those below pools
+
+    /// The number of this fall in this picture.
+    int Fall(const fall_t &f);
+    void NoFalls() { falls.clear(); }
+
+    /// Begins them.  They come before the pools, which mirror them.  Returns false if the chip cannot.
+    bool BeginFalls(float time);
+    void UseFall(int number) const;
+
     /// The OpenGL context is about to go.
     void ForgetGL();
 
@@ -54,13 +73,14 @@ class LiquidSurfaces
     void BindNoise();
     void CopyScene(const int (&port)[4]);
 
+    std::vector<fall_t> falls;
     std::vector<int> pictures; ///< the liquid on each
     unsigned prog = 0, glow_prog = 0; ///< the GLSL programs
     bool tried = false, new_shore = false, new_light = false;
     unsigned depth_tex = 0, scene_tex = 0, noise_tex = 0, shore_tex = 0, light_tex = 0;
     int glow_grid = -1, glow_port = -1, glow_fog = -1, glow_time = -1;
     int scene_w = 0, scene_h = 0;
-    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1, at_rings = -1, at_many = -1;
+    int at_fog = -1, at_time = -1, at_grid = -1, at_liquid = -1, at_place = -1, at_way = -1, at_rings = -1, at_many = -1, at_fall = -1;
 };
 
 #endif
