@@ -1,0 +1,47 @@
+#!/bin/bash
+# Installs an old build on an emulator and sees whether it replaces itself with a new one, which it is
+# offered from here (see UpdateActivity.java).  The app and its saved games are removed first.
+#
+#   try_update.sh <new apk> <its version code> <old apk, made with -Pupdates=http://10.0.2.2:8765/> <folder for the pictures>
+set -euo pipefail
+
+apk=$1 number=$2 old=$3 out=$4 app=org.doomlegacy.game
+mkdir -p "$out"
+site=$(mktemp -d)
+cp "$apk" "$site/new.apk"
+python3 "$(dirname "$0")/describe.py" "$number" test "$site/new.apk" > "$site/android.json"
+python3 -m http.server 8765 --directory "$site" > "$out/site.txt" 2>&1 &
+server=$!
+finish() {
+    kill $server || true
+    adb logcat -d > "$out/logcat.txt" || true
+    rm -r "$site"
+}
+trap finish EXIT
+
+picture() { adb exec-out screencap -p > "$out/$1.png"; }
+build() { adb shell dumpsys package "$app" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1; }
+
+adb uninstall "$app" > /dev/null || true
+adb install "$old"
+[ "$(build)" = 1 ]
+adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow # what the player allows once
+adb logcat -c
+adb shell dumpsys connectivity | grep -m3 "NOT_METERED\|Active default network" || true
+adb shell am start -n "$app/.UpdateActivity"
+for i in $(seq 60); do
+    [ $((i % 5)) != 2 ] || picture "update$i"
+    [ "$(build)" != "$number" ] || break
+    sleep 1
+done
+[ "$(build)" = "$number" ] || { echo "still build $(build)" >&2; exit 1; }
+echo "updated to build $number"
+sleep 8
+picture updated
+if adb shell pidof "$app" > /dev/null; then echo "it opened again by itself"; else echo "it has to be opened again"; fi
+
+# the new one finds nothing newer and plays
+adb shell am start -W -n "$app/.UpdateActivity"
+sleep 25
+picture playing
+adb shell dumpsys activity activities | grep "ResumedActivity.*DoomActivity"
