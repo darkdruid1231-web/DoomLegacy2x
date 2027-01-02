@@ -22,6 +22,8 @@
 
 #include <string>
 
+#include "safe/cstr.h"
+
 #include "doomdata.h"
 #include "doomdef.h"
 
@@ -408,7 +410,7 @@ int R_Read_ANIMDEFS(int lump)
             {
                 // read in the frames
                 word = p.GetToken(" ");
-                if (word && !strcasecmp(word, "pic"))
+                if (word && !safe::strcasecmp(word, "pic"))
                 {
                     if (frames.size() >= MAX_FRAME_DEFS)
                         I_Error("Too many FrameDefs.");
@@ -429,9 +431,9 @@ int R_Read_ANIMDEFS(int lump)
                     fd.tx = (named ? named : materials.GetID(base + (word ? atoi(word) : 1) - 1))->tex[0].t;
 
                     word = p.GetToken(" ");
-                    if (!strcasecmp(word, "tics"))
+                    if (!safe::strcasecmp(word, "tics"))
                         fd.tics = p.GetInt();
-                    else if (!strcasecmp(word, "rand"))
+                    else if (!safe::strcasecmp(word, "rand"))
                     {
                         n = p.GetInt();         // min
                         i = p.GetInt() - n + 1; // range
@@ -460,7 +462,7 @@ int R_Read_ANIMDEFS(int lump)
         name = p.GetToken(" ");
         strupr(name);
 
-        if (!strcasecmp(word, "flat"))
+        if (!safe::strcasecmp(word, "flat"))
         {
             first = materials.Edit(name, TEX_floor);
             if (first)
@@ -469,7 +471,7 @@ int R_Read_ANIMDEFS(int lump)
                 base = first->id_number;
             }
         }
-        else if (!strcasecmp(word, "texture"))
+        else if (!safe::strcasecmp(word, "texture"))
         {
             first = materials.Edit(name, TEX_wall);
             if (first)
