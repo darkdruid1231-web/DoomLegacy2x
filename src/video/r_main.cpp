@@ -358,6 +358,8 @@ void R_SetViewSize()
 }
 
 // called from main display loop
+static void R_InitScaleLight();
+
 void R_ExecuteSetViewSize()
 {
     setsizeneeded = false;
@@ -501,8 +503,14 @@ void R_ExecuteSetViewSize()
         distscale[i] = 1 / cosadj;
     }
 
-    // Calculate the light levels to use
-    //  for each level / scale combination.
+    R_InitScaleLight();
+}
+
+// Calculate the light levels to use
+//  for each level / scale combination.
+static void R_InitScaleLight()
+{
+    int i, j;
     for (i = 0; i < LIGHTLEVELS; i++)
     {
         int startmap = ((LIGHTLEVELS - 1 - i) * 2) * NUMCOLORMAPS / LIGHTLEVELS;
@@ -753,6 +761,24 @@ void Rend::R_SetupFrame(PlayerInfo *player)
     }
     else
         fixedcolormap = 0;
+
+    if (rendermode == render_soft)
+    {
+        // under water everything fades into the water instead of into the dark
+        const bool was_under = water.Under();
+        const subsector_t *at = m->GetSubsector(viewx, viewy);
+        water.Begin(fixedcolormap ? NULL : WaterAround(at->sector, viewz));
+        if (water.Under())
+        {
+            base_colormap = water.Colormaps();
+            R_WaterLightTables();
+        }
+        else if (was_under)
+        {
+            R_InitLightTables();
+            R_InitScaleLight();
+        }
+    }
 
     // added:06-02-98:recalc necessary stuff for mouseaiming
     //                slopes are already calculated for the full

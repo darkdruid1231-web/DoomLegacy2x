@@ -1394,6 +1394,11 @@ add_test(NAME gl_puff_walls
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_puff_walls.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(gl_puff_walls PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# water - under water there is fog and the floor is seen, from above something is mirrored.
+add_test(NAME water
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_water.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}/resources)
+set_tests_properties(water PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
 # gl_sky - the sky looks the same in both renderers (off screen).
 add_test(NAME gl_sky
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_gl_sky.py ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})

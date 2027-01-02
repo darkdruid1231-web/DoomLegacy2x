@@ -25,6 +25,7 @@
 #if defined(_WIN32) || defined(__MINGW32__)
 #define GLEW_STATIC
 #endif
+#include "safe/cstr.h"
 #include "safe/gl.h"
 
 #if defined(_WIN32) || defined(__MINGW32__) || defined(__linux__)
@@ -467,11 +468,11 @@ void OGLRenderer::BatchAddPoly(Material *m, const BatchVert *pv, int n, bool mas
     {
         // Transparent texels blend with what is behind them, so keep these in draw order
         // (consecutive polys of one material share a run).
-        if (masked_runs.empty() || masked_runs.back().m != m || masked_runs.back().fog[0] != fog_color[0] ||
+        if (masked_runs.empty() || !masked_runs.back().Is(m, batch_water) || masked_runs.back().fog[0] != fog_color[0] ||
             masked_runs.back().fog[1] != fog_color[1] || masked_runs.back().fog[2] != fog_color[2])
         {
             masked_runs.emplace_back();
-            masked_runs.back().m = m;
+            masked_runs.back().Begin(m, batch_water);
             for (int k = 0; k < 3; k++) masked_runs.back().fog[k] = fog_color[k];
         }
         std::vector<BatchVert> &mv = masked_runs.back().v;
@@ -541,13 +542,80 @@ void OGLRenderer::BatchDrawBucket(BatchBucket &b, size_t first, size_t count) co
     safe::ColorPointer(4, GL_FLOAT, sizeof(BatchVert), &p->r);
     if (b.soft)
         soft::Use();
-    const bool is_solid = !b.soft && UseSolid(b.m, p, count);
+    const bool is_water = waters.Use(b.water);
+    const bool is_solid = !b.soft && !is_water && UseSolid(b.m, p, count);
     safe::TexCoordPointer(is_solid || b.soft ? 3 : 2, GL_FLOAT, sizeof(BatchVert), &p->s);
     safe::DrawArrays(GL_TRIANGLES, 0, (GLsizei)count);
     if (b.soft)
         soft::Done();
     if (is_solid)
         ShaderProg::UsePlain();
+    if (is_water)
+        waters.Done();
+}
+
+/// The average color of the picture that is in use.
+static water_color_t PictureColor()
+{
+    water_color_t c;
+    GLint w[1] = {0}, h[1] = {0};
+    safe::GetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, w);
+    safe::GetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, h);
+    size_t n = 1;
+    for (const GLint v : w) n *= std::max(v, 0);
+    for (const GLint v : h) n *= std::max(v, 0);
+    if (!n)
+        return c;
+    std::vector<float> px(n * 4);
+    safe::PixelStorei(GL_PACK_ALIGNMENT, 4);
+    safe::GetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, px.data());
+    float alpha = 0;
+    for (const float v : px) // red, green, blue, alpha: each moves one place on
+    {
+        const float red = c.r;
+        c.r = c.g;
+        c.g = c.b;
+        c.b = alpha;
+        alpha = red + v / n;
+    }
+    return c;
+}
+
+/// A new view begins: is the camera in water?
+void OGLRenderer::FindEyeWater()
+{
+    waters.Clear();
+    const subsector_t *at = mp->GetSubsector(fixed_t(x), fixed_t(y));
+    if (const ffloor_t *in = WaterAround(at->sector, fixed_t(z)))
+        waters.EyeIn(WaterNumber(in));
+}
+
+/// Which of the waters in this view it is.
+int OGLRenderer::WaterNumber(const ffloor_t *f)
+{
+    const int known = waters.Find(f->secnum);
+    if (known >= 0)
+        return known;
+    Material *m = *f->toppic;
+    water_color_t c;
+    const std::string picture = safe::text(m->GetName());
+    if (!waters.Known(picture, c))
+    {
+        m->GLUse();
+        current_material = NULL;
+        c = PictureColor();
+        c = WaterDepths(c.r, c.g, c.b);
+        waters.Learn(picture, c);
+    }
+    const float light = cv_grstaticlighting.value ? LightLevelToFloat(WaterLight(f)) : 1.0f;
+    WaterSurfaces::body_t body;
+    body.sector = f->secnum;
+    body.depth.r = c.r * light;
+    body.depth.g = c.g * light;
+    body.depth.b = c.b * light;
+    body.cover = (f->flags & FF_TRANSLUCENT) ? std::min(f->alpha, 255) / 255.0f * 0.4f : 1.0f;
+    body.below = z < f->topheight->Float();
+    return waters.Add(body);
 }
 
 const float SPRITE_REACH = 1.6f; ///< how far a lamp lights sprites, times its radius on the walls
@@ -2111,9 +2179,10 @@ void OGLRenderer::FinishFrame()
                 safe::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
                 safe::ReadBuffer(GL_BACK);
                 safe::PixelStorei(GL_PACK_ALIGNMENT, 1);
-                safe::ReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+                unsigned char *const to = px.data();
+                safe::ReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, to);
                 if (safe::GetError() == GL_NO_ERROR)
-                    data = px.data();
+                    data = to;
             }
             FrameDump_CommitGL(data, w, h, tic);
         }
@@ -2233,6 +2302,7 @@ bool OGLRenderer::InitVideoMode(const int w, const int h, const int displaymode)
     solid::ForgetGL();
     cast::ForgetGL();
     soft::ForgetGL();
+    waters.ForgetGL();
     block::ForgetGL();
     bend::ForgetGL();
     ShaderProg::ForgetPlain();
@@ -3382,7 +3452,7 @@ void OGLRenderer::Render3DView(Actor *pov)
                 occ_coronavis[ci] = vis;
             }
         }
-        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) safe::Finish(); if (!nobatch) { BatchBegin(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) safe::Finish(); } }
+        { DbgTimer _t(dbg_t_bsp); static const bool nobatch = getenv("DOOMLEGACY_NOBATCH") != nullptr; static const bool gfin = getenv("DOOMLEGACY_GLFINISH") != nullptr; if (gfin) safe::Finish(); if (!nobatch) { BatchBegin(); FindEyeWater(); node_at.assign(mp->numnodes, -1); leaf_at.assign(mp->numglsubsectors, -1); leaf_end = leaf_at; } polyobj_drawn.assign(mp->NumPolyobjs, false); RenderBSPNode(mp->numnodes - 1); RenderPolyobjs(-1); { DbgTimer _tf(dbg_t_flush); BatchFlush(); if (gfin) safe::Finish(); } }
         cur_sub_order = -1;
     }
 
@@ -3414,6 +3484,7 @@ void OGLRenderer::Render3DView(Actor *pov)
         for (SpriteQuad &q : trans_quads)
             q.soft = false;
     }
+    waters.Begin(view_port, mp->maptic / float(TICRATE));
     { DbgTimer _tf(dbg_t_flush); BatchFlush(true); trans_quads.clear(); }
 
     // Shadows and halos are only seen: they have no normals for the light pass.
@@ -3833,7 +3904,16 @@ static bool MaterialFullyOpaque(Material *m)
             {
                 column_t *c = t->GetMaskedColumn(fixed_t(col));
                 if (!c) { ok = false; break; }
-                if (c->topdelta != 0 || c->length < t->height || ((post_t *)((byte *)c + c->length + 4))->topdelta != 0xff)
+                // a tall picture has several posts in a column, one right below the other
+                int filled = 0, top = 0;
+                for (; c->topdelta != 0xff && filled < t->height; c = (post_t *)((byte *)c + c->length + 4))
+                {
+                    top = filled && c->topdelta <= top ? top + c->topdelta : c->topdelta;
+                    if (top > filled)
+                        break;
+                    filled = top + c->length;
+                }
+                if (filled < t->height)
                     ok = false;
             }
         }
@@ -4233,7 +4313,7 @@ void OGLRenderer::RenderGlSsecPolygon(
         ColormapTint(ec, cmr, cmg, cmb);
     }
 
-    if (batching && !flatShaderActive && !r_wireframe && mat->tex.size() <= 1 && numverts >= 3 && numverts <= 512)
+    if (batching && (!flatShaderActive || batch_water >= 0) && !r_wireframe && mat->tex.size() <= 1 && numverts >= 3 && numverts <= 512)
     {
         float fr = std::min(base * cmr, 1.0f), fg = std::min(base * cmg, 1.0f), fb = std::min(base * cmb, 1.0f);
         std::vector<BatchVert> pv(numverts);
@@ -4353,13 +4433,18 @@ void OGLRenderer::RenderGLSubsector(int num)
     // not depend on the sector light level.  A sector extra_colormap fade tint,
     // when significant, still overrides the colour (Doom 64-style coloured fade).
     // The shader path receives the exponential density as a negative fog start.
-    if (cv_grfog.value)
+    if (cv_grfog.value || waters.Under())
     {
         unsigned hexcolor = 0;
         sscanf(cv_grfogcolor.str, "%x", &hexcolor);
-        GLfloat fogColor[4] = {((hexcolor >> 16) & 0xFF) / 255.0f,
-                               ((hexcolor >> 8) & 0xFF) / 255.0f,
-                               (hexcolor & 0xFF) / 255.0f, 1.0f};
+        water_color_t c;
+        c.r = ((hexcolor >> 16) & 0xFF) / 255.0f;
+        c.g = ((hexcolor >> 8) & 0xFF) / 255.0f;
+        c.b = (hexcolor & 0xFF) / 255.0f;
+        if (waters.Under())
+            c = waters.EyeDepth(); // everything fades into the water
+        GLfloat fogColor[4] = {c.r, c.g, c.b, 1.0f};
+        if (!waters.Under())
         {
             fadetable_t *ec = GLColormap(mp, s);
             if (ec && ec->rgba != 0)
@@ -4373,7 +4458,7 @@ void OGLRenderer::RenderGLSubsector(int num)
                 }
             }
         }
-        const float density = cv_grfogdensity.value * 1200.0f / (500.0f * 1000000.0f);
+        const float density = waters.Under() ? WATER_DENSITY : cv_grfogdensity.value * 1200.0f / (500.0f * 1000000.0f);
 
         // Cache: only touch GL state when something changed.
         if (last_fog_enabled == GL_FALSE || last_fog_start != -density ||
@@ -4503,9 +4588,10 @@ void OGLRenderer::RenderGLSubsector(int num)
         // opaque batches.
         struct BatchOrdered
         {
-            const OGLRenderer *o;
-            ~BatchOrdered() { o->batch_ordered = false; }
+            OGLRenderer *o;
+            ~BatchOrdered() { o->batch_ordered = false; o->batch_water = -1; }
         } _ordered = {this};
+        batch_water = batching && (ff->flags & FF_SWIMMABLE) ? WaterNumber(ff) : -1;
         batch_ordered = batching && (ff->flags & (FF_TRANSLUCENT | FF_SWIMMABLE | FF_FOG)) != 0;
 
         GLfloat textop, texbottom, texleft, texright;

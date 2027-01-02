@@ -68,9 +68,10 @@ def dam():
     m.add(
         [(3260, 5300), (3480, 5300), (3400, 6300), (3500, 6900), (3340, 7500), (3120, 7500), (3240, 6900), (3150, 6300)],
         -24,
-        **{**ROCK, "flat": "DLWATER"}
+        **{**ROCK, "flat": "FLOOR7_1"}
     )
-    m.add(m.rough([rect(3020, 5200, 3600, 6170)], 30, 200, 5), -24, **{**ROCK, "flat": "DLWATER"})
+    m.add(m.rough([rect(3020, 5200, 3600, 6170)], 30, 200, 5), -24, **{**ROCK, "flat": "FLOOR7_1"})
+    m.water(rect(2940, 5100, 3700, 7500), -8, -24, "DLWATER", 190, 176)
     m.deck(rect(3100, 6450, 3560, 6750), -14, 0, "DLPLANK", side="DLTIMB")
     m.rail([(3100, 6450), (3560, 6450)], 0, "DLROPE")
     m.rail([(3100, 6750), (3560, 6750)], 0, "DLROPE")
@@ -392,7 +393,7 @@ def dam():
     m.gate(12900, 1240, 13100, 1560, 144, 320)
     m.add(cut(9800, 0, 12900, 2900, 420), 144, 760, **{**tech, "light": 150, "flat": "DLGRATE", "wall": "DLCONC", "riser": "DLCONC"})
     X, Y = 11300, 1400
-    m.add(m.octa(X, Y, 900), -120, 760, 200, "NUKAGE1", "CEIL3_5", "DLCONC", "DLCONC")
+    m.add(m.octa(X, Y, 900), -120, 760, 200, "DLCONC", "CEIL3_5", "DLCONC", "DLCONC")
     pool = m.water(m.octa(X, Y, 900), 96, -120, "NUKAGE1", 190, 230)
     m.ringrail(m.octa(X, Y, 900), 144, "DLRAIL", (2, 4, 6, 0))
     for s in (1, -1):

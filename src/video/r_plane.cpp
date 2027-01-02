@@ -38,6 +38,7 @@
 #include "r_render.h"
 #include "r_sky.h"
 #include "r_splats.h" //faB(21jan):testing
+#include "safe/bytes.h"
 #include "v_video.h"
 
 #include "w_wad.h"
@@ -150,7 +151,7 @@ unsigned long nombre = 100000;
 //
 static int bgofs;
 static int wtofs = 0;
-static bool itswater = false;
+static int itswater = 0; ///< 2: with its depth and what it mirrors, see WaterView
 static byte *water_screen = NULL;
 static int water_screen_bytes = 0;
 
@@ -611,6 +612,11 @@ void R_DrawWaterSpan_8(void)
     }
 }
 
+static void R_DrawDeepWaterSpan_8()
+{
+    R.water.DrawSpan(safe::item(cacheddistance, MAXVIDHEIGHT, ds_y)->Float(), planeheight.Float(), water_screen);
+}
+
 int sw_water_phase = 0;
 
 void Rend::R_DrawPlanes()
@@ -662,6 +668,8 @@ void Rend::R_DrawPlanes()
                 dc_colormap = fixedcolormap + base_colormap;
             else
                 dc_colormap = base_colormap;
+                if (R.water.Under())
+                    dc_colormap = R.water.SkyColormap(); // through the surface
                 dc_texturemid = skytexturemid;
                 for (x = pl->minx; x <= pl->maxx; x++)
                 {
@@ -788,7 +796,7 @@ void Rend::R_DrawSinglePlane(visplane_t *pl, bool handlesource)
         light = 0;
 
     if (itswater && spanfunc == R_DrawTranslucentSpan_8)
-        spanfunc = R_DrawWaterSpan_8;
+        spanfunc = itswater == 2 ? R_DrawDeepWaterSpan_8 : R_DrawWaterSpan_8;
 
     planezlight = zlight[light];
 
@@ -830,7 +838,11 @@ void R_PlaneBounds(visplane_t *plane)
 void R_DrawWater(visplane_t *plane)
 {
     // only the rows of the plane (R_PlaneBounds), and those beside them for the ripple
-    const int top = max(0, plane->high - 2);
+    const bool above = plane->height < plane->viewz;
+    if (above && plane->height == *plane->ffloor->bottomheight)
+        return; // nobody sees the bottom of the water: there is the floor
+    const int first = R.water.Surface(plane->ffloor, plane->height, above, plane->minx, plane->maxx, plane->top, plane->bottom);
+    const int top = first >= 0 ? first : max(0, plane->high - 2);
     const int rows = min(viewheight - 1, plane->low + 2) + 1 - top;
     const int rowbytes = vid.width * max(1, int(vid.BytesPerPixel));
     if (rows <= 0 || rowbytes <= 0)
@@ -847,7 +859,7 @@ void R_DrawWater(visplane_t *plane)
         return;
     }
     VID_BlitLinearScreen(ylookup[top], water_screen + top * rowbytes, rowbytes, rows, rowbytes, rowbytes);
-    itswater = true;
+    itswater = first >= 0 ? 2 : 1;
     R.R_DrawSinglePlane(plane, true);
-    itswater = false;
+    itswater = 0;
 }

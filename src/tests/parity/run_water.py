@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Under water there is fog, and the floor has its own picture; from above something is mirrored.
+
+A player stands on the bed of the river in The Dam, which is brown, in both renderers.  Near the feet it has
+to be brown and not the blue of the water, and far away everything has to be blue.  In the pond at the start
+there is the brown cliff on the other bank in the water, not only blue.
+
+Usage: run_water.py <DOOM1.WAD> <2x dir> <resources>
+"""
+import os
+import struct
+
+import dltest
+
+iwad, d2 = dltest.need_game(dltest.arg(1), dltest.arg(2))
+resources = dltest.arg(3)
+T = dltest.workdir()
+W, H = 320, 200
+PARTS = "THINGS LINEDEFS SIDEDEFS VERTEXES SEGS SSECTORS NODES SECTORS REJECT BLOCKMAP BEHAVIOR".split()
+
+
+def level(name, x, y, angle):
+    """The Dam with its first start somewhere else"""
+    lumps = [("DAM", b"")]
+    for part in PARTS:
+        with open(os.path.join(resources, "DAM_%s.lmp" % part), "rb") as f:
+            data = f.read()
+        if part == "THINGS":
+            things = [list(struct.unpack_from("<7h6B", data, i)) for i in range(0, len(data), 20)]
+            for t in things:
+                if t[5] == 1:
+                    t[1:5] = [x, y, 0, angle]
+            data = b"".join(struct.pack("<7h6B", *t) for t in things)
+        lumps.append((part, data))
+    body, table = b"", b""
+    for lump, data in lumps:
+        table += struct.pack("<ii8s", 12 + len(body), len(data), lump.encode())
+        body += data
+    path = os.path.join(T, name + ".wad")
+    with open(path, "wb") as f:
+        f.write(b"PWAD" + struct.pack("<ii", len(lumps), 12 + len(body)) + body + table)
+    return path
+
+
+def shot(name, wad, opengl):
+    work = os.path.join(T, name)
+    os.mkdir(work)
+    env = dltest.environment(work)
+    if opengl:
+        env["SDL_VIDEODRIVER"] = "offscreen"
+    frame = os.path.join(work, "frame.ppm")
+    dltest.run([dltest.exe(d2), "-opengl" if opengl else "-headless", "-nosound", "-nomonsters", "-width", str(W),
+                "-height", str(H), "-iwad", iwad, "-file", dltest.legacy_wad(d2), wad, "-warp", "911",
+                "-framedump", frame, "-frametic", "12", "+viewsize", "11"],
+               cwd=work, log=os.path.join(work, "run.log"), limit=100, env=env)
+    if not os.path.exists(frame):
+        return None
+    with open(frame, "rb") as f:
+        return f.read()[-W * H * 3:]
+
+
+def color(picture, x0, y0, x1, y1):
+    """average red, green and blue of a part of it, in percent of its size"""
+    sums = [0, 0, 0]
+    for y in range(H * y0 // 100, H * y1 // 100):
+        row = picture[(y * W + W * x0 // 100) * 3:(y * W + W * x1 // 100) * 3]
+        for k in range(3):
+            sums[k] += sum(row[k::3])
+    n = (H * y1 // 100 - H * y0 // 100) * (W * x1 // 100 - W * x0 // 100)
+    return [round(s / n) for s in sums]
+
+
+river, pond = level("river", 16100, 4200, 180), level("pond", 3200, 5900, 280)
+done = 0
+for kind, opengl in (("software", False), ("OpenGL", True)):
+    under, above = shot(kind + "_river", river, opengl), shot(kind + "_pond", pond, opengl)
+    if under is None or above is None:
+        if opengl:
+            continue  # no OpenGL without a screen here
+        dltest.fail("no picture from the software renderer")
+    done += 1
+    bed, far, water = color(under, 62, 75, 98, 82), color(under, 10, 52, 90, 55), color(above, 20, 60, 40, 70)
+    print("%s: bed %s, far away %s, pond %s" % (kind, bed, far, water))
+    if bed[0] <= bed[2]:
+        dltest.fail(kind + ": the floor under water is not brown")
+    if far[2] < 1.5 * far[0] or far[2] < 40:
+        dltest.fail(kind + ": far away under water it is not blue")
+    if water[0] * 1.6 < water[2]:
+        dltest.fail(kind + ": the cliff is not in the water of the pond")
+if not done:
+    dltest.skip("skipped")
+print("PASS")
