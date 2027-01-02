@@ -115,6 +115,10 @@ if(ANDROID)
     set(OPENGL_LIBRARIES gl_none)
     set(OPENGL_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/android/include)
     add_compile_definitions(GLEW_STATIC)
+    # before SDL's own copy of gl.h, which GLEW refuses to follow
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:GL/glew.h>)
+    # char has no sign on ARM, and the game counts on one
+    add_compile_options(-fsigned-char)
 else()
     find_package(OpenGL REQUIRED)
 endif()
