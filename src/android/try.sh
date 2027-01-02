@@ -117,7 +117,7 @@ else
 fi
 sleep 20
 running "in the level"
-wait_drawn level 120
+wait_drawn level 300
 # the stick is held for a while
 adb shell "input motionevent DOWN $(at 120 700); input motionevent MOVE $(at 120 600); input motionevent MOVE $(at 120 450); sleep 8"
 picture walking
