@@ -155,7 +155,7 @@ jobs:
         arch: x86_64
         profile: pixel_6
         disable-animations: true
-        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+        emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -no-snapshot
         script: |
           bash src/android/try_update.sh doomlegacy-android.apk ${{ github.run_number }} old.apk pictures/update
           bash src/android/try.sh doomlegacy-android.apk pictures/gl

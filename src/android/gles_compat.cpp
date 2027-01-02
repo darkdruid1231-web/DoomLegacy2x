@@ -669,7 +669,7 @@ std::string GlesRewriteShader(const char *src, int len)
         s = std::string("#version 300 es\n") + s;
 
     std::string pre = "precision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
-                      "precision highp samplerCube;\n";
+                      "precision highp samplerCube;\nprecision highp sampler2DShadow;\n"; // phones have no default for these
     const bool use_v = has_word(s, "gl_Vertex") || has_word(s, "ftransform");
     const bool use_c = has_word(s, "gl_Color");
     const bool use_n = has_word(s, "gl_Normal");

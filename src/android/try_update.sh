@@ -26,6 +26,7 @@ adb uninstall "$app" > /dev/null || true
 adb install "$old"
 [ "$(build)" = 1 ]
 adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow # what the player allows once
+adb shell settings put secure immersive_mode_confirmations confirmed # no note over the picture
 adb logcat -c
 # the emulator often has no route yet, and the old app looks only once
 for i in $(seq 30); do
@@ -56,7 +57,7 @@ print((a + c) // 2, (b + d) // 2)' | {
 try_update() {
     adb shell am force-stop "$app" # it looks for a newer build only when it starts
     adb shell am start -n "$app/.UpdateActivity"
-    for i in $(seq 90); do
+    for i in $(seq 40); do
         [ $((i % 5)) != 2 ] || picture "update$i"
         [ "$(build)" != "$number" ] || return 0
         tap_update
@@ -64,7 +65,7 @@ try_update() {
     done
     return 1
 }
-try_update || try_update
+try_update || try_update || try_update
 [ "$(build)" = "$number" ] || { echo "still build $(build)" >&2; exit 1; }
 echo "updated to build $number"
 sleep 8
