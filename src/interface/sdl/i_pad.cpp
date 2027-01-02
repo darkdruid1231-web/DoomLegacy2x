@@ -532,6 +532,13 @@ void ButtonDown(SDL_JoystickID id, int button)
         return;
     button = ByLabel(devices.at(id).handle, button);
 
+    // a controller cannot type, so whoever holds one wants the console gone
+    if (con.Typing())
+    {
+        con.Toggle();
+        return;
+    }
+
     if (!Menu::active && chat::Open())
     {
         switch (button)

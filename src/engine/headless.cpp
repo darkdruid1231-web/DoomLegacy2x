@@ -30,6 +30,7 @@
 
 #include "cl_splitscreen.h"
 #include "command.h"
+#include "console.h"
 #include "d_event.h"
 #include "i_pad.h"
 #include "keys.h"
@@ -451,7 +452,7 @@ void PostKeys()
     if (!last.empty())
     {
         printf("KEY %s -> %s\n", last.c_str(),
-               (Menu::Describe() + G_DescribeMaps() + chat::Describe()).c_str());
+               (Menu::Describe() + G_DescribeMaps() + chat::Describe() + (con.Typing() ? " console" : "")).c_str());
         fflush(stdout);
         last.clear();
     }
@@ -521,6 +522,8 @@ void PostKeys()
         if (!I_PointerScript(word))
             I_Error("-keys: bad pointer command '%s'\n", word.c_str());
     }
+    else if (word == "console")
+        keys.push_back(KEY_CONSOLE);
     else if (word == "bs")
         keys.push_back(KEY_BACKSPACE);
     else

@@ -31,7 +31,9 @@ Skip to [section 2](#console-commands-and-variables) and browse through the list
 
 With Doom Legacy's console, you will be able to change a lot of game parameters from within the game, and customise it to your preferences. The console is simply a command prompt, where you can enter commands and change the values of game variables. Since the first game console we know of was from id Software's game Quake, we have been inspired by it and have tried to implement the same functionality for the benefit of Quake/Doom fans.
 
-To open the console, press the **console key**. It is usually located just below ESC. You can set the console key at the Setup Controls menu. To exit the console, either press again the console key, or press **ESC**, which will bring up the menu, and shut the console.
+To open the console, press the **console key**. It is usually located just below ESC. You can set the console key at the Setup Controls menu. To exit the console, either press again the console key, or press **ESC**, which will bring up the menu, and shut the console. Any button of a controller shuts it too, and none opens it.
+
+On a Steam Deck the console key does nothing at first, because Steam can send it for a button or from its own keyboard. With a real keyboard, switch it on in **Options > Menus > Console key** ([con_key](#con_key)).
 
 The console displays all messages from the game. You can go back in the messages with key **PAGE UP**, and go down with the key **PAGE DOWN**. Press the key **HOME** to jump to the oldest message in the console text buffer, and key **END** to jump to the last output message (the most recent).
 
@@ -143,6 +145,7 @@ These variables control the look and feel of the console.
 | `con_backpic` | bool | 0: use a translucent LCD-like console background. 1: use an opaque [console background picture](editing.md#legacy-wad-contents), like in Quake. |
 | `con_height` | int | How many percent of the total screen height the console will use. E.g. `con_height 50` (the default) will use half the screen height. |
 | `con_speed` | int | The speed (in pixels/tic) at which the console comes down or moves out of the screen when you press the console toggle key. |
+| `con_key` <a name="con_key"></a> | int | Whether the console key opens the console: 0 Automatic (default, not on a Steam Deck), 1 On, 2 Off. Also in the menus, as *Console key*. |
 | `con_hudtime` <a name="con_hudtime"></a> | int | The number of seconds messages stay on the top of the screen. There are 5 message lines that scroll as soon as new messages arrive. `con_hudtime 5` (default) keeps messages for 5 seconds. Set to 0 to never see messages outside the console. |
 | `showmessages <0-2>` | int | 0: never show any messages on the screen. 1: always show the messages (default). 2: show all messages except most "picked up ..." style messages. |
 

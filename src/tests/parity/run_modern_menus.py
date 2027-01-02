@@ -17,9 +17,10 @@
            is one with flags too
   buttons  what a button does is chosen, remembered and done; the gyro speeds appear with gyro aim
   video    every video setting has its page; a new resolution goes away again unless it is kept
+  console  its key opens it, but not on a Steam Deck unless the player says so; any button closes it
   episodes pictures for episodes that have none of their own
 
-Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|posts|goals|match|buttons|video
+Usage: run_modern_menus.py <DOOM1.WAD> <2x dir> keys|mouse|pad|style|small|demo|look|episodes|lobby|hosting|flags|posts|goals|match|buttons|console|video
 """
 import glob
 import os
@@ -48,14 +49,15 @@ def game_log():
         return said.read()
 
 
-def play(keys, size=(1024, 768), args=()):
+def play(keys, size=(1024, 768), args=(), deck=0):
     """What each key led to, in order."""
     log = os.path.join(T, "log.txt")
     code = dltest.run([dltest.exe(d2), "-headless", "-nosound", "-width", size[0], "-height", size[1],
                        "-iwad", iwad, "-file", dltest.legacy_wad(d2),
                        # -framedump: the frames are drawn, which is what tells the pointer where things are
                        "-framedump", os.path.join(T, "f.ppm"), "-frametic", "100000", "-keys", keys + " quit"] + list(args),
-                      cwd=T, log=log, limit=100, env=dltest.environment(home=os.path.join(T, "home")))
+                      cwd=T, log=log, limit=100,
+                      env=dltest.environment(home=os.path.join(T, "home"), SteamDeck=deck))
     said = [x for x in dltest.lines(os.path.join(T, "stdout.txt"), log) if x.startswith("KEY ")]
     if code != 0:
         print("\n".join(said[-5:]))
@@ -150,6 +152,17 @@ elif HOW == "style":
     # and it is remembered
     play("wait:20 esc " + there)
     expect(play("wait:20 esc wait:3"), "esc -> Main menu / SINGLE PLAYER")
+elif HOW == "console":
+    # any button closes it, and does nothing else
+    said = play(PLAY + "console bs pad:0:deck wait:9 pad:0:b wait:9 look bs pad:0:start wait:9 look console console", args=["+con_key", "Automatic"])
+    expect(said, "console -> closed console", "bs -> closed console", "look -> closed", "bs -> closed console",
+           "look -> closed", "console -> closed console", "console -> closed")
+    # a Steam Deck's buttons may well be keys
+    said = play(PLAY + "console bs do:con_key=On console", deck=1)
+    expect(said, "console -> closed", "bs -> closed", "console -> closed console")
+    # and that is remembered, and a line of the menu
+    said = play("wait:20 console wait:3 look console wait:3 esc down down down enter pgup pgup down down down down down right", deck=1)
+    expect(said, "look -> closed console", "down -> Options: Menus / Console key = On", "right -> Options: Menus / Console key = Off")
 elif HOW == "small":
     expect(play("wait:20 esc wait:3", (320, 200)), "esc -> Main menu / SINGLE PLAYER")
 elif HOW == "demo":

@@ -263,21 +263,10 @@ void D_ProcessEvents()
             if (chat::Responder(ev))
                 continue;
             // Console toggle key always wins — even over open menus.
-            // Exception: KEY_BACKSPACE is bound as a fallback toggle for non-US keyboards,
-            // but when the console is already active it must reach the text-editing handler.
-            if (ev->type == ev_keydown)
+            if (ev->type == ev_keydown && con.TogglesOn(ev->data1))
             {
-                int key = ev->data1;
-                if (key == commoncontrols[gk_console][0] || key == commoncontrols[gk_console][1])
-                {
-                    if (con.IsOpen() && key == KEY_BACKSPACE)
-                        ; // fall through — let con.Responder handle it as a delete
-                    else
-                    {
-                        con.Toggle();
-                        continue;
-                    }
-                }
+                con.Toggle();
+                continue;
             }
             // Menu input
             if (Menu::Responder(ev))

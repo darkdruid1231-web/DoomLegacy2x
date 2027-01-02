@@ -206,7 +206,7 @@ The game uses UDP port 5029 (`-port` changes it). A firewall on the host may nee
 
 ### In-game console
 
-Press the key below **Esc** to open the console. Full command reference: [`docs/console.md`](src/docs/console.md)
+Press the key below **Esc** to open the console. On a Steam Deck, first switch it on in **Options > Menus > Console key**. Full command reference: [`docs/console.md`](src/docs/console.md)
 
 Useful OpenGL cvars:
 
