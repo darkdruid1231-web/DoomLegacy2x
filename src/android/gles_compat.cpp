@@ -1353,6 +1353,8 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
     std::vector<unsigned char> scratch;
     GLenum fmt = format;
     convert_format(internalformat, fmt, true, scratch, width, height, pixels);
+    if ((internalformat == GL_DEPTH_COMPONENT24 || internalformat == GL_DEPTH_COMPONENT16) && type == GL_FLOAT)
+        type = GL_UNSIGNED_INT;
     const void *data = scratch.empty() ? pixels : scratch.data();
     glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
     GLenum tex_err = glGetError();
@@ -1362,8 +1364,9 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
         if (said < 8)
         {
             said++;
-            fprintf(stderr, "GLES TexImage2D failed 0x%x target=0x%x internal=0x%x format=0x%x type=0x%x %dx%d\n",
-                    tex_err, target, internalformat, fmt, type, width, height);
+            printf("GLES TexImage2D failed 0x%x target=0x%x internal=0x%x format=0x%x type=0x%x %dx%d\n",
+                   tex_err, target, internalformat, fmt, type, width, height);
+            fflush(stdout);
         }
         if (internalformat == GL_RGBA16F || internalformat == GL_RGBA32F)
             glTexImage2D(target, level, GL_RGBA8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, 0);
