@@ -1048,12 +1048,14 @@ static std::vector<Item> OptionItems(int tab)
             }
             else if (p.pad_gyro)
             {
-                r.push_back(Number("Gyro, left and right", "At 100% the view turns as far as the controller.",
-                                   p.pad_gyroturn, 25, 600, 25, padsetup::GYRO_TURN_SPEED,
-                                   Setter(0, &LocalPlayerInfo::pad_gyroturn), "%"));
-                r.push_back(Number("Gyro, up and down", "At 100% the view tilts as far as the controller.",
-                                   p.pad_gyrolook, 25, 600, 25, padsetup::GYRO_LOOK_SPEED,
-                                   Setter(0, &LocalPlayerInfo::pad_gyrolook), "%"));
+                for (bool up : {false, true})
+                    r.push_back(Number(up ? "Gyro, up and down" : "Gyro, left and right",
+                                       up ? "At 100% the view tilts as far as the controller."
+                                          : "At 100% the view turns as far as the controller.",
+                                       up ? p.pad_gyrolook : p.pad_gyroturn, 25, 600, 25,
+                                       up ? padsetup::GYRO_LOOK_SPEED : padsetup::GYRO_TURN_SPEED,
+                                       Setter(0, up ? &LocalPlayerInfo::pad_gyrolook : &LocalPlayerInfo::pad_gyroturn),
+                                       "%"));
             }
             r.push_back(Choice("Autoaim", "Shots find targets above and below you.", p.autoaim, OFF_ON, 1,
                                [](int v) {
@@ -1070,10 +1072,14 @@ static std::vector<Item> OptionItems(int tab)
             r.push_back(Var("Use mouse", cv_usemouse[0],
                             "The mouse turns you and fires. Player 1 has the keyboard and mouse."));
             r.push_back(Var("Mouse look", cv_automlook[0], "Moving the mouse up and down looks up and down."));
-            r.push_back(Var("Mouse move", cv_mousemove[0], "Moving the mouse forward walks, as in 1993."));
-            r.push_back(Var("Invert mouse", cv_invertmouse[0], "Up looks down."));
-            r.push_back(Var("Speed, left and right", cv_mousesensx[0], "How far a turn of the hand turns you."));
-            r.push_back(Var("Speed, up and down", cv_mousesensy[0], "How far a push of the hand tilts the view."));
+            for (bool invert : {false, true})
+                r.push_back(Var(invert ? "Invert mouse" : "Mouse move", invert ? cv_invertmouse[0] : cv_mousemove[0],
+                                invert ? "Up looks down." : "Moving the mouse forward walks, as in 1993."));
+            for (bool up : {false, true})
+                r.push_back(Var(up ? "Speed, up and down" : "Speed, left and right",
+                                up ? cv_mousesensy[0] : cv_mousesensx[0],
+                                up ? "How far a push of the hand tilts the view."
+                                   : "How far a turn of the hand turns you."));
             r.push_back(Classic("Keyboard bindings", "Choose the keys and mouse buttons for everything you do.",
                                 CP_KEYS));
             break;

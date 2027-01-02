@@ -119,6 +119,7 @@ extern SDL_Window* GetSDLWindow();
 #include "i_video.h"
 
 #include "g_game.h"
+#include "g_player.h"
 #include "keys.h"
 #include "m_menu.h"
 #include "mouseinput.h"
@@ -462,12 +463,11 @@ void I_GetEvent()
             case SDL_EVENT_FINGER_UP:
             case SDL_EVENT_FINGER_CANCELED:
             {
-                const SDL_TouchFingerEvent f = inputEvent.tfinger;
-                if (!I_TouchFinger(f.type == SDL_EVENT_FINGER_DOWN     ? touch::COMES_DOWN
-                                   : f.type == SDL_EVENT_FINGER_MOTION ? touch::MOVES
+                if (!I_TouchFinger(inputEvent.type == SDL_EVENT_FINGER_DOWN     ? touch::COMES_DOWN
+                                   : inputEvent.type == SDL_EVENT_FINGER_MOTION ? touch::MOVES
                                                                        : touch::LEAVES,
-                                   f.fingerID, f.x, f.y))
-                    Finger(f);
+                                   inputEvent.tfinger.fingerID, inputEvent.tfinger.x, inputEvent.tfinger.y))
+                    Finger(inputEvent.tfinger);
             }
                 break;
 
@@ -1024,13 +1024,29 @@ static std::vector<float> Thousandths(const std::string &command)
     return v;
 }
 
-static bool PushFinger(Uint32 type, SDL_FingerID id, float x, float y)
+/// Puts an event of a finger or of the left mouse button (then `id` is not used) in the queue.
+static bool PushPointer(Uint32 type, SDL_FingerID id, float x, float y)
 {
-    SDL_Event e{};
+    SDL_Event e;
+    SDL_zero(e);
     e.type = type;
-    e.tfinger.fingerID = id;
-    e.tfinger.x = x;
-    e.tfinger.y = y;
+    if (type == SDL_EVENT_MOUSE_MOTION)
+    {
+        e.motion.x = x;
+        e.motion.y = y;
+    }
+    else if (type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP)
+    {
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.x = x;
+        e.button.y = y;
+    }
+    else
+    {
+        e.tfinger.fingerID = id;
+        e.tfinger.x = x;
+        e.tfinger.y = y;
+    }
     return SDL_PushEvent(&e);
 }
 
@@ -1040,7 +1056,7 @@ bool I_PointerScript(const std::string &command)
     const std::vector<float> v = Thousandths(command);
     const bool down = kind == "finger", drag = kind == "drag", swipe = kind == "swipe";
     if (down || drag || kind == "lift")
-        return v.size() == 3 && PushFinger(down   ? SDL_EVENT_FINGER_DOWN
+        return v.size() == 3 && PushPointer(down   ? SDL_EVENT_FINGER_DOWN
                                            : drag ? SDL_EVENT_FINGER_MOTION
                                                   : SDL_EVENT_FINGER_UP,
                                            SDL_FingerID(v.at(0) * 1000 + 1.5f), v.at(1), v.at(2));
@@ -1048,30 +1064,19 @@ bool I_PointerScript(const std::string &command)
         return false;
     if (swipe || kind == "tap")
     {
-        PushFinger(SDL_EVENT_FINGER_DOWN, 1, v.at(0), v.at(1));
+        PushPointer(SDL_EVENT_FINGER_DOWN, 1, v.at(0), v.at(1));
         for (int i = 1; swipe && i <= 10; i++)
-            PushFinger(SDL_EVENT_FINGER_MOTION, 1, v.at(0) + (v.at(2) - v.at(0)) * i / 10,
+            PushPointer(SDL_EVENT_FINGER_MOTION, 1, v.at(0) + (v.at(2) - v.at(0)) * i / 10,
                        v.at(1) + (v.at(3) - v.at(1)) * i / 10);
-        return PushFinger(SDL_EVENT_FINGER_UP, 1, swipe ? v.at(2) : v.at(0), swipe ? v.at(3) : v.at(1));
+        return PushPointer(SDL_EVENT_FINGER_UP, 1, swipe ? v.at(2) : v.at(0), swipe ? v.at(3) : v.at(1));
     }
     if (kind != "click")
         return false;
-    SDL_Event e;
-    SDL_zero(e);
     int w = 0, h = 0;
     SDL_GetWindowSize(GetSDLWindow(), &w, &h);
-    e.motion.x = v.at(0) * w;
-    e.motion.y = v.at(1) * h;
-    e.type = SDL_EVENT_MOUSE_MOTION;
-    SDL_PushEvent(&e);
-    SDL_zero(e);
-    e.button.button = SDL_BUTTON_LEFT;
-    e.button.x = v.at(0) * w;
-    e.button.y = v.at(1) * h;
-    e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-    SDL_PushEvent(&e);
-    e.type = SDL_EVENT_MOUSE_BUTTON_UP;
-    return SDL_PushEvent(&e);
+    PushPointer(SDL_EVENT_MOUSE_MOTION, 0, v.at(0) * w, v.at(1) * h);
+    PushPointer(SDL_EVENT_MOUSE_BUTTON_DOWN, 0, v.at(0) * w, v.at(1) * h);
+    return PushPointer(SDL_EVENT_MOUSE_BUTTON_UP, 0, v.at(0) * w, v.at(1) * h);
 }
 
 bool I_OnSteamDeck()
