@@ -59,6 +59,7 @@ struct TexInfo
 {
     GLsizei w, h;
     GLenum internal_format;
+    bool mips;
 };
 
 struct AttribSave
@@ -119,6 +120,15 @@ std::string extensions;
 std::string rewrite_keep;
 GLint ff_mv = -1, ff_pr = -1, ff_mvp = -1, ff_fogc = -1, ff_fogd = -1, ff_fogs = -1, ff_foge = -1;
 GLint ff_fogon = -1, ff_alphaon = -1, ff_alpharef = -1, ff_alphafn = -1, ff_texon = -1, ff_texenv = -1, ff_tex = -1;
+
+// glGetUniformLocation is a round trip on the emulator, and a texture redraw
+// asks for the same names on every pass. Keep the answers for each program.
+struct CompatLocs
+{
+    GLint mv, pr, mvp, fogc, fogd, fogs, foge, fogon, alphaon, alpharef, alphafn, texon, texenv, tex;
+    bool any;
+};
+std::map<GLuint, CompatLocs> compat_locs;
 
 Mat4 *current_matrix()
 {
@@ -253,54 +263,68 @@ int texenv_code()
     return 0;
 }
 
+CompatLocs &locs_for(GLuint prog)
+{
+    if (compat_locs.count(prog))
+        return compat_locs[prog];
+    CompatLocs L;
+    L.mv = glGetUniformLocation(prog, "dl_ModelView");
+    L.pr = glGetUniformLocation(prog, "dl_Projection");
+    L.mvp = glGetUniformLocation(prog, "dl_MVP");
+    L.fogc = glGetUniformLocation(prog, "dl_FogColor");
+    L.fogd = glGetUniformLocation(prog, "dl_FogDensity");
+    L.fogs = glGetUniformLocation(prog, "dl_FogStart");
+    L.foge = glGetUniformLocation(prog, "dl_FogEnd");
+    L.fogon = glGetUniformLocation(prog, "dl_FogOn");
+    L.alphaon = glGetUniformLocation(prog, "dl_AlphaOn");
+    L.alpharef = glGetUniformLocation(prog, "dl_AlphaRef");
+    L.alphafn = glGetUniformLocation(prog, "dl_AlphaFn");
+    L.texon = glGetUniformLocation(prog, "dl_TexOn");
+    L.texenv = glGetUniformLocation(prog, "dl_TexEnv");
+    L.tex = glGetUniformLocation(prog, "dl_Tex0");
+    L.any = L.mv >= 0 || L.pr >= 0 || L.mvp >= 0 || L.fogc >= 0 || L.fogd >= 0 || L.fogs >= 0 || L.foge >= 0 ||
+            L.fogon >= 0 || L.alphaon >= 0 || L.alpharef >= 0 || L.alphafn >= 0 || L.texon >= 0 || L.texenv >= 0 ||
+            L.tex >= 0;
+    compat_locs[prog] = L;
+    return compat_locs[prog];
+}
+
 void upload_compat_uniforms(GLuint prog)
 {
     if (!prog)
         return;
+    CompatLocs &L = locs_for(prog);
+    if (!L.any)
+        return;
     Mat4 mvp = mul(proj, mv);
-    GLint loc;
-    loc = glGetUniformLocation(prog, "dl_ModelView");
-    if (loc >= 0)
-        glUniformMatrix4fv(loc, 1, GL_FALSE, mv.m);
-    loc = glGetUniformLocation(prog, "dl_Projection");
-    if (loc >= 0)
-        glUniformMatrix4fv(loc, 1, GL_FALSE, proj.m);
-    loc = glGetUniformLocation(prog, "dl_MVP");
-    if (loc >= 0)
-        glUniformMatrix4fv(loc, 1, GL_FALSE, mvp.m);
-    loc = glGetUniformLocation(prog, "dl_FogColor");
-    if (loc >= 0)
-        glUniform4fv(loc, 1, fog_color);
-    loc = glGetUniformLocation(prog, "dl_FogDensity");
-    if (loc >= 0)
-        glUniform1f(loc, fog_density);
-    loc = glGetUniformLocation(prog, "dl_FogStart");
-    if (loc >= 0)
-        glUniform1f(loc, fog_start);
-    loc = glGetUniformLocation(prog, "dl_FogEnd");
-    if (loc >= 0)
-        glUniform1f(loc, fog_end);
-    loc = glGetUniformLocation(prog, "dl_FogOn");
-    if (loc >= 0)
-        glUniform1i(loc, cap_fog ? 1 : 0);
-    loc = glGetUniformLocation(prog, "dl_AlphaOn");
-    if (loc >= 0)
-        glUniform1i(loc, cap_alpha ? 1 : 0);
-    loc = glGetUniformLocation(prog, "dl_AlphaRef");
-    if (loc >= 0)
-        glUniform1f(loc, alpharef);
-    loc = glGetUniformLocation(prog, "dl_AlphaFn");
-    if (loc >= 0)
-        glUniform1i(loc, alpha_fn_code(alphafunc));
-    loc = glGetUniformLocation(prog, "dl_TexOn");
-    if (loc >= 0)
-        glUniform1i(loc, cap_texture && bound_tex[0] ? 1 : 0);
-    loc = glGetUniformLocation(prog, "dl_TexEnv");
-    if (loc >= 0)
-        glUniform1i(loc, texenv_code());
-    loc = glGetUniformLocation(prog, "dl_Tex0");
-    if (loc >= 0)
-        glUniform1i(loc, 0);
+    if (L.mv >= 0)
+        glUniformMatrix4fv(L.mv, 1, GL_FALSE, mv.m);
+    if (L.pr >= 0)
+        glUniformMatrix4fv(L.pr, 1, GL_FALSE, proj.m);
+    if (L.mvp >= 0)
+        glUniformMatrix4fv(L.mvp, 1, GL_FALSE, mvp.m);
+    if (L.fogc >= 0)
+        glUniform4fv(L.fogc, 1, fog_color);
+    if (L.fogd >= 0)
+        glUniform1f(L.fogd, fog_density);
+    if (L.fogs >= 0)
+        glUniform1f(L.fogs, fog_start);
+    if (L.foge >= 0)
+        glUniform1f(L.foge, fog_end);
+    if (L.fogon >= 0)
+        glUniform1i(L.fogon, cap_fog ? 1 : 0);
+    if (L.alphaon >= 0)
+        glUniform1i(L.alphaon, cap_alpha ? 1 : 0);
+    if (L.alpharef >= 0)
+        glUniform1f(L.alpharef, alpharef);
+    if (L.alphafn >= 0)
+        glUniform1i(L.alphafn, alpha_fn_code(alphafunc));
+    if (L.texon >= 0)
+        glUniform1i(L.texon, cap_texture && bound_tex[0] ? 1 : 0);
+    if (L.texenv >= 0)
+        glUniform1i(L.texenv, texenv_code());
+    if (L.tex >= 0)
+        glUniform1i(L.tex, 0);
 }
 
 void ensure_ready()
@@ -545,6 +569,7 @@ void GlesCompatShutdown()
         glDeleteVertexArrays(1, &default_vao);
     ready = false;
     ff_prog = default_vao = imm_vbo = quad_ebo = 0;
+    compat_locs.clear();
 }
 
 std::string GlesRewriteShader(const char *src, int len)
@@ -700,7 +725,11 @@ GLuint gles_CreateShader(GLenum type) { return glCreateShader(type); }
 void gles_CullFace(GLenum mode) { glCullFace(mode); }
 void gles_DeleteBuffers(GLsizei n, const GLuint *b) { glDeleteBuffers(n, b); }
 void gles_DeleteFramebuffers(GLsizei n, const GLuint *b) { glDeleteFramebuffers(n, b); }
-void gles_DeleteProgram(GLuint p) { glDeleteProgram(p); }
+void gles_DeleteProgram(GLuint p)
+{
+    compat_locs.erase(p);
+    glDeleteProgram(p);
+}
 void gles_DeleteRenderbuffers(GLsizei n, const GLuint *b) { glDeleteRenderbuffers(n, b); }
 void gles_DeleteSamplers(GLsizei n, const GLuint *b) { glDeleteSamplers(n, b); }
 void gles_DeleteShader(GLuint s) { glDeleteShader(s); }
@@ -730,7 +759,20 @@ void gles_GenRenderbuffers(GLsizei n, GLuint *b) { glGenRenderbuffers(n, b); }
 void gles_GenSamplers(GLsizei n, GLuint *b) { glGenSamplers(n, b); }
 void gles_GenTextures(GLsizei n, GLuint *t) { glGenTextures(n, t); }
 void gles_GenVertexArrays(GLsizei n, GLuint *a) { glGenVertexArrays(n, a); }
-void gles_GenerateMipmap(GLenum target) { glGenerateMipmap(target); }
+void gles_GenerateMipmap(GLenum target)
+{
+    while (glGetError() != GL_NO_ERROR)
+    {
+    }
+    glGenerateMipmap(target);
+    if (target == GL_TEXTURE_2D && glGetError() == GL_NO_ERROR)
+    {
+        GLint tex = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+        if (tex)
+            texinfo[GLuint(tex)].mips = true;
+    }
+}
 GLint gles_GetAttribLocation(GLuint p, const GLchar *n) { return glGetAttribLocation(p, n); }
 GLenum gles_GetError() { return glGetError(); }
 void gles_GetProgramInfoLog(GLuint p, GLsizei b, GLsizei *l, GLchar *i) { glGetProgramInfoLog(p, b, l, i); }
@@ -1351,7 +1393,7 @@ void gles_CopyTexImage2D(GLenum target, GLint level, GLenum internalFormat, GLin
     glBlitFramebuffer(x, y, x + width, y + height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, GLuint(read_fbo));
     glDeleteFramebuffers(1, &to);
-    texinfo[GLuint(tex)] = {width, height, GL_RGBA8};
+    texinfo[GLuint(tex)] = {width, height, GL_RGBA8, false};
 }
 
 void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,
@@ -1394,6 +1436,9 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
         type = GL_UNSIGNED_BYTE;
     }
     const void *data = scratch.empty() ? pixels : scratch.data();
+    while (glGetError() != GL_NO_ERROR)
+    {
+    }
     glTexImage2D(target, level, internalformat, width, height, border, fmt, type, data);
     GLenum tex_err = glGetError();
     if (tex_err != GL_NO_ERROR)
@@ -1411,11 +1456,14 @@ void gles_TexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei w
     }
     if (target == GL_TEXTURE_2D)
         apply_swizzle_for_legacy(GLenum(orig));
-    if (level == 0)
+    if (target == GL_TEXTURE_2D)
     {
         GLint tex = 0;
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-        texinfo[GLuint(tex)] = {width, height, GLenum(internalformat)};
+        if (level == 0)
+            texinfo[GLuint(tex)] = {width, height, GLenum(internalformat), false};
+        else if (level > 0 && tex)
+            texinfo[GLuint(tex)].mips = true;
     }
 }
 
@@ -1436,12 +1484,29 @@ static GLenum map_clamp(GLenum v)
     return v;
 }
 
+GLint min_filter_for(GLint param)
+{
+    if (param != GL_NEAREST_MIPMAP_NEAREST && param != GL_LINEAR_MIPMAP_NEAREST &&
+        param != GL_NEAREST_MIPMAP_LINEAR && param != GL_LINEAR_MIPMAP_LINEAR)
+        return param;
+    GLint tex = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+    if (tex && texinfo[GLuint(tex)].mips)
+        return param;
+    // Sampling a mipmap filter with no chain is black on GLES.
+    if (param == GL_LINEAR_MIPMAP_NEAREST || param == GL_LINEAR_MIPMAP_LINEAR)
+        return GL_LINEAR;
+    return GL_NEAREST;
+}
+
 void gles_TexParameteri(GLenum target, GLenum pname, GLint param)
 {
     if (pname == GL_TEXTURE_WRAP_S || pname == GL_TEXTURE_WRAP_T)
         param = GLint(map_clamp(GLenum(param)));
     if (pname == GL_GENERATE_MIPMAP)
         return;
+    if (pname == GL_TEXTURE_MIN_FILTER)
+        param = min_filter_for(param);
     glTexParameteri(target, pname, param);
 }
 void gles_TexParameterf(GLenum target, GLenum pname, GLfloat param)
@@ -1457,35 +1522,59 @@ void gles_TexParameterfv(GLenum target, GLenum pname, const GLfloat *params)
     gles_TexParameterf(target, pname, params[0]);
 }
 
-void gles_GetTexLevelParameteriv(GLenum, GLint, GLenum pname, GLint *params)
+void mip_size(const TexInfo &info, GLint level, GLsizei &w, GLsizei &h)
+{
+    w = info.w;
+    h = info.h;
+    if (level < 0 || w <= 0 || h <= 0 || (level > 0 && !info.mips))
+    {
+        w = h = 0;
+        return;
+    }
+    for (GLint i = 0; i < level; i++)
+    {
+        if (w == 1 && h == 1)
+        {
+            w = h = 0;
+            return;
+        }
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+    }
+}
+
+void gles_GetTexLevelParameteriv(GLenum, GLint level, GLenum pname, GLint *params)
 {
     GLint tex = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
     TexInfo info = texinfo[GLuint(tex)];
+    GLsizei w = 0, h = 0;
+    mip_size(info, level, w, h);
     if (pname == GL_TEXTURE_WIDTH)
-        *params = info.w;
+        *params = w;
     else if (pname == GL_TEXTURE_HEIGHT)
-        *params = info.h;
+        *params = h;
     else
         *params = 0;
 }
 
-void gles_GetTexImage(GLenum, GLint, GLenum format, GLenum type, void *pixels)
+void gles_GetTexImage(GLenum, GLint level, GLenum format, GLenum type, void *pixels)
 {
-    GLint tex = 0, vp[4] = {0, 0, 0, 0};
+    GLint tex = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
     TexInfo info = texinfo[GLuint(tex)];
-    if (info.w <= 0 || info.h <= 0)
+    GLsizei w = 0, h = 0;
+    mip_size(info, level, w, h);
+    if (w <= 0 || h <= 0)
         return;
     GLuint fbo = 0, old = 0;
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, reinterpret_cast<GLint *>(&old));
     glGenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(tex), 0);
-    gles_ReadPixels(0, 0, info.w, info.h, format, type, pixels);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, GLuint(tex), level);
+    gles_ReadPixels(0, 0, w, h, format, type, pixels);
     glBindFramebuffer(GL_FRAMEBUFFER, old);
     glDeleteFramebuffers(1, &fbo);
-    (void)vp;
 }
 
 void gles_ReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels)
