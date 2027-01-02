@@ -747,18 +747,6 @@ void OGLRenderer::FindLiquids()
     liquids.NewLevel();
 }
 
-/// True if this lump is in the first file that has one of its name.
-static bool OriginalArt(const std::string &name, int lump)
-{
-    for (unsigned i = 0; i < fc.Size(); i++)
-    {
-        const int found = fc.FindNumForNameFile(name.c_str(), i);
-        if (found >= 0)
-            return found == lump;
-    }
-    return false;
-}
-
 /// Which pool the floor here belongs to, -1 if it is drawn as a picture.
 int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
 {
@@ -783,9 +771,29 @@ int OGLRenderer::PoolNumber(const subsector_t *ss, Material *m)
     return liquid == shows || (liquid == LIQUID_BLOOD && shows == LIQUID_ROCK) ? pool : -1;
 }
 
+/// True if light from one of the pools can be in the view.
+bool OGLRenderer::LiquidLight() const
+{
+    std::vector<float> mv;
+    for (const float v : cached_mv)
+        mv.push_back(v);
+    for (const LiquidMap::lit_t &l : mp->liquids.lit)
+    {
+        // is a corner of its rectangle before the eye?
+        const float fx = mv.at(2), fy = mv.at(6), off = mv.at(14);
+        const float nearest = std::min(fx * l.x1, fx * l.x2) + std::min(fy * l.y1, fy * l.y2) + off;
+        if (l.x1 < l.x2 && nearest < std::fabs(mv.at(10)) * 2000)
+            return true;
+    }
+    return false;
+}
+
 /// The liquids on floors, after everything else that is opaque: they mirror it.
 void OGLRenderer::DrawLiquids(const int (&port)[4])
 {
+    const float now = (mp->maptic + Interp_Behind()) / TICRATE;
+    if (cv_grliquids.value && LiquidLight())
+        liquids.Light(port, now, mp->liquids, postfx.GBufferBound());
     bool any = false;
     for (size_t i = 0; i < batch_list.size(); i++)
         any = any || (batch_list.at(i).liquid >= 0 && !batch_list.at(i).v.empty());
@@ -793,7 +801,7 @@ void OGLRenderer::DrawLiquids(const int (&port)[4])
         return;
     safe::ActiveTexture(GL_TEXTURE5);
     const unsigned ripples = waters.Ripples();
-    liquids_move = liquids.Begin(port, (mp->maptic + Interp_Behind()) / TICRATE, mp->liquids, ripples);
+    liquids_move = liquids.Begin(port, now, mp->liquids, ripples);
     safe::ActiveTexture(GL_TEXTURE0);
     safe::Enable(GL_TEXTURE_2D);
     safe::ClientActiveTexture(GL_TEXTURE0);

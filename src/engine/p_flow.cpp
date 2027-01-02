@@ -21,6 +21,7 @@
 #include "r_data.h"
 #include "r_defs.h"
 #include "tables.h"
+#include "w_wad.h"
 #include "safe/bytes.h"
 #include "safe/cstr.h"
 
@@ -151,6 +152,17 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
     }
 }
 
+bool OriginalArt(const std::string &name, int lump)
+{
+    for (unsigned i = 0; i < fc.Size(); i++)
+    {
+        const int found = fc.FindNumForNameFile(name.c_str(), i);
+        if (found >= 0)
+            return found == lump;
+    }
+    return false;
+}
+
 /// What the floors show as the level begins.
 void Map::FindLiquids()
 {
@@ -162,6 +174,9 @@ void Map::FindLiquids()
         int kind = pic ? LiquidOfFlat(safe::text(pic->GetName())) : LIQUID_NONE;
         if (kind == LIQUID_ROCK)
             kind = above && LiquidOfFlat(safe::text(above->GetName())) == LIQUID_BLOOD ? LIQUID_BLOOD : LIQUID_NONE;
+        // somebody else's picture under the same name throws no light
+        if (kind && (pic->tex.empty() || !OriginalArt(safe::text(pic->tex.at(0).t->GetName()), pic->tex.at(0).t->lump)))
+            kind = LIQUID_NONE;
         kinds.push_back(kind);
     }
     std::vector<LiquidMap::line_t> edges;
@@ -175,6 +190,9 @@ void Map::FindLiquids()
         e.y2 = l->v2->y.Float();
         e.front = l->frontsector ? l->frontsector->number : -1;
         e.back = l->backsector ? l->backsector->number : -1;
+        // a door that is shut, but not one that a player opens: that would need it all again
+        e.open = !l->frontsector || !l->backsector ||
+                 (l->frontsector->ceilingheight > l->backsector->floorheight && l->backsector->ceilingheight > l->frontsector->floorheight);
         edges.push_back(e);
     }
     if (!liquids.Begin(edges, kinds))
@@ -193,4 +211,13 @@ void Map::FindLiquids()
             currents.push_back(c);
         }
     liquids.Finish(at, currents);
+    std::vector<LiquidMap::place_of_t> places;
+    for (int i = 0; i < numsectors; i++)
+    {
+        LiquidMap::place_of_t p;
+        p.floor = safe::item(sectors, numsectors, i)->floorheight.Float();
+        p.sky = safe::item(sectors, numsectors, i)->SkyCeiling();
+        places.push_back(p);
+    }
+    liquids.Shine(edges, at, places);
 }

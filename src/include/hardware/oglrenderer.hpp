@@ -268,6 +268,7 @@ private:
   void FindLiquids();
   int PoolNumber(const subsector_t *ss, Material *m);
   void DrawBuckets(bool of_liquids) const;
+  bool LiquidLight() const;
   void DrawLiquids(const int (&port)[4]);
   void DrawLightRun(const std::vector<OvlVert> &v) const;
   mutable std::vector<BatchBucket> batch_list;
