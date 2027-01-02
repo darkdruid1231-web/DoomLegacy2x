@@ -398,15 +398,15 @@ void R_DrawTranslucentColumn_8()
         {
             while ((count -= 2) >= 0) // texture height is a power of 2 -- killough
             {
-                *dest = dc_colormap[dc_transmap[(source[frac.floor()] << 8) + *dest]];
+                *dest = dc_colormap[dc_transmap[(source[frac.floor() & heightmask] << 8) + *dest]];
                 dest += vid.width;
                 frac += fracstep;
-                *dest = dc_colormap[dc_transmap[(source[frac.floor()] << 8) + *dest]];
+                *dest = dc_colormap[dc_transmap[(source[frac.floor() & heightmask] << 8) + *dest]];
                 dest += vid.width;
                 frac += fracstep;
             }
             if (count & 1)
-                *dest = dc_colormap[dc_transmap[(source[frac.floor()] << 8) + *dest]];
+                *dest = dc_colormap[dc_transmap[(source[frac.floor() & heightmask] << 8) + *dest]];
         }
     }
 }
