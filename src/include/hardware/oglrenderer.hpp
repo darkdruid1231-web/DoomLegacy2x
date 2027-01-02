@@ -261,13 +261,15 @@ private:
   WaterSurfaces waters; ///< those in this view
   int WaterNumber(const struct ffloor_t *f);
   void FindEyeWater();
-  bool liquids_move = false; ///< the chip has a shader for them
+  bool liquids_move = false; ///< they are being drawn with their shader
   int batch_liquid = -1; ///< the current surface is the floor of this pool
   LiquidSurfaces liquids;
   unsigned liquid_level = 0, liquid_levels = 0; ///< the one they know, and how many there have been
   void FindLiquids();
+  int FallNumber(Material *m, float foot, float top, const sector_t *front);
   int PoolNumber(const subsector_t *ss, Material *m);
-  void DrawBuckets(bool of_liquids) const;
+  void DrawBuckets(int kind) const;
+  bool LiquidLight() const;
   void DrawLiquids(const int (&port)[4]);
   void DrawLightRun(const std::vector<OvlVert> &v) const;
   mutable std::vector<BatchBucket> batch_list;

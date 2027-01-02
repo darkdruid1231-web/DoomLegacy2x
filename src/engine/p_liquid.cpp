@@ -25,6 +25,8 @@ int LiquidOfFlat(const std::string &name)
     // the last figure counts the pictures of the animation
     const std::string stem = name.substr(0, name.size() - 1);
     const char last = name.back();
+    if (name == "X_009" || name == "X_010" || name == "X_011")
+        return LIQUID_SWAMP;
     if (last < '1' || last > '9')
         return LIQUID_NONE;
     if (stem == "NUKAGE")
@@ -35,6 +37,8 @@ int LiquidOfFlat(const std::string &name)
         return LIQUID_BLUE;
     if (stem == "FLTWAWA" || stem == "FLTFLWW" || stem == "SWATER")
         return LIQUID_WATER;
+    if (stem == "FLTSLUD")
+        return LIQUID_SWAMP;
     if (stem == "BLOOD")
         return LIQUID_BLOOD;
     if (stem == "RROCK0" && last >= '5' && last <= '8')
@@ -50,12 +54,55 @@ int LiquidOfFlat(const std::string &name)
     return LIQUID_NONE;
 }
 
+/// \param first number of the first patch
+static fall_art_t FallArt(int liquid, const std::string &patch, int first, int number, int pictures)
+{
+    fall_art_t art;
+    if (number < 1 || number > pictures)
+        return art;
+    art.liquid = liquid;
+    art.patch = patch + std::to_string(first + number - 1);
+    return art;
+}
+
+fall_art_t LiquidOfWall(const std::string &name)
+{
+    if (name.empty())
+        return fall_art_t();
+    const std::string stem = name.substr(0, name.size() - 1);
+    const int number = name.at(name.size() - 1) - '0';
+    if (stem == "SFALL")
+        return FallArt(LIQUID_ACID, stem, 1, number, 4);
+    if (stem == "BFALL")
+        return FallArt(LIQUID_BLOOD, stem, 1, number, 4);
+    if (stem == "WFALL") // Freedoom
+        return FallArt(LIQUID_BLUE, stem, 1, number, 4);
+    if (stem == "CRACKLE") // Doom II
+        return FallArt(LIQUID_CRACKS, "RW44_", 1, number, 4);
+    if (stem == "WATRWAL") // Heretic
+        return FallArt(LIQUID_WATER, "WLLWTFL", 1, number, 3);
+    if (stem == "LAVAFL")
+        return FallArt(LIQUID_LAVA, "WLLLVFL", 1, number, 3);
+    if (stem == "X_WATER") // Hexen
+        return FallArt(LIQUID_BLUE, "W_", 241, number, 4);
+    if (stem == "X_FIRE0")
+        return FallArt(LIQUID_LAVA, "W_", 245, number, 4);
+    if (stem == "X_SWMP")
+        return FallArt(LIQUID_SWAMP, "W_", 249, number, 3);
+    if (stem == "X_SWR")
+        return FallArt(LIQUID_SWAMP, "W_", 252, number, 3);
+    return fall_art_t();
+}
+
 bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &liquids)
 {
     liquid_of = liquids;
     pool_of.assign(liquids.size(), -1);
+    swamp = std::find(liquids.begin(), liquids.end(), int(LIQUID_SWAMP)) != liquids.end();
     pools.clear();
     spots.clear();
+    lights.clear();
+    lit.clear();
     columns = rows = 0;
     float right = -1e9f, high = -1e9f;
     left = low = 1e9f;
@@ -74,6 +121,19 @@ bool LiquidMap::Begin(const std::vector<line_t> &lines, const std::vector<int> &
     }
     if (right < left)
         return false;
+    // their light goes farther, up to where the level ends
+    lit_t level_box;
+    for (const line_t &l : lines)
+    {
+        level_box.x1 = std::min(level_box.x1, std::min(l.x1, l.x2));
+        level_box.y1 = std::min(level_box.y1, std::min(l.y1, l.y2));
+        level_box.x2 = std::max(level_box.x2, std::max(l.x1, l.x2));
+        level_box.y2 = std::max(level_box.y2, std::max(l.y1, l.y2));
+    }
+    left = std::max(left - LIGHT, level_box.x1);
+    low = std::max(low - LIGHT, level_box.y1);
+    right = std::min(right + LIGHT, level_box.x2);
+    high = std::min(high + LIGHT, level_box.y2);
     cell = std::max(16.0f, std::max(right - left, high - low) / 500);
     left -= cell * 2;
     low -= cell * 2;
@@ -320,6 +380,122 @@ void LiquidMap::Finish(const std::vector<int> &sector_at, const std::vector<curr
     for (int i = 0; i < Spots(); i++)
         if (!LiquidAt(sector_at.at(i)))
             spots.at(i).shore = -spots.at(i).shore;
+}
+
+/// True if the way between two spots goes through one of these lines.
+bool LiquidMap::Crosses(int a, int b, const std::vector<int> &walls, const std::vector<line_t> &lines) const
+{
+    const float ax = X(a), ay = Y(a), bx = X(b), by = Y(b);
+    for (const int w : walls)
+    {
+        const line_t l = lines.at(w);
+        const float s1 = (l.x2 - l.x1) * (ay - l.y1) - (l.y2 - l.y1) * (ax - l.x1);
+        const float s2 = (l.x2 - l.x1) * (by - l.y1) - (l.y2 - l.y1) * (bx - l.x1);
+        const float t1 = (bx - ax) * (l.y1 - ay) - (by - ay) * (l.x1 - ax);
+        const float t2 = (bx - ax) * (l.y2 - ay) - (by - ay) * (l.x2 - ax);
+        if ((s1 > 0) != (s2 > 0) && (t1 > 0) != (t2 > 0))
+            return true;
+    }
+    return false;
+}
+
+void LiquidMap::Shine(const std::vector<line_t> &lines, const std::vector<int> &sector_at, const std::vector<place_of_t> &sectors)
+{
+    // which pools do: lava, acid and water.  A whole lake of it in the open is lost in the light of the sky.
+    std::vector<float> dark(pools.size(), 0), all(pools.size(), 0);
+    for (int i = 0; i < Spots(); i++)
+    {
+        const int s = sector_at.at(i), pool = PoolOf(s);
+        if (pool < 0)
+            continue;
+        all.at(pool) += 1;
+        dark.at(pool) += !sectors.at(s).sky;
+    }
+    bool any = false;
+    for (size_t k = 0; k < pools.size(); k++)
+    {
+        pool_t p = pools.at(k);
+        p.lights = p.liquid != LIQUID_BLOOD && p.liquid != LIQUID_SILT && p.liquid != LIQUID_SWAMP && all.at(k) > 0 &&
+                   (p.place != LAKE || p.liquid == LIQUID_ACID || dark.at(k) > all.at(k) / 2);
+        any = any || p.lights;
+        pools.at(k) = p;
+    }
+    if (!any)
+        return;
+
+    // the walls near each spot
+    std::vector<std::vector<int>> walls(Spots());
+    std::vector<int> newest(Spots(), -1);
+    for (size_t n = 0; n < lines.size(); n++)
+    {
+        const line_t l = lines.at(n);
+        if (l.front >= 0 && l.back >= 0 && l.open)
+            continue;
+        const int steps = int(std::hypot(l.x2 - l.x1, l.y2 - l.y1) / (cell * 0.5f)) + 1;
+        int last = -1;
+        for (int k = 0; k <= steps; k++)
+        {
+            const float x = l.x1 + (l.x2 - l.x1) * k / steps, y = l.y1 + (l.y2 - l.y1) * k / steps;
+            const int c = int(std::floor((x - left) / cell)), r = int(std::floor((y - low) / cell));
+            if (c < 0 || c >= columns || r < 0 || r >= rows || r * columns + c == last)
+                continue;
+            last = r * columns + c;
+            if (newest.at(last) != int(n))
+                walls.at(last).push_back(int(n));
+            newest.at(last) = int(n);
+            for (const int i : Around(last))
+                if (i != last && newest.at(i) != int(n))
+                {
+                    walls.at(i).push_back(int(n));
+                    newest.at(i) = int(n);
+                }
+        }
+    }
+
+    lights.assign(Spots(), light_t());
+    lit.assign(pools.size(), lit_t());
+    std::vector<int> from(Spots(), -1);
+    std::vector<std::vector<int>> wave(size_t(LIGHT / cell * 2) + 4); // by distance, in half cells
+    for (int i = 0; i < Spots(); i++)
+    {
+        const int pool = PoolOf(sector_at.at(i));
+        if (pool < 0 || !pools.at(pool).lights || spots.at(i).shore < 0)
+            continue;
+        light_t l;
+        l.far_off = 0;
+        l.height = sectors.at(sector_at.at(i)).floor;
+        l.liquid = float(pools.at(pool).liquid);
+        l.place = float(pools.at(pool).place);
+        lights.at(i) = l;
+        from.at(i) = pool;
+        wave.at(0).push_back(i);
+    }
+    for (size_t k = 0; k < wave.size(); k++)
+        for (size_t n = 0; n < wave.at(k).size(); n++)
+        {
+            const int i = wave.at(k).at(n);
+            const light_t here = lights.at(i);
+            if (size_t(here.far_off / cell * 2) != k)
+                continue; // it was reached on a shorter way since
+            lit_t box = lit.at(from.at(i));
+            box.x1 = std::min(box.x1, X(i) - cell);
+            box.y1 = std::min(box.y1, Y(i) - cell);
+            box.x2 = std::max(box.x2, X(i) + cell);
+            box.y2 = std::max(box.y2, Y(i) + cell);
+            lit.at(from.at(i)) = box;
+            const std::vector<int> next = Around(i);
+            for (size_t d = 0; d < next.size(); d++)
+            {
+                const int j = next.at(d);
+                light_t there = here;
+                there.far_off += cell * (d == 1 || d == 3 || d == 4 || d == 6 ? 1.0f : 1.41f);
+                if (there.far_off > LIGHT || lights.at(j).far_off <= there.far_off || Crosses(i, j, walls.at(i), lines))
+                    continue;
+                lights.at(j) = there;
+                from.at(j) = from.at(i);
+                wave.at(size_t(there.far_off / cell * 2)).push_back(j);
+            }
+        }
 }
 
 int LiquidMap::PoolOf(int sector) const

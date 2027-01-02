@@ -21,6 +21,7 @@
 #include "r_data.h"
 #include "r_defs.h"
 #include "tables.h"
+#include "w_wad.h"
 #include "safe/bytes.h"
 #include "safe/cstr.h"
 
@@ -56,6 +57,7 @@ void Map::SpawnWaterFlows()
 {
     flows.clear();
     rings.clear();
+    trail.clear();
     for (int i = 0; i < numsectors; i++)
         for (const ffloor_t *f = safe::item(sectors, numsectors, i)->ffloors; f; f = f->next)
             if (f->flags & FF_SWIMMABLE)
@@ -135,7 +137,7 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
     const int pool = liquids.PoolOf(here->number);
     if (pool >= 0 && pos.z <= here->floorheight + 8)
     {
-        if (liquids.Pool(pool).liquid != LIQUID_LAVA && liquids.Pool(pool).place != LiquidMap::RIVER)
+        if (liquids.Pool(pool).liquid != LIQUID_LAVA && (liquids.Pool(pool).place != LiquidMap::RIVER || liquids.Pool(pool).liquid == LIQUID_SWAMP))
             AddRing(here->number, pos, strength);
         return;
     }
@@ -151,6 +153,40 @@ void Map::Ripple(const vec_t<fixed_t> &pos, float strength)
     }
 }
 
+void Map::Wade(const vec_t<fixed_t> &pos)
+{
+    if (!liquids.swamp)
+        return;
+    const sector_t *here = GetSubsector(pos.x, pos.y)->sector;
+    const int pool = liquids.PoolOf(here->number);
+    if (pool < 0 || liquids.Pool(pool).liquid != LIQUID_SWAMP || pos.z > here->floorheight + 8)
+        return;
+    WaterRing step;
+    step.sector = here->number;
+    step.x = pos.x.Float();
+    step.y = pos.y.Float();
+    step.strength = 1;
+    step.born = maptic;
+    // a step every few units is enough
+    for (size_t i = trail.size() > 32 ? trail.size() - 32 : 0; i < trail.size(); i++)
+        if (trail.at(i).born + TICRATE > maptic && std::hypot(trail.at(i).x - step.x, trail.at(i).y - step.y) < 10)
+            return;
+    while (trail.size() >= LiquidMap::STEPS || (!trail.empty() && trail.at(0).born + LiquidMap::TRAIL * TICRATE < maptic))
+        trail.erase(trail.begin());
+    trail.push_back(step);
+}
+
+bool OriginalArt(const std::string &name, int lump)
+{
+    for (unsigned i = 0; i < fc.Size(); i++)
+    {
+        const int found = fc.FindNumForNameFile(name.c_str(), i);
+        if (found >= 0)
+            return found == lump;
+    }
+    return false;
+}
+
 /// What the floors show as the level begins.
 void Map::FindLiquids()
 {
@@ -162,6 +198,9 @@ void Map::FindLiquids()
         int kind = pic ? LiquidOfFlat(safe::text(pic->GetName())) : LIQUID_NONE;
         if (kind == LIQUID_ROCK)
             kind = above && LiquidOfFlat(safe::text(above->GetName())) == LIQUID_BLOOD ? LIQUID_BLOOD : LIQUID_NONE;
+        // somebody else's picture under the same name throws no light
+        if (kind && (pic->tex.empty() || !OriginalArt(safe::text(pic->tex.at(0).t->GetName()), pic->tex.at(0).t->lump)))
+            kind = LIQUID_NONE;
         kinds.push_back(kind);
     }
     std::vector<LiquidMap::line_t> edges;
@@ -175,6 +214,9 @@ void Map::FindLiquids()
         e.y2 = l->v2->y.Float();
         e.front = l->frontsector ? l->frontsector->number : -1;
         e.back = l->backsector ? l->backsector->number : -1;
+        // a door that is shut, but not one that a player opens: that would need it all again
+        e.open = !l->frontsector || !l->backsector ||
+                 (l->frontsector->ceilingheight > l->backsector->floorheight && l->backsector->ceilingheight > l->frontsector->floorheight);
         edges.push_back(e);
     }
     if (!liquids.Begin(edges, kinds))
@@ -193,4 +235,13 @@ void Map::FindLiquids()
             currents.push_back(c);
         }
     liquids.Finish(at, currents);
+    std::vector<LiquidMap::place_of_t> places;
+    for (int i = 0; i < numsectors; i++)
+    {
+        LiquidMap::place_of_t p;
+        p.floor = safe::item(sectors, numsectors, i)->floorheight.Float();
+        p.sky = safe::item(sectors, numsectors, i)->SkyCeiling();
+        places.push_back(p);
+    }
+    liquids.Shine(edges, at, places);
 }

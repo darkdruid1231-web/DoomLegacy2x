@@ -100,10 +100,18 @@ cmd = [exe, "-home", home, "-software", "-iwad", os.path.abspath(iwad), "-file",
 log = open(os.path.join(home, "run.log"), "wb")
 proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
 try:
+    # On a busy machine it takes longer until there is a picture.  A blank screen has no shift to measure.
+    until = time.time() + 60
     time.sleep(8)
-    if proc.poll() is not None:
-        dltest.fail("the game stopped before the picture could be captured")
-    pix = capture_root()
+    while True:
+        if proc.poll() is not None:
+            dltest.fail("the game stopped before the picture could be captured")
+        pix = capture_root()
+        if min(len(set(pix[HEIGHT - 40])), len(set(pix[HEIGHT - 8]))) > 8:
+            break
+        if time.time() > until:
+            dltest.fail("no picture on the screen after a minute")
+        time.sleep(2)
     drift = abs(row_shift(pix, HEIGHT - 40, HEIGHT - 8))
     print("status bar drift over 32 rows: %d px" % drift)
     if drift > 2:
