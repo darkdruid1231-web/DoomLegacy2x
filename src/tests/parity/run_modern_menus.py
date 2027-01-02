@@ -271,7 +271,7 @@ elif HOW == "flags":
     # the rules of the three modes of blue against red are their own, and do not stay for other games
     asked = "allowrocketjump; allowautoaim; fragsweaponfalling; nomonsters; exitmode; timelimit"
     to = "wait:20 esc down down enter wait:3 enter wait:3 "
-    for right, rows, name, minutes in (4, 11, "Assault", "0"), (3, 10, "Domination", "10"):
+    for right, rows, name, minutes in (4, 12, "Assault", "0"), (3, 10, "Domination", "10"):
         said = play(to + "right " * right + "enter wait:3 " + "down look " * rows + "up enter wait:3 " + "down look " * 6 + "esc wait:3 down enter wait:3 enter "
                     "type:p wait:5 type:y wait:60", args=["-attic", "20", asked])
         for no in "Monsters", "Who ends the level", "Skill =":
