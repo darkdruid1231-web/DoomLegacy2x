@@ -27,6 +27,8 @@
 /// The frame buffer is a linear one, and we need only the base address.
 /// NOTE: Actual drawing routines found in r_draw8.cpp and r_draw16.cpp
 
+#include <cstdlib>
+
 #include "command.h"
 #include "doomdef.h"
 #include "g_game.h"
@@ -40,6 +42,7 @@
 #include "r_draw.h"
 #include "splitlayout.h"
 #include "cvars.h"
+#include "safe/cstr.h"
 #include "v_canvas.h"
 #include "v_video.h"
 
@@ -501,7 +504,12 @@ void R_VideoErase(unsigned ofs, int count)
     //  a 32bit CPU, as GNU GCC/Linux libc did
     //  at one point.
     const int bpp = vid.BytesPerPixel > 1 ? 2 : 1; // ofs and count are in pixels
-    memcpy(vid.screens[0] + size_t(ofs) * bpp, vid.screens[1] + size_t(ofs) * bpp, size_t(count) * bpp);
+    const size_t screen_bytes = size_t(vid.height) * size_t(vid.rowbytes);
+    const size_t start = size_t(ofs) * size_t(bpp);
+    if (start > screen_bytes)
+        std::abort();
+    safe::copy(vid.screens[0] + start, screen_bytes - start, vid.screens[1] + start, screen_bytes - start,
+               size_t(count) * size_t(bpp));
 }
 
 //
@@ -569,7 +577,8 @@ static byte *wipe_scr = NULL;
 
 static void wipe_initColorXForm(int width, int height)
 {
-    memcpy(wipe_scr, wipe_scr_start, (size_t)width * height * vid.BytesPerPixel);
+    const size_t wipe_bytes = (size_t)width * height * vid.BytesPerPixel;
+    safe::copy(wipe_scr, wipe_bytes, wipe_scr_start, wipe_bytes, wipe_bytes);
 }
 
 // BP:the original one, work only in hicolor
@@ -666,7 +675,8 @@ static void wipe_shittyColMajorXform(short *array, size_t width, size_t height)
         for (size_t x = 0; x < width; x++)
             dest[x * height + y] = array[y * width + x];
 
-    memcpy(array, dest, width * height * sizeof(short));
+    const size_t xform_bytes = width * height * sizeof(short);
+    safe::copy(array, xform_bytes, dest, xform_bytes, xform_bytes);
 
     Z_Free(dest);
 }
@@ -676,7 +686,8 @@ static int *column_y = NULL; // the y coordinate of the melt for each column
 static void wipe_initMelt(int width, int height)
 {
     // copy start screen to main screen
-    memcpy(wipe_scr, wipe_scr_start, (size_t)width * height * vid.BytesPerPixel);
+    const size_t wipe_bytes = (size_t)width * height * vid.BytesPerPixel;
+    safe::copy(wipe_scr, wipe_bytes, wipe_scr_start, wipe_bytes, wipe_bytes);
 
     // makes this wipe faster (in theory)
     // to have stuff in column-major format
@@ -765,7 +776,10 @@ static byte *ReadScreen()
 {
     byte *temp = static_cast<byte *>(calloc((size_t)vid.height * vid.rowbytes, 1));
     if (temp)
-        memcpy(temp, vid.screens[0], (size_t)vid.height * vid.rowbytes);
+    {
+        const size_t screen_bytes = (size_t)vid.height * vid.rowbytes;
+        safe::copy(temp, screen_bytes, vid.screens[0], screen_bytes, screen_bytes);
+    }
 
     return temp; // no memory
 }
