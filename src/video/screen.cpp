@@ -70,8 +70,13 @@ consvar_t cv_scr_depth = {"scr_depth", "32 bits", CV_SAVE | CV_CALL, scr_depth_c
 // 0=Windowed, 1=Fullscreen, 2=Borderless. Old configs with "Yes"→1 and "No"→0 load correctly.
 static CV_PossibleValue_t displaymode_cons_t[] = {
     {0,"Windowed"}, {1,"Fullscreen"}, {2,"Borderless"}, {0,NULL}};
+#ifdef __ANDROID__
+#define USUAL_DISPLAY_MODE "Borderless"
+#else
+#define USUAL_DISPLAY_MODE "Fullscreen"
+#endif
 consvar_t cv_fullscreen = {
-    "fullscreen", "Fullscreen", CV_SAVE | CV_CALL | CV_NOINIT, displaymode_cons_t, CV_Fullscreen_OnChange};
+    "fullscreen", USUAL_DISPLAY_MODE, CV_SAVE | CV_CALL | CV_NOINIT, displaymode_cons_t, CV_Fullscreen_OnChange};
 // 0=Auto (no filtering), else a shape of I_AspectRatioOf().
 static CV_PossibleValue_t aspectratio_cons_t[] = {{0, "Auto"},   {4, "4:3"},   {5, "5:4"},   {3, "3:2"},
                                                   {10, "16:10"}, {16, "16:9"}, {21, "21:9"}, {32, "32:9"}, {0, NULL}};

@@ -20,13 +20,18 @@
 /// \file
 /// \brief Main program, simply calls D_DoomMain and the main game loop D_DoomLoop.
 
+#ifndef __ANDROID__ // there SDL calls main, by another name
 #define SDL_MAIN_HANDLED
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <stdio.h>
 
 #include "i_handover.h"
+#ifdef __ANDROID__
+#include "i_android.h"
+#endif
 
 // in m_argv.h
 extern int myargc;
@@ -48,6 +53,9 @@ int main(int argc, char **argv)
     myargv = argv;
 
     SDL_SetMainReady();
+#ifdef __ANDROID__
+    I_AndroidStart();
+#endif
 
     fprintf(stderr, "DEBUG: calling D_DoomMain\n");
     fflush(stderr);

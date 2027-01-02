@@ -52,6 +52,7 @@
 
 #include "m_argv.h"
 #include "screen.h"
+#include "safe/cstr.h"
 #include "cvars.h"
 
 #include "m_dll.h"
@@ -509,6 +510,10 @@ std::vector<videosize_t> I_VideoSizes(int dispmode)
         int w = 0, h = 0;
         I_GetDesktopResolution(w, h);
         AddUniqueMode(list, w, h);
+#ifdef __ANDROID__
+        for (int halves = 3; halves <= 6 && h * 2 / halves >= 400; halves++) // of the screen's own shape
+            AddUniqueMode(list, w * 2 / halves & ~1, h * 2 / halves & ~1);
+#endif
         list.erase(std::remove_if(list.begin(), list.end(),
                                   [=](const vidmode_t &m) { return m.w > w || m.h > h; }), list.end());
     }
@@ -751,7 +756,25 @@ static bool CreateSoftwareWindow(int dispmode, SDL_WindowFlags windowFlags)
     return true;
 }
 
+#ifdef __ANDROID__
+// Phones have far more pixels than the software renderer can fill: a part of them, enlarged
+consvar_t cv_borderless_size = {"borderlesssize", "Auto", CV_SAVE, NULL};
+#else
 consvar_t cv_borderless_size = {"borderlesssize", "Screen", CV_SAVE, NULL};
+#endif
+
+/// The size named by borderlesssize, for a screen of \p sw x \p sh.  False: all of the screen.
+static bool BorderlessSize(int sw, int sh, int &w, int &h)
+{
+    if (!safe::strcasecmp(cv_borderless_size.str, "Auto"))
+    {
+        const int halves = max(2, (2 * sh + 599) / 600); // no more than 600 rows
+        w = sw * 2 / halves & ~1;
+        h = sh * 2 / halves & ~1;
+        return true;
+    }
+    return sscanf(cv_borderless_size.str, "%dx%d", &w, &h) == 2;
+}
 static bool stretched = false;
 
 bool I_PictureStretched() { return stretched; }
@@ -775,7 +798,7 @@ int I_SetVideoMode(int modeNum)
         // Borderless: the window has the desktop resolution, a smaller picture is enlarged to it
         int w = 0, h = 0;
         I_GetDesktopResolution(vid.width, vid.height);
-        if (sscanf(cv_borderless_size.str, "%dx%d", &w, &h) == 2 && w >= BASEVIDWIDTH && h >= BASEVIDHEIGHT &&
+        if (BorderlessSize(vid.width, vid.height, w, h) && w >= BASEVIDWIDTH && h >= BASEVIDHEIGHT &&
             w <= vid.width && h <= vid.height)
         {
             stretched = w != vid.width || h != vid.height;
@@ -984,6 +1007,9 @@ static void Renderer_OnChange()
 
 bool I_WantOpenGL()
 {
+#ifdef __ANDROID__
+    return false; // it has OpenGL ES, and the renderer wants the other one
+#endif
     if (M_CheckParm("-opengl"))
         return true;
     // frame dumps have always been of the software renderer unless told otherwise

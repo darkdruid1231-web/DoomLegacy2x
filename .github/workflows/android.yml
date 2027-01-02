@@ -1,0 +1,151 @@
+name: Android
+
+# The app for phones and tablets, and a short game of it on an emulator.  See src/docs/android.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/android/**'
+      - 'src/interface/**'
+      - 'src/**/CMakeLists.txt'
+      - 'src/include/touchpad.h'
+      - 'src/build_sdl3.sh'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '!src/**/*.md'
+      - '!src/docs/**'
+      - '!src/tests/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Tools
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ninja-build flex bison lemon ccache pkg-config
+
+    - name: Libraries built before
+      id: libs
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          src/android/build/src
+          src/android/build/*/lib
+        key: android-libs-${{ hashFiles('src/android/build.sh', 'src/build_sdl3.sh') }}
+
+    - name: Compiler cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ github.workspace }}/.ccache
+        key: android-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: android-ccache-
+
+    - name: Build the libraries
+      run: ANDROID_NDK="$ANDROID_NDK_HOME" src/android/build.sh -libraries arm64-v8a x86_64
+
+    - name: Keep the libraries
+      if: steps.libs.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          src/android/build/src
+          src/android/build/*/lib
+        key: android-libs-${{ hashFiles('src/android/build.sh', 'src/build_sdl3.sh') }}
+
+    - name: Build the game
+      run: ANDROID_NDK="$ANDROID_NDK_HOME" src/android/build.sh arm64-v8a x86_64
+
+    - name: Keep the compiler cache
+      if: always()
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ github.workspace }}/.ccache
+        key: android-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Set up Java
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 17
+
+    - name: Gradle
+      run: |
+        curl -sSfL --retry 3 -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+        curl -sSfL --retry 3 -o /tmp/gradle.sha256 https://services.gradle.org/distributions/gradle-8.14.3-bin.zip.sha256
+        echo "$(cat /tmp/gradle.sha256)  /tmp/gradle.zip" | sha256sum -c -
+        unzip -q /tmp/gradle.zip -d /tmp
+
+    - name: Package the app
+      run: |
+        cd src/android
+        /tmp/gradle-8.14.3/bin/gradle --no-daemon assembleDebug \
+          -PversionCode=${{ github.run_number }} -PversionName="$(git rev-parse --short HEAD)"
+        cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/doomlegacy-android.apk"
+        ls -l "$GITHUB_WORKSPACE/doomlegacy-android.apk"
+
+    - name: Upload the app
+      uses: actions/upload-artifact@v5
+      with:
+        name: doomlegacy-android
+        path: doomlegacy-android.apk
+        compression-level: 0
+        retention-days: 30
+        if-no-files-found: error
+
+  play:
+    needs: app
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Fetch the app
+      uses: actions/download-artifact@v5
+      with:
+        name: doomlegacy-android
+
+    - name: Let the emulator use the processor
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        python3 -c "import PIL" || sudo apt-get install -y python3-pil
+
+    - name: Play
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 34
+        arch: x86_64
+        profile: pixel_6
+        disable-animations: true
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+        script: bash src/android/try.sh doomlegacy-android.apk pictures
+
+    - name: Keep what it looked like
+      if: always()
+      uses: actions/upload-artifact@v5
+      with:
+        name: android-pictures
+        path: pictures
+        retention-days: 14
+        if-no-files-found: ignore

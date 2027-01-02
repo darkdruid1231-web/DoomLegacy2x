@@ -462,6 +462,12 @@ target_include_directories(test_padbind_gtest PRIVATE ${CMAKE_SOURCE_DIR}/includ
 target_link_libraries(test_padbind_gtest PRIVATE gtest gtest_main)
 add_test(NAME padbind_gtest COMMAND test_padbind_gtest)
 
+# test_touchpad_gtest - the controls on a touchscreen.
+add_executable(test_touchpad_gtest unit/test_touchpad_gtest.cpp)
+target_include_directories(test_touchpad_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(test_touchpad_gtest PRIVATE gtest gtest_main)
+add_test(NAME touchpad_gtest COMMAND test_touchpad_gtest)
+
 # test_padextras_gtest — button names, light colour, rumble and gyro of a controller.
 add_executable(test_padextras_gtest unit/test_padextras_gtest.cpp)
 target_include_directories(test_padextras_gtest PRIVATE ${CMAKE_SOURCE_DIR}/include)
