@@ -19,11 +19,18 @@
 #include <string>
 #include <vector>
 
+#include "p_flow.h"
+
 enum liquid_t
 {
     LIQUID_NONE = 0,
     LIQUID_LAVA = 1,
     LIQUID_ACID = 2,
+    LIQUID_WATER = 3, ///< clear, in Heretic
+    LIQUID_BLUE = 4,  ///< water again, the darker one of Doom and Hexen
+    LIQUID_BLOOD = 5,
+    LIQUID_SILT = 6, ///< brown water
+    LIQUID_ROCK = 7, ///< none, but rock with something red in its cracks: blood where blood drips from above
 };
 
 /// What the picture of a floor shows.
@@ -45,7 +52,7 @@ class LiquidMap
     {
         int liquid = LIQUID_NONE;
         int place = POND;
-        float way_x = 1, way_y = 0; ///< along it
+        float way_x = 1, way_y = 0; ///< along it, the way it flows
         float area = 0, width = 0;
     };
 
@@ -55,6 +62,14 @@ class LiquidMap
         int front = -1, back = -1; ///< sectors
     };
 
+    /// Where a sector carries what is in it, for those that do
+    struct current_t
+    {
+        int sector = -1;
+        float x = 0, y = 0;
+    };
+
+    static constexpr float SLOW = 0.25f;  ///< how fast a river flows where nothing says it, 1 is that of The Dam
     static constexpr float REACH = 400; ///< farther from the bank is all the same
 
     /// Begins with the lines of a level and the liquid of each sector.  Returns false if there is none.
@@ -66,11 +81,12 @@ class LiquidMap
     int Spots() const { return columns * rows; }
 
     /// \param sector_at for each spot, -1 outside the level
-    void Finish(const std::vector<int> &sector_at);
+    void Finish(const std::vector<int> &sector_at, const std::vector<current_t> &currents);
 
     /// The number of the pool on this sector, -1 if there is none.
     int PoolOf(int sector) const;
     const pool_t &Pool(int number) const { return pools.at(number); }
+    std::vector<int> SectorsOf(int pool) const;
 
     /// How far it is to the bank, less than 0 on dry land.
     float Shore(float x, float y) const;
@@ -78,7 +94,7 @@ class LiquidMap
     unsigned level = 0; ///< a number of the renderer's own for it, 0 if nobody has looked for liquids here
     float left = 0, low = 0, cell = 16;
     int columns = 0, rows = 0;
-    std::vector<float> shore; ///< at each spot
+    std::vector<WaterFlow::spot_t> spots; ///< where it flows, its foam, and how far the bank is
 
   private:
     int LiquidAt(int sector) const { return sector < 0 || size_t(sector) >= liquid_of.size() ? 0 : liquid_of.at(sector); }
@@ -86,6 +102,11 @@ class LiquidMap
 
     std::vector<int> liquid_of, pool_of; ///< by sector
     std::vector<pool_t> pools;
+
+    std::vector<int> Around(int spot) const;
+    std::vector<float> Along(int from, const std::vector<int> &pool_at, int &last) const;
+    void Flow(int pool, const std::vector<int> &in, const std::vector<int> &pool_at,
+              const std::vector<int> &sector_at, const std::vector<current_t> &currents);
 };
 
 #endif

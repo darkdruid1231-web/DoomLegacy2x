@@ -266,7 +266,7 @@ extern consvar_t cv_grgrain;  ///< Strength in percent of the grain that the sha
 extern consvar_t cv_grbetween; ///< Monsters bend from one picture to the next.
 extern consvar_t cv_grhands; ///< The weapon turns in the player's hands.
 extern consvar_t cv_grblocks; ///< Items are models of small blocks, made from their pictures.
-extern consvar_t cv_grliquids; ///< Lava and acid move.
+extern consvar_t cv_grliquids; ///< Water, blood, lava and acid on floors move.
 extern consvar_t cv_grsoft; ///< Smoke and fire fade where they touch something, and feet are darker.
 extern consvar_t cv_grsolid; ///< Sprites look solid: 0 no, 1 light falls on them, 2 they turn between two sides too.
 extern consvar_t cv_grredraw; ///< Redraw textures in more detail: 0 no, 1 walls and floors, 2 sprites too.

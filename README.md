@@ -220,7 +220,7 @@ Useful OpenGL cvars:
 | `gr_between` | Off | Monsters bend from one animation picture to the next |
 | `gr_blocks` | Off | Barrels, keys, ammo and other items are models of small blocks, made from their pictures |
 | `gr_soft` | On | Smoke and fire fade where they touch a wall, feet and things darken the floor |
-| `gr_liquids` | On | Lava and acid on floors move and glow. Off: the pictures of the original games. Pictures from other WADs stay as they are |
+| `gr_liquids` | On | Water, blood, lava and acid on floors move, mirror and glow. Off: the pictures of the original games. Pictures from other WADs stay as they are |
 | `gr_shadows` | Outline | Shadows: Off, On (round spots under monsters), Outline (everybody's own outline, on floors and walls) |
 | `gr_staticlighting` | On | Enable static light emitters |
 | `gr_deferred` | Off | Deferred G-buffer lighting pass |
