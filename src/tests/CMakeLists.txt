@@ -1540,6 +1540,16 @@ set_tests_properties(parity_doom_order_148 PROPERTIES SKIP_RETURN_CODE 77 TIMEOU
 add_test(NAME parity_doom_crusher
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_doom_case_test.py crush ${CMAKE_BINARY_DIR}/DOOM1.WAD ${CMAKE_BINARY_DIR})
 set_tests_properties(parity_doom_crusher PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 80)
+# The title demos of Freedoom and Doom against chocolate-doom (parity/recorded): same RNG index and players every
+# tic to the end. Skipped (77) without get_test_data.sh.
+foreach(demo freedoom-1 freedoom-2 freedoom-3 freedoom-4 doom1-1 doom1-2 doom1-3)
+    string(REPLACE "-" ";" parts ${demo})
+    list(GET parts 0 game)
+    list(GET parts 1 k)
+    add_test(NAME vanilla_${game}_demo${k}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/parity/run_vanilla_demo_test.py ${game} ${CMAKE_BINARY_DIR} ${k})
+    set_tests_properties(vanilla_${game}_demo${k} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endforeach()
 # Heretic and Hexen demos against chocolate-doom (chocolate_raven_dump.patch): same RNG index and player
 # state every tic. Heretic compares the demos of the shareware version with recordings (parity/recorded); Hexen
 # skips (77) without DL_HEXEN_WAD and DL_RAVEN_REF.

@@ -1,0 +1,35 @@
+--- a/src/doom/p_tick.c
++++ b/src/doom/p_tick.c
+@@ -18,6 +18,8 @@
+ //
+ 
+ 
++#include <stdio.h>
++#include <stdlib.h>
+ #include "z_zone.h"
+ #include "p_local.h"
+ 
+@@ -150,4 +152,23 @@
+ 
+     // for par times
+     leveltime++;	
++    {   /* reference dump for Doom Legacy 2.x (HX_DUMP=file): RNG index, players and monsters per tic */
++        extern int prndindex;
++        static FILE *dumpf; static int dumpinit;
++        thinker_t *t;
++        if (!dumpinit) { dumpinit = 1; if (getenv("HX_DUMP")) dumpf = fopen(getenv("HX_DUMP"), "w"); }
++        if (dumpf)
++        {
++            fprintf(dumpf, "T %d %d\n", leveltime, prndindex);
++            for (t = thinkercap.next; t != &thinkercap; t = t->next)
++                if (t->function.acp1 == (actionf_p1) P_MobjThinker)
++                {
++                    mobj_t *m = (mobj_t *) t;
++                    if (m->player || (m->flags & MF_COUNTKILL))
++                        fprintf(dumpf, "M %d %.4f %.4f %.4f %d\n", m->player ? 1 : m->info->doomednum,
++                                m->x / 65536.0, m->y / 65536.0, m->z / 65536.0, m->health);
++                }
++            fflush(dumpf);
++        }
++    }
+ }

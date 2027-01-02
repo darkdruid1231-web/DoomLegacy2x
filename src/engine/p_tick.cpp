@@ -23,6 +23,8 @@
 
 #include "headless.h"
 #include "parity_trace.h"
+#include "command.h"
+#include "cvars.h"
 #include "g_game.h"
 #include "m_random.h"
 #include "g_map.h"
@@ -191,14 +193,15 @@ void Map::Ticker()
         i = RespawnPlayers();
 
     // vanilla G_Ticker runs G_DoReborn at the start of the tic after the player pressed USE
-    const bool raven_demo = demoplayback && game.mode >= gm_heretic;
-    if (raven_demo && maptic > 0 && !respawnqueue.empty())
+    const bool vanilla_demo =
+        (demoplayback && game.mode >= gm_heretic) || (VanillaDoomDemo() && !cv_deathmatch.value);
+    if (vanilla_demo && maptic > 0 && !respawnqueue.empty())
         i = RespawnPlayers();
 
     RunThinkers();
 
     // after a player is respawned, its input should be built before it is used in RunThinkers.
-    if (!respawnqueue.empty() && !(raven_demo && maptic > 3))
+    if (!respawnqueue.empty() && !(vanilla_demo && maptic > 3))
         i = RespawnPlayers();
 
     UpdateSpecials();

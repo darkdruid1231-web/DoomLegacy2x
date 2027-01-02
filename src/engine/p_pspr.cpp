@@ -596,7 +596,10 @@ void A_Saw(PlayerPawn *p, pspdef_t *psp)
     // cppcheck-suppress oppositeInnerCondition -- unsigned angle arithmetic: wrapping is intentional
     if (angle - p->yaw > ANG180)
     {
-        if (angle - p->yaw < -ANG90 / 20)
+        // Legacy divides an unsigned angle here, so it always turns a full step; vanilla Doom compares signed
+        const bool well_past = VanillaDoomDemo() ? signed(angle - p->yaw) < -signed(ANG90 / 20)
+                                                 : angle - p->yaw < -ANG90 / 20;
+        if (well_past)
             p->yaw = angle + ANG90 / 21;
         else
             p->yaw -= ANG90 / 20;

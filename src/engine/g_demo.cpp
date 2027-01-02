@@ -67,6 +67,62 @@ byte *demoend;
 bool singledemo; // quit after playing a demo from cmdline
 
 
+/// A demo of this version is played as vanilla Doom did.  Legacy 1.x used its own rules, and so does -legacydemo, for
+/// the tests that compare with it.
+static bool VanillaDoomVersion(int version)
+{
+    static const bool legacy_rules = M_CheckParm("-legacydemo") != 0;
+    return game.mode < gm_heretic && version <= 109 && !legacy_rules;
+}
+
+bool VanillaDoomDemo()
+{
+    return demoplayback && VanillaDoomVersion(game.demoversion);
+}
+
+/// Lamps, pillars, trees and the like are only 16 high in vanilla Doom, and a barrel is 42.  Doom Legacy gave them the
+/// heights they show.  A shot has to fly over them, or hit them, as it did when an old demo was recorded.
+static void SetVanillaHeights(bool on)
+{
+    struct changed_t
+    {
+        mobjtype_t type = MT_NONE;
+        fixed_t own = 0, vanilla = 0; // the height to go back to, and the one it got here
+    };
+    static std::vector<changed_t> changed;
+    for (const changed_t &c : changed)
+    {
+        ActorInfo *ai = aid[c.type];
+        if (ai && ai->height == c.vanilla) // otherwise another game has been loaded
+            ai->height = c.own;
+    }
+    changed.clear();
+    if (!on)
+        return;
+
+    for (int i = MT_DOOM; i <= MT_DOOM_END; i++)
+    {
+        ActorInfo *ai = aid[mobjtype_t(i)];
+        if (!ai)
+            continue;
+        const bool scenery = (ai->flags & MF_SOLID) && !(ai->flags & (MF_SHOOTABLE | MF_SPAWNCEILING));
+        const fixed_t own = ai->height;
+        fixed_t height = own;
+        if (i == MT_BARREL)
+            height = 42;
+        else if (scenery || i == MT_BOSSBRAIN)
+            height = 16;
+        if (height == own)
+            continue;
+        changed_t c;
+        c.type = mobjtype_t(i);
+        c.own = own;
+        c.vanilla = height;
+        changed.push_back(c);
+        ai->height = height;
+    }
+}
+
 // added:03-02-98:
 //
 //  was G_Downgrade
@@ -96,6 +152,8 @@ bool GameInfo::Downgrade(int version)
         mobjinfo[MT_BLOOD].height = 0;
         mobjinfo[MT_BLOOD].flags = 0;
     }
+
+    SetVanillaHeights(VanillaDoomVersion(version));
 
     // smoke trails for skull head attack since v1.25
     if (version < 125)
@@ -376,9 +434,6 @@ void GameInfo::ReadDemoTiccmd(ticcmd_t *cmd, int playernum)
 
 /// A vanilla demo cmd, turned into a 2x ticcmd for the pawn of this player.  The vanilla turn is a
 /// delta per tic, 2x wants the absolute angle.
-/// Turn of the vanilla demo cmd built before the pawn existed, for the spawn to apply (1x turns before moving)
-short demo_spawn_turn = 0;
-
 static void VanillaToTiccmd(const demofmt::DemoCmd &d, PlayerInfo *p, ticcmd_t &c)
 {
     PlayerPawn *pawn = p ? p->pawn : NULL;
@@ -547,7 +602,8 @@ bool GameInfo::RunDemoTic()
                 player_iter_t it = Players.find(n + 1); // player numbers start at 1
                 if (it != Players.end())
                 {
-                    VanillaToTiccmd(d, it->second, c);
+                    PlayerInfo *who = it->second;
+                    VanillaToTiccmd(d, who, c);
                     // 1x builds each demo cmd one tic before it is run: delay it by one tic.
                     static ticcmd_t pending[demofmt::MAX_DEMO_PLAYERS];
                     static short pending_turn[demofmt::MAX_DEMO_PLAYERS];
@@ -558,14 +614,18 @@ bool GameInfo::RunDemoTic()
                         pending_turn[n] = 0;
                         have_pending[n] = true;
                     }
+                    const short turn = pending_turn[n];
                     // the delayed cmd keeps the turn relative to the facing now
-                    short facing = it->second->pawn ? short(it->second->pawn->yaw >> 16) : short(c.yaw - d.angle);
+                    short facing = who->pawn ? short(who->pawn->yaw >> 16) : short(c.yaw - d.angle);
                     ticcmd_t cur = pending[n];
-                    cur.yaw = short(facing + pending_turn[n]);
-                    if (!it->second->pawn)
-                        demo_spawn_turn = pending_turn[n]; // the spawn sets the yaw: turn it then
+                    cur.yaw = short(facing + turn);
+                    if (!who->pawn)
+                        who->demo_spawn_turn = turn; // the spawn sets the yaw: turn it then
                     cur.pitch = c.pitch;
-                    it->second->cmd = cur;
+                    who->cmd = cur;
+                    who->demo_raw_forward = who->demo_raw_side = 0;
+                    who->demo_raw_turn = turn;
+                    who->demo_raw_turn_valid = true;
                     pending[n] = c;
                     pending_turn[n] = d.angle;
                 }
@@ -604,7 +664,7 @@ bool GameInfo::RunDemoTic()
                     PlayerPawn *pw = it->second->pawn;
                     short facing = pw ? short(pw->yaw >> 16) : 0;
                     if (!pw)
-                        demo_spawn_turn = run.angle;
+                        it->second->demo_spawn_turn = run.angle;
                     RavenDemoToTiccmd(run, mode, demo_header.player_class[n], rstate[n], facing, c);
                     it->second->cmd = c;
                     // the exact values, a cmd cannot hold them (Heretic's are exact doubled)
@@ -620,7 +680,11 @@ bool GameInfo::RunDemoTic()
                 return false;
             player_iter_t it = Players.find(n + 1); // player numbers start at 1
             if (it != Players.end())
-                it->second->cmd = c;
+            {
+                PlayerInfo *who = it->second;
+                who->cmd = c;
+                who->demo_raw_turn_valid = false;
+            }
         }
         else
         {

@@ -1270,11 +1270,11 @@ bool PlayerPawn::Damage(Actor *inflictor, Actor *source, int damage, int dtype)
         PlayerPawn *s = source ? source->Inherits<PlayerPawn>() : NULL;
 
         // added teamplay and teamdamage
-        // (a Heretic or Hexen demo plays by vanilla rules: players in a cooperative game hurt each other)
+        // (a vanilla demo plays by vanilla rules: players in a cooperative game hurt each other)
         // in a deathmatch without teams everybody has team 0, and is on their own
         if (s && s->player && (s->player->team == player->team) && (player->team || !cv_deathmatch.value) &&
             !cv_teamdamage.value && (s != this) &&
-            !(demoplayback && game.mode >= gm_heretic))
+            !(demoplayback && game.mode >= gm_heretic) && !VanillaDoomDemo())
             return false;
 
         // autosavers
@@ -1486,8 +1486,9 @@ void DActor::Die(Actor *inflictor, Actor *source, int dtype)
     // added:22-02-98: remember who exploded the barrel, so that the guy who
     //                 shot the barrel which killed another guy, gets the frag!
     //                 (source is passed from barrel to barrel also!)
+    // Vanilla Doom knows only who hit the barrel earlier: a barrel blown up at once angers nobody.
     if ((type == MT_BARREL || type == MT_POD) && source)
-        owner = source;
+        owner = VanillaDoomDemo() ? target : source;
 
     // special deaths based on damage type (burning, freezing...)
     if (dtype)
