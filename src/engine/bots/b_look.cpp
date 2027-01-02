@@ -206,6 +206,16 @@ void ACBot::ReleaseHeldItem()
     held_item = NULL;
 }
 
+/// What the bot looked at went with the map: these pointers must not even be followed to let go of an item.
+void ACBot::ForgetMap()
+{
+    ClearPath();
+    held_item = NULL;
+    ClearTargets();
+    lastTarget = NULL;
+    was_dead = true; // ResetState in the next one
+}
+
 /// Pointers to Actors that are about to be deleted
 void ACBot::CheckPointers()
 {

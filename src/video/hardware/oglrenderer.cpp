@@ -5750,8 +5750,9 @@ void OGLRenderer::DrawSimpleSky()
     // The view is 200 rows of the picture high, and looking up or down moves them (r_main.cpp, AIMINGTODY).
     const GLfloat rows = generated ? R_SkyGen_Height() : mp->skytexture->tex[0].t->height;
     GLfloat middle = skytexturemid;
+    const GLfloat look = theta > 180 ? theta - 360 : theta; // down is 270 to 360 degrees
     if (rows > 128) // the low ones end at the top of a level view
-        middle -= 160.0 * tan(max(-60.0f, min(theta, 60.0f)) * (M_PI / 180.0)) * skyyscale;
+        middle -= 160.0 * tan(max(-60.0f, min(look, 60.0f)) * (M_PI / 180.0)) * skyyscale;
     textop = (middle - 100.0 * skyyscale) / rows;
     texbottom = (middle + 100.0 * skyyscale) / rows;
     // The sky is unlit.  Without this it inherits whatever colour, fog and blend

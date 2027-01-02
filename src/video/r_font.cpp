@@ -20,6 +20,7 @@
 /// \file
 /// \brief Font system.
 
+#include "safe/cstr.h"
 #include "safe/gl.h"
 
 #include "console.h"
@@ -719,7 +720,7 @@ bool ttfont_t::BuildGlyph(glyph_t &g, int c, int colour)
                             continue;
                         const size_t at = (size_t)col * h + row;
                         indices[at] = index_here;
-                        memcpy(rgba + at * 4, rgb, 3);
+                        safe::copy(rgba + at * 4, size_t(w) * size_t(h) * 4 - at * 4, rgb, sizeof(rgb), 3);
                         rgba[at * 4 + 3] = 255;
                     }
             }
