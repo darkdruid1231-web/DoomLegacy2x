@@ -360,10 +360,6 @@ void I_FinishUpdate()
         // In SDL2 software mode, convert surface to ARGB and render
         if (vidSurface && sdlRenderer && sdlTexture)
         {
-            // Get the surface pixels
-            Uint8 *srcPixels = (Uint8 *)vidSurface->pixels;
-            int pitch = vidSurface->pitch;
-
             // We need to convert surface (indexed8 or RGB565) to ARGB8888
             // Create a temporary buffer for conversion if needed
             static Uint32 *convertBuffer = NULL;
@@ -372,6 +368,13 @@ void I_FinishUpdate()
 
             int width = vid.width;
             int height = vid.height;
+
+            // The drawers write a packed picture, one row of vid.width pixels. SDL often
+            // pads the surface pitch to 4 bytes, so reading with that pitch shears the
+            // picture when the width is not a multiple of 4 (Galaxy S22 Ultra Auto sizes
+            // 1158 and 1234, and desktop 1366).
+            Uint8 *srcPixels = (Uint8 *)vidSurface->pixels;
+            const int pitch = width * (vidSurface->format == SDL_PIXELFORMAT_INDEX8 ? 1 : 2);
 
             // Reallocate buffer if size changed
             if (convertBuffer == NULL || convertWidth != width || convertHeight != height)
