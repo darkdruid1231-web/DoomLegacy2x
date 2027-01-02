@@ -2,11 +2,23 @@
 # Plays the app on a connected device or emulator with fingers from adb, and keeps what the screen
 # showed.  Fails if the game stops or a finger does nothing.
 #
-#   try.sh <apk> <folder for the pictures>
+#   try.sh <apk> <folder for the pictures> [game args...]
+# Extra args go to the game, for example -software or -opengl.
 set -euo pipefail
 
 apk=$1 out=$2 app=org.doomlegacy.game
+shift 2
 mkdir -p "$out"
+game_args=("$@")
+start_game() {
+    if [ ${#game_args[@]} -gt 0 ]; then
+        local joined
+        joined=$(IFS=,; echo "${game_args[*]}")
+        adb shell am start -W -n "$app/.DoomActivity" --esa args "$joined"
+    else
+        adb shell am start -W -n "$app/.DoomActivity"
+    fi
+}
 
 finish() {
     adb logcat -d > "$out/logcat.txt" || true
@@ -43,13 +55,14 @@ adb shell wm size 1080x2316
 sleep 20 # a system that has just started still changes its settings, and that restarts apps
 
 # the title, then the menu with a tap
-adb shell am start -W -n "$app/.DoomActivity"
+start_game
 sleep 25
 running "while it started"
 picture title
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$out/title.png').size)")
 echo "the screen is $w x $h"
 [ "$w" -gt "$h" ] || { echo "not in landscape" >&2; exit 1; }
+[ "$w" -eq 2316 ] && [ "$h" -eq 1080 ] || echo "note: screen is $w x $h, not 2316x1080"
 # X and Y in thousandths of the screen
 at() { echo "$(($1 * w / 1000)) $(($2 * h / 1000))"; }
 adb shell input tap $(at 500 500)
@@ -80,7 +93,12 @@ P
 
 # a level
 adb shell am force-stop "$app"
-adb shell am start -W -n "$app/.DoomActivity" --esa args "-warp,1,1,-skill,1"
+if [ ${#game_args[@]} -gt 0 ]; then
+    joined=$(IFS=,; echo "${game_args[*]}")
+    adb shell am start -W -n "$app/.DoomActivity" --esa args "$joined,-warp,1,1,-skill,1"
+else
+    adb shell am start -W -n "$app/.DoomActivity" --esa args "-warp,1,1,-skill,1"
+fi
 sleep 20
 running "in the level"
 picture level
@@ -116,7 +134,7 @@ unzip -p "$apk" assets/freedoom1.wad > "$out/doom.wad"
 adb push "$out/doom.wad" /sdcard/Download/doom.wad > /dev/null
 rm "$out/doom.wad"
 adb shell am force-stop "$app"
-adb shell am start -W -n "$app/.DoomActivity"
+start_game
 sleep 15
 adb shell input tap $(at 500 500)
 sleep 2

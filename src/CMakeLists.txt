@@ -109,13 +109,15 @@ if(USE_TTF STREQUAL "ON")
 endif()
 # OpenGL
 if(ANDROID)
-    # It has none, only OpenGL ES: see android/gl_none.cpp
-    add_library(gl_none STATIC android/gl_none.cpp)
-    target_compile_definitions(gl_none PRIVATE GLEW_STATIC)
-    set(OPENGL_LIBRARIES gl_none)
+    # OpenGL ES 3, with the desktop calls the renderer still uses filled in by
+    # android/gles_compat.cpp. See docs/android.md.
+    add_library(gles_compat STATIC android/gles_compat.cpp)
+    target_include_directories(gles_compat PUBLIC ${CMAKE_SOURCE_DIR}/android/include
+                                                 ${CMAKE_SOURCE_DIR}/android)
+    set(OPENGL_LIBRARIES gles_compat GLESv3 EGL)
     set(OPENGL_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/android/include)
-    add_compile_definitions(GLEW_STATIC)
-    # before SDL's own copy of gl.h, which GLEW refuses to follow
+    include_directories(${CMAKE_SOURCE_DIR}/android)
+    # before SDL's own copy of gl.h
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:GL/glew.h>)
     # char has no sign on ARM, and the game counts on one
     add_compile_options(-fsigned-char)
@@ -131,12 +133,8 @@ include_directories(${OPENGL_INCLUDE_DIR})
 # fails the generate step. Prefer the imported target; fall back to the legacy
 # variables for older module-mode GLEW packages.
 if(ANDROID)
-    # made here: there is no package, see android/build.sh
-    add_library(glew_for_android STATIC ${GLEW_ROOT_DIR}/src/glew.c)
-    target_include_directories(glew_for_android PUBLIC ${GLEW_ROOT_DIR}/include)
-    target_compile_definitions(glew_for_android PUBLIC GLEW_STATIC GLEW_EGL)
-    target_link_libraries(glew_for_android PUBLIC EGL)
-    include_directories(${GLEW_ROOT_DIR}/include)
+    add_library(glew_for_android INTERFACE)
+    target_include_directories(glew_for_android INTERFACE ${CMAKE_SOURCE_DIR}/android/include)
     set(GLEW_LINK_TARGET glew_for_android)
 else()
     find_package(GLEW REQUIRED)

@@ -1,7 +1,8 @@
 # Doom Legacy on Android
 
-For phones and tablets with a 64-bit processor and Android 7 or later. This is a test version: it draws with
-the software renderer, because the OpenGL renderer needs desktop OpenGL and Android has OpenGL ES.
+For phones and tablets with a 64-bit processor and Android 7 or later. OpenGL is the default
+renderer. If the phone cannot give the game an OpenGL ES 3 context, it starts the software
+renderer instead and says so in the console. **Options > Video > Renderer** still offers software.
 
 ## Installing
 
@@ -48,7 +49,8 @@ src/android/try.sh app-debug.apk pictures                 # plays it on a connec
 ```
 
 It was made with NDK 27.3, Gradle 8.14 and Java 17. GitHub does all three for pull requests that change something
-here (`.github/workflows/android.yml`).
+here (`.github/workflows/android.yml`). The emulator run draws with OpenGL at 2316×1080, the Galaxy S22 Ultra
+default, and also checks the software renderer.
 
 `debug.keystore` signs test versions. It is not a secret and proves nothing about who built an APK: install only
 those from this repository. A version for a store needs a key of its own.
@@ -57,4 +59,6 @@ those from this repository. A version for a store needs a key of its own.
 
 - `interface/sdl/i_android.cpp` and `android/app/src/main/java`: unpacking the game's files, adding games, starting again.
 - `include/touchpad.h`, `interface/sdl/i_touch.cpp`: the touch controls.
-- `android/gl_none.cpp`: empty stand-ins for the OpenGL functions that Android lacks.
+- `android/gles_compat.cpp` and `android/include/GL`: OpenGL ES 3 for the renderer in `video/hardware`. Desktop
+  OpenGL is unchanged. The compatibility layer fills in immediate mode, the matrix stack, GLU, fog, alpha test
+  and client arrays, and rewrites GLSL `#version 330 compatibility` to `#version 300 es`.

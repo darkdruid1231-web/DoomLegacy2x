@@ -1100,11 +1100,6 @@ static std::vector<Item> OptionItems(int tab)
                                                      "Takes effect at the next start."));
             r.back().reset = nullptr; // its default is what was chosen earlier
             r.back().standard.clear();
-#ifdef __ANDROID__
-            r.back().off = true;
-            r.back().value = "Software";
-            r.back().help = "The OpenGL renderer does not run on Android yet.";
-#endif
             r.push_back(OpenGLOnly(Var("Quality", cv_glquality,
                                        "Texture filtering, lights, shadows and fog in one step. The pages below "
                                        "have them one by one.")));

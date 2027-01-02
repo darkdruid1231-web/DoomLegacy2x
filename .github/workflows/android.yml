@@ -6,11 +6,10 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'src/android/**'
-      - 'src/interface/**'
-      - 'src/**/CMakeLists.txt'
-      - 'src/include/touchpad.h'
-      - 'src/build_sdl3.sh'
+      - 'src/**'
+      - '!src/**/*.md'
+      - '!src/docs/**'
+      - '!src/tests/**'
       - '.github/workflows/android.yml'
   push:
     branches: [main]
@@ -139,7 +138,14 @@ jobs:
         profile: pixel_6
         disable-animations: true
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-        script: bash src/android/try.sh doomlegacy-android.apk pictures
+        script: |
+          bash src/android/try.sh doomlegacy-android.apk pictures/gl
+          bash src/android/try.sh doomlegacy-android.apk pictures/software -software
+          test -f pictures/gl/menu.png
+          test -f pictures/gl/level.png
+          grep -q "Set OpenGL video mode" pictures/gl/stdout.txt
+          grep -q "I_StartupGraphics" pictures/software/stdout.txt
+          python3 -c "from PIL import Image; im=Image.open('pictures/gl/menu.png'); assert im.size==(2316,1080), im.size"
 
     - name: Keep what it looked like
       if: always()
