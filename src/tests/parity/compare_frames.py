@@ -126,7 +126,6 @@ GL_CFG = (
     "gr_solid 0\n"
     "gr_grain 0\n"
     "gr_soft 0\n"
-    "gr_liquids 0\n"
     "gr_blocks 0\n"
     "gr_looks_upgraded 1\n"
     "gr_bloom 0\n"
@@ -559,6 +558,8 @@ def _run(args, sc, scene):
         cmd2 = [args.bin2] + base + ["-nomouse", "-home", os.path.join(work, "h2"), "-file"] + files2 + extra2
         cmd2 += ["-framedump", ppm2, "-frametic", str(sc.get("tic2", tic)),
                  "+gamma", "0", "+viewsize", "10", "+scalestatusbar", "0"]  # 1.x's default
+        if gl:
+            cmd2 += ["+gr_liquids", "0"]  # 1.x has no such thing, and its recordings do not know it
         env1 = os.environ.copy()
         if live:
             env1["LD_PRELOAD"] = ensure_hook()
